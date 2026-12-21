@@ -12,7 +12,8 @@ gen = Path("win-bench/build/faust")
 out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
-generate(event.get("inputs", {}).get("model", ""), out)
+inputs = event.get("inputs", {})
+generate(inputs.get("model", ""), out, inputs.get("model_name", ""))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
@@ -32,7 +33,9 @@ env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="wind
 for option in [[],["--generic"]]:
     run(exe.resolve(),"--test",*option,env=env)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
-shutil.copy2(src/"README.md",out/"Lisez-moi.md")
+info = json.loads((out/"build.json").read_bytes())
+guide = (src/"README.md").read_text(encoding="utf-8")
+(out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")
 for file in gen.glob("*.hpp"):
     shutil.copy2(file,out)
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))

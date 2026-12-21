@@ -1,4 +1,4 @@
-name: Mixxx portable
+name: Compilation modèle portable
 on:
   pull_request:
     paths:
@@ -6,6 +6,10 @@ on:
       - '.github/workflows/mixxx-portable.yml'
   workflow_dispatch:
     inputs:
+      model_name:
+        description: Nom public du modèle (lettres A-Z, chiffres, espaces et tirets, vide pour le nom par défaut)
+        type: string
+        required: false
       model:
         description: Profil numérique SCMixer (vide pour Mixxx par défaut)
         type: string
@@ -14,7 +18,7 @@ on:
         description: Identifiant de suivi SCMixer
         type: string
         required: false
-run-name: Mixxx portable ${{ inputs.request }}
+run-name: Compilation modèle portable · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mixxx - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
 permissions:
   contents: read
 jobs:
@@ -99,6 +103,7 @@ jobs:
           zip="$BASE-Windows-x64.zip"
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > "$zip"
           echo "$DIGEST  $zip" | sha256sum --check
+          title=$(unzip -p "$zip" build.json | jq -er '."modelName" + " · " + .version')
           model=$(unzip -p "$zip" build.json | jq -er .modelSha256)
           {
             echo "Extraire toute l’archive puis lancer $BASE.exe."
@@ -109,5 +114,5 @@ jobs:
             echo
             echo "SHA-256 du ZIP $DIGEST"
           } > notes.md
-          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$BASE · Windows x64" --notes-file notes.md)
+          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$title · Windows x64" --notes-file notes.md)
           echo "[Télécharger le ZIP dans le brouillon $BASE]($url)" >> "$GITHUB_STEP_SUMMARY"

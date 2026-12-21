@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "name": "Mixxx · 4 platines",
+  "name": "4x2 input from Mixxx - 2EQ - output Master and Cue",
   "presetSha256": "7da5118d394bc6385fa29215155e2d92b3c181b487c6fcd248ea65a0d3edba9b",
   "sampleRate": 48000,
   "frames": "driver-or-user",
