@@ -113,7 +113,11 @@ Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour un
 - **Séparer puis sommer** crée une branche par paire dans l’ordre déclaré, avec une somme obligatoire. Placez par exemple Xrack sur la branche **Entrées 3–4**. Il reçoit cette paire sur ses canaux locaux 1–2. La branche 1–2 reste indépendante jusqu’à **Somme**. Après ce bloc, insérez les effets communs.
 - **Rétablir les canaux indépendants** revient au trajet multicanal. Retirez d’abord les effets des branches pour éviter de les perdre.
 
-**Moyenne** divise le résultat par le nombre de paires. **Somme** conserve le niveau de chaque paire et peut saturer. Le bus garde sa largeur initiale. À la sortie du séparateur dans chaque branche et juste après la somme, seuls les deux premiers canaux portent le signal. Pour contrôler le trajet, placez une mesure sur 1–2 dans chaque branche, puis une après la somme.
+**Moyenne** divise le résultat par le nombre de paires. **Somme** conserve le niveau de chaque paire et peut saturer. Le bus garde sa largeur initiale. À la sortie du séparateur dans chaque branche et juste après la somme, seuls les deux premiers canaux portent le signal. Pour contrôler le trajet, placez une mesure dans chaque branche, puis une après la somme.
+
+Avant le séparateur, la sonde mesure tous les canaux par défaut. Dans une branche, **Entrées 11–12** désigne la paire d’origine. Les barres **11 G** et **12 D** indiquent ses niveaux RMS hors composante continue. Au survol, les canaux locaux sont 1 et 2. Après la sommation, **Sortie de somme** désigne le mélange stéréo interne, sans préjuger des sorties physiques.
+
+Dans les branches et après la somme, la sonde sélectionne par défaut les canaux locaux 1–2. Vous pouvez choisir une autre plage ou **Tous les canaux**, notamment pour vérifier si un effet produit du son sur les autres voies. Si six des huit canaux sont silencieux, mesurer les huit réduit le RMS global de 6,02 dB et le spectre moyen de 12,04 dB par rapport à la paire seule. La crête reste identique. Les LUFS et la crête vraie estimée nécessitent une sélection mono ou stéréo.
 
 Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
 
