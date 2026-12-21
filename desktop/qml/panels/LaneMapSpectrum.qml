@@ -43,7 +43,22 @@ Rectangle {
     readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
     readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
                                                 : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
-    readonly property string channelText: channels ? qsTr("Can. %1 · ").arg(view.channelRange(channels.first, channels.width))
+    readonly property var pair: {
+        if (channels?.width === 2 && channels.first === 1) return view.probePair(node.point)
+        if (lane?.width !== 2 || channels || lane.kind !== "source") return null
+        const index = view.sourceModel?.indexOf(lane.sourceId) ?? -1
+        const inputs = index >= 0 ? view.sourceModel.get(index)?.inputs : null
+        return inputs?.length === 1 && inputs[0].width === 2 ? {first:inputs[0].first} : null
+    }
+    readonly property var levels: frame?.stereoRms?.length === 2
+        ? Array.from(frame.stereoRms, v => 20 * Math.log10(Math.max(0.000001, v))) : frame?.channelRmsDb || []
+    function channelName(index) {
+        if (!frame?.stereoRms) return String(index + 1)
+        const side = index ? qsTr("D") : qsTr("G")
+        return ((pair?.first ?? channels?.first ?? 1) + index) + " " + side
+    }
+    readonly property string channelText: pair?.first ? qsTr("Entrées %1 · ").arg(view.channelRange(pair.first,2))
+                                                   : pair?.sum ? qsTr("Sortie de somme · 1–2 · ") : channels ? qsTr("Can. %1 · ").arg(view.channelRange(channels.first, channels.width))
                                                    : lane?.width > 2 ? qsTr("Tous · ") : ""
     readonly property string caption: channelText + (historyMode ? qsTr("Spectrogramme · %1") : qsTr("Mesures · %1")).arg(positionName)
     activeFocusOnTab: true
@@ -114,7 +129,7 @@ Rectangle {
             spacing: Theme.space1
             Text {
                 Layout.fillWidth: true
-                text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : probe.caption
+                text: probe.frame?.invalidSignal ? qsTr("Signal invalide détecté") : probe.pair?.sum ? qsTr("Sortie de somme") : probe.caption
                 color: probe.frame?.invalidSignal ? Theme.warn : Theme.accent
                 font.pixelSize: Theme.fontCaption
                 elide: Text.ElideRight
@@ -160,13 +175,13 @@ Rectangle {
         RowLayout {
             objectName: "lane-channel-levels"
             Layout.fillWidth: true
-            visible: !probe.view.compactCards && !!probe.frame?.channelRmsDb?.length
+            visible: !probe.view.compactCards && probe.levels.length > 0
             spacing: Theme.space1
             Repeater {
-                model: probe.frame?.channelRmsDb?.length ?? 0
+                model: probe.levels.length
                 delegate: Rectangle {
                     required property int index
-                    readonly property real db: probe.frame?.channelRmsDb?.[index] ?? -120
+                    readonly property real db: probe.levels[index] ?? -120
                     Layout.fillWidth: true
                     implicitHeight: channelNumber.implicitHeight + Theme.space1
                     color: Theme.bgInset
@@ -181,13 +196,14 @@ Rectangle {
                         id: channelNumber
                         anchors.centerIn: parent
                         visible: parent.width >= implicitWidth
-                        text: parent.index + 1
+                        text: probe.channelName(parent.index)
                         color: Theme.textStrong
                         font.pixelSize: Theme.fontCaption
                     }
                     HoverHandler { id: channelHover }
                     ToolTip.visible: channelHover.hovered
-                    ToolTip.text: qsTr("Canal %1 · RMS %2 dBFS").arg(index + 1).arg(db.toFixed(1))
+                    ToolTip.text: (probe.frame?.stereoRms ? qsTr("%1 · canal local %2 · RMS alternatif %3 dBFS").arg(probe.channelName(index)).arg(index + (probe.channels?.first ?? 1)).arg(db.toFixed(1))
+                                              : qsTr("Canal %1 · RMS %2 dBFS").arg(index + 1).arg(db.toFixed(1)))
                 }
             }
         }
@@ -304,6 +320,7 @@ Rectangle {
                 Accessible.name: qsTr("Canaux mesurés")
                 controller: probe.view
                 lane: probe.lane
+                probePoint: probe.node.point
                 channels: probe.channels
                 onChosen: range => probe.view.setMeasuredChannels(probe.node.point, range)
             }

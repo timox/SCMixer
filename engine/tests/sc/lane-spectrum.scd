@@ -37,7 +37,7 @@ server.waitForBoot({
     ~mxLaneBands = Dictionary.new;
     bands = Array.fill(31, { |i| 1000 * (2 ** ((i - 17) / 3)) });
     input = Bus.audio(server, 2);
-    bus = Bus.audio(server, 2);
+    bus = Bus.audio(server, 8); // les six derniers canaux restent silencieux
     outBus = Bus.audio(server, 2);
     SynthDef(\mxLaneSpectrumToneTest, { |bus, freq, bad=0, offset=0, test=0|
       var sine = SinOsc.ar(freq,0,0.1);
@@ -108,6 +108,26 @@ server.waitForBoot({
     waitFor.({ loudness[sourceId].notNil and: { loudness[sourceId][0] >= 32 } });
     check.(loudness[sourceId][0] >= 32, "horloge de sonie");
     check.((loudness[sourceId][1] - loudness[sourceId][2]).abs < 0.001, "fenêtre de 3 secondes");
+    // Même signal sur un bus de huit canaux, lu en stéréo ou sur le bus entier.
+    ~mxSources["wide"] = (group:group, bus:bus, width:8);
+    reply = ~mxLaneSpectrumSet.([["l-src","source","src-1"],["l-out","output","cue"],
+      ["pair#1:2","source","wide",nil,0,2],["all","source","wide"]],bands,15);
+    check.(reply == "ok|", "placement sur huit canaux");
+    0.8.wait;
+    ~mxLaneSpectrumTargets.keysValuesDo { |id, lane|
+      var values = received[id], ref = received[sourceId];
+      if(lane == "pair#1:2") {
+        check.(values.size == 40, "paire attendue");
+        [17,31,32,34,37].do { |n| check.((values[n] - ref[n]).abs < 0.002, "écart stéréo " ++ n) };
+      };
+      if(lane == "all") {
+        check.(values.size == 46 and: { values[32] < 0 }, "LUFS multicanal");
+        check.((values[17] * 4 - ref[17]).abs < 0.002, "moyenne spectrale sur huit canaux");
+        check.((values[34] * 2 - ref[34]).abs < 0.002, "RMS sur huit canaux");
+      };
+    };
+    ~mxSources.removeAt("wide");
+    ~mxLaneSpectrumSet.([["l-src","source","src-1"],["l-out","output","cue"]],bands,15);
     // Crête entre échantillons, opposition de phase : le mid est silencieux, pas les canaux.
     tone.set(\test,1);
     0.6.wait;

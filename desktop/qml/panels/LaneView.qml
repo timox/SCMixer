@@ -298,10 +298,33 @@ ColumnLayout {
         mapSettings.spectrumFields = JSON.stringify(next);
     }
     readonly property var spectrumChannels: readJson(mapSettings.spectrumChannels)
+    // La largeur du bus reste inchangée. Seule la topologie détermine la paire utile.
+    function probePair(point) {
+        const [id, after] = point.split("@")
+        let lane = lanes.find(l => l.id === id)
+        if (!lane || lane.width <= 2) return null
+        for (let depth = 0; lane?.kind === "band" && depth < 16; ++depth) {
+            const parent = lanes.find(l => l.id === lane.parentLaneId)
+            const split = parent?.steps?.find(s => s.id === lane.splitterId)
+            if (split?.mode === "pairs") {
+                const index = split.bands.findIndex(b => b.laneId === lane.id)
+                return index < 0 ? null : {first: parent.inputPairs?.[index]}
+            }
+            lane = parent
+        }
+        if (lane?.kind !== "source") return null
+        const steps = lane.steps || []
+        const end = lane.id === id ? steps.findIndex(s => s.id === after) : steps.length
+        const split = steps.find(s => s.mode === "pairs")
+        const sum = split ? LaneMap.sumAfter(steps, steps.indexOf(split), split.id) : -1
+        return end >= 0 && (steps[0]?.inputFold || (sum >= 0 && end >= sum)) ? {sum:true} : null
+    }
     function measuredChannels(point) {
         const range = spectrumChannels[point]
+        if (range === "all") return null
         const width = lanes.find(l => l.id === point.split("@")[0])?.width
-        return range && range.first + range.width - 1 <= width ? range : null
+        if (range && range.first + range.width - 1 <= width) return range
+        return probePair(point) ? {first:1, width:2} : null
     }
     function spectrumKey(point) {
         const range = measuredChannels(point)
@@ -310,6 +333,7 @@ ColumnLayout {
     function setMeasuredChannels(point, range) {
         const next = Object.assign({}, spectrumChannels)
         if (range) next[point] = range
+        else if (probePair(point)) next[point] = "all"
         else delete next[point]
         mapSettings.spectrumChannels = JSON.stringify(next)
     }
@@ -707,13 +731,14 @@ ColumnLayout {
     function channelRange(first, count) {
         return count === 1 ? String(first) : first + "–" + (first + count - 1);
     }
-    function channelLabels(lane, count) {
+    function channelLabels(lane, count, point) {
         if (!count || !lane || count >= lane.width) return [];
         const root = lane.kind === "band" ? lanes.find(l => l.id === LaneMap.rootId(lanes, lane.id)) : lane;
         const split = root?.steps?.find(s => s.mode === "pairs")
-        if (split || root?.steps?.[0]?.inputFold) {
+        const pair = point ? probePair(point) : null
+        if (point ? pair : (split || root?.steps?.[0]?.inputFold)) {
             const branch = split?.bands?.findIndex(b => b.laneId === lane.id) ?? -1
-            const first = branch >= 0 ? root.inputPairs?.[branch] : null
+            const first = pair?.first ?? (branch >= 0 ? root.inputPairs?.[branch] : null)
             return Array.from({length: lane.width - count + 1}, (_,i) => {
                 const local = channelRange(i + 1, count)
                 if (i + count > 2) return local + qsTr(" · hors de la paire stéréo")
@@ -775,7 +800,7 @@ ColumnLayout {
     readonly property var bandNames: ({bandLow: qsTr("Grave"), bandLowMid: qsTr("Bas-médium"), bandMid: qsTr("Médium"),
         bandHighMid: qsTr("Haut-médium"), bandHigh: qsTr("Aigu"), bandAir: qsTr("Air")})
     function bandName(band) {
-        if (band.pair) return qsTr("%1 vers 1–2").arg(channelRange(band.pair,2))
+        if (band.pair) return qsTr("Entrées %1").arg(channelRange(band.pair,2))
         if (band.copy)
             return qsTr("Branche %1").arg(band.number);
         return band.depth > 1 ? qsTr("Bande %1").arg(band.number) : bandNames[band.role] || qsTr("Bande %1").arg(band.number);

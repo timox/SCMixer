@@ -403,6 +403,73 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_singleStereoProbe() {
+            const sourceId = stateFixture.sources[0].id
+            targets.laneData = [{id:"solo-pair",kind:"source",sourceId,name:"Platine",width:2,steps:[],revision:1}]
+            openMap()
+            const view = laneView()
+            const point = "solo-pair@entry"
+            try {
+                view.sourceModel = {indexOf: id => id === sourceId ? 0 : -1,
+                                    get: i => ({ inputs:[{first:15,width:2}] })}
+                view.openLane("solo-pair")
+                view.setSpectrumPoint(point,true)
+                tryVerify(() => !!inMap(view,"lane-spectrum-point-"+point))
+                const probe = inMap(view,"lane-spectrum-point-"+point)
+                verify(probe.caption.includes("Entrées 15–16"))
+                fakeApi.eventReceived("laneSpectrum",{point,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-6})
+                tryCompare(probe,"levels",[-20,-40])
+                compare(probe.channelName(0),"15 G")
+                compare(probe.channelName(1),"16 D")
+                probe.measurements.open()
+                const choice = findChild(probe.measurements.contentItem,"lane-measure-channels")
+                compare(choice.choices.length,3)
+                probe.measurements.close()
+            } finally {
+                view.setSpectrumPoint(point,false)
+                root.standalone = true
+            }
+        }
+
+        function test_pairProbes() {
+            const pairs = [9,11,13,15]
+            const split = {id:"sep",type:"splitter",mode:"pairs",bands:pairs.map(n => ({laneId:"pair-"+n}))}
+            const source = {id:"four",kind:"source",sourceId:stateFixture.sources[0].id,name:"Mixxx",width:8,inputPairs:pairs,revision:1,
+                steps:[{id:"input4",stage:"input",type:"processing",model:"input"},split,{id:"sum4",type:"sum",splitterId:"sep"}]}
+            targets.laneData = [source].concat(split.bands.map(b => ({id:b.laneId,kind:"band",parentLaneId:"four",splitterId:"sep",width:8,revision:1,steps:[]})))
+            openMap()
+            const view = laneView()
+            const points = pairs.map(n => "pair-"+n+"@entry")
+            try {
+                view.openLane("four")
+                view.compactCards = false
+                compare(view.spectrumKey("four@input4"),"four@input4")
+                compare(view.bandName({pair:11}),"Entrées 11–12")
+                compare(view.channelLabels(source,2,"four@sum4")[0],"1–2 · somme stéréo")
+                for (const point of points.concat(["four@sum4"])) {
+                    view.setSpectrumPoint(point,true)
+                    const key = point+"#1:2"
+                    tryVerify(() => view.spectrumWanted.includes(key))
+                    tryVerify(() => !!inMap(view,"lane-spectrum-point-"+point))
+                    const probe = inMap(view,"lane-spectrum-point-"+point)
+                    const first = pairs[points.indexOf(point)]
+                    verify(probe.caption.includes(first ? "Entrées "+first+"–"+(first+1) : "Sortie de somme"))
+                    fakeApi.eventReceived("laneSpectrum",{point:key,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-6,momentaryLufs:-14})
+                    tryCompare(probe,"levels",[-20,-40])
+                    compare(probe.channelName(0),(first || 1)+" G")
+                    compare(probe.channelName(1),(first || 1)+1+" D")
+                }
+                view.setMeasuredChannels(points[0],null)
+                compare(view.spectrumKey(points[0]),points[0])
+                view.setMeasuredChannels(points[0],{first:3,width:2})
+                compare(view.spectrumKey(points[0]),points[0]+"#3:2")
+            } finally {
+                view.setMeasuredChannels(points[0],{first:1,width:2})
+                points.concat(["four@sum4"]).forEach(p => view.setSpectrumPoint(p,false))
+                root.standalone = true
+            }
+        }
+
         function test_inputPairRouting() {
             const step = {id:"pair-entry",stage:"input",type:"processing",model:"input"}
             targets.laneData = [{id:"pairs",kind:"source",sourceId:stateFixture.sources[0].id,
