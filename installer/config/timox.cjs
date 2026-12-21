@@ -8,10 +8,10 @@ function installed() {
     for (const root of ['HKLM', 'HKCU']) {
         for (const view of ['/reg:64', '/reg:32']) {
             const base = root + '\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall';
-            const result = spawnSync('reg.exe', ['query', base, '/s', '/f', 'TimoxVasio', '/d', '/e', view], { encoding: 'utf8' });
+            const result = spawnSync('reg.exe', ['query', base, '/s', '/f', 'TimoxVasio', '/d', view], { encoding: 'utf8' });
             if (result.error) throw result.error;
             for (const section of result.stdout.split(/\r?\n(?=HKEY_)/)) {
-                if (!/DisplayName\s+REG_SZ\s+TimoxVasio\s*$/im.test(section)) continue;
+                if (!/DisplayName\s+REG_SZ\s+TimoxVasio(\s+\d+(?:\.\d+){2,3})?\s*$/im.test(section)) continue;
                 const key = section.trim().split(/\r?\n/)[0];
                 const value = execFileSync('reg.exe', ['query', key, '/v', 'DisplayVersion', view], { encoding: 'utf8' });
                 const match = /DisplayVersion\s+REG_SZ\s+(\d+\.\d+\.\d+(?:\.\d+)?)\s*$/im.exec(value);

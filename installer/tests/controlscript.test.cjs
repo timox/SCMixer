@@ -215,3 +215,28 @@ test('aucune poursuite après erreur, annulation, redémarrage ou version toujou
         assert.equal(introduction({ code }).at(-1), 'stop');
     assert.equal(introduction({ after: 'v20.0.0' }).at(-1), 'stop');
 });
+
+test('sonde TimoxVasio · nom avec version, sélection de la version la plus récente, exclusion des autres outils', () => {
+    const script = readFileSync(join(__dirname, '../config/timox.cjs'), 'utf8');
+    const versions = ['1.5.8','1.16.0','1.5.17'];
+    const registry = {
+        spawnSync(program, args) {
+            assert.equal(program,'reg.exe');
+            assert.ok(!args.includes('/e'));
+            return {stdout: versions.map((v,i) =>
+                'HKEY_LOCAL_MACHINE\\' + i + '\r\n    DisplayName    REG_SZ    TimoxVasio' +
+                (i ? ' ' + v : '') + '\r\n').join('\r\n') +
+                'HKEY_LOCAL_MACHINE\\X\r\n    DisplayName    REG_SZ    TimoxVasio SDK\r\n'};
+        },
+        execFileSync(program, args) {
+            return '    DisplayVersion    REG_SZ    ' + versions[Number(args[1].at(-1))];
+        }
+    };
+    let found;
+    runInNewContext(script, {
+        process: { argv: ['node','detect'] },
+        require: name => name === 'node:child_process' ? registry : require(name),
+        console: { log(value) { found=value; } }
+    });
+    assert.equal(found,'1.16.0');
+});
