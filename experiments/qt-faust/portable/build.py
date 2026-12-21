@@ -1,0 +1,39 @@
+from pathlib import Path
+import subprocess as sp
+import shutil
+import os
+
+src = Path(__file__).resolve().parent
+qt = Path(os.environ["QT_ROOT_DIR"])
+gen = Path("win-bench/build/faust")
+out = Path("Mixxx")
+out.mkdir()
+def run(*args, **kwargs):
+    print(*args,flush=True)
+    sp.run(args,check=True,timeout=240,**kwargs)
+
+flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
+for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
+    run(*flags,cpu,"-shared","-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
+        src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+inc=qt/"include"
+run(*flags,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets",
+    src/"Mixxx.cpp","-L",qt/"lib","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",out/"Mixxx.exe")
+run("windeployqt","--release","--no-translations","--compiler-runtime",out/"Mixxx.exe")
+for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
+    shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
+env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
+for option in [[],["--generic"]]:
+    run((out/"Mixxx.exe").resolve(),"--test",*option,env=env)
+shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
+shutil.copy2(src/"README.md",out/"Lisez-moi.md")
+for file in gen.glob("*.hpp"):
+    shutil.copy2(file,out)
+shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
+shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
+shutil.copy2(src/"model.json",out)
+shutil.copy2("console.png",out)
+shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
+for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
+    if not (out/(name+".dll")).exists():
+        raise RuntimeError(f"Missing {name}")
