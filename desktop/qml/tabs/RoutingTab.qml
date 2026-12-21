@@ -26,9 +26,10 @@ Item {
         }
         return id
     }
+    readonly property bool asio: engine?.audioBackend === "asio"
     readonly property bool pipeWire: engine?.audioBackend === "pipewire"
     function refresh() {
-        if (pipeWire) return
+        if (pipeWire || asio) return
         if (vasio && client)
             vasio.refreshFromEngine(client.baseUrl);
         if (physical)
@@ -69,6 +70,17 @@ Item {
         function onEventReceived(type, data) { if (type === "routing.changed" && tab.visible) tab.refresh() }
     }
 
+    Text {
+        visible: tab.asio
+        anchors.fill: parent
+        anchors.margins: Theme.space4
+        color: Theme.textPrimary
+        font.pixelSize: Theme.fontNormal
+        wrapMode: Text.WordWrap
+        text: !tab.asio ? "" : ("ASIO · " + tab.engine.audioSelection.driver + "\n" +
+            (tab.engine.audioSelection.only ? qsTr("%1 seul sur 1–2. Pour changer, arrêtez le moteur et choisissez le pilote.").arg(tab.engine.audioSelection.only)
+            : qsTr("Sélectionnez les entrées dans Mixage et les paires de sortie dans les destinations de chaque couloir Master et Cue.")))
+    }
     ColumnLayout {
         visible: tab.pipeWire
         anchors.fill: parent
@@ -92,7 +104,7 @@ Item {
         Item { Layout.fillHeight: true }
     }
     ColumnLayout {
-        visible: !tab.pipeWire
+        visible: !tab.pipeWire && !tab.asio
         anchors.fill: parent
         anchors.margins: 10
         spacing: 8

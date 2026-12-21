@@ -106,6 +106,7 @@ export class MutationTransaction {
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());
     // Les entrées de scsynth sont fixées au boot : au-delà, la session est enregistrée et le moteur redémarre.
+    this.#host.validateAudio?.(session);
     const inputs = inputChannelsNeeded(session);
     const capacity = this.#host.inputCapacity?.();
     if (Number.isInteger(capacity) && inputs > capacity) return this.#host.restartForInputs(session, inputs);

@@ -111,10 +111,58 @@ paths:
                   warnings: { type: array, items: { type: string } }
                   examples: { type: array, items: { type: string } }
         '404': { description: Classe sans aide locale }
+  /api/engine/audio:
+    get:
+      tags: [Moteur]
+      summary: Pilotes ASIO directs installés sous Windows, moteur arrêté
+      responses:
+        '200':
+          description: Pilotes
+          content: { application/json: { schema: { type: object, properties: { drivers: { type: array, items: { type: string } } } } } }
+    post:
+      tags: [Moteur]
+      summary: Lire les capacités du pilote ou ouvrir son panneau ASIO
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, driver]
+              properties:
+                action: { type: string, enum: [inspect, panel] }
+                driver: { type: string }
+      responses:
+        '200':
+          description: Canaux, fréquence et tampon préféré
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inputs: { type: integer }
+                  outputs: { type: integer }
+                  sampleRate: { type: integer }
+                  bufferFrames: { type: integer }
+    put:
+      tags: [Moteur]
+      summary: Mémoriser le pilote arrêté, driver null pour TimoxVasio, only pour une paire unique
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [driver, only]
+              properties:
+                driver: { type: [string, 'null'] }
+                only: { enum: [master, cue, null] }
+      responses:
+        '200': { $ref: '#/components/responses/EngineState' }
   /api/engine/start:
     post:
       tags: [Moteur]
-      summary: Lit l'horloge audio de TimoxVasio (409 TIMOXVASIO_NOT_READY s'il n'est pas prêt), démarre sclang et scsynth puis restaure la session
+      summary: Lit l'horloge du pilote sélectionné (409 TIMOXVASIO_NOT_READY s'il n'est pas prêt), démarre sclang et scsynth puis restaure la session
       description: >
         409 ENGINE_RESTART_REQUIRED si la session persistée dépasse le dimensionnement de scsynth (nombre
         maximal de sources ou largeur maximale) : le démarrage est refusé avant tout lancement de sclang.
@@ -3166,9 +3214,19 @@ components:
           maximum: 256
         inputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence d’entrée du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
         outputLatencyMs: { type: [number, 'null'], minimum: 0, description: "Latence de sortie du pilote physique, non publiée par TimoxVasio 1.1 (null)." }
+        audioSelection:
+          type: object
+          description: Choix Windows local et capacités de la dernière inspection.
+          properties:
+            driver: { type: [string, 'null'] }
+            only: { enum: [master, cue, null] }
+            inputs: { type: integer }
+            outputs: { type: integer }
+            sampleRate: { type: integer }
+            bufferFrames: { type: integer }
         audioBackend:
           type: string
-          enum: [pipewire]
+          enum: [pipewire, asio]
           description: Sous Linux, les ports JACK de scsynth sont routés par PipeWire. Les champs de supervision TimoxVasio restent vides.
         timoxVasio:
           description: >
