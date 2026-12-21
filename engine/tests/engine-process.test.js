@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { WindowsAudio } from '../src/runtime/asio.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -908,24 +910,27 @@ test('ASIO : annuler une inspection bloquée libère le moteur, sans changer de 
   assert.deepEqual(await engine.audio('list'), { drivers: ['Interface'] });
 });
 
-test('ASIO : une sonde muette ne verrouille pas le moteur et une réponse tardive est sans effet', async () => {
-  let finish;
+test('ASIO : le délai arrête uniquement le processus de la sonde, pas le panneau constructeur', async () => {
+  let closed;
   const windowsAudio = new WindowsAudio(
     fs.mkdtempSync(path.join(os.tmpdir(), 'mx-deadline-')),
-    async (action) => {
+    async (action, name, signal) => {
       if (action === 'list') return { drivers: ['Interface'] };
-      return new Promise((resolve) => {
-        finish = resolve;
-      });
+      if (action === 'panel') {
+        await wait(120);
+        assert.equal(signal.aborted, false);
+        return { inputs: 2, outputs: 8, sampleRate: 48000, bufferFrames: 128 };
+      }
+      const result = promisify(execFile)(process.execPath, ['-e', 'setTimeout(()=>{},30000)'], { signal });
+      closed = new Promise((resolve) => result.child.once('close', resolve));
+      return result;
     },
-    30,
+    60,
   );
   const { engine } = setup({ engine: { windowsAudio } });
-  await assert.rejects(engine.audio('select', 'Interface', null), /sans réponse/);
-  assert.equal(engine.state().audioSelection.probing, true);
-  await engine.audio('select', null, null);
-  finish({ inputs: 2, outputs: 8, sampleRate: 48000, bufferFrames: 128 });
-  await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(engine.audio('select', 'Interface', null), /sans réponse.*Sonde arrêtée/);
+  await closed;
   assert.equal(engine.state().audioSelection.driver, null);
   assert.equal(engine.state().audioSelection.probing, false);
+  assert.equal((await engine.audio('panel', 'Interface')).outputs, 8);
 });

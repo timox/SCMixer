@@ -44,39 +44,33 @@ export class WindowsAudio extends EventEmitter {
     const pending = new AbortController();
     this.pending = pending;
     this.emit('probe');
-    let timer;
-    // Un pilote bloqué ne retient pas la transition du moteur. Seul l'utilisateur
-    // peut arrêter son processus. Une réponse tardive ne valide jamais le choix.
-    const task = Promise.resolve()
-      .then(() => this.execute(action, name, pending.signal))
-      .finally(() => {
-        this.pending = null;
-        this.emit('probe');
-      });
+    // Le signal cible uniquement le processus enfant scmixer-asio de cette commande.
+    let expired = false;
+    const timer =
+      action === 'panel'
+        ? null
+        : setTimeout(() => {
+            expired = true;
+            pending.abort();
+          }, this.inspectionMs);
     try {
-      if (action === 'panel') return await task;
-      const limit = new Promise((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              unavailable(
-                'ASIO · ' +
-                  (name || 'inventaire') +
-                  ' sans réponse après ' +
-                  this.inspectionMs / 1000 +
-                  ' s. Vous pouvez arrêter la sonde et réessayer.',
-              ),
-            ),
-          this.inspectionMs,
-        );
-      });
-      return await Promise.race([task, limit]);
+      return await this.execute(action, name, pending.signal);
     } catch (error) {
+      if (expired)
+        throw unavailable(
+          'ASIO · ' +
+            (name || 'inventaire') +
+            ' sans réponse après ' +
+            this.inspectionMs / 1000 +
+            ' s. Sonde arrêtée. Réessayez ou choisissez un autre pilote.',
+        );
       if (pending.signal.aborted) throw unavailable('Sonde ASIO annulée.');
       if (error instanceof ApiError) throw error;
       throw unavailable('Sonde ASIO · ' + error.message);
     } finally {
       clearTimeout(timer);
+      this.pending = null;
+      this.emit('probe');
     }
   }
   async list() {

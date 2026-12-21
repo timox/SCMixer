@@ -7,7 +7,7 @@ Dans **Diagnostic → Moteur et journal**, arrêtez le moteur avant tout changem
 
 Choisissez votre interface. Vérifiez le nombre d’entrées et sorties, la fréquence et le tampon préféré. **Panneau ASIO…** ouvre les réglages du fabricant. Relisez les capacités après un changement. Avec deux sorties, choisissez **Master seul** ou **Cue seul** sur 1–2. La session conserve son câblage. Les destinations supplémentaires sont incompatibles avec ce mode.
 
-Si une inspection reste sans réponse pendant dix secondes, SCMixer signale l’erreur et libère la commande. Vous pouvez arrêter la sonde isolée puis réessayer. Une réponse tardive ne change pas le pilote sélectionné. Le panneau constructeur reste interactif jusqu’à sa fermeture.
+Si une inspection reste sans réponse pendant dix secondes, SCMixer arrête uniquement la sonde isolée, signale l’erreur et libère la commande. Le moteur et TimoxVasio restent intacts. Une réponse tardive ne change pas le pilote sélectionné. Le panneau constructeur reste interactif jusqu’à sa fermeture.
 
 Cliquez sur **Enregistrer le pilote**, puis **Démarrer**. Le choix reste local dans le fichier audio.json du dossier de données. Le moteur vérifie à nouveau le pilote au démarrage. Il signale les canaux absents et ne bascule pas sur un autre pilote.
 
