@@ -4,6 +4,7 @@ import shutil
 import os
 import json
 from profile_data import generate
+from version import stamp
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
@@ -12,6 +13,7 @@ out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
 generate(event.get("inputs", {}).get("model", ""), out)
+exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
     sp.run(args,check=True,timeout=240,**kwargs)
@@ -22,13 +24,13 @@ for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 inc=qt/"include"
 run(*flags,"-I",out,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mixxx.cpp","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",out/"Mixxx.exe")
-run("windeployqt","--release","--no-translations","--compiler-runtime",out/"Mixxx.exe")
+    src/"Mixxx.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",exe)
+run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
 for option in [[],["--generic"]]:
-    run((out/"Mixxx.exe").resolve(),"--test",*option,env=env)
+    run(exe.resolve(),"--test",*option,env=env)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(src/"README.md",out/"Lisez-moi.md")
 for file in gen.glob("*.hpp"):

@@ -19,6 +19,10 @@ permissions:
   contents: read
 jobs:
   portable:
+    outputs:
+      base: ${{ steps.build.outputs.base }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
     runs-on: windows-2022
     timeout-minutes: 18
     env:
@@ -50,13 +54,15 @@ jobs:
           tools: 'tools_mingw1310'
           cache: true
       - name: Construire puis tester la console
+        id: build
         shell: cmd
         run: |
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
           python experiments/qt-faust/portable/build.py
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
-          name: Mixxx-Windows-x64
+          name: ${{ steps.build.outputs.base }}-Windows-x64
           path: Mixxx/
           if-no-files-found: error
   verify-zip:
@@ -66,12 +72,42 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Mixxx-Windows-x64
-      - name: Tester le ZIP extrait sans Qt ni compilateur dans le PATH
+          artifact-ids: ${{ needs.portable.outputs.artifact }}
+          merge-multiple: true
+      - name: Vérifier la version Windows et tester les deux variantes sans Qt dans le PATH
         shell: cmd
+        run: python sources/portable/version.py
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [portable, verify-zip]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BASE: ${{ needs.portable.outputs.base }}
+      ARTIFACT: ${{ needs.portable.outputs.artifact }}
+      DIGEST: ${{ needs.portable.outputs.digest }}
+    steps:
+      - name: Joindre le ZIP vérifié à un brouillon GitHub
+        shell: bash
         run: |
-          set "PATH=%SystemRoot%\System32;%SystemRoot%"
-          start /wait "" Mixxx.exe --test
-          if not "%ERRORLEVEL%"=="0" exit /b 1
-          start /wait "" Mixxx.exe --test --generic
-          if not "%ERRORLEVEL%"=="0" exit /b 1
+          set -euo pipefail
+          zip="$BASE-Windows-x64.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > "$zip"
+          echo "$DIGEST  $zip" | sha256sum --check
+          model=$(unzip -p "$zip" build.json | jq -er .modelSha256)
+          {
+            echo "Extraire toute l’archive puis lancer $BASE.exe."
+            echo
+            echo "Commit $GITHUB_SHA"
+            echo
+            echo "SHA-256 du modèle $model"
+            echo
+            echo "SHA-256 du ZIP $DIGEST"
+          } > notes.md
+          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$BASE · Windows x64" --notes-file notes.md)
+          echo "[Télécharger le ZIP dans le brouillon $BASE]($url)" >> "$GITHUB_STEP_SUMMARY"

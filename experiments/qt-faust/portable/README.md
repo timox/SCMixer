@@ -1,6 +1,6 @@
 # Mixxx · 4 platines
 
-Décompresser toute l’archive puis ouvrir Mixxx.exe. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon de 256, les entrées et sorties affichées sur les tranches (par défaut 1–8 puis Master 1–2, Cue 3–4). Avec TimoxVasio, relier les quatre platines du logiciel DJ aux quatre paires de cette console dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
+Décompresser toute l’archive puis ouvrir le fichier SCMixer-Mixxx-….exe. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon de 256, les entrées et sorties affichées sur les tranches (par défaut 1–8 puis Master 1–2, Cue 3–4). Avec TimoxVasio, relier les quatre platines du logiciel DJ aux quatre paires de cette console dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
 
 Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni SuperCollider nécessaire.
 
@@ -16,7 +16,7 @@ Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucu
 
 Le manifeste model.json décrit les réglages et le routage compilés, sans importer une session arbitraire. Quatre sources de deux canaux, sans VST. Pilotes ASIO x64, échantillons little endian entiers 16/24/32 bits ou flottants 32 bits. Le pilote doit déjà annoncer suffisamment de canaux. Le moteur générique peut être trop lent pour tenir le temps réel. Le titre de la console indique la variante choisie selon le processeur.
 
-La commande Mixxx.exe --test lance un essai synthétique sans matériel et écrit console.png dans le dossier courant. Le code de sortie 0 indique la réussite. Pour reproduire la compilation depuis le dépôt, voir .github/workflows/mixxx-portable.yml. Sources du programme dans sources/portable, DSP générés joints, SC-DSP et FaustCollision sous GPL, Qt 6.8.3 lié dynamiquement (https://download.qt.io/archive/qt/6.8/6.8.3/). L’archive est un prototype non signé.
+Le lancement de cet exécutable avec --test lance un essai synthétique sans matériel et écrit console.png dans le dossier courant. Le code de sortie 0 indique la réussite. Pour reproduire la compilation depuis le dépôt, voir .github/workflows/mixxx-portable.yml. Sources du programme dans sources/portable, DSP générés joints, SC-DSP et FaustCollision sous GPL, Qt 6.8.3 lié dynamiquement (https://download.qt.io/archive/qt/6.8/6.8.3/). L’archive est un prototype non signé.
 
 ## Diagnostic de démarrage
 
