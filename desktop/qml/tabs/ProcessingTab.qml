@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../controls"
@@ -8,6 +9,38 @@ import SCMixer.Theme
 // La carte reste active pendant le réglage de l’étape dans son inspecteur.
 Item {
     id: tab
+
+    // La carte est déchargée quand on ouvre Session. Les préférences doivent lui survivre.
+    Settings {
+        id: probes
+        category: "LaneMap"
+        property string spectrumPoints: "{}"
+        property string spectrumChannels: "{}"
+        property string spectrumFields: "{}"
+    }
+    function modelProbes() {
+        const points = JSON.parse(probes.spectrumPoints)
+        const channels = JSON.parse(probes.spectrumChannels)
+        const fields = JSON.parse(probes.spectrumFields)
+        return Object.keys(points).filter(p => points[p]).map(p => {
+            const row = {point:p, mode:points[p] === "history" ? "history" : "spectrum"}
+            if (channels[p]) row.channels = channels[p]
+            if (Array.isArray(fields[p])) row.fields = fields[p]
+            return row
+        })
+    }
+    function restoreProbes(rows) {
+        const points = {}, channels = {}, fields = {}
+        for (const row of rows) {
+            points[row.point] = row.mode === "history" ? "history" : true
+            if (row.channels) channels[row.point] = row.channels
+            if (row.fields) fields[row.point] = row.fields
+        }
+        probes.spectrumChannels = JSON.stringify(channels)
+        probes.spectrumFields = JSON.stringify(fields)
+        probes.spectrumPoints = JSON.stringify(points)
+        if (laneLoader.item) laneLoader.item.resetModelProbes()
+    }
     property var vstCatalog: null
     property var vstInserts: null
     property var dspLibrary: null
@@ -116,6 +149,7 @@ Item {
         onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
+            probeSettings: probes
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp
             sourceModel: tab.sources

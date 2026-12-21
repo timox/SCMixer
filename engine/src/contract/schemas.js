@@ -450,8 +450,27 @@ export const Session = z.strictObject({
   lanes: z.lazy(() => Lanes),
 });
 
+export const ModelProbes = z
+  .array(
+    z.strictObject({
+      point: z.string().regex(/^[\w.-]+@[\w.-]+$/),
+      mode: z.enum(['spectrum', 'history']),
+      channels: z
+        .union([
+          z.literal('all'),
+          z.strictObject({
+            first: z.number().int().min(1).max(MAX_CHANNELS),
+            width: z.union([z.literal(1), z.literal(2)]),
+          }),
+        ])
+        .optional(),
+      fields: z.array(z.string().min(1)).optional(),
+    }),
+  )
+  .refine((rows) => new Set(rows.map((r) => r.point)).size === rows.length, 'Sonde en double.');
 export const PresetCreate = z.union([
-  z.strictObject({ name: name(), template: z.enum(['session', 'fourStereo']).optional() }),
+  z.strictObject({ name: name(), template: z.literal('session'), probes: ModelProbes.optional() }),
+  z.strictObject({ name: name(), template: z.literal('fourStereo').optional() }),
   z.strictObject({ name: name(), template: z.literal('pairStrips'), sourceId: z.string().min(1) }),
 ]);
 

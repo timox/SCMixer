@@ -431,6 +431,31 @@ Rectangle {
             }
         }
 
+        function test_modelProbesWithoutMap() {
+            const before = tab.modelProbes()
+            const rows = [{point:"pair-9@entry", mode:"history", channels:"all", fields:["peakDb"]},
+                {point:"pair-11@entry", mode:"spectrum", channels:{first:1,width:2}, fields:[]}]
+            try {
+                tab.visible = false
+                tab.restoreProbes(rows)
+                compare(tab.modelProbes(), rows)
+                openMap()
+                const view = laneView()
+                compare(view.spectrumPoints["pair-9@entry"],"history")
+                compare(view.spectrumChannels["pair-11@entry"],{first:1,width:2})
+                compare(view.visibleFields("pair-11@entry"),[])
+                view.setSpectrumPoint("pair-11@entry",false)
+                tab.visible = false
+                compare(tab.modelProbes(),[rows[0]])
+                tab.restoreProbes([])
+                compare(tab.modelProbes(),[])
+            } finally {
+                tab.restoreProbes(before)
+                root.standalone = true
+                tab.visible = true
+            }
+        }
+
         function test_pairProbes() {
             const pairs = [9,11,13,15]
             const split = {id:"sep",type:"splitter",mode:"pairs",bands:pairs.map(n => ({laneId:"pair-"+n}))}
