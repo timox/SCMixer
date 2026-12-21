@@ -1,0 +1,31 @@
+name: Mixxx Windows
+on:
+  pull_request:
+    paths:
+      - 'experiments/qt-faust/**'
+      - '.github/workflows/mixxx-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vanderaalle/faustcollision
+          ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
+          path: fc
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: SynthDef → FaustCollision → C++
+        shell: cmd
+        run: python experiments/qt-faust/windows.py
