@@ -190,6 +190,18 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
     const step = added.body.lane.steps[0];
     assert.equal(step.plugin.name, 'Effet test');
     assert.ok(step.plugin.state);
+    const commands = () =>
+      h.langs
+        .at(-1)
+        .commands()
+        .filter((c) => c.includes('~mxVstChannels.')).length;
+    const before = commands();
+    const same = await h.call('PATCH', bandPath + '/steps/' + step.id, {
+      firstChannel: 1,
+      revision: added.body.lane.revision,
+    });
+    assert.equal(same.status, 200);
+    assert.equal(commands(), before);
     const bypass = await h.call('PATCH', bandPath + '/steps/' + step.id, {
       bypass: true,
       revision: added.body.lane.revision,

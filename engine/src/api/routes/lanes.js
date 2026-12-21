@@ -767,6 +767,7 @@ export function registerLaneRoutes(api, engine, variants) {
                 );
               const previous = step.firstChannel ?? 1;
               inverse = { firstChannel: previous };
+              if (previous === edit.firstChannel) return { unchanged: true };
               locateStep(findLane(next, lane.id), step.id).step.firstChannel = edit.firstChannel;
               const channels = (first) =>
                 `~mxVstChannels.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${first - 1})`;

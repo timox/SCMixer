@@ -26,13 +26,17 @@ ColumnLayout {
     // Premier canal de la source envoyé à l'effet quand il est plus étroit que la source.
     readonly property int signalWidth: source?.routedWidth ?? source?.width ?? 2
     property int firstChannel: 0
+    readonly property string channelMap: JSON.stringify([sourceId, signalWidth, source?.inputs])
+    onChannelMapChanged: firstChannel = 0
     readonly property int effectWidth: selectedEffect?.layout?.inputs?.[0] ?? 0
     readonly property var channelChoices: {
         const width = panel.signalWidth
         const n = effectWidth
         if (!n || n >= width) return []
         const list = []
-        for (let first = 1; first - 1 + n <= width; first += n === 2 && source?.inputs?.every(p => p.width === 2) ? 2 : 1)
+        if (n === 2 && source?.inputs?.length && source.inputs.every(p => p.width === 2))
+            return source.inputs.map((p,i) => ({first:2*i+1, label:qsTr("Entrées %1–%2").arg(p.first).arg(p.first+1)}))
+        for (let first = 1; first - 1 + n <= width; ++first)
             list.push({first, label: n === 1 ? qsTr("Canal %1").arg(first) : qsTr("Canaux %1 à %2").arg(first).arg(first + n - 1)})
         return list
     }
