@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { WebSocket } from 'ws';
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startHarness } from './helpers/api-harness.js';
@@ -295,8 +297,26 @@ test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme
   assert.deepEqual(JSON.parse(fs.readFileSync(h.presets.fileOf(model.body.id), 'utf8')).probes, probes);
   const empty = await save([]);
   const load = async (row) => (await h.call('POST', '/api/presets/' + row.body.id + '/apply')).body;
-  assert.deepEqual((await load(empty)).probes, []);
-  assert.deepEqual((await load(model)).probes, probes);
+  const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
+  const received = [];
+  ws.on('message', (raw) => {
+    const message = JSON.parse(String(raw));
+    if (message.type === 'modelProbes') received.push(message.data.probes);
+  });
+  try {
+    await once(ws, 'open');
+    assert.deepEqual((await load(empty)).probes, []);
+    assert.deepEqual((await load(model)).probes, probes);
+    const legacy = await h.call('POST', '/api/presets', { name: 'Classique' });
+    assert.equal((await load(legacy)).probes, undefined);
+    const pong = once(ws, 'pong', { signal: AbortSignal.timeout(5000) });
+    ws.ping();
+    await pong;
+    assert.deepEqual(received, [[], probes]);
+  } finally {
+    ws.close();
+  }
+
   assert.equal((await save([probes[0], probes[0]])).status, 400);
   assert.equal((await save([{ point: 'lane-master@entry', mode: 'unknown' }])).status, 400);
 });

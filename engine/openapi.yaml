@@ -1854,6 +1854,13 @@ x-websocket:
         properties:
           id: { type: string, enum: [master, cue] }
           revision: { type: integer, minimum: 0 }
+    modelProbes:
+      description: Après application réussie d’un modèle avec sondes, quel que soit le client. Absence d’événement pour les anciens modèles.
+      data:
+        type: object
+        required: [probes]
+        properties:
+          probes: { $ref: '#/components/schemas/ModelProbes' }
     presets.changed:
       description: Un preset a été créé ou supprimé (removed). Relire GET /api/presets.
       data:

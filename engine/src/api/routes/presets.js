@@ -31,15 +31,13 @@ export function registerPresetRoutes(api, engine, presets) {
       const valid = new Set(saved?.map((p) => p.point));
       const omittedProbes = probes?.map((p) => p.point).filter((point) => !valid.has(point));
       changed(id);
-      res
-        .status(201)
-        .json({
-          id,
-          name,
-          createdAt,
-          ...(omittedProbes?.length && { omittedProbes }),
-          ...(template && { withOutputs: true }),
-        });
+      res.status(201).json({
+        id,
+        name,
+        createdAt,
+        ...(omittedProbes?.length && { omittedProbes }),
+        ...(template && { withOutputs: true }),
+      });
     }),
   );
 
@@ -61,6 +59,7 @@ export function registerPresetRoutes(api, engine, presets) {
         assertModelsAvailable(next, engine.state().models);
         return { session: next, replaceAllSources: true, code: applyPresetCode(current, next, meterIdFor) };
       });
+      if (probes) engine.emit('modelProbes', { probes });
       res.json({ ...statePayload(engine, session), ...(probes && { probes }) });
     }),
   );

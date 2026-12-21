@@ -14,7 +14,9 @@ Presets::Presets(ApiClient *client, QObject *parent)
         }
     });
     // Pilotage par les événements : la liste suit presets.changed, quelle que soit l'origine du changement.
-    connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &) {
+    connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &data) {
+        if (type == "modelProbes" && data.value("probes").isArray())
+            emit probesLoaded(data.value("probes").toVariant().toList());
         if (type == QStringLiteral("presets.changed"))
             refresh();
     });
@@ -92,8 +94,6 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
             if (response.contains("omittedProbes"))
                 setError(tr("Modèle enregistré sans les sondes absentes ou incompatibles suivantes · %1")
                              .arg(response.value("omittedProbes").toStringList().join(", ")));
-            if (response.contains("probes"))
-                emit probesLoaded(response.value("probes").toList());
             if (request)
                 emit saved(request, name);
         },

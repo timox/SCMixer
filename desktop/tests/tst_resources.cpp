@@ -851,6 +851,9 @@ private slots:
         QCOMPARE(probes.size(), 0);
         presets.load("p2");
         transport.reply(oldRead + 9, 200, R"({"probes":[{"point":"lane-master@entry","mode":"history"}]})");
+        QCOMPARE(probes.size(), 0);
+        emit channel.textReceived(
+            R"({"type":"modelProbes","data":{"probes":[{"point":"lane-master@entry","mode":"history"}]}})");
         QCOMPARE(probes.size(), 1);
         QCOMPARE(probes.first().first().toList(), rows);
     }
