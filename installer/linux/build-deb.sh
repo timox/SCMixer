@@ -44,7 +44,7 @@ Architecture: $arch
 Maintainer: SCMixer <noreply@users.noreply.github.com>
 Section: sound
 Priority: optional
-Depends: libc6 (>= 2.38), libstdc++6 (>= 14), libgcc-s1, nodejs (>= 20.19), supercollider-language (>= 3.13), supercollider-server, pipewire-bin, pipewire-jack, libqt6core6t64 (>= 6.8), libqt6gui6, libqt6network6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6websockets6, qt6-qpa-plugins, qml6-module-qtcore, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window
+Depends: libc6 (>= 2.38), libstdc++6 (>= 14), libgcc-s1, nodejs (>= 20.19), supercollider-language (>= 3.13), supercollider-server, pipewire-bin, pipewire-jack, libqt6core6t64 (>= 6.8), libqt6gui6, libqt6widgets6, libqt6network6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6websockets6, qt6-qpa-plugins, qml6-module-qtcore, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window
 Recommends: qt6-wayland, qpwgraph
 Description: SCMixer pour PipeWire (version expérimentale)
  Interface Qt et moteur SuperCollider avec ports JACK sous PipeWire.
