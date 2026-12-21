@@ -43,13 +43,19 @@ Rectangle {
     readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
     readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
                                                 : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
-    readonly property var pair: channels?.first === 1 && channels.width === 2 ? view.probePair(node.point) : null
-    readonly property var levels: pair && frame?.stereoRms?.length === 2
-        ? frame.stereoRms.map(v => 20 * Math.log10(Math.max(0.000001, v))) : frame?.channelRmsDb || []
+    readonly property var pair: {
+        if (channels?.width === 2 && channels.first === 1) return view.probePair(node.point)
+        if (lane?.width !== 2 || channels || lane.kind !== "source") return null
+        const index = view.sourceModel?.indexOf(lane.sourceId) ?? -1
+        const inputs = index >= 0 ? view.sourceModel.get(index)?.inputs : null
+        return inputs?.length === 1 && inputs[0].width === 2 ? {first:inputs[0].first} : null
+    }
+    readonly property var levels: frame?.stereoRms?.length === 2
+        ? Array.from(frame.stereoRms, v => 20 * Math.log10(Math.max(0.000001, v))) : frame?.channelRmsDb || []
     function channelName(index) {
-        if (!pair) return String(index + 1)
+        if (!frame?.stereoRms) return String(index + 1)
         const side = index ? qsTr("D") : qsTr("G")
-        return ((pair.first ?? 1) + index) + " " + side
+        return ((pair?.first ?? channels?.first ?? 1) + index) + " " + side
     }
     readonly property string channelText: pair?.first ? qsTr("Entrées %1 · ").arg(view.channelRange(pair.first,2))
                                                    : pair?.sum ? qsTr("Sortie de somme · 1–2 · ") : channels ? qsTr("Can. %1 · ").arg(view.channelRange(channels.first, channels.width))
@@ -196,7 +202,7 @@ Rectangle {
                     }
                     HoverHandler { id: channelHover }
                     ToolTip.visible: channelHover.hovered
-                    ToolTip.text: (probe.pair ? qsTr("%1 · canal local %2 · RMS alternatif %3 dBFS").arg(probe.channelName(index)).arg(index + 1).arg(db.toFixed(1))
+                    ToolTip.text: (probe.frame?.stereoRms ? qsTr("%1 · canal local %2 · RMS alternatif %3 dBFS").arg(probe.channelName(index)).arg(index + (probe.channels?.first ?? 1)).arg(db.toFixed(1))
                                               : qsTr("Canal %1 · RMS %2 dBFS").arg(index + 1).arg(db.toFixed(1)))
                 }
             }

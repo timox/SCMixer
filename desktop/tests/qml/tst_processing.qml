@@ -403,6 +403,34 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_singleStereoProbe() {
+            const sourceId = stateFixture.sources[0].id
+            targets.laneData = [{id:"solo-pair",kind:"source",sourceId,name:"Platine",width:2,steps:[],revision:1}]
+            openMap()
+            const view = laneView()
+            const point = "solo-pair@entry"
+            try {
+                view.sourceModel = {indexOf: id => id === sourceId ? 0 : -1,
+                                    get: i => ({ inputs:[{first:15,width:2}] })}
+                view.openLane("solo-pair")
+                view.setSpectrumPoint(point,true)
+                tryVerify(() => !!inMap(view,"lane-spectrum-point-"+point))
+                const probe = inMap(view,"lane-spectrum-point-"+point)
+                verify(probe.caption.includes("Entrées 15–16"))
+                fakeApi.eventReceived("laneSpectrum",{point,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-6})
+                tryCompare(probe,"levels",[-20,-40])
+                compare(probe.channelName(0),"15 G")
+                compare(probe.channelName(1),"16 D")
+                probe.measurements.open()
+                const choice = findChild(probe.measurements.contentItem,"lane-measure-channels")
+                compare(choice.choices.length,3)
+                probe.measurements.close()
+            } finally {
+                view.setSpectrumPoint(point,false)
+                root.standalone = true
+            }
+        }
+
         function test_pairProbes() {
             const pairs = [9,11,13,15]
             const split = {id:"sep",type:"splitter",mode:"pairs",bands:pairs.map(n => ({laneId:"pair-"+n}))}
