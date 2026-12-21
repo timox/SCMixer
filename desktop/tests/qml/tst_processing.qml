@@ -707,6 +707,40 @@ Rectangle {
             compare(combo.currentIndex,0)
         }
 
+        function test_askVstPair() {
+            targets.laneData = [{id:"music",kind:"source",width:8,inputPairs:[9,11,13,15],name:"Paires",steps:[],revision:1}]
+            openMap()
+            const view = laneView()
+            tryVerify(() => view.editable && view.lanes.length === 1)
+            view.vstCatalog = {document:{effects:[{path:"test.vst3",layout:{inputs:[2],outputs:[2]}}]},refresh:()=>{}}
+            const body = {type:"vst3",pluginPath:"test.vst3"}
+            let sent = false
+            view.withVstPair(view.rowOf("music"),body,()=>{sent=true})
+            const dialog = findChild(view,"lane-vst-pair")
+            tryCompare(dialog,"opened",true)
+            const list = findChild(dialog.contentItem,"lane-vst-pair-list")
+            compare(list.currentIndex,-1)
+            compare(dialog.options.map(o=>o.first),[1,3,5,7])
+            compare(dialog.options[2].label,"Entrées 13–14")
+            verify(!sent)
+            list.currentIndex = 2
+            dialog.accept()
+            verify(sent)
+            compare(body.firstChannel,5)
+        }
+
+        function test_routedEffectChannels() {
+            const step = {id:"clip",type:"processing",custom:true,stage:"laneClip",settings:{thresholdDb:0},canRouteChannels:true,routedWidth:2}
+            targets.laneData = [{id:"music",kind:"source",width:8,name:"Paires",steps:[{stage:"input",id:"in",type:"processing",inputFold:"unity"},step],revision:1}]
+            openMap()
+            const view = laneView()
+            tryVerify(() => view.editable && view.lanes.length === 1)
+            view.openSheet(view.rowOf("music"),step)
+            const choice = child(view,"lane-effect-channels")
+            compare(choice.model.length,3)
+            compare(choice.choices[2].range,{first:2,width:1})
+        }
+
         function test_laneSidechain() {
             const step = {id:"comp",stage:"inputCompressor",model:"inputCompressor",type:"processing"}
             targets.laneData = [

@@ -177,6 +177,13 @@ export function rootLane(lanes, lane) {
   for (let i = 0; lane?.kind === 'band' && i <= LANE_LIMITS.maxDepth; i++) lane = splitterOwner(lanes, lane.splitterId);
   return lane?.kind === 'band' ? undefined : lane;
 }
+/** Largeur utile après Entrée. Un découpage fréquentiel conserve les canaux du signal. */
+export function routedWidth(session, lane) {
+  const root = rootLane(session.lanes, lane);
+  if (root?.kind !== 'source') return root?.width ?? 2;
+  if (root.steps[0]?.inputFold || root.steps[1]?.mode === 'pairs') return 2;
+  return session.sources.find((s) => s.id === root.sourceId)?.width ?? 2;
+}
 /** Niveau de découpage : 0 pour un couloir ordinaire, 1 pour une bande, 2 pour une bande de bande. */
 export function laneDepth(lanes, lane) {
   let depth = 0;

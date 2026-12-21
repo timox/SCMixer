@@ -1,7 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
-import { rootLane } from '../contract/lanes.js';
+import { rootLane, routedWidth } from '../contract/lanes.js';
 import { ApiError } from '../contract/errors.js';
 import { VstInserts } from './vst-inserts.js';
+
+function pluginRoute(session, root, inserting, first) {
+  const width = routedWidth(session, root);
+  const source = root.kind === 'source' && session.sources.find((s) => s.id === root.sourceId);
+  return {
+    width,
+    reduced: width < source?.width,
+    requirePair:
+      inserting &&
+      width > 2 &&
+      (first === undefined || (source?.inputs?.every((p) => p.width === 2) && first % 2 === 0)),
+  };
+}
 
 // Une chaîne VST3 par couloir ; `lane` est le couloir qui porte le programme (celui du répartiteur pour une bande).
 export function vstChains(session) {
@@ -98,9 +111,10 @@ export class VstRack {
       if (!saved && lane.steps[position].stage === 'input')
         throw new ApiError('VALIDATION', 400, 'Le signal de la source est disponible après son entrée.');
       const first = saved?.firstChannel ?? firstChannel ?? 1;
-      if (first > (source.width ?? 2))
-        throw new ApiError('VALIDATION', 400, `Canal ${first} absent : la source a ${source.width ?? 2} canaux.`);
-      if (!saved) await rack.checkLayout?.(pluginPath, source.width ?? 2, first);
+      const width = routedWidth(this.#host.session(), lane);
+      if (first > width)
+        throw new ApiError('VALIDATION', 400, `Canal ${first} absent : le routage fournit ${width} canaux.`);
+      if (!saved) await rack.checkLayout?.(pluginPath, width, first);
       const missing = saved && rack.list(sourceId).find((r) => r.instanceId === instanceId && r.status === 'missing');
       if (missing) await rack.remove(sourceId, instanceId);
       let opened;
@@ -113,6 +127,7 @@ export class VstRack {
           this.#anchor(lane, position + (saved ? 1 : 0), rack),
           Boolean(missing),
           first,
+          pluginRoute(this.#host.session(), lane, !saved, firstChannel),
         );
         if (opened.created) {
           const record = opened.record;
@@ -181,6 +196,12 @@ export class VstRack {
             this.#anchor(lane, lane.steps.indexOf(step) + 1, rack),
             false,
             step.firstChannel ?? 1,
+            pluginRoute(
+              session,
+              lane.lane,
+              step.id === strictId && !this.#host.session().lanes.some((l) => l.steps.some((s) => s.id === step.id)),
+              step.firstChannel,
+            ),
           );
           if (step.id === strictId)
             Object.assign(step.plugin, await rack.saveProgram(lane.sourceId, step.id, record.generation));

@@ -235,7 +235,15 @@ Dans l’**Inspecteur** d’un effet compatible, choisissez tous les canaux, un 
 
 Placez une mesure avant l’effet et une autre après. Ouvrez chaque mesure et choisissez **3–4** sur les deux pour comparer la même paire. Repassez sur **1–2** pour vérifier que l’autre paire reste intacte. La sélection d’une sonde modifie uniquement ce que vous observez. Sur un couloir de plus de deux canaux, les barres numérotées permettent aussi de repérer les canaux actifs.
 
+### Largeur du signal et effets
+
+Le **séparateur de voies** envoie une paire stéréo dans chaque branche. La somme fournit aussi deux canaux. Un **séparateur de fréquences** conserve la largeur du signal dans chaque bande. Quatre bandes d’un signal stéréo donnent donc quatre branches stéréo. Une instance dans une branche traite uniquement cette branche.
+
+La carte indique **Partiel · 2/8** quand un effet traite deux des huit canaux. Si une sélection déborde du nouveau routage, revenez dans l’inspecteur du traitement et corrigez-la avant de réduire la largeur. L’API expose la largeur utile dans `routedWidth` et la largeur du bus principal du VST3 actif dans `pluginWidth`. Le bus principal doit avoir autant de sorties que d’entrées. Cette vérification ne certifie pas les bus auxiliaires du plug-in.
+
 ### Choisir les canaux d’un VST3
+
+Sur une source de plusieurs paires, choisissez la paire dès l’insertion d’un VST3 stéréo ou utilisez **Entrée → Séparer puis sommer**. Si le format est inconnu, l’option « Bus entier » tente une ouverture à la largeur du bus. Si le VST3 ne gère que deux canaux, recommencez avec la paire voulue. Les sessions existantes conservent leur affectation.
 
 Cliquez sur le bloc VST3. Si l’effet ouvert traite moins de canaux que le couloir, choisissez **Canaux traités par le VST3** dans l’Inspecteur. La carte indique les canaux du couloir. Les autres passent sans cet effet. Le choix reste enregistré dans la session.
 

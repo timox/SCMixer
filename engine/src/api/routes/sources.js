@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { routedWidth } from '../../contract/lanes.js';
 import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS, SourcePatch } from '../../contract/schemas.js';
 import { stageResponse } from './curve-response.js';
@@ -43,20 +44,29 @@ const SourcePreview = z.strictObject({
 });
 const VizRequest = z.strictObject({ enabled: z.boolean() });
 
-export function sourcePayload(engine, source) {
+export function sourcePayload(engine, source, session) {
+  const lane = session.lanes?.find((l) => l.sourceId === source.id);
+  const width = lane && routedWidth(session, lane);
   const vizIndex = engine.vizIndex(source.id);
   const inserts = engine.vstInserts(source.id);
-  return { ...source, ...(inserts.length && { inserts }), vizEnabled: vizIndex !== null, vizIndex };
+  return {
+    ...source,
+    ...(width < source.width && { routedWidth: width }),
+    ...(inserts.length && { inserts }),
+    vizEnabled: vizIndex !== null,
+    vizIndex,
+  };
 }
 
 export function registerSourceRoutes(api, engine) {
   const sourceOf = (session, id) =>
-    sourcePayload(engine, find({ sources: describeSources(session.sources, engine.cachedInputDevice()) }, id));
+    sourcePayload(engine, find({ sources: describeSources(session.sources, engine.cachedInputDevice()) }, id), session);
   api.get(
     '/sources',
     route(async (req, res) => {
       const device = await engine.inputDevice();
-      res.json(describeSources(engine.session().sources, device).map((source) => sourcePayload(engine, source)));
+      const session = engine.session();
+      res.json(describeSources(session.sources, device).map((source) => sourcePayload(engine, source, session)));
     }),
   );
   // Avant '/sources/:id'.
@@ -78,7 +88,7 @@ export function registerSourceRoutes(api, engine) {
           : patchSource(current, sourceId, draft, device.inputChannelCount);
       const id = sourceId ?? next.sources.at(-1).id;
       const source = describeSources(next.sources, device).find((s) => s.id === id);
-      res.json({ source: sourcePayload(engine, source) });
+      res.json({ source: sourcePayload(engine, source, next) });
     }),
   );
 

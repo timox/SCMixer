@@ -1218,6 +1218,17 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.equal(await set({ mode: 'sum' }), 400);
   assert.equal(await set({ mode: 'sum', gain: 'average' }), 200);
   assert.equal(lane.steps[0].inputFold, 'average');
+  const dsp = lane.steps.find((s) => s.canRouteChannels);
+  assert.equal(dsp.routedWidth, 2);
+  assert.equal(
+    (
+      await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + dsp.id, {
+        revision: lane.revision,
+        channels: { first: 3, width: 2 },
+      })
+    ).status,
+    400,
+  );
   const inputId = lane.steps[0].id;
   assert.ok(laneSpectrumCode(h.engine.session(), [lane.id + '@' + inputId]).includes(',"' + inputId + '"]'));
   assert.ok(

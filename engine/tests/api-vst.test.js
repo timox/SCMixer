@@ -324,7 +324,7 @@ test('inserts de session : rappel du programme, plugin manquant, isolement, gén
   assert.ok(h.engine.log().lines.some((line) => line.text.includes('processus isolé du plug-in s’est arrêté')));
 });
 
-for (const width of [4, 66]) {
+for (const width of [4, 8, 66]) {
   test('couloir de ' + width + ' canaux : déplacer un VST stéréo sans rouvrir son programme', async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-pair-'));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -345,8 +345,8 @@ for (const width of [4, 66]) {
     await h.sourceWithStages({
       name: 'Paires',
       inputs:
-        width === 66
-          ? Array.from({ length: 33 }, (_, i) => ({ first: 1 + 2 * i, width: 2 }))
+        width !== 4
+          ? Array.from({ length: width / 2 }, (_, i) => ({ first: (width === 8 ? 9 : 1) + 2 * i, width: 2 }))
           : [
               { first: 3, width: 2 },
               { first: 1, width: 2 },
@@ -354,12 +354,37 @@ for (const width of [4, 66]) {
     });
     const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === 'src-1');
     const base = '/api/lanes/' + lane.id;
-    const added = await h.call('POST', base + '/steps', {
-      type: 'vst3',
-      pluginPath: file,
-      revision: lane.revision,
-      after: lane.steps[0].id,
-    });
+    const data = { type: 'vst3', pluginPath: file, revision: lane.revision, after: lane.steps[0].id };
+    if (width === 8) {
+      const split = await h.call('PATCH', base + '/steps/' + lane.steps[0].id, {
+        revision: lane.revision,
+        pairRouting: { mode: 'separate', gain: 'unity' },
+      });
+      assert.equal(split.status, 200, JSON.stringify(split.body.error));
+      const branch = '/api/lanes/' + split.body.lane.steps[1].bands[2].laneId;
+      const band = (await h.call('GET', branch)).body;
+      const inserted = await h.call('POST', branch + '/steps', {
+        type: 'vst3',
+        pluginPath: file,
+        revision: band.revision,
+      });
+      assert.equal(inserted.status, 200, JSON.stringify(inserted.body.error));
+      const effect = inserted.body.lane.steps[0];
+      assert.equal(effect.routedWidth, 2);
+      assert.equal(effect.pluginWidth, 2);
+      assert.ok(
+        h.langs
+          .at(-1)
+          .commands()
+          .some((c) => c.includes('~mxVstOpen.') && c.includes(',0,2)')),
+      );
+      return;
+    }
+    const denied = await h.call('POST', base + '/steps', data);
+    assert.equal(denied.body.error.code, 'VST3_LAYOUT');
+    assert.match(denied.body.error.message, /Choisissez une paire/);
+    assert.equal((await h.call('POST', base + '/steps', { ...data, firstChannel: 2 })).status, 409);
+    const added = await h.call('POST', base + '/steps', { ...data, firstChannel: 1 });
     assert.equal(added.status, 200, JSON.stringify(added.body));
     const insert = (lane) => lane.steps.find((s) => s.type === 'vst3');
     const step = insert(added.body.lane);
@@ -386,6 +411,11 @@ for (const width of [4, 66]) {
         .some((c) => c.includes(`~mxVstChannels.("src-1","${step.id}",2)`)),
     );
     assert.equal((await patch(1)).status, 409);
+    const fold = (revision) =>
+      h.call('PATCH', base + '/steps/' + lane.steps[0].id, { revision, pairRouting: { mode: 'sum', gain: 'unity' } });
+    const conflict = await fold(moved.body.lane.revision);
+    assert.equal(conflict.body.error.code, 'VST3_LAYOUT');
+    assert.equal(insert((await h.call('GET', base)).body).firstChannel, 3);
     await h.engine.stop();
     await h.engine.start();
     const restored = (await h.call('GET', base)).body;
@@ -400,5 +430,9 @@ for (const width of [4, 66]) {
     );
     const undo = await patch(moved.body.inverse.firstChannel, restored.revision);
     assert.equal(insert(undo.body.lane).firstChannel, 1);
+    const folded = await fold(undo.body.lane.revision);
+    assert.equal(folded.status, 200, JSON.stringify(folded.body.error));
+    assert.equal(insert(folded.body.lane).routedWidth, 2);
+    assert.equal((await patch(3, folded.body.lane.revision)).status, 400);
   });
 }

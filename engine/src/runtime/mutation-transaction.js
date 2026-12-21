@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { spectrumPointProblem } from '../contract/lanes.js';
+import { spectrumPointProblem, routedWidth } from '../contract/lanes.js';
 import { ApiError } from '../contract/errors.js';
 import { laneSplitterCode } from '../sc/lane-splitters.js';
 import { variantSessionCode } from '../sc/variant-code.js';
@@ -65,6 +65,27 @@ export class MutationTransaction {
       return structuredClone(this.#host.session());
     }
     const session = materialize(requested, this.#host.session());
+    // Vérifier avant toute commande audio : une instance ouverte peut être réutilisée.
+    if (ctx.vst && !replaceAllSources)
+      for (const chain of vstChains(session)) {
+        const width = routedWidth(session, chain.lane);
+        for (const record of ctx.vst.list(chain.sourceId)) {
+          const step = chain.steps.find((s) => s.id === record.instanceId);
+          if (!step || record.status !== 'active') continue;
+          const n =
+            record.pluginWidth ??
+            routedWidth(
+              this.#host.session(),
+              this.#host.session().lanes.find((l) => l.id === chain.lane.id),
+            );
+          if ((step.firstChannel ?? 1) - 1 + n > width)
+            throw new ApiError(
+              'VST3_LAYOUT',
+              409,
+              `${record.name} : ${n} canaux à partir du canal ${step.firstChannel ?? 1}, le nouveau routage en fournit ${width}. Modifiez les canaux du VST3 avant de changer le routage.`,
+            );
+        }
+      }
     const processingCode = [
       code,
       sourceLaneCode(session, this.#host.session(), replaceAllSources),

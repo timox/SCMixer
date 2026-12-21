@@ -24,6 +24,7 @@ import {
   reaches,
   routingIssue,
   rootLane,
+  routedWidth,
   laneRenderInput,
   splitterOwner,
   LaneFile,
@@ -156,6 +157,7 @@ function presentLane(lane, session, engine, variants) {
     }
     if (step.variant?.originEffectId) step.variant = documentVariant(step.variant);
     if (width > 1 && canRouteChannels(lane, step)) step.canRouteChannels = true;
+    if (step.canRouteChannels || step.type === 'vst3') step.routedWidth = routedWidth(session, lane);
     if (step.type === 'vst3') {
       const state = inserts.find((r) => r.instanceId === step.id);
       step.status = state?.status ?? 'unavailable';
@@ -264,7 +266,12 @@ export function registerLaneRoutes(api, engine, variants) {
       settings: z.record(z.string(), z.json()).optional(),
     }),
     z.strictObject({ ...placement, type: z.literal('selector'), pointB: z.string().min(1) }),
-    z.strictObject({ ...placement, type: z.literal('vst3'), pluginPath: z.string().min(1) }),
+    z.strictObject({
+      ...placement,
+      type: z.literal('vst3'),
+      pluginPath: z.string().min(1),
+      firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
+    }),
   ]);
   async function change(req, res, version, edit) {
     const token = randomUUID();
@@ -700,7 +707,7 @@ export function registerLaneRoutes(api, engine, variants) {
         return change(req, res, revision ?? initial.revision, (lane, next) => {
           const { step } = locateStep(lane, selected.id);
           const range = edit.channels;
-          if (!canRouteChannels(lane, step) || (range && range.first + range.width - 1 > widthOf(next, lane)))
+          if (!canRouteChannels(lane, step) || (range && range.first + range.width - 1 > routedWidth(next, lane)))
             throw new ApiError('VALIDATION', 400, 'Canaux incompatibles avec le traitement.');
           if (range) step.channels = range;
           else delete step.channels;
@@ -750,10 +757,14 @@ export function registerLaneRoutes(api, engine, variants) {
               throw new ApiError('ENGINE_BUSY', 409, 'Cet insert VST3 est indisponible.');
             const next = structuredClone(current);
             if ('firstChannel' in edit) {
-              const width = widthOf(current, lane);
+              const width = routedWidth(current, lane);
               const n = record.pluginWidth ?? width;
-              if (n >= width || edit.firstChannel - 1 + n > width)
-                throw new ApiError('VALIDATION', 400, 'Les canaux du VST3 doivent tenir dans le couloir.');
+              if (edit.firstChannel - 1 + n > width)
+                throw new ApiError(
+                  'VALIDATION',
+                  400,
+                  'Le VST3 dépasse les canaux disponibles à cet endroit du routage.',
+                );
               const previous = step.firstChannel ?? 1;
               inverse = { firstChannel: previous };
               locateStep(findLane(next, lane.id), step.id).step.firstChannel = edit.firstChannel;
