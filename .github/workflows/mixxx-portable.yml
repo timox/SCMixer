@@ -5,6 +5,16 @@ on:
       - 'experiments/qt-faust/**'
       - '.github/workflows/mixxx-portable.yml'
   workflow_dispatch:
+    inputs:
+      model:
+        description: Profil numérique SCMixer (vide pour Mixxx par défaut)
+        type: string
+        required: false
+      request:
+        description: Identifiant de suivi SCMixer
+        type: string
+        required: false
+run-name: Mixxx portable ${{ inputs.request }}
 permissions:
   contents: read
 jobs:
@@ -29,6 +39,7 @@ jobs:
       - name: FaustCollision
         shell: cmd
         run: |
+          python -B experiments/qt-faust/portable/test_profile.py || exit /b 1
           python -m pip install numpy==2.2.6 || exit /b 1
           python experiments/qt-faust/windows.py --generate
       - uses: jurplel/install-qt-action@v4

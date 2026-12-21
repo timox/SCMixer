@@ -8,6 +8,7 @@ import SCMixer.Theme
 Item {
     id: tab
     required property var resource
+    readonly property var buildInfo: resource?.portable ?? ({})
     property string probeError: ""
     function saveCurrentModel() {
         probeError = ""
@@ -134,6 +135,37 @@ Item {
         }
         ErrorBanner { Layout.fillWidth: true; text: tab.probeError || tab.resource?.error || ""; onDismissed: { tab.probeError = ""; tab.resource.dismissError() } }
 
+        ColumnLayout {
+            visible: !!tab.buildInfo.phase
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("Windows · %1 · %2").arg(tab.buildInfo.name ?? "").arg(tab.buildInfo.message ?? "")
+                color: tab.buildInfo.phase === "error" ? Theme.warn : Theme.textPrimary
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                ActionButton {
+                    objectName: "dispatch-model"
+                    visible: tab.buildInfo.phase === "ready"
+                    text: qsTr("Compiler sur GitHub Actions")
+                    onClicked: tab.resource.dispatchPortable()
+                }
+                ActionButton {
+                    visible: !!tab.buildInfo.url
+                    text: qsTr("Suivre sur GitHub")
+                    onClicked: if (!Qt.openUrlExternally(tab.buildInfo.url)) tab.probeError = qsTr("Lien inaccessible · %1").arg(tab.buildInfo.url)
+                }
+                ActionButton {
+                    visible: tab.buildInfo.phase !== "sending"
+                    text: tab.buildInfo.phase === "ready" ? qsTr("Annuler") : qsTr("Fermer")
+                    onClicked: tab.resource.dismissPortable()
+                }
+            }
+        }
         ListView {
             id: presetList
             Layout.fillWidth: true
@@ -154,6 +186,13 @@ Item {
                     anchors.margins: 8
                     Text { text: modelData.withOutputs ? qsTr("Modèle · %1").arg(modelData.name) : modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
                     Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
+                    ActionButton {
+                        objectName: "optimize-model"
+                        visible: !!modelData.withOutputs
+                        enabled: tab.buildInfo.phase !== "sending"
+                        text: qsTr("Optimiser…")
+                        onClicked: tab.resource.preparePortable(modelData.id)
+                    }
                     ConfirmButton {
                         objectName: "apply"
                         text: "Appliquer"

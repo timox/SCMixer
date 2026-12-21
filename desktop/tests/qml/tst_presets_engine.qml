@@ -33,6 +33,11 @@ Item {
         id: presetModel
         property var list: []
         property string error: ""
+        property var portable: ({})
+        property int dispatched: 0
+        function preparePortable(key) { portable = {name:key, phase:"ready", message:"Profil"} }
+        function dispatchPortable() { ++dispatched; portable = {phase:"sending"} }
+        function dismissPortable() { portable = {} }
         property string loaded: ""
         signal saved(double request, string name)
         property string modelName: ""
@@ -223,6 +228,22 @@ Item {
             verify(!presetModel.mixxx);
             compare(presetModel.modelName, "Soirée");
             compare(presetModel.loaded, "");
+        }
+
+        function test_optimiserSansAppliquer() {
+            presetModel.loaded = ""
+            presetModel.list = [{id:"preset-8",name:"DJ",withOutputs:true,createdAt:"2026-11-06T00:00:00.000Z"}]
+            tryVerify(() => child(presets.list,"preset-preset-8") !== null)
+            const optimize = child(child(presets.list,"preset-preset-8"),"optimize-model")
+            verify(optimize.visible)
+            optimize.clicked()
+            compare(presetModel.portable.name,"preset-8")
+            compare(presetModel.dispatched,0)
+            child(presets,"dispatch-model").clicked()
+            compare(presetModel.dispatched,1)
+            verify(!optimize.enabled)
+            compare(presetModel.loaded,"")
+            presetModel.dismissPortable()
         }
 
         function test_applyNeedsConfirmation() {

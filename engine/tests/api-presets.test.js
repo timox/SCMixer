@@ -320,3 +320,55 @@ test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme
   assert.equal((await save([probes[0], probes[0]])).status, 400);
   assert.equal((await save([{ point: 'lane-master@entry', mode: 'unknown' }])).status, 400);
 });
+
+test('Console portable : lire le modèle enregistré sans modifier la session ni envoyer de code', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const before = h.store.load();
+  const saved = await h.call('POST', '/api/presets', { name: 'Mes platines', template: 'fourStereo' });
+  const id = saved.body.id,
+    file = h.presets.fileOf(id);
+  const model = JSON.parse(fs.readFileSync(file));
+  const get = () => h.call('GET', '/api/presets/' + id + '/portable');
+  const edit = async () => {
+    fs.writeFileSync(file, JSON.stringify(model));
+    return get();
+  };
+  const first = await get();
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.first, [1, 3, 5, 7, 1, 3]);
+  const lane = model.content.lanes[0];
+  lane.steps[1].variant.values = { bassDb: -8 };
+  lane.steps[2].bypass = false;
+  lane.destinations[1].mute = false;
+  lane.steps.at(-1).settings.volume = 0.5;
+  const result = await edit();
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.strips[0][4], -8);
+  assert.equal(result.body.strips[0][7], 1);
+  assert.equal(result.body.strips[0][10], 1);
+  assert.ok(Math.abs(result.body.strips[0][8] + 6.0206) < 0.001);
+  assert.doesNotMatch(JSON.stringify(result.body), /platines|formula|variant/);
+  lane.mute = true;
+  const master = model.content.lanes.find((l) => l.outputId === 'master');
+  master.mute = true;
+  const muted = await edit();
+  assert.equal(muted.body.strips[0][9], 1);
+  assert.equal(muted.body.strips[4][9], 1);
+  assert.equal(muted.body.strips[5][9], 0);
+  master.solo = true;
+  assert.match((await edit()).body.error.message, /Solo/);
+  master.solo = false;
+  for (const step of lane.steps.slice(1, 3)) {
+    step.channels = { first: 2, width: 1 };
+    assert.match((await edit()).body.error.message, /paire stéréo/);
+    step.channels = { first: 1, width: 2 };
+    assert.equal((await edit()).status, 200);
+  }
+  lane.steps[0].settings.dcBlock = true;
+  assert.equal((await edit()).status, 400);
+  lane.steps[0].settings.dcBlock = false;
+  lane.steps[1].variant.formula = 'input';
+  assert.equal((await edit()).status, 400);
+  assert.deepEqual(h.store.load(), before);
+});

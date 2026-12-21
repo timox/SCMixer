@@ -129,9 +129,10 @@ struct Window : QWidget
         text->setAlignment(Qt::AlignCenter);
         auto &value = s.p[param];
         d->setRange(low, high);
-        d->setValue(param == Frequency       ? int(std::round(1000 * log(1000. / 30) / log(10000. / 30)))
-                        : param == Resonance ? 707
-                                             : 0);
+        float start = value.load();
+        d->setValue(qRound(param == Frequency       ? 1000 * log(start / 30.) / log(10000. / 30)
+                               : param == Resonance ? start * 1000
+                                                    : start * 10));
         auto change = [text, &value, param, label](int i) {
             value = param == Frequency ? 30 * pow(10000. / 30, i / 1000.) : param == Resonance ? i / 1000. : i / 10.;
             text->setText(QString::number(value.load(), 'f',
@@ -144,8 +145,7 @@ struct Window : QWidget
                           + "\n" + label);
         };
         change(d->value());
-        if (param == Frequency)
-            value = 1000;
+        value = start;
         connect(d, &Dial::valueChanged, this, change);
         int span = col == 2 ? 2 : 1;
         grid->addWidget(d, row, col % 2, 1, span, Qt::AlignCenter);
@@ -153,9 +153,11 @@ struct Window : QWidget
     }
     QWidget *column(int i)
     {
-        auto box = new QGroupBox(i < 4 ? QString("Platine %1  ·  In %2–%3").arg(i + 1).arg(2 * i + 1).arg(2 * i + 2)
-                                     : i == 4 ? "Master  ·  Out 1–2"
-                                              : "Cue  ·  Out 3–4");
+        int first = firstChannel[i];
+        auto box = new QGroupBox((i < 4        ? QString("Platine %1  ·  In ").arg(i + 1)
+                                      : i == 4 ? "Master  ·  Out "
+                                               : "Cue  ·  Out ")
+                                 + QString("%1–%2").arg(first).arg(first + 1));
         if (i >= 4)
             box->setStyleSheet("QGroupBox{border-top:3px solid #65cf9a}");
         auto g = new QGridLayout(box);
@@ -170,6 +172,7 @@ struct Window : QWidget
                 if (key == Filter)
                     b->setText(on ? "VCF · Actif" : "VCF · Contourné");
             });
+            b->setChecked(s.p[key].load() != 0);
             g->addWidget(b, row, col, 1, span);
         };
         if (i < 4) {
@@ -191,9 +194,9 @@ struct Window : QWidget
             g->setRowMinimumHeight(k, k == 8 ? 30 : k % 2 ? 38 : 40);
         auto f = new QSlider(Qt::Vertical);
         f->setRange(-600, 0);
-        f->setValue(0);
+        f->setValue(qRound(10 * s.p[Level].load()));
         f->setAccessibleName("Volume");
-        auto value = new QLabel("0 dB");
+        auto value = new QLabel(f->value() == -600 ? "−∞" : QString::number(s.p[Level].load(), 'f', 1) + " dB");
         g->addWidget(value, 11, 0);
         g->addWidget(f, 12, 0, Qt::AlignHCenter);
         connect(f, &QSlider::valueChanged, this, [value, &s](int v) {
@@ -218,6 +221,9 @@ struct Window : QWidget
     Window(Factory make, bool fast)
         : factory(make)
     {
+        for (int i = 0; i < 6; i++)
+            for (int k = 0; k < Count; k++)
+                driver.data.strip[i].p[k] = initial[i][k];
         setWindowTitle("Mixxx · 4 platines  |  SCMixer");
         resize(1330, 850);
         setStyleSheet(
@@ -300,6 +306,14 @@ struct Window : QWidget
 int test(Window &w)
 {
     auto &d = w.driver;
+    Strip neutral;
+    for (int i = 0; i < 6; i++)
+        for (int k = 0; k < Count; k++) {
+            auto &v = d.data.strip[i].p[k];
+            if (v.load() != float(initial[i][k]))
+                return 13;
+            v = neutral.p[k].load();
+        }
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;

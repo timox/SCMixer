@@ -7,7 +7,12 @@ class Presets : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QVariantMap portable READ portable NOTIFY portableChanged)
 public:
+    QVariantMap portable() const { return m_portable; }
+    Q_INVOKABLE void preparePortable(const QString &id);
+    Q_INVOKABLE void dispatchPortable();
+    Q_INVOKABLE void dismissPortable();
     explicit Presets(ApiClient *client, QObject *parent = nullptr);
     QVariantList list() const { return m_list; }
     QString error() const { return m_error; }
@@ -21,12 +26,18 @@ public:
     Q_INVOKABLE void dismissError() { setError({}); }
 
 signals:
+    void portableChanged();
     void probesLoaded(const QVariantList &probes);
     void listChanged();
     void errorChanged();
     void saved(quint64 request, const QString &name);
 
 private:
+    void portableState(const QString &phase, const QString &message, const QString &url = {});
+    QVariantMap m_portable;
+    QByteArray m_profile;
+    QString m_selected;
+    quint64 m_ticket = 0;
     void setError(const QString &message);
     void mutate(const ApiRoutes::Operation &route, const QVariantMap &body = {}, quint64 request = 0);
     ApiClient *m_client;

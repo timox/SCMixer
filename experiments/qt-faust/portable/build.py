@@ -2,12 +2,16 @@ from pathlib import Path
 import subprocess as sp
 import shutil
 import os
+import json
+from profile_data import generate
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
 gen = Path("win-bench/build/faust")
 out = Path("Mixxx")
 out.mkdir()
+event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
+generate(event.get("inputs", {}).get("model", ""), out)
 def run(*args, **kwargs):
     print(*args,flush=True)
     sp.run(args,check=True,timeout=240,**kwargs)
@@ -17,7 +21,7 @@ for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
     run(*flags,cpu,"-shared","-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 inc=qt/"include"
-run(*flags,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets",
+run(*flags,"-I",out,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets",
     src/"Mixxx.cpp","-L",qt/"lib","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",out/"Mixxx.exe")
 run("windeployqt","--release","--no-translations","--compiler-runtime",out/"Mixxx.exe")
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
@@ -31,7 +35,7 @@ for file in gen.glob("*.hpp"):
     shutil.copy2(file,out)
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
-shutil.copy2(src/"model.json",out)
+shutil.move(out/"Profile.h",out/"sources"/"Profile.h")
 shutil.copy2("console.png",out)
 shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:

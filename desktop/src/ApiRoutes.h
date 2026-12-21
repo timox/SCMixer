@@ -501,6 +501,11 @@ inline Operation deletePresetsById(const QString &id)
     return {QStringLiteral("DELETE"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation getPresetsByIdPortable(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/portable")};
+}
+
 inline Operation postPresetsByIdApply(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/apply")};

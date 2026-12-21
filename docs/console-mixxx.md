@@ -105,3 +105,14 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
   de la même configuration. Cue identique. Pas de garantie générale bit à bit.
 - 6 674 UGens dans les deux cas. Médianes scsynth respectives de 27,20 et
   26,20 %, puis de 27,89 et 27,83 % sur l’autre stimulus. Aucun gain moteur établi.
+
+## Compiler une console Windows depuis SCMixer
+
+Installer [GitHub CLI](https://cli.github.com/) sur le poste qui exécute SCMixer, puis se connecter une fois avec `gh auth login` à github.com. Le compte doit pouvoir lancer les workflows de timox/SCMixer (Actions en écriture). Le poste de lecture du ZIP n’a besoin ni de GitHub CLI ni de SuperCollider.
+
+1. Dans **Session**, créer un modèle Mixxx ou enregistrer une configuration DJ compatible comme modèle. Les simples sauvegardes de session ne disposent pas de ce bouton.
+2. Sur la ligne du modèle, cliquer sur **Optimiser…**. Le moteur lit la copie enregistrée sans remplacer la session. Vérifier les quatre paires ASIO, Master et Cue. Pour changer les réglages, enregistrer un nouveau modèle puis le sélectionner.
+3. **Compiler sur GitHub Actions** transmet les numéros de canaux et les valeurs numériques à la branche main du dépôt. Les personnes ayant accès au workflow et à ses archives peuvent les voir. Les noms, chemins, fichiers audio, scripts et identifiants locaux restent sur le poste. GitHub reçoit aussi un numéro de suivi aléatoire. SCMixer utilise l’authentification de gh sans stocker de jeton.
+4. **Suivre sur GitHub** ouvre l’exécution ou, à défaut, la liste où rechercher ce numéro. Une demande acceptée peut encore échouer. Attendre la réussite de portable et verify-zip, télécharger Mixxx-Windows-x64 dans Artifacts, extraire tout le ZIP et lancer Mixxx.exe. En cas de réponse tardive, vérifier le numéro avant de renvoyer. Aucun contrôle périodique ni nouvelle tentative automatique.
+
+Le générateur accepte quatre tranches stéréo avec le gain, DJ EQ 4, DJ VCF passe-bas (actif ou contourné), volume, muet et envoi Cue post-fader à 0 dB. Master et Cue ont leur EQ trois bandes et leur niveau. Conserver les fréquences et les autres traitements du modèle Mixxx d’origine. Les paires peuvent être réordonnées. Les états Muet sont conservés sur les tranches et les sorties. Les solos, les effets actifs limités à un côté de la paire, les VST même contournés, les bus supplémentaires et les formules modifiées sont refusés. Six sondes fixes remplacent la disposition des mesures. Les libellés de tranches sont génériques. La console fonctionne à 48 kHz par tampons de 256. Les réglages de jeu sont temporaires. Voir le [guide du ZIP](../experiments/qt-faust/portable/README.md).
