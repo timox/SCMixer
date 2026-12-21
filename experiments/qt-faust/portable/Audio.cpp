@@ -21,15 +21,15 @@ struct Ramp
 {
     float value = 0;
     bool first = true;
-    void apply(float *l, float *r, float target)
+    void apply(float *l, float *r, float target, int count)
     {
         // The first sample must respect the controls already set before Start.
         if (first) {
             value = target;
             first = false;
         }
-        for (int j = 0; j < N; j++) {
-            float g = value + (target - value) * ((j + 1.f) / N);
+        for (int j = 0; j < count; j++) {
+            float g = value + (target - value) * ((j + 1.f) / count);
             l[j] *= g;
             r[j] *= g;
         }
@@ -55,29 +55,29 @@ struct Channel
                 throw std::runtime_error(names[k]);
         }
     }
-    void mix(Strip &s, float *l, float *r, float sum[][N])
+    void mix(Strip &s, float *l, float *r, float sum[][N], int count)
     {
         for (int k = 0; k < 6; k++)
             *zones[k] = s.p[Air + k].load();
-        gain.apply(l, r, amp(s.p[Gain]));
+        gain.apply(l, r, amp(s.p[Gain]), count);
         float *input[] = {l, r};
         float *dry[] = {deck.tmp[0], deck.tmp[1]}, *fx[] = {deck.filtered[0], deck.filtered[1]};
-        deck.eq.compute(N, input, dry);
+        deck.eq.compute(count, input, dry);
         float next = s.p[Filter], cue = s.p[Cue];
         if (next || wet) {
             if (!wet)
                 deck.vcf.instanceClear();
-            deck.vcf.compute(N, dry, fx);
+            deck.vcf.compute(count, dry, fx);
             for (int c = 0; c < 2; c++)
-                for (int j = 0; j < N; j++)
-                    dry[c][j] += (fx[c][j] - dry[c][j]) * (wet + (next - wet) * ((j + 1.f) / N));
+                for (int j = 0; j < count; j++)
+                    dry[c][j] += (fx[c][j] - dry[c][j]) * (wet + (next - wet) * ((j + 1.f) / count));
         }
-        level.apply(dry[0], dry[1], s.p[Mute] ? 0 : amp(s.p[Level]));
+        level.apply(dry[0], dry[1], s.p[Mute] ? 0 : amp(s.p[Level]), count);
         for (int c = 0; c < 2; c++)
-            for (int j = 0; j < N; j++) {
+            for (int j = 0; j < count; j++) {
                 float v = dry[c][j] * .7071067811865475f;
                 sum[c][j] += v;
-                sum[c + 2][j] += v * (send + (cue - send) * ((j + 1.f) / N));
+                sum[c + 2][j] += v * (send + (cue - send) * ((j + 1.f) / count));
             }
         wet = next;
         send = cue;
@@ -88,7 +88,7 @@ struct Bus
     Biquad eq[2][3]{};
     float last[3] = {99, 99, 99};
     Ramp level;
-    void render(Strip &s, float *l, float *r)
+    void render(Strip &s, float *l, float *r, int count)
     {
         float db[] = {s.p[Bass], s.p[Presence], s.p[Air]};
         for (int k = 0; k < 3; k++)
@@ -101,13 +101,13 @@ struct Bus
                 }
                 last[k] = db[k];
             }
-        for (int j = 0; j < N; j++)
+        for (int j = 0; j < count; j++)
             for (int c = 0; c < 2; c++) {
                 float &sample = (c ? r : l)[j];
                 for (auto &section : eq[c])
                     sample = section.run(sample);
             }
-        level.apply(l, r, s.p[Mute] ? 0 : amp(s.p[Level]));
+        level.apply(l, r, s.p[Mute] ? 0 : amp(s.p[Level]), count);
     }
 };
 struct Console final : Audio
@@ -121,28 +121,34 @@ struct Console final : Audio
         : data(d)
     { }
     void destroy() override { delete this; }
-    void process(float in[][256], float out[][256]) override
+    float meterSamples[6][2][N]{};
+    void process(float in[][64], float out[][64], int filled, int count) override
     {
         unsigned saved = _mm_getcsr();
         _mm_setcsr(saved | 0x8040);
-        for (int off = 0; off < 256; off += N) {
+        // Only probes need complete 64-frame windows. Audio never waits for the next callback.
+        auto capture = [&](int i, const float *l, const float *r) {
+            std::copy_n(l, count, meterSamples[i][0] + filled);
+            std::copy_n(r, count, meterSamples[i][1] + filled);
+        };
+        float sum[4][N]{};
+        for (int i = 0; i < 4; i++) {
+            auto l = in[2 * i], r = in[2 * i + 1];
+            capture(i, l, r);
+            decks[i].mix(data.strip[i], l, r, sum, count);
+        }
+        for (int i = 0; i < 2; i++) {
+            auto l = sum[2 * i], r = sum[2 * i + 1];
+            bus[i].render(data.strip[4 + i], l, r, count);
+            capture(4 + i, l, r);
+        }
+        for (int c = 0; c < 4; c++)
+            std::copy_n(sum[c], count, out[c]);
+        filled += count;
+        if (filled == N) {
             bool publish = (++block % 50 == 0) && !data.pending.load(std::memory_order_acquire);
-            auto meter = [&](int i, float *l, float *r) {
-                probe[i].process(l, r, publish ? &data.frame[i] : nullptr, nullptr);
-            };
-            float sum[4][N]{};
-            for (int i = 0; i < 4; i++) {
-                auto l = in[2 * i] + off, r = in[2 * i + 1] + off;
-                meter(i, l, r);
-                decks[i].mix(data.strip[i], l, r, sum);
-            }
-            for (int i = 0; i < 2; i++) {
-                auto l = sum[2 * i], r = sum[2 * i + 1];
-                bus[i].render(data.strip[4 + i], l, r);
-                meter(4 + i, l, r);
-            }
-            for (int c = 0; c < 4; c++)
-                std::copy_n(sum[c], N, out[c] + off);
+            for (int i = 0; i < 6; i++)
+                probe[i].process(meterSamples[i][0], meterSamples[i][1], publish ? &data.frame[i] : nullptr, nullptr);
             if (publish) {
                 data.pending.store(true, std::memory_order_release);
                 SetEvent(data.event);
@@ -151,7 +157,7 @@ struct Console final : Audio
         _mm_setcsr(saved);
     }
 };
-extern "C" __declspec(dllexport) Audio *createAudio(Data *d)
+extern "C" __declspec(dllexport) Audio *createAudioFrames(Data *d)
 {
     try {
         return new Console(*d);

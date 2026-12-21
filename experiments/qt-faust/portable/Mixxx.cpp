@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Driver.h"
+#include "Profile.h"
+#include "DevicePanel.h"
 #include "Timox.h"
 #include <QtWidgets>
 #include <QWinEventNotifier>
@@ -62,9 +64,11 @@ public:
 struct Window : QWidget
 {
     Driver driver;
-    Timox timox{driver.data};
+    Timox timox{driver.data, driver.routing};
+    DevicePanel<Routing> *panel = new DevicePanel<Routing>(firstChannel, {"1", "2", "3", "4", "Master", "Cue"});
     QPushButton *verify = new QPushButton("Vérifier TimoxVasio");
     bool isTimox() const { return devices->currentText().compare("TimoxVasio", Qt::CaseInsensitive) == 0; }
+
     QTimer awaiting;
     bool waiting = false;
     void firstBlock()
@@ -72,14 +76,14 @@ struct Window : QWidget
         if (waiting && driver.received.load()) {
             waiting = false;
             awaiting.stop();
-            message("Premier bloc ASIO reçu · 48 kHz · 256");
+            message(QString("Premier bloc ASIO reçu · 48 kHz · %1 échantillons").arg(driver.frames));
         }
     }
     Scope *scope[6];
     QProgressBar *meters[12];
-    QComboBox *devices = new QComboBox;
-    QPushButton *button = new QPushButton("Démarrer");
-    QLabel *state = new QLabel("Choisissez le pilote ASIO · 8 entrées et 4 sorties");
+    QComboBox *devices = panel->devices;
+    QPushButton *button = new QPushButton("Démarrer l’audio");
+    QLabel *state = new QLabel("Choisissez le pilote ASIO · 8 entrées · choisissez Master et/ou Cue");
     QThread thread;
     QObject worker;
     Factory factory;
@@ -102,26 +106,37 @@ struct Window : QWidget
     void toggle()
     {
         bool start = !opened;
+        if (start) {
+            auto reason = panel->apply(driver.routing);
+            if (!reason.isEmpty()) {
+                message(reason);
+                return;
+            }
+            for (int i = 0; i < 6; i++)
+                journal(QString("Paire %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
+        }
         auto id = devices->currentData().toUuid();
         auto handle = (HWND)winId();
         journal((start ? "Démarrer · " : "Arrêter · ") + devices->currentText());
         waiting = false;
         awaiting.stop();
-        if (isTimox() && start)
-            timox.read();
+        const int requested = panel->bufferSize->value();
+
+        if (start)
+            journal("Tampon demandé · " + panel->bufferSize->text());
         busy = true;
         warning.start(10000);
-        devices->setEnabled(false);
+        panel->setEnabled(false);
         button->setEnabled(false);
         message(start ? "Ouverture ASIO en cours…" : "Arrêt en cours…");
-        QMetaObject::invokeMethod(&worker, [this, id, start, handle] {
+        QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested] {
             QString error;
             if (start) {
                 auto hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
                 if (FAILED(hr))
                     error = QString("Échec COM · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
                 else {
-                    error = driver.open(id, factory, handle);
+                    error = driver.open(id, factory, handle, requested);
                     if (!driver.asio)
                         CoUninitialize();
                 }
@@ -136,8 +151,11 @@ struct Window : QWidget
                 opened = driver.asio != nullptr;
                 if (!opened) {
                     timox.reset();
-                    if (isTimox())
+                    if (isTimox()) {
+                        if (!error.isEmpty())
+                            journal("client.routing.publish non envoyé · ouverture ASIO échouée");
                         timox.read();
+                    }
                 }
                 if (!error.isEmpty())
                     message(error);
@@ -149,12 +167,11 @@ struct Window : QWidget
                     awaiting.start(3000);
                     firstBlock();
                     if (isTimox()) {
-                        timox.active = true;
-                        timox.read();
+                        timox.attach();
                     }
                 }
-                button->setText(opened ? "Arrêter" : "Démarrer");
-                devices->setEnabled(!opened);
+                button->setText(opened ? "Arrêter l’audio" : "Démarrer l’audio");
+                panel->setEnabled(!opened);
                 button->setEnabled(true);
                 if (!opened)
                     for (auto m : meters)
@@ -199,11 +216,13 @@ struct Window : QWidget
     }
     QWidget *column(int i)
     {
-        int first = firstChannel[i];
-        auto box = new QGroupBox((i < 4        ? QString("Platine %1  ·  In ").arg(i + 1)
-                                      : i == 4 ? "Master  ·  Out "
-                                               : "Cue  ·  Out ")
-                                 + QString("%1–%2").arg(first).arg(first + 1));
+        auto box = new QGroupBox;
+        auto title = [this, i, box] {
+            QString name = i < 4 ? QString("Platine %1").arg(i + 1) : i == 4 ? "Master" : "Cue";
+            box->setTitle(name + " · " + panel->pairs[i]->currentText());
+        };
+        title();
+        connect(panel->pairs[i], &QComboBox::currentIndexChanged, box, title);
         if (i >= 4)
             box->setStyleSheet("QGroupBox{border-top:3px solid #65cf9a}");
         auto g = new QGridLayout(box);
@@ -285,7 +304,7 @@ struct Window : QWidget
             "qlineargradient(x1:0,y1:1,x2:0,y2:0,stop:0 #23af86,stop:0.87 #a3d48f,stop:1 #ffbb55)}");
         auto layout = new QVBoxLayout(this);
         auto bar = new QHBoxLayout;
-        bar->addWidget(new QLabel(fast ? "Mixxx   ·   FMA   ·   48 kHz / 256" : "Mixxx   ·   x64   ·   48 kHz / 256"));
+        bar->addWidget(new QLabel(fast ? "Mixxx   ·   FMA   ·   48 kHz" : "Mixxx   ·   x64   ·   48 kHz"));
         state->setTextFormat(Qt::PlainText);
         auto logs = new QPushButton("Journal");
         connect(logs, &QPushButton::clicked, this, [this] {
@@ -295,19 +314,17 @@ struct Window : QWidget
         bar->addWidget(logs);
         verify->hide();
         bar->addWidget(verify);
-        connect(verify, &QPushButton::clicked, this, [this] { timox.read(); });
+        connect(verify, &QPushButton::clicked, this, [this] {
+            if (opened && !busy && timox.socket.state() == QAbstractSocket::UnconnectedState)
+                timox.attach();
+            else
+                timox.read(timox.active);
+        });
         awaiting.setSingleShot(true);
         connect(&awaiting, &QTimer::timeout, this, [this] {
             if (waiting && !driver.received.load())
                 message("Pilote ouvert, aucun bloc ASIO reçu après 3 s. Vérifiez le moteur et son horloge.");
         });
-        QSettings reg("HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO", QSettings::NativeFormat);
-        devices->addItem("Choisir un pilote…");
-        for (auto group : reg.childGroups()) {
-            auto id = QUuid(reg.value(group + "/CLSID").toString());
-            if (!id.isNull())
-                devices->addItem(group, id);
-        }
         button->setEnabled(false);
         connect(devices, &QComboBox::currentIndexChanged, this, [this](int n) {
             button->setEnabled(n > 0);
@@ -320,9 +337,9 @@ struct Window : QWidget
         if (devices->count() == 1)
             message("Aucun pilote ASIO x64 détecté. Installez le pilote puis relancez.");
         bar->addStretch();
-        bar->addWidget(devices);
         bar->addWidget(button);
         layout->addLayout(bar);
+        layout->addWidget(panel);
         auto row = new QHBoxLayout;
         for (int i = 0; i < 6; i++)
             row->addWidget(column(i), 1);
@@ -382,6 +399,9 @@ int test(Window &w)
 {
     auto &d = w.driver;
     auto &t = w.timox;
+    if (!w.panel->apply(d.routing).isEmpty())
+        return 21;
+    d.prepare();
     t.active = true;
     QJsonObject state{
         {"engine",
@@ -419,10 +439,21 @@ int test(Window &w)
     state["clientRoutings"] = QJsonArray{payload};
     if (!t.inspect(state, true).isEmpty())
         return 17;
+    auto original = d.routing;
+    d.routing = {{1, 3, 5, 7, 0, 1}};
+    outputs = QJsonArray{1, 2};
+    inputs = QJsonArray{1, 2, 3, 4, 5, 6, 7, 8};
+    attached();
+    auto cueOnly = t.report();
+    state["clientRoutings"] = QJsonArray{cueOnly};
+    if (cueOnly["outputs"].toArray().size() != 1 || cueOnly["outputs"].toArray().first().toObject()["id"] != "cue"
+        || cueOnly["routes"].toArray().size() != 4 || !t.inspect(state, true).isEmpty())
+        return 22;
     inputs.removeLast();
     attached();
     if (t.inspect(state, true).isEmpty())
         return 18;
+    d.routing = original;
     t.reset();
     Strip neutral;
     for (int i = 0; i < 6; i++)
@@ -490,6 +521,45 @@ int test(Window &w)
                     return 10 + mode;
         d.close();
     }
+    if (!Driver::supported(480, 480, 480, 0) || Driver::supported(256, 480, 480, 0)
+        || !Driver::supported(512, 64, 2048, 8) || Driver::supported(513, 64, 2048, 8))
+        return 23;
+    StereoRouting<1, 1> other{{5, 3}};
+    if (other.count(true) != 2 || other.last() != 4 || other.last(true) != 6)
+        return 24;
+    for (int frames : {256, 480, 512, 127})
+        for (int bus : {0, 1}) {
+            d.routing = {{1, 3, 5, 7, bus ? 0 : 3, bus ? 1 : 0}};
+            d.frames = frames;
+            if (d.prepare() != 10 || d.buffers[8].index != (bus ? 0 : 2))
+                return 25;
+            float samples[10][513]{};
+            for (int c = 0; c < 10; c++) {
+                d.buffers[c].page[0] = samples[c];
+                d.format[c] = 19;
+            }
+            for (auto &strip : d.data.strip) {
+                strip.p[Level] = 0;
+                strip.p[Mute] = 0;
+                strip.p[Cue] = 0;
+            }
+            d.audio = w.factory(&d.data);
+            if (!d.audio)
+                return 2;
+            Driver::current = &d;
+            for (int k = 0; k < 4; k++) {
+                for (int j = 0; j < frames; j++)
+                    samples[0][j] = .01f * (1 + (j % 8));
+                std::fill_n(samples[8], 513, -1.f);
+                d.callbacks.swap(0, 0);
+                for (int j = 0; j < frames; j++)
+                    if (!(std::abs(samples[8][j] - (bus ? 0.f : samples[0][j] * .70710678f)) < .0001f))
+                        return 26;
+                if (samples[8][frames] != -1.f)
+                    return 27;
+            }
+            d.close();
+        }
     if (!w.grab().save("console.png"))
         return 7;
     // Test a missing driver without instantiating any registered device.
@@ -513,7 +583,7 @@ int main(int argc, char **argv)
         = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx") && !app.arguments().contains("--generic");
     QLibrary lib(app.applicationDirPath() + (fast ? "/mix-fma.dll" : "/mix-x64.dll"));
     journal("Chargement " + lib.fileName());
-    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudio"));
+    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFrames"));
     if (!factory) {
         journal(lib.errorString());
         if (!check)

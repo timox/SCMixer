@@ -1,7 +1,7 @@
 #pragma once
 #include "Audio.h"
 #include "Journal.h"
-#include "Profile.h"
+#include "Routing.h"
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkProxy>
@@ -17,6 +17,7 @@
 struct Timox : QObject
 {
     Data &data;
+    const Routing &routing;
     QLabel *status = new QLabel;
     QNetworkAccessManager net;
     QWebSocket socket;
@@ -32,8 +33,9 @@ struct Timox : QObject
         status->setText(s);
         journal("TimoxVasio · " + s);
     }
-    explicit Timox(Data &d)
+    Timox(Data &d, const Routing &r)
         : data(d)
+        , routing(r)
     {
         status->setWordWrap(true);
         status->setTextFormat(Qt::PlainText);
@@ -91,7 +93,10 @@ struct Timox : QObject
             auto amp = [](float v) {
                 return v <= -60 ? 0. : pow(10., v / 20.);
             };
-            QJsonArray pair{firstChannel[i], firstChannel[i] + 1};
+            const int first = routing.channel(i);
+            if (!first)
+                continue;
+            QJsonArray pair{first, first + 1};
             if (i < 4) {
                 auto id = QString("deck-%1").arg(i + 1);
                 sources.append(QJsonObject{{"id", id},
@@ -99,8 +104,10 @@ struct Timox : QObject
                                            {"inputChannels", pair},
                                            {"gain", amp(p[Gain]) * amp(p[Level])},
                                            {"mute", bool(p[Mute].load())}});
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "master"}, {"gain", 1}});
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "cue"}, {"gain", double(p[Cue].load())}});
+                if (routing.first[4])
+                    routes.append(QJsonObject{{"sourceId", id}, {"outputId", "master"}, {"gain", 1}});
+                if (routing.first[5])
+                    routes.append(QJsonObject{{"sourceId", id}, {"outputId", "cue"}, {"gain", double(p[Cue].load())}});
             } else
                 outputs.append(QJsonObject{{"id", i == 4 ? "master" : "cue"},
                                            {"name", i == 4 ? "Master" : "Cue"},
@@ -117,6 +124,20 @@ struct Timox : QObject
                 {"outputs", outputs},
                 {"routes", routes}};
     }
+    void attach()
+    {
+        ++generation;
+        status->show();
+        FILETIME created{}, exited{}, kernel{}, user{};
+        if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+            show(QString("client.routing.publish impossible · GetProcessTimes %1").arg(GetLastError()));
+            return;
+        }
+        start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);
+        active = true;
+        show("Connexion WebSocket /api/v1/ws · vasio.api.v1…");
+        socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"), handshake());
+    }
     void publish()
     {
         pending = false;
@@ -128,7 +149,7 @@ struct Timox : QObject
             show("Publication impossible · " + socket.errorString());
             return;
         }
-        journal(QString("client.routing.publish · révision %1 · processStart %2").arg(revision).arg(start));
+        journal("WS envoyé · " + QString::fromUtf8(bytes));
         QTimer::singleShot(400, this, [this, token] {
             if (active && token == generation) {
                 pending = true;
@@ -176,7 +197,9 @@ struct Timox : QObject
         QStringList missing;
         for (int i = 0; i < 6; i++)
             for (int j = 0; j < 2; j++) {
-                int ch = firstChannel[i] + j;
+                if (!routing.channel(i))
+                    continue;
+                int ch = routing.channel(i) + j;
                 if (!client[i < 4 ? "inputChannels" : "outputChannels"].toArray().contains(ch))
                     missing << (i < 4 ? "In " : "Out ") + QString::number(ch);
             }
@@ -219,6 +242,9 @@ struct Timox : QObject
         QNetworkRequest req(QUrl("http://127.0.0.1:52525/api/v1/state"));
         req.setTransferTimeout(4000);
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        journal(QString("GET %1 · %2")
+                    .arg(req.url().toString(),
+                         verify ? QString("vérification révision %1").arg(revision) : QString("état du pilote")));
         auto reply = net.get(req);
         if (!verify)
             show("Lecture de l’état TimoxVasio…");
@@ -230,6 +256,8 @@ struct Timox : QObject
                 show("GET /api/v1/state · 127.0.0.1:52525 · " + reply->errorString());
                 return;
             }
+            journal(QString("GET /api/v1/state · HTTP %1")
+                        .arg(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()));
             auto obj = QJsonDocument::fromJson(reply->readAll()).object();
             if (obj["apiVersion"] != "2.0" || !obj["engine"].isObject()) {
                 show("État TimoxVasio invalide · API 2.0 attendue.");
@@ -247,16 +275,13 @@ struct Timox : QObject
             if (verify) {
                 pending = false;
                 show(description
-                     + QString(" · SCMixer DJ · PID %1 · 8 entrées et 4 sorties ouvertes · publication %2 confirmée")
+                     + QString(" · SCMixer DJ · PID %1 · %4 entrées et %3 sorties ouvertes · publication %2 confirmée")
                            .arg(pid)
-                           .arg(revision));
+                           .arg(revision)
+                           .arg(routing.count())
+                           .arg(routing.count(true)));
                 return;
             }
-            show(description + " · Publication du routage…");
-            if (socket.state() == QAbstractSocket::ConnectedState)
-                publish();
-            else if (socket.state() == QAbstractSocket::UnconnectedState)
-                socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"), handshake());
         });
     }
 };

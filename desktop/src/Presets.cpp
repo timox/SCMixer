@@ -161,11 +161,11 @@ void Presets::preparePortable(const QString &id)
             pairs << QString("%1–%2").arg(n).arg(n + 1);
         }
         m_profile = QJsonDocument(QJsonObject{{"first", first}, {"strips", rows}}).toJson(QJsonDocument::Compact);
-        portableState(
-            "ready",
-            tr("Entrées %1 · Master %2 · Cue %3 · 48 kHz / 256 · 6 sondes fixes. Seuls les canaux et réglages "
-               "numériques seront transmis à timox/SCMixer sur GitHub Actions et visibles dans son archive.")
-                .arg(pairs.mid(0, 4).join(", "), pairs[4], pairs[5]));
+        portableState("ready",
+                      tr("Entrées %1 · Master %2 · Cue %3 · 48 kHz · tampon réglable · 6 sondes fixes. Seuls les "
+                         "canaux et réglages "
+                         "numériques seront transmis à timox/SCMixer sur GitHub Actions et visibles dans son archive.")
+                          .arg(pairs.mid(0, 4).join(", "), pairs[4], pairs[5]));
     });
 }
 

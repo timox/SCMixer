@@ -1,6 +1,6 @@
 # Mixxx · 4 platines
 
-Décompresser toute l’archive puis ouvrir le fichier SCMixer-Mixxx-….exe. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon de 256, les entrées et sorties affichées sur les tranches (par défaut 1–8 puis Master 1–2, Cue 3–4). Avec TimoxVasio, relier les quatre platines du logiciel DJ aux quatre paires de cette console dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
+Décompresser toute l’archive puis ouvrir le fichier SCMixer-Mixxx-….exe. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon annoncé par le pilote ou saisi en échantillons, les entrées et sorties affichées sur les tranches (par défaut 1–8 puis Master 1–2, Cue 3–4). Avec TimoxVasio, relier les quatre platines du logiciel DJ aux quatre paires de cette console dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
 
 Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni SuperCollider nécessaire.
 
@@ -22,6 +22,12 @@ Le lancement de cet exécutable avec --test lance un essai synthétique sans mat
 
 Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mixxx\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
 
-Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après Démarrer, la console vérifie son propre PID et ses canaux. Elle publie ses quatre entrées stéréo, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **SCMixer DJ · Mixxx**. Après publication sans acquittement, une lecture différée vérifie la révision. Si le client est absent ou le service indisponible, cliquer sur Vérifier TimoxVasio après correction. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
+Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses quatre entrées stéréo, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **SCMixer DJ · Mixxx**. Après publication sans acquittement, une lecture différée vérifie le PID, la date de création, la révision et les canaux ouverts. Si le client est absent ou le service indisponible, cliquer sur Vérifier TimoxVasio après correction. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
 
 Avec un autre pilote ASIO, la console ne contacte pas cette API. Le bouton Arrêter libère le pilote et ferme la connexion de publication.
+
+## Pilote et paires
+
+Avant de démarrer l’audio, sélectionner les entrées et les sorties. Les valeurs du modèle sont des propositions. Pour une seule paire physique, affecter 1–2 à Master ou à Cue et choisir « Non utilisée » sur l’autre bus. Une entrée non utilisée reçoit du silence. Les sondes restent internes au modèle. Pour modifier ces choix en cours de jeu, arrêter le flux. Le réglage « Taille du pilote » utilise la préférence annoncée. Saisir 0 pour y revenir.
+
+Avec quatre platines Mixxx et un casque WASAPI stéréo, sélectionner TimoxVasio dans la console, puis relier les 8 sorties Mixxx aux 8 entrées de la console et le Master au casque dans TimoxVasio. WASAPI passe ici par TimoxVasio. ASIO4ALL ouvre directement ses canaux et ne fournit pas à lui seul un câble virtuel entre deux applications.
