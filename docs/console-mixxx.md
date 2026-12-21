@@ -124,3 +124,9 @@ Le champ `version` de `experiments/qt-faust/portable/model.json` versionne le mo
 Exemple de nom dans l’archive `SCMixer-Mixxx-1.0.0-build.42-Windows-x64.zip` : `SCMixer-Mixxx-1.0.0-build.42.exe`. Le numéro provient du workflow Mixxx portable. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 1.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Une exécution manuelle sur main, y compris depuis SCMixer, dépose le ZIP contrôlé dans une nouvelle release **draft**. Elle reste privée aux collaborateurs disposant des droits nécessaires. Les PR produisent uniquement un artefact de test. L’EXE a besoin des DLL de son dossier.
+
+### Socle des exécutables portables
+
+Réutiliser `PortableWindow.h` pour le cycle de vie audio, `DevicePanel.h` et `Routing.h` pour la sélection des ports, `Driver.h` pour ASIO, `Timox.h` pour le transport et la vérification, `Journal.h` pour les traces. Le modèle fournit ses nombres de paires, les affectations de départ, ses noms de tranches, sa description des routes et ses traitements. Aucune copie du pilote par modèle. Les sondes lisent des fenêtres complètes de 64 échantillons, indépendamment du tampon choisi.
+
+Le test Windows utilise des ports locaux éphémères. Il doit recevoir une publication sans id puis une lecture de l’état sans envoyer de réponse WebSocket. Il contrôle aussi les affectations et les sorties partielles. Les traces synthétiques restent dans test.log. Un refus est visible et l’utilisateur peut relancer explicitement la publication.

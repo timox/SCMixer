@@ -239,7 +239,7 @@ struct Driver
         const int needIn = routing.last(true);
         const int needOut = routing.last();
         if (out < needOut)
-            return fail(QString("Pilote · %1 sorties. Choisissez une paire disponible pour Master ou Cue et désactivez "
+            return fail(QString("Pilote · %1 sorties. Choisissez une paire disponible ou désactivez "
                                 "la sortie inutilisée.")
                             .arg(out));
         if (in < needIn || rate != 48000)
