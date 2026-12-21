@@ -23,7 +23,7 @@ def validate(data):
             raise ValueError("Invalid strip")
         for k, v in enumerate(row):
             lo, hi = BOUNDS[k]
-            if index >= 4 and k != 8:
+            if index >= 4 and k not in (8, 9):
                 lo, hi = (-12, 12) if k in (1, 2, 4) else (DEFAULT[k], DEFAULT[k])
             if type(v) not in (int, float) or not lo <= v <= hi or (k in (7, 9, 10) and v not in (0, 1)):
                 raise ValueError(f"Invalid parameter {k} in strip {index+1}")

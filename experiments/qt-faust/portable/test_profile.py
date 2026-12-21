@@ -13,10 +13,12 @@ class ProfileTest(unittest.TestCase):
             data = dict(first=[13, 9, 11, 15, 3, 5], strips=[DEFAULT.copy() for _ in range(6)])
             data["strips"][0][4] = -9
             data["strips"][2][10] = 1
+            data["strips"][4][9] = 1
             generate(json.dumps(data), out)
             manifest = json.loads((out / "model.json").read_text())
             self.assertEqual(manifest["inputs"][0]["settings"][4], -9)
             self.assertTrue(manifest["inputs"][2]["cue"])
+            self.assertEqual(manifest["outputs"][0]["settings"][9], 1)
             self.assertEqual(manifest["outputs"][1]["first"], 5)
             self.assertIn("{13, 9, 11, 15, 3, 5}", (out / "Profile.h").read_text())
             for value in ["};", True, -31, 7, float("nan")]:

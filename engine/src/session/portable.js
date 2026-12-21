@@ -32,6 +32,7 @@ export function portableModel({ content }) {
     const name = source ? 'Platine ' + (i + 1) : output;
     const check = (ok, why) => requireModel(ok, name + ' · ' + why);
     check(lane && !lane.sidechainSourceId, 'Couloir absent ou sidechain.');
+    check(!lane.solo, 'Solo non pris en charge. Retirez le solo avant de sauvegarder le modèle.');
     const expected = reference.lanes[i];
     check(
       lane.steps.every((s) => s.type === 'processing'),
@@ -43,6 +44,10 @@ export function portableModel({ content }) {
     check(steps.length === base.length, 'Chaîne DJ incompatible. Vérifiez le nombre de traitements.');
     const values = [];
     for (const [j, step] of steps.entries()) {
+      check(
+        !step.channels || (step.channels.first === 1 && step.channels.width === 2),
+        'Le traitement ' + step.stage + ' doit couvrir toute la paire stéréo.',
+      );
       const ref = base[j];
       check(
         step.stage === ref.stage &&
@@ -102,7 +107,7 @@ export function portableModel({ content }) {
         vcf.filterQ,
         +!steps[2].bypass,
         level(mix.volume),
-        +mix.mute,
+        +(!!lane.mute || mix.mute),
         +!cue.mute,
       ]);
     } else {
@@ -124,7 +129,7 @@ export function portableModel({ content }) {
         0.707,
         0,
         level(mix.volume),
-        0,
+        +!!lane.mute,
         0,
       ]);
     }

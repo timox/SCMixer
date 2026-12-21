@@ -349,6 +349,22 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   assert.equal(result.body.strips[0][10], 1);
   assert.ok(Math.abs(result.body.strips[0][8] + 6.0206) < 0.001);
   assert.doesNotMatch(JSON.stringify(result.body), /platines|formula|variant/);
+  lane.mute = true;
+  const master = model.content.lanes.find((l) => l.outputId === 'master');
+  master.mute = true;
+  const muted = await edit();
+  assert.equal(muted.body.strips[0][9], 1);
+  assert.equal(muted.body.strips[4][9], 1);
+  assert.equal(muted.body.strips[5][9], 0);
+  master.solo = true;
+  assert.match((await edit()).body.error.message, /Solo/);
+  master.solo = false;
+  for (const step of lane.steps.slice(1, 3)) {
+    step.channels = { first: 2, width: 1 };
+    assert.match((await edit()).body.error.message, /paire stéréo/);
+    step.channels = { first: 1, width: 2 };
+    assert.equal((await edit()).status, 200);
+  }
   lane.steps[0].settings.dcBlock = true;
   assert.equal((await edit()).status, 400);
   lane.steps[0].settings.dcBlock = false;
