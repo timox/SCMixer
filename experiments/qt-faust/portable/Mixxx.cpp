@@ -339,6 +339,25 @@ int test(Window &w)
     if (!(std::abs(out[0][8]) < .003))
         return 6;
     d.close();
+    // A restart must never leak even one sample through a closed strip or bus.
+    for (int mode = 0; mode < 3; mode++) {
+        for (int i = 0; i < 6; i++) {
+            auto &s = d.data.strip[i];
+            s.p[Filter] = 0;
+            s.p[Mute] = mode == 0 ? i < 4 : mode == 1 && i >= 4;
+            s.p[Level] = mode == 2 ? -60 : 0;
+        }
+        d.audio = w.factory(&d.data);
+        if (!d.audio)
+            return 2;
+        Driver::current = &d;
+        d.callbacks.swap(0, 0);
+        for (auto &channel : out)
+            for (float sample : channel)
+                if (sample != 0)
+                    return 10 + mode;
+        d.close();
+    }
     if (!w.grab().save("console.png"))
         return 7;
     // Test a missing driver without instantiating any registered device.

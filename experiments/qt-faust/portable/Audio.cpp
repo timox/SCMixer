@@ -19,9 +19,15 @@ Biquad shelf(double hz, double rs, bool high, double db = 0)
 }
 struct Ramp
 {
-    float value = 1;
+    float value = 0;
+    bool first = true;
     void apply(float *l, float *r, float target)
     {
+        // The first sample must respect the controls already set before Start.
+        if (first) {
+            value = target;
+            first = false;
+        }
         for (int j = 0; j < N; j++) {
             float g = value + (target - value) * ((j + 1.f) / N);
             l[j] *= g;
