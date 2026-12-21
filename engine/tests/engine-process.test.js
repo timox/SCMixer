@@ -1,3 +1,4 @@
+import { WindowsAudio } from '../src/runtime/asio.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
@@ -829,4 +830,59 @@ test('configuration confirmée sans son : seules les routes attendent la reprise
   timoxVasio.emit('routingActive');
   await new Promise(setImmediate);
   assert.equal(applied, 1);
+});
+
+test('ASIO direct : choix explicite, quatre paires ou écoute unique, sans contacter TimoxVasio', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-asio-'));
+  let outputs = 8;
+  let present = true;
+  const run = async (action) =>
+    action === 'list'
+      ? { drivers: present ? ['TimoxVasio', 'USB'] : [] }
+      : { inputs: 4, outputs, sampleRate: 48000, bufferFrames: 128 };
+  const windowsAudio = new WindowsAudio(dir, run);
+  const { engine, langs } = setup({
+    engine: { windowsAudio },
+    timoxVasio: { prepare: () => assert.fail('Appel TimoxVasio') },
+  });
+  assert.deepEqual(await engine.audio('list'), { drivers: ['USB'] });
+  await engine.audio('select', 'USB', null);
+  assert.deepEqual(new WindowsAudio(dir, run).choice, { driver: 'USB', only: null });
+  await engine.start();
+  assert.match(langs[0].bootSource, /options.device = "ASIO : USB"/);
+  assert.match(langs[0].bootSource, /numOutputBusChannels = 8;/);
+  assert.match(langs[0].bootSource, /numInputBusChannels = 4;/);
+  assert.equal(engine.state().audioBackend, 'asio');
+  await assert.rejects(engine.audio('select', null, null), { code: 'ENGINE_BUSY' });
+  await engine.stop();
+  outputs = 2;
+  await assert.rejects(engine.start(), /capacité/);
+  await assert.rejects(engine.audio('select', 'USB', null), /Master/);
+  for (const only of ['master', 'cue']) {
+    await engine.audio('select', 'USB', only);
+    await engine.start();
+    assert.match(langs.at(-1).bootSource, /numOutputBusChannels = 2;/);
+    assert.ok(langs.at(-1).bootSource.includes('~mxOnly = ' + String.fromCharCode(92) + only + ';'));
+    await engine.stop();
+  }
+  present = false;
+  await assert.rejects(engine.start(), /non disponible/);
+  await engine.audio('select', null, null);
+  assert.equal(engine.state().audioBackend, undefined);
+});
+
+test('ASIO direct : contrôles des entrées et destinations supplémentaires', async () => {
+  const audio = new WindowsAudio(fs.mkdtempSync(path.join(os.tmpdir(), 'mx-asio-')), async (action) =>
+    action === 'list' ? { drivers: ['USB'] } : { inputs: 4, outputs: 4, sampleRate: 44100, bufferFrames: 128 },
+  );
+  await audio.select({ driver: 'USB', only: null });
+  assert.throws(() => audio.validate({ sources: [{ name: 'A', inputs: [{ first: 4, width: 2 }] }] }), /entrée 5/);
+  assert.throws(
+    () =>
+      audio.validate({
+        sources: [],
+        lanes: [{ kind: 'output', outputId: 'cue', destinations: [{ firstChannel: 3 }, { firstChannel: 5 }] }],
+      }),
+    /5–6/,
+  );
 });

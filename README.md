@@ -71,7 +71,7 @@ Dans **Couloirs**, suivez les paires entre la source et le Master. Le [guide des
 
 | Composant | Version et rôle |
 |---|---|
-| [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) | **Requis.** Version recommandée pour le routage audio. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.5.17 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
+| [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) | **Facultatif avec ASIO direct.** Version recommandée pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.5.17 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
 SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
@@ -170,7 +170,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-1. Installez [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.5.17/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
+1. Pour le [pilote ASIO direct](docs/asio-direct.md), passez à l’étape 2. Pour relier plusieurs applications, installez [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.5.17/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
 2. Téléchargez [SCMixer-0.2.28-Windows-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.28-windows/SCMixer-0.2.28-Windows-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.28-windows/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 3. Si Node.js 22 ou supérieur manque, acceptez le téléchargement de Node.js 24 LTS proposé par l’assistant. Conservez « Add to PATH ». Hors connexion ou en ligne de commande, installez [Node.js](https://nodejs.org/fr/download) au préalable.
 
@@ -185,7 +185,7 @@ engine\engine.cmd start
 desktop\build\mingw\scmixer.exe
 ```
 
-Prérequis : Node.js, SuperCollider 3.14.1 dans `C:\Program Files\SuperCollider-3.14.1`, Qt 6.12.0 MinGW 64 dans `C:\Qt`, TimoxVasio.
+Prérequis : Node.js, SuperCollider 3.14.1 dans `C:\Program Files\SuperCollider-3.14.1`, Qt 6.12.0 MinGW 64 dans `C:\Qt`, pilote ASIO direct ou TimoxVasio.
 
 ## Licences
 

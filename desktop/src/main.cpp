@@ -33,6 +33,7 @@
 #include "Sources.h"
 #include "ApiDocument.h"
 #include "EngineAutoStart.h"
+#include <QSettings>
 #include "EngineCommands.h"
 #include "DspLibrary.h"
 #include "VstInserts.h"
@@ -310,6 +311,15 @@ int main(int argc, char *argv[])
         startupLog(QStringLiteral("Moteur : démarrage automatique refusé : ") + message);
     });
     QObject::connect(&store, &StateStore::engineChanged, &autoStart, [&store, &autoStart]() {
+#ifdef Q_OS_WIN
+        const auto selection = store.engine().value("audioSelection").toMap();
+        if (!selection.isEmpty() && selection.value("driver").toString().isEmpty()
+            && !QSettings(QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO\\TimoxVasio"), QSettings::NativeFormat)
+                    .contains("CLSID")) {
+            autoStart.observe(QStringLiteral("unconfigured"));
+            return;
+        }
+#endif
         autoStart.observe(store.engine().value(QStringLiteral("status")).toString());
     });
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "EngineCommands", &engineCommands);

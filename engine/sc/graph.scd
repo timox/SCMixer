@@ -394,7 +394,8 @@
   // Contrat de bus : sorties matérielles 0..7 (paires choisies pour Master/Cue), entrées 8..263, premier bus
   // privé 260 (ServerOptions : les entrées suivent les sorties ; numAudioBusChannels les inclut).
   if(server.serverRunning.not) { Error("~mxInit : serveur non démarré").throw };
-  if(server.options.numOutputBusChannels != 8) { Error("~mxInit : 8 sorties matérielles attendues").throw };
+  if([2,4,6,8].includes(server.options.numOutputBusChannels).not) { Error("~mxInit : nombre de sorties invalide").throw };
+  if((server.options.numOutputBusChannels == 2) != ~mxOnly.notNil) { Error("Choix Master ou Cue incompatible").throw };
   if(server.options.firstPrivateBus != (server.options.numInputBusChannels + server.options.numOutputBusChannels)) {
     Error("~mxInit : premier bus privé incohérent : " ++ server.options.firstPrivateBus).throw;
   };
@@ -457,7 +458,8 @@
         [\in,bus.index,\out,bus.index,\meterId,index]);
     };
     state[\writer] = Synth.tail(~mxOutputGroup, \mx_output_writer, [
-      \in,bus.index,\out,index*2,\meterId,index*2]);
+      \in,bus.index,\out,if(~mxOnly.notNil) { 0 } { index*2 },\meterId,index*2]);
+    if(~mxOnly.notNil and: { name != ~mxOnly }) { state[\writer].run(false) };
     ~mxOutputs[name] = state;
   };
   server.sync;
@@ -1033,6 +1035,8 @@
   var state = ~mxOutputs[output], confirmed;
   if(state.isNil) { Error("Sortie inconnue : " ++ output).throw };
   if([1, 3, 5, 7].includes(firstChannel).not) { Error("Paire de sortie invalide : " ++ firstChannel).throw };
+  if(~mxOnly.notNil) { firstChannel = 1 };
+  if(firstChannel >= state[\bus].server.options.numOutputBusChannels) { Error("Sortie indisponible").throw };
   state[\writer].set(\out, firstChannel - 1);
   ~mxSignalPorts.([[state[\writer].nodeID, "writer", nil, -1, nil]], { |actual| confirmed = actual });
   if(confirmed != firstChannel) { Error("Paire de sortie non confirmée dans scsynth").throw };

@@ -4,7 +4,7 @@ Le résultat recherché est simple : recevoir une application sur une source de 
 
 ## Avant de commencer
 
-Il faut une sortie audio fonctionnelle, TimoxVasio configuré et SCMixer installé. Pour Windows, téléchargez [SCMixer 0.2.28 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
+Pour brancher SCMixer sur une interface audio sans TimoxVasio, suivez le [guide ASIO direct](asio-direct.md). La suite décrit le routage entre applications avec TimoxVasio. Pour Windows, téléchargez [SCMixer 0.2.28 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
 
 Une carte avec pilote ASIO peut servir de sortie principale. Une carte Windows sans ASIO peut aussi fonctionner au moyen d’un **pont WASAPI principal** de TimoxVasio, sans ASIO4ALL ni pilote ASIO de substitution. Cela ne remplace pas le matériel physique. Le trajet WASAPI principal n’a pas été essayé pendant cette campagne.
 

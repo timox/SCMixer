@@ -1,3 +1,4 @@
+import { WindowsAudio } from './runtime/asio.js';
 import { pipeWireOptions } from './runtime/pipewire.js';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,6 +49,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const recordingsDir = defaultRecordingsDir(env);
   const pipeWire = process.platform === 'linux' && env.SCMIXER_AUDIO_BACKEND === 'pipewire';
   const engine = new EngineProcess({
+    windowsAudio: process.platform === 'win32' ? new WindowsAudio(dataDir) : null,
     ...(pipeWire ? pipeWireOptions(dataDir) : {}),
     store: new SessionStore(dataDir),
     dataDir,
