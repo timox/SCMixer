@@ -56,7 +56,7 @@ signal = (0.03 * np.sin((5*i+2)*phase + 0.05*i) + 0.00231 * np.sin((11*i+57)*pha
           + 0.007 * np.cos((43*i+113)*phase)).astype("<f4")
 signal.tofile("input.f32")
 render(root, src, sclang, signal)
-for target, cpu in [("standard", "-march=x86-64"), ("local", "-march=native")]:
+for target, cpu in [("local", "-march=native"), ("fma", "-mfma"), ("standard", "-march=x86-64")]:
     run("g++", "-std=c++17", "-O3", "-ffp-contract=off", cpu, "-I", gen, "-I", include,
         src / "windows.cpp", "-o", target + ".exe")
     for mode in ("flat", "vcf"):
@@ -74,6 +74,9 @@ for target, cpu in [("standard", "-march=x86-64"), ("local", "-march=native")]:
             baseline = pair
             measurements[route].append(seconds)
         reference = np.fromfile(f"sc-{mode}-direct.raw", dtype="<f4").reshape(-1,4)[196608:393216]
+        if target != "local":
+            other = np.fromfile(f"local-{mode}-direct.raw", dtype="<f4").reshape(-1,4)
+            print("COMPILER_DELTA", target, mode, np.abs(values-other).max(axis=0), flush=True)
         print("MAX_DELTA", target, mode, np.abs(values-reference).max(axis=0), flush=True)
         print("WINDOWS", target, mode, measurements,
               "cpu seconds per 8.192s", {r: median(t) for r, t in measurements.items()}, flush=True)

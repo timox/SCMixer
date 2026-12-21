@@ -19,7 +19,7 @@ def time_process(command):
             print(p.communicate()[0].decode(errors="replace")[-2000:])
             raise
         if p.returncode or re.search(r"FAILURE IN SERVER|exception in GraphDef|NRT synthesis failed|ERROR:", log, re.I):
-            raise RuntimeError(log[-2500:])
+            raise RuntimeError(f"{command} exit {p.returncode:#x} sizes {[(str(f),f.stat().st_size) for f in Path.cwd().glob('*.raw')]} {log[-1850:]}")
         times = [ctypes.c_ulonglong() for _ in range(4)]
         if not ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(p._handle)),
                                                      *(ctypes.byref(t) for t in times)):
@@ -55,7 +55,7 @@ def render(root, src, sc, signal):
         for route in ["bus", "direct", "direct", "bus", "bus", "direct"]:
             file = Path(f"sc-{mode}-{route}.raw")
             seconds = time_process([sc.with_name("scsynth.exe"), "-i", "8", "-o", "4", "-z", "64",
-                                    "-Z", "256", "-w", "2048", "-m", "131072", "-D", "0", "-N",
+                                    "-Z", "256", "-U", sc.parent / "plugins", "-w", "2048", "-m", "131072", "-D", "0", "-N",
                                     mode + "-" + route + ".osc", "audio.wav", file, "48000", "RAW", "float"])
             values = np.fromfile(file, dtype="<f4").reshape(-1, 4)
             if not 393216 <= len(values) <= 393472 or not np.isfinite(values).all() or not values.any(axis=0).all():
