@@ -1390,7 +1390,70 @@ ColumnLayout {
     function compareProbes(point) { comparisonPanel.showFor(point); return comparisonPanel }
     readonly property var probeLog: resources?.probeLog ?? null
     ProbeHistory { id: historyDialog; journal: view.probeLog }
-    function openHistory() { historyDialog.open() }
+    property url lastProbeFile
+    function openHistory() {
+        if (!probeLog?.active && lastProbeFile.toString()) historyDialog.path = lastProbeFile
+        historyDialog.open()
+    }
+    function probeRouting(lane, after, selection) {
+        const [first, count] = selection ? selection.split(":").map(Number) : [1, lane.width]
+        const local = qsTr("Canaux locaux %1").arg(channelRange(first, count))
+        let root = lane, at = after, pair = null
+        const parents = []
+        for (let depth = 0; root?.kind === "band" && depth < 16; ++depth) {
+            const parent = lanes.find(l => l.id === root.parentLaneId)
+            const splitter = parent?.steps.find(s => s.id === root.splitterId)
+            if (!splitter) break
+            if (splitter.mode === "pairs")
+                pair = parent.inputPairs?.[splitter.bands.findIndex(b => b.laneId === root.id)]
+            parents.push(parent.id)
+            root = parent
+            at = splitter.id
+        }
+        let io = local
+        if (root.kind === "output") {
+            const ports = (root.destinations || []).filter(d => d.kind === "physical")
+                .map(d => channelRange(d.firstChannel, d.width))
+            if (ports.length) io += qsTr(" · vers sorties %1").arg(ports.join(", "))
+        }
+        if (root.kind === "source") {
+            const steps = root.steps
+            const stop = steps.findIndex(s => s.id === at)
+            const sum = steps.slice(0, stop + 1).some(s => s.inputFold ||
+                (s.type === "sum" && steps.some(t => t.id === s.splitterId && t.mode === "pairs")))
+            if (sum) io += qsTr(" · sortie de somme stéréo")
+            else if (pair) io += qsTr(" · branche des entrées %1").arg(channelRange(pair, 2))
+            else {
+                const index = sourceModel ? sourceModel.indexOf(root.sourceId) : -1
+                const inputs = index >= 0 ? sourceModel.get(index)?.inputs : null
+                const ports = []
+                for (const p of inputs || (root.inputPairs || []).map(n => ({first:n,width:2})))
+                    for (let i=0; i<p.width; ++i) ports.push(p.first+i)
+                const selected = ports.slice(first-1, first-1+count)
+                if (selected.length === count)
+                    io += qsTr(" · entrées %1").arg(selected.every((n,i) => n === selected[0]+i)
+                        ? channelRange(selected[0],count) : selected.join(", "))
+            }
+            if ((pair || sum) && first + count - 1 > 2) io += qsTr(" · inclut des canaux hors paire")
+        }
+        return {io, parents, measuredWidth: count}
+    }
+    function logPoints(ids) {
+        const points = {}
+        for (const id of ids) {
+            const [laneId, after] = id.split("#")[0].split("@")
+            const lane = lanes.find(l => l.id === laneId)
+            if (!lane) continue
+            const steps = lane.steps.filter(s => !LaneMap.isAbsent(s))
+            const index = steps.findIndex(s => s.id === after)
+            if (index < 0 && after !== "entry") continue
+            const step = steps[index]
+            points[id] = Object.assign(probeRouting(lane, after, id.split("#")[1]),
+                          {lane: lane.name, width: lane.width, order: index + 1,
+                          position: step ? title(lane,step) : qsTr("Entrée du couloir")})
+        }
+        return points
+    }
     ProbeWaveDialog { id: waveDialog; journal: view.probeLog }
     function openWave() { waveDialog.open() }
     property var loggedPoints: []
@@ -1446,16 +1509,12 @@ ColumnLayout {
         options: Dialogs.FileDialog.DontConfirmOverwrite
         onAccepted: {
             const ids = allPoints.checked ? view.spectrumWanted.slice() : [logDialog.point]
-            const points = {}
-            for (const id of ids) {
-                if (!view.spectrumWanted.includes(id)) continue
-                const lane = view.lanes.find(l => l.id === id.split("@")[0])
-                const step = lane?.steps.find(s => s.id === id.split("@")[1].split("#")[0])
-                points[id] = {lane: lane?.name, width: lane?.width, position: step ? view.title(lane,step) : qsTr("Entrée")}
-            }
+            const points = view.logPoints(ids.filter(id => view.spectrumWanted.includes(id)))
             logDialog.close()
-            if (view.probeLog.start(selectedFile, parseInt(durationField.text,10) || 0, points, view.spectrumBandsHz))
+            if (view.probeLog.start(selectedFile, parseInt(durationField.text,10) || 0, points, view.spectrumBandsHz)) {
+                view.lastProbeFile = selectedFile
                 view.loggedPoints = Object.keys(points)
+            }
         }
     }
     RowLayout {

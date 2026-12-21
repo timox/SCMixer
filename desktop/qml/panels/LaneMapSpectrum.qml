@@ -102,7 +102,7 @@ Rectangle {
             onTriggered: probe.view.prepareLog(probe.pointKey)
         }
         LaneMapMenuItem {
-            text: qsTr("Analyser un journal…")
+            text: qsTr("Bilan de qualité…")
             onTriggered: probe.view.openHistory()
         }
         LaneMapMenuItem {
@@ -312,6 +312,11 @@ Rectangle {
                 text: qsTr("Enregistrer les mesures…")
                 enabled: !!probe.view.probeLog && !probe.view.probeLog.active && !!probe.frame
                 onClicked: { details.close(); probe.view.prepareLog(probe.pointKey) }
+            }
+            Styled.Button {
+                objectName: "probe-quality"
+                text: qsTr("Bilan de qualité…")
+                onClicked: { details.close(); probe.view.openHistory() }
             }
             LaneChannelChoice {
                 objectName: "lane-measure-channels"

@@ -99,6 +99,67 @@ private slots:
         QVERIFY(log.reportText().contains("stageA / 1"));
         QVERIFY(log.reportText().contains("stageB / 1"));
     }
+    void quality()
+    {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("quality.jsonl");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{\"format\":\"scmixer.probes.v1\",\"points\":{\"mix@z#1:2\":{\"lane\":\"Platines\",\"order\":1,"
+                "\"position\":\"EQ\"},\"mix@a#1:2\":{\"lane\":\"Platines\",\"order\":3,\"position\":\"Volume\"},\"mix@"
+                "b#3:2\":{\"order\":2},\"cue@entry\":{\"order\":0}}}\n"
+                "{\"ms\":0,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":-3}}\n"
+                "{\"ms\":80,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@z#1:2\",\"peakDb\":-4,\"rmsDb\":-13}}\n"
+                "{\"ms\":90,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@b#3:2\",\"peakDb\":-12}}\n"
+                "{\"ms\":100,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":1,\"truePeakDbtp\":"
+                "1.5,\"rmsDb\":-8}}\n"
+                "{\"ms\":200,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":2,\"correlation\":-"
+                "0.6,\"invalidSignal\":true}}\n"
+                "{\"ms\":250,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":-2,"
+                "\"invalidSignal\":true}}\n"
+                "{\"ms\":260,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@z#1:2\",\"peakDb\":0}}\n"
+                "{\"ms\":280,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":1}}\n"
+                "{\"ms\":300,\"type\":\"lanes.changed\",\"data\":{\"laneId\":\"mix\"}}\n"
+                "{\"ms\":310,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":-7}}\n"
+                "{\"ms\":320,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@z#1:2\",\"peakDb\":-3}}\n"
+                "{\"ms\":330,\"type\":\"laneSpectrum\",\"data\":{\"point\":\"mix@a#1:2\",\"peakDb\":0}}\n"
+                "{\"ms\":350,\"end\":\"test\",\"frames\":11}\n");
+        f.close();
+        const auto report = ProbeLog::summarize(path, 0, -1);
+        QVERIFY2(report.contains("100 ms · CLIP 1.00 dBFS / TP estimé 1.50 dBTP · Platines · après 3 · Volume"),
+                 qPrintable(report));
+        QVERIFY(report.contains("Amont à 80 ms · -4.00 → 1.00 dBFS"));
+        QVERIFY(!report.contains("Amont à 90 ms"));
+        QVERIFY(report.contains("Écart RMS aval − amont · 5.00 à 5.00 dB"));
+        QVERIFY(report.contains("CLIP déjà observé en amont"));
+        QVERIFY(report.contains("200 ms · Corrélation"));
+        QCOMPARE(report.count("Signal invalide ·"), 1);
+        QVERIFY(report.contains("Crête indisponible"));
+        QVERIFY(report.contains("Comparaison indisponible"));
+        const auto late = ProbeLog::summarize(path, 0.31, -1);
+        QVERIFY(late.contains("Chaîne modifiée"));
+        QVERIFY(!late.contains("Amont à"));
+        QVERIFY(ProbeLog::summarize(path, 0, 0.1).contains("Aucune alerte observée"));
+    }
+    void changedWidth()
+    {
+        QTemporaryDir tmp;
+        ProbeLog log;
+        const auto path = tmp.filePath("width.jsonl");
+        const QVariantMap before{{"measuredWidth", 2}, {"order", 0}, {"io", "Entrées 9–10"}};
+        QVariantMap after = before;
+        after["order"] = 1;
+        QVERIFY(log.start(QUrl::fromLocalFile(path), 0, {{"mix@entry", before}, {"mix@fx", after}}, {}));
+        log.receive("laneSpectrum", {{"point", "mix@fx"}, {"peakDb", -2}});
+        log.receive("laneSpectrum",
+                    {{"point", "mix@entry"}, {"peakDb", -3}, {"channelRmsDb", QJsonArray{-4, -6, -8, -9}}});
+        log.receive("laneSpectrum", {{"point", "mix@fx"}, {"peakDb", 0}});
+        log.finish("stop");
+        const auto report = ProbeLog::summarize(path, 0, -1);
+        QVERIFY2(report.contains("2 canaux attendus, 4 reçus"), qPrintable(report));
+        QVERIFY(report.contains("Entrées 9–10"));
+        QVERIFY(!report.contains("Amont à"));
+    }
     void timed()
     {
         QTemporaryDir tmp;
