@@ -364,9 +364,23 @@ Le recouvrement compare les 31 bandes du signal moyen. Chaque niveau en dB est c
 
 Le centre spectral pondère les fréquences par leur énergie. La dominante correspond au maximum. La variation est la distance entre deux répartitions successives de la même sonde (100 moins leur recouvrement). Ces indices décrivent la répartition des bandes, sans prouver un masquage ni une dégradation.
 
+## Bilan de qualité du signal
+
+1. Sur les liens avant et après le traitement à vérifier, posez **Spectre et mesures ici**. Utilisez les mêmes canaux aux deux points.
+2. Dans **Mesures**, choisissez **Enregistrer les mesures…**, puis **Toutes les sondes visibles**. Jouez le passage et arrêtez la prise.
+3. Ouvrez **Bilan de qualité…** et cliquez sur **Analyser**. Le dernier fichier créé sur cette carte est proposé. Pour isoler une autre période, modifiez les bornes et relancez l’analyse.
+
+Le bilan date la première observation de chaque série de CLIP, de crête vraie estimée supérieure à 0 dBTP, de corrélation négative ou de signal invalide. Une alerte présente au début de la sélection peut avoir commencé avant. Le signal invalide reste mémorisé par le moteur. Les 100 premières fenêtres de début d’alerte sont détaillées pour garder un rapport lisible. Le total et les statistiques portent sur toute la sélection. Réduisez la période pour lire la suite.
+
+Exemple à 12 400 ms, après le filtre, la crête atteint +1 dBFS. La dernière réception en amont indiquait −4 dBFS après l’EQ. Vérifiez le tronçon entre ces sondes et placez une sonde intermédiaire si plusieurs traitements les séparent. Si la crête dépassait déjà le seuil avant l’EQ, remontez vers l’entrée.
+
+Le bilan rapproche deux points successifs instrumentés du même couloir, sur les mêmes canaux et dans le même routage. Pour chaque fenêtre aval, il retient la dernière réception amont postérieure à la réception aval précédente. Il indique les deux horaires lors des alertes et résume les écarts RMS en dB hors plancher de −120 dBFS. Les fenêtres sont asynchrones. Un écart de niveau peut être volontaire. Une corrélation négative invite à écouter en mono. Aucun de ces indices ne prouve à lui seul une distorsion.
+
+Les noms, numéros d’étapes et affectations sont ceux du début de la prise. Les entrées physiques, canaux locaux, branches, sommes et destinations physiques sont distingués selon les informations disponibles. Les comparaisons cessent pour le trajet concerné après un changement de couloir ou une incohérence de largeur détectée. Refaites une prise pour examiner le nouveau routage. Les anciens journaux sans ordre des étapes donnent la chronologie seule.
+
 ## Relire une période
 
-Clic droit sur une carte de mesure → **Analyser un journal…**. Ouvrez le JSONL puis saisissez le début inclus et la fin exclue en secondes depuis le départ. Par exemple 15,5 et 20 pour isoler 4,5 secondes. Laissez les deux champs vides pour tout lire. Le rapport est sélectionnable. La lecture se fait en arrière-plan, sans relancer le son.
+Clic droit sur une carte de mesure → **Bilan de qualité…**. Ouvrez le JSONL puis saisissez le début inclus et la fin exclue en secondes depuis le départ. Par exemple 15,5 et 20 pour isoler 4,5 secondes. Laissez les deux champs vides pour tout lire. Le rapport est sélectionnable. La lecture se fait en arrière-plan, sans relancer le son.
 
 Les minima, maxima et instants de maximum portent sur les fenêtres reçues pendant l’intervalle. La sonie intégrée et sa plage conservent l’historique de la sonde, y compris avant le début de la sélection. La composante continue est en amplitude linéaire. Les fenêtres avec corrélation négative méritent une écoute en mono. Le drapeau de signal invalide reste mémorisé par le moteur, plusieurs trames signalées peuvent correspondre au même incident.
 

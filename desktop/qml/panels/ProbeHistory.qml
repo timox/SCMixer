@@ -8,8 +8,8 @@ import SCMixer.Theme
 
 ProbeAnalysisDialog {
     id: panel
-    title: qsTr("Analyser les mesures")
-    help: qsTr("Temps de réception depuis le début de la prise, en secondes. Bornes vides pour tout lire. La fin est exclue. Les maxima sont datés en millisecondes depuis le départ.")
+    title: qsTr("Bilan de qualité du signal")
+    help: qsTr("Enregistrez les sondes avant et après le traitement avec « Toutes les sondes visibles ». Choisissez le journal et la période en secondes, fin exclue. Laissez vide pour toute la prise.")
     chooseText: qsTr("Choisir un journal…")
     filter: qsTr("Mesures SCMixer (*.jsonl)")
     ready: (!begin.text || begin.acceptableInput) && (!end.text || end.acceptableInput)

@@ -652,6 +652,15 @@ Rectangle {
             try {
                 tryVerify(() => view.editable && view.lanes.length === 1)
                 view.openSheet(view.rowOf("trace"),step)
+                const points = view.logPoints(["trace@clip#3:2","trace@entry#3:2"])
+                compare(points["trace@entry#3:2"].order,0)
+                compare(points["trace@clip#3:2"].order,1)
+                compare(points["trace@clip#3:2"].measuredWidth,2)
+                const output = {kind:"output",width:2,destinations:[{kind:"physical",firstChannel:7,width:2}]}
+                verify(view.probeRouting(output,"entry","").io.includes("sorties 7–8"))
+                const src = {kind:"source",width:8,inputPairs:[9,11,13,15],steps:[{id:"gain",inputFold:"unity"}]}
+                verify(view.probeRouting(src,"entry","5:2").io.includes("entrées 13–14"))
+                verify(view.probeRouting(src,"gain","1:2").io.includes("somme stéréo"))
                 const choice = child(view,"lane-effect-channels")
                 compare(choice.model[3],"3–4")
                 tryVerify(() => !!choice.dsp)
@@ -670,6 +679,7 @@ Rectangle {
                 tryVerify(() => !!inMap(view,"lane-spectrum-point-" + point))
                 const probe = inMap(view,"lane-spectrum-point-" + point)
                 probe.measurements.open()
+                verify(!!findChild(probe.measurements.contentItem,"probe-quality"))
                 const range = findChild(probe.measurements.contentItem,"lane-measure-channels")
                 range.activated(3)
                 tryVerify(() => view.spectrumWanted.includes(point + "#3:2"))
