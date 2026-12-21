@@ -149,7 +149,7 @@ test('installation complète sans sélection de composants', () => {
     }
 });
 
-function introduction({ initial = [], asio = true, cli = false, accept = true, install = true,
+function introduction({ initial = [], version = "", download = false, cli = false, accept = true, install = true,
                         code = 0, after = 'v24.24.0' } = {}) {
     const executable = 'C:/Program Files/nodejs/node.exe';
     const calls = [];
@@ -158,9 +158,10 @@ function introduction({ initial = [], asio = true, cli = false, accept = true, i
             isInstaller: () => install,
             isCommandLineInstance: () => cli,
             autoAcceptMessageBoxes() {},
+
             execute(program, args) {
+                if (args[1]?.includes("@TIMOX@")) { calls.push(args[2]); return [version, 0]; }
                 calls.push(program);
-                if (program === 'reg') return ['', asio ? 0 : 1];
                 if (program === 'node') return initial;
                 if (program === 'powershell.exe') {
                     assert.equal(args.at(-1), '@NODE_INSTALL@');
@@ -173,7 +174,7 @@ function introduction({ initial = [], asio = true, cli = false, accept = true, i
         },
         QMessageBox: {
             Yes: 1, No: 2,
-            question() { calls.push('question'); return accept ? 1 : 2; },
+            question(id) { if (id === 'scmixer.timox.download') { calls.push('offer'); return download ? 1 : 2; } calls.push('question'); return accept ? 1 : 2; },
             critical(id, title, text) { calls.push(text); }
         },
         gui: { rejectWithoutPrompt() { calls.push('stop'); } }
@@ -184,15 +185,20 @@ function introduction({ initial = [], asio = true, cli = false, accept = true, i
 }
 
 test('Node 22+ déjà disponible, maintenance et absence du pilote', () => {
-    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['reg', 'node']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['node', 'detect', 'offer']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0', 0], cli: true }), ['node']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0', 0], download: true }),
+        ['node', 'detect', 'offer', 'install']);
+    for (const version of ['1.5.17','1.16.0'])
+        assert.deepEqual(introduction({ initial: ['v22.0.0', 0], version }), ['node','detect']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0', 0], version: '1.5.9' }), ['node','detect','offer']);
     assert.deepEqual(introduction({ install: false }), []);
-    assert.equal(introduction({ asio: false }).includes('question'), false);
 });
 
 test('Node absent ou trop ancien, téléchargement accepté et nouvelle vérification', () => {
     for (const initial of [[], ['v21.3.0', 0], ['v22.1.1', 1], ['version inconnue', 0]])
         assert.deepEqual(introduction({ initial }),
-            ['reg', 'node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe']);
+            ['node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe', 'detect', 'offer']);
 });
 
 test('aucun téléchargement en ligne de commande ou après refus', () => {
@@ -208,4 +214,31 @@ test('aucune poursuite après erreur, annulation, redémarrage ou version toujou
     for (const code of [1, 10, 11, 1602, 3010])
         assert.equal(introduction({ code }).at(-1), 'stop');
     assert.equal(introduction({ after: 'v20.0.0' }).at(-1), 'stop');
+});
+
+test('sonde TimoxVasio · nom avec version, sélection de la version la plus récente, exclusion des autres outils', () => {
+    const script = readFileSync(join(__dirname, '../config/timox.cjs'), 'utf8');
+    const versions = ['1.5.8','1.16.0','1.5.17'];
+    const registry = {
+        spawnSync(program, args) {
+            assert.equal(program,'reg.exe');
+            assert.ok(!args.includes('/e'));
+            assert.ok([String.raw`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall`,
+                       String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`].includes(args[1]), args[1]);
+            return {stdout: versions.map((v,i) =>
+                'HKEY_LOCAL_MACHINE\\' + i + '\r\n    DisplayName    REG_SZ    TimoxVasio' +
+                (i ? ' ' + v : '') + '\r\n').join('\r\n') +
+                'HKEY_LOCAL_MACHINE\\X\r\n    DisplayName    REG_SZ    TimoxVasio SDK\r\n'};
+        },
+        execFileSync(program, args) {
+            return '    DisplayVersion    REG_SZ    ' + versions[Number(args[1].at(-1))];
+        }
+    };
+    let found;
+    runInNewContext(script, {
+        process: { argv: ['node','detect'] },
+        require: name => name === 'node:child_process' ? registry : require(name),
+        console: { log(value) { found=value; } }
+    });
+    assert.equal(found,'1.16.0');
 });

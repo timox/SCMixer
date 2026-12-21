@@ -65,7 +65,7 @@ if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
 Write-Host "== Étiquette $tag et release GitHub"
 Run git @('tag', '-a', $tag, '-m', "SCMixer $Version")
 Run git @('push', 'origin', $tag)
-if ($Notes -eq '') { $Notes = "SCMixer $Version. Prérequis : Node.js 22 ou plus récent, pilote ASIO TimoxVasio. SuperCollider 3.14.1 est embarqué (GPL v3)." }
+if ($Notes -eq '') { $Notes = "SCMixer $Version. Prérequis : Node.js 22 ou plus récent. Pilote ASIO pour le son, TimoxVasio facultatif. SuperCollider 3.14.1 est embarqué (GPL v3)." }
 $ghArgs = @('release', 'create', $tag, $setup, '--title', "SCMixer $Version - Windows", '--notes', $Notes)
 if ($Prerelease) { $ghArgs += '--prerelease' }
 Run gh $ghArgs
