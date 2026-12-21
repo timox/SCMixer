@@ -50,6 +50,10 @@ for effect in ["deckEq", "deckVcf"]:
         "-o", effect + ".hpp", cwd=gen)
 
 
+if sys.argv[1:] == ["--generate"]:
+    Path("include.txt").write_text(str(include), encoding="utf-8")
+    sys.exit(0)
+
 i = np.arange(8)
 phase = np.arange(1024)[:, None] * (2 * np.pi / 1024)
 signal = (0.03 * np.sin((5*i+2)*phase + 0.05*i) + 0.00231 * np.sin((11*i+57)*phase + 0.42)
