@@ -1,4 +1,5 @@
 #pragma once
+#include "Journal.h"
 #include "Audio.h"
 #include "Profile.h"
 #include <QUuid>
@@ -53,6 +54,7 @@ struct Driver
     Buffer buffers[12]{};
     long format[12]{};
     float input[8][256], output[4][256];
+    std::atomic<bool> received{false};
     bool created = false, started = false;
     Audio *audio = nullptr;
     Data data;
@@ -108,6 +110,10 @@ struct Driver
                 ptr += n;
             }
         }
+        if (!received.load(std::memory_order_relaxed)) {
+            received = true;
+            SetEvent(data.event);
+        }
         audio->process(input, output);
         for (int c = 0; c < 4; c++) {
             auto ptr = (unsigned char *)buffers[8 + c].page[page];
@@ -130,6 +136,8 @@ struct Driver
     }
     QString close()
     {
+        if (started)
+            journal("ASIO stop");
         if (started && asio->stop())
             return "Échec de l’arrêt ASIO. Vérifiez le pilote et réessayez.";
         started = false;
@@ -148,21 +156,42 @@ struct Driver
     QString open(QUuid id, Factory factory, HWND window)
     {
         auto fail = [this](QString reason) {
+            journal(reason);
             return reason + " " + close();
         };
+        received = false;
+        journal("Création DSP");
         audio = factory(&data);
         if (!audio)
             return "Échec de création du DSP. Vérifiez les paramètres Faust.";
         GUID guid = id;
+        journal("ASIO CoCreateInstance " + id.toString());
         auto hr = CoCreateInstance(guid, nullptr, CLSCTX_INPROC_SERVER, guid, reinterpret_cast<void **>(&asio));
         if (FAILED(hr))
             return fail(QString("Ouverture ASIO impossible · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0')));
+        auto failed = [this, &fail](QString where, long code) {
+            auto msg = where + " · ASIO " + QString::number(code);
+            journal(msg);
+            char detail[256]{};
+            asio->error(detail);
+            detail[255] = 0;
+            return fail(msg + " · " + QString::fromLocal8Bit(detail));
+        };
+        journal("ASIO init");
         if (!asio->init(window))
-            return fail("Initialisation impossible. Vérifiez si le pilote est occupé.");
+            return failed("Initialisation impossible", 0);
         long in = 0, out = 0, lo = 0, hi = 0, size = 0, step = 0;
         double rate = 0;
-        if (asio->channels(&in, &out) || asio->rate(&rate) || asio->buffers(&lo, &hi, &size, &step))
-            return fail("Lecture des capacités ASIO impossible.");
+        journal("ASIO getChannels");
+        if (auto code = asio->channels(&in, &out))
+            return failed("getChannels", code);
+        journal(QString("ASIO %1 in / %2 out · getSampleRate").arg(in).arg(out));
+        if (auto code = asio->rate(&rate))
+            return failed("getSampleRate", code);
+        journal(QString("ASIO %1 Hz · getBufferSize").arg(rate));
+        if (auto code = asio->buffers(&lo, &hi, &size, &step))
+            return failed("getBufferSize", code);
+        journal(QString("ASIO tampon %1 · min %2 · max %3 · pas %4").arg(size).arg(lo).arg(hi).arg(step));
         const int needIn = *std::max_element(firstChannel, firstChannel + 4) + 1;
         const int needOut = std::max(firstChannel[4], firstChannel[5]) + 1;
         if (in < needIn || out < needOut || rate != 48000 || size != 256)
@@ -177,13 +206,17 @@ struct Driver
         current = this;
         for (int c = 0; c < 12; c++)
             buffers[c] = {c < 8, firstChannel[c / 2] - 1 + c % 2, {}};
+        journal("ASIO createBuffers · 8 in / 4 out");
         if (auto error = asio->createBuffers(buffers, 12, 256, &callbacks))
-            return fail(QString("Création des tampons impossible · ASIO %1").arg(error));
+            return failed("createBuffers", error);
         created = true;
         for (int c = 0; c < 12; c++) {
             auto &b = buffers[c];
             Info info{b.index, b.input};
-            if (asio->channelInfo(&info) || !b.page[0] || !b.page[1])
+            if (auto code = asio->channelInfo(&info))
+                return failed("getChannelInfo", code);
+            journal(QString("ASIO %1 %2 · type %3").arg(b.input ? "In" : "Out").arg(b.index + 1).arg(info.type));
+            if (!b.page[0] || !b.page[1])
                 return fail("Canal ASIO indisponible.");
             if (info.type < 16 || info.type > 19)
                 return fail(QString("Format ASIO non pris en charge · %1").arg(info.type));
@@ -192,8 +225,9 @@ struct Driver
                 for (auto p : b.page)
                     std::memset(p, 0, bytes(info.type) * 256);
         }
+        journal("ASIO start");
         if (auto error = asio->start())
-            return fail(QString("Démarrage impossible · ASIO %1").arg(error));
+            return failed("start", error);
         started = true;
         return {};
     }
