@@ -76,3 +76,133 @@ inconnus. Garder les bus, les mesures et la sommation dans l’hôte C++.
 Préallouer avant lecture et transmettre les changements de paramètres au début
 du bloc sans accès direct de QML à la mémoire du DSP. Comparer aussi les
 transitoires et les changements de réglage avant d’envisager un remplacement.
+
+## Comparer les moteurs avec six sondes
+
+Le banc JACK est séparé du rendu Qt Core décrit plus haut. Il fonctionne sur
+Linux dans un graphe PipeWire/JACK de test **sans connexion matérielle ni autre
+application**. Le générateur connecte huit signaux aux ports nommés du client
+choisi. Ne jamais le lancer sur la session de travail ou un système de diffusion.
+
+- `native` spécialise les quatre tranches DJ pour les valeurs fixes testées.
+  Les coefficients RBJ sont calculés avant le premier bloc. Les quatre bandes
+  sont traitées, ainsi que les trois bandes série de chaque sortie. Aux gains
+  testés, les branches de coupure extrême, les bandes solo et les huit points
+  additionnels désactivés ne contribuent pas au signal. Ils ne sont pas exécutés.
+- `translated` réutilise les classes C++ générées de la première expérience pour
+  les EQ DJ et VCF. Les sorties et les sondes sont les mêmes qu’en natif.
+- `scsynth` exécute la session complète de SCMixer. Pour le test, une copie
+  du modèle Mixxx a uniquement l’envoi Cue de la première platine ouvert.
+  Les quatre paires alimentent Master. Niveaux unitaires, balances centrales.
+  Aucune modification du modèle enregistré.
+
+Cette spécialisation ne prend en charge ni automatismes, ni balayage du VCF,
+ni édition en direct, ni VST. Elle conserve le chemin audible dans ces
+configurations précises. Elle ne reproduit pas tout le moteur généraliste.
+
+### Procédure
+
+Dans le dossier de construction de la section précédente, avec JACK et ses
+en-têtes et un processeur compatible avec les options locales de compilation.
+
+```sh
+flags="-std=c++17 -O3 -march=native -ffp-contract=off"
+g++ $flags "$EX/drive.cpp" -ljack -o drive
+g++ $flags "$EX/live.cpp" -ljack -o native
+g++ $flags -DTRANSLATED -Ibuild/faust "$EX/live.cpp" -ljack -o translated
+```
+
+Démarrer SCMixer isolé, configurer les entrées 1–8 et sorties 1–4 et vérifier
+les six points avec `GET /api/lanes/spectrum`. Les quatre points sont à
+l’entrée avant gain et les deux autres après traitement sur Master et Cue.
+Vérifier leurs niveaux G/D. Passer le PID du serveur scsynth de la copie
+de test. Le mode donné à la commande scsynth sert uniquement à étiqueter
+l’essai, il faut régler la session en conséquence. Après l’essai scsynth,
+arrêter le moteur de test pour ne pas additionner les charges. Utiliser un
+nouveau préfixe pour chaque capture.
+
+```sh
+python3 "$EX/measure.py" scsynth flat reference --pid "$SC_PID"
+# Après arrêt du moteur de test
+python3 "$EX/measure.py" native flat special
+python3 "$EX/measure.py" translated flat traduction
+python3 "$EX/compare.py" reference.raw special.raw
+```
+
+Modes possibles : `flat` pour les EQ neutres et les VCF contournés, `vcf`
+pour quatre passe-bas à 1 kHz et Q de 0,707, `off` comme flat sans sondes,
+`boost` comme flat avec grave à +6 dB sur la première tranche.
+
+Les sondes reprennent engine/sc/lane-spectrum.scd. Deux BPF en série sur le
+signal médian par bande, 31 bandes lissées à 8 Hz, crête et crête interpolée
+×4 à 16 coefficients par phase, détection de signal invalide, RMS, composante
+continue, corrélation, niveaux stéréo et pondération K. Fenêtres de 400 ms et
+3 s. Spectres à 15 Hz et puissances à 10 Hz. Le calcul du LUFS intégré et
+du LRA dans Node et l’affichage Qt sont hors du périmètre des deux mesures.
+Le C++ stocke les trames en mémoire, scsynth inclut ses envois OSC et ses
+autres télémétries. Pour contrôler les sondes, enregistrer les événements
+laneSpectrum sur le plateau de la capture SC, dans un objet JSON indexé par
+point contenant une liste d’événements par clé. Donner les six clés dans
+l’ordre du signal à la commande suivante.
+
+```sh
+python3 "$EX/probe_diff.py" reference.json special.txt \
+  lane-src-9@entry lane-src-10@entry lane-src-11@entry lane-src-12@entry lane-master lane-cue
+```
+
+Les trames des deux moteurs ne sont pas synchronisées. Ce contrôle compare
+les moyennes en régime établi, avec le plancher API de −120 dBFS. La
+comparaison audio stricte porte sur chaque échantillon des quatre sorties.
+
+### Mesures du banc Linux
+
+AMD EPYC 9V74 virtualisé, PipeWire/JACK 48 kHz, périodes de 1 024, blocs
+internes de 64. Mesure des temps utilisateur + système du processus audio dans
+/proc après 4,13 s, sur 3,85 s, résolution 10 ms (~0,26 point). Trois passages
+par mode et moteur, ordres variés, références SC puis C++. La charge de la
+machine partagée varie. Les chiffres sont des % d’un cœur, hors Qt, Node et
+générateur. Entre parenthèses figurent les trois valeurs brutes.
+
+| Configuration | scsynth 3.13 | C++ traduit | C++ spécialisé |
+|---|---:|---:|---:|
+| Neutre sans sondes | 9,35 (9,35 / 9,35 / 15,06) | non mesuré | 1,30 (1,30 / 1,30 / 1,30) |
+| Neutre avec six sondes | 23,64 (23,63 / 23,64 / 32,98) | 27,20 (25,63 / 35,44 / 27,20) | 5,94 (7,25 / 5,94 / 5,69) |
+| Quatre VCF avec six sondes | 28,83 (28,56 / 28,83 / 28,83) | 36,82 (46,88 / 34,49 / 36,82) | 6,47 (6,74 / 5,45 / 6,47) |
+
+La baisse médiane de 74,9 % et 77,5 % inclut la spécialisation du graphe,
+des coefficients précalculés et la différence de télémétrie. scsynth est
+lui-même écrit en C++. Le test ne permet pas d’attribuer ce gain au langage.
+La traduction automatique de ces deux effets coûte davantage que la référence.
+
+Sur les 2 600 blocs chronométrés par passage en C++ spécialisé, les médianes
+des p99 sont 0,328 ms et 0,337 ms avec les six sondes. Les maxima atteignent
+8,65 ms et 17,19 ms, temps de désordonnancement inclus. Pas de garantie
+à 64 échantillons de tampon matériel. Aucun bloc perdu observé sur les sorties
+spécialisées. La première capture traduite avec filtres a perdu 2 048
+échantillons par canal. Son temps CPU reste indiqué, sa sortie est invalide.
+
+L’écart absolu maximal du C++ spécialisé sur les quatre sorties face à
+scsynth est de 7,45 × 10⁻⁹ aux réglages neutres, VCF actifs et lors d’un
+contrôle supplémentaire avec grave à +6 dB. Les trois captures par mode
+sont reproductibles sur ce signal périodique, sans identité bit à bit entre
+moteurs. Les mesures comparées aux premières références neutre et VCF donnent
+moins de 0,003 dB d’écart entre moyennes spectrales et 0,001 LU sur les
+moyennes de sonie momentanée et courte. Vérifier séparément les transitoires,
+modulations et changements de paramètres avant toute intégration.
+
+Les mesures initiales précèdent le contrôle des interruptions JACK. Un signal
+de période 1 024 peut masquer une période répétée. Le lanceur actuel refuse la
+capture si le générateur ou l’enregistreur relève un xrun ou une rupture du
+compteur de trames JACK pendant l’enregistrement. Il ne valide pas les anciens
+fichiers rétroactivement. Même en cas de succès, cela ne garantit pas la
+continuité à l’intérieur d’un moteur ou sur un autre système.
+
+### Tampon JACK de 256 échantillons
+
+Régler le graphe JACK isolé à 48 kHz avec une période de 256 avant le démarrage.
+Le banc lit la taille effective du serveur, accepte 256 ou 1 024 et affiche
+la taille observée. Il ne reconfigure aucun pilote. À 256, un rappel audio
+dispose de 5,33 ms pour traiter quatre blocs DSP de 64. La fréquence des sondes
+reste identique. Le générateur parcourt le motif de 1 024 échantillons sur
+quatre rappels consécutifs, en calant la capture sur la même origine de phase.
+Une interruption invalide le passage, même si les niveaux semblent corrects.
