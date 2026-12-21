@@ -1,3 +1,4 @@
+#include "SpectrumHistory.h"
 #include <QHostAddress>
 #include <QQuickWindow>
 #include <QSGGeometryNode>
@@ -20,6 +21,31 @@ class TestWaveform : public QObject
     Q_OBJECT
 
 private slots:
+    void spectrogram()
+    {
+        SpectrumHistory item;
+        item.setSize({96, 31});
+        QVariantList bands(31, -72.);
+        bands[0] = 0.;
+        item.append(bands, true, Qt::cyan, Qt::yellow);
+        bands[0] = -72.;
+        for (int i = 1; i < 96; ++i)
+            item.append(bands, false, Qt::cyan, Qt::yellow);
+        QImage out(96, 31, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        QPainter painter(&out);
+        item.paint(&painter);
+        QCOMPARE(out.pixelColor(0, 30), QColor(Qt::yellow));
+        QCOMPARE(out.pixelColor(0, 0), QColor(Qt::yellow));
+        QCOMPARE(out.pixelColor(1, 30).alpha(), 0);
+        item.append(bands, false, Qt::cyan, Qt::yellow);
+        QCOMPARE(item.count(), 96);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        item.paint(&painter);
+        QCOMPARE(out.pixelColor(0, 30).alpha(), 0);
+        item.clear();
+        QCOMPARE(item.count(), 0);
+    }
     void decodesUnalignedLittleEndianPairs()
     {
         const QByteArray bytes = QByteArray::fromHex("010201000200000080be0000003f000080bf0000803f");
