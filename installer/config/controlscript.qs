@@ -60,10 +60,7 @@ Controller.prototype.IntroductionPageCallback = function ()
     var interactive = !installer.isCommandLineInstance();
     if (!interactive)
         installer.autoAcceptMessageBoxes();
-    var asio = installer.execute("reg", ["query", "HKLM\\SOFTWARE\\ASIO\\TimoxVasio"]);
-    var missing = !asio || asio.length < 2 || asio[1] !== 0
-        ? "Installez TimoxVasio avec son pilote ASIO avant SCMixer."
-        : ensureNode(interactive);
+    var missing = ensureNode(interactive);
     if (!missing)
         return;
     QMessageBox.critical("scmixer.prerequisites", "Prérequis manquants",

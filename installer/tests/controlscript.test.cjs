@@ -149,7 +149,7 @@ test('installation complète sans sélection de composants', () => {
     }
 });
 
-function introduction({ initial = [], asio = true, cli = false, accept = true, install = true,
+function introduction({ initial = [], cli = false, accept = true, install = true,
                         code = 0, after = 'v24.24.0' } = {}) {
     const executable = 'C:/Program Files/nodejs/node.exe';
     const calls = [];
@@ -160,7 +160,6 @@ function introduction({ initial = [], asio = true, cli = false, accept = true, i
             autoAcceptMessageBoxes() {},
             execute(program, args) {
                 calls.push(program);
-                if (program === 'reg') return ['', asio ? 0 : 1];
                 if (program === 'node') return initial;
                 if (program === 'powershell.exe') {
                     assert.equal(args.at(-1), '@NODE_INSTALL@');
@@ -184,15 +183,14 @@ function introduction({ initial = [], asio = true, cli = false, accept = true, i
 }
 
 test('Node 22+ déjà disponible, maintenance et absence du pilote', () => {
-    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['reg', 'node']);
+    assert.deepEqual(introduction({ initial: ['v22.0.0\r\n', 0] }), ['node']);
     assert.deepEqual(introduction({ install: false }), []);
-    assert.equal(introduction({ asio: false }).includes('question'), false);
 });
 
 test('Node absent ou trop ancien, téléchargement accepté et nouvelle vérification', () => {
     for (const initial of [[], ['v21.3.0', 0], ['v22.1.1', 1], ['version inconnue', 0]])
         assert.deepEqual(introduction({ initial }),
-            ['reg', 'node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe']);
+            ['node', 'question', 'powershell.exe', 'C:/Program Files/nodejs/node.exe']);
 });
 
 test('aucun téléchargement en ligne de commande ou après refus', () => {
