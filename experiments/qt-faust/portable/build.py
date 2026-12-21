@@ -21,8 +21,8 @@ for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
     run(*flags,cpu,"-shared","-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 inc=qt/"include"
-run(*flags,"-I",out,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets",
-    src/"Mixxx.cpp","-L",qt/"lib","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",out/"Mixxx.exe")
+run(*flags,"-I",out,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
+    src/"Mixxx.cpp","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",out/"Mixxx.exe")
 run("windeployqt","--release","--no-translations","--compiler-runtime",out/"Mixxx.exe")
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
