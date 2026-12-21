@@ -6,6 +6,8 @@
 #include <QNetworkReply>
 #include <QNetworkProxy>
 #include <QWebSocket>
+#include <QWebSocketHandshakeOptions>
+#include <QJsonObject>
 #include <QLabel>
 #include <QTimer>
 #include <QJsonArray>
@@ -20,7 +22,7 @@ struct Timox : QObject
     QWebSocket socket;
     QTimer change;
     int generation = 0, revision = 0;
-    bool active = false;
+    bool active = false, pending = false;
     QString start, description;
     const int pid = int(GetCurrentProcessId());
     const QString clientId = QString("scmixer-dj-%1").arg(pid);
@@ -47,6 +49,16 @@ struct Timox : QObject
             if (active)
                 publish();
         });
+        connect(&socket, &QWebSocket::textMessageReceived, this, [this](const QString &text) {
+            if (!active || !pending)
+                return;
+            const auto msg = QJsonDocument::fromJson(text.toUtf8()).object();
+            if (msg["event"] == "client.routing.changed"
+                && matches(msg["payload"].toObject()["clientRoutings"].toArray())) {
+                pending = false;
+                read(true);
+            }
+        });
         connect(&socket, &QWebSocket::disconnected, this, [this] {
             if (active)
                 show("Publication déconnectée. Cliquez sur Vérifier TimoxVasio.");
@@ -58,7 +70,7 @@ struct Timox : QObject
     }
     void reset()
     {
-        active = false;
+        active = pending = false;
         ++generation;
         change.stop();
         socket.abort();
@@ -108,6 +120,7 @@ struct Timox : QObject
     }
     void publish()
     {
+        pending = true;
         ++revision;
         const auto token = ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
@@ -170,13 +183,25 @@ struct Timox : QObject
             return "Canaux fermés · " + missing.join(", ");
         if (!verify)
             return {};
-        for (auto item : state["clientRoutings"].toArray()) {
+        if (matches(state["clientRoutings"].toArray()))
+            return {};
+        return QString("Révision %1 absente de clientRoutings.").arg(revision);
+    }
+    static QWebSocketHandshakeOptions handshake()
+    {
+        QWebSocketHandshakeOptions options;
+        options.setSubprotocols({"vasio.api.v1"});
+        return options;
+    }
+    bool matches(QJsonArray reports) const
+    {
+        for (auto item : reports) {
             auto r = item.toObject();
             if (r["clientId"] == clientId && r["processId"].toInt() == pid && r["processStart"] == start
                 && r["revision"].toInt() == revision)
-                return {};
+                return true;
         }
-        return QString("Révision %1 absente de clientRoutings.").arg(revision);
+        return false;
     }
     void read(bool verify = false)
     {
@@ -211,6 +236,7 @@ struct Timox : QObject
                 return;
             }
             if (verify) {
+                pending = false;
                 show(description
                      + QString(" · SCMixer DJ · PID %1 · 8 entrées et 4 sorties ouvertes · publication %2 confirmée")
                            .arg(pid)
@@ -221,7 +247,7 @@ struct Timox : QObject
             if (socket.state() == QAbstractSocket::ConnectedState)
                 publish();
             else if (socket.state() == QAbstractSocket::UnconnectedState)
-                socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"));
+                socket.open(QUrl("ws://127.0.0.1:52525/api/v1/ws?events=client.routing.changed"), handshake());
         });
     }
 };

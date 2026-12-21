@@ -405,6 +405,10 @@ int test(Window &w)
     if (payload["routes"].toArray().size() != 8 || payload["sources"].toArray().size() != 4
         || payload["outputs"].toArray().size() != 2)
         return 16;
+    auto stale = payload;
+    stale["revision"] = t.revision + 1;
+    if (!Timox::handshake().subprotocols().contains("vasio.api.v1") || t.matches({stale}) || !t.matches({payload}))
+        return 19;
     state["clientRoutings"] = QJsonArray{payload};
     if (!t.inspect(state, true).isEmpty())
         return 17;
