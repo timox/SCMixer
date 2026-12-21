@@ -45,3 +45,31 @@ gen = work / "build/faust"
 for effect in ["deckEq", "deckVcf"]:
     run(compiler, "-I", lib, "-lang", "cpp", "-single", "-cn", effect, effect + ".dsp",
         "-o", effect + ".hpp", cwd=gen)
+
+import numpy as np
+from statistics import median
+
+i = np.arange(8)
+phase = np.arange(1024)[:, None] * (2 * np.pi / 1024)
+signal = (0.03 * np.sin((5*i+2)*phase + 0.05*i) + 0.00231 * np.sin((11*i+57)*phase + 0.42)
+          + 0.007 * np.cos((43*i+113)*phase)).astype("<f4")
+signal.tofile("input.f32")
+for target, cpu in [("standard", "-march=x86-64"), ("local", "-march=native")]:
+    run("g++", "-std=c++17", "-O3", "-ffp-contract=off", cpu, "-I", gen, "-I", include,
+        src / "windows.cpp", "-o", target + ".exe")
+    for mode in ("flat", "vcf"):
+        measurements = {"bus": [], "direct": []}
+        baseline = None
+        for route in ["bus", "direct", "direct", "bus", "bus", "direct"]:
+            path = Path(f"{target}-{mode}-{route}.raw")
+            seconds = float(subprocess.check_output([work / (target+".exe"), route, mode, path], timeout=120))
+            values = np.fromfile(path, dtype="<f4").reshape(196608, 4)
+            if not np.isfinite(values).all() or not np.any(values, axis=0).all():
+                sys.exit("Invalid or silent channel")
+            pair = path.read_bytes(), Path("meters.bin").read_bytes()
+            if baseline is not None and pair != baseline:
+                sys.exit(f"Non-identical output or probes for {target} {mode} {route}")
+            baseline = pair
+            measurements[route].append(seconds)
+        print("WINDOWS", target, mode, measurements,
+              "cpu seconds per 8.192s", {r: median(t) for r, t in measurements.items()}, flush=True)

@@ -28,4 +28,6 @@ jobs:
           python-version: '3.12'
       - name: SynthDef → FaustCollision → C++
         shell: cmd
-        run: python experiments/qt-faust/windows.py
+        run: |
+          python -m pip install numpy==2.2.6 || exit /b 1
+          python experiments/qt-faust/windows.py
