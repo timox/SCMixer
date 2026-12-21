@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import SCMixer.Theme
 import "../controls"
+import "../dsp"
 import "../controls/Contract.js" as Contract
 import "FixedConsole.js" as Plan
 
@@ -40,10 +41,26 @@ Rectangle {
         font.pixelSize: Theme.fontCaption
         elide: Text.ElideRight
     }
+    component Sheet: DspSheetButton {
+        required property var step
+        stage: step?.stage ?? ""
+        descriptors: Object.assign({}, strip.controller.stepDescriptor(strip.lane,step), {variants:false})
+        value: step?.settings ?? ({})
+        appliedVariant: step?.variant ?? null
+        context: ({width:2,targetLabel:strip.lane?.name})
+        dspLibrary: strip.controller.dspLibrary
+        dspTarget: ({scope:step?.custom ? "lane" : strip.lane?.kind,
+                     targetId:step?.custom ? strip.lane?.id : strip.lane?.sourceId || strip.lane?.outputId})
+        visible: !!step
+        enabled: available
+    }
     component Variable: Knob {
         required property string key
         objectName: "fixed-" + key
         required property var step
+        readonly property var sheet: step === strip.eq ? eqSheet : filterSheet
+        dspHighlighted: sheet.highlightedKeys.includes(key)
+        HoverHandler { onHoveredChanged: parent.sheet.highlightControl(parent.key,hovered) }
         readonly property var spec: step?.variant?.controls?.find(c => c.name === key)
         arcColor: ["airDb","presenceDb"].includes(key) ? Theme.ok : ["bodyDb","bassDb"].includes(key) ? Theme.warn : Theme.accent
         from: spec?.min ?? 0
@@ -85,6 +102,13 @@ Rectangle {
             Caption { text: strip.frame?.invalidSignal ? qsTr("Signal invalide") : "CLIP " + (strip.frame ? strip.clips : "—")
                       color: strip.frame?.invalidSignal || strip.clips ? Theme.mute : Theme.textSecondary }
         }
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Sheet { id: gainSheet; step: strip.gain }
+            Sheet { id: eqSheet; step: strip.eq; objectName: "fixed-eq-sheet" }
+            Sheet { id: filterSheet; step: strip.filter }
+            Sheet { id: mixSheet; step: strip.mix }
+        }
         GridLayout {
             id: inputGrid
             visible: strip.input
@@ -95,6 +119,8 @@ Rectangle {
                 Layout.columnSpan: 2
                 Layout.alignment: Qt.AlignHCenter
                 label: qsTr("Gain")
+                dspHighlighted: gainSheet.highlightedKeys.includes("gain")
+                HoverHandler { onHoveredChanged: gainSheet.highlightControl("gain",hovered) }
                 enabled: strip.controller.adjustable
                 confirmedValue: strip.gain?.settings.gain ?? 1
                 descriptor: strip.field("input","gain")
@@ -131,6 +157,8 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     label: [qsTr("Grave"),qsTr("Médium"),qsTr("Aigu")][index]
                     enabled: strip.controller.adjustable
+                    dspHighlighted: eqSheet.highlightedKeys.includes(key)
+                    HoverHandler { onHoveredChanged: eqSheet.highlightControl(parent.key,hovered) }
                     descriptor: strip.field("eq",key)
                     stageValue: strip.eq?.settings ?? ({})
                     arcColor: [Theme.warn, Theme.ok, Theme.accent][index]
@@ -147,9 +175,34 @@ Rectangle {
             Layout.fillWidth: true
             ColumnLayout {
                 Layout.fillWidth: true
-                Caption { Layout.alignment: Qt.AlignHCenter; text: fader.formatter(fader.displayedValue) }
+                ValueField {
+                    id: readout
+                    objectName: "fixed-volume"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    enabled: fader.enabled
+                    Accessible.name: fader.label
+                    property bool invalid: false
+                    color: invalid ? Theme.stateDangerText : Theme.textStrong
+                    Binding on text {
+                        when: !readout.activeFocus
+                        value: fader.valueText
+                        restoreMode: Binding.RestoreNone
+                    }
+                    onActiveFocusChanged: { invalid = false; if (activeFocus) { text = fader.exactText(); selectAll() } }
+                    onAccepted: { invalid = !fader.submit(text); if (!invalid) focus = false }
+                    Keys.onEscapePressed: focus = false
+                    HoverHandler { onHoveredChanged: mixSheet.highlightControl("volume",hovered) }
+                }
                 Fader {
                     id: fader
+                    HoverHandler { onHoveredChanged: mixSheet.highlightControl("volume",hovered) }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        border.color: Theme.dspHighlight
+                        visible: mixSheet.highlightedKeys.includes("volume")
+                    }
                     Layout.alignment: Qt.AlignHCenter
                     Layout.fillHeight: true
                     label: qsTr("Volume %1").arg(strip.lane?.name ?? "")

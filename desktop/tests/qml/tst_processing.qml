@@ -1619,6 +1619,28 @@ Rectangle {
             compare(targets.change.fields.values.airDb,2)
             targets.change.done(null,"Réglage refusé")
             tryVerify(()=>view.message.includes("refusé"))
+            const sheet=child(strip,"fixed-eq-sheet")
+            compare(sheet.appliedVariant.controls[0].name,"airDb")
+            sheet.sheet.hoveredRow={keys:["airDb"]}
+            verify(child(strip,"fixed-airDb").dspHighlighted)
+            for(const id of ["deck2","main","phones"]) {
+                const field=child(child(view,"fixed-"+id),"fixed-volume")
+                field.forceActiveFocus()
+                field.text="-6"
+                keyClick(Qt.Key_Return)
+                tryVerify(()=>targets.change.step==="mix" && targets.change.lane===id)
+                compare(targets.change.step,"mix")
+                verify(targets.change.fields.settings.volume>0)
+                targets.change.done(null,"Réglage refusé")
+            }
+            lanes[0].steps[1].channels={first:2,width:1}
+            view.lanes=root.clone(lanes)
+            tryVerify(()=>!view.fixedMode)
+            verify(view.message.includes("stéréo"))
+            lanes[0].steps[1].channels={first:1,width:2}
+            view.lanes=root.clone(lanes)
+            view.openFixed()
+            verify(view.fixedMode)
             lanes[0].steps.push({id:"plugin",type:"vst3",bypass:true})
             view.lanes=root.clone(lanes)
             tryVerify(()=>!view.fixedMode)

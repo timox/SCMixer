@@ -18,6 +18,8 @@ function problem(lanes) {
         if (input && (l.steps.filter(eq).length !== 1 || l.steps.filter(filter).length !== 1))
             return qsTr("%1 demande un EQ DJ quatre bandes et un VCF").arg(l.name)
         for (const s of l.steps) {
+            if (s.channels && (s.channels.first !== 1 || s.channels.width !== 2))
+                return qsTr("Traitement limité à une partie de la paire stéréo sur %1").arg(l.name)
             if (s.type !== "processing" || (s.custom ? !input || !(eq(s) || filter(s))
                 : !s.bypass && !(input ? ["input","mix"] : ["eq","mix"]).includes(s.stage)))
                 return qsTr("Traitement non pris en charge sur %1 · %2").arg(l.name).arg(s.model || s.type)
