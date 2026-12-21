@@ -72,7 +72,8 @@ try {
         $config.Save($configFile)
     }
     $controller = Join-Path $stage 'config/controlscript.qs'
-    [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@VERSION_PROBE@', $encodedProbe).Replace('@NODE_INSTALL@', $encodedNode))
+    $timox = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $stage 'config/timox.cjs')))
+    [IO.File]::WriteAllText($controller, [IO.File]::ReadAllText($controller).Replace('@TIMOX@', $timox).Replace('@VERSION_PROBE@', $encodedProbe).Replace('@NODE_INSTALL@', $encodedNode))
     $xmlFiles = @(Join-Path $stage 'config\config.xml') + @(Get-ChildItem $packages -Recurse -Filter package.xml | ForEach-Object FullName)
     foreach ($file in $xmlFiles) {
         $text = [IO.File]::ReadAllText($file)

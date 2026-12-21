@@ -64,14 +64,7 @@ Controller.prototype.IntroductionPageCallback = function ()
     if (!missing) {
         if (interactive && !this.offeredTimox) {
             this.offeredTimox = true;
-            var url = "https://github.com/timox/TimoxVasio/releases/latest";
-            if (QMessageBox.question("scmixer.timox.download", "TimoxVasio (facultatif)",
-                    "Vous pouvez utiliser directement le pilote ASIO de votre interface.\n\n"
-                    + "Ouvrir la page officielle pour télécharger TimoxVasio (fichier Setup.exe) ? "
-                    + "L’installation de SCMixer continuera dans les deux cas.",
-                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) === QMessageBox.Yes
-                    && !installer.executeDetached("explorer.exe", [url]))
-                QMessageBox.warning("scmixer.timox.open", "Ouverture impossible", url, QMessageBox.Ok);
+            offerTimox();
         }
         return;
     }
@@ -91,6 +84,30 @@ function compareVersions(a, b)
             return difference;
     }
     return 0;
+}
+
+function offerTimox()
+{
+    var script = "eval(Buffer.from('@TIMOX@','base64').toString('utf8'))";
+    var result = installer.execute(nodeProgram, ["-e", script, "detect"]);
+    var current = result && result[1] === 0 ? String(result[0]).trim() : null;
+    var title = "TimoxVasio (facultatif)";
+    if (current === null) {
+        QMessageBox.warning("scmixer.timox.detect", title, "Version de TimoxVasio indéterminée. Aucune modification.");
+        return;
+    }
+    if (current && compareVersions(current, "1.5.17") >= 0)
+        return;
+    var action = current ? "Mettre à jour TimoxVasio " + current + " vers la version " : "Installer TimoxVasio ";
+    if (QMessageBox.question("scmixer.timox.download", title,
+            action + "1.5.17 ? Le téléchargement depuis GitHub sera vérifié avant de lancer son assistant.\n\n"
+            + "Vous pouvez refuser et utiliser directement le pilote ASIO de votre interface.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) !== QMessageBox.Yes)
+        return;
+    var setup = installer.execute(nodeProgram, ["-e", script, "install"]);
+    if (!setup || setup[1] !== 0)
+        QMessageBox.warning("scmixer.timox.install", title,
+            "Installation de TimoxVasio interrompue. SCMixer peut être installé seul.\n" + (setup ? setup[0] : ""));
 }
 
 function offerUpdate(directory, refresh)
