@@ -1,5 +1,6 @@
 #pragma once
 #include "Audio.h"
+#include "Profile.h"
 #include <QUuid>
 #include <cstring>
 // Préfixe de la table COM IASIO x64, dans l'ordre de l'ABI ASIO 2.
@@ -162,16 +163,20 @@ struct Driver
         double rate = 0;
         if (asio->channels(&in, &out) || asio->rate(&rate) || asio->buffers(&lo, &hi, &size, &step))
             return fail("Lecture des capacités ASIO impossible.");
-        if (in < 8 || out < 4 || rate != 48000 || size != 256)
+        const int needIn = *std::max_element(firstChannel, firstChannel + 4) + 1;
+        const int needOut = std::max(firstChannel[4], firstChannel[5]) + 1;
+        if (in < needIn || out < needOut || rate != 48000 || size != 256)
             return fail(QString("Pilote · %1 entrées, %2 sorties, %3 Hz, %4 échantillons. Réglez 48 kHz, 256, au moins "
-                                "8 entrées et 4 sorties.")
+                                "%5 entrées et %6 sorties.")
                             .arg(in)
                             .arg(out)
                             .arg(rate)
-                            .arg(size));
+                            .arg(size)
+                            .arg(needIn)
+                            .arg(needOut));
         current = this;
         for (int c = 0; c < 12; c++)
-            buffers[c] = {c < 8, c < 8 ? c : c - 8, {}};
+            buffers[c] = {c < 8, firstChannel[c / 2] - 1 + c % 2, {}};
         if (auto error = asio->createBuffers(buffers, 12, 256, &callbacks))
             return fail(QString("Création des tampons impossible · ASIO %1").arg(error));
         created = true;

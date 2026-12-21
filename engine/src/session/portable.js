@@ -1,0 +1,138 @@
+import { isDeepStrictEqual as same } from 'node:util';
+import { ApiError } from '../contract/errors.js';
+import { fourStereoSession } from './dj-four.js';
+import { emptySession } from './session-model.js';
+import { storedSession } from './session-lanes.js';
+
+function requireModel(ok, message) {
+  if (!ok) throw new ApiError('VALIDATION', 400, 'Console Windows · ' + message);
+}
+
+function level(v) {
+  requireModel(v === 0 || (v > 0.001 && v <= 1), 'Volume hors plage (silence ou plus de −60 dB jusqu’à 0 dB).');
+  return v === 0 ? -60 : 20 * Math.log10(v);
+}
+
+// Only numeric controls cross the Actions boundary. Never ship a formula, path or source name.
+export function portableModel({ content }) {
+  const { sources, lanes, outputChannels, outputDestinations } = content;
+  requireModel(
+    outputDestinations && sources.length === 4 && lanes.length === 6,
+    'Il faut un modèle DJ à quatre tranches stéréo, Master et Cue.',
+  );
+  const reference = storedSession(fourStereoSession(emptySession()));
+  const first = [],
+    strips = [];
+  for (let i = 0; i < 6; i++) {
+    const source = sources[i],
+      output = ['master', 'cue'][i - 4];
+    const lane = lanes.find((l) =>
+      source ? l.kind === 'source' && l.sourceId === source.id : l.kind === 'output' && l.outputId === output,
+    );
+    const name = source ? 'Platine ' + (i + 1) : output;
+    const check = (ok, why) => requireModel(ok, name + ' · ' + why);
+    check(lane && !lane.sidechainSourceId, 'Couloir absent ou sidechain.');
+    const expected = reference.lanes[i];
+    check(
+      lane.steps.every((s) => s.type === 'processing'),
+      'VST, embranchements et traitements externes exclus, même contournés.',
+    );
+    const used = (l) => l.steps.filter((s) => !s.bypass || s.custom || s.variant);
+    const steps = used(lane),
+      base = used(expected);
+    check(steps.length === base.length, 'Chaîne DJ incompatible. Vérifiez le nombre de traitements.');
+    const values = [];
+    for (const [j, step] of steps.entries()) {
+      const ref = base[j];
+      check(
+        step.stage === ref.stage &&
+          step.model === ref.model &&
+          !!step.variant === !!ref.variant &&
+          (step.bypass === ref.bypass || (j === 2 && source)),
+        'Ordre ou contournement incompatible · ' + step.stage,
+      );
+      if (ref.variant) {
+        const v = step.variant;
+        check(
+          v.formula === ref.variant.formula && same(v.controls, ref.variant.controls),
+          'Formule DJ différente du catalogue.',
+        );
+        const params = Object.fromEntries(v.controls.map((c) => [c.name, v.values?.[c.name] ?? c.default]));
+        for (const c of v.controls)
+          check(
+            ['bassDb', 'bodyDb', 'presenceDb', 'airDb', 'centerHz', 'filterQ'].includes(c.name) ||
+              params[c.name] === c.default,
+            'Réglage VCF non pris en charge · ' + c.name,
+          );
+        values[j] = params;
+      }
+      const settings = { ...ref.settings };
+      const keys =
+        step.stage === 'mix'
+          ? source
+            ? ['volume', 'mute']
+            : ['volume']
+          : step.stage === 'input'
+            ? ['gain']
+            : step.stage === 'eq'
+              ? ['low', 'mid', 'high']
+              : [];
+      for (const key of keys) settings[key] = step.settings[key];
+      check(same(settings, step.settings), 'Réglage incompatible · ' + step.stage);
+    }
+    const mix = steps.at(-1).settings;
+    if (source) {
+      const p = source.inputs[0];
+      check(source.inputs.length === 1 && p.width === 2 && !p.feed, 'Une seule paire ASIO par tranche est requise.');
+      first.push(p.first);
+      const cue = lane.destinations.find((d) => d.laneId === 'lane-cue');
+      check(
+        cue && same(lane.destinations, [expected.destinations[0], { ...expected.destinations[1], mute: cue.mute }]),
+        'Master et Cue à 0 dB requis.',
+      );
+      const eq = values[1],
+        vcf = values[2];
+      strips.push([
+        level(steps[0].settings.gain),
+        eq.airDb,
+        eq.presenceDb,
+        eq.bodyDb,
+        eq.bassDb,
+        vcf.centerHz,
+        vcf.filterQ,
+        +!steps[2].bypass,
+        level(mix.volume),
+        +mix.mute,
+        +!cue.mute,
+      ]);
+    } else {
+      const ch = outputChannels[output],
+        eq = steps[0].settings;
+      check(
+        outputDestinations[output] === null &&
+          same(lane.destinations, [{ kind: 'physical', firstChannel: ch, width: 2 }]),
+        'Une sortie physique stéréo est requise.',
+      );
+      first.push(ch);
+      strips.push([
+        0,
+        (eq.high - 0.5) * 24,
+        (eq.mid - 0.5) * 24,
+        0,
+        (eq.low - 0.5) * 24,
+        1000,
+        0.707,
+        0,
+        level(mix.volume),
+        0,
+        0,
+      ]);
+    }
+  }
+  requireModel(
+    first.every((n) => Number.isInteger(n) && n >= 1 && n <= 255) &&
+      [first.slice(0, 4), first.slice(4)].every((a) => new Set(a.flatMap((n) => [n, n + 1])).size === 2 * a.length),
+    'Paires ASIO superposées ou hors plage 1–256.',
+  );
+  return { first, strips };
+}

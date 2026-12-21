@@ -1614,6 +1614,24 @@ paths:
       responses:
         '204': { description: Supprimé }
         '404': { $ref: '#/components/responses/Error' }
+  /api/presets/{id}/portable:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    get:
+      tags: [Presets]
+      summary: Préparer les réglages numériques de la console Windows sans appliquer le modèle ni contacter GitHub
+      responses:
+        "200":
+          description: Premiers canaux des quatre platines puis Master et Cue. Chaque ligne contient gain, air, présence, corps, grave, fréquence, Q, filtre, volume, muet et Cue. Niveaux en dB.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [first, strips]
+                properties:
+                  first: { type: array, minItems: 6, maxItems: 6, items: { type: integer, minimum: 1, maximum: 255 } }
+                  strips: { type: array, minItems: 6, maxItems: 6, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/presets/{id}/apply:
     parameters: [ { $ref: '#/components/parameters/PresetId' } ]
     post:

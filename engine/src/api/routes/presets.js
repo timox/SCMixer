@@ -1,3 +1,4 @@
+import { portableModel } from '../../session/portable.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -39,6 +40,11 @@ export function registerPresetRoutes(api, engine, presets) {
         ...(template && { withOutputs: true }),
       });
     }),
+  );
+
+  api.get(
+    '/presets/:id/portable',
+    route((req, res) => res.json(portableModel(presets.get(req.params.id)))),
   );
 
   api.delete(

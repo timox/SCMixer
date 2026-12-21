@@ -807,6 +807,39 @@ private slots:
         QCOMPARE(log.data(log.index(0), message).toString(), QString("redémarrage"));
     }
 
+    void portableReadsOnlySelectedModel()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        int i = transport.requests.size() - 1;
+        transport.reply(i, 200,
+                        R"([{"id":"a","name":"A","withOutputs":true},{"id":"b","name":"B","withOutputs":true}])");
+        presets.preparePortable("a");
+        QCOMPARE(transport.requests.last().method, QString("GET"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/presets/a/portable"));
+        presets.preparePortable("b");
+        transport.reply(i + 1, 400, R"({"error":{"code":"VALIDATION","message":"ancien"}})");
+        QCOMPARE(presets.portable()["phase"].toString(), QString("reading"));
+        transport.reply(i + 2, 400, R"({"error":{"code":"VALIDATION","message":"VST"}})");
+        QCOMPARE(presets.portable()["message"].toString(), QString("VST"));
+        presets.preparePortable("b");
+        transport.reply(i + 3, 200, R"({"first":[1,3,5,7,1,3],"strips":[]})");
+        QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
+        presets.preparePortable("a");
+        QJsonArray rows;
+        for (int k = 0; k < 6; k++)
+            rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, 0, 0, 0});
+        transport.reply(i + 4, 200,
+                        QJsonDocument(QJsonObject{{"first", QJsonArray{1, 3, 5, 7, 1, 3}}, {"strips", rows}}).toJson());
+        QCOMPARE(presets.portable()["phase"].toString(), QString("ready"));
+        presets.dismissPortable();
+        QVERIFY(presets.portable().isEmpty());
+    }
+
     void presetsIgnoreStaleListsAndReportFailedSaves()
     {
         FakeTransport transport;
