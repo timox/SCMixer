@@ -10,6 +10,7 @@ import "../controls"
 import "../espace"
 import "LanePresentation.js" as Presentation
 import "ProbeAnalysis.js" as ProbeAnalysis
+import "FixedConsole.js" as Plan
 import "LaneMap.js" as LaneMap
 import "../tabs/DspDictionary.js" as Dictionary
 import "../controls/Contract.js" as Contract
@@ -29,6 +30,19 @@ ColumnLayout {
     property alias libraryOpen: libraryPanel.ouvert
     property alias inspectorOpen: inspectorPanel.ouvert
     property var lanes: []
+    property var runtime: null
+    property bool fixedMode: false
+    readonly property string fixedProblem: Plan.problem(lanes)
+    onFixedProblemChanged: if (fixedProblem && fixedMode) {
+        fixedMode = false
+        message = fixedProblem
+    }
+    function openFixed() {
+        if (fixedProblem) { message = fixedProblem; return }
+        inspectorOpen = false
+        libraryOpen = false
+        fixedMode = true
+    }
     property var insertion: null
     property string pending: ""
     property string message: ""
@@ -188,6 +202,7 @@ ColumnLayout {
     readonly property var displayedLanes: listedLanes.map(l => l.id)
     readonly property var spectrumWanted: {
         if (!(visible && running && connected && resources?.setLaneSpectrum)) return []
+        if (fixedMode && !fixedProblem) return lanes.map(Plan.point).sort()
         return Object.keys(spectrumPoints).filter(point => {
             const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
             return at > 0 && !!lane && displayedLanes.includes(LaneMap.rootId(lanes, lane.id))
@@ -195,6 +210,7 @@ ColumnLayout {
         }).map(point => spectrumKey(point)).sort()
     }
     onSpectrumWantedChanged: {
+        if (JSON.stringify(spectrumWanted) !== spectrumSent) cancelCpu()
         if (loggedPoints?.some(point => !spectrumWanted.includes(point)))
             stopCapture(qsTr("Abonnement interrompu"))
         if (!spectrumWanted.length) { spectrumUpdate.stop(); sendSpectrum() }
@@ -284,7 +300,8 @@ ColumnLayout {
     readonly property var listedLanes: lanes.filter(l => l.kind !== "band")
     readonly property string currentLane: lanes.some(l => l.id === mapSettings.currentLane && l.kind !== "band")
         ? mapSettings.currentLane : (listedLanes[0]?.id ?? "")
-    property var menuHost: laneMapCanvas.menus
+    readonly property var laneMapCanvas: mapLoader.item
+    property var menuHost: laneMapCanvas?.menus ?? null
     function mapOptions(laneId) {
         return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden,
                 spectrumPoints: spectrumPoints, notes: notes, beatPoint: beatPoint};
@@ -355,9 +372,9 @@ ColumnLayout {
         if (!lanes.some(l => l.id === id))
             return;
         selectLaneOnly(id);
-        laneMapCanvas.focusLane(id);
+        laneMapCanvas?.focusLane(id);
     }
-    function fitSession() { laneMapCanvas.fit() }
+    function fitSession() { laneMapCanvas?.fit() }
     function selectRoot(id) {
         const root = LaneMap.rootId(lanes, id);
         mapSettings.currentLane = root;
@@ -833,7 +850,7 @@ ColumnLayout {
         return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId && e.mode === offer.mode);
     }
     function locateOffer(entry, pointer, x, y) {
-        dropHint = laneMapCanvas.offerAt(entry.offer, pointer, x, y);
+        dropHint = laneMapCanvas?.offerAt(entry.offer, pointer, x, y);
         return dropHint;
     }
     // Étapes de tous les couloirs dans l'ordre d'exécution : « Précédente » / « Suivante » de l'inspecteur.
@@ -1295,6 +1312,78 @@ ColumnLayout {
     }
 
     RowLayout {
+        visible: view.fixedMode
+        Label {
+            text: qsTr("Console fixe · %1 sondes stéréo").arg(view.lanes.length)
+            color: Theme.accent
+            Layout.fillWidth: true
+        }
+        ActionButton { text: view.measureStart ? qsTr("Mesure CPU…") : qsTr("Comparer"); onClicked: compareCpu.open() }
+        ActionButton { text: qsTr("Retour à la carte"); onClicked: view.fixedMode = false }
+    }
+    property var measureStart: null
+    property string mapSample: "—"
+    property string fixedSample: "—"
+    function cancelCpu() {
+        if (!measureStart) return
+        cpuWindow.stop()
+        measureStart = null
+        message = qsTr("Comparaison interrompue, la vue ou les sondes ont changé.")
+    }
+    onFixedModeChanged: cancelCpu()
+    Timer {
+        id: cpuWindow
+        interval: 10000
+        onTriggered: {
+            const start = view.measureStart
+            view.measureStart = null
+            const end = view.resources.processTimes()
+            if (!start || !(end.elapsed > start.elapsed) || !Number.isFinite(end.cpu)) {
+                view.message = qsTr("Mesure du CPU Qt indisponible.")
+                return
+            }
+            const value = 100*(end.cpu-start.cpu)/(end.elapsed-start.elapsed)
+            const label = qsTr("Qt %1 % · scsynth %2 % · %3 sondes")
+                .arg(value.toFixed(2)).arg(view.runtime?.cpuAvg?.toFixed(2) ?? "—").arg(view.spectrumWanted.length)
+            if (view.fixedMode) view.fixedSample = label
+            else view.mapSample = label
+            compareCpu.open()
+        }
+    }
+    Styled.Dialog {
+        id: compareCpu
+        title: qsTr("Comparer la charge CPU")
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(540, parent.width - 24)
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            anchors.fill: parent
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Rejouez le même passage sans changer les réglages. Qt mesure le temps CPU sur 10 s (100 % = un cœur). scsynth indique sa dernière moyenne publiée. Vérifiez les mêmes points de mesure dans les deux vues.")
+            }
+            Label { text: qsTr("Carte · %1").arg(view.mapSample) }
+            Label { text: qsTr("Console fixe · %1").arg(view.fixedSample) }
+            ActionButton {
+                text: qsTr("Mesurer cette vue pendant 10 s")
+                enabled: view.running && !view.measureStart && !!view.resources?.processTimes
+                onClicked: {
+                    const start = view.resources.processTimes()
+                    compareCpu.close()
+                    if (!Number.isFinite(start.cpu)) {
+                        view.message = qsTr("Mesure du CPU Qt indisponible.")
+                        return
+                    }
+                    view.measureStart = start
+                    cpuWindow.start()
+                }
+            }
+        }
+    }
+    RowLayout {
+        visible: !view.fixedMode
         // La barre tient dans la largeur de la vue : sa largeur propre ne l'élargit pas.
         Layout.fillWidth: true
         Layout.preferredWidth: 0
@@ -1317,6 +1406,13 @@ ColumnLayout {
             onClicked: view.stepLane(1)
         }
         Item { Layout.fillWidth: true }
+        ActionButton {
+            objectName: "open-fixed"
+            text: qsTr("Console fixe")
+            enabled: !view.pending && !view.probeLog?.active
+            onClicked: view.openFixed()
+        }
+        ActionButton { visible: !view.fixedProblem; text: view.measureStart ? qsTr("Mesure CPU…") : qsTr("Comparer"); onClicked: compareCpu.open() }
         ActionButton {
             objectName: "lane-render-master"
             text: view.width < 850 ? qsTr("Rendu…") : qsTr("Rendu hors ligne…")
@@ -1814,7 +1910,15 @@ ColumnLayout {
             verticalAlignment: Text.AlignVCenter
         }
     }
+    Loader {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        active: view.fixedMode
+        visible: active
+        sourceComponent: FixedConsole { controller: view }
+    }
     RowLayout {
+        visible: !view.fixedMode
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: Theme.graphControlGap
@@ -1840,15 +1944,17 @@ ColumnLayout {
                 SplitView.preferredWidth: 216
                 SplitView.maximumWidth: Math.max(SplitView.minimumWidth,lanePanes.width/2)
                 SplitView.preferredHeight: Math.min(196,lanePanes.height/3)
-                LaneLibrary {
+                Loader {
                     anchors.fill: parent
                     anchors.margins: Theme.graphControlGap
-                    controller: view
+                    active: !view.fixedMode
+                    sourceComponent: LaneLibrary { controller: view }
                 }
             }
-            LaneMapCanvas {
-                id: laneMapCanvas
-                view: view
+            Loader {
+                id: mapLoader
+                active: !view.fixedMode
+                sourceComponent: LaneMapCanvas { view: view }
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
                 SplitView.minimumWidth: Math.min(240,lanePanes.width/3)
@@ -1862,7 +1968,7 @@ ColumnLayout {
                 function restoreFocus() {
                     if (!view.visible || flottant) return
                     view.Window.window?.requestActivate()
-                    laneMapCanvas.forceActiveFocus(Qt.TabFocusReason)
+                    laneMapCanvas?.forceActiveFocus(Qt.TabFocusReason)
                     view.returnToCard()
                 }
                 onFlottantChanged: if (!flottant) Qt.callLater(restoreFocus)

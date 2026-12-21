@@ -7,6 +7,7 @@ import SCMixer.Theme
 // La cellule réserve deux lignes de légende et s'allonge pour les libellés du catalogue.
 RangeControl {
     id: knob
+    property color arcColor: Theme.accent
     property string hint: ""
     property bool dspHighlighted: false
     readonly property bool hovered: hover.hovered
@@ -23,6 +24,8 @@ RangeControl {
         property real position: knob.position
         property bool active: knob.enabled
         onPositionChanged: requestPaint()
+        property color tint: knob.arcColor
+        onTintChanged: requestPaint()
         onActiveChanged: requestPaint()
         onWidthChanged: requestPaint()
         onPaint: {
@@ -34,7 +37,7 @@ RangeControl {
             ctx.lineCap = "round";
             ctx.strokeStyle = Theme.borderStrong;
             ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
-            ctx.strokeStyle = active ? Theme.accent : Theme.textSecondary;
+            ctx.strokeStyle = active ? knob.arcColor : Theme.textSecondary;
             ctx.beginPath(); ctx.arc(c, c, r, a0, a); ctx.stroke();
             ctx.strokeStyle = Theme.textPrimary;
             ctx.lineWidth = 2;

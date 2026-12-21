@@ -195,6 +195,9 @@ qt_add_qml_module(scmixer
         qml/panels/ProcessingWorkspace.qml
         qml/panels/LaneMap.js
         qml/panels/LaneMapCanvas.qml
+        qml/panels/FixedConsole.js
+        qml/panels/FixedConsole.qml
+        qml/panels/FixedStrip.qml
         qml/panels/LaneMapLane.qml
         qml/panels/LaneMonitor.qml
         qml/panels/LaneMapMenu.qml

@@ -2,6 +2,34 @@
 #include <utility>
 #include <QQmlEngine>
 #include <QUrlQuery>
+#include <chrono>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+
+// Deux lectures à la demande sur le fil Qt. CPU du processus entier en ms, pas du moteur audio.
+QVariantMap ProcessingResources::processTimes() const
+{
+    const auto now
+        = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+#ifdef Q_OS_WIN
+    FILETIME creation, exitTime, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exitTime, &kernel, &user))
+        return {};
+    const auto ms = [](FILETIME t) {
+        return ((quint64(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 10000.;
+    };
+    const double cpu = ms(kernel) + ms(user);
+#else
+    timespec t{};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t) != 0)
+        return {};
+    const double cpu = t.tv_sec * 1000. + t.tv_nsec / 1000000.;
+#endif
+    return {{"elapsed", now}, {"cpu", cpu}};
+}
 
 ProcessingTarget::ProcessingTarget(ApiClient *client, QString id, bool source, QObject *parent)
     : QObject(parent)

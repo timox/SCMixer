@@ -149,6 +149,7 @@ Item {
         onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
+            runtime: tab.store?.runtime ?? null
             probeSettings: probes
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp
