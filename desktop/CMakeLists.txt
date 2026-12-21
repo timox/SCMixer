@@ -273,6 +273,10 @@ target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin de
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
+if(WIN32)
+    add_test(NAME asio_drivers COMMAND scmixer-asio list)
+    set_tests_properties(asio_drivers PROPERTIES PASS_REGULAR_EXPRESSION "drivers")
+endif()
 find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 add_test(NAME api_contract COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-api-boundary.mjs")
 add_test(NAME tst_contrast COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/contrast.test.mjs")

@@ -18,6 +18,7 @@ public:
     QString error() const { return m_error; }
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void chooseAsio(const QString &output, int firstChannel);
     // endpointId vide : retire la paire de cette sortie (et ses routes).
     Q_INVOKABLE void choose(const QString &output, const QString &endpointId);
 

@@ -886,3 +886,46 @@ test('ASIO direct : contrôles des entrées et destinations supplémentaires', a
     /5–6/,
   );
 });
+
+test('ASIO : annuler une inspection bloquée libère le moteur, sans changer de pilote', async () => {
+  const windowsAudio = new WindowsAudio(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'mx-probe-')),
+    async (action, name, signal) => {
+      if (action === 'list') return { drivers: ['Interface'] };
+      return new Promise((resolve, reject) =>
+        signal.addEventListener('abort', () => reject(new Error('abort')), { once: true }),
+      );
+    },
+  );
+  const { engine } = setup({ engine: { windowsAudio } });
+  const selecting = engine.audio('select', 'Interface', null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(engine.state().audioSelection.probing, true);
+  await engine.audio('cancel');
+  await assert.rejects(selecting, /annulée/);
+  assert.equal(engine.state().audioSelection.driver, null);
+  assert.equal(engine.state().audioSelection.probing, false);
+  assert.deepEqual(await engine.audio('list'), { drivers: ['Interface'] });
+});
+
+test('ASIO : une sonde muette ne verrouille pas le moteur et une réponse tardive est sans effet', async () => {
+  let finish;
+  const windowsAudio = new WindowsAudio(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'mx-deadline-')),
+    async (action) => {
+      if (action === 'list') return { drivers: ['Interface'] };
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+    30,
+  );
+  const { engine } = setup({ engine: { windowsAudio } });
+  await assert.rejects(engine.audio('select', 'Interface', null), /sans réponse/);
+  assert.equal(engine.state().audioSelection.probing, true);
+  await engine.audio('select', null, null);
+  finish({ inputs: 2, outputs: 8, sampleRate: 48000, bufferFrames: 128 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(engine.state().audioSelection.driver, null);
+  assert.equal(engine.state().audioSelection.probing, false);
+});

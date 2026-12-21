@@ -55,3 +55,14 @@ void PhysicalOutputs::choose(const QString &output, const QString &endpointId)
         },
         {{QStringLiteral("endpointId"), endpointId.isEmpty() ? QVariant::fromValue(nullptr) : QVariant(endpointId)}});
 }
+
+void PhysicalOutputs::chooseAsio(const QString &output, int firstChannel)
+{
+    setError({});
+    m_client->request(ApiRoutes::putOutputsByOutputChannels(output), this,
+                      [this](const auto &result) {
+                          if (!result.code.isEmpty())
+                              setError(result.message);
+                      },
+                      {{QStringLiteral("firstChannel"), firstChannel}});
+}

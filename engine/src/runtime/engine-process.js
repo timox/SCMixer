@@ -318,7 +318,10 @@ export class EngineProcess extends EventEmitter {
     });
     this.#windows = windowsAudio;
     this.#virtual = this.#timoxVasio;
-    if (windowsAudio) this.#switchAudio();
+    if (windowsAudio) {
+      this.#switchAudio();
+      windowsAudio.on('probe', () => this.emit('state', this.state()));
+    }
     this.#scDir = scDir;
     this.#measurements = new Measurements(
       {
@@ -456,7 +459,9 @@ export class EngineProcess extends EventEmitter {
           name: path.basename(file),
         })),
       }),
-      ...(this.#windows && { audioSelection: { ...this.#windows.choice, ...this.#windows.info } }),
+      ...(this.#windows && {
+        audioSelection: { ...this.#windows.choice, ...this.#windows.info, probing: !!this.#windows.pending },
+      }),
       status: this.#status,
       panic: this.#ctx?.panic === true,
       error: this.#error,
@@ -499,6 +504,10 @@ export class EngineProcess extends EventEmitter {
 
   async audio(action, driver, only) {
     if (!this.#windows) throw new ApiError('VALIDATION', 400, 'Sélection ASIO réservée à Windows.');
+    if (action === 'cancel') {
+      this.#windows.cancel();
+      return this.state();
+    }
     if (this.#transition || !['stopped', 'failed'].includes(this.#status))
       throw busy('Arrêtez le moteur avant de changer de pilote.');
     this.#transition = Symbol();
@@ -509,6 +518,7 @@ export class EngineProcess extends EventEmitter {
       await this.#windows.select({ driver, only });
       this.#switchAudio();
       this.#setStatus('stopped');
+      this.emit('audioDevice');
       return this.state();
     } catch (error) {
       this.#journalAppend('service', 'ASIO · ' + error.message);
@@ -805,6 +815,7 @@ export class EngineProcess extends EventEmitter {
       this.#tvInfo = null;
       this.#routing = { master: null, cue: null, feeds: {}, error: null };
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
+      if (this.#windows) this.emit('audioDevice');
       this.#timoxVasio.validate?.(this.#session);
       this.#tvInfo = info;
       this.#audioClock = { sampleRate: clock.sampleRate, bufferFrames: clock.bufferFrames };

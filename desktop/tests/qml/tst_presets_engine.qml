@@ -49,6 +49,11 @@ Item {
         id: engineCommands
         signal panicFailed(string message)
         property var done
+        property var selected
+        function audio(action, fields, owner, callback) {
+            if (action === "select") selected = fields
+            callback(true,"",JSON.stringify(action === "list" ? {drivers:["USB"]} : {inputs:4, outputs:2, sampleRate:48000, bufferFrames:128}))
+        }
         function send(action, callback) { fakeApi.post("/api/engine/" + action, {}); done = callback }
         function start(owner, callback) { send("start", callback) }
         function stop(owner, callback) { send("stop", callback) }
@@ -230,6 +235,26 @@ Item {
             verify(apply.armed);
             apply.toggled(true);
             compare(presetModel.loaded, "preset-1");
+        }
+
+        function test_asioChoixUnique() {
+            const state = engineState("stopped", null)
+            state.engine.audioSelection = {driver:null, only:null}
+            testBridge.applyState(state)
+            engineTab.configure("list")
+            const driver = child(engineTab,"audio-driver")
+            compare(driver.count,2)
+            driver.currentIndex = 1
+            driver.activated(1)
+            const single = child(engineTab,"audio-only")
+            compare(single.currentIndex,-1)
+            const save = child(engineTab,"audio-save")
+            verify(!save.enabled)
+            single.currentIndex = 1
+            verify(save.enabled)
+            save.clicked()
+            compare(engineCommands.selected.driver,"USB")
+            compare(engineCommands.selected.only,"cue")
         }
 
         function test_restoringDisablesLifecycle() {
