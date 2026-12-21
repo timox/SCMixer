@@ -263,3 +263,40 @@ test('Mixeur par paires : entrée séparée par tranche vers le même Master, d�
     [false, true, false, false],
   );
 });
+
+test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme et sur le Master', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 9, width: 8 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const edit = await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + lane.steps[0].id, {
+    revision: lane.revision,
+    pairRouting: { mode: 'separate', gain: 'unity' },
+  });
+  assert.equal(edit.status, 200);
+  const steps = edit.body.lane.steps;
+  const probes = steps
+    .find((s) => s.mode === 'pairs')
+    .bands.map((b) => ({ point: b.laneId + '@entry', mode: 'history', fields: ['peakDb', 'dcOffset'] }));
+  assert.equal(probes.length, 4);
+  probes.push(
+    {
+      point: lane.id + '@' + steps.find((s) => s.type === 'sum').id,
+      mode: 'spectrum',
+      channels: { first: 1, width: 2 },
+    },
+    { point: 'lane-master@entry', mode: 'history', channels: 'all', fields: [] },
+  );
+  const save = async (points) =>
+    h.call('POST', '/api/presets', { name: 'Mesures', template: 'session', probes: points });
+  const model = await save([...probes, { point: 'ancien@entry', mode: 'history' }]);
+  assert.equal(model.status, 201, JSON.stringify(model.body));
+  assert.deepEqual(model.body.omittedProbes, ['ancien@entry']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(h.presets.fileOf(model.body.id), 'utf8')).probes, probes);
+  const empty = await save([]);
+  const load = async (row) => (await h.call('POST', '/api/presets/' + row.body.id + '/apply')).body;
+  assert.deepEqual((await load(empty)).probes, []);
+  assert.deepEqual((await load(model)).probes, probes);
+  assert.equal((await save([probes[0], probes[0]])).status, 400);
+  assert.equal((await save([{ point: 'lane-master@entry', mode: 'unknown' }])).status, 400);
+});

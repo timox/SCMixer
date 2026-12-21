@@ -2473,12 +2473,35 @@ components:
       type: object
       minProperties: 1
       additionalProperties: { type: [number, boolean, string] }
+    ModelProbes:
+      type: array
+      description: Sondes de la carte, sans données audio ni historique. Les points absents de la session sont ignorés.
+      items:
+        type: object
+        additionalProperties: false
+        required: [point, mode]
+        properties:
+          point: { type: string, description: "Identifiant du couloir suivi de @entry ou @étape." }
+          mode: { type: string, enum: [spectrum, history] }
+          fields: { type: array, items: { type: string } }
+          channels:
+            oneOf:
+              - { const: all }
+              - type: object
+                required: [first, width]
+                properties:
+                  first: { type: integer, minimum: 1, maximum: 256 }
+                  width: { enum: [1, 2] }
     PresetCreate:
       type: object
+      allOf:
+        - if: { required: [probes] }
+          then: { required: [template], properties: { template: { const: session } } }
       additionalProperties: false
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
+        probes: { $ref: '#/components/schemas/ModelProbes' }
         template:
           type: string
           enum: [session, fourStereo, pairStrips]
@@ -2494,6 +2517,7 @@ components:
         id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
         name: { type: string }
         createdAt: { type: string, format: date-time }
+        omittedProbes: { type: array, items: { type: string }, description: Points absents ou incompatibles signalés à la création du modèle. }
         withOutputs: { type: boolean, description: "Restaure aussi les destinations physiques Master et Cue." }
     EqBench:
       type: object
@@ -3064,6 +3088,7 @@ components:
       type: object
       required: [engine, sources, outputs, outputChannels, outputDestinations, recording, analyzer, inputDevice]
       properties:
+        probes: { $ref: '#/components/schemas/ModelProbes', description: Sur application réussie d’un modèle avec sondes. Une liste vide efface les points de la carte. }
         inputDevice:
           type: object
           required: [inputChannelCount, pairAlignment]

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { SourceIdentity, OutputChannels, OutputDestinations, PresetCreate } from '../contract/schemas.js';
+import { SourceIdentity, OutputChannels, OutputDestinations, PresetCreate, ModelProbes } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
-import { Lanes } from '../contract/lanes.js';
+import { Lanes, spectrumPointProblem } from '../contract/lanes.js';
 import { storedSession } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
@@ -18,6 +18,7 @@ const FILE = /^(preset-([1-9]\d*))\.json$/;
  */
 const PresetFile = z.strictObject({
   version: z.literal(3),
+  probes: ModelProbes.optional(),
   id: z.string().regex(ID),
   name: z.string().min(1).max(60),
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
@@ -106,7 +107,7 @@ export class PresetStore {
     return max;
   }
 
-  create(name, session, withOutputs = false) {
+  create(name, session, withOutputs = false, probes) {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
@@ -124,6 +125,12 @@ export class PresetStore {
     validateChannels(content.data.sources);
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
+      ...(probes && {
+        probes: ModelProbes.parse(probes).filter(({ point, channels }) => {
+          const key = channels && channels !== 'all' ? point + '#' + channels.first + ':' + channels.width : point;
+          return !spectrumPointProblem(session.lanes, key, session.sources);
+        }),
+      }),
       version: 3,
       id: `preset-${seq}`,
       name: parsed.data.name,

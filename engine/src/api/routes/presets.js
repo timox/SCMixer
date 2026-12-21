@@ -24,12 +24,22 @@ export function registerPresetRoutes(api, engine, presets) {
   api.post(
     '/presets',
     route(async (req, res) => {
-      const { name, template, sourceId } = parse(PresetCreate, req.body, 'Preset');
+      const { name, template, sourceId, probes } = parse(PresetCreate, req.body, 'Preset');
       const current = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
       const session = template === 'pairStrips' ? pairStripsSession(current, sourceId) : current;
-      const { id, createdAt } = presets.create(name, session, !!template);
+      const { id, createdAt, probes: saved } = presets.create(name, session, !!template, probes);
+      const valid = new Set(saved?.map((p) => p.point));
+      const omittedProbes = probes?.map((p) => p.point).filter((point) => !valid.has(point));
       changed(id);
-      res.status(201).json({ id, name, createdAt, ...(template && { withOutputs: true }) });
+      res
+        .status(201)
+        .json({
+          id,
+          name,
+          createdAt,
+          ...(omittedProbes?.length && { omittedProbes }),
+          ...(template && { withOutputs: true }),
+        });
     }),
   );
 
@@ -45,13 +55,13 @@ export function registerPresetRoutes(api, engine, presets) {
   api.post(
     '/presets/:id/apply',
     route(async (req, res) => {
-      const { content } = presets.get(req.params.id);
+      const { content, probes } = presets.get(req.params.id);
       const session = await engine.mutate((current, { meterIdFor }) => {
         const next = applyPreset(current, content);
         assertModelsAvailable(next, engine.state().models);
         return { session: next, replaceAllSources: true, code: applyPresetCode(current, next, meterIdFor) };
       });
-      res.json(statePayload(engine, session));
+      res.json({ ...statePayload(engine, session), ...(probes && { probes }) });
     }),
   );
 }

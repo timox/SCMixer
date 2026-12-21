@@ -838,6 +838,21 @@ private slots:
         emit channel.textReceived(R"({"type":"presets.changed","data":{"id":"p1","revision":2,"removed":true}})");
         transport.reply(oldRead + 5, 200, "[]");
         QVERIFY(presets.list().isEmpty());
+        QSignalSpy probes(&presets, &Presets::probesLoaded);
+        QVariantList rows{QVariantMap{{"point", "lane-master@entry"}, {"mode", "history"}}};
+        presets.saveModel("Analyse", false, rows);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("probes").toVariant().toList(),
+                 rows);
+        transport.reply(oldRead + 6, 201, R"({"id":"p2"})");
+        presets.load("p2");
+        transport.reply(oldRead + 7, 409, R"({"error":{"code":"BUSY","message":"Refus"}})");
+        presets.load("p1");
+        transport.reply(oldRead + 8, 200, R"({})");
+        QCOMPARE(probes.size(), 0);
+        presets.load("p2");
+        transport.reply(oldRead + 9, 200, R"({"probes":[{"point":"lane-master@entry","mode":"history"}]})");
+        QCOMPARE(probes.size(), 1);
+        QCOMPARE(probes.first().first().toList(), rows);
     }
 
     void benchUsesConfirmedValuesAndKeepsPendingEdits()

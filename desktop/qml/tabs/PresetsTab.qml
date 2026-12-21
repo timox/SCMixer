@@ -8,6 +8,16 @@ import SCMixer.Theme
 Item {
     id: tab
     required property var resource
+    property string probeError: ""
+    function saveCurrentModel() {
+        probeError = ""
+        try {
+            pendingSave = resource.saveModel(nameField.text, false, readProbes())
+        } catch (error) {
+            probeError = qsTr("Impossible de sauvegarder les sondes · %1").arg(error.message)
+        }
+    }
+    property var readProbes: () => []
     property var sources: null
     property var mixers: []
     function refreshMixers() {
@@ -67,13 +77,13 @@ Item {
             ActionButton {
                 objectName: "save-model"
                 text: qsTr("Enregistrer comme modèle")
-                onClicked: tab.pendingSave = tab.resource.saveModel(nameField.text, false)
+                onClicked: tab.saveCurrentModel()
             }
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Les modèles mémorisent aussi les sorties physiques Master et Cue. Appliquer remplace la session.")
+            text: qsTr("Enregistrer comme modèle conserve les sorties physiques Master et Cue et les sondes de la carte, sans historique. Appliquer remplace la session.")
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
@@ -122,7 +132,7 @@ Item {
                                                  : qsTr("Démarrez le moteur pour rendre une source fichier.")
             }
         }
-        ErrorBanner { Layout.fillWidth: true; text: tab.resource?.error || ""; onDismissed: tab.resource.dismissError() }
+        ErrorBanner { Layout.fillWidth: true; text: tab.probeError || tab.resource?.error || ""; onDismissed: { tab.probeError = ""; tab.resource.dismissError() } }
 
         ListView {
             id: presetList

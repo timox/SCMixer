@@ -300,6 +300,7 @@ FenetrePanneaux {
     Connections {
         target: win.presetsResource
         ignoreUnknownSignals: true
+        function onProbesLoaded(probes) { traitements.restoreProbes(probes) }
         function onSaved(request, name) {
             if (!win.quitPresetTicket || request !== win.quitPresetTicket) return
             win.quitPresetTicket = 0
@@ -748,6 +749,7 @@ FenetrePanneaux {
                 ouvert: false
                 PresetsTab {
                     anchors.fill: parent
+                    readProbes: () => traitements.modelProbes()
                     resource: win.presetsResource
                     sources: win.store.sources
                     enabled: win.client.connected

@@ -51,11 +51,14 @@ quint64 Presets::save(const QString &name)
     return request;
 }
 
-quint64 Presets::saveModel(const QString &name, bool mixxx)
+quint64 Presets::saveModel(const QString &name, bool mixxx, const QVariantList &probes)
 {
     const quint64 request = ++m_save;
     const auto kind = mixxx ? QStringLiteral("fourStereo") : QStringLiteral("session");
-    mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", kind}}, request);
+    QVariantMap fields{{"name", name}, {"template", kind}};
+    if (!mixxx)
+        fields.insert("probes", probes);
+    mutate(ApiRoutes::postPresets(), fields, request);
     return request;
 }
 
@@ -85,6 +88,12 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
                 setError(result.message);
                 return;
             }
+            const auto response = result.body.toMap();
+            if (response.contains("omittedProbes"))
+                setError(tr("Modèle enregistré sans les sondes absentes ou incompatibles suivantes · %1")
+                             .arg(response.value("omittedProbes").toStringList().join(", ")));
+            if (response.contains("probes"))
+                emit probesLoaded(response.value("probes").toList());
             if (request)
                 emit saved(request, name);
         },

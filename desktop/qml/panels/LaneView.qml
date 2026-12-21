@@ -253,9 +253,15 @@ ColumnLayout {
         property string placements: "{}"
         property string currentLane: ""
         property string sessionFrames: "{}"
-        // Mesures du spectre posées sur la carte : {"couloir@étape": true}. Présentation seule : le moteur
-        // ne mesure que les points des couloirs affichés.
         property string circuitNotes: "{}"
+    }
+    function resetModelProbes() {
+        spectra = ({})
+        probeStats = ({})
+        spectrumSent = ""
+        spectrumUpdate.restart()
+    }
+    property QtObject probeSettings: QtObject {
         property string spectrumPoints: "{}"
         property string spectrumChannels: "{}"
         property string spectrumFields: "{}"
@@ -284,9 +290,9 @@ ColumnLayout {
                 spectrumPoints: spectrumPoints, notes: notes, beatPoint: beatPoint};
     }
     readonly property var notes: readJson(mapSettings.circuitNotes)
-    readonly property var spectrumPoints: readJson(mapSettings.spectrumPoints)
+    readonly property var spectrumPoints: readJson(probeSettings.spectrumPoints)
     // Préférences locales indépendantes des abonnements audio et de l’historique.
-    readonly property var spectrumFields: readJson(mapSettings.spectrumFields)
+    readonly property var spectrumFields: readJson(probeSettings.spectrumFields)
     function visibleFields(point) {
         const saved = spectrumFields[point];
         return Array.isArray(saved) ? saved : ["peakDb", "momentaryLufs"];
@@ -295,9 +301,9 @@ ColumnLayout {
         const next = Object.assign({}, spectrumFields);
         if (fields === null) delete next[point];
         else next[point] = fields;
-        mapSettings.spectrumFields = JSON.stringify(next);
+        probeSettings.spectrumFields = JSON.stringify(next);
     }
-    readonly property var spectrumChannels: readJson(mapSettings.spectrumChannels)
+    readonly property var spectrumChannels: readJson(probeSettings.spectrumChannels)
     // La largeur du bus reste inchangée. Seule la topologie détermine la paire utile.
     function probePair(point) {
         const [id, after] = point.split("@")
@@ -335,7 +341,7 @@ ColumnLayout {
         if (range) next[point] = range
         else if (probePair(point)) next[point] = "all"
         else delete next[point]
-        mapSettings.spectrumChannels = JSON.stringify(next)
+        probeSettings.spectrumChannels = JSON.stringify(next)
     }
     function setSpectrumPoint(point, on) {
         const next = Object.assign({}, spectrumPoints);
@@ -343,7 +349,7 @@ ColumnLayout {
             next[point] = on;
         else
             delete next[point];
-        mapSettings.spectrumPoints = JSON.stringify(next);
+        probeSettings.spectrumPoints = JSON.stringify(next);
     }
     function openLane(id) {
         if (!lanes.some(l => l.id === id))
