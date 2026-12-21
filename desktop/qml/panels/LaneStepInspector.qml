@@ -366,15 +366,17 @@ Column {
                 lane: inspector.step?.routedWidth && inspector.step.routedWidth < inspector.lane.width
                     ? Object.assign({}, inspector.lane, {width: inspector.step.routedWidth}) : inspector.lane
                 fixedWidth: inspector.step?.pluginWidth ?? 0
-                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth} : inspector.step?.channels
+                channels: fixedWidth ? {first: inspector.step?.firstChannel ?? 1, width: fixedWidth}
+                    : inspector.step?.channels?.first === 1 && inspector.step.channels.width === lane.width ? null : inspector.step?.channels
                 enabled: controller.editable
                 onChosen: range => controller.edit(inspector.row, inspector.step,
                     fixedWidth ? {firstChannel: range.first} : {channels: range}, false)
             }
             Label {
                 Layout.fillWidth: true
-                visible: !!channelChoice.channels && channelChoice.channels.width < channelChoice.lane.width
-                text: qsTr("%1 canaux traités sur %2. Les autres passent sans cet effet.").arg(channelChoice.channels?.width ?? 0).arg(channelChoice.lane?.width ?? 0)
+                visible: !!channelChoice.channels && (channelChoice.confirmed < 0 || channelChoice.channels.width < channelChoice.lane.width)
+                text: channelChoice.confirmed < 0 ? qsTr("Sélection hors routage. Choisissez les canaux à traiter.")
+                      : qsTr("%1 canaux traités sur %2. Les autres passent sans cet effet.").arg(channelChoice.channels?.width ?? 0).arg(channelChoice.lane?.width ?? 0)
                 color: Theme.warn
                 wrapMode: Text.Wrap
             }

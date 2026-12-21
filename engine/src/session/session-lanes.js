@@ -253,11 +253,17 @@ export function materialize(session, previous = session) {
       }
       next.name = source.name || source.id;
     }
-    // Une réduction de largeur peut supprimer la paire sélectionnée.
+    const before = originals.find((l) => l.id === lane.id);
+    // Garder les anciennes sélections hors paire éditables, sans les étendre au bus entier.
     if (next.steps.some((s) => s.channels)) {
       const width = routedWidth({ ...session, lanes: kept }, next);
       for (const step of next.steps)
-        if (step.channels && step.channels.first + step.channels.width - 1 > width)
+        if (
+          step.channels &&
+          step.channels.first + step.channels.width - 1 > width &&
+          before &&
+          routedWidth(previous, before) > width
+        )
           throw new ApiError(
             'VALIDATION',
             400,
@@ -282,7 +288,7 @@ export function materialize(session, previous = session) {
           : step,
       );
     }
-    const before = originals.find((l) => l.id === lane.id);
+
     const result = versionLane(next, before, lane);
     // La carte expose les prises et le chemin de la source fichier, même à étapes identiques.
     if (

@@ -44,7 +44,8 @@ Button {
     readonly property string gainText: modelData.bypass ? "—" : reduction ? Object.entries(reduction).sort((a, b) => Number(a[0]) - Number(b[0])).map(e => Theme.formatValue(e[1], "", 0.1)).join(" / ") + " dB" : qsTr("non mesurée")
     // Message prioritaire du moteur (demande, refus, écart) ; sinon les deux réglages clés.
     // Une demande en cours ne remplace pas les réglages (contour pointillé seulement) : seul un refus s'affiche.
-    readonly property string alert: refused ? card.controller.message : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
+    readonly property bool outside: !!modelData.channels && modelData.channels.first - 1 + modelData.channels.width > (modelData.routedWidth ?? lane.width)
+    readonly property string alert: refused ? card.controller.message : outside ? qsTr("Canaux hors routage · modifier la sélection") : mismatch ? modelData.reason || (modelData.status === "missing" ? qsTr("Module introuvable") : modelData.status === "failed" || modelData.status === "unavailable" ? qsTr("Module indisponible") : qsTr("Modèle non confirmé")) : ""
     readonly property var rows: {
         let result = card.controller?.keySettings(lane, modelData) || []
         if (modelData.stage === "input" && lane?.inputPairs?.length)
