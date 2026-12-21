@@ -27,6 +27,16 @@ class ProfileTest(unittest.TestCase):
             self.assertIn(retry.name, Path("version.rc").read_text())
             self.assertEqual(json.loads(Path("build.json").read_text())["fileVersion"][-1], 42)
 
+    def test_public_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            generate("", out, "Console 2 - Test")
+            self.assertEqual(json.loads((out/"model.json").read_text())["name"], "Console 2 - Test")
+            self.assertIn("Console 2 - Test", (out/"Profile.h").read_text())
+            for bad in ["../other", "x\ny", 'a"b', " ", "-tag"]:
+                with self.assertRaises(ValueError):
+                    generate("", out, bad)
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

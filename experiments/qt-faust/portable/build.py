@@ -12,7 +12,8 @@ gen = Path("win-bench/build/faust")
 out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
-generate(event.get("inputs", {}).get("model", ""), out)
+inputs = event.get("inputs", {})
+generate(inputs.get("model", ""), out, inputs.get("model_name", ""))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

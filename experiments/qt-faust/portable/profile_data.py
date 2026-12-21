@@ -1,5 +1,6 @@
 """Strict numeric profile. Never interpolate dispatch strings into build commands."""
 import json
+import re
 from pathlib import Path
 
 DEFAULT = [0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0]
@@ -29,7 +30,7 @@ def validate(data):
                 raise ValueError(f"Invalid parameter {k} in strip {index+1}")
 
 
-def generate(payload, folder):
+def generate(payload, folder, model_name=""):
     data = json.loads(payload) if payload else dict(first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6)
     validate(data)
     literal = lambda a: json.dumps(a, allow_nan=False).replace("[", "{").replace("]", "}")
@@ -40,6 +41,10 @@ def generate(payload, folder):
     if payload:
         model.pop("presetSha256")
         model["name"] = "SCMixer DJ"
+    if model_name:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", model_name):
+            raise ValueError("Nom du modèle attendu : lettres ASCII, chiffres, espaces et tirets, début alphanumérique")
+        model["name"] = model_name
     with (folder / "Profile.h").open("a", encoding="utf-8") as header:
         header.write("inline constexpr char modelName[]=" + json.dumps(model["name"]) + ";\n")
     for i, strip in enumerate(model["inputs"] + model["outputs"]):

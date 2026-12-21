@@ -12,7 +12,7 @@ def stamp(folder):
     manifest = json.loads(model.read_bytes())
     version = manifest["version"]
     name = manifest["name"]
-    # Build metadata comes only from the repository, never a dispatch string.
+    # Restrict the resource fields and filenames to safe characters.
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", name):
         raise ValueError("Invalid portable model name")
     slug = re.sub(r"[ -]+", "-", name)

@@ -1,4 +1,4 @@
-name: Mixxx portable
+name: Compilation modèle portable
 on:
   pull_request:
     paths:
@@ -6,6 +6,10 @@ on:
       - '.github/workflows/mixxx-portable.yml'
   workflow_dispatch:
     inputs:
+      model_name:
+        description: Nom public du modèle (lettres A-Z, chiffres, espaces et tirets, vide pour le nom par défaut)
+        type: string
+        required: false
       model:
         description: Profil numérique SCMixer (vide pour Mixxx par défaut)
         type: string
@@ -14,7 +18,7 @@ on:
         description: Identifiant de suivi SCMixer
         type: string
         required: false
-run-name: Mixxx portable ${{ inputs.request }}
+run-name: Compilation modèle portable · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mixxx - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
 permissions:
   contents: read
 jobs:
