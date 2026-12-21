@@ -47,3 +47,19 @@ jobs:
           name: Mixxx-Windows-x64
           path: Mixxx/
           if-no-files-found: error
+  verify-zip:
+    needs: portable
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Mixxx-Windows-x64
+      - name: Tester le ZIP extrait sans Qt ni compilateur dans le PATH
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          start /wait "" Mixxx.exe --test
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          start /wait "" Mixxx.exe --test --generic
+          if not "%ERRORLEVEL%"=="0" exit /b 1

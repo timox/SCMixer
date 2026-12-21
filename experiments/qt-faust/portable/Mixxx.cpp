@@ -69,6 +69,7 @@ struct Window : QWidget
     QThread thread;
     QObject worker;
     Factory factory;
+    QTimer warning;
     bool busy = false, opened = false;
     void closeEvent(QCloseEvent *e) override
     {
@@ -83,6 +84,7 @@ struct Window : QWidget
         auto id = devices->currentData().toUuid();
         auto handle = (HWND)winId();
         busy = true;
+        warning.start(10000);
         devices->setEnabled(false);
         button->setEnabled(false);
         state->setText(start ? "Ouverture ASIO en cours…" : "Arrêt en cours…");
@@ -103,6 +105,7 @@ struct Window : QWidget
                     CoUninitialize();
             }
             QMetaObject::invokeMethod(this, [this, error] {
+                warning.stop();
                 busy = false;
                 opened = driver.asio != nullptr;
                 state->setText(error.isEmpty() ? (opened ? "Flux ouvert · 48 kHz · 256" : "Arrêté") : error);
@@ -278,6 +281,11 @@ struct Window : QWidget
                 state->setText(issues.value(code) + " · Vérifiez le pilote, arrêtez puis relancez le flux.");
             }
         });
+        warning.setSingleShot(true);
+        connect(&warning, &QTimer::timeout, this, [this] {
+            state->setText("Pilote ASIO sans réponse depuis 10 s. Vérifiez le panneau du pilote et les autres "
+                           "applications audio. Opération toujours en attente.");
+        });
         worker.moveToThread(&thread);
         thread.start();
     }
@@ -296,12 +304,20 @@ int test(Window &w)
     if (!d.audio)
         return 2;
     float in[8][256], out[4][256];
+    // Exercise both halves of the driver's float32 buffers without hardware.
+    for (int c = 0; c < 12; c++) {
+        d.format[c] = 19;
+        d.buffers[c].page[0] = c < 8 ? in[c] : out[c - 8];
+        d.buffers[c].page[1] = d.buffers[c].page[0];
+    }
+    Driver::current = &d;
+
     auto play = [&] {
         for (int n = 0; n < 100; n++) {
             for (auto &ch : in)
                 for (int j = 0; j < 256; j++)
                     ch[j] = .02f * sin(2 * M_PI * j / 32);
-            d.audio->process(in, out);
+            d.callbacks.swap(n % 2, 0);
             QCoreApplication::processEvents();
         }
     };
@@ -323,6 +339,15 @@ int test(Window &w)
     if (!(std::abs(out[0][8]) < .003))
         return 6;
     d.close();
+    if (!w.grab().save("console.png"))
+        return 7;
+    // Test a missing driver without instantiating any registered device.
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
+        return 8;
+    auto error = d.open(QUuid{}, w.factory, (HWND)w.winId());
+    CoUninitialize();
+    if (!error.contains("HRESULT") || d.asio || d.audio)
+        return 9;
     return 0;
 }
 int main(int argc, char **argv)
