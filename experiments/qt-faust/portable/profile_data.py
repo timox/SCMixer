@@ -40,6 +40,8 @@ def generate(payload, folder):
     if payload:
         model.pop("presetSha256")
         model["name"] = "SCMixer DJ"
+    with (folder / "Profile.h").open("a", encoding="utf-8") as header:
+        header.write("inline constexpr char modelName[]=" + json.dumps(model["name"]) + ";\n")
     for i, strip in enumerate(model["inputs"] + model["outputs"]):
         strip["first"] = data["first"][i]
         strip["settings"] = data["strips"][i]

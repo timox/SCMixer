@@ -99,6 +99,7 @@ jobs:
           zip="$BASE-Windows-x64.zip"
           gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > "$zip"
           echo "$DIGEST  $zip" | sha256sum --check
+          title=$(unzip -p "$zip" build.json | jq -er '."modelName" + " · " + .version')
           model=$(unzip -p "$zip" build.json | jq -er .modelSha256)
           {
             echo "Extraire toute l’archive puis lancer $BASE.exe."
@@ -109,5 +110,5 @@ jobs:
             echo
             echo "SHA-256 du ZIP $DIGEST"
           } > notes.md
-          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$BASE · Windows x64" --notes-file notes.md)
+          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$title · Windows x64" --notes-file notes.md)
           echo "[Télécharger le ZIP dans le brouillon $BASE]($url)" >> "$GITHUB_STEP_SUMMARY"

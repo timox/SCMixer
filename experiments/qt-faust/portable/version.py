@@ -3,12 +3,19 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import subprocess
 
 
 def stamp(folder):
     model = folder / "model.json"
-    version = json.loads(model.read_bytes())["version"]
+    manifest = json.loads(model.read_bytes())
+    version = manifest["version"]
+    name = manifest["name"]
+    # Build metadata comes only from the repository, never a dispatch string.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", name):
+        raise ValueError("Invalid portable model name")
+    slug = re.sub(r"[ -]+", "-", name)
     major, minor, patch = map(int, version.split("."))
     run = int(os.environ["GITHUB_RUN_NUMBER"])
     attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
@@ -19,8 +26,8 @@ def stamp(folder):
         raise ValueError("VERSIONINFO requires four unsigned 16-bit integers")
     numeric = ",".join(map(str, numbers))
     label = f"{version}-build.{run}" + (f"-r{attempt}" if attempt > 1 else "")
-    base = f"SCMixer-Mixxx-{label}"
-    info = dict(version=label, fileVersion=list(numbers), executable=base+".exe",
+    base = f"SCMixer-{slug}-{label}"
+    info = dict(modelName=name, version=label, fileVersion=list(numbers), executable=base+".exe",
                 commit=commit, modelSha256=digest, run=os.environ["GITHUB_RUN_ID"], attempt=attempt)
     (folder / "build.json").write_text(json.dumps(info, indent=2))
     Path("version.rc").write_text(f'''
@@ -34,8 +41,8 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
-   VALUE "FileDescription", "SCMixer DJ - Mixxx"
-   VALUE "ProductName", "SCMixer Mixxx"
+   VALUE "FileDescription", "{name}"
+   VALUE "ProductName", "{name}"
    VALUE "FileVersion", "{label}"
    VALUE "ProductVersion", "{label}"
    VALUE "OriginalFilename", "{base}.exe"
@@ -75,7 +82,8 @@ def verify():
     words = [(major << 16) | minor, (patch << 16) | run]
     if fixed[2:6] != words * 2:
         raise RuntimeError("Unexpected Windows file/product version")
-    for key, value in [("FileVersion", info["version"]), ("ProductVersion", info["version"]),
+    for key, value in [("FileDescription", info["modelName"]), ("ProductName", info["modelName"]),
+                       ("FileVersion", info["version"]), ("ProductVersion", info["version"]),
                        ("OriginalFilename", info["executable"])]:
         if c.wstring_at(query("\\StringFileInfo\\040904B0\\" + key)) != value:
             raise RuntimeError(f"Incorrect {key}")

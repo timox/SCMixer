@@ -19,6 +19,7 @@ class ProfileTest(unittest.TestCase):
             folder = Path(".")
             generate("", folder)
             first = stamp(folder)
+            self.assertIn("4x2-input-from-Mixxx-2EQ-output-Master-and-Cue",first.name)
             self.assertTrue(first.name.endswith("-build.42.exe"))
             os.environ["GITHUB_RUN_ATTEMPT"] = "2"
             retry = stamp(folder)

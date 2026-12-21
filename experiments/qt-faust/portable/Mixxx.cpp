@@ -210,13 +210,12 @@ struct Window : PortableWindow
         return box;
     }
     Window(Factory make, bool fast)
-        : PortableWindow(make, fast, "SCMixer DJ · Mixxx", firstChannel, {"1", "2", "3", "4", "Master", "Cue"},
-                         mixxxPorts)
+        : PortableWindow(make, fast, modelName, firstChannel, {"1", "2", "3", "4", "Master", "Cue"}, mixxxPorts)
     {
         for (int i = 0; i < 6; i++)
             for (int k = 0; k < Count; k++)
                 driver.data.strip[i].p[k] = initial[i][k];
-        setWindowTitle("Mixxx · 4 platines  |  SCMixer");
+        setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
         setStyleSheet(
             "QWidget{background:#11191e;color:#dce7ed;font:12px 'Segoe UI'}QGroupBox{border:1px solid "
@@ -269,6 +268,8 @@ int test(Window &w)
     if (!t.inspect(state, false).isEmpty() || t.inspect(state, true).isEmpty())
         return 15;
     auto payload = t.report();
+    if (payload["displayName"] != modelName || !w.windowTitle().contains(modelName))
+        return 30;
     if (payload["routes"].toArray().size() != 8 || payload["sources"].toArray().size() != 4
         || payload["outputs"].toArray().size() != 2)
         return 16;
@@ -438,7 +439,7 @@ int main(int argc, char **argv)
     bool check = app.arguments().contains("--test");
     app.setApplicationName("Mixxx");
     syntheticTest = check;
-    journal("Ouverture Mixxx");
+    journal("Ouverture " + QString::fromUtf8(modelName));
     bool fast
         = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx") && !app.arguments().contains("--generic");
     QLibrary lib(app.applicationDirPath() + (fast ? "/mix-fma.dll" : "/mix-x64.dll"));
