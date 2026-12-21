@@ -223,6 +223,8 @@ test('sonde TimoxVasio · nom avec version, sélection de la version la plus ré
         spawnSync(program, args) {
             assert.equal(program,'reg.exe');
             assert.ok(!args.includes('/e'));
+            assert.ok([String.raw`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall`,
+                       String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`].includes(args[1]), args[1]);
             return {stdout: versions.map((v,i) =>
                 'HKEY_LOCAL_MACHINE\\' + i + '\r\n    DisplayName    REG_SZ    TimoxVasio' +
                 (i ? ' ' + v : '') + '\r\n').join('\r\n') +
