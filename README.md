@@ -2,9 +2,10 @@
 
 [Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
 
-**SCMixer est une console de mixage pour Windows.** Elle permet de régler le volume et les effets de plusieurs sources séparément, puis de choisir ce que le public entend et ce que vous écoutez au casque.
+**SCMixer est, au départ, une console de mixage pour Windows.** Elle permet de gèrer des input outpu audio, de les dispatcher et d'affecter divers traitements sonores de qualité sur les canaux audio. LEs traitement reposent exclusivement sur Supercollider. On peut également intéger des vst. initialement prévue pour fonctionner exclusivement avec Timoxvasio, son udage s'étend aux pilotes asio ou wasapi windows. Une version linux est à l'étude, elle devrait être conbçue pour fonctionner avec pipewire
 
 **Une seule carte pour suivre le son.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
+
 
 ```mermaid
 flowchart LR
@@ -14,6 +15,10 @@ flowchart LR
     P["Entrée · Micro"] --> M
     P --> C["Sortie · Cue"]
 ```
+
+**SCMixer est actuellement en train de devenir un générateur d'outils de traitement du son portables**  A partir d'une chaine de traiotement, scmixer genère une maquette et à l'aide de FausCollision onn génère un exécutable optimisé via github action. LEs traitements audio sont déjà optimisés par supercollider mais ces versions compilées gagnet quand même en CPU. Unexemple est à dispostion :ici ( à compléter )
+
+
 
 Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir comment Renoise et Mixxx rejoignent **Musique**. Cliquez sur **Tout voir** pour ajuster la session à la fenêtre. [Naviguer sur la carte](docs/guide-couloirs.md#cadrer-plusieurs-couloirs)
 
