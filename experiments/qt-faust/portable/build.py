@@ -1,9 +1,10 @@
 from pathlib import Path
+import base64
 import subprocess as sp
 import shutil
 import os
 import json
-from profile_data import generate
+from profile_data import DEFAULT, generate
 from version import stamp
 
 src = Path(__file__).resolve().parent
@@ -13,7 +14,17 @@ out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
 inputs = event.get("inputs", {})
-generate(inputs.get("model", ""), out, inputs.get("model_name", ""))
+profile = inputs.get("model", "")
+if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+    # Qualify the package with the same optional fields an exported maquette supplies.
+    fixture_icon = src.parents[2] / "desktop/resources/scmixer.ico"
+    profile = json.dumps(dict(
+        format="scmixer.mixer4.v1", first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT] * 6,
+        layout={"verticalEq": True, "labels": {"presence": "Prés."}},
+        scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
+        icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
+    ))
+generate(profile, out, inputs.get("model_name", ""))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

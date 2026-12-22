@@ -20,6 +20,7 @@ private slots:
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());
         QCoreApplication::setOrganizationName("SCMixer-tests");
+        QCoreApplication::setApplicationVersion("0.2.34");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
         const auto revision = QString(64, QLatin1Char('a'));
@@ -55,9 +56,26 @@ private slots:
         QCOMPARE(boxes[5]->title(), QString("Cue · 1–2"));
         QCOMPARE(preview.findChildren<QProgressBar *>().size(), 12);
         for (int i = 0; i < 6; i++) {
-            QVERIFY(!boxes[i]->isEnabled());
+            QVERIFY(boxes[i]->isEnabled());
             QCOMPARE(boxes[i]->findChildren<QSlider *>().size(), i < 4 ? 8 : 4);
         }
+        const auto customize = preview.findChild<QPushButton *>("customize-mixer-layout");
+        QVERIFY(customize);
+        QTimer::singleShot(0, [&] {
+            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(editor);
+            editor->findChild<QCheckBox *>("vertical-eq")->setChecked(true);
+            editor->findChild<QLineEdit *>("caption-presence")->setText("Prés.");
+            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        customize->click();
+        QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("avant le gain"));
+        const auto info = preview.findChild<QTextBrowser *>("mixer-info")->toPlainText();
+        QVERIFY(info.contains("Nom privé") && info.contains("timox.github.io") && info.contains("0.2.34"));
+        const auto faders = preview.findChildren<QSlider *>();
+        QVERIFY(std::any_of(faders.begin(), faders.end(), [](const auto *fader) {
+            return fader->accessibleName() == "Prés." && fader->orientation() == Qt::Vertical;
+        }));
         auto surface = preview.findChild<QScrollArea *>()->widget();
         auto *mixer = static_cast<Mixer::Surface *>(surface);
         QVERIFY(mixer->coversControls());
@@ -77,7 +95,34 @@ private slots:
         QCOMPARE(preview.writeFile(file.fileName()), QString());
         QVERIFY(file.open(QIODevice::ReadOnly));
         data.insert("format", "scmixer.mixer4.v1");
+        data.insert("modelName", "Nom privé");
+        data.insert("scmixerVersion", "0.2.34");
+        data.insert("layout", QJsonObject{{"verticalEq", true}, {"labels", QJsonObject{{"presence", "Prés."}}}});
         QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), data);
+    }
+
+    void resetUsesSavedStripValues()
+    {
+        Strip strips[6];
+        strips[0].p[Level] = -2.125f;
+        strips[0].p[Frequency] = 1234.125f;
+        strips[0].p[Cue] = 1;
+        strips[1].p[Level] = -7;
+        int edits = 0;
+        Mixer::Surface mixer(strips, [&] { ++edits; });
+        const auto first = mixer.findChildren<QGroupBox *>().first();
+        for (auto *slider : first->findChildren<QSlider *>())
+            slider->setValue(slider->minimum());
+        for (auto *button : first->findChildren<QPushButton *>())
+            if (button->property("mixerParam").toInt() == Cue)
+                button->setChecked(false);
+        const int before = edits;
+        first->findChild<QPushButton *>("reset-strip")->click();
+        QCOMPARE(edits, before + 1);
+        QCOMPARE(strips[0].p[Level].load(), -2.125f);
+        QCOMPARE(strips[0].p[Frequency].load(), 1234.125f);
+        QCOMPARE(strips[0].p[Cue].load(), 1.f);
+        QCOMPARE(strips[1].p[Level].load(), -7.f);
     }
 };
 QTEST_MAIN(TestMixerPreview)
