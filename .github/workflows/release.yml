@@ -98,7 +98,8 @@ jobs:
     if: >-
       !cancelled() && (github.event_name == 'pull_request' ||
       (needs.validate.result == 'success' && inputs.platform != 'Linux'))
-    runs-on: windows-latest
+    # Match the Visual Studio 2022 toolchain used for SuperCollider 3.14.1.
+    runs-on: windows-2022
     env:
       SC_VERSION: 3.14.1
       VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
