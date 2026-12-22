@@ -1,4 +1,5 @@
 #include "MixerPreview.h"
+#include "FakeApiTransport.h"
 #include <QtTest>
 #include <QQmlEngine>
 
@@ -394,6 +395,39 @@ private slots:
         auto confirmed = QJsonObject{{"revision", revision}, {"layoutRevision", savedRevision}, {"layout", layout}};
         mixer.applyModelChange(QJsonObject{{"revision", revision}, {"maquette", confirmed}});
         QVERIFY(copy->isEnabled());
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        auto connectEngine = [&] {
+            emit channel.connected();
+            emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        };
+        connectEngine();
+        const auto opened = transport.requests.size();
+        mixer.observeModel(api, "preset-1");
+        QCOMPARE(transport.requests.size(), opened);
+        emit channel.disconnected();
+        QVERIFY(!copy->isEnabled());
+        connectEngine();
+        const auto snapshot = transport.requests.size() - 1;
+        QCOMPARE(transport.requests.at(snapshot).url.path(), QString("/api/models/preset-1"));
+        QCOMPARE(transport.requests.size(), opened + 3);
+        QVERIFY(!copy->isEnabled());
+        const QJsonObject modelState{{"id", "preset-1"}, {"maquette", confirmed}};
+        auto fresh = modelState;
+        fresh["executable"] = QJsonObject{{"version", "1.0.0-build.9"}, {"executable", "Mixxx.exe"}, {"current", true}};
+        emit channel.textReceived(
+            QString::fromUtf8(QJsonDocument(QJsonObject{{"type", "models.changed"}, {"data", fresh}}).toJson()));
+        transport.reply(snapshot, 200, QJsonDocument(modelState).toJson());
+        const auto labels = mixer.findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(std::any_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
+        QVERIFY(copy->isEnabled());
+        emit channel.disconnected();
+        connectEngine();
+        transport.reply(transport.requests.size() - 1, 200, QJsonDocument(modelState).toJson());
+        QVERIFY(copy->isEnabled());
+        QVERIFY(
+            std::none_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
         QApplication::clipboard()->setText("inchangé");
         copy->trigger();
         QVERIFY(action == MixerPreview::ModelAction::Export);

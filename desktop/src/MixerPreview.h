@@ -18,6 +18,8 @@ private:
     bool pending = false;
     bool dirty = false;
     bool conflicted = false;
+    QString synchronization;
+    quint64 snapshotTicket = 0;
     std::function<void()> modelDisplayed;
 
     QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
@@ -602,16 +604,51 @@ private:
     }
 
 public:
+    void observeModel(ApiClient &api, const QString &id)
+    {
+        connect(&api, &ApiClient::eventReceived, this, [this, id](const QString &type, const QJsonObject &data) {
+            if (type != "models.changed" || data["id"].toString() != id)
+                return;
+            ++snapshotTicket;
+            applyModelChange(data);
+        });
+        auto reconnect = [this, &api, id] {
+            const auto ticket = ++snapshotTicket;
+            if (!api.isConnected()) {
+                synchronization
+                    = tr("Connexion au moteur interrompue. La maquette sera resynchronisée à la reconnexion.");
+                modelDisplayed();
+                return;
+            }
+            synchronization = tr("Resynchronisation du modèle…");
+            modelDisplayed();
+            api.request(ApiRoutes::getModelsById(id), this, [this, ticket](const ApiClient::Result &result) {
+                if (ticket != snapshotTicket)
+                    return;
+                if (!result.code.isEmpty()) {
+                    synchronization = tr("Resynchronisation impossible · %1 · %2").arg(result.code, result.message);
+                    if (reportError)
+                        reportError(synchronization);
+                    modelDisplayed();
+                    return;
+                }
+                applyModelChange(QJsonObject::fromVariantMap(result.body.toMap()));
+            });
+        };
+        connect(&api, &ApiClient::connectedChanged, this, reconnect);
+        if (!api.isConnected())
+            reconnect();
+    }
+
     // Changes to the persisted model arrive on the engine event channel for every open editor.
     void applyModelChange(const QJsonObject &change)
     {
+        synchronization.clear();
         const auto saved = change["maquette"].toObject();
         if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
             conflicted = true;
         } else {
             const auto next = saved["layoutRevision"].toString();
-            if (next.isEmpty())
-                return;
             const auto options = saved["layout"].toObject();
             const auto image = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
             const bool differs = options != layoutOptions || image != icon;
@@ -622,7 +659,7 @@ public:
                 layoutOptions = options;
                 icon = image;
                 dirty = false;
-                associated = true;
+                associated = !next.isEmpty();
                 if (differs)
                     rebuildSurface();
             }
@@ -741,15 +778,16 @@ public:
         auto updateStatus = [=] {
             const auto error = compatibilityError();
             customize->setEnabled(!pending && !conflicted);
-            associate->setEnabled(!pending && !conflicted && surface && !associated);
-            save->setEnabled(!pending && !conflicted && error.isEmpty() && associated);
+            associate->setEnabled(!pending && synchronization.isEmpty() && !conflicted && surface && !associated);
+            save->setEnabled(!pending && synchronization.isEmpty() && !conflicted && error.isEmpty() && associated);
             copy->setEnabled(save->isEnabled());
             import->setEnabled(save->isEnabled());
             auto message = conflicted
                 ? tr("Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.")
-                : !error.isEmpty() ? error
-                : associated       ? tr("Maquette associée à cette révision. Export disponible.")
-                                   : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
+                : !synchronization.isEmpty() ? synchronization
+                : !error.isEmpty()           ? error
+                : associated                 ? tr("Maquette associée à cette révision. Export disponible.")
+                             : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
             status->setStyleSheet({});
             status->setText(message);
         };
@@ -779,7 +817,7 @@ public:
             });
         };
         auto validated = [=](std::function<void(QByteArray)> use) {
-            if (!associated || pending || conflicted || !compatibilityError().isEmpty())
+            if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;
             auto check = revisions();
             if (!sourceVersion.isEmpty())
@@ -809,7 +847,7 @@ public:
             }
         });
         connect(associate, &QPushButton::clicked, this, [=] {
-            if (pending || conflicted || !surface)
+            if (pending || conflicted || !synchronization.isEmpty() || !surface)
                 return;
             auto draft = revisions();
             draft.insert("layout", layoutOptions.toVariantMap());

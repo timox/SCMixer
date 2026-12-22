@@ -31,7 +31,7 @@ tranches neutres à appliquer puis à modifier.
    moteur, avec la révision du modèle. La maquette se recharge à la prochaine
    ouverture. L’événement `models.changed` met à jour les autres fenêtres.
    Si l’une contient des modifications locales, elle les conserve et indique le
-   conflit de révision.
+   conflit de révision. Après une coupure, la fenêtre relit le modèle une fois à la reconnexion.
 4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
    le workflow**. Dans les deux cas, le moteur vérifie les révisions audio et
    graphique et produit le JSON validé. Le message d’erreur et le journal

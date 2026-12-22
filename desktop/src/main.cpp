@@ -464,11 +464,7 @@ int main(int argc, char *argv[])
                                                                       : ApiRoutes::putModelsByIdExecutable(id);
                     api.request(route, owner, std::move(done), body);
                 });
-            QObject::connect(&api, &ApiClient::eventReceived, preview,
-                             [preview, id](const QString &type, const QJsonObject &data) {
-                                 if (type == "models.changed" && data["id"].toString() == id)
-                                     preview->applyModelChange(data);
-                             });
+            preview->observeModel(api, id);
             preview->setAttribute(Qt::WA_DeleteOnClose);
             preview->setAttribute(Qt::WA_QuitOnClose, false);
             QObject::connect(mainWindow, &QObject::destroyed, preview, &QObject::deleteLater);
