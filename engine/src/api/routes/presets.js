@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { portableModel } from '../../session/portable.js';
+import { portableModel, portableReview } from '../../session/portable.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -67,6 +67,15 @@ export function registerPresetRoutes(api, engine, presets) {
       const preset = presets.get(req.params.id);
       const revision = createHash('sha256').update(JSON.stringify(preset)).digest('hex');
       res.json({ ...portableModel(preset), revision });
+    }),
+  );
+
+  api.get(
+    '/presets/:id/mixer-preview',
+    route((req, res) => {
+      const preset = presets.get(req.params.id);
+      const revision = createHash('sha256').update(JSON.stringify(preset)).digest('hex');
+      res.json({ ...portableReview(preset.content), revision });
     }),
   );
 

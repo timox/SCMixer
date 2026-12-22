@@ -110,9 +110,17 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
 
 Voir le [parcours de préparation et d’association d’une maquette](preparer-une-maquette-portable.md) pour les étapes dans SCMixer.
 
-L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**, choisir **Préparer la maquette…** sur la ligne d’un modèle sauvegardé avec ses sorties. Le moteur vérifie la copie enregistrée sans appliquer la session. Une incompatibilité est indiquée dans Session. La fenêtre Qt montre les mêmes six tranches que le portable pour un essai sans audio ni pilote. Les sondes restent au repos. La disposition des tranches reste fixe. **Modifier la maquette…** permet de choisir l’orientation de l’EQ, les libellés et une icône, avec les onglets **Notice** et **Info** dans la fenêtre. **Fiches DSP** ouvre le dictionnaire du moteur pour le gain, DJ EQ 4, DJ VCF, le mixage et les traitements de sortie.
+L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**,
+choisissez **Préparer la maquette…** sur un modèle enregistré. Après vérification
+et association de la maquette, **Exporter pour GitHub Actions…** enregistre un
+fichier `Mixer.scmixer.json` au format `scmixer.mixer.v2`.
 
-**Exporter pour GitHub Actions…** enregistre un fichier local `Mixer.scmixer.json`. Le format `scmixer.mixer4.v1` fixe le graphe et les six sondes. `first` donne les premiers canaux des quatre paires puis de Master et Cue. Chaque ligne de `strips` contient gain, air, présence, corps, grave, fréquence, résonance, activation du VCF, volume, muet et envoi Cue. Pour les deux sorties, air, présence et grave pilotent les trois bandes. Le fichier contient les nombres à leur précision d’origine, ainsi que le nom affiché et les personnalisations choisies pour la maquette. Ce fichier dépend du générateur du dépôt. Garder le modèle SCMixer pour les modifications.
+`first` donne le premier canal de chaque paire d’entrée, puis de Master et Cue.
+`strips` contient les valeurs initiales de chaque tranche. `program` contient
+la suite d’effets de chaque tranche dans l’ordre du circuit. `stripScales`
+contient, si nécessaire, les coefficients appliqués à la sommation. `layout`
+contient les choix de présentation, dont l’ordre visuel des colonnes et les
+libellés. Gardez le modèle SCMixer pour modifier le circuit.
 
 Pour envoyer le fichier plus tard, même après avoir fermé SCMixer, utiliser GitHub CLI dans son dossier. Le nom public est facultatif.
 
@@ -122,11 +130,14 @@ gh workflow run mixxx-portable.yml --repo timox/SCMixer --ref main -F model=@Mix
 
 Pour lancer la compilation, installer [GitHub CLI](https://cli.github.com/) sur le poste qui exécute SCMixer, puis se connecter une fois avec `gh auth login` à github.com. Le compte doit pouvoir lancer les workflows de timox/SCMixer (Actions en écriture). Le poste de lecture du ZIP n’a besoin ni de GitHub CLI ni de SuperCollider.
 
-1. Dans **Session**, enregistrer un modèle DJ avec sorties, puis ouvrir **Préparer la maquette…**. Vérifier les quatre paires ASIO, Master et Cue dans l’aperçu.
+1. Dans **Session**, enregistrer un modèle DJ avec sorties, puis ouvrir **Préparer la maquette…**. Vérifier les paires d’entrée, Master et Cue dans l’aperçu.
 2. Examiner **Constantes du modèle** et cliquer sur **Associer la maquette**. Exporter le seul fichier `Mixer.scmixer.json` avec **Exporter pour GitHub Actions…**.
 3. Envoyer le fichier à l’aide de la commande ci-dessus. GitHub reçoit les indices de canaux et les valeurs de réglage, ainsi que l’éventuel nom public fourni à la commande. Vérifier que les tâches portable, verify-zip et draft ont réussi, puis extraire tout le ZIP du brouillon et lancer l’exécutable versionné.
 
-Le générateur accepte quatre tranches stéréo avec le gain, DJ EQ 4, DJ VCF passe-bas (actif ou contourné), volume, muet et envoi Cue post-fader à 0 dB. Master et Cue ont leur EQ trois bandes et leur niveau. Conserver les fréquences et les autres traitements du modèle Mixxx d’origine. Les paires peuvent être réordonnées. Les états Muet sont conservés sur les tranches et les sorties. Les solos, les effets actifs limités à un côté de la paire, les VST même contournés, les bus supplémentaires et les formules modifiées sont refusés. Six sondes fixes remplacent la disposition des mesures. Les libellés de tranches sont génériques. La console fonctionne à 48 kHz avec taille du tampon et paires ASIO réglables avant démarrage. Les réglages de jeu sont temporaires. Voir le [guide du ZIP](../experiments/qt-faust/portable/README.md).
+Le générateur suit les chaînes stéréo composées de gain, DJ EQ 4, DJ VCF
+et mixage vers Master et Cue. Le nombre de sondes correspond aux entrées
+et sorties stéréo. Les limites et les traitements indisponibles sont détaillés
+dans le [guide de préparation](preparer-une-maquette-portable.md).
 
 ### Versions portables Windows
 

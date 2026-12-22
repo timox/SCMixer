@@ -154,7 +154,7 @@ void Presets::preparePortable(const QString &id)
         return;
     }
     portableState("reading", tr("Vérification du modèle…"));
-    m_client->request(ApiRoutes::getPresetsByIdPortable(id), this, [this, ticket](const auto &result) {
+    m_client->request(ApiRoutes::getPresetsByIdMixerPreview(id), this, [this, ticket](const auto &result) {
         if (ticket != m_ticket)
             return;
         if (!result.code.isEmpty()) {
@@ -162,30 +162,38 @@ void Presets::preparePortable(const QString &id)
             return;
         }
         auto obj = QJsonObject::fromVariantMap(result.body.toMap());
-        auto first = obj["first"].toArray(), rows = obj["strips"].toArray();
-        QStringList pairs;
-        // Whitelist only the numeric matrix, even with a remote engine.
-        for (int i = 0; i < 6; i++) {
-            auto row = rows.at(i).toArray();
-            int n = first.at(i).toInt();
-            if (first.size() != 6 || rows.size() != 6 || n < 1 || n > 255 || row.size() != 11
-                || !std::all_of(row.constBegin(), row.constEnd(), [](QJsonValue v) { return v.isDouble(); })) {
+        auto profile = obj["profile"].toObject();
+        auto first = profile["first"].toArray(), rows = profile["strips"].toArray();
+        const auto revision = obj["revision"].toString();
+        if (!QRegularExpression("^[a-f0-9]{64}$").match(revision).hasMatch() || !obj["columns"].isArray()) {
+            portableState("error", tr("Contrat de maquette incomplet. Mettez à jour le moteur SCMixer."));
+            return;
+        }
+        if (!profile.isEmpty()) {
+            bool valid = first.size() >= 3 && first.size() <= 130 && rows.size() == first.size();
+            for (qsizetype i = 0; valid && i < first.size(); ++i) {
+                const auto row = rows.at(i).toArray();
+                const auto channel = first.at(i).toInt();
+                valid = channel >= 1 && channel <= 255 && row.size() == 11
+                    && std::all_of(row.constBegin(), row.constEnd(), [](QJsonValue v) { return v.isDouble(); });
+            }
+            if (!valid) {
                 portableState("error", tr("Profil Windows incorrect. Vérifiez la version du moteur."));
                 return;
             }
-            pairs << QString("%1–%2").arg(n).arg(n + 1);
         }
-        const auto revision = obj["revision"].toString();
-        const auto constants = obj["constants"];
-        if (!QRegularExpression("^[a-f0-9]{64}$").match(revision).hasMatch() || !constants.isArray()) {
-            portableState("error", tr("Contrat Mixer incomplet. Mettez à jour le moteur SCMixer."));
-            return;
-        }
-        const auto profile
-            = QJsonDocument(QJsonObject{{"first", first}, {"strips", rows}}).toJson(QJsonDocument::Compact);
-        portableState("ready",
-                      tr("Entrées %1 · Master %2 · Cue %3 · 48 kHz · tampon réglable · 6 sondes fixes.")
-                          .arg(pairs.mid(0, 4).join(", "), pairs[4], pairs[5]));
-        emit previewRequested(m_selected, profile, revision, constants.toArray());
+        const auto constants = profile.take("constants").toArray();
+        // Preserve the export contract even when the preview comes from a remote engine.
+        QJsonObject recipe;
+        for (const auto *key : {"first", "strips", "program", "stripScales"})
+            if (profile[key].isArray())
+                recipe.insert(key, profile[key]);
+        obj["profile"] = recipe;
+        portableState(recipe.isEmpty() ? "layout" : "ready",
+                      tr("%1 tranche(s) stéréo · %2")
+                          .arg(obj["columns"].toArray().size())
+                          .arg(recipe.isEmpty() ? tr("maquette disponible · compilation à qualifier")
+                                                : tr("profil Windows compilable")));
+        emit previewRequested(m_selected, QJsonDocument(obj).toJson(QJsonDocument::Compact), revision, constants);
     });
 }

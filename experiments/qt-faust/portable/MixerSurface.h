@@ -2,6 +2,7 @@
 #pragma once
 #include "Strip.h"
 #include "../Probe.h"
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QtWidgets>
 #include <cstring>
@@ -93,37 +94,59 @@ class Surface : public QWidget
 {
     Strip *strips;
     std::function<void()> edited;
-    QGroupBox *boxes[6];
-    QJsonObject captions;
+    QList<QGroupBox *> boxes;
+    int inputs;
+    QJsonObject captions, columnLabels;
+    QJsonArray program;
     bool verticalEq;
     // Each callback restores the exact float and synchronizes its widget without emitting edits.
-    QList<std::function<void()>> reset[6];
+    QList<QList<std::function<void()>>> reset;
 
     QString caption(int strip, int param) const
     {
-        const auto &entry = strip >= 4 && param == Air ? outputEqCaptions[0]
-            : strip >= 4 && param == Presence          ? outputEqCaptions[1]
-            : strip >= 4 && param == Bass              ? outputEqCaptions[2]
-                                                       : deckCaptions[param];
+        const auto &entry = strip >= inputs && param == Air ? outputEqCaptions[0]
+            : strip >= inputs && param == Presence          ? outputEqCaptions[1]
+            : strip >= inputs && param == Bass              ? outputEqCaptions[2]
+                                                            : deckCaptions[param];
         return captions[entry.key].toString(QString::fromUtf8(entry.name));
     }
 
 public:
     Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr, const QJsonObject &layoutOptions = {},
-            const QString &modelName = {}, const QString &sourceVersion = {})
+            const QString &modelName = {}, const QString &sourceVersion = {}, int inputs = 4,
+            const QJsonArray &program = {})
         : strips(data)
         , edited(std::move(onEdit))
+        , inputs(inputs)
         , captions(layoutOptions["labels"].toObject())
+        , columnLabels(layoutOptions["columnLabels"].toObject())
+        , program(program)
         , verticalEq(layoutOptions["verticalEq"].toBool())
     {
         auto root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
         auto tabs = new QTabWidget;
         root->addWidget(tabs);
+        reset.resize(inputs + 2);
+        scope.resize(inputs + 2);
+        meters.resize(2 * (inputs + 2));
         auto mixer = new QWidget;
         auto layout = new QHBoxLayout(mixer);
-        for (int i = 0; i < 6; ++i)
-            layout->addWidget(boxes[i] = column(i, theme), 1);
+        for (int i = 0; i < inputs + 2; ++i)
+            boxes.append(column(i, theme));
+        const auto order = layoutOptions["columnOrder"].toArray();
+        QVector<bool> seen(inputs, false);
+        bool ordered = order.size() == inputs;
+        for (const auto &item : order) {
+            const int index = item.toInt(-1);
+            if (index < 0 || index >= inputs || seen[index]) {
+                ordered = false;
+                break;
+            }
+            seen[index] = true;
+        }
+        for (int i = 0; i < inputs + 2; ++i)
+            layout->addWidget(boxes.at(i < inputs && ordered ? order.at(i).toInt() : i), 1);
         tabs->addTab(mixer, "Mixeur");
         auto notice = new QTextBrowser;
         notice->setObjectName("mixer-notice");
@@ -138,7 +161,7 @@ public:
                     "Chaque bus somme ses tranches puis applique son égaliseur trois bandes et son volume de sortie. "
                     "Le bouton %2 coupe le bus correspondant.\n\n"
                     "Sondes stéréo\n"
-                    "Les quatre sondes d’entrée mesurent avant le gain. Les sondes Master et Cue mesurent après les "
+                    "Les sondes d’entrée mesurent avant le gain. Les sondes Master et Cue mesurent après les "
                     "traitements. "
                     "Elles affichent le spectre au fil du temps, les niveaux gauche et droite en dBFS et le compteur "
                     "de clips.\n\n"
@@ -158,15 +181,27 @@ public:
     }
     void pair(int i, const QString &channels)
     {
-        QString name = i < 4 ? QString("Platine %1").arg(i + 1) : i == 4 ? "Master" : "Cue";
-        boxes[i]->setTitle(name + " · " + channels);
+        QString name = i < inputs ? QString("Platine %1").arg(i + 1) : i == inputs ? "Master" : "Cue";
+        boxes[i]->setTitle(columnLabels[QString::number(i)].toString(name) + " · " + channels);
     }
     bool coversControls() const
     {
         const QSet<int> deck{Gain, Air, Presence, Body, Bass, Frequency, Resonance, Filter, Level, Mute, Cue};
         const QSet<int> output{Air, Presence, Bass, Level, Mute};
-        for (int i = 0; i < 6; ++i) {
-            auto missing = i < 4 ? deck : output;
+        for (int i = 0; i < inputs + 2; ++i) {
+            auto missing = i < inputs ? deck : output;
+            if (i < inputs && !program.isEmpty()) {
+                missing = {Gain, Level, Mute, Cue};
+                for (const auto &item : program.at(i).toArray()) {
+                    const auto step = item.toArray();
+                    if (step.at(1).toInt() != 1)
+                        continue;
+                    if (step.at(0).toInt() == 0)
+                        missing.unite({Air, Presence, Body, Bass});
+                    else
+                        missing.unite({Frequency, Resonance, Filter});
+                }
+            }
             for (auto *widget : boxes[i]->findChildren<QWidget *>()) {
                 const auto param = widget->property("mixerParam");
                 if (param.isValid() && !missing.remove(param.toInt()))
@@ -178,8 +213,8 @@ public:
         return true;
     }
 
-    Scope *scope[6];
-    QProgressBar *meters[12];
+    QList<Scope *> scope;
+    QList<QProgressBar *> meters;
 
 private:
     QWidget *slider(int strip, int param, int low, int high, bool vertical = false)
@@ -246,13 +281,13 @@ private:
     QGroupBox *column(int i, QObject *theme)
     {
         auto box = new QGroupBox;
-        if (i >= 4)
+        if (i >= inputs)
             box->setProperty("output", true);
         auto g = new QGridLayout(box);
         auto &s = strips[i];
         g->addWidget(scope[i] = new Scope(theme), 0, 0, 1, 2);
-        g->addWidget(new QLabel(i < 4 ? "Avant gain · dBFS" : "Après traitement · dBFS"), 1, 0, 1, 2);
-        auto action = [&](int row, int col, int span, int key) {
+        g->addWidget(new QLabel(i < inputs ? "Avant gain · dBFS" : "Après traitement · dBFS"), 1, 0, 1, 2);
+        auto action = [&](int key) {
             const auto name = caption(i, key);
             auto b = new QPushButton(name);
             b->setAccessibleName(name);
@@ -277,38 +312,62 @@ private:
                 s.p[key] = initial;
                 show(initial);
             });
-            g->addWidget(b, row, col, 1, span);
+            return b;
         };
         const int gap = theme ? theme->property("labelGap").toInt() : 3;
         const int control = theme ? theme->property("controlHeight").toInt() : 30;
         const int height = theme ? control + theme->property("space2").toInt() : 37;
-        if (i < 4) {
-            g->addWidget(slider(i, Gain, -600, 120), 2, 0, 1, 2);
-            action(8, 0, 2, Filter);
-            g->addWidget(slider(i, Frequency, 0, 1000), 9, 0, 1, 2);
-            g->addWidget(slider(i, Resonance, 500, 6000), 10, 0, 1, 2);
-            action(13, 1, 1, Cue);
+        auto eqControls = [&] {
+            auto bands = new QBoxLayout(verticalEq ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+            bands->setSpacing(gap);
+            for (int param : {Air, Presence, Body, Bass}) {
+                if (i >= inputs && param == Body)
+                    continue;
+                auto band = slider(i, param, i < inputs ? -300 : -120, i < inputs ? 60 : 120, verticalEq);
+                band->setMinimumHeight(verticalEq ? 3 * control : height);
+                bands->addWidget(band, 1);
+            }
+            return bands;
+        };
+        auto stages = new QVBoxLayout;
+        if (i < inputs) {
+            stages->addWidget(slider(i, Gain, -600, 120));
+            const auto chain
+                = program.isEmpty() ? QJsonArray{QJsonArray{0, 1, 1}, QJsonArray{1, 1, 1}} : program.at(i).toArray();
+            for (const auto &item : chain) {
+                const auto step = item.toArray();
+                const bool eq = step.at(0).toInt() == 0;
+                const bool live = step.at(1).toInt() == 1;
+                if (!live || (eq && !step.at(2).toInt())) {
+                    auto label = new QLabel(QString(eq ? "DJ EQ 4" : "DJ VCF")
+                                            + (!step.at(2).toInt() ? " · Contourné" : " · Réglages du modèle"));
+                    label->setWordWrap(true);
+                    stages->addWidget(label);
+                }
+                if (!live)
+                    continue;
+                if (eq) {
+                    if (verticalEq)
+                        stages->addWidget(new QLabel("EQ · dB"));
+                    stages->addLayout(eqControls());
+                } else {
+                    stages->addWidget(action(Filter));
+                    stages->addWidget(slider(i, Frequency, 0, 1000));
+                    stages->addWidget(slider(i, Resonance, 500, 6000));
+                }
+            }
+            g->addWidget(action(Cue), 5, 1);
+        } else {
+            if (verticalEq)
+                stages->addWidget(new QLabel("EQ · dB"));
+            stages->addLayout(eqControls());
         }
-        auto bands = new QBoxLayout(verticalEq ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-        bands->setSpacing(gap);
-        for (int param : {Air, Presence, Body, Bass}) {
-            if (i >= 4 && param == Body)
-                continue;
-            auto band = slider(i, param, i < 4 ? -300 : -120, i < 4 ? 60 : 120, verticalEq);
-            band->setMinimumHeight(verticalEq ? 3 * control : height);
-            bands->addWidget(band, 1);
-        }
-        if (verticalEq)
-            g->addWidget(new QLabel("EQ · dB"), 3, 0, 1, 2);
-        g->addLayout(bands, 4, 0, 1, 2);
-        for (int row : {2, 8, 9, 10})
-            g->setRowMinimumHeight(row, row == 8 ? control : height);
-        if (!verticalEq && i >= 4)
-            g->setRowMinimumHeight(4, 4 * height + 3 * gap);
+        stages->addStretch();
+        g->addLayout(stages, 2, 0, 1, 2);
         g->setVerticalSpacing(gap);
         g->setColumnStretch(0, 1);
         g->setColumnStretch(1, 1);
-        g->addWidget(slider(i, Level, -600, 0, true), 11, 0, 2, 1);
+        g->addWidget(slider(i, Level, -600, 0, true), 3, 0, 2, 1);
         auto bars = new QHBoxLayout;
         for (int k = 0; k < 2; k++) {
             auto b = meters[i * 2 + k] = new QProgressBar;
@@ -318,10 +377,10 @@ private:
             b->setValue(0);
             bars->addWidget(b);
         }
-        g->addWidget(new QLabel("G      D"), 11, 1, Qt::AlignCenter);
-        g->addLayout(bars, 12, 1);
-        g->setRowStretch(12, 1);
-        action(13, 0, i < 4 ? 1 : 2, Mute);
+        g->addWidget(new QLabel("G      D"), 3, 1, Qt::AlignCenter);
+        g->addLayout(bars, 4, 1);
+        g->setRowStretch(4, 1);
+        g->addWidget(action(Mute), 5, 0, 1, i < inputs ? 1 : 2);
         auto restore = new QPushButton("Réinitialiser");
         restore->setObjectName("reset-strip");
         restore->setToolTip("Rétablir les réglages enregistrés dans le modèle pour cette tranche");
@@ -330,7 +389,7 @@ private:
                 apply();
             edited();
         });
-        g->addWidget(restore, 14, 0, 1, 2);
+        g->addWidget(restore, 6, 0, 1, 2);
         return box;
     }
 };

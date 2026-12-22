@@ -19,7 +19,9 @@ if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
     # Qualify the package with the same optional fields an exported maquette supplies.
     fixture_icon = src.parents[2] / "desktop/resources/scmixer.ico"
     profile = json.dumps(dict(
-        format="scmixer.mixer4.v1", first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT] * 6,
+        format="scmixer.mixer.v2", first=[1, 3, 5, 1, 3], strips=[DEFAULT] * 5,
+        program=[[[1, 1, 0, 1000, .707], [0, 1, 1, 0, 0, 0, 0]], [], [[0, 1, 1, 0, 0, 0, 0]]],
+        stripScales=[1, .5, 1],
         layout={"verticalEq": True, "labels": {"presence": "Prés."}},
         scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
         icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
@@ -32,7 +34,7 @@ def run(*args, **kwargs):
 
 flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
 for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
-    run(*flags,cpu,"-shared","-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
+    run(*flags,cpu,"-shared","-I",out,"-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")

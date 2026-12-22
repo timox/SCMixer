@@ -23,6 +23,24 @@ private slots:
         QCoreApplication::setApplicationVersion("0.2.34");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
+        const QJsonArray oneStep{QJsonObject{{"label", "Compresseur multibande"}, {"bypass", false}}};
+        QJsonArray columns;
+        for (const auto first : {9, 11, 13})
+            columns.append(QJsonObject{
+                {"name", QString("Entrées %1–%2").arg(first).arg(first + 1)}, {"first", first}, {"steps", oneStep}});
+        {
+            MixerPreview blocked(
+                "Circuit",
+                QJsonDocument(QJsonObject{{"columns", columns},
+                                          {"problems", QJsonArray{"Paire 9–10 · Compresseur multibande indisponible"}}})
+                    .toJson(),
+                theme, [](auto, auto) { return false; }, QString(64, 'b'), {});
+            const auto strips = blocked.findChildren<QGroupBox *>("circuit-column");
+            QCOMPARE(strips.size(), 3);
+            QCOMPARE(strips.at(2)->title(), QString("Entrées 13–14"));
+            QVERIFY(blocked.compatibilityError().contains("Paire 9–10"));
+            QVERIFY(!blocked.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
+        }
         const auto revision = QString(64, QLatin1Char('a'));
         QStringList sheets;
         MixerPreview preview(
@@ -89,12 +107,12 @@ private slots:
             return;
         }
         associate->click();
-        QVERIFY(QSettings().value("portable/scmixer.mixer4.v1/" + revision).toBool());
+        QVERIFY(QSettings().value("portable/scmixer.mixer.v2/" + revision).toBool());
         QVERIFY(!preview.writeFile(tmp.path()).isEmpty());
         QFile file(tmp.filePath("Mixer.scmixer.json"));
         QCOMPARE(preview.writeFile(file.fileName()), QString());
         QVERIFY(file.open(QIODevice::ReadOnly));
-        data.insert("format", "scmixer.mixer4.v1");
+        data.insert("format", "scmixer.mixer.v2");
         data.insert("modelName", "Nom privé");
         data.insert("scmixerVersion", "0.2.34");
         data.insert("layout", QJsonObject{{"verticalEq", true}, {"labels", QJsonObject{{"presence", "Prés."}}}});

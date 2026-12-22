@@ -1626,7 +1626,7 @@ paths:
       summary: Préparer les réglages numériques de la console Windows sans appliquer le modèle ni contacter GitHub
       responses:
         "200":
-          description: Premiers canaux des quatre platines puis Master et Cue. Chaque ligne contient gain, air, présence, corps, grave, fréquence, Q, filtre, volume, muet et Cue. Niveaux en dB.
+          description: Premiers canaux des tranches stéréo puis Master et Cue. Chaque ligne contient gain, air, présence, corps, grave, fréquence, Q, filtre, volume, muet et Cue. Niveaux en dB.
           content:
             application/json:
               schema:
@@ -1643,9 +1643,35 @@ paths:
                         strip: { type: string }
                         stage: { type: string }
                         settings: { type: object, additionalProperties: true }
-                  first: { type: array, minItems: 6, maxItems: 6, items: { type: integer, minimum: 1, maximum: 255 } }
-                  strips: { type: array, minItems: 6, maxItems: 6, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
+                  first: { type: array, minItems: 3, maxItems: 130, items: { type: integer, minimum: 1, maximum: 255 } }
+                  program:
+                    type: array
+                    description: Effets de chaque tranche dans l’ordre du circuit, avec contrôles exportés ou constants.
+                    items: { type: array, items: { type: array, items: { type: number } } }
+                  stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
+                  strips: { type: array, minItems: 3, maxItems: 130, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
         "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/presets/{id}/mixer-preview:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    get:
+      tags: [Presets]
+      summary: Lire les tranches et les chaînes du modèle, avec profil compilable ou diagnostics d’export
+      responses:
+        "200":
+          description: Tranches stéréo, traitements communs et sorties, indépendamment de la compatibilité C++.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [columns, common, outputs, revision]
+                properties:
+                  revision: { type: string }
+                  columns: { type: array, items: { type: object } }
+                  common: { type: array, items: { type: object } }
+                  outputs: { type: array, items: { type: object } }
+                  problems: { type: array, items: { type: string } }
+                  profile: { type: object, description: Profil Mixer numérique lorsqu’il est compilable. }
         "404": { $ref: "#/components/responses/Error" }
   /api/presets/{id}/apply:
     parameters: [ { $ref: '#/components/parameters/PresetId' } ]
@@ -3261,6 +3287,13 @@ components:
       required: [status, error, scsynthPid, timoxVasio, audioClock, routing, models, panic, expectedInputChannels, openInputChannels, inputLatencyMs, outputLatencyMs]
       properties:
         status: { type: string, enum: [stopped, starting, waitingTimox, restoring, running, stopping, failed] }
+        mixerCheck:
+          type: object
+          description: Tranches stéréo et problèmes de compatibilité portable de la configuration confirmée.
+          required: [strips, problems]
+          properties:
+            strips: { type: integer, minimum: 0 }
+            problems: { type: array, items: { type: string } }
         runningLaneTakes:
           type: array
           description: Prises en direct qui peuvent être arrêtées pendant le rendu Master.

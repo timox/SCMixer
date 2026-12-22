@@ -1,4 +1,5 @@
 import { renderLane } from './lane-render.js';
+import { portableReview } from '../session/portable.js';
 import { isDeepStrictEqual } from 'node:util';
 import { MAX_CHANNELS } from '../contract/channel-limits.js';
 import { inputChannels } from '../session/source-inputs.js';
@@ -448,8 +449,20 @@ export class EngineProcess extends EventEmitter {
     return this.#offline?.master ? this.#offline.laneId : null;
   }
 
+  #mixerSession;
+  #mixerCheck;
+  #readMixerCheck() {
+    if (this.#session && this.#mixerSession !== this.#session) {
+      const review = portableReview(this.#session);
+      this.#mixerCheck = { strips: review.columns.length, problems: review.problems ?? [] };
+      this.#mixerSession = this.#session;
+    }
+    return this.#mixerCheck;
+  }
+
   state() {
     return {
+      mixerCheck: this.#readMixerCheck(),
       ...(this.masterRenderLane && {
         masterRenderLane: this.masterRenderLane,
         masterRenderProgress: this.#offline.progress,

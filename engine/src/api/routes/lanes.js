@@ -315,10 +315,7 @@ export function registerLaneRoutes(api, engine, variants) {
       }
       const variant = data.variantId ? (laneEffect(data.variantId) ?? variants.get(data.variantId)) : undefined;
       await change(req, res, data.revision, (lane, next) => {
-        if (
-          variant &&
-          (variant.stage !== data.stage || (variant.scope === 'output' && widthOf(engine.session(), lane) !== 2))
-        )
+        if (variant && (variant.stage !== data.stage || (variant.scope === 'output' && routedWidth(next, lane) !== 2)))
           throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage ou sa largeur.');
         if (variant?.scope === 'output' && variant.stage === 'compressor')
           assertModelsAvailable(
@@ -344,8 +341,8 @@ export function registerLaneRoutes(api, engine, variants) {
       }
       const variant = data.variantId ? (laneEffect(data.variantId) ?? variants.get(data.variantId)) : undefined;
       await change(req, res, data.revision, (lane, next) => {
-        if (variant && variant.stage !== data.stage)
-          throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage.');
+        if (variant && (variant.stage !== data.stage || (variant.scope === 'output' && routedWidth(next, lane) !== 2)))
+          throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage ou sa largeur routée.');
         return replaceLaneStep(
           next,
           lane,

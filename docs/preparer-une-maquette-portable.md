@@ -1,35 +1,54 @@
 # Du modèle sonore à l’exécutable Windows
 
-## Parcours dans SCMixer
+## Préparer le modèle dans SCMixer
 
-1. **Tester le modèle sonore.** Dans SCMixer, construire et écouter le traitement avec ses entrées, ses DSP, son routage et ses sorties. Enregistrer le modèle avec ses sorties et valider la révision testée. Cette révision reste utilisable directement dans SCMixer.
-2. **Ouvrir « Préparer la maquette… » depuis Session.** L’écran identifie le modèle et sa révision. Lire les restrictions du gabarit Mixer v1, avec quatre entrées stéréo, Master, Cue et six sondes.
-3. **Vérifier la correspondance des contrôles.** Pour chaque paramètre réglable du modèle SuperCollider, afficher le couloir, le traitement, le paramètre, son unité et la commande correspondante dans la maquette. Le gabarit expose 54 commandes de jeu. Le panneau **Constantes du modèle** liste les réglages avancés fixés par le gabarit pour chaque traitement. Un écart à ces valeurs bloque l’export et désigne le paramètre concerné.
-4. **Prévisualiser puis associer.** L’aperçu affiche la fenêtre du futur exécutable avec les valeurs sauvegardées et les sondes au repos. « Associer la maquette » enregistre localement l’association entre la révision du modèle et Mixer v1. Le gabarit fixe la correspondance des commandes. Une modification du modèle demande de vérifier la nouvelle révision avant de lui associer une maquette.
-5. **Exporter le fichier de génération depuis l’écran de préparation.** Le fichier local doit suffire pour compiler avec le générateur du dépôt. Le format `scmixer.mixer4.v1` identifie le gabarit. Le JSON contient les paires et les réglages de jeu. Le gabarit fixe le placement des tranches et les liaisons. Le fichier contient aussi les personnalisations de la maquette. L’export est local. Le fichier est ensuite transmis à GitHub Actions par une action distincte. La compilation Windows produit un exécutable versionné et ses dépendances dans un ZIP.
+Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Une tranche
+portable part d’une paire stéréo et suit les effets de la branche dans l’ordre
+du graphe. Une source à quatre paires séparées produit quatre tranches, comme
+quatre sources stéréo indépendantes. Le gabarit accepte une tranche ou plus,
+avec deux sorties stéréo, Master et Cue. Le diagnostic de l’inspecteur se met
+à jour sur les modifications confirmées du graphe.
 
-**Créer le modèle de départ Mixxx** fournit quatre tranches neutres à appliquer puis à modifier. **Séparer en tranches DJ** crée ce point de départ à partir des paires d’une source. Un point de départ déjà enregistré avec le même nom et le même contenu est réutilisé. Pour garder vos traitements, choisissez **Enregistrer comme modèle** dans la session où vous les avez réglés.
+Dans **Session**, choisissez **Enregistrer comme modèle** pour conserver le
+circuit et les sorties. **Créer le modèle de départ Mixxx** fournit quatre
+tranches neutres à appliquer puis à modifier.
 
-## Vérifications avant l’association et l’export
+## Vérifier et associer la maquette
 
-| Règle | Affichage et correction |
-|---|---|
-| Le modèle sonore est validé | Indiquer la révision testée. Si les réglages ou le graphe changent, afficher la révision à vérifier. |
-| Le modèle portable ne contient aucun VST | Signaler chaque insertion, même contournée, avec son couloir et son emplacement. Créer une révision compatible dans SCMixer, puis la tester. Aucun retrait automatique. |
-| Les contrôles de jeu sont exposés | Le composant partagé vérifie chaque commande par tranche. Les réglages avancés figurent dans les constantes fixées par la version de gabarit. |
-| L’interface de commande tient dans une seule fenêtre | Le préparateur compare la taille minimale de la surface au bureau disponible. La console portable regroupe toutes les commandes dans cette surface Qt et permet de replier la configuration audio. |
-| La chaîne correspond au gabarit | Indiquer le premier écart de routage ou de traitement et permettre de revenir au modèle. Un compresseur multibande ajouté sur une platine reste utilisable dans le modèle SCMixer. La maquette du portable Mixer est bloquée et affiche le nom de la tranche et du traitement concerné. |
+1. Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. La maquette
+   montre une colonne par trajet stéréo et les sorties. Si un traitement ne
+   peut pas être compilé, vérifiez l’étape et la paire indiquées dans le
+   diagnostic. Le circuit reste utilisable dans SCMixer.
+2. Ouvrez **Modifier la maquette…** pour déplacer ou renommer les colonnes,
+   abréger les commandes, orienter les faders d’EQ ou choisir une icône
+   Windows. Dans l’aperçu interactif, les commandes s’essaient à blanc et
+   **Réinitialiser** rétablit les valeurs enregistrées.
+3. Vérifiez **Constantes du modèle** et cliquez sur **Associer la maquette**.
+   Cette validation humaine porte sur la révision sauvegardée. Une nouvelle
+   révision demande une nouvelle association.
+4. Cliquez sur **Exporter pour GitHub Actions…** pour enregistrer un seul JSON.
+   Il contient le profil de traitement et la présentation. Envoyez ensuite
+   ce fichier au workflow Windows pour produire un ZIP avec l’exécutable
+   versionné et ses dépendances.
 
-Une erreur bloque l’association ou l’export de la révision concernée. L’utilisateur peut continuer à utiliser son modèle sonore dans SCMixer. Pour déclarer la correspondance vérifiée, contrôler aussi le sens des commandes, leurs plages, leurs valeurs initiales et la prise d’effet dans le moteur. Par exemple, la variante EQ doit afficher et appliquer −9 dB dans le grave et −3 dB en présence sur la platine 2, ainsi que −3 dB dans l’aigu du Master.
+## Capacités du moteur actuel
 
-## Modifier la maquette
+Le moteur couvre le gain, le DJ EQ 4, le DJ VCF et le mixage stéréo vers Master
+et Cue. Il applique les effets dans leur ordre d’origine, y compris les
+répétitions. La première occurrence réglable de chaque effet fournit les
+commandes de jeu. Les paramètres des occurrences suivantes figurent dans les
+constantes. Pour une source séparée, les réglages partagés d’entrée et de
+mixage donnent leurs valeurs initiales aux tranches, où ils deviennent
+réglables indépendamment.
 
-**Modifier la maquette…** permet de choisir des faders verticaux pour les bandes d’égaliseur et de modifier les libellés, sur 12 caractères maximum. Les libellés sont communs aux tranches du même type. **Abréger les libellés** complète les champs encore vides. **Réinitialiser la maquette** remet l’orientation et les libellés d’origine et retire l’icône personnalisée. Le choix reste associé localement à la révision du modèle.
+Le multibande, les VST, les DSP sans équivalent C++ et les routages de transit
+sont signalés avec leur emplacement. Ils empêchent l’export. Le préparateur
+vérifie aussi que la surface de commandes tient dans une seule fenêtre. Le
+portable a une sonde stéréo par entrée et par sortie.
 
-La prévisualisation permet d’essayer les commandes à blanc. Le bouton **Réinitialiser** de chaque tranche rétablit les valeurs enregistrées dans le modèle, y compris les boutons activés. Les mouvements effectués dans l’aperçu restent des essais. Pour changer les valeurs initiales, modifier et sauvegarder le modèle sonore.
+**Notice** décrit les traitements. **Info** affiche le nom du modèle, la
+version de SCMixer utilisée pour l’export et le lien vers timox.github.io.
+Le JSON inclut l’icône personnalisée lorsqu’elle est fournie (.ico, 40 Kio
+maximum).
 
-**Notice** décrit les traitements et les six sondes. **Info** affiche le nom du modèle, la version de SCMixer utilisée pour l’export et le lien vers timox.github.io. **Choisir une icône .ico…** ajoute une icône Windows de 40 Kio maximum. Le JSON contient le nom affiché et, si elle est renseignée, l’icône elle-même. La compilation intègre cette icône à l’exécutable. Le nom public du fichier livré se règle toujours dans le champ `model_name` de GitHub Actions.
-
-Les exports Mixer v1 existants restent compilables. Ils utilisent les libellés et la disposition d’origine quand le champ facultatif `layout` est absent.
-
-Consulter la [commande de compilation et le format du profil Mixer](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).
+Voir la [commande de compilation et le format du profil Mixer](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).

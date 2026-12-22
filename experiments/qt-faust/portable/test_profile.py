@@ -81,6 +81,23 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | patch_data), out)
 
+    def test_ordered_program_and_layout_are_independent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = dict(format="scmixer.mixer.v2", first=[9, 15, 1, 3], strips=[DEFAULT]*4,
+                        program=[[[1,1,1,1500,.707],[0,1,1,1,2,3,4],[0,0,1,0,0,0,-6]], []],
+                        stripScales=[.5, 1], layout={"columnOrder":[1,0], "columnLabels":{"0":"Mixxx"}})
+            generate(json.dumps(data), out)
+            manifest = json.loads((out/"model.json").read_text())
+            self.assertEqual(len(manifest["inputs"]), 2)
+            self.assertEqual(manifest["program"], data["program"])
+            self.assertEqual(manifest["layout"]["columnOrder"], [1,0])
+            self.assertIn("inputStrips=2", (out/"Profile.h").read_text())
+            for patch_data in [dict(program=[[["arbitrary"]], []]), dict(layout={"columnOrder":[0,0]}),
+                               dict(stripScales=[.5])]:
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | patch_data), out)
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
