@@ -848,6 +848,22 @@ private slots:
         QVERIFY(presets.portable().isEmpty());
     }
 
+    void identicalMixerReportsExistingModelWithoutRefreshing()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const auto initial = transport.requests.size();
+        presets.saveModel("Mixxx", true);
+        transport.reply(initial, 200, R"({"id":"preset-29","name":"Mixxx","withOutputs":true,"reused":true})");
+        QVERIFY(presets.mixerNotice().contains("déjà enregistré"));
+        QVERIFY(presets.mixerNotice().contains("preset-29"));
+        QCOMPARE(transport.requests.size(), initial + 1);
+    }
+
     void presetsIgnoreStaleListsAndReportFailedSaves()
     {
         FakeTransport transport;

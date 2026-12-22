@@ -86,9 +86,15 @@ void Presets::remove(const QString &id)
 void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body, quint64 request)
 {
     setError({});
+    if (!m_mixerNotice.isEmpty()) {
+        m_mixerNotice.clear();
+        emit mixerNoticeChanged();
+    }
+    const auto kind = body.value("template").toString();
+    const bool mixer = kind == QStringLiteral("fourStereo") || kind == QStringLiteral("pairStrips");
     m_client->request(
         route, this,
-        [this, request, name = body.value("name").toString()](const auto &result) {
+        [this, request, mixer, name = body.value("name").toString()](const auto &result) {
             if (!result.code.isEmpty()) {
                 setError(result.message);
                 return;
@@ -97,6 +103,13 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
             if (response.contains("omittedProbes"))
                 setError(tr("Modèle enregistré sans les sondes absentes ou incompatibles suivantes · %1")
                              .arg(response.value("omittedProbes").toStringList().join(", ")));
+            if (mixer && request == m_save) {
+                const auto id = response.value("id").toString();
+                m_mixerNotice = response.value("reused").toBool()
+                    ? tr("Modèle de départ déjà enregistré · %1 (%2)").arg(name, id)
+                    : tr("Modèle de départ ajouté · %1 (%2)").arg(name, id);
+                emit mixerNoticeChanged();
+            }
             if (request)
                 emit saved(request, name);
         },

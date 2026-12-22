@@ -152,6 +152,16 @@ test('Mixxx crée un modèle indépendant, quatre paires et deux traitements par
   const saved = await post('', { name: 'Mixxx', template: 'fourStereo' });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   assert.equal(saved.body.withOutputs, true);
+  const copies = await Promise.all([
+    post('', { name: 'Mixxx', template: 'fourStereo' }),
+    post('', { name: 'Mixxx', template: 'fourStereo' }),
+  ]);
+  for (const copy of copies) {
+    assert.equal(copy.status, 200);
+    assert.deepEqual(copy.body, { ...saved.body, reused: true });
+  }
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
+  assert.equal((await post('', { name: 'Deuxième mixeur', template: 'fourStereo' })).status, 201);
   assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), snapshot(before));
   const applied = await post('/' + saved.body.id + '/apply');
   assert.equal(applied.status, 200, JSON.stringify(applied.body).slice(0, 200));
@@ -213,6 +223,10 @@ test('Mixeur par paires : entrée séparée par tranche vers le même Master, d�
     assert.equal((await post({ ...model, sourceId })).status, 400);
   const saved = await post({ ...model, sourceId: src.body.id });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const repeated = await post({ ...model, sourceId: src.body.id });
+  assert.equal(repeated.status, 200);
+  assert.equal(repeated.body.id, saved.body.id);
+  assert.equal(repeated.body.reused, true);
   assert.deepEqual(h.store.load(), before);
   const applied = await h.call('POST', '/api/presets/' + saved.body.id + '/apply');
   assert.equal(applied.status, 200, JSON.stringify(applied.body).slice(0, 200));
@@ -378,4 +392,44 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   lane.steps[1].variant.formula = 'input';
   assert.equal((await edit()).status, 400);
   assert.deepEqual(h.store.load(), before);
+});
+
+test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const post = (body) => h.call('POST', '/api/presets', body);
+  const stock = await post({ name: 'Mixxx · 4 platines', template: 'fourStereo' });
+  assert.equal(stock.status, 201);
+  assert.equal((await h.call('POST', '/api/presets/' + stock.body.id + '/apply')).status, 200);
+  const lanes = (await h.call('GET', '/api/lanes')).body.filter((lane) => lane.kind === 'source');
+  assert.equal(lanes.length, 4);
+  for (const lane of lanes) {
+    const after = lane.steps.find((step) => step.variant?.name.endsWith('DJ VCF')).id;
+    const added = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {
+      revision: lane.revision,
+      type: 'processing',
+      stage: 'bandCompressor',
+      after,
+    });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+  }
+  const edited = await post({ name: 'Quatre compresseurs', template: 'session' });
+  assert.equal(edited.status, 201);
+  const result = await h.call('GET', '/api/presets/' + edited.body.id + '/portable');
+  assert.equal(result.status, 400);
+  const errors = result.body.error.message.split('\n');
+  assert.equal(errors.length, 4);
+  for (let i = 0; i < 4; i++) assert.match(errors[i], new RegExp('Platine ' + (i + 1) + '.*Compresseur multibande'));
+
+  for (const { id } of h.store.load().sources) assert.equal((await h.call('DELETE', '/api/sources/' + id)).status, 204);
+  const source = await h.call('POST', '/api/sources', {
+    name: 'Mixxx groupé',
+    inputs: [9, 11, 13, 15].map((first) => ({ first, width: 2 })),
+  });
+  assert.equal(source.status, 201);
+  const grouped = await post({ name: 'Groupé', template: 'session' });
+  const invalid = await h.call('GET', '/api/presets/' + grouped.body.id + '/portable');
+  assert.equal(invalid.status, 400);
+  assert.match(invalid.body.error.message, /quatre sources distinctes.*modèle : 1/);
+  assert.match(invalid.body.error.message, /Mixxx groupé.*paire.*4/);
 });

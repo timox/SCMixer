@@ -229,7 +229,7 @@ Item {
             field.text = "Soirée";
             child(presets, "create-mixxx").clicked();
             verify(presetModel.mixxx);
-            compare(presetModel.modelName, "Mixxx · 4 platines");
+            compare(presetModel.modelName, "Soirée");
             compare(field.text, "Soirée");
             child(presets, "save-model").clicked();
             verify(!presetModel.mixxx);

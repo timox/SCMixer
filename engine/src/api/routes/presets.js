@@ -29,14 +29,32 @@ export function registerPresetRoutes(api, engine, presets) {
       const { name, template, sourceId, probes } = parse(PresetCreate, req.body, 'Preset');
       const current = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
       const session = template === 'pairStrips' ? pairStripsSession(current, sourceId) : current;
-      const { id, createdAt, probes: saved } = presets.create(name, session, !!template, probes);
+      const generatedSources =
+        template === 'fourStereo'
+          ? session.sources
+          : template === 'pairStrips'
+            ? session.sources.filter(({ id }) => !current.sources.some((source) => source.id === id))
+            : [];
+      const {
+        id,
+        createdAt,
+        probes: saved,
+        reused,
+      } = presets.create(
+        name,
+        session,
+        !!template,
+        probes,
+        generatedSources.map(({ id }) => id),
+      );
       const valid = new Set(saved?.map((p) => p.point));
       const omittedProbes = probes?.map((p) => p.point).filter((point) => !valid.has(point));
-      changed(id);
-      res.status(201).json({
+      if (!reused) changed(id);
+      res.status(reused ? 200 : 201).json({
         id,
         name,
         createdAt,
+        ...(reused && { reused }),
         ...(omittedProbes?.length && { omittedProbes }),
         ...(template && { withOutputs: true }),
       });

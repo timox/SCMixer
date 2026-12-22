@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { SourceIdentity, OutputChannels, OutputDestinations, PresetCreate, ModelProbes } from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
@@ -107,7 +108,7 @@ export class PresetStore {
     return max;
   }
 
-  create(name, session, withOutputs = false, probes) {
+  create(name, session, withOutputs = false, probes, generatedSources = []) {
     const fmt = (r) => r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
     const parsed = PresetCreate.safeParse({ name });
     if (!parsed.success) throw fail('VALIDATION', `Preset invalide (${fmt(parsed)})`);
@@ -123,6 +124,23 @@ export class PresetStore {
       throw fail('VALIDATION', 'Contenu de preset invalide (identifiants de source en double)');
     }
     validateChannels(content.data.sources);
+    if (generatedSources.length && !probes) {
+      // The DJ template adds unreferenced effects with fresh IDs on every build.
+      const comparable = (data) => ({
+        ...data,
+        lanes: data.lanes.map((lane) =>
+          generatedSources.includes(lane.sourceId)
+            ? { ...lane, steps: lane.steps.map(({ id, ...step }) => (step.custom ? step : { id, ...step })) }
+            : lane,
+        ),
+      });
+      const expected = comparable(content.data);
+      for (const candidate of this.list().reverse()) {
+        if (candidate.name !== parsed.data.name || !candidate.withOutputs) continue;
+        const saved = this.read(candidate.id);
+        if (!saved.probes && isDeepStrictEqual(comparable(saved.content), expected)) return { ...saved, reused: true };
+      }
+    }
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
       ...(probes && {
