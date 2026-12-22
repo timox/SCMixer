@@ -10,7 +10,7 @@ struct Stream
     PaStream *stream = nullptr;
     int captureChannels = 0, renderChannels = 0;
     bool initialized = false;
-    std::atomic<bool> reported{false};
+    bool reportedXrun = false, reportedInvalidSample = false;
 
     explicit Stream(Driver &driver)
         : d(driver)
@@ -21,24 +21,36 @@ struct Stream
     {
         auto &self = *static_cast<Stream *>(context);
         self.render(static_cast<const float *>(in), static_cast<float *>(out), frames);
-        if (flags && !self.reported.exchange(true)) {
-            self.d.issue = 9;
-            SetEvent(self.d.data.event);
-        }
+        if (flags && !self.reportedXrun)
+            self.reportedXrun = self.report(9);
         return paContinue;
+    }
+
+    bool report(int issue)
+    {
+        int empty = 0;
+        if (!d.issue.compare_exchange_strong(empty, issue))
+            return false;
+        SetEvent(d.data.event);
+        return true;
     }
 
     void render(const float *in, float *out, unsigned long frames)
     {
         if (!d.received.exchange(true, std::memory_order_relaxed))
             SetEvent(d.data.event);
+        bool invalidSample = false;
         for (unsigned long offset = 0; offset < frames;) {
             const int count = int(std::min<unsigned long>(64 - d.filled, frames - offset));
             for (int c = 0; c < Driver::ins; ++c) {
                 const int pair = d.routing.channel(c / 2);
                 for (int j = 0; j < count; ++j) {
-                    const float value = pair && in ? in[(offset + j) * captureChannels + pair - 1 + c % 2] : 0.f;
-                    d.input[c][j] = std::isfinite(value) ? value : 0.f;
+                    float value = pair && in ? in[(offset + j) * captureChannels + pair - 1 + c % 2] : 0.f;
+                    if (!std::isfinite(value)) {
+                        invalidSample = true;
+                        value = 0.f;
+                    }
+                    d.input[c][j] = value;
                 }
             }
             d.audio->process(d.input, d.output, d.filled, count);
@@ -48,13 +60,19 @@ struct Stream
                 if (!pair)
                     continue;
                 for (int j = 0; j < count; ++j) {
-                    const float value = d.output[c][j];
-                    out[(offset + j) * renderChannels + pair - 1 + c % 2] = std::isfinite(value) ? value : 0.f;
+                    float value = d.output[c][j];
+                    if (!std::isfinite(value)) {
+                        invalidSample = true;
+                        value = 0.f;
+                    }
+                    out[(offset + j) * renderChannels + pair - 1 + c % 2] = value;
                 }
             }
             d.filled = (d.filled + count) % 64;
             offset += count;
         }
+        if (invalidSample && !reportedInvalidSample)
+            reportedInvalidSample = report(8);
     }
 
     QString open(const QString &input, const QString &output, bool exclusive, long requested, Factory factory)
@@ -105,7 +123,7 @@ struct Stream
         d.issue = 0;
         d.filled = 0;
         d.data.pending = false;
-        reported = false;
+        reportedXrun = reportedInvalidSample = false;
         d.audio = factory(&d.data);
         if (!d.audio)
             return fail(QStringLiteral("WASAPI · DSP indisponible."));

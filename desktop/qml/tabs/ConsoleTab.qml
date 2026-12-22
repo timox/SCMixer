@@ -195,7 +195,7 @@ Item {
         resource: tab.sourceCommands
         client: tab.client
         sources: tab.sources
-        asio: tab.store?.["asio", "wasapi"].includes(engine?.audioBackend)
+        asio: ["asio", "wasapi"].includes(tab.store?.engine?.audioBackend)
         pipeWire: tab.store?.engine?.audioBackend === "pipewire"
         device: tab.store?.inputDevice || ({})
     }
