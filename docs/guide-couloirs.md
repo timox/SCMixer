@@ -111,6 +111,8 @@ Dans **Couloirs**, sélectionnez **Entrée** puis ouvrez **Inspecteur**. Pour un
 
 - **Sommer dès l’entrée** réunit 1 et 3 à gauche, 2 et 4 à droite. Les traitements suivants reçoivent le mélange sur 1–2.
 - **Séparer puis sommer** crée une branche par paire dans l’ordre déclaré, avec une somme obligatoire. Placez par exemple Xrack sur la branche **Entrées 3–4**. Il reçoit cette paire sur ses canaux locaux 1–2. La branche 1–2 reste indépendante jusqu’à **Somme**. Après ce bloc, insérez les effets communs.
+
+La séparation de voies isole les paires d’entrée. Sur une branche stéréo, le **Compresseur multibande** fait sa propre répartition grave, médium et aigu. **Régler** ouvre les fréquences de répartition et les commandes des trois bandes de cette instance.
 - **Rétablir les canaux indépendants** revient au trajet multicanal. Retirez d’abord les effets des branches pour éviter de les perdre.
 
 **Moyenne** divise le résultat par le nombre de paires. **Somme** conserve le niveau de chaque paire et peut saturer. Le bus garde sa largeur initiale. À la sortie du séparateur dans chaque branche et juste après la somme, seuls les deux premiers canaux portent le signal. Pour contrôler le trajet, placez une mesure dans chaque branche, puis une après la somme.

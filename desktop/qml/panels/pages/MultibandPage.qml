@@ -54,7 +54,7 @@ Item {
         if (!insertedStep)
             return fallback;
         return curves && settings && sampleRate > 0
-            ? curves.evaluate("crossoverResponse", [settings, sampleRate, 160]) : [];
+            ? (curves.evaluate("crossoverResponse", [settings, sampleRate, 160]) ?? []) : [];
     }
 
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }

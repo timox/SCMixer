@@ -38,7 +38,8 @@ private slots:
         for (const auto &item : cases) {
             const auto entry = item.toObject();
             const auto method = entry.value("method").toString();
-            if (method != "compressorCurve" && method != "limiterCurve" && method != "clipperCurve")
+            if (method != "compressorCurve" && method != "limiterCurve" && method != "clipperCurve"
+                && method != "crossoverResponse")
                 continue;
             const auto expected = entry.value("expected").toArray();
             const auto actual = preview.evaluate(method, entry.value("args").toArray().toVariantList()).toList();
