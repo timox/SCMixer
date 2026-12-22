@@ -2,10 +2,11 @@
 
 [Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
 
-**SCMixer est, au départ, une console de mixage pour Windows.** Elle permet de gèrer des input outpu audio, de les dispatcher et d'affecter divers traitements sonores de qualité sur les canaux audio. LEs traitement reposent exclusivement sur Supercollider. On peut également intéger des vst. initialement prévue pour fonctionner exclusivement avec Timoxvasio, son udage s'étend aux pilotes asio ou wasapi windows. Une version linux est à l'étude, elle devrait être conbçue pour fonctionner avec pipewire
+**SCMixer est une console de mixage et de traitement audio conçue d’abord pour Windows.** Affectez les entrées et les sorties, chaînez les traitements par voie et réglez ce qui part en salle sur le Master ou au casque sur Cue. SuperCollider exécute les traitements intégrés et héberge les effets VST3 via VSTPlugin.
+
+SCMixer a d’abord été conçu pour router le son entre applications avec **TimoxVasio**. La branche de développement propose aussi **ASIO direct** et **WASAPI direct**, en mode partagé ou exclusif. Une version Linux avec **PipeWire** est testée sous Debian 13. [Choisir le mode audio](docs/asio-direct.md) · [Suivre les builds Linux](docs/workflows.md#installeurs-windows-et-linux-releaseyml)
 
 **Une seule carte pour suivre le son.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
-
 
 ```mermaid
 flowchart LR
@@ -16,15 +17,47 @@ flowchart LR
     P --> C["Sortie · Cue"]
 ```
 
-**SCMixer est actuellement en train de devenir un générateur d'outils de traitement du son portables**  A partir d'une chaine de traiotement, scmixer genère une maquette et à l'aide de FausCollision onn génère un exécutable optimisé via github action. LEs traitements audio sont déjà optimisés par supercollider mais ces versions compilées gagnet quand même en CPU. Unexemple est à dispostion :ici ( à compléter )
-
-
-
 Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir comment Renoise et Mixxx rejoignent **Musique**. Cliquez sur **Tout voir** pour ajuster la session à la fenêtre. [Naviguer sur la carte](docs/guide-couloirs.md#cadrer-plusieurs-couloirs)
 
 [![Carte de session avec dix entrées, un transit et deux sorties](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
 
 *Session simulée sur le banc Qt.* [Voir la même carte centrée sur Master](docs/images/scmixer-carte-master.png) · [Suivre le signal pas à pas](docs/guide-couloirs.md)
+
+## Générer un outil audio autonome pour Windows
+
+SCMixer permet de tester une chaîne audio, de l’enregistrer comme modèle, puis de la préparer pour un exécutable autonome. Le premier gabarit, **Mixer**, impose quatre entrées stéréo, deux sorties Master et Cue et six sondes. Il couvre un ensemble documenté de traitements et de réglages SuperCollider, sans plug-ins VST3. [Préparer une maquette portable](docs/preparer-une-maquette-portable.md)
+
+```mermaid
+flowchart TB
+    subgraph PREP["1 · Préparer dans SCMixer"]
+        direction LR
+        CHAIN["Chaîne audio validée<br/>Entrées, routage et traitements"] --> UI["Gabarit Mixer<br/>Aperçu de la fenêtre Qt"] --> JSON["Fichier JSON<br/>Canaux et réglages du modèle"]
+    end
+
+    subgraph CI["2 · Compiler sur GitHub Actions"]
+        direction LR
+        CHECK["Vérifier le profil"] --> BUILD["Compiler le moteur C++ spécialisé<br/>FaustCollision et interface Qt"] --> ZIP["ZIP Windows<br/>Exécutable versionné et dépendances"]
+    end
+
+    subgraph PLAY["3 · Utiliser le portable"]
+        direction LR
+        IN["4 paires stéréo"] --> EXE["Console Mixer<br/>Traitements et 6 sondes"] --> OUT["Master et Cue<br/>2 sorties stéréo"]
+    end
+
+    PREP -->|"Envoi manuel du JSON"| CI
+    CI -->|"Extraire le ZIP et lancer l’exécutable"| PLAY
+
+    classDef scmixer fill:#e0f2f1,stroke:#06766b,color:#14362f,stroke-width:2px
+    classDef build fill:#ece9fb,stroke:#6244a1,color:#32204c,stroke-width:2px
+    classDef audio fill:#e7effc,stroke:#325e9c,color:#1f375a,stroke-width:2px
+    class CHAIN,UI,JSON scmixer
+    class CHECK,BUILD,ZIP build
+    class IN,EXE,OUT audio
+```
+
+**Exemple · quatre platines Mixxx.** Le portable reçoit les huit canaux des platines, traite chaque paire et produit les sorties Master et Cue. Il tourne sans installation de SuperCollider sur le poste de lecture. [Modèle de référence](experiments/qt-faust/portable/model.json) · [Guide du portable](docs/console-mixxx.md#compiler-une-console-windows-depuis-scmixer) · [Compilation Windows du modèle Mixxx](https://github.com/timox/SCMixer/actions/runs/50924805418)
+
+Sur le banc Mixxx à six sondes et réglages fixes, le graphe C++ spécialisé a réduit d’environ 75 à 78 % le temps CPU du processus audio dans les deux configurations mesurées. Le résultat inclut le routage spécialisé, le précalcul de coefficients et les différences de télémétrie. [Protocole, chiffres et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
@@ -58,7 +91,7 @@ Ce montage nécessite deux sorties indépendantes pour les enceintes et le casqu
 
 ## SCMixer pour Windows
 
-[Télécharger SCMixer 0.2.28 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows) · [Installer les prérequis](#installation)
+[Télécharger SCMixer 0.2.28 pour Windows · version publique](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows) · [Installer les prérequis](#installation)
 
 Dans **Couloirs**, suivez les paires entre la source et le Master. Le [guide des couloirs](docs/guide-couloirs.md) explique comment exporter une source fichier après le Master, vérifier la grille de tempo sur Cue et envoyer une horloge MIDI.
 
@@ -72,11 +105,23 @@ Dans **Couloirs**, suivez les paires entre la source et le Master. Le [guide des
 - **Protection du mix.** Un signal invalide sur une piste, notamment à la réactivation d’une bande du compresseur multibande, ne coupe plus les autres pistes sur le Master et la préécoute. Le filtre anti-DC à 5 Hz de l’étape **Entrée** élimine les décalages continus. Il est désactivé par défaut.
 - **Réglages en direct.** Les potentiomètres restent manipulables pendant les réglages. L’inspecteur donne accès aux paramètres et à l’éditeur des effets VST3.
 
+### Choisir le mode audio
+
+Dans la branche de développement, ouvrez **Diagnostic → Moteur et journal**, arrêtez le moteur et sélectionnez le mode :
+
+| Mode | Trajet du signal |
+|---|---|
+| **TimoxVasio** | Entre les applications et leurs périphériques via le routage TimoxVasio. |
+| **ASIO direct** | Vers le pilote ASIO de l’interface, sans TimoxVasio. |
+| **WASAPI direct** | Entre l’entrée et la sortie de la même interface Windows, en mode **Partagé** ou **Exclusif**, sans TimoxVasio. |
+
+Enregistrez le périphérique choisi et démarrez le moteur. [Guide des modes audio](docs/asio-direct.md)
+
 ### Versions compatibles avec SCMixer
 
 | Composant | Version et rôle |
 |---|---|
-| [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) | **Facultatif avec ASIO direct.** Version recommandée pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.5.17 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
+| [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) | **Facultatif en mode direct.** Version recommandée pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.5.17 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
 SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
@@ -88,7 +133,8 @@ flowchart LR
     UI["Interface Qt<br/>desktop/"] -- "HTTP + WebSocket<br/>127.0.0.1:3100" --> SVC["Service moteur Node<br/>engine/"]
     SVC -- commandes --> LANG[sclang]
     LANG -- OSC --> SYNTH[scsynth]
-    SYNTH <-- "ASIO : TimoxVasio" --> TV[TimoxVasio]
+    SYNTH <-- "Routage interapplications" --> TV[TimoxVasio]
+    SYNTH <-- "Accès direct" --> WIN["Pilote ASIO ou périphérique WASAPI"]
 ```
 
 ## Contenu
@@ -100,7 +146,7 @@ flowchart LR
 | `installer/` | Installateur Qt Installer Framework (interface, service, SuperCollider embarqué) et script de release. Voir `installer/README.md`. |
 | `docs/` | [Guides, captures et références techniques](docs/README.md). |
 
-L'API est le seul point de passage entre l'interface et le moteur : l'interface ne lit aucun fichier du moteur et n'affiche que l'état confirmé par l'API.
+L’interface envoie les commandes audio par l’API du moteur. Elle applique l’état confirmé que le moteur publie sur le WebSocket.
 
 ## Références graphiques et maquettes
 
