@@ -360,7 +360,8 @@ private:
         }
         body->addStretch();
         compressors->addWidget(page);
-        auto open = new QPushButton("Compresseur multibande…");
+        auto open = new QPushButton("Multibande · Portable");
+        open->setAccessibleName(title);
         open->setProperty("portableTag", "bandCompressor");
         open->setToolTip("Portable · " + title);
         connect(open, &QPushButton::clicked, this, [this, page] {
@@ -436,16 +437,15 @@ private:
                 }
                 const bool eq = kind == 0;
                 const bool live = step.at(1).toInt() == 1;
-                auto label = new QLabel(QString(eq ? "DJ EQ 4" : "DJ VCF") + " · Portable"
-                                        + (!step.at(2).toInt() ? " · Contourné"
-                                               : !live         ? " · Réglages du modèle"
-                                                               : ""));
-                label->setProperty("portableTag", eq ? "scmixer.djeq" : "scmixer.djvcf");
-                label->setWordWrap(true);
-                if (!program.isEmpty() || !live)
+                if (!program.isEmpty()) {
+                    auto text = QString(eq ? "DJ EQ 4" : "DJ VCF") + " · Portable";
+                    if (!live)
+                        text += step.at(2).toInt() ? " · Réglages du modèle" : " · Contourné";
+                    auto label = new QLabel(text);
+                    label->setProperty("portableTag", eq ? "scmixer.djeq" : "scmixer.djvcf");
+                    label->setWordWrap(true);
                     stages->addWidget(label);
-                else
-                    delete label;
+                }
                 if (!live)
                     continue;
                 if (eq) {
