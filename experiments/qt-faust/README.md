@@ -11,8 +11,9 @@ SoundIn et écrit un seul Out. FaustCollision traduit le binaire en Faust. Faust
 produit une classe C++ par effet. Qt Core exécute quatre instances indépendantes
 avec une sommation Master et un envoi Cue sur la première tranche pour la mesure.
 Le facteur 1/√2 reproduit Balance2 au centre. Les gains sont unitaires.
-Les EQ neutres des sorties sont omis. Pas de sondes, de transitions, d’interface
-graphique ni de chargement automatique de presets dans ce banc.
+Les EQ neutres des sorties sont omis. Le premier rendu fixe n'a ni sondes,
+ni interface graphique ni chargement automatique de presets. Le banc de
+transition ajouté plus bas réutilise les mêmes classes générées, séparément.
 
 ## Reproduire sur Linux
 
@@ -206,3 +207,82 @@ dispose de 5,33 ms pour traiter quatre blocs DSP de 64. La fréquence des sondes
 reste identique. Le générateur parcourt le motif de 1 024 échantillons sur
 quatre rappels consécutifs, en calant la capture sur la même origine de phase.
 Une interruption invalide le passage, même si les niveaux semblent corrects.
+
+## Transitions de paramètres face à scsynth
+
+Ce troisième banc est hors ligne et reste entièrement sous `experiments/qt-faust`.
+Il ne modifie ni le moteur distribué, ni ses SynthDefs, ni le modèle de session.
+Il compare les mêmes classes Faust C++ à un score NRT scsynth construit depuis
+les expressions courantes de `engine/src/contract/sc-dsp.json`.
+Le gain CPU de 74,9 à 77,5 % mesuré plus haut reste celui du graphe spécialisé
+à réglages fixes ; ce banc de transitions ne le prolonge ni ne l'extrapole.
+
+Le fichier `transitions.tsv` est l'unique chronologie partagée. Les événements
+sont appliqués au début d'un bloc de 64 échantillons dans les deux moteurs :
+gain grave de la première tranche, coupure grave, fréquence et Q des quatre VCF,
+puis retour du VCF à ses valeurs initiales. Le VCF reste inséré pendant tout le
+rendu ; ce test ne prétend donc pas valider une transition de topologie ou un
+fondu de contournement. Les paramètres scsynth et Faust sont des pas de bloc,
+sans lissage ajouté par le banc.
+
+Depuis le dossier de construction déjà utilisé par `prepare.py` :
+
+```sh
+python3 "$EX/transition_reference.py" "$ROOT" "$PWD" --plan "$EX/transitions.tsv"
+sclang "$PWD/transition-reference.scd"
+scsynth -i 8 -o 4 -z 64 -Z 64 -w 2048 -m 131072 -D 0 -N \
+  "$PWD/transition.osc" "$PWD/transition-input.wav" "$PWD/sc-transition.raw" \
+  48000 RAW float
+g++ -std=c++17 -O3 -march=native -ffp-contract=off -Ibuild/faust \
+  "$EX/transition.cpp" -o transition
+./transition transition-input.wav "$EX/transitions.tsv" cpp-transition.raw
+python3 "$EX/transition_compare.py" sc-transition.raw cpp-transition.raw \
+  "$EX/transitions.tsv"
+```
+
+Les deux fichiers de sortie sont des trames float32 little-endian entrelacées,
+Master G/D puis Cue G/D, sans correction de gain, de délai ou de phase. Le
+comparateur tolère jusqu'à 256 échantillons de terminaison ajoutés par le rendu
+NRT et les exclut de la mesure. Il refuse toute autre taille incorrecte, le
+silence et toute valeur non finie.
+Il vérifie ensuite :
+
+- l'écart maximal, l'erreur RMS et le rapport signal/erreur sur tout le rendu ;
+- la différence des dérivées autour de chaque événement et un résidu de clic
+  obtenu face à la même phase des huit périodes précédentes ;
+- le gain et la phase complexes sur les raies exactes du stimulus, dans chaque
+  plateau entre deux événements.
+
+Les seuils par défaut du comparateur sont des gardes expérimentales, pas une
+preuve d'inaudibilité : 2e-5 en crête et sur les dérivées, 2e-6 RMS, 0,05 degré
+et 0,005 dB. Le champ `ref_click_over_p99` décrit le saut de scsynth par rapport
+au 99e centile de sa dérivée avant l'événement. Il est informatif : reproduire
+un saut de scsynth ne rend pas ce saut inaudible. Les seuils peuvent être
+resserrés en ligne de commande, mais ne doivent pas être ajustés après lecture
+d'un résultat pour transformer un échec en réussite.
+
+### Résultats exécutés le 22 décembre 2026
+
+Debian 13, SuperCollider 3.13.0 et Faust 2.79.3 installés dans un préfixe local,
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`, compilation GCC 14.2
+avec `-O3 -march=native -ffp-contract=off`. Deux rendus complets par moteur ont
+produit les mêmes octets entre passages.
+
+| Chronologie | Max absolu | RMS erreur | Phase max | Gain max | Verdict |
+|---|---:|---:|---:|---:|---|
+| `transitions-control.tsv` | 1,68e-7 | 7,41e-8 | 0,00225° | 0,000572 dB | tous les seuils passent |
+| `transitions.tsv` | 1,26e-2 | 7,00e-5 | 0,00225° | 0,000572 dB | échec transitoire à la coupure grave |
+
+Le gain grave à +6 dB et les changements de fréquence et de Q du VCF restent
+équivalents aux seuils du banc. Le passage de +6 à -30 dB révèle en revanche
+une différence pendant le premier bloc : dérivée différentielle maximale
+9,28e-4 et écart audio maximal 1,26e-2. Après 1 024 échantillons, l'écart de
+ce changement est redescendu sous 3,06e-7 ; les plateaux conservent les écarts
+de phase et de gain indiqués ci-dessus. Le profil mesuré est cohérent avec une
+différence de mise à jour intra-bloc lors de la transition vers la branche HPF.
+Il ne permet pas de déclarer la traduction équivalente pour cette transition.
+
+Pour reproduire le contrôle positif, reprendre toute la procédure avec
+`transitions-control.tsv` à la place de `transitions.tsv`. Chaque plan doit
+générer son propre score NRT ; ne pas réutiliser `transition.osc` d'un autre
+plan.

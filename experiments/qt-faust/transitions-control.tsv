@@ -1,0 +1,7 @@
+# Control plan: same modulation without revealing the bass-cut branch.
+# frame\tdeck (-1 = all)\tparameter\tvalue
+65536	0	bassDb	6
+196608	-1	centerHz	5000
+262144	-1	filterQ	4
+327680	-1	centerHz	1000
+327680	-1	filterQ	0.707
