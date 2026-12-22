@@ -41,7 +41,7 @@ Item {
         drivers = []
         audioError = ""
         const fields = save ? {
-            backend: "wasapi", mode: "shared",
+            backend: "wasapi", mode: wasapiMode.currentIndex === 0 ? "shared" : "exclusive",
             input: wasapiInputs[wasapiInput.currentIndex].id, output: selectedOutput.id,
             only: selectedOutput.channels >= 4 ? null : wasapiOnly.currentIndex === 0 ? "master" : "cue"
         } : {}
@@ -56,6 +56,7 @@ Item {
             if (!save) {
                 wasapiOutput.currentIndex = wasapiOutputs.findIndex(device => device.id === audio.output)
                 wasapiInput.currentIndex = wasapiInputs.findIndex(device => device.id === audio.input)
+                wasapiMode.currentIndex = audio.mode === "shared" ? 0 : audio.mode === "exclusive" ? 1 : -1
                 wasapiOnly.currentIndex = audio.only ? (audio.only === "master" ? 0 : 1) : -1
                 if (!wasapiOutputs.length)
                     audioError = qsTr("Aucune sortie WASAPI stéréo avec une interface identifiable.")
@@ -186,7 +187,7 @@ Item {
                             Layout.fillWidth: true
                             color: Theme.textPrimary
                             elide: Text.ElideRight
-                            text: (tab.audio.backend === "wasapi" ? (tab.audio.outputName || qsTr("WASAPI partagé"))
+                            text: (tab.audio.backend === "wasapi" ? ((tab.audio.outputName || "WASAPI") + " · " + (tab.audio.mode === "exclusive" ? qsTr("Exclusif") : qsTr("Partagé")))
                                   : "ASIO · " + (tab.audio.driver || "TimoxVasio"))
                                   + (tab.audio.only ? " · " + tab.audio.only + " → 1–2" : "")
                         }
@@ -208,7 +209,7 @@ Item {
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: qsTr("Mode partagé avec le moteur SuperCollider actuel. Choisissez les deux périphériques de la même interface.")
+                            text: qsTr("Choisissez les deux périphériques de la même interface.")
                         }
                         Styled.ComboBox {
                             id: wasapiOutput
@@ -230,6 +231,14 @@ Item {
                             displayText: currentIndex < 0 ? qsTr("Choisir l’entrée de la même interface") : currentText
                         }
                         Styled.ComboBox {
+                            id: wasapiMode
+                            objectName: "wasapi-mode"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Mode WASAPI")
+                            model: [qsTr("Partagé"), qsTr("Exclusif")]
+                            displayText: currentIndex < 0 ? qsTr("Choisir le mode WASAPI") : currentText
+                        }
+                        Styled.ComboBox {
                             id: wasapiOnly
                             objectName: "wasapi-only"
                             Layout.fillWidth: true
@@ -243,8 +252,8 @@ Item {
                             spacing: Theme.graphControlGap
                             ActionButton {
                                 objectName: "save-wasapi"
-                                label: qsTr("Enregistrer WASAPI partagé")
-                                enabled: !!tab.selectedOutput && wasapiInput.currentIndex >= 0
+                                label: qsTr("Enregistrer WASAPI")
+                                enabled: !!tab.selectedOutput && wasapiInput.currentIndex >= 0 && wasapiMode.currentIndex >= 0
                                          && (tab.selectedOutput.channels >= 4 || wasapiOnly.currentIndex >= 0)
                                 onClicked: tab.configureWasapi(true)
                             }

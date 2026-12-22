@@ -502,6 +502,17 @@ export class EngineProcess extends EventEmitter {
     this.#routing = { master: null, cue: null, feeds: {}, error: null };
   }
 
+  #exclusiveProgram() {
+    const executable = path.resolve(this.#scDir, 'wasapi-exclusive', 'scsynth.exe');
+    if (!fs.statSync(executable, { throwIfNoEntry: false })?.isFile())
+      throw new ApiError(
+        'VALIDATION',
+        400,
+        'WASAPI exclusif · scsynth dédié introuvable. Installez la version Windows complète de SCMixer.',
+      );
+    return executable;
+  }
+
   async audio(action, driver, only, choice) {
     if (!this.#windows) throw new ApiError('VALIDATION', 400, 'Sélection audio réservée à Windows.');
     if (action === 'cancel') {
@@ -516,6 +527,7 @@ export class EngineProcess extends EventEmitter {
       if (action === 'wasapi-list') return await this.#windows.listWasapi();
       if (action === 'list') return { drivers: await this.#windows.list() };
       if (action === 'inspect' || action === 'panel') return await this.#windows.inspect(driver, action === 'panel');
+      if (choice?.backend === 'wasapi' && choice.mode === 'exclusive') this.#exclusiveProgram();
       await this.#windows.select(choice ?? { driver, only });
       this.#switchAudio();
       this.#setStatus('stopped');
@@ -777,6 +789,10 @@ export class EngineProcess extends EventEmitter {
       __MX_VST_DIR__: vstExtension ? JSON.stringify(fwd(vstExtension)) : 'nil',
       __MX_ONLY__: this.#windows?.choice.only ? '\\' + this.#windows.choice.only : 'nil',
       __MX_DEVICE__: this.#audioDevice,
+      __MX_EXCLUSIVE_PROGRAM__:
+        this.#timoxVasio.backend === 'wasapi' && this.#windows.choice.mode === 'exclusive'
+          ? JSON.stringify(fwd(this.#exclusiveProgram()))
+          : 'nil',
       __MX_WASAPI__:
         this.#timoxVasio.backend === 'wasapi'
           ? JSON.stringify([this.#windows.info.inputName, this.#windows.info.outputName])
@@ -819,6 +835,10 @@ export class EngineProcess extends EventEmitter {
       await this.#verifyPorts([this.#langPort, SERVER_PORT]);
       this.#tvInfo = null;
       this.#routing = { master: null, cue: null, feeds: {}, error: null };
+      if (this.#timoxVasio.backend === 'wasapi' && this.#windows.choice.mode === 'exclusive') {
+        this.#exclusiveProgram();
+        this.#journalAppend('service', 'WASAPI exclusif · démarrage du scsynth dédié');
+      }
       const { audioClock: clock, info } = await this.#timoxVasio.prepare();
       if (this.#windows) this.emit('audioDevice');
       this.#timoxVasio.validate?.(this.#session);

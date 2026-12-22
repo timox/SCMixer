@@ -167,7 +167,7 @@ paths:
                 backend: { type: string, enum: [wasapi] }
                 input: { type: string, description: Identifiant du périphérique de capture WASAPI }
                 output: { type: string, description: Identifiant du périphérique de rendu WASAPI }
-                mode: { type: string, enum: [shared], description: Le scsynth fourni utilise le mode partagé. }
+                mode: { type: string, enum: [shared, exclusive], description: Le mode exclusif requiert le scsynth dédié livré avec SCMixer Windows. }
       responses:
         '200': { $ref: '#/components/responses/EngineState' }
   /api/engine/start:
@@ -3304,7 +3304,7 @@ components:
             backend: { type: string, enum: [wasapi] }
             input: { type: string }
             output: { type: string }
-            mode: { type: string, enum: [shared] }
+            mode: { type: string, enum: [shared, exclusive] }
             inputName: { type: string }
             outputName: { type: string }
             probing: { type: boolean }

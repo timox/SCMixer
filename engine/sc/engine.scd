@@ -39,6 +39,7 @@ Server.default = s;
 options = s.options;
 ~mxOnly = __MX_ONLY__;
 options.device = "__MX_DEVICE__";
+__MX_EXCLUSIVE_PROGRAM__ !? { |exe| Server.program = exe.quote };
 __MX_WASAPI__ !? { |pair|
   // PortAudio can otherwise choose another endpoint when a requested name disappears.
   if((ServerOptions.inDevices ? []).count { |name| name.find(pair[0]).notNil } != 1
