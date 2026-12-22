@@ -10,7 +10,6 @@
 
 - **Épaissir une batterie sans écraser ses attaques** : une branche intacte et une branche très compressée, mélangées en fin de couloir. [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
 - **Parler sur la musique** : le micro commande le compresseur de la musique, qui baisse pendant la voix.
-- **Préparer le morceau suivant** : Mixxx part en salle par le Master, la boucle de Renoise reste au casque sur Cue.
 - **Mixer quatre platines** : chaque platine de Mixxx a son couloir et son compresseur, et les quatre se rejoignent sur le Master. [Un compresseur par platine](docs/mixxx-timoxvasio-scmixer.md#un-compresseur-par-platine)
 - **Trouver ce qui abîme le son** : des sondes avant et après chaque effet montrent lequel sature ou coupe.
 

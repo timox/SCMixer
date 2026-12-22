@@ -29,9 +29,7 @@ Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et
 
 ## Effets SC-DSP
 
-1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les 26 fiches, même sans signal.
-2. Dans **Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
-3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
+Les 26 effets se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
 
 Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
 
@@ -39,13 +37,9 @@ Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de coulo
 
 ## Variables de SynthDef
 
-Pour régler une formule sans la réécrire à chaque essai, ouvrez **Fiche DSP → Variantes** sur un modèle modifiable. Par exemple, pour doser la sortie d’un filtre à la main, procédez ainsi.
+Une variable transforme une valeur de la formule en réglage de l’étape, avec un minimum, un maximum et une valeur par défaut. Elle se déclare dans une variante du modèle, depuis **Fiche DSP → Variantes**, et s’emploie par son nom dans la formule.
 
-1. Cliquez sur **Créer une variante pour modifier**, puis sur **Ajouter une variable**.
-2. Nommez-la `niveau`. Pour cet exemple, choisissez 0 comme minimum et 1 comme maximum et valeur par défaut.
-3. Entourez la formule existante de parenthèses et ajoutez ` * niveau` à la fin. À 1, le résultat de la formule est inchangé. À 0, la formule produit du silence.
-4. Cliquez sur **Vérifier**, puis **Enregistrer**. Choisissez la cible et appliquez la variante.
-5. Réglez **niveau** dans les réglages de l’étape. Chaque instance conserve sa valeur dans la session et les presets. Modifier cette valeur laisse la définition de la bibliothèque intacte.
+Chaque instance conserve sa valeur dans la session et les presets. La définition de la bibliothèque reste intacte.
 
 ## Lire la console et les mesures
 
