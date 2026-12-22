@@ -1,13 +1,15 @@
 #pragma once
 #include <QSettings>
+#include <memory>
 #include <QtEndian>
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
 // Independent copy of the validated preset. No driver, live session or network.
 class MixerPreview : public QDialog
 {
-    Strip strips[6];
-    QJsonObject recipe;
+    std::unique_ptr<Strip[]> strips;
+    QJsonObject recipe, circuit;
+    QStringList problems;
     QString modelName;
     QString sourceVersion;
     QJsonObject layoutOptions;
@@ -47,20 +49,84 @@ class MixerPreview : public QDialog
         return QCoreApplication::applicationVersion();
     }
 
+    QWidget *buildCircuit() const
+    {
+        auto body = new QWidget;
+        auto container = new QVBoxLayout(body);
+        auto columns = new QHBoxLayout;
+        auto columnLabels = layoutOptions["columnLabels"].toObject();
+        auto stages = [](QVBoxLayout *layout, const QJsonArray &steps) {
+            for (const auto &item : steps) {
+                const auto stage = item.toObject();
+                auto label = new QLabel(stage["label"].toString()
+                                        + (stage["bypass"].toBool() ? tr(" · Contourné") : QString()));
+                label->setTextFormat(Qt::PlainText);
+                label->setWordWrap(true);
+                layout->addWidget(label);
+            }
+        };
+        auto inputs = circuit["columns"].toArray();
+        auto order = layoutOptions["columnOrder"].toArray();
+        if (order.size() != inputs.size()) {
+            order = {};
+            for (qsizetype i = 0; i < inputs.size(); ++i)
+                order.append(int(i));
+        }
+        for (const auto &index : order) {
+            const auto i = index.toInt();
+            const auto strip = inputs.at(i).toObject();
+            auto box = new QGroupBox(columnLabels[QString::number(i)].toString(strip["name"].toString()));
+            box->setObjectName("circuit-column");
+            auto layout = new QVBoxLayout(box);
+            const auto first = strip["first"].toInt();
+            layout->addWidget(new QLabel(tr("Entrées %1–%2").arg(first).arg(first + 1)));
+            stages(layout, strip["steps"].toArray());
+            layout->addStretch();
+            columns->addWidget(box, 1);
+        }
+        container->addLayout(columns, 1);
+        for (const auto &item : circuit["common"].toArray()) {
+            const auto group = item.toObject();
+            auto box = new QGroupBox(tr("Traitements communs · %1").arg(group["name"].toString()));
+            auto layout = new QVBoxLayout(box);
+            stages(layout, group["before"].toArray());
+            layout->addWidget(new QLabel(tr("Somme · gain %1 par paire").arg(group["gain"].toDouble())));
+            stages(layout, group["after"].toArray());
+            container->addWidget(box);
+        }
+        for (const auto &item : circuit["outputs"].toArray()) {
+            const auto output = item.toObject();
+            auto box = new QGroupBox(output["name"].toString());
+            box->setProperty("output", true);
+            auto layout = new QVBoxLayout(box);
+            stages(layout, output["steps"].toArray());
+            container->addWidget(box);
+        }
+        return body;
+    }
+
     void rebuildSurface()
     {
         delete scroll->takeWidget();
+        surface = nullptr;
         const auto rows = recipe["strips"].toArray();
         const auto pairs = recipe["first"].toArray();
-        for (int i = 0; i < 6; ++i) {
+        if (rows.size() < 3) {
+            scroll->setWidget(buildCircuit());
+            return;
+        }
+        strips = std::make_unique<Strip[]>(rows.size());
+        for (qsizetype i = 0; i < rows.size(); ++i) {
             const auto row = rows.at(i).toArray();
             for (int k = 0; k < Count; ++k)
                 strips[i].p[k] = row.at(k).toDouble();
         }
-        surface = new Mixer::Surface(strips, [] {}, theme, layoutOptions, modelName, sourceVersion);
-        for (int i = 0; i < 6; ++i) {
+        surface = new Mixer::Surface(
+            strips.get(), [] {}, theme, layoutOptions, modelName, sourceVersion, rows.size() - 2,
+            recipe["program"].toArray());
+        for (qsizetype i = 0; i < rows.size(); ++i) {
             surface->scope[i]->setProperty("numeric", true);
-            int n = pairs.at(i).toInt();
+            const int n = pairs.at(i).toInt();
             surface->pair(i, QString("%1–%2").arg(n).arg(n + 1));
         }
         scroll->setWidget(surface);
@@ -107,6 +173,30 @@ class MixerPreview : public QDialog
         field(output, Mixer::deckCaptions[Level]);
         field(output, Mixer::deckCaptions[Mute]);
         field(output, Mixer::deckCaptions[Cue], tr("Départ "));
+        QListWidget *stripList = nullptr;
+        const auto inputs = circuit["columns"].toArray();
+        if (!inputs.isEmpty()) {
+            content->addWidget(
+                new QLabel(tr("Colonnes · glissez pour les déplacer, double-cliquez pour les renommer.")));
+            stripList = new QListWidget;
+            stripList->setDragDropMode(QAbstractItemView::InternalMove);
+            stripList->setAccessibleName(tr("Ordre et libellés des colonnes"));
+            content->addWidget(stripList);
+            auto order = layoutOptions["columnOrder"].toArray();
+            if (order.size() != inputs.size()) {
+                order = {};
+                for (qsizetype i = 0; i < inputs.size(); ++i)
+                    order.append(int(i));
+            }
+            const auto labels = layoutOptions["columnLabels"].toObject();
+            for (const auto &index : order) {
+                const int i = index.toInt();
+                auto item = new QListWidgetItem(
+                    labels[QString::number(i)].toString(inputs.at(i).toObject()["name"].toString()), stripList);
+                item->setData(Qt::UserRole, i);
+                item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
+            }
+        }
         auto draftIcon = icon;
         auto iconRow = new QHBoxLayout;
         auto iconName = new QLabel;
@@ -159,6 +249,14 @@ class MixerPreview : public QDialog
             vertical->setChecked(false);
             for (const auto &entry : fields)
                 entry.second->clear();
+            if (stripList) {
+                stripList->clear();
+                for (qsizetype i = 0; i < inputs.size(); ++i) {
+                    auto item = new QListWidgetItem(inputs.at(i).toObject()["name"].toString(), stripList);
+                    item->setData(Qt::UserRole, int(i));
+                    item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
+                }
+            }
             draftIcon.clear();
             showIcon();
         });
@@ -181,7 +279,34 @@ class MixerPreview : public QDialog
                 options.insert("verticalEq", true);
             if (!renamed.isEmpty())
                 options.insert("labels", renamed);
+            QJsonObject namedColumns;
+            QJsonArray displayOrder;
+            if (stripList) {
+                bool reordered = false;
+                for (int position = 0; position < stripList->count(); ++position) {
+                    const auto *item = stripList->item(position);
+                    const int index = item->data(Qt::UserRole).toInt();
+                    const auto label = item->text().trimmed();
+                    if (label.size() > 32
+                        || std::any_of(label.begin(), label.end(), [](QChar c) { return !c.isPrint(); })) {
+                        QMessageBox::warning(&dialog, tr("Colonne"),
+                                             tr("Un nom de colonne doit tenir en 32 caractères imprimables."));
+                        return;
+                    }
+                    if (!label.isEmpty() && label != inputs.at(index).toObject()["name"].toString())
+                        namedColumns[QString::number(index)] = label;
+                    displayOrder.append(index);
+                    reordered |= index != position;
+                }
+                if (reordered)
+                    options.insert("columnOrder", displayOrder);
+            }
+            if (!namedColumns.isEmpty())
+                options.insert("columnLabels", namedColumns);
+            const bool changed = options != layoutOptions || draftIcon != icon;
             QSettings settings;
+            if (changed)
+                settings.remove(associationKey);
             settings.setValue(associationKey + "-layout", QJsonDocument(options).toJson(QJsonDocument::Compact));
             settings.setValue(associationKey + "-icon", draftIcon);
             settings.sync();
@@ -190,6 +315,8 @@ class MixerPreview : public QDialog
                                      tr("Les paramètres de la maquette n’ont pas pu être enregistrés."));
                 return;
             }
+            if (changed)
+                associated = false;
             layoutOptions = options;
             icon = draftIcon;
             dialog.accept();
@@ -198,7 +325,7 @@ class MixerPreview : public QDialog
         return dialog.exec() == QDialog::Accepted;
     }
     QString associationKey;
-    Mixer::Surface *surface;
+    Mixer::Surface *surface = nullptr;
     bool associated = false;
     static QString skin(QObject *theme)
     {
@@ -244,19 +371,28 @@ public:
         , theme(theme)
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
-        associationKey = "portable/scmixer.mixer4.v1/" + revision;
+        associationKey = "portable/scmixer.mixer.v2/" + revision;
         QSettings settings;
         associated = settings.value(associationKey).toBool();
         layoutOptions = QJsonDocument::fromJson(settings.value(associationKey + "-layout").toByteArray()).object();
         icon = settings.value(associationKey + "-icon").toByteArray();
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
-        auto description = new QLabel(tr("Mixer · 4 entrées stéréo → Master et Cue · 48 kHz · 6 sondes au repos · "
-                                         "Essai des commandes sans audio"));
+        const auto data = QJsonDocument::fromJson(profile).object();
+        if (data.contains("columns")) {
+            circuit = data;
+            recipe = data["profile"].toObject();
+            for (const auto &problem : data["problems"].toArray())
+                problems.append(problem.toString());
+        } else {
+            recipe = data;
+        }
+        auto description = new QLabel(tr("Maquette du modèle · %1 tranche(s) stéréo · Master et Cue")
+                                          .arg(circuit.isEmpty() ? qMax(0, recipe["strips"].toArray().size() - 2)
+                                                                 : circuit["columns"].toArray().size()));
         description->setWordWrap(true);
         layout->addWidget(description);
-        recipe = QJsonDocument::fromJson(profile).object();
-        recipe.insert("format", "scmixer.mixer4.v1");
+        recipe.insert("format", "scmixer.mixer.v2");
         recipe.insert("modelName", modelName);
         scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
@@ -320,8 +456,8 @@ public:
             save->setEnabled(error.isEmpty() && associated);
             status->setText(!error.isEmpty() ? error
                                 : associated
-                                ? tr("Mixer v1 associé à cette révision. Export local disponible.")
-                                : tr("Mixer v1 · 54 commandes · Vérifiez les constantes puis associez la maquette."));
+                                ? tr("Maquette associée à cette révision. Export local disponible.")
+                                : tr("Vérifiez les commandes et les constantes, puis associez la maquette."));
         };
         connect(customize, &QPushButton::clicked, this, [=] {
             if (editLayout()) {
@@ -370,6 +506,8 @@ public:
     }
     QString compatibilityError() const
     {
+        if (!surface)
+            return problems.isEmpty() ? tr("Compilation audio indisponible pour ce circuit.") : problems.join("\n");
         if (!surface->coversControls())
             return tr("Couverture incomplète · Un contrôle du gabarit Mixer est manquant ou dupliqué.");
         const auto available = screen()->availableGeometry().size();

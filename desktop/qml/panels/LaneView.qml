@@ -31,6 +31,7 @@ ColumnLayout {
     property alias inspectorOpen: inspectorPanel.ouvert
     property var lanes: []
     property var runtime: null
+    property var mixerCheck: null
     property bool fixedMode: false
     readonly property string fixedProblem: Plan.problem(lanes)
     onFixedProblemChanged: if (fixedProblem && fixedMode) {
@@ -2064,6 +2065,16 @@ ColumnLayout {
                                 enabled: view.stopIndex < view.stops.length - 1
                                 onClicked: view.advance(1)
                             }
+                        }
+                        Label {
+                            objectName: "lane-mixer-check"
+                            width: parent.width
+                            visible: !!view.mixerCheck && !view.beatSelected
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: view.mixerCheck?.problems?.length ? Theme.warn : Theme.textSecondary
+                            text: view.mixerCheck ? qsTr("Portable · %1 tranche(s) stéréo").arg(view.mixerCheck.strips)
+                                  + (view.mixerCheck.problems?.length ? "\n" + (view.currentStep ? view.mixerCheck.problems[0] : view.mixerCheck.problems.join("\n")) : qsTr(" · Profil compilable")) : ""
                         }
                         Loader {
                             width: parent.width

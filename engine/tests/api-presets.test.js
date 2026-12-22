@@ -4,6 +4,10 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startHarness } from './helpers/api-harness.js';
+import { portableModel } from '../src/session/portable.js';
+import { storedSession } from '../src/session/session-lanes.js';
+import { fourStereoSession } from '../src/session/dj-four.js';
+import { emptySession } from '../src/session/session-model.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const EQ = (low) => ({ ...defaultSourceProcessing().eq, low });
@@ -430,8 +434,7 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   const grouped = await post({ name: 'Groupé', template: 'session' });
   const invalid = await h.call('GET', '/api/presets/' + grouped.body.id + '/portable');
   assert.equal(invalid.status, 400);
-  assert.match(invalid.body.error.message, /quatre sources distinctes.*modèle : 1/);
-  assert.match(invalid.body.error.message, /Mixxx groupé.*paire.*4/);
+  assert.match(invalid.body.error.message, /Mixxx groupé.*séparez les paires/);
   const root = (await h.call('GET', '/api/lanes')).body.find((lane) => lane.sourceId === source.body.id);
   const split = await h.call('PATCH', '/api/lanes/' + root.id + '/steps/' + root.steps[0].id, {
     revision: root.revision,
@@ -449,7 +452,64 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   const separated = await post({ name: 'Quatre branches stéréo', template: 'session' });
   const resultOnBranches = await h.call('GET', '/api/presets/' + separated.body.id + '/portable');
   assert.equal(resultOnBranches.status, 400);
-  assert.match(resultOnBranches.body.error.message, /4 tranches stéréo \(9–10, 11–12, 13–14, 15–16\)/);
   assert.match(resultOnBranches.body.error.message, /Paire 9–10.*Compresseur multibande/);
   assert.doesNotMatch(resultOnBranches.body.error.message, /Sources dans ce modèle : 1|Routage en plusieurs branches/);
+  const review = (await h.call('GET', '/api/presets/' + separated.body.id + '/mixer-preview')).body;
+  assert.deepEqual(
+    review.columns.map(({ first }) => first),
+    [9, 11, 13, 15],
+  );
+  assert.match(review.columns[0].steps[0].label, /Compresseur multibande/);
+  const live = (await h.call('GET', '/api/state')).body.engine.mixerCheck;
+  assert.equal(live.strips, 4);
+  assert.deepEqual(live.problems, review.problems);
+  const step = compressor.body.lane.steps[0];
+  const removed = await h.call(
+    'DELETE',
+    '/api/lanes/' + firstPair + '/steps/' + step.id + '?revision=' + compressor.body.lane.revision,
+  );
+  assert.equal(removed.status, 200);
+  const simple = await post({ name: 'Quatre branches sans dynamique', template: 'session' });
+  const resultOnSimple = await h.call('GET', '/api/presets/' + simple.body.id + '/portable');
+  assert.equal(resultOnSimple.status, 200, JSON.stringify(resultOnSimple.body));
+  assert.deepEqual(resultOnSimple.body.first, [9, 11, 13, 15, 1, 3]);
+  assert.deepEqual(resultOnSimple.body.program, [[], [], [], []]);
+  assert.deepEqual((await h.call('GET', '/api/state')).body.engine.mixerCheck, { strips: 4, problems: [] });
+});
+
+test('Maquette : nombre de tranches réel et ordre des effets conservé dans le programme compilé', () => {
+  const snapshot = storedSession(fourStereoSession(emptySession()));
+  const source = snapshot.sources[0];
+  const lane = snapshot.lanes.find(({ sourceId }) => sourceId === source.id);
+  const eq = lane.steps.find((step) => step.variant?.name.endsWith('DJ EQ 4'));
+  const vcf = lane.steps.find((step) => step.variant?.name.endsWith('DJ VCF'));
+  const fixedEq = structuredClone(eq);
+  fixedEq.id = 'second-eq';
+  fixedEq.variant.values = { bassDb: -6 };
+  lane.steps = [lane.steps[0], vcf, eq, fixedEq, lane.steps.at(-1)];
+  const outputs = snapshot.lanes.filter((l) => l.kind === 'output');
+  const profile = (count) =>
+    portableModel({
+      content: {
+        ...snapshot,
+        sources: snapshot.sources.slice(0, count),
+        lanes: [...snapshot.lanes.filter((l) => l.kind === 'source').slice(0, count), ...outputs],
+      },
+    });
+  for (const count of [1, 2, 3]) {
+    const result = profile(count);
+    assert.deepEqual(result.first, [...[1, 3, 5].slice(0, count), 1, 3]);
+    assert.equal(result.strips.length, count + 2);
+    assert.equal(result.program.length, count);
+  }
+  const result = profile(1);
+  assert.deepEqual(
+    result.program[0].map((step) => step.slice(0, 3)),
+    [
+      [1, 1, 0],
+      [0, 1, 1],
+      [0, 0, 1],
+    ],
+  );
+  assert.equal(result.program[0][2].at(-1), -6);
 });

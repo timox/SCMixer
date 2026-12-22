@@ -13,7 +13,7 @@ static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sou
                        QJsonArray &routes)
 {
 
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < inputStrips + 2; i++) {
         auto &p = data.strip[i].p;
         auto amp = [](float v) {
             return v <= -60 ? 0. : pow(10., v / 20.);
@@ -22,24 +22,34 @@ static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sou
         if (!first)
             continue;
         QJsonArray pair{first, first + 1};
-        if (i < 4) {
+        if (i < inputStrips) {
             auto id = QString("deck-%1").arg(i + 1);
             sources.append(QJsonObject{{"id", id},
                                        {"name", QString("Platine %1").arg(i + 1)},
                                        {"inputChannels", pair},
                                        {"gain", amp(p[Gain]) * amp(p[Level])},
                                        {"mute", bool(p[Mute].load())}});
-            if (routing.first[4])
+            if (routing.first[inputStrips])
                 routes.append(QJsonObject{{"sourceId", id}, {"outputId", "master"}, {"gain", 1}});
-            if (routing.first[5])
+            if (routing.first[inputStrips + 1])
                 routes.append(QJsonObject{{"sourceId", id}, {"outputId", "cue"}, {"gain", double(p[Cue].load())}});
         } else
-            outputs.append(QJsonObject{{"id", i == 4 ? "master" : "cue"},
-                                       {"name", i == 4 ? "Master" : "Cue"},
+            outputs.append(QJsonObject{{"id", i == inputStrips ? "master" : "cue"},
+                                       {"name", i == inputStrips ? "Master" : "Cue"},
                                        {"outputChannels", pair},
                                        {"gain", p[Mute] ? 0. : amp(p[Level])}});
     }
 }
+static QStringList portNames()
+{
+    QStringList names;
+    for (int i = 0; i < inputStrips; ++i)
+        names.append(QString::number(i + 1));
+    names.append(QStringLiteral("Master"));
+    names.append(QStringLiteral("Cue"));
+    return names;
+}
+
 struct Window : PortableWindow
 {
     Mixer::Surface *surface;
@@ -49,9 +59,9 @@ struct Window : PortableWindow
             m->setValue(0);
     }
     Window(Factory make, bool fast)
-        : PortableWindow(make, fast, modelName, firstChannel, {"1", "2", "3", "4", "Master", "Cue"}, mixxxPorts)
+        : PortableWindow(make, fast, modelName, firstChannel, portNames(), mixxxPorts)
     {
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < inputStrips + 2; i++)
             for (int k = 0; k < Count; k++)
                 driver.data.strip[i].p[k] = initial[i][k];
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
@@ -60,8 +70,9 @@ struct Window : PortableWindow
         const auto layout = QJsonDocument::fromJson(QByteArray::fromHex(layoutJsonHex)).object();
         surface = new Mixer::Surface(
             driver.data.strip, [this] { timox.edited(); }, nullptr, layout,
-            QString::fromUtf8(QByteArray::fromHex(displayNameHex)), QString::fromUtf8(sourceScmixerVersion));
-        for (int i = 0; i < 6; i++) {
+            QString::fromUtf8(QByteArray::fromHex(displayNameHex)), QString::fromUtf8(sourceScmixerVersion),
+            inputStrips, QJsonDocument::fromJson(QByteArray::fromHex(programJsonHex)).array());
+        for (int i = 0; i < inputStrips + 2; i++) {
             auto title = [this, i] {
                 surface->pair(i, panel->pairs[i]->currentText());
             };
@@ -72,7 +83,7 @@ struct Window : PortableWindow
     }
     void updateMeters() override
     {
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < inputStrips + 2; i++) {
             auto &f = driver.data.frame[i];
             surface->scope[i]->feed(f);
             for (int k = 0; k < 2; k++)
@@ -87,6 +98,26 @@ int test(Window &w)
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
+    }
+    if (hasProgram || inputStrips != 4
+        || std::any_of(std::begin(stripScales), std::end(stripScales), [](double value) { return value != 1; })) {
+        auto &d = w.driver;
+        auto audio = w.factory(&d.data);
+        if (!audio || d.prepare() != 2 * (inputStrips + 2))
+            return 30;
+        float inputs[2 * inputStrips][64]{}, outputs[4][64]{};
+        inputs[0][0] = 0.1f;
+        audio->process(inputs, outputs, 0, 64);
+        audio->destroy();
+        for (auto &channel : outputs)
+            for (float sample : channel)
+                if (!std::isfinite(sample))
+                    return 31;
+        const auto payload = w.timox.report();
+        if (payload["routes"].toArray().size() != 2 * inputStrips || payload["sources"].toArray().size() != inputStrips
+            || payload["outputs"].toArray().size() != 2)
+            return 16;
+        return w.grab().save("console.png") ? 0 : 7;
     }
     auto &d = w.driver;
     auto &t = w.timox;

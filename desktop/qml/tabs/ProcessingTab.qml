@@ -150,6 +150,7 @@ Item {
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
             runtime: tab.store?.runtime ?? null
+            mixerCheck: tab.store?.engine?.mixerCheck ?? null
             probeSettings: probes
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp

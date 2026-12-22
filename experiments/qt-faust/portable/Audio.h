@@ -1,14 +1,15 @@
 #pragma once
 #include "../Probe.h"
 #include "Routing.h"
-using Routing = StereoRouting<4, 2>;
+#include "Profile.h"
+using Routing = StereoRouting<inputStrips, 2>;
 #include <atomic>
 #include <windows.h>
 #include "Strip.h"
 struct Data
 {
-    Strip strip[6];
-    StereoProbe::Frame frame[6]{};
+    Strip strip[inputStrips + 2];
+    StereoProbe::Frame frame[inputStrips + 2]{};
     std::atomic<bool> pending{false};
     HANDLE event;
 };
