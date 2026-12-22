@@ -21,9 +21,9 @@ Rectangle {
     readonly property bool engineRunning: engineStatus === "running"
     readonly property var stateLabels: ({ stopped: "arrêté", recording: "enregistrement", paused: "en pause" })
     readonly property var reasonLabels: ({ sizeLimit: "taille limite atteinte", engineStopped: "moteur arrêté" })
-    readonly property var timox: EngineStatus.timox(connected, engine)
-    readonly property string timoxInfo: timox.text
-    readonly property color timoxInfoColor: ({ok: Theme.ok, bypass: Theme.warn, mute: Theme.mute})[timox.tone] || Theme.textSecondary
+    readonly property var audio: EngineStatus.audio(connected, engine)
+    readonly property string audioInfo: audio.text
+    readonly property color audioInfoColor: ({ok: Theme.ok, bypass: Theme.warn, mute: Theme.mute})[audio.tone] || Theme.textSecondary
 
     function statusText() {
         var parts = ["Enregistrement Master : " + (stateLabels[recState] || recState)];
@@ -118,8 +118,8 @@ Rectangle {
             objectName: "timox-info"
             width: parent.width
             wrapMode: Text.Wrap
-            text: bar.timoxInfo
-            color: bar.timoxInfoColor
+            text: bar.audioInfo
+            color: bar.audioInfoColor
             font.pixelSize: Theme.fontSmall
         }
     }

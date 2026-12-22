@@ -538,7 +538,21 @@ test('WASAPI partagé : choix de la même interface, validation des sorties et d
     return inventory;
   };
   const windowsAudio = new WindowsAudio(dir, probe);
-  const h = await startHarness({ running: false, engineOptions: { windowsAudio, scDir: dir } });
+  const h = await startHarness({
+    running: false,
+    engineOptions: {
+      windowsAudio,
+      scDir: dir,
+      timoxVasio: {
+        prepare() {
+          assert.fail('Le démarrage WASAPI ne doit pas préparer TimoxVasio.');
+        },
+        publishInputs() {
+          assert.fail('Le démarrage WASAPI ne doit pas publier de canaux à TimoxVasio.');
+        },
+      },
+    },
+  });
   t.after(() => h.close());
   const url = '/api/engine/audio';
   assert.deepEqual((await h.call('POST', url, { action: 'wasapi-list' })).body, inventory);

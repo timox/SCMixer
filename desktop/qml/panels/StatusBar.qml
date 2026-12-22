@@ -6,7 +6,7 @@ import "../controls"
 import "../controls/EngineStatus.js" as EngineStatus
 
 // Barre d'état (lot 4) : compteurs de l'écran, légende des couleurs, charge CPU si le moteur la publie,
-// pastilles d'état réel (API, scsynth, TimoxVasio). Aucune valeur inventée : sans donnée, rien n'est affiché.
+// pastilles d'état réel (API, scsynth, mode audio). Aucune valeur inventée : sans donnée, rien n'est affiché.
 Rectangle {
     id: statusBar
     property var store: null
@@ -18,7 +18,7 @@ Rectangle {
     readonly property var runtime: store ? store.runtime : ({})
     readonly property string status: engine.status || ""
     readonly property real sampleRate: runtime?.sampleRateActual || engine.audioClock?.sampleRate || 0
-    readonly property var timox: EngineStatus.timox(connected, engine)
+    readonly property var audio: EngineStatus.audio(connected, engine)
 
     implicitHeight: Theme.statusBarHeight
     color: Theme.bgPanel
@@ -79,9 +79,9 @@ Rectangle {
                        statusBar.runtime?.blockSize ? qsTr("bloc %1").arg(statusBar.runtime.blockSize) : ""].filter(Boolean).join(" · "))
             }
             Badge {
-                objectName: "status-timox"
-                tone: statusBar.timox.tone
-                text: "● " + statusBar.timox.text
+                objectName: "status-audio"
+                tone: statusBar.audio.tone
+                text: "● " + statusBar.audio.text
             }
         }
     }
