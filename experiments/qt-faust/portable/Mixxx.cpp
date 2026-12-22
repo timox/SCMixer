@@ -102,6 +102,7 @@ int test(Window &w)
     if (hasProgram || inputStrips != 4
         || std::any_of(std::begin(stripScales), std::end(stripScales), [](double value) { return value != 1; })) {
         auto &d = w.driver;
+        std::copy_n(firstChannel, inputStrips + 2, d.routing.first);
         auto audio = w.factory(&d.data);
         if (!audio || d.prepare() != 2 * (inputStrips + 2))
             return 30;
@@ -175,7 +176,8 @@ int test(Window &w)
     t.start = "1234";
     auto original = d.routing;
     state.remove("clientRoutingErrors");
-    d.routing = {{1, 3, 5, 7, 0, 1}};
+    const int cueOnlyPairs[] = {1, 3, 5, 7, 0, 1};
+    std::copy_n(cueOnlyPairs, std::min(std::size(cueOnlyPairs), std::size(d.routing.first)), d.routing.first);
     outputs = QJsonArray{1, 2};
     inputs = QJsonArray{1, 2, 3, 4, 5, 6, 7, 8};
     attached();
@@ -264,7 +266,8 @@ int test(Window &w)
         return 24;
     for (int frames : {256, 480, 512, 127})
         for (int bus : {0, 1}) {
-            d.routing = {{1, 3, 5, 7, bus ? 0 : 3, bus ? 1 : 0}};
+            const int pairs[] = {1, 3, 5, 7, bus ? 0 : 3, bus ? 1 : 0};
+            std::copy_n(pairs, std::min(std::size(pairs), std::size(d.routing.first)), d.routing.first);
             d.frames = frames;
             if (d.prepare() != 10 || d.buffers[8].index != (bus ? 0 : 2))
                 return 25;
@@ -296,7 +299,8 @@ int test(Window &w)
             d.close();
         }
     // Exercise the same interleaved path as the WASAPI callback without opening a device.
-    d.routing = {{3, 0, 0, 0, 3, 0}};
+    const int wasapiPairs[] = {3, 0, 0, 0, 3, 0};
+    std::copy_n(wasapiPairs, std::min(std::size(wasapiPairs), std::size(d.routing.first)), d.routing.first);
     for (int i = 0; i < 6; ++i) {
         d.data.strip[i].p[Level] = 0;
         d.data.strip[i].p[Mute] = 0;
