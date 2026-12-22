@@ -22,7 +22,8 @@ export function portableModel({ content }) {
   );
   const reference = storedSession(fourStereoSession(emptySession()));
   const first = [],
-    strips = [];
+    strips = [],
+    constants = [];
   for (let i = 0; i < 6; i++) {
     const source = sources[i],
       output = ['master', 'cue'][i - 4];
@@ -56,6 +57,7 @@ export function portableModel({ content }) {
           (step.bypass === ref.bypass || (j === 2 && source)),
         'Ordre ou contournement incompatible · ' + step.stage,
       );
+      const fixed = {};
       if (ref.variant) {
         const v = step.variant;
         check(
@@ -63,12 +65,12 @@ export function portableModel({ content }) {
           'Formule DJ différente du catalogue.',
         );
         const params = Object.fromEntries(v.controls.map((c) => [c.name, v.values?.[c.name] ?? c.default]));
-        for (const c of v.controls)
-          check(
-            ['bassDb', 'bodyDb', 'presenceDb', 'airDb', 'centerHz', 'filterQ'].includes(c.name) ||
-              params[c.name] === c.default,
-            'Réglage VCF non pris en charge · ' + c.name,
-          );
+        const exposed = j === 1 ? ['bassDb', 'bodyDb', 'presenceDb', 'airDb'] : ['centerHz', 'filterQ'];
+        for (const c of v.controls) {
+          if (exposed.includes(c.name)) continue;
+          check(params[c.name] === c.default, 'Constante incompatible · ' + step.stage + ' · ' + c.name);
+          fixed[c.name] = params[c.name];
+        }
         values[j] = params;
       }
       const settings = { ...ref.settings };
@@ -83,7 +85,14 @@ export function portableModel({ content }) {
               ? ['low', 'mid', 'high']
               : [];
       for (const key of keys) settings[key] = step.settings[key];
+      for (const [key, value] of Object.entries(settings)) {
+        if (keys.includes(key)) continue;
+        check(same(value, step.settings[key]), 'Constante incompatible · ' + step.stage + ' · ' + key);
+        if (!['bypass', 'inserted'].includes(key)) fixed[key] = value;
+      }
       check(same(settings, step.settings), 'Réglage incompatible · ' + step.stage);
+      if (Object.keys(fixed).length)
+        constants.push({ strip: name, stage: step.variant?.name ?? step.stage, settings: fixed });
     }
     const mix = steps.at(-1).settings;
     if (source) {
@@ -139,5 +148,5 @@ export function portableModel({ content }) {
       [first.slice(0, 4), first.slice(4)].every((a) => new Set(a.flatMap((n) => [n, n + 1])).size === 2 * a.length),
     'Paires ASIO superposées ou hors plage 1–256.',
   );
-  return { first, strips };
+  return { first, strips, constants };
 }

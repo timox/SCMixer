@@ -8,7 +8,7 @@ set(SCMIXER_QT_MIN 6.12)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(SCMIXER_QT_MIN 6.8)
 endif()
-find_package(Qt6 ${SCMIXER_QT_MIN} REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Test QuickTest)
+find_package(Qt6 ${SCMIXER_QT_MIN} REQUIRED COMPONENTS Core Gui Widgets Network WebSockets Qml Quick QuickControls2 Test QuickTest)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -273,7 +273,7 @@ qt_add_qml_module(scmixer
         qml/panels/RecordBar.qml
         qml/panels/AnalyzerPanel.qml
 )
-target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Gui Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(scmixer PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Widgets Qt6::Gui Qt6::Quick Qt6::QuickControls2)
 set_target_properties(scmixer PROPERTIES WIN32_EXECUTABLE ON)
 
 enable_testing()
@@ -299,6 +299,8 @@ endfunction()
 desktop_test(tst_statestore)
 desktop_test(tst_apiclient)
 desktop_test(tst_resources)
+desktop_test(tst_mixerpreview)
+target_link_libraries(tst_mixerpreview PRIVATE Qt6::Widgets)
 desktop_test(tst_probelog)
 desktop_test(tst_curvemath)
 desktop_test(tst_graphlayout)

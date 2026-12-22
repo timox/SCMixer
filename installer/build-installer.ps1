@@ -103,7 +103,7 @@ try {
     # <préfixe>\share\qt6\qml et ne trouve pas les greffons déployés dans qml\ (« module QtQuick.Controls plugin
     # qtquickcontrols2plugin not found » au lancement de la 0.2.0). Valable aussi pour le Qt officiel.
     [IO.File]::WriteAllText((Join-Path $appDir 'qt.conf'), "[Paths]`r`nPrefix = .`r`nPlugins = .`r`nQmlImports = qml`r`n")
-    foreach ($file in 'qt.conf', 'platforms\qwindows.dll', 'qml\QtQuick\qmldir', 'qml\QtQuick\Controls\qtquickcontrols2plugin.dll',
+    foreach ($file in 'qt.conf', 'Qt6Widgets.dll', 'platforms\qwindows.dll', 'qml\QtQuick\qmldir', 'qml\QtQuick\Controls\qtquickcontrols2plugin.dll',
                       'qml\QtQuick\Controls\Basic\qmldir', 'qml\QtQuick\Shapes\qmldir', 'qml\QtQuick\Layouts\qmldir') {
         Need (Join-Path $appDir $file) "Déploiement Qt : $file"
     }

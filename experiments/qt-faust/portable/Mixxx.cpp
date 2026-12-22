@@ -7,61 +7,7 @@
 #include <QtWidgets>
 #include <QWinEventNotifier>
 #include <cstdio>
-class Dial : public QDial
-{
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        QRectF box(4, 4, width() - 8, height() - 8);
-        p.setPen(QPen(QColor("#3a4b54"), 3));
-        p.drawArc(box, 225 * 16, -270 * 16);
-        double f = double(value() - minimum()) / (maximum() - minimum());
-        p.setPen(QPen(accent, 3));
-        p.drawArc(box, 225 * 16, -int(270 * 16 * f));
-        p.translate(box.center());
-        p.rotate(-135 + 270 * f);
-        p.drawLine(0, -6, 0, -13);
-    }
-
-public:
-    QColor accent;
-};
-class Scope : public QWidget
-{
-    QImage image{200, 31, QImage::Format_RGB32};
-    double lr[2]{};
-    int clips = 0;
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        p.drawImage(QRect(0, 0, width(), height() - 22), image);
-        p.setPen(clips ? QColor("#ff967d") : QColor("#c0d3de"));
-        p.drawText(0, height() - 5, QString("G %1    D %2    Clip %3").arg(db(lr[0]), db(lr[1])).arg(clips));
-    }
-    static QString db(double v) { return v > 1e-5 ? QString::number(20 * log10(v), 'f', 1) : QString("−∞"); }
-
-public:
-    Scope()
-    {
-        setFixedHeight(104);
-        image.fill(QColor("#0e161b"));
-    }
-    void feed(const StereoProbe::Frame &f)
-    {
-        for (int j = 0; j < 31; j++) {
-            auto row = (QRgb *)image.scanLine(30 - j);
-            std::memmove(row, row + 1, 199 * sizeof(QRgb));
-            double x = std::clamp((20 * log10(std::max(1e-6, f.bands[j])) + 90) / 90, 0., 1.);
-            row[199] = qRgb(14 + 125 * x, 22 + 198 * x, 27 + 193 * x);
-        }
-        lr[0] = f.left;
-        lr[1] = f.right;
-        if (f.peak >= 1)
-            clips++;
-        update();
-    }
-};
+#include "MixerSurface.h"
 static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sources, QJsonArray &outputs,
                        QJsonArray &routes)
 {
@@ -95,119 +41,11 @@ static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sou
 }
 struct Window : PortableWindow
 {
-    Scope *scope[6];
-    QProgressBar *meters[12];
+    Mixer::Surface *surface;
     void resetMeters() override
     {
-        for (auto m : meters)
+        for (auto m : surface->meters)
             m->setValue(0);
-    }
-    void rotary(QGridLayout *grid, int row, int col, Strip &s, int param, QString label, int low, int high,
-                QString color)
-    {
-        auto d = new Dial;
-        d->accent = QColor(color);
-        d->setFixedSize(40, 40);
-        d->setAccessibleName(label);
-        auto text = new QLabel;
-        text->setAlignment(Qt::AlignCenter);
-        auto &value = s.p[param];
-        d->setRange(low, high);
-        float start = value.load();
-        d->setValue(qRound(param == Frequency       ? 1000 * log(start / 30.) / log(10000. / 30)
-                               : param == Resonance ? start * 1000
-                                                    : start * 10));
-        auto change = [text, &value, param, label](int i) {
-            value = param == Frequency ? 30 * pow(10000. / 30, i / 1000.) : param == Resonance ? i / 1000. : i / 10.;
-            text->setText(QString::number(value.load(), 'f',
-                                          param == Frequency       ? 0
-                                              : param == Resonance ? 3
-                                                                   : 1)
-                          + (param == Frequency       ? " Hz"
-                                 : param == Resonance ? ""
-                                                      : " dB")
-                          + "\n" + label);
-        };
-        change(d->value());
-        value = start;
-        connect(d, &Dial::valueChanged, this, change);
-        if (param == Gain)
-            connect(d, &Dial::valueChanged, this, [this] { timox.edited(); });
-        int span = col == 2 ? 2 : 1;
-        grid->addWidget(d, row, col % 2, 1, span, Qt::AlignCenter);
-        grid->addWidget(text, row + 1, col % 2, 1, span);
-    }
-    QWidget *column(int i)
-    {
-        auto box = new QGroupBox;
-        auto title = [this, i, box] {
-            QString name = i < 4 ? QString("Platine %1").arg(i + 1) : i == 4 ? "Master" : "Cue";
-            box->setTitle(name + " · " + panel->pairs[i]->currentText());
-        };
-        title();
-        connect(panel->pairs[i], &QComboBox::currentIndexChanged, box, title);
-        if (i >= 4)
-            box->setStyleSheet("QGroupBox{border-top:3px solid #65cf9a}");
-        auto g = new QGridLayout(box);
-        auto &s = driver.data.strip[i];
-        g->addWidget(scope[i] = new Scope, 0, 0, 1, 2);
-        g->addWidget(new QLabel(i < 4 ? "Avant gain · dBFS" : "Après traitement · dBFS"), 1, 0, 1, 2);
-        auto action = [&](int row, int col, int span, QString name, int key) {
-            auto b = new QPushButton(name);
-            b->setCheckable(true);
-            connect(b, &QPushButton::toggled, this, [&s, key, b](bool on) {
-                s.p[key] = on;
-                if (key == Filter)
-                    b->setText(on ? "VCF · Actif" : "VCF · Contourné");
-            });
-            if (key != Filter)
-                connect(b, &QPushButton::toggled, this, [this] { timox.edited(); });
-            b->setChecked(s.p[key].load() != 0);
-            g->addWidget(b, row, col, 1, span);
-        };
-        if (i < 4) {
-            rotary(g, 2, 2, s, Gain, "Gain", -600, 120, "#8fd3dc");
-            rotary(g, 4, 0, s, Air, "Air", -300, 60, "#68d89b");
-            rotary(g, 4, 1, s, Presence, "Présence", -300, 60, "#68d89b");
-            rotary(g, 6, 0, s, Body, "Corps", -300, 60, "#ffcc75");
-            rotary(g, 6, 1, s, Bass, "Grave", -300, 60, "#ffcc75");
-            action(8, 0, 2, "VCF · Contourné", Filter);
-            rotary(g, 9, 0, s, Frequency, "Fréquence", 0, 1000, "#8fd3dc");
-            rotary(g, 9, 1, s, Resonance, "Résonance", 500, 6000, "#8fd3dc");
-            action(13, 1, 1, "Cue", Cue);
-        } else {
-            rotary(g, 2, 2, s, Bass, "Grave", -120, 120, "#ffcc75");
-            rotary(g, 5, 2, s, Presence, "Médium", -120, 120, "#68d89b");
-            rotary(g, 9, 2, s, Air, "Aigu", -120, 120, "#8fd3dc");
-        }
-        for (int k = 2; k < 11; k++)
-            g->setRowMinimumHeight(k, k == 8 ? 30 : k % 2 ? 38 : 40);
-        auto f = new QSlider(Qt::Vertical);
-        f->setRange(-600, 0);
-        f->setValue(qRound(10 * s.p[Level].load()));
-        f->setAccessibleName("Volume");
-        auto value = new QLabel(f->value() == -600 ? "−∞" : QString::number(s.p[Level].load(), 'f', 1) + " dB");
-        g->addWidget(value, 11, 0);
-        g->addWidget(f, 12, 0, Qt::AlignHCenter);
-        connect(f, &QSlider::valueChanged, this, [value, &s](int v) {
-            s.p[Level] = v / 10.f;
-            value->setText(v == -600 ? "−∞" : QString::number(v / 10., 'f', 1) + " dB");
-        });
-        connect(f, &QSlider::valueChanged, this, [this] { timox.edited(); });
-        auto bars = new QHBoxLayout;
-        for (int k = 0; k < 2; k++) {
-            auto b = meters[i * 2 + k] = new QProgressBar;
-            b->setOrientation(Qt::Vertical);
-            b->setTextVisible(false);
-            b->setFixedWidth(13);
-            b->setValue(0);
-            bars->addWidget(b);
-        }
-        g->addWidget(new QLabel("G      D"), 11, 1, Qt::AlignCenter);
-        g->addLayout(bars, 12, 1);
-        g->setRowStretch(12, 1);
-        action(13, 0, i < 4 ? 1 : 2, "Muet", Mute);
-        return box;
     }
     Window(Factory make, bool fast)
         : PortableWindow(make, fast, modelName, firstChannel, {"1", "2", "3", "4", "Master", "Cue"}, mixxxPorts)
@@ -217,32 +55,35 @@ struct Window : PortableWindow
                 driver.data.strip[i].p[k] = initial[i][k];
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
-        setStyleSheet(
-            "QWidget{background:#11191e;color:#dce7ed;font:12px 'Segoe UI'}QGroupBox{border:1px solid "
-            "#354550;border-top:3px solid "
-            "#8fd3dc;margin-top:8px;padding-top:23px;background:#1b242b;font-weight:bold}QGroupBox::title{top:9px;left:"
-            "8px}QLabel,QDial,QSlider{background:transparent}QPushButton,QComboBox{background:#283641;border:1px solid "
-            "#51616c;border-radius:5px;padding:5px}QPushButton:checked{background:#8fd3dc;color:#0c1419}QPushButton:"
-            "disabled{color:#879299}QProgressBar{border:0;background:#111a21}QProgressBar::chunk{background:"
-            "qlineargradient(x1:0,y1:1,x2:0,y2:0,stop:0 #23af86,stop:0.87 #a3d48f,stop:1 #ffbb55)}");
-        auto row = new QHBoxLayout;
-        for (int i = 0; i < 6; i++)
-            row->addWidget(column(i), 1);
-        root->insertLayout(2, row);
+        setStyleSheet(Mixer::style());
+        surface = new Mixer::Surface(driver.data.strip, [this] { timox.edited(); });
+        for (int i = 0; i < 6; i++) {
+            auto title = [this, i] {
+                surface->pair(i, panel->pairs[i]->currentText());
+            };
+            title();
+            connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
+        }
+        root->insertWidget(2, surface);
     }
     void updateMeters() override
     {
         for (int i = 0; i < 6; i++) {
             auto &f = driver.data.frame[i];
-            scope[i]->feed(f);
+            surface->scope[i]->feed(f);
             for (int k = 0; k < 2; k++)
-                meters[i * 2 + k]->setValue(
+                surface->meters[i * 2 + k]->setValue(
                     std::clamp(int(100 + 33.33 * log10(std::max(1e-6, k ? f.right : f.left))), 0, 100));
         }
     }
 };
 int test(Window &w)
 {
+    QApplication::processEvents();
+    if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
+        std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
+        return 29;
+    }
     auto &d = w.driver;
     auto &t = w.timox;
     if (!w.panel->apply(d.routing).isEmpty())

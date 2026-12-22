@@ -37,6 +37,16 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate("", out, bad)
 
+    def test_mixer_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = dict(format="scmixer.mixer4.v1", first=[9, 11, 13, 15, 3, 1], strips=[DEFAULT]*6)
+            generate(json.dumps(data), out)
+            self.assertIn("{9, 11, 13, 15, 3, 1}", (out / "Profile.h").read_text())
+            for patch_data in [dict(format="unknown"), dict(script="ignored"), dict(first=[1, 3])]:
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | patch_data), out)
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

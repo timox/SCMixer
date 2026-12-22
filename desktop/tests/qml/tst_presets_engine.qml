@@ -36,7 +36,6 @@ Item {
         property var portable: ({})
         property int dispatched: 0
         function preparePortable(key) { portable = {name:key, phase:"ready", message:"Profil"} }
-        function dispatchPortable() { ++dispatched; portable = {phase:"sending"} }
         function dismissPortable() { portable = {} }
         property string loaded: ""
         signal saved(double request, string name)
@@ -239,9 +238,7 @@ Item {
             optimize.clicked()
             compare(presetModel.portable.name,"preset-8")
             compare(presetModel.dispatched,0)
-            child(presets,"dispatch-model").clicked()
-            compare(presetModel.dispatched,1)
-            verify(!optimize.enabled)
+            compare(child(presets,"dispatch-model"),null)
             compare(presetModel.loaded,"")
             presetModel.dismissPortable()
         }
