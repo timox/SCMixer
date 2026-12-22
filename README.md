@@ -2,11 +2,11 @@
 
 [Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Renoise](docs/renoise-timoxvasio-scmixer.md) · [Mixxx](docs/mixxx-timoxvasio-scmixer.md) · [Mixxx et Renoise](docs/mixxx-renoise-scmixer.md) · [Galerie de captures réelles](docs/captures.md)
 
-**SCMixer est une console de mixage et de traitement audio conçue d’abord pour Windows.** Affectez les entrées et les sorties, chaînez les traitements par voie et réglez ce qui part en salle sur le Master ou au casque sur Cue. SuperCollider exécute les traitements intégrés et héberge les effets VST3 via VSTPlugin.
+**SCMixer est une console de mixage et de traitement audio conçue d’abord pour Windows.** On y décrit les circuits sonores canaux par canaux en s'appuyant sur les bus supercollider et en affectant des traitements dsp ou vst3. Il s'agit donc d'une surcouche graphique qui permet de manipuler des définitions Supercollider en facilitant le routage.
 
 SCMixer a d’abord été conçu pour router le son entre applications avec **TimoxVasio**. La branche de développement propose aussi **ASIO direct** et **WASAPI direct**, en mode partagé ou exclusif. Une version Linux avec **PipeWire** est testée sous Debian 13. [Choisir le mode audio](docs/asio-direct.md) · [Suivre les builds Linux](docs/workflows.md#installeurs-windows-et-linux-releaseyml)
 
-**Une seule carte pour suivre le son.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
+**Une seule carte permet théoriquement de gèrer tous les traitements sonors.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,9 @@ Centrez la carte sur **Renoise** pour régler ses effets. Dézoomez pour voir co
 ## Générer un outil audio autonome pour Windows
 
 SCMixer permet de tester une chaîne audio, de l’enregistrer comme modèle, puis de la préparer pour un exécutable autonome. Le premier gabarit, **Mixer**, impose quatre entrées stéréo, deux sorties Master et Cue et six sondes. Il couvre un ensemble documenté de traitements et de réglages SuperCollider, sans plug-ins VST3. [Préparer une maquette portable](docs/preparer-une-maquette-portable.md)
+
+LA compilation d'un modèle le fige en un écxécutable, en principe plus performant. LA génération du code s'appuis sur FaustCollision
+
 
 ```mermaid
 flowchart TB
@@ -64,6 +67,9 @@ Sur le banc Mixxx à six sondes et réglages fixes, le graphe C++ spécialisé a
 [Parcours illustré de Renoise au Master et publication d’une variante DSP](docs/renoise-carte-et-dsp.md)
 
 Les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP/tree/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json) indique les sources originales et les licences. La version 1.1.0 ajoute neuf traitements SuperCollider, un trémolo et un filtre à trois formants inspirés de SuperDirt, ainsi que Cubic Drive adapté de Faust (Julius O. Smith III, [licence STK](engine/src/contract/STK-4.3.0.md)). La version 1.2.0 ajoute quatre traitements DJ : DJ EQ 4, DJ VCF, DJ Crossfader et DJ Monitor. Ce sont des [approximations numériques documentées](engine/README.md#traitements-dj). La version publique 0.2.28 embarque SC-DSP 1.1.0, avec 22 effets.
+
+
+=>>> non vire ces exemples triop didatctiques
 
 1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les 26 fiches, même sans signal.
 2. Dans **Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
