@@ -267,11 +267,14 @@ Item {
             const state = engineState("stopped", null)
             state.engine.audioSelection = {driver:null, only:null}
             testBridge.applyState(state)
-            engineTab.configure("list")
+            child(engineTab, "choose-timox").clicked()
+            compare(engineCommands.selected.driver, null)
+            compare(engineCommands.selected.only, null)
+            child(engineTab, "choose-asio").clicked()
             const driver = child(engineTab,"audio-driver")
-            compare(driver.count,2)
-            driver.currentIndex = 1
-            driver.activated(1)
+            compare(driver.count, 1)
+            driver.currentIndex = 0
+            driver.activated(0)
             const single = child(engineTab,"audio-only")
             compare(single.currentIndex,-1)
             const save = child(engineTab,"audio-save")
@@ -287,7 +290,7 @@ Item {
             const state = engineState("stopped", null)
             state.engine.audioSelection = {driver:null, only:null}
             testBridge.applyState(state)
-            engineTab.configureWasapi(false)
+            child(engineTab, "choose-wasapi").clicked()
             const output = child(engineTab, "wasapi-output")
             const input = child(engineTab, "wasapi-input")
             const only = child(engineTab, "wasapi-only")
@@ -310,6 +313,11 @@ Item {
             compare(engineCommands.selected.output, "out")
             compare(engineCommands.selected.mode, "exclusive")
             compare(engineCommands.selected.only, "cue")
+            state.engine.audioBackend = "wasapi"
+            state.engine.audioSelection = {mode:"exclusive", outputName:"Windows WASAPI : Sortie USB"}
+            testBridge.applyState(state)
+            compare(child(engineTab, "selected-audio-backend").text, "Mode audio choisi · WASAPI direct · Exclusif · Sortie USB")
+            compare(child(statusBar, "status-audio").text, "● WASAPI direct · Exclusif · Sortie USB · arrêté")
         }
 
         function test_restoringDisablesLifecycle() {

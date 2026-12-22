@@ -30,12 +30,27 @@ function insertionUnavailable(status) {
     return qsTr("Insertion indisponible · moteur %1").arg(label(status))
 }
 
-// État TimoxVasio lu dans l'état moteur publié ; tone suit les tons de Badge (ok, bypass, mute, neutral).
-function timox(connected, engine) {
+function audioMode(engine) {
+    const selection = engine.audioSelection || {}
+    if (engine.audioBackend === "wasapi") {
+        const mode = selection.mode === "exclusive" ? qsTr("WASAPI direct · Exclusif") : qsTr("WASAPI direct · Partagé")
+        return mode + (selection.outputName ? " · " + selection.outputName.replace(/^Windows WASAPI : /, "") : "")
+    }
+    if (engine.audioBackend === "asio")
+        return qsTr("ASIO direct") + (selection.driver ? " · " + selection.driver : "")
+    return engine.audioBackend === "pipewire" ? "PipeWire" : "TimoxVasio"
+}
+
+// État audio publié par le moteur. Les tons sont ceux du composant Badge.
+function audio(connected, engine) {
     const status = engine.status || "stopped"
     const pid = engine.scsynthPid ? " · PID " + engine.scsynthPid : ""
-    if (engine.audioBackend === "wasapi") return {text: (engine.audioSelection?.outputName || "WASAPI") + " · " + (engine.audioSelection?.mode === "exclusive" ? qsTr("Exclusif") : qsTr("Partagé")) + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
-    if (engine.audioBackend === "asio") return {text: "ASIO · " + engine.audioSelection.driver + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
+    if (engine.audioBackend === "wasapi" || engine.audioBackend === "asio") {
+        return {
+            text: audioMode(engine) + " · " + (connected ? label(status) : qsTr("API indisponible")),
+            tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"
+        }
+    }
     if (engine.audioBackend === "pipewire") {
         if (!connected) return {text: qsTr("PipeWire · API indisponible"), tone: "mute"}
         return {text: "PipeWire · " + label(status) + pid, tone: status === "running" ? "ok" : status === "failed" ? "mute" : "neutral"}

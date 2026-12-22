@@ -60,7 +60,7 @@ Item {
             state.engine.status = "waitingTimox";
             state.engine.scsynthPid = 7003;
             testBridge.applyState(state);
-            compare(rec.timoxInfo, "TimoxVasio · activation des entrées en attente · PID 7003");
+            compare(rec.audioInfo, "TimoxVasio · activation des entrées en attente · PID 7003");
             verify(child(rec, "timox-info").visible);
             verify(!child(rec, "rec-start").enabled);
         }

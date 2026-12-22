@@ -314,7 +314,8 @@ int main(int argc, char *argv[])
     QObject::connect(&store, &StateStore::engineChanged, &autoStart, [&store, &autoStart]() {
 #ifdef Q_OS_WIN
         const auto selection = store.engine().value("audioSelection").toMap();
-        if (!selection.isEmpty() && selection.value("driver").toString().isEmpty()
+        if (!selection.isEmpty() && selection.value("backend").toString() != QStringLiteral("wasapi")
+            && selection.value("driver").toString().isEmpty()
             && !QSettings(QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO\\TimoxVasio"), QSettings::NativeFormat)
                     .contains("CLSID")) {
             autoStart.observe(QStringLiteral("unconfigured"));

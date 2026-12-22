@@ -7,8 +7,7 @@ import "../controls/EngineStatus.js" as EngineStatus
 import "../panels"
 import SCMixer.Theme
 
-// Onglet Moteur : cycle de vie, horloge audio (lue sur TimoxVasio, non réglable ici), indicateurs
-// d'exécution et bancs de mesure.
+// Onglet Moteur : cycle de vie, choix du pilote audio, indicateurs et bancs de mesure.
 Item {
     id: tab
     property var benches: null
@@ -67,13 +66,14 @@ Item {
     readonly property var audio: engine.audioSelection || ({})
     function configure(action) {
         wasapi = null
-        const name = driver.currentIndex > 0 ? driver.currentText : null
+        const name = action === "timox" ? null : driver.currentText
         const only = caps && caps.outputs < 4 ? (single.currentIndex === 0 ? "master" : "cue") : null
-        const fields = action === "list" ? {} : action === "select" ? {driver:name, only:only} : {driver:name}
+        const request = action === "timox" ? "select" : action
+        const fields = request === "list" ? {} : request === "select" ? { driver: name, only: name ? only : null } : { driver: name }
         readingDriver = true
         audioError = ""
         if (action !== "select") caps = null
-        commands.audio(action, fields, tab, (ok,message,json) => {
+        commands.audio(request, fields, tab, (ok,message,json) => {
             readingDriver = false
             if (!ok) {
                 audioError = message
@@ -82,10 +82,10 @@ Item {
             }
             const result = JSON.parse(json)
             if (action === "list") {
-                drivers = ["TimoxVasio"].concat(result.drivers)
-                driver.currentIndex = drivers.indexOf(audio.driver || "TimoxVasio")
-                if (!result.drivers.length) audioError = qsTr("Aucun autre pilote ASIO détecté.")
-            } else if (action === "select") {
+                drivers = result.drivers
+                driver.currentIndex = drivers.indexOf(audio.driver)
+                if (!drivers.length) audioError = qsTr("Aucun pilote ASIO direct détecté.")
+            } else if (request === "select") {
                 drivers = []
             } else {
                 caps = result
@@ -181,26 +181,35 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     visible: tab.engine.audioSelection !== undefined
-                    RowLayout {
+                    Text {
+                        objectName: "selected-audio-backend"
                         Layout.fillWidth: true
-                        Text {
-                            Layout.fillWidth: true
-                            color: Theme.textPrimary
-                            elide: Text.ElideRight
-                            text: (tab.audio.backend === "wasapi" ? ((tab.audio.outputName || "WASAPI") + " · " + (tab.audio.mode === "exclusive" ? qsTr("Exclusif") : qsTr("Partagé")))
-                                  : "ASIO · " + (tab.audio.driver || "TimoxVasio"))
-                                  + (tab.audio.only ? " · " + tab.audio.only + " → 1–2" : "")
+                        color: Theme.textPrimary
+                        wrapMode: Text.Wrap
+                        text: qsTr("Mode audio choisi · %1").arg(EngineStatus.audioMode(tab.engine))
+                              + (tab.audio.only ? " · " + (tab.audio.only === "master" ? qsTr("Master seul") : qsTr("Cue seul")) + " → 1–2" : "")
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Theme.graphControlGap
+                        ActionButton {
+                            objectName: "choose-timox"
+                            label: qsTr("Utiliser TimoxVasio")
+                            enabled: tab.canStart && !tab.readingDriver
+                            onClicked: tab.configure("timox")
                         }
                         ActionButton {
-                            label: qsTr("TimoxVasio / ASIO…")
+                            objectName: "choose-asio"
+                            label: qsTr("Choisir ASIO direct…")
                             enabled: tab.canStart && !tab.readingDriver
                             onClicked: tab.configure("list")
                         }
-                    }
-                    ActionButton {
-                        label: qsTr("Choisir WASAPI…")
-                        enabled: tab.canStart && !tab.readingDriver
-                        onClicked: tab.configureWasapi(false)
+                        ActionButton {
+                            objectName: "choose-wasapi"
+                            label: qsTr("Choisir WASAPI direct…")
+                            enabled: tab.canStart && !tab.readingDriver
+                            onClicked: tab.configureWasapi(false)
+                        }
                     }
                     ColumnLayout {
                         visible: !!tab.wasapi && tab.canStart
@@ -278,7 +287,7 @@ Item {
                             onActivated: {
                                 tab.caps = null
                                 tab.audioError = ""
-                                if (currentIndex > 0) tab.configure("inspect")
+                                if (currentIndex >= 0) tab.configure("inspect")
                             }
                         }
                         Text {
@@ -286,7 +295,7 @@ Item {
                             wrapMode: Text.Wrap
                             color: Theme.textSecondary
                             text: tab.caps ? qsTr("%1 entrées · %2 sorties · %3 Hz · tampon préféré %4").arg(tab.caps.inputs).arg(tab.caps.outputs).arg(tab.caps.sampleRate).arg(tab.caps.bufferFrames)
-                                  : driver.currentIndex === 0 ? qsTr("Routage entre applications via TimoxVasio.") : qsTr("ASIO direct. Le pilote peut être exclusif.")
+                                  : qsTr("Choisissez le pilote ASIO de l’interface.")
                         }
                         Styled.ComboBox {
                             id: single
@@ -300,12 +309,12 @@ Item {
                         Flow {
                             Layout.fillWidth: true
                             spacing: Theme.graphControlGap
-                            ActionButton { visible: driver.currentIndex > 0; label: qsTr("Lire les capacités"); onClicked: tab.configure("inspect") }
-                            ActionButton { visible: driver.currentIndex > 0; label: qsTr("Panneau ASIO…"); onClicked: tab.configure("panel") }
+                            ActionButton { visible: driver.currentIndex >= 0; label: qsTr("Lire les capacités"); onClicked: tab.configure("inspect") }
+                            ActionButton { visible: driver.currentIndex >= 0; label: qsTr("Panneau ASIO…"); onClicked: tab.configure("panel") }
                             ActionButton {
                                 objectName: "audio-save"
-                                label: qsTr("Enregistrer le pilote")
-                                enabled: driver.currentIndex === 0 || (driver.currentIndex > 0 && !!tab.caps && (tab.caps.outputs >= 4 || single.currentIndex >= 0))
+                                label: qsTr("Enregistrer ASIO")
+                                enabled: driver.currentIndex >= 0 && !!tab.caps && (tab.caps.outputs >= 4 || single.currentIndex >= 0)
                                 onClicked: tab.configure("select")
                             }
                             ActionButton { label: qsTr("Annuler"); onClicked: { tab.drivers = []; tab.audioError = "" } }
