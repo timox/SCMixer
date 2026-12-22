@@ -279,8 +279,10 @@ private slots:
         program.append(chain);
 
         QJsonObject draft;
+        QStringList links;
         Mixer::Surface edit(
-            strips, [] {}, nullptr, QJsonObject{{"studio", QJsonObject{}}}, {}, {}, 1, program, {},
+            strips, [] {}, nullptr, QJsonObject{{"studio", QJsonObject{}}}, {}, {}, 1, program,
+            [&](QString group, QString field) { links << group + "/" + field; },
             [&](QJsonObject update) { draft = std::move(update); });
         auto tile = [](Mixer::Surface &surface, const QString &id) -> QWidget * {
             const auto tiles = surface.findChildren<QWidget *>("studio-tile");
@@ -288,6 +290,22 @@ private slots:
                                             [&](QWidget *card) { return card->property("studioId").toString() == id; });
             return found == tiles.end() ? nullptr : *found;
         };
+        auto bypass = tile(edit, "s0.c0.low.bypass");
+        QVERIFY(bypass);
+        const auto labels = bypass->findChildren<QLabel *>();
+        const auto help = std::find_if(labels.begin(), labels.end(),
+                                       [](const auto *label) { return label->text().contains("href=\"bypass\""); });
+        QVERIFY(help != labels.end());
+        Q_EMIT(*help)->linkActivated("bypass");
+        QCOMPARE(links, QStringList{"low/bypass"});
+
+        Strip reordered[4];
+        const QJsonObject layout{{"studio", QJsonObject{{"s0.gain", QJsonArray{7, 0, ""}}}},
+                                 {"columnOrder", QJsonArray{1, 0}}};
+        Mixer::Surface other(reordered, [] {}, nullptr, layout, {}, {}, 2);
+        QCOMPARE(tile(other, "s1.gain")->property("studioPosition").toPoint(), QPoint(0, 0));
+        QCOMPARE(tile(other, "s0.gain")->property("studioPosition").toPoint(), QPoint(7, 0));
+
         auto threshold = tile(edit, "s0.c0.low.thresholdDb");
         QVERIFY(threshold);
         auto dialAction = threshold->findChild<QAction *>("studio-kind-dial");

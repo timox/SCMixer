@@ -161,8 +161,7 @@ public:
         meters.resize(2 * (inputs + 2));
         auto mixer = new QWidget;
         auto layout = new QHBoxLayout(mixer);
-        for (int i = 0; i < inputs + 2; ++i)
-            boxes.append(column(i, theme));
+        boxes.resize(inputs + 2);
         const auto order = layoutOptions["columnOrder"].toArray();
         QVector<bool> seen(inputs, false);
         bool ordered = order.size() == inputs;
@@ -174,8 +173,11 @@ public:
             }
             seen[index] = true;
         }
-        for (int i = 0; i < inputs + 2; ++i)
-            layout->addWidget(boxes.at(i < inputs && ordered ? order.at(i).toInt() : i), 1);
+        for (int i = 0; i < inputs + 2; ++i) {
+            const int strip = i < inputs && ordered ? order.at(i).toInt() : i;
+            boxes[strip] = column(strip, theme);
+            layout->addWidget(boxes[strip], 1);
+        }
         if (studio) {
             mixer->setParent(this);
             mixer->hide();
@@ -425,10 +427,19 @@ private:
                 bypass->setChecked(off);
                 flag = off;
             });
-            if (studio)
+            if (studio) {
+                auto widget = new QWidget;
+                auto stack = new QVBoxLayout(widget);
+                stack->setContentsMargins(0, 0, 0, 0);
+                if (dynamicsHelp)
+                    stack->addWidget(label("Fiche DSP", "bypass"));
+                stack->addWidget(bypass);
                 compression.append(
-                    {prefix + group + ".bypass", stripName(strip) + " · " + names[band] + " · Contourner", bypass, {}});
-            form->addRow(label("Contourner", "bypass"), bypass);
+                    {prefix + group + ".bypass", stripName(strip) + " · " + names[band] + " · Contourner", widget, {}});
+                form->addRow(widget);
+            } else {
+                form->addRow(label("Contourner", "bypass"), bypass);
+            }
             for (int i = 0; i < 5; ++i) {
                 const auto &field = fields[i];
                 auto input = new QDoubleSpinBox;
