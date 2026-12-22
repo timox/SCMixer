@@ -1,5 +1,6 @@
 #include "MixerPreview.h"
 #include <QtTest>
+#include <QQmlEngine>
 
 class TestMixerPreview : public QObject
 {
@@ -11,7 +12,28 @@ private slots:
         for (int i = 0; i < 6; i++)
             rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, -2.125, 0, int(i == 2)});
         QJsonObject data{{"first", QJsonArray{9, 11, 13, 15, 3, 1}}, {"strips", rows}};
-        MixerPreview preview("Nom privé", QJsonDocument(data).toJson());
+        QQmlEngine engine;
+        const int id = qmlRegisterSingletonType(QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml"),
+                                                "Test.Theme", 1, 0, "Theme");
+        auto theme = engine.singletonInstance<QObject *>(id);
+        QVERIFY(theme);
+        QStringList sheets;
+        MixerPreview preview("Nom privé", QJsonDocument(data).toJson(), theme, [&](QString scope, QString stage) {
+            sheets << scope + "/" + stage;
+            return stage != "mix";
+        });
+        QVERIFY(!preview.styleSheet().contains("@"));
+        QVERIFY(preview.styleSheet().contains(theme->property("fontMono").toString()));
+        auto menu = preview.findChild<QMenu *>();
+        QVERIFY(menu && menu->isEnabled());
+        for (auto action : menu->actions())
+            action->trigger();
+        QCOMPARE(sheets,
+                 QStringList({"source/input", "lane/scmixer.djeq", "lane/scmixer.djvcf", "source/mix", "output/eq",
+                              "output/mix"}));
+        auto labels = preview.findChildren<QLabel *>();
+        QVERIFY(std::any_of(labels.begin(), labels.end(),
+                            [](auto label) { return label->text().contains("indisponible"); }));
         preview.show();
         auto boxes = preview.findChildren<QGroupBox *>();
         QCOMPARE(boxes.size(), 6);

@@ -108,7 +108,7 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
 
 ## Compiler une console Windows depuis SCMixer
 
-L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**, choisir **Aperçu Mixer…** sur la ligne d’un modèle sauvegardé avec ses sorties. Le moteur vérifie la copie enregistrée sans appliquer la session. Une incompatibilité est indiquée dans Session. La fenêtre Qt montre les mêmes six tranches que le portable en lecture seule, sans ouvrir de pilote. Les sondes restent au repos. La disposition des commandes est fixe.
+L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**, choisir **Aperçu Mixer…** sur la ligne d’un modèle sauvegardé avec ses sorties. Le moteur vérifie la copie enregistrée sans appliquer la session. Une incompatibilité est indiquée dans Session. La fenêtre Qt montre les mêmes six tranches que le portable en lecture seule, sans ouvrir de pilote. Les sondes restent au repos. La disposition des commandes est fixe. **Fiches DSP** ouvre le dictionnaire du moteur pour le gain, DJ EQ 4, DJ VCF, le mixage et les traitements de sortie.
 
 **Exporter pour GitHub Actions…** enregistre un fichier local `Mixer.scmixer.json`. Le format `scmixer.mixer4.v1` fixe le graphe et les six sondes. `first` donne les premiers canaux des quatre paires puis de Master et Cue. Chaque ligne de `strips` contient gain, air, présence, corps, grave, fréquence, résonance, activation du VCF, volume, muet et envoi Cue. Pour les deux sorties, air, présence et grave pilotent les trois bandes. Le fichier contient les nombres à leur précision d’origine, sans nom privé ni chemin. Ce fichier dépend du générateur du dépôt. Garder le modèle SCMixer pour les modifications.
 

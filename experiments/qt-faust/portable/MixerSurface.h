@@ -10,6 +10,7 @@ namespace Mixer {
 inline QString style()
 {
     return QStringLiteral(
+        "QGroupBox[output=true]{border-top:3px solid #65cf9a}"
         "QSlider::groove:horizontal{height:4px;background:#354550;border-radius:2px}"
         "QSlider::sub-page:horizontal{background:#65afb9;border-radius:2px}"
         "QSlider::handle:horizontal{width:12px;background:#8fd3dc;margin:-5px 0;border-radius:3px}"
@@ -31,20 +32,23 @@ class Scope : public QWidget
     QImage image{200, 31, QImage::Format_RGB32};
     double lr[2]{};
     int clips = 0;
+    QColor normal, danger;
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.drawImage(QRect(0, 0, width(), height() - 22), image);
-        p.setPen(clips ? QColor("#ff967d") : QColor("#c0d3de"));
+        p.setPen(clips ? danger : normal);
         p.drawText(0, height() - 5, QString("G %1    D %2    Clip %3").arg(db(lr[0]), db(lr[1])).arg(clips));
     }
     static QString db(double v) { return v > 1e-5 ? QString::number(20 * log10(v), 'f', 1) : QString("−∞"); }
 
 public:
-    Scope()
+    explicit Scope(QObject *theme)
+        : normal(theme ? theme->property("textSecondary").toString() : "#c0d3de")
+        , danger(theme ? theme->property("stateDangerText").toString() : "#ff967d")
     {
-        setFixedHeight(104);
-        image.fill(QColor("#0e161b"));
+        setFixedHeight(theme ? 4 * theme->property("compactHeight").toInt() : 104);
+        image.fill(QColor(theme ? theme->property("bgInset").toString() : "#0e161b"));
     }
     void feed(const StereoProbe::Frame &f)
     {
@@ -69,14 +73,14 @@ class Surface : public QWidget
     QGroupBox *boxes[6];
 
 public:
-    Surface(Strip *data, std::function<void()> onEdit)
+    Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr)
         : strips(data)
         , edited(std::move(onEdit))
     {
         auto layout = new QHBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         for (int i = 0; i < 6; ++i)
-            layout->addWidget(boxes[i] = column(i), 1);
+            layout->addWidget(boxes[i] = column(i, theme), 1);
     }
     void pair(int i, const QString &channels)
     {
@@ -92,6 +96,7 @@ private:
         auto d = new QSlider(Qt::Horizontal);
         d->setAccessibleName(label);
         auto text = new QLabel;
+        text->setProperty("numeric", true);
         text->setAlignment(Qt::AlignCenter);
         auto &value = s.p[param];
         d->setRange(low, high);
@@ -122,14 +127,14 @@ private:
         control->addWidget(d);
         grid->addLayout(control, row, 0, 1, 2);
     }
-    QGroupBox *column(int i)
+    QGroupBox *column(int i, QObject *theme)
     {
         auto box = new QGroupBox;
         if (i >= 4)
-            box->setStyleSheet("QGroupBox{border-top:3px solid #65cf9a}");
+            box->setProperty("output", true);
         auto g = new QGridLayout(box);
         auto &s = strips[i];
-        g->addWidget(scope[i] = new Scope, 0, 0, 1, 2);
+        g->addWidget(scope[i] = new Scope(theme), 0, 0, 1, 2);
         g->addWidget(new QLabel(i < 4 ? "Avant gain · dBFS" : "Après traitement · dBFS"), 1, 0, 1, 2);
         auto action = [&](int row, int col, int span, QString name, int key) {
             auto b = new QPushButton(name);
@@ -162,10 +167,14 @@ private:
             slider(g, 4, s, Presence, "Médium", -120, 120);
             slider(g, 6, s, Bass, "Grave", -120, 120);
         }
+        const int gap = theme ? theme->property("labelGap").toInt() : 3;
+        const int control = theme ? theme->property("controlHeight").toInt() : 30;
+        const int height = theme ? control + theme->property("space2").toInt() : 37;
         for (int k = 2; k < 11; k++)
             if (k != 7)
-                g->setRowMinimumHeight(k, (k == 8 ? 30 : 37) + (i >= 4 && k != 3 && k != 4 && k != 6 ? 3 : 0));
-        g->setVerticalSpacing(3);
+                g->setRowMinimumHeight(k,
+                                       (k == 8 ? control : height) + (i >= 4 && k != 3 && k != 4 && k != 6 ? gap : 0));
+        g->setVerticalSpacing(gap);
         g->setColumnStretch(0, 1);
         g->setColumnStretch(1, 1);
         auto f = new QSlider(Qt::Vertical);
@@ -173,6 +182,7 @@ private:
         f->setValue(qRound(10 * s.p[Level].load()));
         f->setAccessibleName("Volume");
         auto value = new QLabel(f->value() == -600 ? "−∞" : QString::number(s.p[Level].load(), 'f', 1) + " dB");
+        value->setProperty("numeric", true);
         g->addWidget(value, 11, 0);
         g->addWidget(f, 12, 0, Qt::AlignHCenter);
         connect(f, &QSlider::valueChanged, this, [value, &s](int v) {
@@ -185,7 +195,7 @@ private:
             auto b = meters[i * 2 + k] = new QProgressBar;
             b->setOrientation(Qt::Vertical);
             b->setTextVisible(false);
-            b->setFixedWidth(13);
+            b->setFixedWidth(theme ? theme->property("fontNormal").toInt() : 13);
             b->setValue(0);
             bars->addWidget(b);
         }

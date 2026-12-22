@@ -329,12 +329,6 @@ int main(int argc, char *argv[])
     Sources sources(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Sources", &sources);
     Presets presets(&api, &app);
-    QObject::connect(&presets, &Presets::previewRequested, &app, [](const QString &name, const QByteArray &profile) {
-        auto preview = new MixerPreview(name, profile);
-        preview->setAttribute(Qt::WA_DeleteOnClose);
-        preview->setAttribute(Qt::WA_QuitOnClose, false);
-        preview->show();
-    });
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "Presets", &presets);
     PhysicalOutputs physicalOutputs(&api, &app);
     qmlRegisterSingletonInstance("SCMixer.Resources", 1, 0, "PhysicalOutputs", &physicalOutputs);
@@ -398,7 +392,8 @@ int main(int argc, char *argv[])
             fontFailure(QStringLiteral("échec du chargement de %1").arg(path));
     }
     // Police de l'application : fixée une seule fois, depuis le rôle fontSans du thème (design/tokens.json).
-    if (auto *theme = engine.singletonInstance<QObject *>("SCMixer.Theme", "Theme")) {
+    auto *theme = engine.singletonInstance<QObject *>("SCMixer.Theme", "Theme");
+    if (theme) {
         for (const char *role : {"fontSans", "fontMono"}) {
             const QString family = theme->property(role).toString();
             if (!QFontDatabase::hasFamily(family))
@@ -424,6 +419,35 @@ int main(int argc, char *argv[])
         showStartupFailure(message);
         return 1;
     }
+    auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
+    QObject::connect(
+        &presets, &Presets::previewRequested, &engine,
+        [&, mainWindow, theme](const QString &name, const QByteArray &profile) {
+            if (!theme || !mainWindow) {
+                QMessageBox::warning(nullptr, QStringLiteral("Aperçu Mixer"),
+                                     QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
+                return;
+            }
+            auto openSheet = [&store, &dspLibrary, mainWindow](const QString &scope, const QString &stage) {
+                auto parameters = store.parameters();
+                if (scope == "lane") {
+                    const auto effects = parameters.value("source").toMap().value("lp").toMap().value("scDsp").toMap();
+                    if (std::none_of(effects.cbegin(), effects.cend(),
+                                     [&](const QVariant &entry) { return entry.toMap().value("id") == stage; }))
+                        return false;
+                } else if (!parameters.value(scope).toMap().contains(stage))
+                    return false;
+                emit dspLibrary.sheetRequested({{"stageRef", QVariantMap{{"scope", scope}, {"stage", stage}}}});
+                mainWindow->raise();
+                mainWindow->requestActivate();
+                return true;
+            };
+            auto preview = new MixerPreview(name, profile, theme, openSheet);
+            preview->setAttribute(Qt::WA_DeleteOnClose);
+            preview->setAttribute(Qt::WA_QuitOnClose, false);
+            QObject::connect(mainWindow, &QObject::destroyed, preview, &QObject::deleteLater);
+            preview->show();
+        });
     startupLog(QStringLiteral("Qt/QML : fenêtre chargée"));
     if (checking) {
         fprintf(stdout, "Qt/QML : fenêtre chargée\n");
