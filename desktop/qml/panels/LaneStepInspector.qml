@@ -8,6 +8,7 @@ import SCMixer.Theme
 import "../controls"
 import "../dsp"
 import "../graphs"
+import "pages"
 
 Column {
     id: inspector
@@ -15,6 +16,7 @@ Column {
     readonly property var row: controller.currentRow
     readonly property var lane: row?.lane
     readonly property var step: controller.currentStep
+    readonly property bool insertedMultiband: step?.custom === true && step.stage === "bandCompressor"
     spacing: 6
     ColumnLayout {
         id: pairControls
@@ -353,7 +355,7 @@ Column {
             LaneChannelChoice {
                 id: channelChoice
                 readonly property var dsp: fixedWidth ? null : inspector.step?.custom
-                    ? customControls.item?.dspView : inspector.controller.stageDsp
+                    ? (multibandControls.item?.stageDsp || customControls.item?.dspView) : inspector.controller.stageDsp
                 readonly property bool highlightedBySheet: dsp?.highlightedKeys.includes("channels") ?? false
                 palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
                 HoverHandler {
@@ -448,9 +450,37 @@ Column {
         }
     }
     Loader {
+        id: multibandControls
+        width: parent.width
+        active: inspector.insertedMultiband
+        sourceComponent: MultibandPage {
+            objectName: "lane-multiband-controls"
+            insertedStep: true
+            stage: "bandCompressor"
+            stageTitle: qsTr("Compresseur multibande")
+            stageContext: inspector.row?.title ?? ""
+            enabled: inspector.controller.adjustable
+            client: inspector.controller.client
+            curves: inspector.controller.curves
+            dspLibrary: inspector.controller.dspLibrary
+            parameters: inspector.controller.parameters
+            sampleRate: inspector.controller.runtime?.sampleRateActual ?? 0
+            processing: ({bandCompressor: inspector.step?.settings ?? {}})
+            dspTarget: QtObject {
+                readonly property string scope: "lane"
+                readonly property string targetId: inspector.row?.owner.id ?? ""
+                signal failed(string stage, string message)
+                function setFields(stage, fields) {
+                    const group = stage.split("/")[1];
+                    inspector.controller.edit(inspector.row, inspector.step, {settings: {[group]: fields}}, false);
+                }
+            }
+        }
+    }
+    Loader {
         width: parent.width
         id: customControls
-        active: inspector.step?.custom === true && inspector.step.type === "processing"
+        active: inspector.step?.custom === true && inspector.step.type === "processing" && !inspector.insertedMultiband
         sourceComponent: StageControls {
             objectName: "lane-custom-controls"
             readonly property var current: inspector.step

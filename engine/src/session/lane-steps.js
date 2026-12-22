@@ -352,11 +352,15 @@ export function editCustomStep(step, edit) {
     }
     if (step.variant && edit.settings.model !== undefined && edit.settings.model !== step.model)
       fail('VALIDATION', 'Choisir une autre variante dans la bibliothèque pour changer de modèle.');
-    step.settings = parse(
-      variantSettingsSchema(step.scope ?? 'source', step.stage),
-      { ...step.settings, ...edit.settings },
-      'Réglages',
-    );
+    const settings = { ...step.settings, ...edit.settings };
+    if (step.stage === 'bandCompressor') {
+      for (const key of ['low', 'mid', 'high', 'crossover']) {
+        const part = edit.settings[key];
+        if (part && typeof part === 'object' && !Array.isArray(part))
+          settings[key] = { ...step.settings[key], ...part };
+      }
+    }
+    step.settings = parse(variantSettingsSchema(step.scope ?? 'source', step.stage), settings, 'Réglages');
     step.model = step.settings.model ?? step.model;
     if (step.stage === 'laneFile' && 'path' in edit.settings) checkLaneFile(step.settings.path);
   }

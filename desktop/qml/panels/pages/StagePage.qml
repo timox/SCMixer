@@ -31,6 +31,7 @@ Item {
     property var dsp: null
     property var store: null
     property var sections: []
+    property bool resettable: true
     readonly property alias filterText: filter.text
     default property alias content: settingsColumn.data
 
@@ -194,7 +195,7 @@ Item {
                     }
                     ConfirmButton {
                         objectName: "stage-reset-all"
-                        visible: !!body.dspTarget && body.sections.length > 0
+                        visible: body.resettable && !!body.dspTarget && body.sections.length > 0
                         text: qsTr("Réinitialiser · %1").arg(body.title)
                         confirmText: qsTr("Confirmer · %1").arg(body.title)
                         onConfirmed: body.resetAll()
