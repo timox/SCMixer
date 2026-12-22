@@ -30,7 +30,15 @@ def stamp(folder):
     info = dict(modelName=name, version=label, fileVersion=list(numbers), executable=base+".exe",
                 commit=commit, modelSha256=digest, run=os.environ["GITHUB_RUN_ID"], attempt=attempt)
     (folder / "build.json").write_text(json.dumps(info, indent=2))
+    icon_entry = ""
+    if "iconSha256" in manifest:
+        icon = folder / "portable.ico"
+        if hashlib.sha256(icon.read_bytes()).hexdigest() != manifest["iconSha256"]:
+            raise ValueError("Empreinte de l’icône incohérente")
+        # Pass the fixed filename via windres's include directory, keeping the RC source ASCII.
+        icon_entry = '1 ICON "portable.ico"'
     Path("version.rc").write_text(f'''
+{icon_entry}
 1 VERSIONINFO
 FILEVERSION {numeric}
 PRODUCTVERSION {numeric}
@@ -55,7 +63,7 @@ BEGIN
  END
 END
 ''', encoding="ascii")
-    subprocess.run(["windres", "version.rc", "-O", "coff", "-o", "version.o"], check=True)
+    subprocess.run(["windres", "version.rc", "-I", str(folder), "-O", "coff", "-o", "version.o"], check=True)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"base={base}", file=output)
     return folder / info["executable"]
@@ -89,6 +97,22 @@ def verify():
             raise RuntimeError(f"Incorrect {key}")
     if info["commit"] != os.environ["GITHUB_SHA"] or info["modelSha256"] != hashlib.sha256(Path("model.json").read_bytes()).hexdigest():
         raise RuntimeError("Incorrect commit or model")
+    manifest = json.loads(Path("model.json").read_bytes())
+    if "iconSha256" in manifest:
+        kernel = c.windll.kernel32
+        kernel.LoadLibraryExW.argtypes = [c.c_wchar_p, c.c_void_p, c.c_uint32]
+        kernel.LoadLibraryExW.restype = c.c_void_p
+        kernel.FindResourceW.argtypes = [c.c_void_p, c.c_void_p, c.c_void_p]
+        kernel.FindResourceW.restype = c.c_void_p
+        kernel.FreeLibrary.argtypes = [c.c_void_p]
+        module = kernel.LoadLibraryExW(exe, None, 2)  # LOAD_LIBRARY_AS_DATAFILE
+        if not module:
+            raise RuntimeError("Impossible de lire l’icône de l’exécutable")
+        try:
+            if not kernel.FindResourceW(module, 1, 14):  # RT_GROUP_ICON
+                raise RuntimeError("Icône personnalisée absente de l’exécutable")
+        finally:
+            kernel.FreeLibrary(module)
     print(info, flush=True)
     env = dict(os.environ, PATH=r"C:\Windows\System32;C:\Windows")
     for options in [[], ["--generic"]]:

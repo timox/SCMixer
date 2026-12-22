@@ -57,7 +57,10 @@ struct Window : PortableWindow
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
         setStyleSheet(Mixer::style());
-        surface = new Mixer::Surface(driver.data.strip, [this] { timox.edited(); });
+        const auto layout = QJsonDocument::fromJson(QByteArray::fromHex(layoutJsonHex)).object();
+        surface = new Mixer::Surface(
+            driver.data.strip, [this] { timox.edited(); }, nullptr, layout,
+            QString::fromUtf8(QByteArray::fromHex(displayNameHex)), QString::fromUtf8(sourceScmixerVersion));
         for (int i = 0; i < 6; i++) {
             auto title = [this, i] {
                 surface->pair(i, panel->pairs[i]->currentText());

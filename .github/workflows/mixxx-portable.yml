@@ -11,7 +11,7 @@ on:
         type: string
         required: false
       model:
-        description: Profil numérique SCMixer (vide pour Mixxx par défaut)
+        description: JSON exporté depuis SCMixer (vide pour Mixxx par défaut)
         type: string
         required: false
       request:

@@ -1,12 +1,202 @@
 #pragma once
 #include <QSettings>
+#include <QtEndian>
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
 // Independent copy of the validated preset. No driver, live session or network.
 class MixerPreview : public QDialog
 {
     Strip strips[6];
-    QByteArray recipe;
+    QJsonObject recipe;
+    QString modelName;
+    QString sourceVersion;
+    QJsonObject layoutOptions;
+    QByteArray icon;
+    QObject *theme;
+    QScrollArea *scroll;
+    static constexpr int iconLimit = 40 * 1024;
+
+    static bool validIcon(const QByteArray &bytes)
+    {
+        if (bytes.size() < 6 || bytes.size() > iconLimit)
+            return false;
+        const auto data = bytes.constData();
+        const int count = qFromLittleEndian<quint16>(data + 4);
+        const auto tableEnd = 6 + 16 * count;
+        if (qFromLittleEndian<quint16>(data) || qFromLittleEndian<quint16>(data + 2) != 1 || count == 0
+            || tableEnd > bytes.size())
+            return false;
+        for (int i = 0; i < count; ++i) {
+            const auto entry = data + 6 + 16 * i;
+            const auto length = qFromLittleEndian<quint32>(entry + 8);
+            const auto offset = qFromLittleEndian<quint32>(entry + 12);
+            if (!length || offset < quint32(tableEnd) || quint64(offset) + length > quint64(bytes.size()))
+                return false;
+        }
+        return true;
+    }
+
+    static QString installedVersion()
+    {
+        QFile file(QDir(QCoreApplication::applicationDirPath()).filePath("../engine/release.txt"));
+        if (file.open(QIODevice::ReadOnly)) {
+            const auto version = QString::fromUtf8(file.read(64)).trimmed();
+            if (!version.isEmpty())
+                return version;
+        }
+        return QCoreApplication::applicationVersion();
+    }
+
+    void rebuildSurface()
+    {
+        delete scroll->takeWidget();
+        const auto rows = recipe["strips"].toArray();
+        const auto pairs = recipe["first"].toArray();
+        for (int i = 0; i < 6; ++i) {
+            const auto row = rows.at(i).toArray();
+            for (int k = 0; k < Count; ++k)
+                strips[i].p[k] = row.at(k).toDouble();
+        }
+        surface = new Mixer::Surface(strips, [] {}, theme, layoutOptions, modelName, sourceVersion);
+        for (int i = 0; i < 6; ++i) {
+            surface->scope[i]->setProperty("numeric", true);
+            int n = pairs.at(i).toInt();
+            surface->pair(i, QString("%1–%2").arg(n).arg(n + 1));
+        }
+        scroll->setWidget(surface);
+    }
+
+    bool editLayout()
+    {
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Modifier la maquette"));
+        auto content = new QVBoxLayout(&dialog);
+        auto vertical = new QCheckBox(tr("Faders verticaux pour les bandes d’égaliseur"));
+        vertical->setObjectName("vertical-eq");
+        vertical->setChecked(layoutOptions["verticalEq"].toBool());
+        content->addWidget(vertical);
+        auto instructions = new QLabel(tr("Libellés des commandes · 12 caractères maximum. "
+                                          "Un champ vide reprend le libellé d’origine."));
+        instructions->setWordWrap(true);
+        content->addWidget(instructions);
+        auto columns = new QHBoxLayout;
+        auto deck = new QFormLayout;
+        auto output = new QFormLayout;
+        columns->addLayout(deck);
+        columns->addLayout(output);
+        content->addLayout(columns);
+        QList<QPair<const Mixer::Caption *, QLineEdit *>> fields;
+        const auto labels = layoutOptions["labels"].toObject();
+        auto field = [&](QFormLayout *form, const Mixer::Caption &c, const QString &prefix = {}) {
+            auto input = new QLineEdit(labels[c.key].toString());
+            input->setObjectName(QString::fromLatin1("caption-") + c.key);
+            input->setMaxLength(Mixer::captionLimit);
+            input->setPlaceholderText(QString::fromUtf8(c.name));
+            const auto title = prefix + QString::fromUtf8(c.name);
+            input->setAccessibleName(title);
+            form->addRow(title, input);
+            fields.append({&c, input});
+        };
+        deck->addRow(new QLabel(tr("Platines")));
+        for (int param = Gain; param <= Filter; ++param)
+            field(deck, Mixer::deckCaptions[param]);
+        output->addRow(new QLabel(tr("Master et Cue")));
+        for (const auto &caption : Mixer::outputEqCaptions)
+            field(output, caption);
+        output->addRow(new QLabel(tr("Toutes les tranches")));
+        field(output, Mixer::deckCaptions[Level]);
+        field(output, Mixer::deckCaptions[Mute]);
+        field(output, Mixer::deckCaptions[Cue], tr("Départ "));
+        auto draftIcon = icon;
+        auto iconRow = new QHBoxLayout;
+        auto iconName = new QLabel;
+        iconName->setTextFormat(Qt::PlainText);
+        auto chooseIcon = new QPushButton(tr("Choisir une icône .ico…"));
+        auto removeIcon = new QPushButton(tr("Retirer l’icône"));
+        iconRow->addWidget(chooseIcon);
+        iconRow->addWidget(removeIcon);
+        iconRow->addWidget(iconName);
+        content->addLayout(iconRow);
+        auto showIcon = [&] {
+            iconName->setText(draftIcon.isEmpty() ? tr("Aucune icône personnalisée") : tr("Icône intégrée"));
+            removeIcon->setEnabled(!draftIcon.isEmpty());
+        };
+        showIcon();
+        connect(chooseIcon, &QPushButton::clicked, &dialog, [&] {
+            const auto path
+                = QFileDialog::getOpenFileName(&dialog, tr("Icône de l’exécutable"), {}, tr("Icône Windows (*.ico)"));
+            if (path.isEmpty())
+                return;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || file.size() > iconLimit) {
+                QMessageBox::warning(&dialog, tr("Icône"), tr("Choisissez un fichier .ico lisible de 40 Kio maximum."));
+                return;
+            }
+            const auto bytes = file.read(iconLimit + 1);
+            if (!validIcon(bytes)) {
+                QMessageBox::warning(&dialog, tr("Icône"), tr("Le fichier ne contient pas une icône Windows valide."));
+                return;
+            }
+            draftIcon = bytes;
+            showIcon();
+        });
+        connect(removeIcon, &QPushButton::clicked, &dialog, [&] {
+            draftIcon.clear();
+            showIcon();
+        });
+        auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        buttons->button(QDialogButtonBox::Ok)->setText(tr("Appliquer"));
+        buttons->button(QDialogButtonBox::Cancel)->setText(tr("Annuler"));
+        auto abbreviate = buttons->addButton(tr("Abréger les libellés"), QDialogButtonBox::ActionRole);
+        auto clear = buttons->addButton(tr("Réinitialiser la maquette"), QDialogButtonBox::ResetRole);
+        content->addWidget(buttons);
+        connect(abbreviate, &QPushButton::clicked, &dialog, [&] {
+            for (const auto &[caption, input] : fields)
+                if (input->text().isEmpty() && qstrcmp(caption->name, caption->shortName) != 0)
+                    input->setText(QString::fromUtf8(caption->shortName));
+        });
+        connect(clear, &QPushButton::clicked, &dialog, [&] {
+            vertical->setChecked(false);
+            for (const auto &entry : fields)
+                entry.second->clear();
+            draftIcon.clear();
+            showIcon();
+        });
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+            QJsonObject renamed;
+            for (const auto &[caption, input] : fields) {
+                const auto label = input->text().trimmed();
+                if (std::any_of(label.begin(), label.end(), [](QChar c) { return !c.isPrint() || c.isSurrogate(); })) {
+                    QMessageBox::warning(
+                        &dialog, tr("Libellé"),
+                        tr("Utilisez des caractères imprimables dans %1.").arg(input->accessibleName()));
+                    input->setFocus();
+                    return;
+                }
+                if (!label.isEmpty())
+                    renamed.insert(caption->key, label);
+            }
+            QJsonObject options;
+            if (vertical->isChecked())
+                options.insert("verticalEq", true);
+            if (!renamed.isEmpty())
+                options.insert("labels", renamed);
+            QSettings settings;
+            settings.setValue(associationKey + "-layout", QJsonDocument(options).toJson(QJsonDocument::Compact));
+            settings.setValue(associationKey + "-icon", draftIcon);
+            settings.sync();
+            if (settings.status() != QSettings::NoError) {
+                QMessageBox::warning(&dialog, tr("Maquette"),
+                                     tr("Les paramètres de la maquette n’ont pas pu être enregistrés."));
+                return;
+            }
+            layoutOptions = options;
+            icon = draftIcon;
+            dialog.accept();
+        });
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        return dialog.exec() == QDialog::Accepted;
+    }
     QString associationKey;
     Mixer::Surface *surface;
     bool associated = false;
@@ -19,6 +209,10 @@ class MixerPreview : public QDialog
             "QGroupBox[output=true]{border-top-color:@ok}"
             "QGroupBox::title{top:@space2px;left:@space2px}"
             "QLabel,QSlider{background:transparent}"
+            "QTabWidget::pane,QLineEdit,QTextBrowser{border:1px solid @controlBorder;background:@bgSurface}"
+            "QTabBar::tab{padding:@space1px @space2px;background:@bgRaised}"
+            "QTabBar::tab:selected{background:@bgSurface;color:@accent}"
+            "QTabBar::tab:focus,QLineEdit:focus{border:1px solid @focusRing}"
             "QLabel[numeric=true],QWidget[numeric=true]{font:@fontMonoNormalpx '@fontMono'}"
             "QPushButton{background:@bgRaised;border:1px solid "
             "@controlBorder;border-radius:@radiusSmallpx;padding:@space1px}"
@@ -45,35 +239,28 @@ class MixerPreview : public QDialog
 public:
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString)> openSheet, const QString &revision, const QJsonArray &constants)
+        : modelName(name)
+        , sourceVersion(installedVersion())
+        , theme(theme)
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
         associationKey = "portable/scmixer.mixer4.v1/" + revision;
-        associated = QSettings().value(associationKey).toBool();
+        QSettings settings;
+        associated = settings.value(associationKey).toBool();
+        layoutOptions = QJsonDocument::fromJson(settings.value(associationKey + "-layout").toByteArray()).object();
+        icon = settings.value(associationKey + "-icon").toByteArray();
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
         auto description = new QLabel(tr("Mixer · 4 entrées stéréo → Master et Cue · 48 kHz · 6 sondes au repos · "
-                                         "Aperçu sans audio, en lecture seule"));
+                                         "Essai des commandes sans audio"));
         description->setWordWrap(true);
         layout->addWidget(description);
-        auto data = QJsonDocument::fromJson(profile).object();
-        data.insert("format", "scmixer.mixer4.v1");
-        recipe = QJsonDocument(data).toJson();
-        const auto rows = data["strips"].toArray();
-        for (int i = 0; i < 6; ++i) {
-            const auto row = rows.at(i).toArray();
-            for (int k = 0; k < Count; ++k)
-                strips[i].p[k] = row.at(k).toDouble();
-        }
-        surface = new Mixer::Surface(strips, [] {}, theme);
-        for (int i = 0; i < 6; ++i) {
-            surface->scope[i]->setProperty("numeric", true);
-            int n = data["first"].toArray().at(i).toInt();
-            surface->pair(i, QString("%1–%2").arg(n).arg(n + 1));
-        }
-        surface->setEnabled(false);
-        auto scroll = new QScrollArea;
+        recipe = QJsonDocument::fromJson(profile).object();
+        recipe.insert("format", "scmixer.mixer4.v1");
+        recipe.insert("modelName", modelName);
+        scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
-        scroll->setWidget(surface);
+        rebuildSurface();
         layout->addWidget(scroll, 1);
         auto status = new QLabel;
         auto constantsView = new QPlainTextEdit;
@@ -104,6 +291,8 @@ public:
             scroll->setVisible(!showConstants);
             constantsView->setVisible(showConstants);
         });
+        auto customize = buttons->addButton(tr("Modifier la maquette…"), QDialogButtonBox::ActionRole);
+        customize->setObjectName("customize-mixer-layout");
         auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
         auto menu = new QMenu(docs);
         docs->setMenu(menu);
@@ -134,6 +323,12 @@ public:
                                 ? tr("Mixer v1 associé à cette révision. Export local disponible.")
                                 : tr("Mixer v1 · 54 commandes · Vérifiez les constantes puis associez la maquette."));
         };
+        connect(customize, &QPushButton::clicked, this, [=] {
+            if (editLayout()) {
+                rebuildSurface();
+                updateStatus();
+            }
+        });
         connect(associate, &QPushButton::clicked, this, [=] {
             if (!compatibilityError().isEmpty())
                 return;
@@ -158,8 +353,9 @@ public:
             connect(dialog, &QFileDialog::fileSelected, this, [this, status, errorStyle](const QString &path) {
                 const auto error = writeFile(path);
                 status->setStyleSheet(error.isEmpty() ? QString() : errorStyle);
-                status->setText(error.isEmpty() ? tr("Fichier enregistré · %1 · Aucun envoi").arg(path)
-                                                : tr("Échec de l’export · %1 · %2").arg(path, error));
+                status->setText(error.isEmpty()
+                                    ? tr("Fichier enregistré · %1 · Nom du modèle inclus · Aucun envoi").arg(path)
+                                    : tr("Échec de l’export · %1 · %2").arg(path, error));
             });
             dialog->open();
         });
@@ -193,8 +389,16 @@ public:
             return error;
         if (!associated)
             return tr("Associez la maquette avant d’exporter.");
+        auto data = recipe;
+        if (!layoutOptions.isEmpty())
+            data.insert("layout", layoutOptions);
+        if (!sourceVersion.isEmpty())
+            data.insert("scmixerVersion", sourceVersion);
+        if (!icon.isEmpty())
+            data.insert("icon", QString::fromLatin1(icon.toBase64()));
+        const auto bytes = QJsonDocument(data).toJson();
         QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(recipe) != recipe.size() || !file.commit())
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return file.errorString();
         return {};
     }

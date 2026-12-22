@@ -2,6 +2,7 @@
 #pragma once
 #include "Strip.h"
 #include "../Probe.h"
+#include <QJsonObject>
 #include <QtWidgets>
 #include <cstring>
 #include <functional>
@@ -66,21 +67,94 @@ public:
     }
 };
 
+// The keys describe presentation only. The Param index still selects the DSP control.
+struct Caption
+{
+    const char *key;
+    const char *name;
+    const char *shortName;
+};
+inline constexpr Caption deckCaptions[Count]{{"gain", "Gain", "Gain"},
+                                             {"air", "Air", "Air"},
+                                             {"presence", "Présence", "Prés."},
+                                             {"body", "Corps", "Corps"},
+                                             {"bass", "Grave", "Grv."},
+                                             {"frequency", "Fréquence", "Fréq."},
+                                             {"resonance", "Résonance", "Rés."},
+                                             {"filter", "VCF", "VCF"},
+                                             {"level", "Volume", "Vol."},
+                                             {"mute", "Muet", "M"},
+                                             {"cue", "Cue", "Cue"}};
+inline constexpr Caption outputEqCaptions[]{
+    {"high", "Aigu", "Aig."}, {"mid", "Médium", "Méd."}, {"low", "Grave", "Grv."}};
+inline constexpr int captionLimit = 12;
+
 class Surface : public QWidget
 {
     Strip *strips;
     std::function<void()> edited;
     QGroupBox *boxes[6];
+    QJsonObject captions;
+    bool verticalEq;
+    // Each callback restores the exact float and synchronizes its widget without emitting edits.
+    QList<std::function<void()>> reset[6];
+
+    QString caption(int strip, int param) const
+    {
+        const auto &entry = strip >= 4 && param == Air ? outputEqCaptions[0]
+            : strip >= 4 && param == Presence          ? outputEqCaptions[1]
+            : strip >= 4 && param == Bass              ? outputEqCaptions[2]
+                                                       : deckCaptions[param];
+        return captions[entry.key].toString(QString::fromUtf8(entry.name));
+    }
 
 public:
-    Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr)
+    Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr, const QJsonObject &layoutOptions = {},
+            const QString &modelName = {}, const QString &sourceVersion = {})
         : strips(data)
         , edited(std::move(onEdit))
+        , captions(layoutOptions["labels"].toObject())
+        , verticalEq(layoutOptions["verticalEq"].toBool())
     {
-        auto layout = new QHBoxLayout(this);
-        layout->setContentsMargins(0, 0, 0, 0);
+        auto root = new QVBoxLayout(this);
+        root->setContentsMargins(0, 0, 0, 0);
+        auto tabs = new QTabWidget;
+        root->addWidget(tabs);
+        auto mixer = new QWidget;
+        auto layout = new QHBoxLayout(mixer);
         for (int i = 0; i < 6; ++i)
             layout->addWidget(boxes[i] = column(i, theme), 1);
+        tabs->addTab(mixer, "Mixeur");
+        auto notice = new QTextBrowser;
+        notice->setObjectName("mixer-notice");
+        notice->setPlainText(
+            QString("Tranches stéréo\n"
+                    "%1 règle le niveau à l’entrée. DJ EQ 4 agit sur l’air, la présence, le corps et le grave. "
+                    "DJ VCF est un passe-bas. Sa fréquence fixe la coupure et la résonance accentue le voisinage de "
+                    "cette coupure. "
+                    "Le VCF peut être contourné. Le fader règle le niveau envoyé au mixage. %2 coupe la tranche. "
+                    "%3 envoie la tranche vers Cue après le fader.\n\n"
+                    "Master et Cue\n"
+                    "Chaque bus somme ses tranches puis applique son égaliseur trois bandes et son volume de sortie. "
+                    "Le bouton %2 coupe le bus correspondant.\n\n"
+                    "Sondes stéréo\n"
+                    "Les quatre sondes d’entrée mesurent avant le gain. Les sondes Master et Cue mesurent après les "
+                    "traitements. "
+                    "Elles affichent le spectre au fil du temps, les niveaux gauche et droite en dBFS et le compteur "
+                    "de clips.\n\n"
+                    "Réinitialiser\n"
+                    "Chaque bouton rétablit les réglages enregistrés dans le modèle pour sa tranche ou son bus.")
+                .arg(caption(0, Gain), caption(0, Mute), caption(0, Cue)));
+        tabs->addTab(notice, "Notice");
+        auto info = new QTextBrowser;
+        info->setObjectName("mixer-info");
+        info->setOpenExternalLinks(true);
+        info->setHtml(QString("<p><b>%1</b></p><p>Modèle généré par SCMixer</p>"
+                              "<p>Version de SCMixer · %2</p>"
+                              "<p><a href='https://timox.github.io/'>timox.github.io</a></p>")
+                          .arg(modelName.toHtmlEscaped(),
+                               sourceVersion.isEmpty() ? QString("non renseignée") : sourceVersion.toHtmlEscaped()));
+        tabs->addTab(info, "Info");
     }
     void pair(int i, const QString &channels)
     {
@@ -108,42 +182,66 @@ public:
     QProgressBar *meters[12];
 
 private:
-    void slider(QGridLayout *grid, int row, Strip &s, int param, QString label, int low, int high)
+    QWidget *slider(int strip, int param, int low, int high, bool vertical = false)
     {
-        auto d = new QSlider(Qt::Horizontal);
-        d->setAccessibleName(label);
+        auto control = new QWidget;
+        auto layout = new QVBoxLayout(control);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        const auto name = caption(strip, param);
+        auto d = new QSlider(vertical ? Qt::Vertical : Qt::Horizontal);
+        d->setAccessibleName(name);
         d->setProperty("mixerParam", param);
+        auto title = new QLabel(name);
+        title->setTextFormat(Qt::PlainText);
+        title->setAlignment(Qt::AlignCenter);
+        title->setBuddy(d);
         auto text = new QLabel;
         text->setProperty("numeric", true);
         text->setAlignment(Qt::AlignCenter);
-        auto &value = s.p[param];
+        auto &value = strips[strip].p[param];
         d->setRange(low, high);
-        float start = value.load();
-        d->setValue(qRound(param == Frequency       ? 1000 * log(start / 30.) / log(10000. / 30)
-                               : param == Resonance ? start * 1000
-                                                    : start * 10));
-        auto display = [text, param, label](float v) {
-            const QString unit = param == Frequency ? " Hz" : param == Resonance ? "" : " dB";
-            text->setText(label + "  "
-                          + (param == Gain && v <= -60 ? QString("−∞")
-                                                       : QString::number(v, 'f',
-                                                                         param == Frequency       ? 0
-                                                                             : param == Resonance ? 3
-                                                                                                  : 1)
-                                     + unit));
+        const auto start = value.load();
+        const int position = qRound(param == Frequency       ? 1000 * log(start / 30.) / log(10000. / 30)
+                                        : param == Resonance ? start * 1000
+                                                             : start * 10);
+        d->setValue(position);
+        const bool eqFader = vertical && param != Level;
+        auto display = [text, param, eqFader](float v) {
+            const QString unit = param == Frequency ? " Hz" : param == Resonance || eqFader ? "" : " dB";
+            text->setText((param == Gain || param == Level) && v <= -60 ? QString("−∞")
+                                                                        : QString::number(v, 'f',
+                                                                                          param == Frequency       ? 0
+                                                                                              : param == Resonance ? 3
+                                                                                                                   : 1)
+                                  + unit);
         };
         display(start);
         connect(d, &QSlider::valueChanged, this, [this, display, &value, param](int i) {
             value = param == Frequency ? 30 * pow(10000. / 30, i / 1000.) : param == Resonance ? i / 1000. : i / 10.;
             display(value.load());
-            if (param == Gain)
+            if (param == Gain || param == Level)
                 edited();
         });
-        auto control = new QVBoxLayout;
-        control->setSpacing(0);
-        control->addWidget(text);
-        control->addWidget(d);
-        grid->addLayout(control, row, 0, 1, 2);
+        reset[strip].append([d, &value, start, position, display] {
+            QSignalBlocker blocker(d);
+            d->setValue(position);
+            value = start;
+            display(start);
+        });
+        if (vertical) {
+            layout->addWidget(title);
+            layout->addWidget(d, 1, Qt::AlignHCenter);
+            layout->addWidget(text);
+        } else {
+            auto line = new QHBoxLayout;
+            line->addWidget(title);
+            line->addStretch();
+            line->addWidget(text);
+            layout->addLayout(line);
+            layout->addWidget(d);
+        }
+        return control;
     }
     QGroupBox *column(int i, QObject *theme)
     {
@@ -154,62 +252,63 @@ private:
         auto &s = strips[i];
         g->addWidget(scope[i] = new Scope(theme), 0, 0, 1, 2);
         g->addWidget(new QLabel(i < 4 ? "Avant gain · dBFS" : "Après traitement · dBFS"), 1, 0, 1, 2);
-        auto action = [&](int row, int col, int span, QString name, int key) {
+        auto action = [&](int row, int col, int span, int key) {
+            const auto name = caption(i, key);
             auto b = new QPushButton(name);
+            b->setAccessibleName(name);
             b->setCheckable(true);
             b->setProperty("mixerParam", key);
-            b->setChecked(s.p[key].load() != 0);
-            if (key == Filter && b->isChecked())
-                b->setText("VCF · Actif");
-            connect(b, &QPushButton::toggled, this, [&s, key, b](bool on) {
-                s.p[key] = on;
+            const bool initial = s.p[key].load() != 0;
+            auto show = [b, name, key](bool on) {
                 if (key == Filter)
-                    b->setText(on ? "VCF · Actif" : "VCF · Contourné");
+                    b->setText(name + (on ? " · Actif" : " · Contourné"));
+            };
+            b->setChecked(initial);
+            show(initial);
+            connect(b, &QPushButton::toggled, this, [&s, key, show](bool on) {
+                s.p[key] = on;
+                show(on);
             });
             if (key != Filter)
                 connect(b, &QPushButton::toggled, this, [this] { edited(); });
+            reset[i].append([b, &s, key, initial, show] {
+                QSignalBlocker blocker(b);
+                b->setChecked(initial);
+                s.p[key] = initial;
+                show(initial);
+            });
             g->addWidget(b, row, col, 1, span);
         };
-        if (i < 4) {
-
-            slider(g, 2, s, Gain, "Gain", -600, 120);
-            slider(g, 3, s, Air, "Air", -300, 60);
-            slider(g, 4, s, Presence, "Présence", -300, 60);
-            slider(g, 5, s, Body, "Corps", -300, 60);
-            slider(g, 6, s, Bass, "Grave", -300, 60);
-            action(8, 0, 2, "VCF · Contourné", Filter);
-            slider(g, 9, s, Frequency, "Fréquence", 0, 1000);
-            slider(g, 10, s, Resonance, "Résonance", 500, 6000);
-            action(13, 1, 1, "Cue", Cue);
-        } else {
-            slider(g, 3, s, Air, "Aigu", -120, 120);
-            slider(g, 4, s, Presence, "Médium", -120, 120);
-            slider(g, 6, s, Bass, "Grave", -120, 120);
-        }
         const int gap = theme ? theme->property("labelGap").toInt() : 3;
         const int control = theme ? theme->property("controlHeight").toInt() : 30;
         const int height = theme ? control + theme->property("space2").toInt() : 37;
-        for (int k = 2; k < 11; k++)
-            if (k != 7)
-                g->setRowMinimumHeight(k,
-                                       (k == 8 ? control : height) + (i >= 4 && k != 3 && k != 4 && k != 6 ? gap : 0));
+        if (i < 4) {
+            g->addWidget(slider(i, Gain, -600, 120), 2, 0, 1, 2);
+            action(8, 0, 2, Filter);
+            g->addWidget(slider(i, Frequency, 0, 1000), 9, 0, 1, 2);
+            g->addWidget(slider(i, Resonance, 500, 6000), 10, 0, 1, 2);
+            action(13, 1, 1, Cue);
+        }
+        auto bands = new QBoxLayout(verticalEq ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+        bands->setSpacing(gap);
+        for (int param : {Air, Presence, Body, Bass}) {
+            if (i >= 4 && param == Body)
+                continue;
+            auto band = slider(i, param, i < 4 ? -300 : -120, i < 4 ? 60 : 120, verticalEq);
+            band->setMinimumHeight(verticalEq ? 3 * control : height);
+            bands->addWidget(band, 1);
+        }
+        if (verticalEq)
+            g->addWidget(new QLabel("EQ · dB"), 3, 0, 1, 2);
+        g->addLayout(bands, 4, 0, 1, 2);
+        for (int row : {2, 8, 9, 10})
+            g->setRowMinimumHeight(row, row == 8 ? control : height);
+        if (!verticalEq && i >= 4)
+            g->setRowMinimumHeight(4, 4 * height + 3 * gap);
         g->setVerticalSpacing(gap);
         g->setColumnStretch(0, 1);
         g->setColumnStretch(1, 1);
-        auto f = new QSlider(Qt::Vertical);
-        f->setRange(-600, 0);
-        f->setValue(qRound(10 * s.p[Level].load()));
-        f->setAccessibleName("Volume");
-        f->setProperty("mixerParam", int(Level));
-        auto value = new QLabel(f->value() == -600 ? "−∞" : QString::number(s.p[Level].load(), 'f', 1) + " dB");
-        value->setProperty("numeric", true);
-        g->addWidget(value, 11, 0);
-        g->addWidget(f, 12, 0, Qt::AlignHCenter);
-        connect(f, &QSlider::valueChanged, this, [value, &s](int v) {
-            s.p[Level] = v / 10.f;
-            value->setText(v == -600 ? "−∞" : QString::number(v / 10., 'f', 1) + " dB");
-        });
-        connect(f, &QSlider::valueChanged, this, [this] { edited(); });
+        g->addWidget(slider(i, Level, -600, 0, true), 11, 0, 2, 1);
         auto bars = new QHBoxLayout;
         for (int k = 0; k < 2; k++) {
             auto b = meters[i * 2 + k] = new QProgressBar;
@@ -222,7 +321,16 @@ private:
         g->addWidget(new QLabel("G      D"), 11, 1, Qt::AlignCenter);
         g->addLayout(bars, 12, 1);
         g->setRowStretch(12, 1);
-        action(13, 0, i < 4 ? 1 : 2, "Muet", Mute);
+        action(13, 0, i < 4 ? 1 : 2, Mute);
+        auto restore = new QPushButton("Réinitialiser");
+        restore->setObjectName("reset-strip");
+        restore->setToolTip("Rétablir les réglages enregistrés dans le modèle pour cette tranche");
+        connect(restore, &QPushButton::clicked, this, [this, i] {
+            for (const auto &apply : reset[i])
+                apply();
+            edited();
+        });
+        g->addWidget(restore, 14, 0, 1, 2);
         return box;
     }
 };

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from contextlib import chdir
@@ -8,6 +9,8 @@ import tempfile
 import unittest
 
 from profile_data import DEFAULT, generate
+
+ICON = Path(__file__).resolve().parents[3] / "desktop/resources/scmixer.ico"
 
 
 class ProfileTest(unittest.TestCase):
@@ -44,6 +47,37 @@ class ProfileTest(unittest.TestCase):
             generate(json.dumps(data), out)
             self.assertIn("{9, 11, 13, 15, 3, 1}", (out / "Profile.h").read_text())
             for patch_data in [dict(format="unknown"), dict(script="ignored"), dict(first=[1, 3])]:
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | patch_data), out)
+
+    def test_custom_layout_and_icon(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch("version.subprocess.run"), patch.dict(
+            os.environ, GITHUB_RUN_NUMBER="42", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="a"*40,
+            GITHUB_RUN_ID="123", GITHUB_OUTPUT="outputs"
+        ):
+            out = Path(".")
+            ico = ICON
+            icon = base64.b64encode(ico.read_bytes()).decode("ascii")
+            layout = {"verticalEq": True, "labels": {"presence": "Prés.", "mid": 'Méd. "M"'}}
+            data = dict(format="scmixer.mixer4.v1", first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6,
+                        layout=layout, icon=icon, scmixerVersion="0.2.34", modelName="Mixxx · Écoute")
+            generate(json.dumps(data), out)
+            stamp(out)
+            model = json.loads((out / "model.json").read_text())
+            self.assertEqual(model["layout"], layout)
+            self.assertEqual(model["displayName"], "Mixxx · Écoute")
+            self.assertEqual(model["scmixerVersion"], "0.2.34")
+            self.assertEqual((out / "portable.ico").read_bytes(), ico.read_bytes())
+            self.assertIn('1 ICON "portable.ico"', (out / "version.rc").read_text())
+            for patch_data in [
+                dict(layout={"verticalEq": 1}),
+                dict(layout={"labels": {"unknown": "x"}}),
+                dict(layout={"labels": {"mid": "A" * 13}}),
+                dict(layout={"labels": {"mid": "A\nB"}}),
+                dict(icon="not-an-icon"),
+                dict(icon=base64.b64encode(ico.read_bytes()[:20]).decode("ascii")),
+                dict(scmixerVersion="0.2.34\""),
+            ]:
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | patch_data), out)
 
