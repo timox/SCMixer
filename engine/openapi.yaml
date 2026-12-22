@@ -1626,8 +1626,18 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [first, strips]
+                required: [first, strips, revision, constants]
                 properties:
+                  revision: { type: string, description: Empreinte du modèle sauvegardé utilisée pour associer la maquette }
+                  constants:
+                    type: array
+                    items:
+                      type: object
+                      required: [strip, stage, settings]
+                      properties:
+                        strip: { type: string }
+                        stage: { type: string }
+                        settings: { type: object, additionalProperties: true }
                   first: { type: array, minItems: 6, maxItems: 6, items: { type: integer, minimum: 1, maximum: 255 } }
                   strips: { type: array, minItems: 6, maxItems: 6, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
         "400": { $ref: "#/components/responses/Error" }

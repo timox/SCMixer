@@ -149,19 +149,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
                 ActionButton {
-                    objectName: "dispatch-model"
-                    visible: tab.buildInfo.phase === "ready"
-                    text: qsTr("Envoyer et compiler sur GitHub Actions")
-                    onClicked: tab.resource.dispatchPortable()
-                }
-                ActionButton {
-                    visible: !!tab.buildInfo.url
-                    text: qsTr("Suivre sur GitHub")
-                    onClicked: if (!Qt.openUrlExternally(tab.buildInfo.url)) tab.probeError = qsTr("Lien inaccessible · %1").arg(tab.buildInfo.url)
-                }
-                ActionButton {
-                    visible: tab.buildInfo.phase !== "sending"
-                    text: tab.buildInfo.phase === "ready" ? qsTr("Annuler") : qsTr("Fermer")
+                    text: qsTr("Fermer")
                     onClicked: tab.resource.dismissPortable()
                 }
             }
@@ -189,8 +177,7 @@ Item {
                     ActionButton {
                         objectName: "optimize-model"
                         visible: !!modelData.withOutputs
-                        enabled: tab.buildInfo.phase !== "sending"
-                        text: qsTr("Aperçu Mixer…")
+                        text: qsTr("Préparer la maquette…")
                         onClicked: tab.resource.preparePortable(modelData.id)
                     }
                     ConfirmButton {

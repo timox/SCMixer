@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ApiClient.h"
+#include <QJsonArray>
 
 class Presets : public QObject
 {
@@ -11,7 +12,6 @@ class Presets : public QObject
 public:
     QVariantMap portable() const { return m_portable; }
     Q_INVOKABLE void preparePortable(const QString &id);
-    Q_INVOKABLE void dispatchPortable();
     Q_INVOKABLE void dismissPortable();
     explicit Presets(ApiClient *client, QObject *parent = nullptr);
     QVariantList list() const { return m_list; }
@@ -27,16 +27,16 @@ public:
 
 signals:
     void portableChanged();
-    void previewRequested(const QString &name, const QByteArray &profile);
+    void previewRequested(const QString &name, const QByteArray &profile, const QString &revision,
+                          const QJsonArray &constants);
     void probesLoaded(const QVariantList &probes);
     void listChanged();
     void errorChanged();
     void saved(quint64 request, const QString &name);
 
 private:
-    void portableState(const QString &phase, const QString &message, const QString &url = {});
+    void portableState(const QString &phase, const QString &message);
     QVariantMap m_portable;
-    QByteArray m_profile;
     QString m_selected;
     quint64 m_ticket = 0;
     void setError(const QString &message);

@@ -1,4 +1,5 @@
 #pragma once
+#include <QSettings>
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
 // Independent copy of the validated preset. No driver, live session or network.
@@ -6,6 +7,9 @@ class MixerPreview : public QDialog
 {
     Strip strips[6];
     QByteArray recipe;
+    QString associationKey;
+    Mixer::Surface *surface;
+    bool associated = false;
     static QString skin(QObject *theme)
     {
         QString css = QStringLiteral(
@@ -40,9 +44,11 @@ class MixerPreview : public QDialog
 
 public:
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
-                 std::function<bool(QString, QString)> openSheet)
+                 std::function<bool(QString, QString)> openSheet, const QString &revision, const QJsonArray &constants)
     {
-        setWindowTitle(tr("Aperçu Mixer · %1").arg(name));
+        setWindowTitle(tr("Préparer la maquette · %1").arg(name));
+        associationKey = "portable/scmixer.mixer4.v1/" + revision;
+        associated = QSettings().value(associationKey).toBool();
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
         auto description = new QLabel(tr("Mixer · 4 entrées stéréo → Master et Cue · 48 kHz · 6 sondes au repos · "
@@ -58,7 +64,7 @@ public:
             for (int k = 0; k < Count; ++k)
                 strips[i].p[k] = row.at(k).toDouble();
         }
-        auto surface = new Mixer::Surface(strips, [] {}, theme);
+        surface = new Mixer::Surface(strips, [] {}, theme);
         for (int i = 0; i < 6; ++i) {
             surface->scope[i]->setProperty("numeric", true);
             int n = data["first"].toArray().at(i).toInt();
@@ -69,13 +75,35 @@ public:
         scroll->setWidgetResizable(true);
         scroll->setWidget(surface);
         layout->addWidget(scroll, 1);
-        auto status = new QLabel(tr("Export local pour GitHub Actions · Aucun envoi automatique."));
+        auto status = new QLabel;
+        auto constantsView = new QPlainTextEdit;
+        constantsView->setReadOnly(true);
+        constantsView->hide();
+        QStringList lines;
+        for (const auto &group : constants) {
+            const auto section = group.toObject();
+            lines << section["strip"].toString() + " · " + section["stage"].toString();
+            const auto settings = section["settings"].toObject();
+            for (auto it = settings.constBegin(); it != settings.constEnd(); ++it) {
+                auto json = QJsonDocument(QJsonArray{it.value()}).toJson(QJsonDocument::Compact);
+                lines << "  " + it.key() + " = " + QString::fromUtf8(json.mid(1, json.size() - 2));
+            }
+            lines << QString();
+        }
+        constantsView->setPlainText(lines.join('\n'));
+        layout->addWidget(constantsView, 1);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse);
         layout->addWidget(status);
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         buttons->button(QDialogButtonBox::Close)->setText(tr("Fermer"));
+        auto constantsButton = buttons->addButton(tr("Constantes du modèle"), QDialogButtonBox::ActionRole);
+        constantsButton->setCheckable(true);
+        connect(constantsButton, &QPushButton::toggled, this, [=](bool showConstants) {
+            scroll->setVisible(!showConstants);
+            constantsView->setVisible(showConstants);
+        });
         auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
         auto menu = new QMenu(docs);
         docs->setMenu(menu);
@@ -95,6 +123,30 @@ public:
         sheet(tr("Volume de sortie"), "output", "mix");
         const auto errorStyle = "color:" + theme->property("stateDangerText").toString();
         auto save = buttons->addButton(tr("Exporter pour GitHub Actions…"), QDialogButtonBox::ActionRole);
+        auto associate = buttons->addButton(tr("Associer la maquette"), QDialogButtonBox::ActionRole);
+        associate->setObjectName("associate-mixer-layout");
+        auto updateStatus = [=] {
+            const auto error = compatibilityError();
+            associate->setEnabled(error.isEmpty() && !associated);
+            save->setEnabled(error.isEmpty() && associated);
+            status->setText(!error.isEmpty() ? error
+                                : associated
+                                ? tr("Mixer v1 associé à cette révision. Export local disponible.")
+                                : tr("Mixer v1 · 54 commandes · Vérifiez les constantes puis associez la maquette."));
+        };
+        connect(associate, &QPushButton::clicked, this, [=] {
+            if (!compatibilityError().isEmpty())
+                return;
+            QSettings settings;
+            settings.setValue(associationKey, true);
+            settings.sync();
+            if (settings.status() != QSettings::NoError) {
+                status->setText(tr("L’association n’a pas pu être enregistrée dans les paramètres SCMixer."));
+                return;
+            }
+            associated = true;
+            updateStatus();
+        });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
         connect(save, &QPushButton::clicked, this, [this, status, errorStyle] {
             auto dialog = new QFileDialog(this, tr("Exporter le gabarit Mixer"));
@@ -112,12 +164,35 @@ public:
             dialog->open();
         });
         layout->addWidget(buttons);
+        // A different monitor may change the result, even if the preset is already associated.
+        winId();
+        connect(windowHandle(), &QWindow::screenChanged, this, updateStatus);
+        updateStatus();
         resize(QSize(6 * (theme->property("sourceStripMaxWidth").toInt() + theme->property("space6").toInt()),
                      theme->property("dialogWidthLarge").toInt())
                    .boundedTo(screen()->availableGeometry().size() * 0.94));
     }
+    QString compatibilityError() const
+    {
+        if (!surface->coversControls())
+            return tr("Couverture incomplète · Un contrôle du gabarit Mixer est manquant ou dupliqué.");
+        const auto available = screen()->availableGeometry().size();
+        const auto needed = surface->minimumSizeHint();
+        if (needed.width() > available.width() || needed.height() > available.height())
+            return tr("La surface Mixer nécessite %1 × %2 pixels logiques. Écran disponible · %3 × %4.")
+                .arg(needed.width())
+                .arg(needed.height())
+                .arg(available.width())
+                .arg(available.height());
+        return {};
+    }
     QString writeFile(const QString &path) const
     {
+        const auto error = compatibilityError();
+        if (!error.isEmpty())
+            return error;
+        if (!associated)
+            return tr("Associez la maquette avant d’exporter.");
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(recipe) != recipe.size() || !file.commit())
             return file.errorString();

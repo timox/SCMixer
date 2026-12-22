@@ -87,6 +87,23 @@ public:
         QString name = i < 4 ? QString("Platine %1").arg(i + 1) : i == 4 ? "Master" : "Cue";
         boxes[i]->setTitle(name + " · " + channels);
     }
+    bool coversControls() const
+    {
+        const QSet<int> deck{Gain, Air, Presence, Body, Bass, Frequency, Resonance, Filter, Level, Mute, Cue};
+        const QSet<int> output{Air, Presence, Bass, Level, Mute};
+        for (int i = 0; i < 6; ++i) {
+            auto missing = i < 4 ? deck : output;
+            for (auto *widget : boxes[i]->findChildren<QWidget *>()) {
+                const auto param = widget->property("mixerParam");
+                if (param.isValid() && !missing.remove(param.toInt()))
+                    return false;
+            }
+            if (!missing.isEmpty())
+                return false;
+        }
+        return true;
+    }
+
     Scope *scope[6];
     QProgressBar *meters[12];
 
@@ -95,6 +112,7 @@ private:
     {
         auto d = new QSlider(Qt::Horizontal);
         d->setAccessibleName(label);
+        d->setProperty("mixerParam", param);
         auto text = new QLabel;
         text->setProperty("numeric", true);
         text->setAlignment(Qt::AlignCenter);
@@ -139,6 +157,7 @@ private:
         auto action = [&](int row, int col, int span, QString name, int key) {
             auto b = new QPushButton(name);
             b->setCheckable(true);
+            b->setProperty("mixerParam", key);
             b->setChecked(s.p[key].load() != 0);
             if (key == Filter && b->isChecked())
                 b->setText("VCF · Actif");
@@ -181,6 +200,7 @@ private:
         f->setRange(-600, 0);
         f->setValue(qRound(10 * s.p[Level].load()));
         f->setAccessibleName("Volume");
+        f->setProperty("mixerParam", int(Level));
         auto value = new QLabel(f->value() == -600 ? "−∞" : QString::number(s.p[Level].load(), 'f', 1) + " dB");
         value->setProperty("numeric", true);
         g->addWidget(value, 11, 0);

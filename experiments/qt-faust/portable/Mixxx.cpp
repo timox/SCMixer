@@ -58,7 +58,9 @@ struct Window : PortableWindow
         setStyleSheet(Mixer::style());
         surface = new Mixer::Surface(driver.data.strip, [this] { timox.edited(); });
         for (int i = 0; i < 6; i++) {
-            auto title = [this, i] { surface->pair(i, panel->pairs[i]->currentText()); };
+            auto title = [this, i] {
+                surface->pair(i, panel->pairs[i]->currentText());
+            };
             title();
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
         }
@@ -77,6 +79,11 @@ struct Window : PortableWindow
 };
 int test(Window &w)
 {
+    QApplication::processEvents();
+    if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
+        std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
+        return 29;
+    }
     auto &d = w.driver;
     auto &t = w.timox;
     if (!w.panel->apply(d.routing).isEmpty())

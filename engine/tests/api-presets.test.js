@@ -337,6 +337,12 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   const first = await get();
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.deepEqual(first.body.first, [1, 3, 5, 7, 1, 3]);
+  assert.match(first.body.revision, /^[a-f0-9]{64}$/);
+  assert.equal((await get()).body.revision, first.body.revision);
+  assert.equal(
+    first.body.constants.find((entry) => entry.strip === 'master' && entry.stage === 'eq').settings.highFreq,
+    8000,
+  );
   const lane = model.content.lanes[0];
   lane.steps[1].variant.values = { bassDb: -8 };
   lane.steps[2].bypass = false;
@@ -345,6 +351,7 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   const result = await edit();
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.strips[0][4], -8);
+  assert.notEqual(result.body.revision, first.body.revision);
   assert.equal(result.body.strips[0][7], 1);
   assert.equal(result.body.strips[0][10], 1);
   assert.ok(Math.abs(result.body.strips[0][8] + 6.0206) < 0.001);

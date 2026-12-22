@@ -422,7 +422,8 @@ int main(int argc, char *argv[])
     auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
     QObject::connect(
         &presets, &Presets::previewRequested, &engine,
-        [&, mainWindow, theme](const QString &name, const QByteArray &profile) {
+        [&, mainWindow, theme](const QString &name, const QByteArray &profile, const QString &revision,
+                               const QJsonArray &constants) {
             if (!theme || !mainWindow) {
                 QMessageBox::warning(nullptr, QStringLiteral("Aperçu Mixer"),
                                      QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
@@ -442,7 +443,7 @@ int main(int argc, char *argv[])
                 mainWindow->requestActivate();
                 return true;
             };
-            auto preview = new MixerPreview(name, profile, theme, openSheet);
+            auto preview = new MixerPreview(name, profile, theme, openSheet, revision, constants);
             preview->setAttribute(Qt::WA_DeleteOnClose);
             preview->setAttribute(Qt::WA_QuitOnClose, false);
             QObject::connect(mainWindow, &QObject::destroyed, preview, &QObject::deleteLater);

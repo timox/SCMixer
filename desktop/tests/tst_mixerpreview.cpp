@@ -17,11 +17,24 @@ private slots:
                                                 "Test.Theme", 1, 0, "Theme");
         auto theme = engine.singletonInstance<QObject *>(id);
         QVERIFY(theme);
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        QCoreApplication::setOrganizationName("SCMixer-tests");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
+        const auto revision = QString(64, QLatin1Char('a'));
         QStringList sheets;
-        MixerPreview preview("Nom privé", QJsonDocument(data).toJson(), theme, [&](QString scope, QString stage) {
-            sheets << scope + "/" + stage;
-            return stage != "mix";
-        });
+        MixerPreview preview(
+            "Nom privé", QJsonDocument(data).toJson(), theme,
+            [&](QString scope, QString stage) {
+                sheets << scope + "/" + stage;
+                return stage != "mix";
+            },
+            revision,
+            QJsonArray{
+                QJsonObject{{"strip", "Master"}, {"stage", "eq"}, {"settings", QJsonObject{{"highFreq", 8000}}}}});
+        auto constants = preview.findChild<QPlainTextEdit *>();
+        QVERIFY(constants && constants->toPlainText().contains("highFreq = 8000"));
         QVERIFY(!preview.styleSheet().contains("@"));
         QVERIFY(preview.styleSheet().contains(theme->property("fontMono").toString()));
         auto menu = preview.findChild<QMenu *>();
@@ -45,8 +58,20 @@ private slots:
             QVERIFY(!boxes[i]->isEnabled());
             QCOMPARE(boxes[i]->findChildren<QSlider *>().size(), i < 4 ? 8 : 4);
         }
-        QTemporaryDir tmp;
-        QVERIFY(tmp.isValid());
+        auto surface = preview.findChild<QScrollArea *>()->widget();
+        auto *mixer = static_cast<Mixer::Surface *>(surface);
+        QVERIFY(mixer->coversControls());
+        auto filePath = tmp.filePath("Mixer.scmixer.json");
+        QVERIFY(!preview.writeFile(filePath).isEmpty());
+        QVERIFY(!QFile::exists(filePath));
+        auto associate = preview.findChild<QPushButton *>("associate-mixer-layout");
+        QVERIFY(associate);
+        if (!preview.compatibilityError().isEmpty()) {
+            QVERIFY(!associate->isEnabled());
+            return;
+        }
+        associate->click();
+        QVERIFY(QSettings().value("portable/scmixer.mixer4.v1/" + revision).toBool());
         QVERIFY(!preview.writeFile(tmp.path()).isEmpty());
         QFile file(tmp.filePath("Mixer.scmixer.json"));
         QCOMPARE(preview.writeFile(file.fileName()), QString());
