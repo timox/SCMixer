@@ -6,6 +6,10 @@ Le résultat recherché est simple : recevoir une application sur une source de 
 
 Pour brancher SCMixer sur une interface audio sans TimoxVasio, suivez le [guide ASIO direct](asio-direct.md). La suite décrit le routage entre applications avec TimoxVasio. Pour Windows, téléchargez [SCMixer 0.2.28 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
 
+L’installeur contient SuperCollider 3.14.1 et VSTPlugin 0.6.2. Si Node.js 22 ou plus récent manque, il propose Node.js 24 LTS : gardez **Add to PATH** coché. Hors connexion, installez [Node.js](https://nodejs.org/fr/download) d’abord.
+
+**Avant une mise à niveau, sauvegardez `%LOCALAPPDATA%\SCMixer`.** Les [sessions et presets de formats trop anciens](../engine/README.md#données) sont supprimés à la lecture.
+
 Une carte avec pilote ASIO peut servir de sortie principale. Une carte Windows sans ASIO peut aussi fonctionner au moyen d’un **pont WASAPI principal** de TimoxVasio, sans ASIO4ALL ni pilote ASIO de substitution. Cela ne remplace pas le matériel physique. Le trajet WASAPI principal n’a pas été essayé pendant cette campagne.
 
 ```mermaid

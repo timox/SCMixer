@@ -289,16 +289,15 @@ Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, 
 
 Pour utiliser un couloir existant, ouvrez **Couloirs → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
 
-## 6. Mélanger une version traitée et une version propre
+## 6. Compression parallèle
 
-Pour mélanger une version très traitée d’un son avec sa version propre (compression parallèle, dite « New York », ou saturation, distorsion, égalisation…), utilisez le **Répartiteur parallèle · copie**. Contrairement au répartiteur de bandes, il ne filtre rien : chaque branche reçoit le signal entier.
+On cherche à épaissir une batterie sans écraser ses attaques.
 
-1. Ouvrez la carte du couloir d’entrée, de transit ou de sortie. Depuis la bibliothèque, déposez **Répartiteur parallèle · copie** sur un point **+**. Il crée **Branche 1**, **Branche 2** et leur **Somme**.
-2. Laissez **Branche 1** sans traitement. Elle porte le son propre.
-3. Dans **Branche 2**, déposez les traitements agressifs : compresseur, écrêteur, égaliseur ou effet VST3.
-4. Sélectionnez le répartiteur. Dans l’inspecteur, réglez le niveau de chaque branche, de −60 à +12 dB. Commencez avec la branche traitée basse, puis remontez-la jusqu’au mélange voulu. Le niveau s’applique au relâchement du curseur, sans coupure du son.
+Le couloir de la batterie se sépare en deux branches avec le **Répartiteur parallèle · copie**, qui envoie le signal entier dans chacune. La première reste intacte et garde les attaques. La seconde porte un compresseur réglé fort, qui remonte le corps et la résonance des fûts. Les deux se rejoignent dans la **Somme**, et le niveau de la branche compressée dose l’épaisseur.
 
-Les boutons **M** et **S** de chaque branche servent à écouter une branche seule pour comparer. Les retards ne sont pas compensés entre les branches : un effet qui ajoute de la latence (VST3 à anticipation ou à phase linéaire, écrêteur ×2) décale la branche traitée et peut creuser le son.
+SCMixer ne compense pas le retard entre les branches. Un effet qui ajoute de la latence sur la branche compressée peut creuser le son.
+
+Le même montage sert à salir une basse ou une voix, avec une saturation à la place du compresseur.
 
 ## 7. Enregistrer le son d’un couloir
 
