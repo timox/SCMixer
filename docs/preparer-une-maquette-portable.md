@@ -19,47 +19,25 @@ tranches neutres à appliquer puis à modifier.
    montre une colonne par trajet stéréo et les sorties. Si un traitement ne
    peut pas être compilé, vérifiez l’étape et la paire indiquées dans le
    diagnostic. Le circuit reste utilisable dans SCMixer.
-2. Ouvrez **Modifier la maquette…**. Déplacez les en-têtes par glisser-déposer
-   ou avec les flèches. Double-cliquez sur un en-tête pour renommer la tranche.
-   Cliquez sur un libellé de fader dans l’aperçu pour accéder à son champ.
-   Les changements d’ordre, de libellé et d’orientation sont visibles pendant
-   l’édition. Cliquez sur **Appliquer** pour garder les changements.
-3. Vérifiez **Constantes du modèle** et cliquez sur **Associer la maquette**.
-   Cette validation humaine porte sur la révision sauvegardée. Une nouvelle
-   révision demande une nouvelle association.
-4. Cliquez sur **Exporter pour GitHub Actions…** pour enregistrer un seul JSON.
-   Il contient le profil de traitement et la présentation. Envoyez ensuite
-   ce fichier au workflow Windows pour produire un ZIP avec l’exécutable
-   versionné et ses dépendances.
+2. Ouvrez **Modifier la maquette…** et activez **Agencer**. Glissez la poignée
+   vers une case libre ou une autre commande de la même tranche. Les deux
+   commandes échangent leur position si la case est occupée. Le menu de la
+   poignée règle la forme. **Propriétés…** règle le libellé, la couleur, la
+   taille de la commande et la taille de police. Le filtre et la compression
+   se déplient sur chaque tranche.
+3. Cliquez sur **Appliquer**, vérifiez les **Constantes du modèle**, puis
+   **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
+   moteur, avec la révision du modèle. La maquette se recharge à la prochaine
+   ouverture.
+4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
+   le workflow**. Dans les deux cas, le moteur vérifie les révisions audio et
+   graphique et produit le JSON validé. Le message d’erreur et le journal
+   indiquent les refus. Si une autre fenêtre a changé la maquette, rouvrez le modèle.
 
-## Disposer les commandes dans le studio
-
-Dans **Modifier la maquette…**, cochez **Studio graphique** pour disposer les
-commandes sur le canevas. Glissez l’en-tête d’une commande vers une case. Deux
-commandes échangent leur place lorsque la destination est occupée. Le menu
-de l’en-tête contient aussi les déplacements au clavier et les formes
-disponibles pour le réglage. Le gain peut devenir un potentiomètre ou un
-fader. Le seuil ou l’attaque d’un compresseur peuvent aussi être présentés
-sous forme numérique.
-
-Les onglets **Mixeur** et **Compression** ont chacun leur disposition. Les
-sondes et les commandes de réinitialisation du mixeur sont également
-déplaçables. Les réglages du modèle restent associés aux mêmes paramètres.
-La disposition est enregistrée avec la maquette après **Appliquer**, puis
-confirmée avec **Associer la maquette**.
-
-Pour lancer un build manuel, **GitHub Actions → Copier le JSON pour le
-workflow** place la maquette associée dans le presse-papiers. **Ouvrir la
-compilation Windows** ouvre la page du workflow. Le champ `model` reçoit le
-JSON et **Run workflow** déclenche la compilation.
-
-## Si l’enregistrement de la maquette échoue
-
-Le message indique l’opération, le fichier de préférences et la cause retournée
-par le système. Le détail est aussi disponible dans **Diagnostic → Journal**.
-L’association ouvrant droit à l’export reste valable dans la fenêtre ouverte.
-Si les préférences n’ont pas pu être enregistrées, il faut associer de nouveau
-la version affichée lors de la prochaine ouverture.
+**Ouvrir la compilation Windows** mène au workflow. Collez le JSON exporté dans
+`model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
+Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
+ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
 
 ## Capacités du moteur actuel
 
@@ -72,7 +50,7 @@ constantes. Pour une source séparée, les réglages partagés d’entrée et de
 mixage donnent leurs valeurs initiales aux tranches, où ils deviennent
 réglables indépendamment.
 
-Le réglage du multibande s’ouvre dans l’onglet **Compresseurs** de la même fenêtre.
+Le réglage du multibande s’ouvre dans **Compression** sur chaque tranche.
 Chaque occurrence expose les commandes de ses trois bandes. Les fréquences de
 répartition et les réglages avancés restent ceux du modèle et figurent dans
 ses constantes. Les trois bandes contournées restituent le signal direct.

@@ -511,6 +511,31 @@ inline Operation getPresetsByIdMixerPreview(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/mixer-preview")};
 }
 
+inline Operation getModels()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models")};
+}
+
+inline Operation getModelsById(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+}
+
+inline Operation putModelsByIdLayout(const QString &id)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/layout")};
+}
+
+inline Operation postModelsByIdExport(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/export")};
+}
+
+inline Operation putModelsByIdExecutable(const QString &id)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/executable")};
+}
+
 inline Operation postPresetsByIdApply(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/presets/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/apply")};

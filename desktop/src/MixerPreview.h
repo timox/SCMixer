@@ -2,11 +2,24 @@
 #include <QSettings>
 #include <memory>
 #include <QtEndian>
+#include "ApiClient.h"
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
 // Independent copy of the validated preset. No driver, live session or network.
 class MixerPreview : public QDialog
 {
+public:
+    enum class ModelAction { Save, Export, Executable };
+    using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
+
+private:
+    ModelRequest requestModel;
+    QString modelRevision, layoutRevision;
+    QJsonObject executable;
+    bool pending = false;
+
+    QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
+
     std::unique_ptr<Strip[]> strips;
     QJsonObject recipe, circuit;
     QStringList problems;
@@ -224,8 +237,10 @@ class MixerPreview : public QDialog
         auto content = new QVBoxLayout(&dialog);
         auto studio = new QCheckBox(tr("Studio graphique · déplacer et choisir les commandes"));
         studio->setObjectName("mixer-studio");
+        if (layoutOptions["console"].toBool())
+            studio->setText(tr("Agencer · poignées et cases libres"));
         studio->setEnabled(!recipe.value("strips").toArray().isEmpty());
-        studio->setChecked(layoutOptions.value("studio").isObject());
+        studio->setChecked(!layoutOptions["console"].toBool() && layoutOptions.value("studio").isObject());
         auto mode = new QHBoxLayout;
         mode->addWidget(studio);
         mode->addStretch();
@@ -423,7 +438,9 @@ class MixerPreview : public QDialog
                     renamed.insert(caption->key, label);
             }
             QJsonObject options;
-            if (studio->isChecked())
+            if (layoutOptions["console"].toBool())
+                options["console"] = true;
+            if (studio->isChecked() || !studioItems.isEmpty())
                 options["studio"] = studioItems;
             if (vertical->isChecked())
                 options.insert("verticalEq", true);
@@ -473,6 +490,11 @@ class MixerPreview : public QDialog
             auto previousScroll = previousTabs ? qobject_cast<QScrollArea *>(previousTabs->currentWidget()) : nullptr;
             const int left = previousScroll ? previousScroll->horizontalScrollBar()->value() : 0;
             const int top = previousScroll ? previousScroll->verticalScrollBar()->value() : 0;
+            QStringList openFolds;
+            if (old)
+                for (auto *button : old->findChildren<QToolButton *>())
+                    if (button->isChecked() && button->objectName().endsWith("-fold"))
+                        openFolds.append(button->objectName());
             delete old;
             Mixer::Surface *draftSurface = nullptr;
             auto widget = makePreview(collect(nullptr), liveStrips, draftSurface, [&](const QJsonObject &items) {
@@ -480,6 +502,9 @@ class MixerPreview : public QDialog
                 redraw.start();
             });
             live->setWidget(widget);
+            for (const auto &name : openFolds)
+                if (auto *button = widget->findChild<QToolButton *>(name))
+                    button->setChecked(true);
             if (auto tabs = widget->findChild<QTabWidget *>()) {
                 tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
                 if (auto page = qobject_cast<QScrollArea *>(tabs->currentWidget())) {
@@ -552,7 +577,8 @@ class MixerPreview : public QDialog
                 associated = false;
             layoutOptions = options;
             icon = draftIcon;
-            saveSettings(tr("Enregistrer les réglages de la maquette"));
+            if (!requestModel)
+                saveSettings(tr("Enregistrer les réglages de la maquette"));
             dialog.accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -608,18 +634,30 @@ class MixerPreview : public QDialog
 public:
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
-                 const QJsonArray &constants, std::function<void(const QString &)> reportSettingsError = {})
-        : modelName(name)
+                 const QJsonArray &constants, std::function<void(const QString &)> reportSettingsError = {},
+                 ModelRequest request = {})
+        : requestModel(std::move(request))
+        , modelRevision(revision)
+        , modelName(name)
         , sourceVersion(installedVersion())
         , theme(theme)
         , openSheet(openSheet)
         , reportSettingsError(std::move(reportSettingsError))
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
-        loadSettings(revision);
+        const auto data = QJsonDocument::fromJson(profile).object();
+        if (requestModel) {
+            const auto saved = data["maquette"].toObject();
+            layoutOptions = saved["layout"].toObject();
+            layoutRevision = saved["layoutRevision"].toString();
+            associated = !layoutRevision.isEmpty();
+            icon = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
+            executable = data["executable"].toObject();
+        } else {
+            loadSettings(revision);
+        }
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
-        const auto data = QJsonDocument::fromJson(profile).object();
         if (data.contains("columns")) {
             circuit = data;
             recipe = data["profile"].toObject();
@@ -633,6 +671,18 @@ public:
                                                                  : circuit["columns"].toArray().size()));
         description->setWordWrap(true);
         layout->addWidget(description);
+        auto build = new QLabel;
+        build->setWordWrap(true);
+        build->setVisible(bool(requestModel));
+        layout->addWidget(build);
+        const auto showBuild = [this, build] {
+            build->setText(executable.isEmpty()
+                               ? tr("Exécutable · aucun build associé")
+                               : tr("Exécutable · %1 · %2%3")
+                                     .arg(executable["executable"].toString(), executable["version"].toString(),
+                                          executable["current"].toBool() ? QString() : tr(" · révision précédente")));
+        };
+        showBuild();
         recipe.insert("format", "scmixer.mixer.v2");
         recipe.insert("modelName", modelName);
         scroll = new QScrollArea;
@@ -694,31 +744,80 @@ public:
         github->setMenu(actions);
         auto copy = actions->addAction(tr("Copier le JSON pour le workflow"));
         copy->setObjectName("copy-portable-json");
-        connect(copy, &QAction::triggered, this, [this, status] {
-            if (!associated || !compatibilityError().isEmpty())
-                return;
-            QApplication::clipboard()->setText(QString::fromUtf8(exportBytes()));
-            status->setText(tr("JSON copié. Collez-le dans le champ model du workflow."));
-        });
         actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
             if (!QDesktopServices::openUrl(
                     QUrl("https://github.com/timox/SCMixer/actions/workflows/mixxx-portable.yml")))
                 status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
-        auto associate = buttons->addButton(tr("Associer la maquette"), QDialogButtonBox::ActionRole);
+        auto associate = buttons->addButton(requestModel ? tr("Enregistrer la maquette") : tr("Associer la maquette"),
+                                            QDialogButtonBox::ActionRole);
         associate->setObjectName("associate-mixer-layout");
+        auto import = actions->addAction(tr("Associer un build…"));
+        import->setVisible(bool(requestModel));
         auto updateStatus = [=] {
             const auto error = compatibilityError();
-            associate->setEnabled(error.isEmpty() && !associated);
-            save->setEnabled(error.isEmpty() && associated);
+            customize->setEnabled(!pending);
+            associate->setEnabled(!pending && (requestModel ? surface != nullptr : error.isEmpty()) && !associated);
+            save->setEnabled(!pending && error.isEmpty() && associated);
             copy->setEnabled(save->isEnabled());
+            import->setEnabled(save->isEnabled());
             auto message = !error.isEmpty() ? error
-                : associated                ? tr("Maquette associée à cette révision. Export local disponible.")
-                             : tr("Vérifiez les commandes et les constantes, puis associez la maquette.");
+                : associated                ? tr("Maquette associée à cette révision. Export disponible.")
+                             : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
             if (!settingsNotice.isEmpty())
                 message += "\n" + settingsNotice;
+            status->setStyleSheet({});
             status->setText(message);
         };
+        auto errorMessage = [=](const QString &message) {
+            status->setStyleSheet(errorStyle);
+            status->setText(message);
+            if (this->reportSettingsError)
+                this->reportSettingsError(message);
+        };
+        auto perform = [=](ModelAction action, const QVariantMap &body, const QString &progress,
+                           std::function<void(QJsonObject)> done) {
+            pending = true;
+            updateStatus();
+            status->setText(progress);
+            requestModel(action, this, body, [=](const ApiClient::Result &result) {
+                pending = false;
+                updateStatus();
+                if (!result.code.isEmpty()) {
+                    errorMessage(tr("%1 · %2").arg(result.code, result.message));
+                    return;
+                }
+                done(QJsonObject::fromVariantMap(result.body.toMap()));
+            });
+        };
+        auto validated = [=](std::function<void(QByteArray)> use) {
+            if (!associated || pending || !compatibilityError().isEmpty())
+                return;
+            if (!requestModel) {
+                use(exportBytes());
+                return;
+            }
+            auto check = revisions();
+            if (!sourceVersion.isEmpty())
+                check.insert("scmixerVersion", sourceVersion);
+            perform(ModelAction::Export, check, tr("Validation du modèle et de la maquette…"),
+                    [=](const QJsonObject &value) {
+                        const auto ref = value["model"].toObject();
+                        if (value["format"].toString() != "scmixer.mixer.v2"
+                            || ref["revision"].toString() != modelRevision
+                            || ref["layoutRevision"].toString() != layoutRevision || !value["strips"].isArray()) {
+                            errorMessage(tr("Le moteur n’a pas renvoyé un export validé pour cette révision."));
+                            return;
+                        }
+                        use(QJsonDocument(value).toJson());
+                    });
+        };
+        connect(copy, &QAction::triggered, this, [=] {
+            validated([=](const QByteArray &bytes) {
+                QApplication::clipboard()->setText(QString::fromUtf8(bytes));
+                status->setText(tr("JSON validé et copié. Collez-le dans le champ model du workflow."));
+            });
+        });
         connect(customize, &QPushButton::clicked, this, [=] {
             if (editLayout()) {
                 rebuildSurface();
@@ -726,26 +825,73 @@ public:
             }
         });
         connect(associate, &QPushButton::clicked, this, [=] {
-            if (!compatibilityError().isEmpty())
+            if (pending || (requestModel ? !surface : !compatibilityError().isEmpty()))
                 return;
-            associated = true;
-            saveSettings(tr("Enregistrer l’association de la maquette"));
-            updateStatus();
+            if (!requestModel) {
+                associated = true;
+                saveSettings(tr("Enregistrer l’association de la maquette"));
+                updateStatus();
+                return;
+            }
+            auto draft = revisions();
+            draft.insert("layout", layoutOptions.toVariantMap());
+            draft.insert("icon", QString::fromLatin1(icon.toBase64()));
+            perform(ModelAction::Save, draft, tr("Enregistrement de la maquette…"), [=](const QJsonObject &value) {
+                const auto revision = value["layoutRevision"].toString();
+                if (value["revision"].toString() != modelRevision || revision.isEmpty()) {
+                    errorMessage(tr("Le moteur n’a pas confirmé la révision enregistrée."));
+                    return;
+                }
+                layoutRevision = revision;
+                associated = true;
+                if (!executable.isEmpty())
+                    executable["current"] = executable["model"].toObject()["layoutRevision"].toString() == revision;
+                showBuild();
+                updateStatus();
+            });
+        });
+        connect(import, &QAction::triggered, this, [=] {
+            const auto path = QFileDialog::getOpenFileName(this, tr("Choisir le build.json du portable"), {},
+                                                           tr("Métadonnées du build (*.json)"));
+            if (path.isEmpty())
+                return;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) {
+                errorMessage(tr("Lecture du build impossible · %1").arg(file.errorString()));
+                return;
+            }
+            if (file.size() > 64 * 1024) {
+                errorMessage(tr("Les métadonnées du build dépassent 64 Kio."));
+                return;
+            }
+            const auto metadata = QJsonDocument::fromJson(file.readAll());
+            if (!metadata.isObject()) {
+                errorMessage(tr("Métadonnées de build invalides · Choisissez build.json."));
+                return;
+            }
+            perform(ModelAction::Executable, metadata.object().toVariantMap(), tr("Vérification du build…"),
+                    [=](const QJsonObject &value) {
+                        executable = value;
+                        showBuild();
+                        status->setText(tr("Exécutable associé à cette révision du modèle."));
+                    });
         });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        connect(save, &QPushButton::clicked, this, [this, status, errorStyle] {
-            auto dialog = new QFileDialog(this, tr("Exporter le gabarit Mixer"));
+        connect(save, &QPushButton::clicked, this, [=] {
+            auto dialog = new QFileDialog(this, tr("Exporter le modèle portable"));
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->setAcceptMode(QFileDialog::AcceptSave);
             dialog->setDefaultSuffix("json");
             dialog->setNameFilter(tr("Fichier Mixer (*.json)"));
             dialog->selectFile("Mixer.scmixer.json");
-            connect(dialog, &QFileDialog::fileSelected, this, [this, status, errorStyle](const QString &path) {
-                const auto error = writeFile(path);
-                status->setStyleSheet(error.isEmpty() ? QString() : errorStyle);
-                status->setText(error.isEmpty()
-                                    ? tr("Fichier enregistré · %1 · Nom du modèle inclus · Aucun envoi").arg(path)
-                                    : tr("Échec de l’export · %1 · %2").arg(path, error));
+            connect(dialog, &QFileDialog::fileSelected, this, [=](const QString &path) {
+                validated([=](const QByteArray &bytes) {
+                    const auto error = writeBytes(path, bytes);
+                    if (error.isEmpty())
+                        status->setText(tr("Fichier validé et enregistré · %1").arg(path));
+                    else
+                        errorMessage(tr("Échec de l’export · %1 · %2").arg(path, error));
+                });
             });
             dialog->open();
         });
@@ -793,7 +939,14 @@ public:
             return error;
         if (!associated)
             return tr("Associez la maquette avant d’exporter.");
-        const auto bytes = exportBytes();
+        if (requestModel)
+            return tr("Utilisez l’export validé par le moteur.");
+        return writeBytes(path, exportBytes());
+    }
+
+private:
+    static QString writeBytes(const QString &path, const QByteArray &bytes)
+    {
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return file.errorString();

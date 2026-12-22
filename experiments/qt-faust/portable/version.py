@@ -29,6 +29,8 @@ def stamp(folder):
     base = f"SCMixer-{slug}-{label}"
     info = dict(modelName=name, version=label, fileVersion=list(numbers), executable=base+".exe",
                 commit=commit, modelSha256=digest, run=os.environ["GITHUB_RUN_ID"], attempt=attempt)
+    if "model" in manifest:
+        info["model"] = manifest["model"]
     (folder / "build.json").write_text(json.dumps(info, indent=2))
     icon_entry = ""
     if "iconSha256" in manifest:
@@ -98,6 +100,8 @@ def verify():
     if info["commit"] != os.environ["GITHUB_SHA"] or info["modelSha256"] != hashlib.sha256(Path("model.json").read_bytes()).hexdigest():
         raise RuntimeError("Incorrect commit or model")
     manifest = json.loads(Path("model.json").read_bytes())
+    if info.get("model") != manifest.get("model"):
+        raise RuntimeError("Références du modèle incohérentes")
     if "iconSha256" in manifest:
         kernel = c.windll.kernel32
         kernel.LoadLibraryExW.argtypes = [c.c_wchar_p, c.c_void_p, c.c_uint32]

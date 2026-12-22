@@ -821,7 +821,7 @@ private slots:
         QSignalSpy previews(&presets, &Presets::previewRequested);
         presets.preparePortable("a");
         QCOMPARE(transport.requests.last().method, QString("GET"));
-        QCOMPARE(transport.requests.last().url.path(), QString("/api/presets/a/mixer-preview"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/models/a"));
         presets.preparePortable("b");
         transport.reply(i + 1, 400, R"({"error":{"code":"VALIDATION","message":"ancien"}})");
         QCOMPARE(presets.portable()["phase"].toString(), QString("reading"));
@@ -836,6 +836,8 @@ private slots:
             rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, 0, 0, 0});
         transport.reply(i + 4, 200,
                         QJsonDocument(QJsonObject{{"columns", QJsonArray{}},
+                                                  {"id", "a"},
+                                                  {"maquette", QJsonObject{}},
                                                   {"revision", QString(64, QLatin1Char('a'))},
                                                   {"profile",
                                                    QJsonObject{{"first", QJsonArray{1, 3, 5, 7, 1, 3}},

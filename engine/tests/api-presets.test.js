@@ -521,3 +521,73 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   assert.deepEqual(result.program[0][0].slice(5), [1, 0.6, 0, 1, 2]);
   assert.deepEqual(result.stripOptions[0], [1, 0, 2, 2.24, -0.125]);
 });
+
+test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
+  assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
+  const modelPath = '/api/models/' + created.id;
+  const { body: model } = await h.call('GET', modelPath);
+  const initial = model.maquette;
+  assert.equal(model.columns.length, 4);
+  assert.deepEqual(initial.layout, { console: true });
+  assert.equal(model.executable, null);
+  const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
+  assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
+  const layout = {
+    console: true,
+    studio: {
+      's0.gain': [0, 0, 'dial'],
+      's0.level': [1, 0, 'vertical', { color: '#18ab78', font: 16, size: 'large' }],
+      's1.gain': [0, 0, 'dial'],
+      's0.frequency': [0, 0, 'dial'],
+    },
+  };
+  const draft = { ...revisions, layout, icon: '' };
+  for (const [key, cell] of [
+    ['s0.missing', [0, 0, 'dial']],
+    ['s0.mute', [1, 0, 'dial']],
+    ['s0.volume', [2, 0, 'dial']],
+    ['s0.air', [0, 0, 'dial']],
+    ['s0.level', [1, 0, 'vertical', { color: 'danger' }]],
+  ]) {
+    const bad = await h.call('PUT', modelPath + '/layout', {
+      ...draft,
+      layout: { ...layout, studio: { ...layout.studio, [key]: cell } },
+    });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+  }
+  const saved = await h.call('PUT', modelPath + '/layout', draft);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual((await h.call('GET', modelPath)).body.maquette, saved.body);
+  assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
+  assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 409);
+  const latest = { ...revisions, layoutRevision: saved.body.layoutRevision };
+  const exported = await h.call('POST', modelPath + '/export', latest);
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.deepEqual(exported.body.model, { id: created.id, ...latest });
+  assert.deepEqual(exported.body.layout, layout);
+  assert.deepEqual(exported.body.first, [1, 3, 5, 7, 1, 3]);
+  const executable = {
+    model: exported.body.model,
+    run: '12345',
+    version: '1.0.0-build.12',
+    executable: 'SCMixer-Mixxx-1.0.0-build.12.exe',
+  };
+  assert.equal(
+    (await h.call('PUT', modelPath + '/executable', { ...executable, model: { ...executable.model, id: 'preset-99' } }))
+      .status,
+    400,
+  );
+  assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 200);
+  assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: true });
+  const changed = await h.call('PUT', modelPath + '/layout', {
+    ...draft,
+    ...latest,
+    layout: { ...layout, verticalEq: true },
+  });
+  assert.equal(changed.status, 200);
+  assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });
+  assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 409);
+});

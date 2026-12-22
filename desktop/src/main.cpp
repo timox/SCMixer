@@ -424,7 +424,7 @@ int main(int argc, char *argv[])
     QObject::connect(
         &presets, &Presets::previewRequested, &engine,
         [&, mainWindow, theme](const QString &name, const QByteArray &profile, const QString &revision,
-                               const QJsonArray &constants) {
+                               const QJsonArray &constants, const QString &id) {
             if (!theme || !mainWindow) {
                 QMessageBox::warning(nullptr, QStringLiteral("Aperçu Mixer"),
                                      QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
@@ -451,11 +451,19 @@ int main(int argc, char *argv[])
                 mainWindow->requestActivate();
                 return true;
             };
-            auto preview = new MixerPreview(name, profile, theme, openSheet, revision, constants,
-                                            [&log](const QString &message) {
-                                                startupLog(message);
-                                                log.reportError(message);
-                                            });
+            auto preview = new MixerPreview(
+                name, profile, theme, openSheet, revision, constants,
+                [&log](const QString &message) {
+                    startupLog(message);
+                    log.reportError(message);
+                },
+                [&api, id](MixerPreview::ModelAction action, QObject *owner, const QVariantMap &body,
+                           ApiClient::Callback done) {
+                    const auto route = action == MixerPreview::ModelAction::Save ? ApiRoutes::putModelsByIdLayout(id)
+                        : action == MixerPreview::ModelAction::Export            ? ApiRoutes::postModelsByIdExport(id)
+                                                                      : ApiRoutes::putModelsByIdExecutable(id);
+                    api.request(route, owner, std::move(done), body);
+                });
             preview->setAttribute(Qt::WA_DeleteOnClose);
             preview->setAttribute(Qt::WA_QuitOnClose, false);
             QObject::connect(mainWindow, &QObject::destroyed, preview, &QObject::deleteLater);

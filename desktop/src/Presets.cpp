@@ -154,7 +154,7 @@ void Presets::preparePortable(const QString &id)
         return;
     }
     portableState("reading", tr("Vérification du modèle…"));
-    m_client->request(ApiRoutes::getPresetsByIdMixerPreview(id), this, [this, ticket](const auto &result) {
+    m_client->request(ApiRoutes::getModelsById(id), this, [this, ticket, id](const auto &result) {
         if (ticket != m_ticket)
             return;
         if (!result.code.isEmpty()) {
@@ -165,7 +165,8 @@ void Presets::preparePortable(const QString &id)
         auto profile = obj["profile"].toObject();
         auto first = profile["first"].toArray(), rows = profile["strips"].toArray();
         const auto revision = obj["revision"].toString();
-        if (!QRegularExpression("^[a-f0-9]{64}$").match(revision).hasMatch() || !obj["columns"].isArray()) {
+        if (!QRegularExpression("^[a-f0-9]{64}$").match(revision).hasMatch() || !obj["columns"].isArray()
+            || obj["id"].toString() != id || !obj["maquette"].isObject()) {
             portableState("error", tr("Contrat de maquette incomplet. Mettez à jour le moteur SCMixer."));
             return;
         }
@@ -194,6 +195,6 @@ void Presets::preparePortable(const QString &id)
                           .arg(obj["columns"].toArray().size())
                           .arg(recipe.isEmpty() ? tr("maquette disponible · compilation à qualifier")
                                                 : tr("profil Windows compilable")));
-        emit previewRequested(m_selected, QJsonDocument(obj).toJson(QJsonDocument::Compact), revision, constants);
+        emit previewRequested(m_selected, QJsonDocument(obj).toJson(QJsonDocument::Compact), revision, constants, id);
     });
 }

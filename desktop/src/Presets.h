@@ -32,7 +32,7 @@ public:
 signals:
     void portableChanged();
     void previewRequested(const QString &name, const QByteArray &profile, const QString &revision,
-                          const QJsonArray &constants);
+                          const QJsonArray &constants, const QString &id);
     void probesLoaded(const QVariantList &probes);
     void listChanged();
     void errorChanged();

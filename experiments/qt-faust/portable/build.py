@@ -27,8 +27,10 @@ if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
         ],
         stripOptions=[[1, 0, 2, 2.24, 0]] * 4 + [[0, 0, 2, 1, 0], [0, 0, 0, 1, 0]],
         stripScales=[1, .5, 1, 1],
-        layout={"verticalEq": True, "labels": {"presence": "Prés."},
-                "studio": {"s0.gain": [2, 0, "vertical"], "s0.c0.low.thresholdDb": [1, 0, "dial"]}},
+        layout={"console": True, "verticalEq": True, "labels": {"presence": "Prés."},
+                "studio": {"s0.gain": [0, 0, "vertical", {"size": "large", "color": "#a8d1ff", "font": 14}],
+                           "s1.gain": [0, 0, "vertical"], "s0.c0.low.thresholdDb": [1, 0, "dial"]}},
+        model={"id": "preset-1", "revision": "1" * 64, "layoutRevision": "2" * 64},
         scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
         icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
     ))

@@ -35,6 +35,7 @@ export function createServer({ engine, presets, variants, scDir }) {
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       engine.masterRenderLane &&
+      !/^\/models\/[^/]+\/(layout|export|executable)\/?$/.test(req.path) &&
       !(
         req.method === 'POST' &&
         /^\/(processing\/panic|lanes\/[^/]+\/(render|steps\/[^/]+\/record)\/stop|recording\/stop)\/?$/.test(req.path)

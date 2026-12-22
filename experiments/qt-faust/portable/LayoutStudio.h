@@ -19,7 +19,8 @@ using StudioEdit = std::function<void(QJsonObject)>;
 
 // The generated executable and the editor use the same positions and the same controls.
 inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &layout, QWidget *owner,
-                           const StudioEdit &edit)
+                           const StudioEdit &edit, int columns = studioColumns,
+                           const QHash<QString, QPoint> &defaults = {})
 {
     auto scroll = new QScrollArea(owner);
     class Canvas : public QWidget
@@ -47,7 +48,8 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
             , cellHeight(height)
         { }
     };
-    const int gap = 5, width = 145, height = 160;
+    const bool console = columns == 2;
+    const int gap = 5, width = console ? 91 : 145, height = console ? 105 : 160;
     auto canvas = new Canvas(bool(edit), gap, width, height);
     auto grid = new QGridLayout(canvas);
     grid->setContentsMargins(gap, gap, gap, gap);
@@ -57,8 +59,15 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
     for (const auto &item : items) {
         const auto coordinates = layout[item.id].toArray();
         const QPoint point(coordinates.at(0).toInt(-1), coordinates.at(1).toInt(-1));
-        if (point.x() >= 0 && point.x() < studioColumns && point.y() >= 0 && point.y() < studioRows
+        if (point.x() >= 0 && point.x() < columns && point.y() >= 0 && point.y() < studioRows
             && !occupied.contains(point)) {
+            positions.insert(item.id, point);
+            occupied.insert(point, item.id);
+        }
+    }
+    for (const auto &item : items) {
+        const auto point = defaults.value(item.id, {-1, -1});
+        if (point.x() >= 0 && !positions.contains(item.id) && !occupied.contains(point)) {
             positions.insert(item.id, point);
             occupied.insert(point, item.id);
         }
@@ -67,7 +76,7 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
     for (const auto &item : items) {
         if (!positions.contains(item.id)) {
             auto point = [&] {
-                return QPoint(next % studioColumns, next / studioColumns);
+                return QPoint(next % columns, next / columns);
             };
             while (occupied.contains(point()))
                 ++next;
@@ -77,25 +86,35 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
         }
         last = qMax(last, positions.value(item.id).y());
     }
-    for (int col = 0; col < studioColumns; ++col)
+    for (int col = 0; col < columns; ++col)
         grid->setColumnMinimumWidth(col, width);
     for (int row = 0; row <= last + (edit ? 1 : 0); ++row)
         grid->setRowMinimumHeight(row, height);
     QJsonObject placed;
     for (const auto &item : items) {
         const auto point = positions.value(item.id);
-        placed[item.id] = QJsonArray{point.x(), point.y(), layout[item.id].toArray().at(2).toString()};
+        auto cell = layout[item.id].toArray();
+        auto entry = QJsonArray{point.x(), point.y(), cell.at(2).toString()};
+        if (cell.size() == 4)
+            entry.append(cell.at(3));
+        placed[item.id] = entry;
     }
-    const auto choosePosition = [positions, occupied, placed, edit](const QString &id, QPoint target) {
-        if (!edit || target.x() < 0 || target.x() >= studioColumns || target.y() < 0 || target.y() >= studioRows
+    const auto choosePosition = [positions, occupied, placed, edit, columns](const QString &id, QPoint target) {
+        if (!edit || target.x() < 0 || target.x() >= columns || target.y() < 0 || target.y() >= studioRows
             || target == positions.value(id))
             return;
         auto updated = placed;
         const auto origin = positions.value(id);
         const auto swapped = occupied.value(target);
+        auto set = [&](const QString &key, QPoint point) {
+            auto cell = placed[key].toArray();
+            cell[0] = point.x();
+            cell[1] = point.y();
+            updated[key] = cell;
+        };
         if (!swapped.isEmpty())
-            updated[swapped] = QJsonArray{origin.x(), origin.y(), placed[swapped].toArray().at(2)};
-        updated[id] = QJsonArray{target.x(), target.y(), placed[id].toArray().at(2)};
+            set(swapped, origin);
+        set(id, target);
         edit(updated);
     };
     for (const auto &item : items) {
@@ -103,14 +122,16 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
         auto tile = new QFrame;
         tile->setFrameShape(QFrame::StyledPanel);
         tile->setObjectName("studio-tile");
-        tile->setProperty("studioTile", true);
+        tile->setProperty("studioTile", bool(edit) || !console);
         tile->setProperty("studioId", item.id);
         tile->setProperty("studioPosition", point);
         auto tileLayout = new QVBoxLayout(tile);
         tileLayout->setContentsMargins(5, 5, 5, 5);
         const int separator = item.title.lastIndexOf(" · ");
-        const auto name = separator < 0 ? item.title : item.title.mid(separator + 3);
-        if (separator >= 0) {
+        const auto baseName = separator < 0 ? item.title : item.title.mid(separator + 3);
+        const auto appearance = layout[item.id].toArray().at(3).toObject();
+        const auto name = appearance.value("label").toString(baseName);
+        if (separator >= 0 && !console) {
             auto context = new QLabel(item.title.left(separator));
             context->setTextFormat(Qt::PlainText);
             context->setWordWrap(true);
@@ -119,6 +140,27 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
         auto label = new QLabel(name);
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
+        auto font = label->font();
+        if (const auto pixels = appearance.value("font").toInt(); pixels >= 11 && pixels <= 16)
+            font.setPixelSize(pixels);
+        label->setFont(font);
+        const QColor accent(appearance.value("color").toString());
+        if (accent.isValid()) {
+            const auto color = accent.name();
+            label->setStyleSheet("color:" + color);
+            for (auto slider : item.widget->findChildren<QAbstractSlider *>())
+                slider->setStyleSheet("QSlider::handle{background:" + color + "} QDial{color:" + color + "}");
+        }
+        if (console) {
+            const auto size = appearance.value("size").toString(item.id.endsWith(".level") ? "large" : "normal");
+            for (auto slider : item.widget->findChildren<QAbstractSlider *>()) {
+                const int extent = size == "large" ? 67 : size == "small" ? 30 : 47;
+                if (qobject_cast<QDial *>(slider))
+                    slider->setFixedSize(extent, extent);
+                else if (slider->orientation() == Qt::Vertical)
+                    slider->setFixedHeight(extent);
+            }
+        }
         if (edit) {
             class Handle : public QPushButton
             {
@@ -150,11 +192,14 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
             };
             auto header = new Handle(name, [canvas, choosePosition, id = item.id, gap, width, height](QPoint screen) {
                 const auto p = canvas->mapFromGlobal(screen) - QPoint(gap, gap);
-                if (p.x() >= 0 && p.y() >= 0 && p.y() < canvas->height())
+                if (p.x() >= 0 && p.y() >= 0 && p.x() < canvas->width() - gap && p.y() < canvas->height() - gap)
                     choosePosition(id, {p.x() / (width + gap), p.y() / (height + gap)});
             });
             header->setObjectName("studio-handle");
             header->setAccessibleName(item.title);
+            header->setFont(font);
+            if (accent.isValid())
+                header->setStyleSheet("color:" + accent.name());
             header->setToolTip(item.title + "\n"
                                + QObject::tr("Glisser pour déplacer. Cliquer pour régler la présentation."));
             header->setCursor(Qt::OpenHandCursor);
@@ -176,12 +221,70 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
             for (const auto &style : item.styles) {
                 auto action = menu->addAction(names.value(style), header, [=] {
                     auto updated = placed;
-                    updated[item.id] = QJsonArray{point.x(), point.y(), style};
+                    auto cell = placed[item.id].toArray();
+                    cell[2] = style;
+                    updated[item.id] = cell;
                     edit(updated);
                 });
                 action->setObjectName("studio-kind-" + style);
                 action->setCheckable(true);
                 action->setChecked(layout[item.id].toArray().at(2).toString() == style);
+            }
+            if (console) {
+                menu->addSeparator();
+                menu->addAction(QObject::tr("Propriétés…"), header, [=] {
+                    QDialog dialog(header);
+                    dialog.setWindowTitle(QObject::tr("Propriétés · %1").arg(baseName));
+                    auto form = new QFormLayout(&dialog);
+                    auto title = new QLineEdit(appearance.value("label").toString());
+                    title->setMaxLength(24);
+                    title->setPlaceholderText(baseName);
+                    form->addRow(QObject::tr("Libellé"), title);
+                    auto size = new QComboBox;
+                    size->addItem(QObject::tr("Petite"), "small");
+                    size->addItem(QObject::tr("Normale"), "normal");
+                    size->addItem(QObject::tr("Grande"), "large");
+                    size->setCurrentIndex(qMax(0,
+                                               size->findData(appearance.value("size").toString(
+                                                   item.id.endsWith(".level") ? "large" : "normal"))));
+                    form->addRow(QObject::tr("Taille de la commande"), size);
+                    auto pixels = new QComboBox;
+                    for (int n : {11, 12, 14, 16})
+                        pixels->addItem(QString::number(n) + " px", n);
+                    pixels->setCurrentIndex(qMax(0, pixels->findData(appearance.value("font").toInt(12))));
+                    form->addRow(QObject::tr("Taille du libellé"), pixels);
+                    auto color = new QPushButton(QObject::tr("Choisir…"));
+                    QColor selected = accent;
+                    QObject::connect(color, &QPushButton::clicked, &dialog, [&] {
+                        const auto next
+                            = QColorDialog::getColor(selected.isValid() ? selected : QColor("#8fd7e2"), &dialog);
+                        if (next.isValid()) {
+                            selected = next;
+                            color->setText(next.name());
+                        }
+                    });
+                    form->addRow(QObject::tr("Couleur"), color);
+                    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+                    form->addRow(buttons);
+                    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+                    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+                    if (dialog.exec() != QDialog::Accepted)
+                        return;
+                    auto updated = placed;
+                    auto cell = placed[item.id].toArray();
+                    QJsonObject properties{{"size", size->currentData().toString()},
+                                           {"font", pixels->currentData().toInt()}};
+                    if (!title->text().trimmed().isEmpty())
+                        properties["label"] = title->text().trimmed();
+                    if (selected.isValid())
+                        properties["color"] = selected.name();
+                    if (cell.size() == 3)
+                        cell.append(properties);
+                    else
+                        cell[3] = properties;
+                    updated[item.id] = cell;
+                    edit(updated);
+                });
             }
             QObject::connect(header, &QPushButton::clicked, menu,
                              [=] { menu->popup(header->mapToGlobal(QPoint(0, header->height()))); });
@@ -192,9 +295,14 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
         tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
         grid->addWidget(tile, point.y(), point.x());
     }
-    canvas->setFixedSize(studioColumns * (width + gap) + gap, (last + 1 + (edit ? 1 : 0)) * (height + gap) + gap);
+    canvas->setFixedSize(columns * (width + gap) + gap, (last + 1 + (edit ? 1 : 0)) * (height + gap) + gap);
     scroll->setWidget(canvas);
     scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    if (console) {
+        auto direct = scroll->takeWidget();
+        delete scroll;
+        return direct;
+    }
     return scroll;
 }
 

@@ -347,6 +347,65 @@ private slots:
         QCOMPARE(knob->value(), 700);
     }
 
+    void serverLayoutIsRequiredForEveryExport()
+    {
+        QQmlEngine engine;
+        const auto uri = QUrl::fromLocalFile(QString(DESKTOP_SOURCES) + "/qml/theme/Theme.qml");
+        const auto themeId = qmlRegisterSingletonType(uri, "Test.MixerModel.Theme", 1, 0, "Theme");
+        auto theme = engine.singletonInstance<QObject *>(themeId);
+        QVERIFY(theme);
+        const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
+        const auto layout = QJsonObject{{"console", true}};
+        const QJsonObject profile{{"first", QJsonArray{9, 1, 3}},
+                                  {"strips",
+                                   QJsonArray{QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0},
+                                              QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0},
+                                              QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0}}}};
+        const auto payload
+            = QJsonDocument(
+                  QJsonObject{{"columns", QJsonArray{QJsonObject{{"name", "Platine 1"}, {"first", 9}}}},
+                              {"profile", profile},
+                              {"maquette", QJsonObject{{"layout", layout}, {"icon", ""}, {"layoutRevision", ""}}}})
+                  .toJson();
+        QStringList errors;
+        QVariantMap request;
+        MixerPreview::ModelAction action = MixerPreview::ModelAction::Executable;
+        ApiClient::Callback reply;
+        MixerPreview mixer(
+            "Mixxx", payload, theme, [](auto, auto, auto) { return false; }, revision, {},
+            [&](const QString &error) { errors << error; },
+            [&](auto operation, QObject *, const auto &body, auto done) {
+                action = operation;
+                request = body;
+                reply = std::move(done);
+            });
+        auto copy = mixer.findChild<QAction *>("copy-portable-json");
+        auto save = mixer.findChild<QPushButton *>("associate-mixer-layout");
+        QVERIFY(copy && save);
+        QVERIFY(!copy->isEnabled());
+        QCOMPARE(mixer.findChildren<QGroupBox *>().count(), 6);
+        save->click();
+        QVERIFY(action == MixerPreview::ModelAction::Save);
+        QCOMPARE(request["layout"].toMap(), layout.toVariantMap());
+        QVERIFY(!copy->isEnabled());
+        std::exchange(reply, {})({QVariantMap{{"revision", revision}, {"layoutRevision", savedRevision}}, {}, {}});
+        QVERIFY(copy->isEnabled());
+        QApplication::clipboard()->setText("inchangé");
+        copy->trigger();
+        QVERIFY(action == MixerPreview::ModelAction::Export);
+        QCOMPARE(request["layoutRevision"].toString(), savedRevision);
+        std::exchange(reply, {})({{}, "MODEL_LAYOUT_CHANGED", "Rouvrez le modèle."});
+        QCOMPARE(QApplication::clipboard()->text(), QString("inchangé"));
+        QVERIFY(!errors.isEmpty());
+        copy->trigger();
+        QVariantMap exportProfile = profile.toVariantMap();
+        exportProfile["model"] = request;
+        exportProfile["format"] = "scmixer.mixer.v2";
+        std::exchange(reply, {})({exportProfile, {}, {}});
+        QCOMPARE(QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object()["format"].toString(),
+                 QString("scmixer.mixer.v2"));
+    }
+
     void resetUsesSavedStripValues()
     {
         Strip strips[6];

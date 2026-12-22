@@ -106,7 +106,7 @@ class Surface : public QWidget
     // Each callback restores the exact float and synchronizes its widget without emitting edits.
     QList<QList<std::function<void()>>> reset;
 
-    bool studio;
+    bool studio, console;
     QJsonObject presentation;
     QList<StudioItem> mixers, compression;
 
@@ -149,7 +149,8 @@ public:
         , program(program)
         , verticalEq(layoutOptions["verticalEq"].toBool())
         , dynamicsHelp(std::move(dynamicsHelp))
-        , studio(layoutOptions.value("studio").isObject())
+        , studio(layoutOptions.value("studio").isObject() || layoutOptions.value("console").toBool())
+        , console(layoutOptions.value("console").toBool())
         , presentation(layoutOptions.value("studio").toObject())
     {
         auto root = new QVBoxLayout(this);
@@ -178,7 +179,83 @@ public:
             boxes[strip] = column(strip, theme);
             layout->addWidget(boxes[strip], 1);
         }
-        if (studio) {
+        if (console) {
+            mixer->setParent(this);
+            mixer->hide();
+            if (compressors) {
+                compressors->setParent(this);
+                compressors->hide();
+            }
+            auto viewport = new QScrollArea;
+            viewport->setWidgetResizable(true);
+            auto lanes = new QWidget;
+            auto row = new QHBoxLayout(lanes);
+            row->setSpacing(2);
+            const auto update = [this, studioEdit](const QJsonObject &positions) {
+                auto merged = presentation;
+                for (auto it = positions.begin(); it != positions.end(); ++it)
+                    merged[it.key()] = it.value();
+                studioEdit(merged);
+            };
+            const StudioEdit edit
+                = studioEdit && layoutOptions.value("studio").isObject() ? StudioEdit(update) : StudioEdit{};
+            const QHash<QString, QPoint> positions{{"gain", {0, 0}},     {"probe", {1, 0}},  {"air", {0, 1}},
+                                                   {"presence", {1, 1}}, {"body", {0, 2}},   {"bass", {1, 2}},
+                                                   {"level", {0, 3}},    {"meters", {1, 3}}, {"cue", {0, 4}},
+                                                   {"mute", {1, 4}},     {"reset", {0, 5}}};
+            for (int i = 0; i < inputs + 2; ++i) {
+                const int strip = i < inputs && ordered ? order.at(i).toInt() : i;
+                const auto prefix = stripKey(strip);
+                auto box = new QGroupBox(stripName(strip));
+                box->setObjectName("console-strip");
+                box->setProperty("consoleStrip", strip);
+                auto stack = new QVBoxLayout(box);
+                stack->setContentsMargins(2, 8, 2, 2);
+                QList<StudioItem> main, filters, dynamics;
+                QHash<QString, QPoint> defaults;
+                for (const auto &item : std::as_const(mixers)) {
+                    if (!item.id.startsWith(prefix))
+                        continue;
+                    const auto key = item.id.mid(prefix.size());
+                    if (key == "frequency" || key == "resonance" || key == "filter") {
+                        filters.append(item);
+                    } else {
+                        main.append(item);
+                        if (positions.contains(key))
+                            defaults.insert(item.id, positions.value(key));
+                    }
+                }
+                for (const auto &item : std::as_const(compression))
+                    if (item.id.startsWith(prefix))
+                        dynamics.append(item);
+                stack->addWidget(studioPage(main, presentation, box, edit, 2, defaults));
+                auto fold = [&](const QList<StudioItem> &items, const QString &title, const QString &key) {
+                    if (items.isEmpty())
+                        return;
+                    auto toggle = new QToolButton;
+                    toggle->setObjectName(prefix + key);
+                    toggle->setText(title);
+                    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+                    toggle->setArrowType(Qt::RightArrow);
+                    toggle->setCheckable(true);
+                    stack->addWidget(toggle);
+                    auto controls = studioPage(items, presentation, box, edit, 2);
+                    controls->hide();
+                    stack->addWidget(controls);
+                    connect(toggle, &QToolButton::toggled, controls, [=](bool visible) {
+                        controls->setVisible(visible);
+                        toggle->setArrowType(visible ? Qt::DownArrow : Qt::RightArrow);
+                    });
+                };
+                fold(filters, QObject::tr("Filtre"), "filter-fold");
+                fold(dynamics, QObject::tr("Compression"), "compression-fold");
+                stack->addStretch();
+                row->addWidget(box, 0, Qt::AlignTop);
+            }
+            row->addStretch();
+            viewport->setWidget(lanes);
+            tabs->addTab(viewport, QObject::tr("Mixeur"));
+        } else if (studio) {
             mixer->setParent(this);
             mixer->hide();
             if (compressors) {
@@ -239,6 +316,10 @@ public:
     void pair(int i, const QString &channels)
     {
         boxes[i]->setTitle(stripName(i) + " · " + channels);
+        if (console)
+            for (auto *box : findChildren<QGroupBox *>("console-strip"))
+                if (box->property("consoleStrip").toInt() == i)
+                    box->setTitle(boxes[i]->title());
         if (studio) {
             for (auto *label : findChildren<QLabel *>("studio-channel-pair"))
                 if (label->property("stripIndex").toInt() == i)
@@ -290,7 +371,10 @@ private:
         layout->setSpacing(0);
         const auto name = caption(strip, param);
         const auto id = stripKey(strip) + deckCaptions[param].key;
-        const auto style = widgetStyle(id);
+        auto style = widgetStyle(id);
+        if (console && style.isEmpty()
+            && (param == Gain || param == Air || param == Presence || param == Body || param == Bass) && !vertical)
+            style = "dial";
         if (!style.isEmpty())
             vertical = style == "vertical";
         auto d = sliderOf(style, vertical);
@@ -303,6 +387,8 @@ private:
         title->setTextFormat(Qt::PlainText);
         title->setAlignment(Qt::AlignCenter);
         title->setBuddy(d);
+        if (console)
+            title->hide();
         auto text = new QLabel;
         text->setProperty("numeric", true);
         text->setAlignment(Qt::AlignCenter);

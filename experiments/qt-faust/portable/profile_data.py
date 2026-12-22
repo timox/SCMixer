@@ -65,8 +65,10 @@ def studio_controls(inputs, program):
 
 
 def validate_layout(layout, inputs, program):
-    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio"}:
+    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio", "console"}:
         raise ValueError("Présentation Mixer invalide")
+    if "console" in layout and layout["console"] is not True:
+        raise ValueError("Gabarit de console invalide")
     if type(layout.get("verticalEq", False)) is not bool:
         raise ValueError("Orientation EQ invalide")
     order = layout.get("columnOrder", list(range(inputs)))
@@ -92,13 +94,27 @@ def validate_layout(layout, inputs, program):
     for key, cell in studio.items():
         if key not in controls:
             raise ValueError(f"Commande du studio absente du modèle : {key}")
-        if type(cell) is not list or len(cell) != 3:
+        if type(cell) is not list or len(cell) not in (3, 4):
             raise ValueError(f"Case du studio invalide : {key}")
-        col, row, kind = cell
-        if (type(col) is not int or type(row) is not int or not 0 <= col < 8 or not 0 <= row < 2048
+        col, row, kind = cell[:3]
+        if (type(col) is not int or type(row) is not int or not 0 <= col < (2 if layout.get("console") else 8) or not 0 <= row < 2048
                 or type(kind) is not str or kind not in controls[key]):
             raise ValueError(f"Position ou forme du studio invalide : {key}")
-        location = (key.count(".") > 1, col, row)
+        if len(cell) == 4:
+            style = cell[3]
+            if type(style) is not dict or set(style) - {"label", "color", "size", "font"}:
+                raise ValueError(f"Présentation de commande invalide : {key}")
+            label = style.get("label", "–")
+            color = style.get("color", "#000000")
+            if (type(label) is not str or not 1 <= len(label) <= 24 or not label.isprintable()
+                    or type(color) is not str or not re.fullmatch(r"#[a-fA-F0-9]{6}", color)
+                    or style.get("size", "normal") not in ("small", "normal", "large")
+                    or type(style.get("font", 12)) is not int or style.get("font", 12) not in (11, 12, 14, 16)):
+                raise ValueError(f"Présentation de commande invalide : {key}")
+        strip, section, *_ = key.split(".")
+        group = "compression" if key.count(".") > 1 else (
+            "filter" if layout.get("console") and section in ("filter", "frequency", "resonance") else "mixer")
+        location = (group, strip if layout.get("console") else "", col, row)
         if location in occupied:
             raise ValueError("Deux commandes du studio occupent la même case")
         occupied.add(location)
@@ -192,6 +208,12 @@ def generate(payload, folder, model_name=""):
     display_name = data.pop("modelName", "")
     if type(display_name) is not str or (display_name and not display_name.isprintable()):
         raise ValueError("Nom affiché du modèle invalide")
+    reference = data.pop("model", None)
+    if reference is not None and (type(reference) is not dict or set(reference) != {"id", "revision", "layoutRevision"}
+            or any(type(value) is not str for value in reference.values())
+            or not re.fullmatch(r"preset-[1-9][0-9]*", reference["id"])
+            or any(not re.fullmatch(r"[a-f0-9]{64}", reference[key]) for key in ("revision", "layoutRevision"))):
+        raise ValueError("Référence du modèle SCMixer invalide")
     layout = data.pop("layout", {})
     source_version = data.pop("scmixerVersion", "")
     if type(source_version) is not str or (source_version and
@@ -228,6 +250,8 @@ def generate(payload, folder, model_name=""):
     model = json.loads(Path(__file__).with_name("model.json").read_text(encoding="utf-8"))
     if layout:
         model["layout"] = layout
+    if reference:
+        model["model"] = reference
     if source_version:
         model["scmixerVersion"] = source_version
     if icon:
