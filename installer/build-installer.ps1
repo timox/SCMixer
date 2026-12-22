@@ -97,6 +97,7 @@ try {
     New-Item -ItemType Directory -Force $appDir | Out-Null
     Copy-Item (Join-Path $BuildDir 'scmixer.exe') $appDir
     Copy-Item (Join-Path $BuildDir 'scmixer-asio.exe') $appDir
+    Copy-Item (Join-Path $BuildDir 'PortAudio-LICENSE.txt') $appDir
     Run 'windeployqt' @('--release', '--qmldir', (Join-Path $desktop 'qml'), '--no-translations', '--compiler-runtime',
                         (Join-Path $appDir 'scmixer.exe'))
     # Chemins Qt relatifs à scmixer.exe. Sans ce fichier, un Qt de MSYS2 cherche ses modules QML dans

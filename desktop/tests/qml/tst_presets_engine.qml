@@ -56,6 +56,14 @@ Item {
         property var selected
         function audio(action, fields, owner, callback) {
             if (action === "select") selected = fields
+            if (action === "wasapi-list") {
+                callback(true, "", JSON.stringify({
+                    outputs: [{id:"out", name:"Sortie USB", interface:"usb", channels:2}],
+                    inputs: [{id:"in", name:"Entrée USB", interface:"usb", channels:8},
+                             {id:"in-2", name:"Autre interface", interface:"built-in", channels:2}]
+                }))
+                return
+            }
             callback(true,"",JSON.stringify(action === "list" ? {drivers:["USB"]} : {inputs:4, outputs:2, sampleRate:48000, bufferFrames:128}))
         }
         function send(action, callback) { fakeApi.post("/api/engine/" + action, {}); done = callback }
@@ -273,6 +281,31 @@ Item {
             save.clicked()
             compare(engineCommands.selected.driver,"USB")
             compare(engineCommands.selected.only,"cue")
+        }
+
+        function test_wasapiChoixMemeInterface() {
+            const state = engineState("stopped", null)
+            state.engine.audioSelection = {driver:null, only:null}
+            testBridge.applyState(state)
+            engineTab.configureWasapi(false)
+            const output = child(engineTab, "wasapi-output")
+            const input = child(engineTab, "wasapi-input")
+            const only = child(engineTab, "wasapi-only")
+            const save = child(engineTab, "save-wasapi")
+            compare(output.currentIndex, -1)
+            verify(!save.enabled)
+            output.currentIndex = 0
+            output.activated(0)
+            compare(input.count, 1)
+            input.currentIndex = 0
+            verify(!save.enabled)
+            only.currentIndex = 1
+            verify(save.enabled)
+            save.clicked()
+            compare(engineCommands.selected.input, "in")
+            compare(engineCommands.selected.output, "out")
+            compare(engineCommands.selected.mode, "shared")
+            compare(engineCommands.selected.only, "cue")
         }
 
         function test_restoringDisablesLifecycle() {

@@ -212,6 +212,7 @@ Item {
                         }
                         Styled.ComboBox {
                             id: wasapiOutput
+                            objectName: "wasapi-output"
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Sortie WASAPI")
                             model: tab.wasapiOutputs
@@ -221,6 +222,7 @@ Item {
                         }
                         Styled.ComboBox {
                             id: wasapiInput
+                            objectName: "wasapi-input"
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Entrée WASAPI")
                             model: tab.wasapiInputs
@@ -229,6 +231,7 @@ Item {
                         }
                         Styled.ComboBox {
                             id: wasapiOnly
+                            objectName: "wasapi-only"
                             Layout.fillWidth: true
                             visible: !!tab.selectedOutput && tab.selectedOutput.channels < 4
                             Accessible.name: qsTr("Écoute sur les sorties WASAPI 1–2")
@@ -239,6 +242,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: Theme.graphControlGap
                             ActionButton {
+                                objectName: "save-wasapi"
                                 label: qsTr("Enregistrer WASAPI partagé")
                                 enabled: !!tab.selectedOutput && wasapiInput.currentIndex >= 0
                                          && (tab.selectedOutput.channels >= 4 || wasapiOnly.currentIndex >= 0)
