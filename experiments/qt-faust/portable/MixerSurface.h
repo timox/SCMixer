@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "Strip.h"
+#include "LayoutStudio.h"
 #include "../Probe.h"
 #include <QJsonArray>
 #include <QJsonObject>
@@ -105,6 +106,27 @@ class Surface : public QWidget
     // Each callback restores the exact float and synchronizes its widget without emitting edits.
     QList<QList<std::function<void()>>> reset;
 
+    bool studio;
+    QJsonObject presentation;
+    QList<StudioItem> mixers, compression;
+
+    QString stripName(int strip) const
+    {
+        const auto name = strip < inputs ? QString("Platine %1").arg(strip + 1) : strip == inputs ? "Master" : "Cue";
+        return columnLabels.value(QString::number(strip)).toString(name);
+    }
+
+    QString stripKey(int strip) const { return QString("s%1.").arg(strip); }
+
+    QString widgetStyle(const QString &id) const { return presentation.value(id).toArray().at(2).toString(); }
+
+    static QAbstractSlider *sliderOf(const QString &style, bool vertical)
+    {
+        if (style == "dial")
+            return new QDial;
+        return new QSlider(vertical ? Qt::Vertical : Qt::Horizontal);
+    }
+
     QString caption(int strip, int param) const
     {
         const auto &entry = strip >= inputs && param == Air ? outputEqCaptions[0]
@@ -117,7 +139,8 @@ class Surface : public QWidget
 public:
     Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr, const QJsonObject &layoutOptions = {},
             const QString &modelName = {}, const QString &sourceVersion = {}, int inputs = 4,
-            const QJsonArray &program = {}, std::function<void(QString, QString)> dynamicsHelp = {})
+            const QJsonArray &program = {}, std::function<void(QString, QString)> dynamicsHelp = {},
+            StudioEdit studioEdit = {})
         : strips(data)
         , edited(std::move(onEdit))
         , inputs(inputs)
@@ -126,6 +149,8 @@ public:
         , program(program)
         , verticalEq(layoutOptions["verticalEq"].toBool())
         , dynamicsHelp(std::move(dynamicsHelp))
+        , studio(layoutOptions.value("studio").isObject())
+        , presentation(layoutOptions.value("studio").toObject())
     {
         auto root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
@@ -151,9 +176,32 @@ public:
         }
         for (int i = 0; i < inputs + 2; ++i)
             layout->addWidget(boxes.at(i < inputs && ordered ? order.at(i).toInt() : i), 1);
-        tabs->addTab(mixer, "Mixeur");
-        if (compressors)
-            tabs->addTab(compressors, "Compresseurs");
+        if (studio) {
+            mixer->setParent(this);
+            mixer->hide();
+            if (compressors) {
+                compressors->setParent(this);
+                compressors->hide();
+            }
+            auto newPage = [&](const QList<StudioItem> &items) {
+                StudioEdit pageEdit;
+                if (studioEdit)
+                    pageEdit = [this, studioEdit](const QJsonObject &positions) {
+                        auto update = presentation;
+                        for (auto it = positions.begin(); it != positions.end(); ++it)
+                            update[it.key()] = it.value();
+                        studioEdit(update);
+                    };
+                return studioPage(items, presentation, tabs, pageEdit);
+            };
+            tabs->addTab(newPage(mixers), "Mixeur");
+            if (!compression.isEmpty())
+                tabs->addTab(newPage(compression), "Compression");
+        } else {
+            tabs->addTab(mixer, "Mixeur");
+            if (compressors)
+                tabs->addTab(compressors, "Compresseurs");
+        }
         auto notice = new QTextBrowser;
         notice->setObjectName("mixer-notice");
         notice->setPlainText(
@@ -188,8 +236,12 @@ public:
     }
     void pair(int i, const QString &channels)
     {
-        QString name = i < inputs ? QString("Platine %1").arg(i + 1) : i == inputs ? "Master" : "Cue";
-        boxes[i]->setTitle(columnLabels[QString::number(i)].toString(name) + " · " + channels);
+        boxes[i]->setTitle(stripName(i) + " · " + channels);
+        if (studio) {
+            for (auto *label : findChildren<QLabel *>("studio-channel-pair"))
+                if (label->property("stripIndex").toInt() == i)
+                    label->setText(channels);
+        }
     }
     bool coversControls() const
     {
@@ -209,7 +261,11 @@ public:
                         missing.unite({Frequency, Resonance, Filter});
                 }
             }
-            for (auto *widget : boxes[i]->findChildren<QWidget *>()) {
+            const auto children = studio ? findChildren<QWidget *>() : boxes[i]->findChildren<QWidget *>();
+            for (auto *widget : children) {
+                if (studio
+                    && (!widget->property("mixerStrip").isValid() || widget->property("mixerStrip").toInt() != i))
+                    continue;
                 const auto param = widget->property("mixerParam");
                 if (param.isValid() && !missing.remove(param.toInt()))
                     return false;
@@ -231,9 +287,16 @@ private:
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
         const auto name = caption(strip, param);
-        auto d = new QSlider(vertical ? Qt::Vertical : Qt::Horizontal);
+        const auto id = stripKey(strip) + deckCaptions[param].key;
+        const auto style = widgetStyle(id);
+        if (!style.isEmpty())
+            vertical = style == "vertical";
+        auto d = sliderOf(style, vertical);
         d->setAccessibleName(name);
         d->setProperty("mixerParam", param);
+        d->setProperty("mixerStrip", strip);
+        if (studio)
+            mixers.append({id, stripName(strip) + " · " + name, control, {"dial", "vertical", "horizontal"}});
         auto title = new QLabel(name);
         title->setTextFormat(Qt::PlainText);
         title->setAlignment(Qt::AlignCenter);
@@ -259,7 +322,7 @@ private:
                                   + unit);
         };
         display(start);
-        connect(d, &QSlider::valueChanged, this, [this, display, &value, param](int i) {
+        connect(d, &QAbstractSlider::valueChanged, this, [this, display, &value, param](int i) {
             value = param == Frequency ? 30 * pow(10000. / 30, i / 1000.) : param == Resonance ? i / 1000. : i / 10.;
             display(value.load());
             if (param == Gain || param == Level)
@@ -285,7 +348,7 @@ private:
         }
         return control;
     }
-    QPushButton *compressor(int strip, const QJsonArray &step)
+    QPushButton *compressor(int strip, const QJsonArray &step, QObject *theme)
     {
         if (!compressors)
             compressors = new QStackedWidget;
@@ -295,7 +358,8 @@ private:
         effects.push_back(std::move(settings));
         auto page = new QWidget;
         auto body = new QVBoxLayout(page);
-        const auto title = QString("Platine %1 · Compresseur multibande %2").arg(strip + 1).arg(effects.size());
+        const auto title = QString("%1 · Compresseur %2").arg(stripName(strip)).arg(effects.size());
+        const auto prefix = stripKey(strip) + QString("c%1.").arg(effects.size() - 1);
         body->addWidget(new QLabel(title));
         auto stage = new QCheckBox("Compresseur actif");
         const bool enabled = step.at(2).toInt() != 0;
@@ -308,6 +372,10 @@ private:
             controls->enabled = enabled;
         });
         body->addWidget(stage);
+        if (studio) {
+            stage->setText("Actif");
+            compression.append({prefix + "enabled", title, stage, {}});
+        }
         auto columns = new QHBoxLayout;
         body->addLayout(columns);
         const char *names[] = {"Grave", "Médium", "Aigu"};
@@ -329,9 +397,12 @@ private:
             columns->addWidget(box);
             auto form = new QFormLayout(box);
             const auto group = QString::fromLatin1(groups[band]);
-            auto label = [this, group](const QString &title, const QString &key) {
-                auto link = new QLabel(dynamicsHelp ? QString("<a href=\"%1\">%2</a>").arg(key, title.toHtmlEscaped())
-                                                    : title);
+            const auto linkColor = theme ? theme->property("accent").toString() : QString("#83cdd6");
+            auto label = [this, group, linkColor](const QString &title, const QString &key) {
+                auto link = new QLabel(
+                    dynamicsHelp
+                        ? QString("<a href=\"%1\" style=\"color:%2\">%3</a>").arg(key, linkColor, title.toHtmlEscaped())
+                        : title);
                 if (dynamicsHelp) {
                     link->setTextInteractionFlags(Qt::LinksAccessibleByKeyboard | Qt::LinksAccessibleByMouse);
                     link->setToolTip("Ouvrir la fiche DSP");
@@ -354,6 +425,9 @@ private:
                 bypass->setChecked(off);
                 flag = off;
             });
+            if (studio)
+                compression.append(
+                    {prefix + group + ".bypass", stripName(strip) + " · " + names[band] + " · Contourner", bypass, {}});
             form->addRow(label("Contourner", "bypass"), bypass);
             for (int i = 0; i < 5; ++i) {
                 const auto &field = fields[i];
@@ -369,12 +443,49 @@ private:
                 value = initial;
                 input->setValue(initial);
                 connect(input, &QDoubleSpinBox::valueChanged, this, [&value](double v) { value = v; });
+                const auto fieldId = prefix + group + "." + field.key;
+                const auto style = widgetStyle(fieldId);
+                auto widget = new QWidget;
+                auto stack = new QVBoxLayout(widget);
+                stack->setContentsMargins(0, 0, 0, 0);
+                if (studio && dynamicsHelp)
+                    stack->addWidget(label("Fiche DSP", field.key));
+                stack->addWidget(input);
+                QAbstractSlider *shape = nullptr;
+                if (studio && (style == "dial" || style == "vertical" || style == "horizontal")) {
+                    shape = sliderOf(style, style == "vertical");
+                    shape->setAccessibleName(input->accessibleName());
+                    shape->setRange(0, 1000);
+                    const auto fromValue = [field](double v) {
+                        return qRound(1000 * (v - field.min) / (field.max - field.min));
+                    };
+                    shape->setValue(fromValue(initial));
+                    stack->addWidget(shape, 1, style == "horizontal" ? Qt::Alignment{} : Qt::AlignHCenter);
+                    connect(shape, &QAbstractSlider::valueChanged, input, [input, field](int n) {
+                        input->setValue(field.min + (field.max - field.min) * n / 1000.);
+                    });
+                    connect(input, &QDoubleSpinBox::valueChanged, shape, [shape, fromValue](double v) {
+                        const QSignalBlocker blocker(shape);
+                        shape->setValue(fromValue(v));
+                    });
+                }
                 reset[strip].append([input, &value, initial] {
-                    QSignalBlocker blocker(input);
                     input->setValue(initial);
                     value = initial;
                 });
-                form->addRow(label(QString::fromUtf8(field.name), QString::fromLatin1(field.key)), input);
+                if (studio)
+                    compression.append(
+                        {fieldId,
+                         stripName(strip)
+                             + QString(" · %1%2 · %3")
+                                   .arg(names[band],
+                                        effects.size() > 1 ? QString(" %1").arg(effects.size()) : QString(),
+                                        i == 1       ? "Pente sous seuil"
+                                            : i == 2 ? "Pente au-dessus"
+                                                     : field.name),
+                         widget,
+                         {"number", "dial", "vertical", "horizontal"}});
+                form->addRow(label(field.name, field.key), widget);
             }
         }
         body->addStretch();
@@ -405,6 +516,9 @@ private:
             b->setAccessibleName(name);
             b->setCheckable(true);
             b->setProperty("mixerParam", key);
+            b->setProperty("mixerStrip", i);
+            if (studio)
+                mixers.append({stripKey(i) + deckCaptions[key].key, stripName(i) + " · " + name, b, {}});
             const bool initial = s.p[key].load() != 0;
             auto show = [b, name, key](bool on) {
                 if (key == Filter)
@@ -451,7 +565,7 @@ private:
                 const int kind = step.at(0).toInt();
                 if (kind == 2) {
                     if (step.size() == 48)
-                        stages->addWidget(compressor(i, step));
+                        stages->addWidget(compressor(i, step, theme));
                     continue;
                 }
                 const bool eq = kind == 0;
@@ -511,6 +625,25 @@ private:
             edited();
         });
         g->addWidget(restore, 6, 0, 1, 2);
+        if (studio) {
+            auto meter = new QWidget;
+            auto layout = new QVBoxLayout(meter);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(1);
+            auto pairLabel = new QLabel;
+            pairLabel->setObjectName("studio-channel-pair");
+            pairLabel->setProperty("stripIndex", i);
+            pairLabel->setAlignment(Qt::AlignCenter);
+            layout->addWidget(pairLabel);
+            layout->addWidget(scope[i]);
+            mixers.append({stripKey(i) + "probe", stripName(i) + " · Sonde", meter, {}});
+            auto levels = new QWidget;
+            auto stereo = new QHBoxLayout(levels);
+            for (int k = 0; k < 2; ++k)
+                stereo->addWidget(meters[i * 2 + k]);
+            mixers.append({stripKey(i) + "meters", stripName(i) + " · Niveaux G/D", levels, {}});
+            mixers.append({stripKey(i) + "reset", stripName(i), restore, {}});
+        }
         return box;
     }
 };

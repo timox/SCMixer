@@ -28,7 +28,7 @@ LABELS = {"gain", "air", "presence", "body", "bass", "frequency", "resonance",
 
 
 def validate_layout(layout, inputs):
-    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder"}:
+    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio"}:
         raise ValueError("Présentation Mixer invalide")
     if type(layout.get("verticalEq", False)) is not bool:
         raise ValueError("Orientation EQ invalide")
@@ -46,6 +46,25 @@ def validate_layout(layout, inputs):
         if (type(label) is not str or label != label.strip() or not 1 <= len(label) <= 12
                 or not label.isprintable() or any(ord(char) > 0xffff for char in label)):
             raise ValueError("Chaque libellé Mixer doit contenir 1 à 12 caractères imprimables")
+
+    studio = layout.get("studio", {})
+    if type(studio) is not dict:
+        raise ValueError("Disposition du studio invalide")
+    occupied = set()
+    for key, cell in studio.items():
+        match = re.fullmatch(r"s(0|[1-9][0-9]{0,2})\.(?:(c(0|[1-9][0-9]{0,2})\.(?:low\.|mid\.|high\.)?)?([a-zA-Z]+))", key)
+        if not match or int(match[1]) >= inputs + 2 or (match[2] and int(match[1]) >= inputs):
+            raise ValueError("Contrôle du studio invalide")
+        if type(cell) is not list or len(cell) != 3:
+            raise ValueError("Case du studio invalide")
+        col, row, kind = cell
+        if (type(col) is not int or type(row) is not int or not 0 <= col < 8 or not 0 <= row < 2048
+                or type(kind) is not str or kind not in ("", "dial", "vertical", "horizontal", "number")):
+            raise ValueError("Position ou forme du studio invalide")
+        location = (bool(match[2]), col, row)
+        if location in occupied:
+            raise ValueError("Deux commandes du studio occupent la même case")
+        occupied.add(location)
 
 
 ICON_LIMIT = 40 * 1024

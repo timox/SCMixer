@@ -32,6 +32,27 @@ tranches neutres à appliquer puis à modifier.
    ce fichier au workflow Windows pour produire un ZIP avec l’exécutable
    versionné et ses dépendances.
 
+## Disposer les commandes dans le studio
+
+Dans **Modifier la maquette…**, cochez **Studio graphique** pour disposer les
+commandes sur le canevas. Glissez l’en-tête d’une commande vers une case. Deux
+commandes échangent leur place lorsque la destination est occupée. Le menu
+de l’en-tête contient aussi les déplacements au clavier et les formes
+disponibles pour le réglage. Le gain peut devenir un potentiomètre ou un
+fader. Le seuil ou l’attaque d’un compresseur peuvent aussi être présentés
+sous forme numérique.
+
+Les onglets **Mixeur** et **Compression** ont chacun leur disposition. Les
+sondes et les commandes de réinitialisation du mixeur sont également
+déplaçables. Les réglages du modèle restent associés aux mêmes paramètres.
+La disposition est enregistrée avec la maquette après **Appliquer**, puis
+confirmée avec **Associer la maquette**.
+
+Pour lancer un build manuel, **GitHub Actions → Copier le JSON pour le
+workflow** place la maquette associée dans le presse-papiers. **Ouvrir la
+compilation Windows** ouvre la page du workflow. Le champ `model` reçoit le
+JSON et **Run workflow** déclenche la compilation.
+
 ## Si l’enregistrement de la maquette échoue
 
 Le message indique l’opération, le fichier de préférences et la cause retournée

@@ -185,6 +185,34 @@ private slots:
                                 {"labels", QJsonObject{{"presence", "Prés."}}},
                                 {"columnOrder", QJsonArray{1, 0, 2, 3}}});
         QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), data);
+        QTimer::singleShot(0, [&] {
+            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(editor);
+            auto closeEditor = qScopeGuard([editor] { editor->reject(); });
+            editor->findChild<QCheckBox *>("mixer-studio")->setChecked(true);
+            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
+            QTRY_VERIFY(live->findChild<QPushButton *>("studio-handle"));
+            const auto tiles = live->findChildren<QWidget *>("studio-tile");
+            const auto gain = std::find_if(tiles.begin(), tiles.end(), [](const auto *tile) {
+                return tile->property("studioId").toString() == "s0.gain";
+            });
+            QVERIFY(gain != tiles.end());
+            auto dial = (*gain)->findChild<QAction *>("studio-kind-dial");
+            QVERIFY(dial);
+            dial->trigger();
+            QTRY_VERIFY(live->findChild<QDial *>());
+            closeEditor.dismiss();
+            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        customize->click();
+        QVERIFY(associate->isEnabled());
+        associate->click();
+        auto copy = preview.findChild<QAction *>("copy-portable-json");
+        QVERIFY(copy && copy->isEnabled());
+        copy->trigger();
+        const auto copied = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
+        QCOMPARE(copied["layout"].toObject()["studio"].toObject()["s0.gain"].toArray().at(2).toString(),
+                 QString("dial"));
     }
 
     void portableMultibandControls()
@@ -231,6 +259,74 @@ private slots:
         mixer.findChildren<QPushButton *>("reset-strip").first()->click();
         QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -24.f);
         QCOMPARE(fields.first()->value(), -24.);
+    }
+
+    void studioMovesControlsAndKeepsBindings()
+    {
+        Strip strips[3];
+        QJsonArray effect{2, 0, 1, 250, 4000};
+        for (int i = 0; i < 8; ++i) {
+            effect.append(1);
+            effect.append(0);
+        }
+        const QJsonArray band{1, -24, 1, .25, 10, 100, 1, 0, 0};
+        for (int i = 0; i < 3; ++i)
+            for (const auto &v : band)
+                effect.append(v);
+        QJsonArray chain;
+        chain.append(effect);
+        QJsonArray program;
+        program.append(chain);
+
+        QJsonObject draft;
+        Mixer::Surface edit(
+            strips, [] {}, nullptr, QJsonObject{{"studio", QJsonObject{}}}, {}, {}, 1, program, {},
+            [&](QJsonObject update) { draft = std::move(update); });
+        auto tile = [](Mixer::Surface &surface, const QString &id) -> QWidget * {
+            const auto tiles = surface.findChildren<QWidget *>("studio-tile");
+            const auto found = std::find_if(tiles.begin(), tiles.end(),
+                                            [&](QWidget *card) { return card->property("studioId").toString() == id; });
+            return found == tiles.end() ? nullptr : *found;
+        };
+        auto threshold = tile(edit, "s0.c0.low.thresholdDb");
+        QVERIFY(threshold);
+        auto dialAction = threshold->findChild<QAction *>("studio-kind-dial");
+        QVERIFY(dialAction);
+        dialAction->trigger();
+        QCOMPARE(draft.value("s0.c0.low.thresholdDb").toArray().at(2).toString(), QString("dial"));
+        const auto compressorDraft = draft;
+
+        auto gain = tile(edit, "s0.gain");
+        QVERIFY(gain);
+        auto handle = gain->findChild<QPushButton *>("studio-handle");
+        QVERIFY(handle);
+        auto cue = tile(edit, "s0.cue");
+        QVERIFY(cue);
+        edit.show();
+        QCoreApplication::processEvents();
+        const auto start = handle->rect().center();
+        const auto target = cue->mapToGlobal(cue->rect().center());
+        QTest::mousePress(handle, Qt::LeftButton, Qt::NoModifier, start);
+        const auto local = handle->mapFromGlobal(target);
+        QMouseEvent drop(QEvent::MouseButtonRelease, local, target, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(handle, &drop);
+        QCOMPARE(draft.value("s0.gain").toArray().at(0).toInt(), 1);
+        QCOMPARE(draft.value("s0.cue").toArray().at(0).toInt(), 0);
+        for (auto it = compressorDraft.begin(); it != compressorDraft.end(); ++it)
+            draft.insert(it.key(), it.value());
+        Strip playback[3];
+        Mixer::Surface portable(playback, [] {}, nullptr, QJsonObject{{"studio", draft}}, {}, {}, 1, program);
+        QVERIFY(portable.coversControls());
+        QCOMPARE(tile(portable, "s0.gain")->property("studioPosition").toPoint(), QPoint(1, 0));
+        threshold = tile(portable, "s0.c0.low.thresholdDb");
+        QVERIFY(threshold);
+        auto knob = threshold->findChild<QDial *>();
+        QVERIFY(knob);
+        knob->setValue(500);
+        QCOMPARE(playback[0].dynamics[0]->band[0][1].load(), -40.f);
+        portable.findChild<QPushButton *>("reset-strip")->click();
+        QCOMPARE(playback[0].dynamics[0]->band[0][1].load(), -24.f);
+        QCOMPARE(knob->value(), 700);
     }
 
     void resetUsesSavedStripValues()
