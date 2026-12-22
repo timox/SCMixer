@@ -20,6 +20,7 @@ ColumnLayout {
     property alias appliedVariant: own.appliedVariant
     property alias dspTarget: own.dspTarget
     property alias stage: own.stage
+    property alias highlightedField: own.hoveredControl
     property alias notesLocation: own.notesLocation
     readonly property int activeSection: sections.currentIndex
     property bool embedded: false

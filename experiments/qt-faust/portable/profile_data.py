@@ -13,6 +13,16 @@ BOUNDS = [(-60, 12), (-30, 6), (-30, 6), (-30, 6), (-30, 6),
           (30, 10000), (.5, 6), (0, 1), (-60, 0), (0, 1), (0, 1)]
 
 
+VCF_EXTRA = [(0, 1)] * 3 + [(.05, 10), (0, 4)]
+BAND_BOUNDS = [(0, 1), (-80, 0), (.05, 10), (.05, 10), (1, 100), (10, 1000), (0, 16), (-1, 1), (0, 2)]
+MULTIBAND_BOUNDS = [(20, 20000)] * 2 + [(0, 4), (-1, 1)] * 8 + BAND_BOUNDS * 3
+
+
+def within(values, bounds):
+    return len(values) == len(bounds) and all(type(v) in (int, float) and lo <= v <= hi
+                                             for v, (lo, hi) in zip(values, bounds))
+
+
 LABELS = {"gain", "air", "presence", "body", "bass", "frequency", "resonance",
           "filter", "level", "mute", "cue", "high", "mid", "low"}
 
@@ -62,7 +72,7 @@ def decode_icon(value):
 
 
 def validate(data):
-    if type(data) is not dict or not {"first", "strips"} <= set(data) or set(data) - {"first", "strips", "stripScales", "program"}:
+    if type(data) is not dict or not {"first", "strips"} <= set(data) or set(data) - {"first", "strips", "stripScales", "stripOptions", "program"}:
         raise ValueError("Invalid DJ profile")
     first, strips = data["first"], data["strips"]
     if type(first) is not list or type(strips) is not list or not 3 <= len(first) <= 130 or len(strips) != len(first):
@@ -73,6 +83,11 @@ def validate(data):
         raise ValueError("Invalid strip scales")
     if any(type(n) is not int or not 1 <= n <= 255 for n in first):
         raise ValueError("Invalid ASIO channel")
+    options = data.get("stripOptions", [[0, 0, 0, 1, 0]] * len(first))
+    if type(options) is not list or len(options) != len(first) or any(
+            type(row) is not list or not within(row, [(0, 1), (0, 2), (0, 2), (0, 4), (-1, 1)]) or row[0] not in (0, 1)
+            or (i >= inputs and (row[:2] != [0, 0] or row[3:] != [1, 0])) for i, row in enumerate(options)):
+        raise ValueError("Invalid strip options")
     if "program" in data:
         program = data["program"]
         if type(program) is not list or len(program) != inputs:
@@ -82,12 +97,16 @@ def validate(data):
                 raise ValueError("Invalid strip program")
             live = set()
             for step in chain:
-                if type(step) is not list or len(step) < 3 or any(type(v) is not int or v not in (0, 1) for v in step[:3]):
+                if (type(step) is not list or len(step) < 3 or type(step[0]) is not int or step[0] not in (0, 1, 2)
+                        or any(type(v) is not int or v not in (0, 1) for v in step[1:3])):
                     raise ValueError("Invalid effect")
                 kind, controlled, _, *params = step
-                bounds = BOUNDS[1:5] if kind == 0 else BOUNDS[5:7]
-                if len(params) != len(bounds) or any(type(v) not in (int, float) or not lo <= v <= hi
-                                                    for v, (lo, hi) in zip(params, bounds)):
+                if kind == 2:
+                    if (controlled or not within(params, MULTIBAND_BOUNDS) or params[0] >= params[1]
+                            or any(params[i] not in (0, 1) for i in (18, 27, 36))):
+                        raise ValueError("Invalid multiband settings")
+                elif not within(params, BOUNDS[1:5] if kind == 0 else
+                                BOUNDS[5:7] + (VCF_EXTRA if len(params) != 2 else [])):
                     raise ValueError("Invalid effect settings")
                 if controlled:
                     if kind in live:
@@ -131,7 +150,11 @@ def generate(payload, folder, model_name=""):
     program = data.get("program")
     effects, offsets = [], [0]
     for chain in program if program is not None else [[]] * inputs:
-        effects.extend([step[:3] + [step[3:] + [0] * (7 - len(step))] for step in chain])
+        for step in chain:
+            params = step[3:]
+            if step[0] == 1 and len(params) == 2:
+                params += [1, 0, 0, 1, 0]
+            effects.append(step[:3] + [params])
         offsets.append(len(effects))
     literal = lambda a: json.dumps(a, allow_nan=False).replace("[", "{").replace("]", "}")
     (folder / "Profile.h").write_text(
@@ -139,7 +162,8 @@ def generate(payload, folder, model_name=""):
         "inline constexpr int firstChannel[]=" + literal(data["first"]) +
         ";\ninline constexpr double initial[][11]=" + literal(data["strips"]) + ";\n" +
         "inline constexpr double stripScales[]=" + literal(data.get("stripScales", [1] * inputs)) + ";\n" +
-        "struct EffectStep { int kind, live, enabled; double params[4]; };\n" +
+        "inline constexpr double stripOptions[][5]=" + literal(data.get("stripOptions", [[0, 0, 0, 1, 0]] * len(data["first"]))) + ";\n" +
+        "struct EffectStep { int kind, live, enabled; double params[45]; };\n" +
         "inline constexpr bool hasProgram=" + str(program is not None).lower() + ";\n" +
         "inline constexpr EffectStep effectProgram[]=" + literal(effects or [[0, 0, 0, [0, 0, 0, 0]]]) + ";\n" +
         "inline constexpr int effectOffsets[]=" + literal(offsets) + ";\n" +
@@ -172,8 +196,9 @@ def generate(payload, folder, model_name=""):
         {**deepcopy(deck), "name": f"Platine {i+1}"} if i >= len(model["inputs"]) else model["inputs"][i]
         for i in range(inputs)
     ]
-    if "stripScales" in data:
-        model["stripScales"] = data["stripScales"]
+    for key in ("stripScales", "stripOptions"):
+        if key in data:
+            model[key] = data[key]
     if program is not None:
         model["program"] = program
     for i, strip in enumerate(model["inputs"] + model["outputs"]):

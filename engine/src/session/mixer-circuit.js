@@ -65,14 +65,18 @@ export function mixerCircuit({ sources, lanes }) {
   return { columns, common, problems };
 }
 
-export function previewCircuit(circuit, lanes) {
-  const chain = (steps, kind) =>
-    mixerSteps(steps).map((step) => ({ label: mixerStepLabel(step, kind), bypass: step.bypass }));
+export function previewCircuit(circuit, lanes, portableTag) {
+  const chain = (steps, kind, scope) =>
+    mixerSteps(steps).map((step) => ({
+      label: mixerStepLabel(step, kind),
+      bypass: step.bypass,
+      portableTag: portableTag(step, scope) ?? null,
+    }));
   return {
     columns: circuit.columns.map(({ lane, input, group, steps }) => ({
       name: group ? `Entrées ${input.first}–${input.first + 1}` : lane.name,
       first: input.first,
-      steps: chain(steps, lane.kind),
+      steps: chain(steps, lane.kind, 'input'),
     })),
     common: circuit.common.map((group) => ({
       name: group.owner.name,
@@ -84,7 +88,7 @@ export function previewCircuit(circuit, lanes) {
       .filter((lane) => lane.kind === 'output')
       .map((lane) => ({
         name: lane.name,
-        steps: chain(lane.steps, lane.kind),
+        steps: chain(lane.steps, lane.kind, 'output'),
       })),
   };
 }

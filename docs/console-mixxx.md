@@ -118,7 +118,8 @@ fichier `Mixer.scmixer.json` au format `scmixer.mixer.v2`.
 `first` donne le premier canal de chaque paire d’entrée, puis de Master et Cue.
 `strips` contient les valeurs initiales de chaque tranche. `program` contient
 la suite d’effets de chaque tranche dans l’ordre du circuit. `stripScales`
-contient, si nécessaire, les coefficients appliqués à la sommation. `layout`
+contient, si nécessaire, les coefficients appliqués à la sommation.
+`stripOptions` porte le coupe-DC, les temps de lissage et les réglages de lecture d’entrée. `layout`
 contient les choix de présentation, dont l’ordre visuel des colonnes et les
 libellés. Gardez le modèle SCMixer pour modifier le circuit.
 
@@ -135,7 +136,7 @@ Pour lancer la compilation, installer [GitHub CLI](https://cli.github.com/) sur 
 3. Envoyer le fichier à l’aide de la commande ci-dessus. GitHub reçoit les indices de canaux et les valeurs de réglage, ainsi que l’éventuel nom public fourni à la commande. Vérifier que les tâches portable, verify-zip et draft ont réussi, puis extraire tout le ZIP du brouillon et lancer l’exécutable versionné.
 
 Le générateur suit les chaînes stéréo composées de gain, DJ EQ 4, DJ VCF
-et mixage vers Master et Cue. Le nombre de sondes correspond aux entrées
+et compresseur multibande, avec mixage vers Master et Cue. Le nombre de sondes correspond aux entrées
 et sorties stéréo. Les limites et les traitements indisponibles sont détaillés
 dans le [guide de préparation](preparer-une-maquette-portable.md).
 

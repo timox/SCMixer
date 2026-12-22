@@ -391,7 +391,7 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
     assert.equal((await edit()).status, 200);
   }
   lane.steps[0].settings.dcBlock = true;
-  assert.equal((await edit()).status, 400);
+  assert.deepEqual((await edit()).body.stripOptions[0], [1, 0, 0, 1, 0]);
   lane.steps[0].settings.dcBlock = false;
   lane.steps[1].variant.formula = 'input';
   assert.equal((await edit()).status, 400);
@@ -420,10 +420,11 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   const edited = await post({ name: 'Quatre compresseurs', template: 'session' });
   assert.equal(edited.status, 201);
   const result = await h.call('GET', '/api/presets/' + edited.body.id + '/portable');
-  assert.equal(result.status, 400);
-  const errors = result.body.error.message.split('\n');
-  assert.equal(errors.length, 4);
-  for (let i = 0; i < 4; i++) assert.match(errors[i], new RegExp('Platine ' + (i + 1) + '.*Compresseur multibande'));
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.deepEqual(
+    result.body.program.map((chain) => chain.filter(([kind]) => kind === 2).length),
+    [1, 1, 1, 1],
+  );
 
   for (const { id } of h.store.load().sources) assert.equal((await h.call('DELETE', '/api/sources/' + id)).status, 204);
   const source = await h.call('POST', '/api/sources', {
@@ -451,18 +452,18 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   assert.equal(compressor.status, 200);
   const separated = await post({ name: 'Quatre branches stéréo', template: 'session' });
   const resultOnBranches = await h.call('GET', '/api/presets/' + separated.body.id + '/portable');
-  assert.equal(resultOnBranches.status, 400);
-  assert.match(resultOnBranches.body.error.message, /Paire 9–10.*Compresseur multibande/);
-  assert.doesNotMatch(resultOnBranches.body.error.message, /Sources dans ce modèle : 1|Routage en plusieurs branches/);
+  assert.equal(resultOnBranches.status, 200, JSON.stringify(resultOnBranches.body));
+  assert.deepEqual(resultOnBranches.body.program[0][0].slice(0, 5), [2, 0, 1, 250, 4000]);
   const review = (await h.call('GET', '/api/presets/' + separated.body.id + '/mixer-preview')).body;
   assert.deepEqual(
     review.columns.map(({ first }) => first),
     [9, 11, 13, 15],
   );
   assert.match(review.columns[0].steps[0].label, /Compresseur multibande/);
+  assert.equal(review.columns[0].steps[0].portableTag, 'bandCompressor');
   const live = (await h.call('GET', '/api/state')).body.engine.mixerCheck;
   assert.equal(live.strips, 4);
-  assert.deepEqual(live.problems, review.problems);
+  assert.deepEqual(live.problems, []);
   const step = compressor.body.lane.steps[0];
   const removed = await h.call(
     'DELETE',
@@ -483,6 +484,11 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   const lane = snapshot.lanes.find(({ sourceId }) => sourceId === source.id);
   const eq = lane.steps.find((step) => step.variant?.name.endsWith('DJ EQ 4'));
   const vcf = lane.steps.find((step) => step.variant?.name.endsWith('DJ VCF'));
+  vcf.variant.values = { bandMix: 0.6, sweepOct: 2 };
+  lane.steps[0].settings.dcBlock = true;
+  lane.steps[0].settings.mul = 2.24;
+  lane.steps[0].settings.add = -0.125;
+  lane.steps.at(-1).settings.controlLag = 2;
   const fixedEq = structuredClone(eq);
   fixedEq.id = 'second-eq';
   fixedEq.variant.values = { bassDb: -6 };
@@ -512,4 +518,6 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
     ],
   );
   assert.equal(result.program[0][2].at(-1), -6);
+  assert.deepEqual(result.program[0][0].slice(5), [1, 0.6, 0, 1, 2]);
+  assert.deepEqual(result.stripOptions[0], [1, 0, 2, 2.24, -0.125]);
 });

@@ -18,10 +18,15 @@ profile = inputs.get("model", "")
 if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
     # Qualify the package with the same optional fields an exported maquette supplies.
     fixture_icon = src.parents[2] / "desktop/resources/scmixer.ico"
+    compander = [2, 0, 1, 250, 4000] + [1, 0] * 8 + [0, -20, 1, .25, 10, 100, 1, 0, 0] * 3
     profile = json.dumps(dict(
-        format="scmixer.mixer.v2", first=[1, 3, 5, 1, 3], strips=[DEFAULT] * 5,
-        program=[[[1, 1, 0, 1000, .707], [0, 1, 1, 0, 0, 0, 0]], [], [[0, 1, 1, 0, 0, 0, 0]]],
-        stripScales=[1, .5, 1],
+        format="scmixer.mixer.v2", first=[9, 11, 13, 15, 1, 3], strips=[DEFAULT] * 6,
+        program=[
+            [[1, 1, 1, 1000, .707, 1, .5, .2, 2, 1], [0, 1, 1, 0, 0, 0, 0], compander],
+            [compander], [[0, 1, 1, 0, 0, 0, 0], compander], [compander],
+        ],
+        stripOptions=[[1, 0, 2, 2.24, 0]] * 4 + [[0, 0, 2, 1, 0], [0, 0, 0, 1, 0]],
+        stripScales=[1, .5, 1, 1],
         layout={"verticalEq": True, "labels": {"presence": "Prés."}},
         scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
         icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
@@ -36,6 +41,9 @@ flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DE
 for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
     run(*flags,cpu,"-shared","-I",out,"-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+multiband_test = Path("test-multiband.exe")
+run(*flags, src/"test_multiband.cpp", "-o", multiband_test)
+run(multiband_test.resolve())
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")

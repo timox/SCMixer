@@ -33,16 +33,25 @@ tranches neutres à appliquer puis à modifier.
 
 ## Capacités du moteur actuel
 
-Le moteur couvre le gain, le DJ EQ 4, le DJ VCF et le mixage stéréo vers Master
-et Cue. Il applique les effets dans leur ordre d’origine, y compris les
+Le badge **Portable** indique un traitement pris en charge à son emplacement.
+Le moteur couvre le gain avec coupe-DC, le DJ EQ 4, le DJ VCF avec modulation,
+le compresseur multibande par tranche et le mixage stéréo vers Master et Cue. Il applique les effets dans leur ordre d’origine, y compris les
 répétitions. La première occurrence réglable de chaque effet fournit les
 commandes de jeu. Les paramètres des occurrences suivantes figurent dans les
 constantes. Pour une source séparée, les réglages partagés d’entrée et de
 mixage donnent leurs valeurs initiales aux tranches, où ils deviennent
 réglables indépendamment.
 
-Le multibande, les VST, les DSP sans équivalent C++ et les routages de transit
-sont signalés avec leur emplacement. Ils empêchent l’export. Le préparateur
+Le réglage du multibande s’ouvre dans l’onglet **Compresseurs** de la même fenêtre.
+Chaque occurrence expose les commandes de ses trois bandes. Les fréquences de
+répartition et les réglages avancés restent ceux du modèle et figurent dans
+ses constantes. Les trois bandes contournées restituent le signal direct.
+À 48 kHz, le détecteur stéréo suit le niveau crête maximal. Le gain varie par
+échantillon dans le portable. SuperCollider calcule une rampe de gain par bloc,
+ce qui peut produire des écarts sur les transitoires.
+
+Les VST, les DSP sans équivalent C++ et les routages de transit sont signalés
+avec leur emplacement. Ils empêchent l’export. Le préparateur
 vérifie aussi que la surface de commandes tient dans une seule fenêtre. Le
 portable a une sonde stéréo par entrée et par sortie.
 

@@ -15,6 +15,7 @@ class MixerPreview : public QDialog
     QJsonObject layoutOptions;
     QByteArray icon;
     QObject *theme;
+    std::function<bool(QString, QString, QString)> openSheet;
     QScrollArea *scroll;
     static constexpr int iconLimit = 40 * 1024;
 
@@ -59,6 +60,9 @@ class MixerPreview : public QDialog
             for (const auto &item : steps) {
                 const auto stage = item.toObject();
                 auto label = new QLabel(stage["label"].toString()
+                                        + (!stage["portableTag"].isNull() && stage["portableTag"].isString()
+                                               ? tr(" · Portable")
+                                               : QString())
                                         + (stage["bypass"].toBool() ? tr(" · Contourné") : QString()));
                 label->setTextFormat(Qt::PlainText);
                 label->setWordWrap(true);
@@ -123,7 +127,12 @@ class MixerPreview : public QDialog
         }
         surface = new Mixer::Surface(
             strips.get(), [] {}, theme, layoutOptions, modelName, sourceVersion, rows.size() - 2,
-            recipe.value("program").toArray());
+            recipe.value("program").toArray(),
+            [this](const QString &group, const QString &field) {
+                if (!openSheet("source", "bandCompressor/" + group, field))
+                    QMessageBox::warning(this, tr("Fiche DSP"),
+                                         tr("Fiche multibande indisponible. Vérifiez le moteur."));
+            });
         for (qsizetype i = 0; i < rows.size(); ++i) {
             surface->scope[i]->setProperty("numeric", true);
             const int n = pairs.at(i).toInt();
@@ -365,10 +374,12 @@ class MixerPreview : public QDialog
 
 public:
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
-                 std::function<bool(QString, QString)> openSheet, const QString &revision, const QJsonArray &constants)
+                 std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
+                 const QJsonArray &constants)
         : modelName(name)
         , sourceVersion(installedVersion())
         , theme(theme)
+        , openSheet(openSheet)
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
         associationKey = "portable/scmixer.mixer.v2/" + revision;
@@ -434,7 +445,7 @@ public:
         docs->setMenu(menu);
         auto sheet = [menu, openSheet, status](QString label, QString scope, QString stage) {
             menu->addAction(label, [=] {
-                if (!openSheet(scope, stage))
+                if (!openSheet(scope, stage, {}))
                     status->setText(
                         tr("Fiche %1 indisponible · Vérifiez la connexion au moteur et le dictionnaire DSP.")
                             .arg(label));

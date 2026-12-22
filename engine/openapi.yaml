@@ -1648,6 +1648,10 @@ paths:
                     type: array
                     description: Effets de chaque tranche dans l’ordre du circuit, avec contrôles exportés ou constants.
                     items: { type: array, items: { type: array, items: { type: number } } }
+                  stripOptions:
+                    type: array
+                    description: Par tranche, coupe-DC, lissages du gain d’entrée et du volume en secondes, multiplication et offset de la lecture.
+                    items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
                   stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
                   strips: { type: array, minItems: 3, maxItems: 130, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -1667,7 +1671,22 @@ paths:
                 required: [columns, common, outputs, revision]
                 properties:
                   revision: { type: string }
-                  columns: { type: array, items: { type: object } }
+                  columns:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        first: { type: integer, minimum: 1 }
+                        steps:
+                          type: array
+                          items:
+                            type: object
+                            required: [label, portableTag]
+                            properties:
+                              label: { type: string }
+                              bypass: { type: boolean }
+                              portableTag: { type: [string, 'null'], description: Identifiant du traitement pris en charge dans ce contexte. }
                   common: { type: array, items: { type: object } }
                   outputs: { type: array, items: { type: object } }
                   problems: { type: array, items: { type: string } }

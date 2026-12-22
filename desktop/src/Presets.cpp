@@ -185,7 +185,7 @@ void Presets::preparePortable(const QString &id)
         const auto constants = profile.take("constants").toArray();
         // Preserve the export contract even when the preview comes from a remote engine.
         QJsonObject recipe;
-        for (const auto *key : {"first", "strips", "program", "stripScales"})
+        for (const auto *key : {"first", "strips", "program", "stripScales", "stripOptions"})
             if (profile[key].isArray())
                 recipe.insert(key, profile[key]);
         obj["profile"] = recipe;
