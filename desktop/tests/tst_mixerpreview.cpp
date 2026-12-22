@@ -41,6 +41,40 @@ private slots:
             QVERIFY(blocked.compatibilityError().contains("Paire 9–10"));
             QVERIFY(!blocked.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
         }
+        {
+            // A regular file in place of the settings directory reproduces a denied write for any account.
+            QFile unavailable(tmp.filePath("no-settings-directory"));
+            QVERIFY(unavailable.open(QIODevice::WriteOnly));
+            unavailable.close();
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, unavailable.fileName());
+            const QJsonObject compact{{"first", QJsonArray{9, 3, 1}},
+                                      {"strips", QJsonArray{rows.at(0), rows.at(4), rows.at(5)}}};
+            const auto payload = QJsonDocument(compact).toJson();
+            const auto failedRevision = QString(64, 'c');
+            QStringList errors;
+            auto logFailure = [&](const QString &message) {
+                errors << message;
+            };
+            MixerPreview failed(
+                "Écriture refusée", payload, theme, [](auto, auto, auto) { return false; }, failedRevision, {},
+                logFailure);
+            QVERIFY2(failed.compatibilityError().isEmpty(), qPrintable(failed.compatibilityError()));
+            auto confirm = failed.findChild<QPushButton *>("associate-mixer-layout");
+            QVERIFY(confirm && confirm->isEnabled());
+            confirm->click();
+            QCOMPARE(errors.size(), 1);
+            QVERIFY(errors.first().contains("Enregistrer l’association"));
+            QVERIFY(errors.first().contains("no-settings-directory"));
+            const auto labels = failed.findChildren<QLabel *>();
+            QVERIFY(std::any_of(labels.begin(), labels.end(), [](const auto *label) {
+                return label->text().contains("Réglages valables dans cette fenêtre");
+            }));
+            QCOMPARE(failed.writeFile(tmp.filePath("export-sans-preferences.json")), QString());
+            MixerPreview reopened("Écriture refusée", payload, theme, [](auto, auto, auto) { return false; },
+                                  failedRevision, {});
+            QVERIFY(reopened.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
+        }
         const auto revision = QString(64, QLatin1Char('a'));
         QStringList sheets;
         MixerPreview preview(
@@ -107,7 +141,10 @@ private slots:
             return;
         }
         associate->click();
-        QVERIFY(QSettings().value("portable/scmixer.mixer.v2/" + revision).toBool());
+        MixerPreview reopened("Nom privé", QJsonDocument(data).toJson(), theme, [](auto, auto, auto) { return false; },
+                              revision, {});
+        QVERIFY(!reopened.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
+        QCOMPARE(reopened.writeFile(tmp.filePath("export-reouvert.json")), QString());
         QVERIFY(!preview.writeFile(tmp.path()).isEmpty());
         QFile file(tmp.filePath("Mixer.scmixer.json"));
         QCOMPARE(preview.writeFile(file.fileName()), QString());
