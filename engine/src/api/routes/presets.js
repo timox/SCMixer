@@ -94,6 +94,28 @@ export function registerPresetRoutes(api, engine, presets) {
     }),
   );
 
+  function modelMetadata(id, saved) {
+    const { executable, ...maquette } = saved;
+    return {
+      id,
+      revision: saved.revision,
+      maquette,
+      executable: executable
+        ? {
+            ...executable,
+            current:
+              executable.model.revision === saved.revision && executable.model.layoutRevision === saved.layoutRevision,
+          }
+        : null,
+    };
+  }
+  let modelSequence = 0;
+  const publishModel = (id, saved) =>
+    engine.emit('models.changed', {
+      ...(saved ? modelMetadata(id, saved) : { id, removed: true }),
+      revision: ++modelSequence,
+    });
+
   api.get(
     '/models',
     route((req, res) => res.json(presets.list().filter((preset) => preset.withOutputs))),
@@ -105,24 +127,14 @@ export function registerPresetRoutes(api, engine, presets) {
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = revisionOf(preset);
     const saved = layoutFor(preset.id, revision);
-    const { executable, ...maquette } = saved;
     return {
       preset,
       saved,
       model: {
-        id: preset.id,
+        ...modelMetadata(preset.id, saved),
         name: preset.name,
-        revision,
         graph: preset.content,
         ...portableReview(preset.content),
-        maquette,
-        executable: executable
-          ? {
-              ...executable,
-              current:
-                executable.model.revision === revision && executable.model.layoutRevision === maquette.layoutRevision,
-            }
-          : null,
       },
     };
   }
@@ -143,7 +155,9 @@ export function registerPresetRoutes(api, engine, presets) {
       checkLayoutRevision(draft, saved);
       validatePortableLayout(compiled(model), draft);
       const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
-      presets.saveMixerLayout(preset.id, { ...maquette, ...(saved.executable && { executable: saved.executable }) });
+      const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
+      presets.saveMixerLayout(preset.id, updated);
+      publishModel(preset.id, updated);
       res.json(maquette);
     }),
   );
@@ -185,7 +199,9 @@ export function registerPresetRoutes(api, engine, presets) {
       const current = modelFor(id);
       validatedExport(id, executable.model, current);
       const { saved } = current;
-      presets.saveMixerLayout(id, { ...saved, executable });
+      const updated = { ...saved, executable };
+      presets.saveMixerLayout(id, updated);
+      publishModel(id, updated);
       res.json({ ...executable, current: true });
     }),
   );
@@ -195,6 +211,7 @@ export function registerPresetRoutes(api, engine, presets) {
     route((req, res) => {
       presets.remove(req.params.id);
       changed(req.params.id, true);
+      publishModel(req.params.id);
       res.status(204).end();
     }),
   );

@@ -527,6 +527,19 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   t.after(() => h.close());
   const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
+  const events = [];
+  const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
+  t.after(() => ws.close());
+  ws.on('message', (raw) => {
+    const { type, data } = JSON.parse(String(raw));
+    if (type === 'models.changed') events.push(data);
+  });
+  await once(ws, 'open');
+  const flushEvents = async () => {
+    const pong = once(ws, 'pong', { signal: AbortSignal.timeout(5000) });
+    ws.ping();
+    await pong;
+  };
   const modelPath = '/api/models/' + created.id;
   const { body: spec } = await h.call('GET', '/api/openapi.json');
   for (const route of [
@@ -577,6 +590,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const saved = await h.call('PUT', modelPath + '/layout', draft);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.deepEqual((await h.call('GET', modelPath)).body.maquette, saved.body);
+  await flushEvents();
+  assert.deepEqual(events, [{ id: created.id, revision: 1, maquette: saved.body, executable: null }]);
   assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 409);
   const latest = { ...revisions, layoutRevision: saved.body.layoutRevision };
@@ -599,6 +614,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   );
   assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: true });
+  await flushEvents();
+  assert.deepEqual(events.at(-1).executable, { ...executable, current: true });
   const changed = await h.call('PUT', modelPath + '/layout', {
     ...draft,
     ...latest,
@@ -606,5 +623,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   });
   assert.equal(changed.status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });
+  await flushEvents();
+  assert.deepEqual(events.at(-1).executable, { ...executable, current: false });
   assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 409);
 });

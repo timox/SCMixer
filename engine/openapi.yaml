@@ -2090,6 +2090,20 @@ x-websocket:
         required: [probes]
         properties:
           probes: { $ref: '#/components/schemas/ModelProbes' }
+    models.changed:
+      description: Propriétés confirmées après l’enregistrement d’une maquette ou l’association d’un exécutable. La suppression du preset modèle publie removed.
+      data:
+        type: object
+        required: [id, revision]
+        properties:
+          id: { type: string }
+          removed: { const: true }
+          revision: { type: integer, minimum: 1 }
+          maquette: { $ref: "#/components/schemas/ModelLayout" }
+          executable:
+            oneOf:
+              - $ref: "#/components/schemas/ModelExecutable"
+              - type: 'null'
     presets.changed:
       description: Un preset a été créé ou supprimé (removed). Relire GET /api/presets.
       data:

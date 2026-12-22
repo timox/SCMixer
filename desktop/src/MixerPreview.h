@@ -16,6 +16,9 @@ private:
     QString modelRevision, layoutRevision;
     QJsonObject executable;
     bool pending = false;
+    bool dirty = false;
+    bool conflicted = false;
+    std::function<void()> modelDisplayed;
 
     QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
 
@@ -175,6 +178,7 @@ private:
     bool editLayout()
     {
         QDialog dialog(this);
+        const auto openedRevision = layoutRevision;
         dialog.setWindowTitle(tr("Modifier la maquette"));
         auto content = new QVBoxLayout(&dialog);
         auto studio = new QCheckBox(tr("Studio graphique · déplacer et choisir les commandes"));
@@ -526,6 +530,11 @@ private:
         errorLabel->hide();
         content->insertWidget(content->count() - 1, errorLabel);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+            if (conflicted || layoutRevision != openedRevision) {
+                errorLabel->setText(tr("Le modèle ou sa maquette a changé. Fermez puis rouvrez la maquette."));
+                errorLabel->show();
+                return;
+            }
             QString error;
             const auto options = collect(&error);
             if (!error.isEmpty()) {
@@ -534,8 +543,10 @@ private:
                 return;
             }
             const bool changed = options != layoutOptions || draftIcon != icon;
-            if (changed)
+            if (changed) {
                 associated = false;
+                dirty = true;
+            }
             layoutOptions = options;
             icon = draftIcon;
             dialog.accept();
@@ -591,6 +602,35 @@ private:
     }
 
 public:
+    // Changes to the persisted model arrive on the engine event channel for every open editor.
+    void applyModelChange(const QJsonObject &change)
+    {
+        const auto saved = change["maquette"].toObject();
+        if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
+            conflicted = true;
+        } else {
+            const auto next = saved["layoutRevision"].toString();
+            if (next.isEmpty())
+                return;
+            const auto options = saved["layout"].toObject();
+            const auto image = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
+            const bool differs = options != layoutOptions || image != icon;
+            if (next != layoutRevision && dirty && differs) {
+                conflicted = true;
+            } else if (next != layoutRevision || !differs) {
+                layoutRevision = next;
+                layoutOptions = options;
+                icon = image;
+                dirty = false;
+                associated = true;
+                if (differs)
+                    rebuildSurface();
+            }
+            executable = change["executable"].toObject();
+        }
+        modelDisplayed();
+    }
+
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
                  const QJsonArray &constants, std::function<void(const QString &)> reportError, ModelRequest request)
@@ -700,16 +740,22 @@ public:
         auto import = actions->addAction(tr("Associer un build…"));
         auto updateStatus = [=] {
             const auto error = compatibilityError();
-            customize->setEnabled(!pending);
-            associate->setEnabled(!pending && surface && !associated);
-            save->setEnabled(!pending && error.isEmpty() && associated);
+            customize->setEnabled(!pending && !conflicted);
+            associate->setEnabled(!pending && !conflicted && surface && !associated);
+            save->setEnabled(!pending && !conflicted && error.isEmpty() && associated);
             copy->setEnabled(save->isEnabled());
             import->setEnabled(save->isEnabled());
-            auto message = !error.isEmpty() ? error
-                : associated                ? tr("Maquette associée à cette révision. Export disponible.")
-                             : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
+            auto message = conflicted
+                ? tr("Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.")
+                : !error.isEmpty() ? error
+                : associated       ? tr("Maquette associée à cette révision. Export disponible.")
+                                   : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
             status->setStyleSheet({});
             status->setText(message);
+        };
+        modelDisplayed = [=] {
+            showBuild();
+            updateStatus();
         };
         auto errorMessage = [=](const QString &message) {
             status->setStyleSheet(errorStyle);
@@ -733,7 +779,7 @@ public:
             });
         };
         auto validated = [=](std::function<void(QByteArray)> use) {
-            if (!associated || pending || !compatibilityError().isEmpty())
+            if (!associated || pending || conflicted || !compatibilityError().isEmpty())
                 return;
             auto check = revisions();
             if (!sourceVersion.isEmpty())
@@ -763,7 +809,7 @@ public:
             }
         });
         connect(associate, &QPushButton::clicked, this, [=] {
-            if (pending || !surface)
+            if (pending || conflicted || !surface)
                 return;
             auto draft = revisions();
             draft.insert("layout", layoutOptions.toVariantMap());
@@ -774,12 +820,8 @@ public:
                     errorMessage(tr("Le moteur n’a pas confirmé la révision enregistrée."));
                     return;
                 }
-                layoutRevision = revision;
-                associated = true;
-                if (!executable.isEmpty())
-                    executable["current"] = executable["model"].toObject()["layoutRevision"].toString() == revision;
-                showBuild();
-                updateStatus();
+                if (layoutRevision != revision && !conflicted)
+                    status->setText(tr("Maquette enregistrée. En attente de l’événement du moteur."));
             });
         });
         connect(import, &QAction::triggered, this, [=] {
@@ -803,9 +845,8 @@ public:
             }
             perform(ModelAction::Executable, metadata.object().toVariantMap(), tr("Vérification du build…"),
                     [=](const QJsonObject &value) {
-                        executable = value;
-                        showBuild();
-                        status->setText(tr("Exécutable associé à cette révision du modèle."));
+                        if (executable["version"] != value["version"] && !conflicted)
+                            status->setText(tr("Build enregistré. En attente de l’événement du moteur."));
                     });
         });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

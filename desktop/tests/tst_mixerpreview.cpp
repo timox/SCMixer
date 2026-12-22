@@ -20,10 +20,12 @@ private slots:
         QCoreApplication::setApplicationVersion("0.2.34");
         const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
         QVariantMap maquette;
-        auto backend = [&](auto action, QObject *, const QVariantMap &body, ApiClient::Callback reply) {
+        auto backend = [&](auto action, QObject *owner, const QVariantMap &body, ApiClient::Callback reply) {
             if (action == MixerPreview::ModelAction::Save) {
                 maquette = body;
                 maquette["layoutRevision"] = savedRevision;
+                static_cast<MixerPreview *>(owner)->applyModelChange(
+                    QJsonObject{{"revision", revision}, {"maquette", QJsonObject::fromVariantMap(maquette)}});
                 reply({maquette, {}, {}});
             } else if (action == MixerPreview::ModelAction::Export) {
                 auto exported = data.toVariantMap();
@@ -388,6 +390,9 @@ private slots:
         QVERIFY(save->isEnabled());
         save->click();
         std::exchange(reply, {})({QVariantMap{{"revision", revision}, {"layoutRevision", savedRevision}}, {}, {}});
+        QVERIFY(!copy->isEnabled());
+        auto confirmed = QJsonObject{{"revision", revision}, {"layoutRevision", savedRevision}, {"layout", layout}};
+        mixer.applyModelChange(QJsonObject{{"revision", revision}, {"maquette", confirmed}});
         QVERIFY(copy->isEnabled());
         QApplication::clipboard()->setText("inchangé");
         copy->trigger();
@@ -430,6 +435,16 @@ private slots:
         const auto revised = request["layout"].toMap();
         QCOMPARE(revised["arrangement"].toString(), QString("eq"));
         QVERIFY(!revised["studio"].toMap().isEmpty());
+        std::exchange(reply, {})({{}, "CONNECTION_LOST", "Le moteur est déconnecté."});
+        const QJsonObject remote{{"layout", QJsonObject{{"console", true}, {"arrangement", "compression"}}},
+                                 {"layoutRevision", QString(64, 'c')},
+                                 {"revision", revision}};
+        mixer.applyModelChange(QJsonObject{{"revision", revision}, {"maquette", remote}});
+        QVERIFY(!save->isEnabled());
+        QVERIFY(!copy->isEnabled());
+        const auto messages = mixer.findChildren<QLabel *>();
+        QVERIFY(std::any_of(messages.begin(), messages.end(),
+                            [](auto *label) { return label->text().contains("Rouvrez la maquette"); }));
     }
 
     void resetUsesSavedStripValues()

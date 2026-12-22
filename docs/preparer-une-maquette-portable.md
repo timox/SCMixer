@@ -29,7 +29,9 @@ tranches neutres à appliquer puis à modifier.
 3. Cliquez sur **Appliquer**, vérifiez les **Constantes du modèle**, puis
    **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
    moteur, avec la révision du modèle. La maquette se recharge à la prochaine
-   ouverture.
+   ouverture. L’événement `models.changed` met à jour les autres fenêtres.
+   Si l’une contient des modifications locales, elle les conserve et indique le
+   conflit de révision.
 4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
    le workflow**. Dans les deux cas, le moteur vérifie les révisions audio et
    graphique et produit le JSON validé. Le message d’erreur et le journal
