@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <utility>
 
 Presets::Presets(ApiClient *client, QObject *parent)
     : QObject(parent)
@@ -22,6 +23,9 @@ Presets::Presets(ApiClient *client, QObject *parent)
             emit probesLoaded(data.value("probes").toVariant().toList());
         if (type == QStringLiteral("presets.changed"))
             refresh();
+        if (type == QStringLiteral("models.changed") && !m_pendingModel.isEmpty()
+            && data["id"].toString() == m_pendingModel)
+            m_pendingModelEvent = data;
     });
 }
 
@@ -137,12 +141,16 @@ void Presets::dismissPortable()
 {
     ++m_ticket;
     m_portable.clear();
+    m_pendingModel.clear();
+    m_pendingModelEvent = {};
     emit portableChanged();
 }
 
 void Presets::preparePortable(const QString &id)
 {
     m_selected.clear();
+    m_pendingModel.clear();
+    m_pendingModelEvent = {};
     for (auto &entry : std::as_const(m_list)) {
         auto row = entry.toMap();
         if (row["id"] == id && row["withOutputs"].toBool())
@@ -153,10 +161,13 @@ void Presets::preparePortable(const QString &id)
         portableState("error", tr("Modèle absent. Actualisez la liste."));
         return;
     }
+    m_pendingModel = id;
     portableState("reading", tr("Vérification du modèle…"));
     m_client->request(ApiRoutes::getModelsById(id), this, [this, ticket, id](const auto &result) {
         if (ticket != m_ticket)
             return;
+        m_pendingModel.clear();
+        const auto intervening = std::exchange(m_pendingModelEvent, {});
         if (!result.code.isEmpty()) {
             portableState("error", result.message);
             return;
@@ -169,6 +180,15 @@ void Presets::preparePortable(const QString &id)
             || obj["id"].toString() != id || !obj["maquette"].isObject()) {
             portableState("error", tr("Contrat de maquette incomplet. Mettez à jour le moteur SCMixer."));
             return;
+        }
+        if (intervening["revision"].toInteger() > obj["eventRevision"].toInteger()) {
+            const auto maquette = intervening["maquette"].toObject();
+            if (intervening["removed"].toBool() || maquette["revision"].toString() != revision) {
+                portableState("error", tr("Le modèle a changé pendant l’ouverture. Rouvrez-le depuis la liste."));
+                return;
+            }
+            obj["maquette"] = maquette;
+            obj["executable"] = intervening["executable"];
         }
         if (!profile.isEmpty()) {
             bool valid = first.size() >= 3 && first.size() <= 130 && rows.size() == first.size();

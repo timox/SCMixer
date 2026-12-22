@@ -144,7 +144,7 @@ export function registerPresetRoutes(api, engine, presets) {
   }
   api.get(
     '/models/:id',
-    route((req, res) => res.json(modelFor(req.params.id).model)),
+    route((req, res) => res.json({ ...modelFor(req.params.id).model, eventRevision: modelSequence })),
   );
 
   api.put(

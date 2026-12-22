@@ -2366,11 +2366,12 @@ components:
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     PortableModel:
       type: object
-      required: [id, name, revision, graph, columns, common, outputs, maquette, executable]
+      required: [id, name, revision, eventRevision, graph, columns, common, outputs, maquette, executable]
       properties:
         id: { type: string }
         name: { type: string }
         revision: { type: string }
+        eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
         graph:
           type: object
           description: Graphe sonore sauvegardé. Les instances DSP sont les étapes ordonnées de chaque couloir, y compris les instances contournées. Ce graphe local ne fait pas partie du JSON de compilation.

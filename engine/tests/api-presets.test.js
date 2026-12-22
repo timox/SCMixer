@@ -589,7 +589,9 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   }
   const saved = await h.call('PUT', modelPath + '/layout', draft);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  assert.deepEqual((await h.call('GET', modelPath)).body.maquette, saved.body);
+  const reloaded = (await h.call('GET', modelPath)).body;
+  assert.deepEqual(reloaded.maquette, saved.body);
+  assert.equal(reloaded.eventRevision, 1);
   await flushEvents();
   assert.deepEqual(events, [{ id: created.id, revision: 1, maquette: saved.body, executable: null }]);
   assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
