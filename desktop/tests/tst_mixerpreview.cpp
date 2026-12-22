@@ -77,8 +77,13 @@ private slots:
         }
         const auto revision = QString(64, QLatin1Char('a'));
         QStringList sheets;
+        QJsonArray previewColumns;
+        for (const int first : {9, 11, 13, 15})
+            previewColumns.append(
+                QJsonObject{{"name", QString("Entrées %1–%2").arg(first).arg(first + 1)}, {"first", first}});
+        const auto fullPreview = QJsonDocument(QJsonObject{{"columns", previewColumns}, {"profile", data}}).toJson();
         MixerPreview preview(
-            "Nom privé", QJsonDocument(data).toJson(), theme,
+            "Nom privé", fullPreview, theme,
             [&](QString scope, QString stage, QString) {
                 sheets << scope + "/" + stage;
                 return stage != "mix";
@@ -116,8 +121,31 @@ private slots:
         QTimer::singleShot(0, [&] {
             auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(editor);
+            auto closeEditor = qScopeGuard([editor] { editor->reject(); });
+            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
+            QVERIFY(live && live->widget());
+            auto labels = live->widget()->findChildren<QLabel *>();
+            auto presence = std::find_if(labels.begin(), labels.end(), [](const auto *label) {
+                return label->text().contains("href='rename'") && label->text().contains("Présence");
+            });
+            QVERIFY(presence != labels.end());
+            auto caption = editor->findChild<QLineEdit *>("caption-presence");
+            caption->setText("Prés.");
+            Q_EMIT(*presence)->linkActivated("rename");
+            QCOMPARE(caption->selectedText(), QString("Prés."));
             editor->findChild<QCheckBox *>("vertical-eq")->setChecked(true);
-            editor->findChild<QLineEdit *>("caption-presence")->setText("Prés.");
+            auto order = editor->findChild<QListWidget *>("mixer-column-order");
+            QVERIFY(order && order->count() == 4);
+            order->setCurrentRow(1);
+            editor->findChild<QPushButton *>("column-move-left")->click();
+            QCOMPARE(order->item(0)->data(Qt::UserRole).toInt(), 1);
+            QTRY_VERIFY([&] {
+                const auto faders = live->widget()->findChildren<QSlider *>();
+                return std::any_of(faders.begin(), faders.end(), [](const auto *fader) {
+                    return fader->accessibleName() == "Prés." && fader->orientation() == Qt::Vertical;
+                });
+            }());
+            closeEditor.dismiss();
             editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         });
         customize->click();
@@ -152,7 +180,10 @@ private slots:
         data.insert("format", "scmixer.mixer.v2");
         data.insert("modelName", "Nom privé");
         data.insert("scmixerVersion", "0.2.34");
-        data.insert("layout", QJsonObject{{"verticalEq", true}, {"labels", QJsonObject{{"presence", "Prés."}}}});
+        data.insert("layout",
+                    QJsonObject{{"verticalEq", true},
+                                {"labels", QJsonObject{{"presence", "Prés."}}},
+                                {"columnOrder", QJsonArray{1, 0, 2, 3}}});
         QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), data);
     }
 
