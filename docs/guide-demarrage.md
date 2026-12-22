@@ -49,7 +49,7 @@ Pour aller plus loin : [Renoise](renoise-timoxvasio-scmixer.md), [Mixxx](mixxx-t
 
 ## Brancher Mixxx sur les entrées 9–10
 
-1. Dans [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17), ouvrez **Configure ASIO channels** sur le bloc SCMixer (`scsynth.exe`). Réglez **Inputs** sur 16 et conservez le nombre de sorties voulu. Cliquez sur **Apply channels** puis **Validate** si une proposition apparaît.
+1. Dans [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4), ouvrez **Configure ASIO channels** sur le bloc SCMixer (`scsynth.exe`). Réglez **Inputs** sur 16 et conservez le nombre de sorties voulu. Cliquez sur **Apply channels** puis **Validate** si une proposition apparaît.
 2. Dans SCMixer, affectez les paires 9–10 à 15–16 à la source puis enregistrez. Attendez la fin de l’activation. Les 16 entrées annoncées par le pilote deviennent utilisables quand le serveur audio les ouvre.
 3. Dans TimoxVasio, reliez les sorties 1–2 de Mixxx aux entrées 9–10 de SCMixer. Vérifiez le niveau de la tranche. Si un canal porte la mention **Closed**, vérifiez quel logiciel doit encore ouvrir ce canal.
 
