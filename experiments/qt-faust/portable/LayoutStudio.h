@@ -1,0 +1,201 @@
+#pragma once
+
+#include <QtWidgets>
+#include <functional>
+
+namespace Mixer {
+
+inline constexpr int studioColumns = 8;
+inline constexpr int studioRows = 2048;
+
+struct StudioItem
+{
+    QString id, title;
+    QWidget *widget;
+    QStringList styles;
+};
+
+using StudioEdit = std::function<void(QJsonObject)>;
+
+// The generated executable and the editor use the same positions and the same controls.
+inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &layout, QWidget *owner,
+                           const StudioEdit &edit)
+{
+    auto scroll = new QScrollArea(owner);
+    class Canvas : public QWidget
+    {
+        bool editing;
+        int gap, cellWidth, cellHeight;
+        void paintEvent(QPaintEvent *event) override
+        {
+            if (!editing)
+                return;
+            QPainter painter(this);
+            painter.setPen(palette().color(QPalette::Mid));
+            const int stride = cellHeight + gap;
+            const int top = (event->rect().top() / stride) * stride + gap;
+            for (int x = gap; x < width() - gap; x += cellWidth + gap)
+                for (int y = top; y <= event->rect().bottom(); y += stride)
+                    painter.drawRect(x, y, cellWidth - 1, cellHeight - 1);
+        }
+
+    public:
+        Canvas(bool enabled, int gap, int width, int height)
+            : editing(enabled)
+            , gap(gap)
+            , cellWidth(width)
+            , cellHeight(height)
+        { }
+    };
+    const int gap = 5, width = 145, height = 160;
+    auto canvas = new Canvas(bool(edit), gap, width, height);
+    auto grid = new QGridLayout(canvas);
+    grid->setContentsMargins(gap, gap, gap, gap);
+    grid->setSpacing(gap);
+    QHash<QString, QPoint> positions;
+    QHash<QPoint, QString> occupied;
+    for (const auto &item : items) {
+        const auto coordinates = layout[item.id].toArray();
+        const QPoint point(coordinates.at(0).toInt(-1), coordinates.at(1).toInt(-1));
+        if (point.x() >= 0 && point.x() < studioColumns && point.y() >= 0 && point.y() < studioRows
+            && !occupied.contains(point)) {
+            positions.insert(item.id, point);
+            occupied.insert(point, item.id);
+        }
+    }
+    int next = 0, last = 0;
+    for (const auto &item : items) {
+        if (!positions.contains(item.id)) {
+            auto point = [&] {
+                return QPoint(next % studioColumns, next / studioColumns);
+            };
+            while (occupied.contains(point()))
+                ++next;
+            positions.insert(item.id, point());
+            occupied.insert(point(), item.id);
+            ++next;
+        }
+        last = qMax(last, positions.value(item.id).y());
+    }
+    for (int col = 0; col < studioColumns; ++col)
+        grid->setColumnMinimumWidth(col, width);
+    for (int row = 0; row <= last + (edit ? 1 : 0); ++row)
+        grid->setRowMinimumHeight(row, height);
+    QJsonObject placed;
+    for (const auto &item : items) {
+        const auto point = positions.value(item.id);
+        placed[item.id] = QJsonArray{point.x(), point.y(), layout[item.id].toArray().at(2).toString()};
+    }
+    const auto choosePosition = [positions, occupied, placed, edit](const QString &id, QPoint target) {
+        if (!edit || target.x() < 0 || target.x() >= studioColumns || target.y() < 0 || target.y() >= studioRows
+            || target == positions.value(id))
+            return;
+        auto updated = placed;
+        const auto origin = positions.value(id);
+        const auto swapped = occupied.value(target);
+        if (!swapped.isEmpty())
+            updated[swapped] = QJsonArray{origin.x(), origin.y(), placed[swapped].toArray().at(2)};
+        updated[id] = QJsonArray{target.x(), target.y(), placed[id].toArray().at(2)};
+        edit(updated);
+    };
+    for (const auto &item : items) {
+        const auto point = positions.value(item.id);
+        auto tile = new QFrame;
+        tile->setFrameShape(QFrame::StyledPanel);
+        tile->setObjectName("studio-tile");
+        tile->setProperty("studioTile", true);
+        tile->setProperty("studioId", item.id);
+        tile->setProperty("studioPosition", point);
+        auto tileLayout = new QVBoxLayout(tile);
+        tileLayout->setContentsMargins(5, 5, 5, 5);
+        const int separator = item.title.lastIndexOf(" · ");
+        const auto name = separator < 0 ? item.title : item.title.mid(separator + 3);
+        if (separator >= 0) {
+            auto context = new QLabel(item.title.left(separator));
+            context->setTextFormat(Qt::PlainText);
+            context->setWordWrap(true);
+            tileLayout->addWidget(context);
+        }
+        auto label = new QLabel(name);
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        if (edit) {
+            class Handle : public QPushButton
+            {
+                QPoint start;
+                std::function<void(QPoint)> finish;
+
+            public:
+                Handle(const QString &title, std::function<void(QPoint)> move)
+                    : QPushButton(title)
+                    , finish(std::move(move))
+                { }
+                void mousePressEvent(QMouseEvent *e) override
+                {
+                    if (e->button() == Qt::LeftButton)
+                        start = e->globalPosition().toPoint();
+                    QPushButton::mousePressEvent(e);
+                }
+                void mouseReleaseEvent(QMouseEvent *e) override
+                {
+                    const auto end = e->globalPosition().toPoint();
+                    if (e->button() == Qt::LeftButton
+                        && (end - start).manhattanLength() >= QApplication::startDragDistance()) {
+                        setDown(false);
+                        finish(end);
+                        return;
+                    }
+                    QPushButton::mouseReleaseEvent(e);
+                }
+            };
+            auto header = new Handle(name, [canvas, choosePosition, id = item.id, gap, width, height](QPoint screen) {
+                const auto p = canvas->mapFromGlobal(screen) - QPoint(gap, gap);
+                if (p.x() >= 0 && p.y() >= 0 && p.y() < canvas->height())
+                    choosePosition(id, {p.x() / (width + gap), p.y() / (height + gap)});
+            });
+            header->setObjectName("studio-handle");
+            header->setAccessibleName(item.title);
+            header->setToolTip(item.title + "\n"
+                               + QObject::tr("Glisser pour déplacer. Cliquer pour régler la présentation."));
+            header->setCursor(Qt::OpenHandCursor);
+            delete label;
+            tileLayout->addWidget(header);
+            auto menu = new QMenu(header);
+            const auto directions = QList<QPair<QString, QPoint>>{{QObject::tr("Déplacer à gauche"), {-1, 0}},
+                                                                  {QObject::tr("Déplacer à droite"), {1, 0}},
+                                                                  {QObject::tr("Déplacer en haut"), {0, -1}},
+                                                                  {QObject::tr("Déplacer en bas"), {0, 1}}};
+            for (const auto &[title, delta] : directions)
+                menu->addAction(title, header, [=] { choosePosition(item.id, point + delta); });
+            const QHash<QString, QString> names{{"dial", QObject::tr("Potentiomètre")},
+                                                {"vertical", QObject::tr("Fader vertical")},
+                                                {"horizontal", QObject::tr("Fader horizontal")},
+                                                {"number", QObject::tr("Champ numérique")}};
+            if (!item.styles.isEmpty())
+                menu->addSeparator();
+            for (const auto &style : item.styles) {
+                auto action = menu->addAction(names.value(style), header, [=] {
+                    auto updated = placed;
+                    updated[item.id] = QJsonArray{point.x(), point.y(), style};
+                    edit(updated);
+                });
+                action->setObjectName("studio-kind-" + style);
+                action->setCheckable(true);
+                action->setChecked(layout[item.id].toArray().at(2).toString() == style);
+            }
+            QObject::connect(header, &QPushButton::clicked, menu,
+                             [=] { menu->popup(header->mapToGlobal(QPoint(0, header->height()))); });
+        } else {
+            tileLayout->addWidget(label);
+        }
+        tileLayout->addWidget(item.widget, 1);
+        tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        grid->addWidget(tile, point.y(), point.x());
+    }
+    canvas->setFixedSize(studioColumns * (width + gap) + gap, (last + 1 + (edit ? 1 : 0)) * (height + gap) + gap);
+    scroll->setWidget(canvas);
+    scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    return scroll;
+}
+
+} // namespace Mixer

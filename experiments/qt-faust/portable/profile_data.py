@@ -27,8 +27,45 @@ LABELS = {"gain", "air", "presence", "body", "bass", "frequency", "resonance",
           "filter", "level", "mute", "cue", "high", "mid", "low"}
 
 
-def validate_layout(layout, inputs):
-    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder"}:
+def studio_controls(inputs, program):
+    sliders = {"", "dial", "vertical", "horizontal"}
+    dynamics = sliders | {"number"}
+    fixed = {""}
+    controls = {}
+    for strip in range(inputs + 2):
+        prefix = f"s{strip}."
+        for key in ("probe", "meters", "reset", "mute"):
+            controls[prefix + key] = fixed
+        controls[prefix + "level"] = sliders
+        if strip >= inputs:
+            for key in ("air", "presence", "bass"):
+                controls[prefix + key] = sliders
+            continue
+        controls[prefix + "gain"] = sliders
+        controls[prefix + "cue"] = fixed
+        chain = program[strip] if program is not None else [(0, 1), (1, 1)]
+        compressor = 0
+        for kind, live, *_ in chain:
+            if kind == 0 and live:
+                for key in ("air", "presence", "body", "bass"):
+                    controls[prefix + key] = sliders
+            elif kind == 1 and live:
+                controls[prefix + "filter"] = fixed
+                for key in ("frequency", "resonance"):
+                    controls[prefix + key] = sliders
+            elif kind == 2:
+                effect = f"{prefix}c{compressor}."
+                controls[effect + "enabled"] = fixed
+                for band in ("low", "mid", "high"):
+                    controls[effect + band + ".bypass"] = fixed
+                    for key in ("thresholdDb", "slopeBelow", "slopeAbove", "attackMs", "releaseMs"):
+                        controls[effect + band + "." + key] = dynamics
+                compressor += 1
+    return controls
+
+
+def validate_layout(layout, inputs, program):
+    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio"}:
         raise ValueError("Présentation Mixer invalide")
     if type(layout.get("verticalEq", False)) is not bool:
         raise ValueError("Orientation EQ invalide")
@@ -46,6 +83,25 @@ def validate_layout(layout, inputs):
         if (type(label) is not str or label != label.strip() or not 1 <= len(label) <= 12
                 or not label.isprintable() or any(ord(char) > 0xffff for char in label)):
             raise ValueError("Chaque libellé Mixer doit contenir 1 à 12 caractères imprimables")
+
+    studio = layout.get("studio", {})
+    if type(studio) is not dict:
+        raise ValueError("Disposition du studio invalide")
+    controls = studio_controls(inputs, program) if studio else {}
+    occupied = set()
+    for key, cell in studio.items():
+        if key not in controls:
+            raise ValueError(f"Commande du studio absente du modèle : {key}")
+        if type(cell) is not list or len(cell) != 3:
+            raise ValueError(f"Case du studio invalide : {key}")
+        col, row, kind = cell
+        if (type(col) is not int or type(row) is not int or not 0 <= col < 8 or not 0 <= row < 2048
+                or type(kind) is not str or kind not in controls[key]):
+            raise ValueError(f"Position ou forme du studio invalide : {key}")
+        location = (key.count(".") > 1, col, row)
+        if location in occupied:
+            raise ValueError("Deux commandes du studio occupent la même case")
+        occupied.add(location)
 
 
 ICON_LIMIT = 40 * 1024
@@ -144,10 +200,10 @@ def generate(payload, folder, model_name=""):
     icon = decode_icon(data.pop("icon")) if "icon" in data else None
     validate(data)
     inputs = len(data["first"]) - 2
-    validate_layout(layout, inputs)
+    program = data.get("program")
+    validate_layout(layout, inputs, program)
     # User labels stay UTF-8 data, even when they contain C++ punctuation or escape sequences.
     layout_hex = json.dumps(layout, ensure_ascii=False).encode("utf-8").hex()
-    program = data.get("program")
     effects, offsets = [], [0]
     for chain in program if program is not None else [[]] * inputs:
         for step in chain:

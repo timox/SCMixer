@@ -98,6 +98,27 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | patch_data), out)
 
+    def test_studio_keeps_widget_positions_and_rejects_collisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            compressor = [2, 0, 1, 250, 4000] + [1, 0] * 8 + [0, -20, 1, .25, 10, 100, 1, 0, 0] * 3
+            data = dict(first=[9, 1, 3], strips=[DEFAULT] * 3, program=[[compressor]])
+            studio = {"s0.gain": [2, 1, "dial"], "s0.c0.low.thresholdDb": [2, 1, "vertical"]}
+            generate(json.dumps(data | {"layout": {"studio": studio}}), out)
+            manifest = json.loads((out / "model.json").read_text())
+            self.assertEqual(manifest["layout"]["studio"], studio)
+            for invalid in (
+                studio | {"s0.level": [2, 1, "horizontal"]},
+                studio | {"s0.level": [8, 1, "horizontal"]},
+                studio | {"s0.level": [3, 1, "code"]},
+                studio | {"s4.gain": [3, 1, "dial"]},
+                studio | {"s0.air": [3, 1, "dial"]},
+                studio | {"s0.c1.low.attackMs": [3, 1, "dial"]},
+                studio | {"s0.cue": [3, 1, "dial"]},
+            ):
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | {"layout": {"studio": invalid}}), out)
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

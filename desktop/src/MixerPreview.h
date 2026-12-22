@@ -180,7 +180,8 @@ class MixerPreview : public QDialog
         return body;
     }
 
-    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Strip[]> &data, Mixer::Surface *&mixer)
+    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Strip[]> &data, Mixer::Surface *&mixer,
+                         Mixer::StudioEdit edit = {})
     {
         mixer = nullptr;
         const auto rows = recipe["strips"].toArray();
@@ -200,7 +201,8 @@ class MixerPreview : public QDialog
                 if (!openSheet("source", "bandCompressor/" + group, field))
                     QMessageBox::warning(this, tr("Fiche DSP"),
                                          tr("Fiche multibande indisponible. Vérifiez le moteur."));
-            });
+            },
+            std::move(edit));
         for (qsizetype i = 0; i < rows.size(); ++i) {
             mixer->scope[i]->setProperty("numeric", true);
             const int n = pairs.at(i).toInt();
@@ -220,6 +222,19 @@ class MixerPreview : public QDialog
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Modifier la maquette"));
         auto content = new QVBoxLayout(&dialog);
+        auto studio = new QCheckBox(tr("Studio graphique · déplacer et choisir les commandes"));
+        studio->setObjectName("mixer-studio");
+        studio->setEnabled(!recipe.value("strips").toArray().isEmpty());
+        studio->setChecked(layoutOptions.value("studio").isObject());
+        auto mode = new QHBoxLayout;
+        mode->addWidget(studio);
+        mode->addStretch();
+        auto showLabels = new QPushButton(tr("Libellés"));
+        showLabels->setCheckable(true);
+        showLabels->setVisible(studio->isChecked());
+        mode->addWidget(showLabels);
+        content->addLayout(mode);
+        auto studioItems = layoutOptions.value("studio").toObject();
         auto vertical = new QCheckBox(tr("Faders verticaux pour les bandes d’égaliseur"));
         vertical->setObjectName("vertical-eq");
         vertical->setChecked(layoutOptions["verticalEq"].toBool());
@@ -268,11 +283,28 @@ class MixerPreview : public QDialog
         field(deck, Mixer::deckCaptions[Cue], tr("Départ "));
         QListWidget *stripList = nullptr;
         const auto inputs = circuit["columns"].toArray();
+        auto orderPanel = new QWidget;
+        auto orderContent = new QVBoxLayout(orderPanel);
+        orderContent->setContentsMargins(0, 0, 0, 0);
+        panel->addWidget(orderPanel);
+        auto studioHelp = new QLabel(
+            tr("Glissez l’en-tête d’une commande pour la déplacer. Cliquez dessus pour choisir sa forme."));
+        studioHelp->setWordWrap(true);
+        panel->addWidget(studioHelp);
+        auto showMode = [=] {
+            orderPanel->setVisible(!studio->isChecked() && !inputs.isEmpty());
+            studioHelp->setVisible(studio->isChecked());
+            showLabels->setVisible(studio->isChecked());
+            controlsScroll->setVisible(!studio->isChecked() || showLabels->isChecked());
+        };
+        connect(studio, &QCheckBox::toggled, &dialog, showMode);
+        connect(showLabels, &QPushButton::toggled, &dialog, showMode);
+        showMode();
         if (!inputs.isEmpty()) {
             auto hint = new QLabel(tr("Glissez les en-têtes pour réordonner les tranches. Cliquez sur un libellé dans "
                                       "l’aperçu pour le modifier."));
             hint->setWordWrap(true);
-            panel->addWidget(hint);
+            orderContent->addWidget(hint);
             stripList = new QListWidget;
             stripList->setDragDropMode(QAbstractItemView::InternalMove);
             stripList->setFlow(QListView::LeftToRight);
@@ -284,7 +316,7 @@ class MixerPreview : public QDialog
             stripList->setDropIndicatorShown(true);
             stripList->setAccessibleName(tr("Ordre et libellés des colonnes"));
             auto reorder = new QHBoxLayout;
-            panel->addLayout(reorder);
+            orderContent->addLayout(reorder);
             reorder->addWidget(stripList, 1);
             for (const int offset : {-1, 1}) {
                 auto button = new QPushButton(offset < 0 ? "←" : "→");
@@ -362,6 +394,8 @@ class MixerPreview : public QDialog
         });
         connect(clear, &QPushButton::clicked, &dialog, [&] {
             vertical->setChecked(false);
+            studioItems = {};
+            studio->setChecked(false);
             for (const auto &entry : fields)
                 entry.second->clear();
             if (stripList) {
@@ -389,6 +423,8 @@ class MixerPreview : public QDialog
                     renamed.insert(caption->key, label);
             }
             QJsonObject options;
+            if (studio->isChecked())
+                options["studio"] = studioItems;
             if (vertical->isChecked())
                 options.insert("verticalEq", true);
             if (!renamed.isEmpty())
@@ -431,22 +467,36 @@ class MixerPreview : public QDialog
             auto horizontal = live->horizontalScrollBar();
             auto vertical = live->verticalScrollBar();
             const int x = horizontal->value(), y = vertical->value();
-            delete live->takeWidget();
+            auto old = live->takeWidget();
+            auto previousTabs = old ? old->findChild<QTabWidget *>() : nullptr;
+            const int tab = previousTabs ? previousTabs->currentIndex() : 0;
+            auto previousScroll = previousTabs ? qobject_cast<QScrollArea *>(previousTabs->currentWidget()) : nullptr;
+            const int left = previousScroll ? previousScroll->horizontalScrollBar()->value() : 0;
+            const int top = previousScroll ? previousScroll->verticalScrollBar()->value() : 0;
+            delete old;
             Mixer::Surface *draftSurface = nullptr;
-            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface);
+            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface, [&](const QJsonObject &items) {
+                studioItems = items;
+                redraw.start();
+            });
             live->setWidget(widget);
+            if (auto tabs = widget->findChild<QTabWidget *>()) {
+                tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
+                if (auto page = qobject_cast<QScrollArea *>(tabs->currentWidget())) {
+                    page->horizontalScrollBar()->setValue(left);
+                    page->verticalScrollBar()->setValue(top);
+                }
+            }
             horizontal->setValue(x);
             vertical->setValue(y);
             if (draftSurface) {
                 for (auto *label : widget->findChildren<QLabel *>()) {
-                    auto *slider = qobject_cast<QSlider *>(label->buddy());
-                    if (!slider)
+                    auto *slider = qobject_cast<QAbstractSlider *>(label->buddy());
+                    if (!slider || !slider->property("mixerParam").isValid())
                         continue;
                     const int parameter = slider->property("mixerParam").toInt();
-                    auto *box = slider->parentWidget();
-                    while (box && !qobject_cast<QGroupBox *>(box))
-                        box = box->parentWidget();
-                    const bool out = box && box->property("output").toBool();
+                    const int inputCount = recipe.value("strips").toArray().size() - 2;
+                    const bool out = slider->property("mixerStrip").toInt() >= inputCount;
                     const auto *caption = out && parameter == Air ? &Mixer::outputEqCaptions[0]
                         : out && parameter == Presence            ? &Mixer::outputEqCaptions[1]
                         : out && parameter == Bass                ? &Mixer::outputEqCaptions[2]
@@ -462,6 +512,8 @@ class MixerPreview : public QDialog
                     label->setToolTip(tr("Modifier ce libellé"));
                     auto input = field->second;
                     connect(label, &QLabel::linkActivated, &dialog, [=] {
+                        if (studio->isChecked())
+                            showLabels->setChecked(true);
                         controlsScroll->ensureWidgetVisible(input);
                         input->setFocus();
                         input->selectAll();
@@ -470,6 +522,7 @@ class MixerPreview : public QDialog
             }
         };
         connect(&redraw, &QTimer::timeout, &dialog, refresh);
+        connect(studio, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
         connect(vertical, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
         for (const auto &entry : fields)
             connect(entry.second, &QLineEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
@@ -517,6 +570,8 @@ class MixerPreview : public QDialog
             "QGroupBox{border:1px solid @borderStrong;border-top:3px solid "
             "@accent;margin-top:@space2px;padding-top:@compactHeightpx;background:@bgSurface;font-weight:bold}"
             "QGroupBox[output=true]{border-top-color:@ok}"
+            "QFrame[studioTile=true]{border:1px solid @controlBorder;background:@bgSurface}"
+
             "QGroupBox::title{top:@space2px;left:@space2px}"
             "QLabel,QSlider{background:transparent}"
             "QListWidget[mixerHeaders=true],QTabWidget::pane,QLineEdit,QTextBrowser{border:1px solid "
@@ -633,13 +688,30 @@ public:
         sheet(tr("Égaliseur Master et Cue"), "output", "eq");
         sheet(tr("Volume de sortie"), "output", "mix");
         const auto errorStyle = "color:" + theme->property("stateDangerText").toString();
-        auto save = buttons->addButton(tr("Exporter pour GitHub Actions…"), QDialogButtonBox::ActionRole);
+        auto save = buttons->addButton(tr("Exporter le JSON…"), QDialogButtonBox::ActionRole);
+        auto github = buttons->addButton(tr("GitHub Actions"), QDialogButtonBox::ActionRole);
+        auto actions = new QMenu(github);
+        github->setMenu(actions);
+        auto copy = actions->addAction(tr("Copier le JSON pour le workflow"));
+        copy->setObjectName("copy-portable-json");
+        connect(copy, &QAction::triggered, this, [this, status] {
+            if (!associated || !compatibilityError().isEmpty())
+                return;
+            QApplication::clipboard()->setText(QString::fromUtf8(exportBytes()));
+            status->setText(tr("JSON copié. Collez-le dans le champ model du workflow."));
+        });
+        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
+            if (!QDesktopServices::openUrl(
+                    QUrl("https://github.com/timox/SCMixer/actions/workflows/mixxx-portable.yml")))
+                status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
+        });
         auto associate = buttons->addButton(tr("Associer la maquette"), QDialogButtonBox::ActionRole);
         associate->setObjectName("associate-mixer-layout");
         auto updateStatus = [=] {
             const auto error = compatibilityError();
             associate->setEnabled(error.isEmpty() && !associated);
             save->setEnabled(error.isEmpty() && associated);
+            copy->setEnabled(save->isEnabled());
             auto message = !error.isEmpty() ? error
                 : associated                ? tr("Maquette associée à cette révision. Export local disponible.")
                              : tr("Vérifiez les commandes et les constantes, puis associez la maquette.");
@@ -702,13 +774,8 @@ public:
                 .arg(available.height());
         return {};
     }
-    QString writeFile(const QString &path) const
+    QByteArray exportBytes() const
     {
-        const auto error = compatibilityError();
-        if (!error.isEmpty())
-            return error;
-        if (!associated)
-            return tr("Associez la maquette avant d’exporter.");
         auto data = recipe;
         if (!layoutOptions.isEmpty())
             data.insert("layout", layoutOptions);
@@ -716,7 +783,17 @@ public:
             data.insert("scmixerVersion", sourceVersion);
         if (!icon.isEmpty())
             data.insert("icon", QString::fromLatin1(icon.toBase64()));
-        const auto bytes = QJsonDocument(data).toJson();
+        return QJsonDocument(data).toJson();
+    }
+
+    QString writeFile(const QString &path) const
+    {
+        const auto error = compatibilityError();
+        if (!error.isEmpty())
+            return error;
+        if (!associated)
+            return tr("Associez la maquette avant d’exporter.");
+        const auto bytes = exportBytes();
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return file.errorString();
