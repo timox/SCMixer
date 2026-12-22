@@ -17,6 +17,65 @@ class MixerPreview : public QDialog
     QObject *theme;
     std::function<bool(QString, QString, QString)> openSheet;
     QScrollArea *scroll;
+    QString settingsPath, settingsNotice;
+    std::function<void(const QString &)> reportSettingsError;
+
+    void settingsFailure(const QString &operation, const QString &error)
+    {
+        const auto detail = tr("%1 · %2 · %3").arg(operation, QDir::toNativeSeparators(settingsPath), error);
+        settingsNotice = tr("Réglages valables dans cette fenêtre. %1").arg(detail);
+        if (reportSettingsError)
+            reportSettingsError(detail);
+    }
+
+    void saveSettings(const QString &operation)
+    {
+        QDir().mkpath(QFileInfo(settingsPath).absolutePath());
+        const auto bytes = QJsonDocument(QJsonObject{{"associated", associated},
+                                                     {"layout", layoutOptions},
+                                                     {"icon", QString::fromLatin1(icon.toBase64())}})
+                               .toJson(QJsonDocument::Compact);
+        QSaveFile file(settingsPath);
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+            settingsFailure(operation, file.errorString());
+        else
+            settingsNotice.clear();
+    }
+
+    void loadSettings(const QString &revision)
+    {
+        const QSettings userFile(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(),
+                                 QCoreApplication::applicationName());
+        settingsPath = QFileInfo(userFile.fileName()).absoluteDir().filePath("portable-v2/" + revision + ".json");
+        QFile file(settingsPath);
+        if (!file.exists()) {
+            const QSettings legacy;
+            const auto key = "portable/scmixer.mixer.v2/" + revision;
+            associated = legacy.value(key).toBool();
+            layoutOptions = QJsonDocument::fromJson(legacy.value(key + "-layout").toByteArray()).object();
+            icon = legacy.value(key + "-icon").toByteArray();
+            return;
+        }
+        const auto operation = tr("Lire les réglages de la maquette");
+        if (!file.open(QIODevice::ReadOnly)) {
+            settingsFailure(operation, file.errorString());
+            return;
+        }
+        QJsonParseError parse;
+        const auto data = QJsonDocument::fromJson(file.readAll(), &parse).object();
+        if (file.error() != QFileDevice::NoError || parse.error != QJsonParseError::NoError
+            || !data["associated"].isBool() || !data["layout"].isObject() || !data["icon"].isString()) {
+            settingsFailure(operation,
+                            file.error() != QFileDevice::NoError          ? file.errorString()
+                                : parse.error != QJsonParseError::NoError ? parse.errorString()
+                                                                          : tr("Structure JSON invalide"));
+            return;
+        }
+        associated = data["associated"].toBool();
+        layoutOptions = data["layout"].toObject();
+        icon = QByteArray::fromBase64(data["icon"].toString().toLatin1());
+    }
+
     static constexpr int iconLimit = 40 * 1024;
 
     static bool validIcon(const QByteArray &bytes)
@@ -313,27 +372,16 @@ class MixerPreview : public QDialog
             if (!namedColumns.isEmpty())
                 options.insert("columnLabels", namedColumns);
             const bool changed = options != layoutOptions || draftIcon != icon;
-            QSettings settings;
-            if (changed)
-                settings.remove(associationKey);
-            settings.setValue(associationKey + "-layout", QJsonDocument(options).toJson(QJsonDocument::Compact));
-            settings.setValue(associationKey + "-icon", draftIcon);
-            settings.sync();
-            if (settings.status() != QSettings::NoError) {
-                QMessageBox::warning(&dialog, tr("Maquette"),
-                                     tr("Les paramètres de la maquette n’ont pas pu être enregistrés."));
-                return;
-            }
             if (changed)
                 associated = false;
             layoutOptions = options;
             icon = draftIcon;
+            saveSettings(tr("Enregistrer les réglages de la maquette"));
             dialog.accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         return dialog.exec() == QDialog::Accepted;
     }
-    QString associationKey;
     Mixer::Surface *surface = nullptr;
     bool associated = false;
     static QString skin(QObject *theme)
@@ -375,18 +423,15 @@ class MixerPreview : public QDialog
 public:
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
-                 const QJsonArray &constants)
+                 const QJsonArray &constants, std::function<void(const QString &)> reportSettingsError = {})
         : modelName(name)
         , sourceVersion(installedVersion())
         , theme(theme)
         , openSheet(openSheet)
+        , reportSettingsError(std::move(reportSettingsError))
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
-        associationKey = "portable/scmixer.mixer.v2/" + revision;
-        QSettings settings;
-        associated = settings.value(associationKey).toBool();
-        layoutOptions = QJsonDocument::fromJson(settings.value(associationKey + "-layout").toByteArray()).object();
-        icon = settings.value(associationKey + "-icon").toByteArray();
+        loadSettings(revision);
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
         const auto data = QJsonDocument::fromJson(profile).object();
@@ -465,10 +510,12 @@ public:
             const auto error = compatibilityError();
             associate->setEnabled(error.isEmpty() && !associated);
             save->setEnabled(error.isEmpty() && associated);
-            status->setText(!error.isEmpty() ? error
-                                : associated
-                                ? tr("Maquette associée à cette révision. Export local disponible.")
-                                : tr("Vérifiez les commandes et les constantes, puis associez la maquette."));
+            auto message = !error.isEmpty() ? error
+                : associated                ? tr("Maquette associée à cette révision. Export local disponible.")
+                             : tr("Vérifiez les commandes et les constantes, puis associez la maquette.");
+            if (!settingsNotice.isEmpty())
+                message += "\n" + settingsNotice;
+            status->setText(message);
         };
         connect(customize, &QPushButton::clicked, this, [=] {
             if (editLayout()) {
@@ -479,14 +526,8 @@ public:
         connect(associate, &QPushButton::clicked, this, [=] {
             if (!compatibilityError().isEmpty())
                 return;
-            QSettings settings;
-            settings.setValue(associationKey, true);
-            settings.sync();
-            if (settings.status() != QSettings::NoError) {
-                status->setText(tr("L’association n’a pas pu être enregistrée dans les paramètres SCMixer."));
-                return;
-            }
             associated = true;
+            saveSettings(tr("Enregistrer l’association de la maquette"));
             updateStatus();
         });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

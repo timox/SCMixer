@@ -451,7 +451,11 @@ int main(int argc, char *argv[])
                 mainWindow->requestActivate();
                 return true;
             };
-            auto preview = new MixerPreview(name, profile, theme, openSheet, revision, constants);
+            auto preview = new MixerPreview(name, profile, theme, openSheet, revision, constants,
+                                            [&log](const QString &message) {
+                                                startupLog(message);
+                                                log.reportError(message);
+                                            });
             preview->setAttribute(Qt::WA_DeleteOnClose);
             preview->setAttribute(Qt::WA_QuitOnClose, false);
             QObject::connect(mainWindow, &QObject::destroyed, preview, &QObject::deleteLater);

@@ -31,6 +31,14 @@ tranches neutres à appliquer puis à modifier.
    ce fichier au workflow Windows pour produire un ZIP avec l’exécutable
    versionné et ses dépendances.
 
+## Si l’enregistrement de la maquette échoue
+
+Le message indique l’opération, le fichier de préférences et la cause retournée
+par le système. Le détail est aussi disponible dans **Diagnostic → Journal**.
+L’association ouvrant droit à l’export reste valable dans la fenêtre ouverte.
+Si les préférences n’ont pas pu être enregistrées, il faut associer de nouveau
+la version affichée lors de la prochaine ouverture.
+
 ## Capacités du moteur actuel
 
 Le badge **Portable** indique un traitement pris en charge à son emplacement.
