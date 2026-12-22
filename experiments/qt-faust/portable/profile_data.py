@@ -83,10 +83,10 @@ def validate(data):
         raise ValueError("Invalid strip scales")
     if any(type(n) is not int or not 1 <= n <= 255 for n in first):
         raise ValueError("Invalid ASIO channel")
-    options = data.get("stripOptions", [[0, 0, 0]] * len(first))
+    options = data.get("stripOptions", [[0, 0, 0, 1, 0]] * len(first))
     if type(options) is not list or len(options) != len(first) or any(
-            type(row) is not list or not within(row, [(0, 1), (0, 2), (0, 2)]) or row[0] not in (0, 1)
-            or (i >= inputs and row[:2] != [0, 0]) for i, row in enumerate(options)):
+            type(row) is not list or not within(row, [(0, 1), (0, 2), (0, 2), (0, 4), (-1, 1)]) or row[0] not in (0, 1)
+            or (i >= inputs and (row[:2] != [0, 0] or row[3:] != [1, 0])) for i, row in enumerate(options)):
         raise ValueError("Invalid strip options")
     if "program" in data:
         program = data["program"]
@@ -162,7 +162,7 @@ def generate(payload, folder, model_name=""):
         "inline constexpr int firstChannel[]=" + literal(data["first"]) +
         ";\ninline constexpr double initial[][11]=" + literal(data["strips"]) + ";\n" +
         "inline constexpr double stripScales[]=" + literal(data.get("stripScales", [1] * inputs)) + ";\n" +
-        "inline constexpr double stripOptions[][3]=" + literal(data.get("stripOptions", [[0, 0, 0]] * len(data["first"]))) + ";\n" +
+        "inline constexpr double stripOptions[][5]=" + literal(data.get("stripOptions", [[0, 0, 0, 1, 0]] * len(data["first"]))) + ";\n" +
         "struct EffectStep { int kind, live, enabled; double params[45]; };\n" +
         "inline constexpr bool hasProgram=" + str(program is not None).lower() + ";\n" +
         "inline constexpr EffectStep effectProgram[]=" + literal(effects or [[0, 0, 0, [0, 0, 0, 0]]]) + ";\n" +

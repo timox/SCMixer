@@ -101,6 +101,7 @@ class Surface : public QWidget
     bool verticalEq;
     QTabWidget *tabs;
     QStackedWidget *compressors = nullptr;
+    std::function<void(QString, QString)> dynamicsHelp;
     // Each callback restores the exact float and synchronizes its widget without emitting edits.
     QList<QList<std::function<void()>>> reset;
 
@@ -116,7 +117,7 @@ class Surface : public QWidget
 public:
     Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr, const QJsonObject &layoutOptions = {},
             const QString &modelName = {}, const QString &sourceVersion = {}, int inputs = 4,
-            const QJsonArray &program = {})
+            const QJsonArray &program = {}, std::function<void(QString, QString)> dynamicsHelp = {})
         : strips(data)
         , edited(std::move(onEdit))
         , inputs(inputs)
@@ -124,6 +125,7 @@ public:
         , columnLabels(layoutOptions["columnLabels"].toObject())
         , program(program)
         , verticalEq(layoutOptions["verticalEq"].toBool())
+        , dynamicsHelp(std::move(dynamicsHelp))
     {
         auto root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
@@ -309,22 +311,38 @@ private:
         auto columns = new QHBoxLayout;
         body->addLayout(columns);
         const char *names[] = {"Grave", "Médium", "Aigu"};
+        const char *groups[] = {"low", "mid", "high"};
         struct Field
         {
-            const char *name;
+            const char *name, *key, *help;
             double min, max;
             const char *suffix;
         };
-        const Field fields[] = {{"Seuil", -80, 0, " dB"},
-                                {"Pente sous le seuil", .05, 10, ""},
-                                {"Pente au-dessus du seuil", .05, 10, ""},
-                                {"Attaque", 1, 100, " ms"},
-                                {"Relâchement", 10, 1000, " ms"}};
+        const Field fields[]
+            = {{"Seuil", "thresholdDb", "Niveau où la courbe de gain change de pente.", -80, 0, " dB"},
+               {"Pente sous le seuil", "slopeBelow", "Pente de la courbe en dB sous le seuil.", .05, 10, ""},
+               {"Pente au-dessus du seuil", "slopeAbove", "Pente de la courbe en dB au-dessus du seuil.", .05, 10, ""},
+               {"Attaque", "attackMs", "Temps de suivi lorsque le niveau monte.", 1, 100, " ms"},
+               {"Relâchement", "releaseMs", "Temps de suivi lorsque le niveau descend.", 10, 1000, " ms"}};
         for (int band = 0; band < 3; ++band) {
             auto box = new QGroupBox(names[band]);
             columns->addWidget(box);
             auto form = new QFormLayout(box);
-            auto bypass = new QCheckBox("Contourner");
+            const auto group = QString::fromLatin1(groups[band]);
+            auto label = [this, group](const QString &title, const QString &key) {
+                auto link = new QLabel(dynamicsHelp ? QString("<a href=\"%1\">%2</a>").arg(key, title.toHtmlEscaped())
+                                                    : title);
+                if (dynamicsHelp) {
+                    link->setTextInteractionFlags(Qt::LinksAccessibleByKeyboard | Qt::LinksAccessibleByMouse);
+                    link->setToolTip("Ouvrir la fiche DSP");
+                    connect(link, &QLabel::linkActivated, this,
+                            [this, group](const QString &field) { dynamicsHelp(group, field); });
+                }
+                return link;
+            };
+            auto bypass = new QCheckBox;
+            bypass->setAccessibleName("Contourner " + QString::fromUtf8(names[band]));
+            bypass->setToolTip("Laisser passer cette bande sans compression.");
             auto &flag = controls->band[band][0];
             const int start = 3 + 18 + 9 * band;
             const bool off = step.at(start).toInt() != 0;
@@ -336,7 +354,7 @@ private:
                 bypass->setChecked(off);
                 flag = off;
             });
-            form->addRow(bypass);
+            form->addRow(label("Contourner", "bypass"), bypass);
             for (int i = 0; i < 5; ++i) {
                 const auto &field = fields[i];
                 auto input = new QDoubleSpinBox;
@@ -345,6 +363,7 @@ private:
                 input->setSuffix(field.suffix);
                 input->setKeyboardTracking(false);
                 input->setAccessibleName(QString("%1 · %2").arg(names[band], field.name));
+                input->setToolTip(QString::fromUtf8(field.help));
                 const float initial = step.at(start + i + 1).toDouble();
                 auto &value = controls->band[band][i + 1];
                 value = initial;
@@ -355,7 +374,7 @@ private:
                     input->setValue(initial);
                     value = initial;
                 });
-                form->addRow(field.name, input);
+                form->addRow(label(QString::fromUtf8(field.name), QString::fromLatin1(field.key)), input);
             }
         }
         body->addStretch();

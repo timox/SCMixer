@@ -430,16 +430,23 @@ int main(int argc, char *argv[])
                                      QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
                 return;
             }
-            auto openSheet = [&store, &dspLibrary, mainWindow](const QString &scope, const QString &stage) {
+            auto openSheet = [&store, &dspLibrary, mainWindow](const QString &scope, const QString &stage,
+                                                               const QString &field) {
                 auto parameters = store.parameters();
                 if (scope == "lane") {
                     const auto effects = parameters.value("source").toMap().value("lp").toMap().value("scDsp").toMap();
                     if (std::none_of(effects.cbegin(), effects.cend(),
                                      [&](const QVariant &entry) { return entry.toMap().value("id") == stage; }))
                         return false;
-                } else if (!parameters.value(scope).toMap().contains(stage))
-                    return false;
-                emit dspLibrary.sheetRequested({{"stageRef", QVariantMap{{"scope", scope}, {"stage", stage}}}});
+                } else {
+                    auto descriptor = parameters.value(scope).toMap();
+                    for (const auto &part : stage.split('/'))
+                        descriptor = descriptor.value(part).toMap();
+                    if (descriptor.isEmpty())
+                        return false;
+                }
+                emit dspLibrary.sheetRequested(
+                    {{"stageRef", QVariantMap{{"scope", scope}, {"stage", stage}}}, {"highlightedField", field}});
                 mainWindow->raise();
                 mainWindow->requestActivate();
                 return true;

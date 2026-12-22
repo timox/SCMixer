@@ -240,7 +240,13 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     }
     const mix = steps.at(-1).settings;
     const inputSettings = column ? steps[0].settings : {};
-    stripOptions.push([Number(!!inputSettings.dcBlock), inputSettings.controlLag ?? 0, mix.controlLag]);
+    stripOptions.push([
+      Number(!!inputSettings.dcBlock),
+      inputSettings.controlLag ?? 0,
+      mix.controlLag,
+      inputSettings.mul ?? 1,
+      inputSettings.add ?? 0,
+    ]);
     if (column) {
       first.push(input.first);
       const cue = owner.destinations.find((d) => d.laneId === 'lane-cue');
@@ -311,7 +317,9 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     strips,
     constants,
     program,
-    ...(stripOptions.some((row) => row.some(Boolean)) && { stripOptions }),
+    ...(stripOptions.some(([dc, inputLag, volumeLag, mul, add]) => dc || inputLag || volumeLag || mul !== 1 || add) && {
+      stripOptions,
+    }),
     ...(stripScales.some((scale) => scale !== 1) && { stripScales }),
   };
 }

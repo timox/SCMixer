@@ -279,6 +279,7 @@ Item {
                             objectName: "dictionary-sheet"
                             dspLibrary: page.dspLibrary
                             descriptors: page.descriptor
+                            highlightedField: page.requested?.highlightedField || ""
                             stage: page.requested?.stageRef?.stage || page.currentRow?.stage || ""
                             value: page.requested?.value || ({model: modelChoice.currentValue})
                             context: page.requested?.context || ({})

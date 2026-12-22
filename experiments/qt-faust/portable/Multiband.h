@@ -66,6 +66,7 @@ class Multiband
         {
             std::copy_n(saved, MultibandControls::fields, values);
             load();
+            std::copy_n(target, MultibandControls::fields, values);
             updateCoefficients();
         }
 

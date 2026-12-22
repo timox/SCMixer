@@ -46,4 +46,23 @@ int main()
     controls.enabled = false;
     compressor.render(left, right, 2, false);
     assert(left[0] == .12f && left[1] == -.34f && right[0] == .44f && right[1] == -.56f);
+    profile[36 + 8] = 2;
+    profile[36] = 0;
+    for (int i = 0; i < MultibandControls::fields; ++i) {
+        controls.band[1][i] = profile[27 + i];
+        controls.band[2][i] = profile[36 + i];
+    }
+    controls.enabled = true;
+    controls.band[2][1] = -60;
+    Multiband editedBeforeStart(profile, &controls);
+    profile[36 + 1] = -60;
+    Multiband freshProfile(profile);
+    float liveL[64]{}, liveR[64]{}, savedL[64]{}, savedR[64]{};
+    for (int i = 0; i < 64; ++i) {
+        liveL[i] = savedL[i] = .8 * std::sin(2 * M_PI * 10000 * i / 48000.);
+        liveR[i] = savedR[i] = liveL[i];
+    }
+    editedBeforeStart.render(liveL, liveR, 64, true);
+    freshProfile.render(savedL, savedR, 64, true);
+    assert(std::equal(std::begin(liveL), std::end(liveL), std::begin(savedL)));
 }

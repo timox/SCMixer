@@ -34,7 +34,7 @@ private slots:
                 QJsonDocument(QJsonObject{{"columns", columns},
                                           {"problems", QJsonArray{"Paire 9–10 · Compresseur multibande indisponible"}}})
                     .toJson(),
-                theme, [](auto, auto) { return false; }, QString(64, 'b'), {});
+                theme, [](auto, auto, auto) { return false; }, QString(64, 'b'), {});
             const auto strips = blocked.findChildren<QGroupBox *>("circuit-column");
             QCOMPARE(strips.size(), 3);
             QCOMPARE(strips.at(2)->title(), QString("Entrées 13–14"));
@@ -45,7 +45,7 @@ private slots:
         QStringList sheets;
         MixerPreview preview(
             "Nom privé", QJsonDocument(data).toJson(), theme,
-            [&](QString scope, QString stage) {
+            [&](QString scope, QString stage, QString) {
                 sheets << scope + "/" + stage;
                 return stage != "mix";
             },
@@ -135,7 +135,10 @@ private slots:
         chain.append(effect);
         QJsonArray program;
         program.append(chain);
-        Mixer::Surface mixer(strips, [] {}, nullptr, {}, {}, {}, 1, program);
+        QStringList links;
+        Mixer::Surface mixer(
+            strips, [] {}, nullptr, {}, {}, {}, 1, program,
+            [&](QString group, QString field) { links << group + "/" + field; });
         QVERIFY(mixer.coversControls());
         const auto buttons = mixer.findChildren<QPushButton *>();
         const auto compressor = std::find_if(buttons.begin(), buttons.end(), [](const auto *button) {
@@ -148,6 +151,13 @@ private slots:
         QCOMPARE(strips[0].dynamics.size(), size_t(1));
         const auto fields = tabs->currentWidget()->findChildren<QDoubleSpinBox *>();
         QCOMPARE(fields.size(), 15);
+        const auto labels = tabs->currentWidget()->findChildren<QLabel *>();
+        const auto help = std::find_if(labels.begin(), labels.end(), [](const auto *label) {
+            return label->text().contains("href=\"thresholdDb\"");
+        });
+        QVERIFY(help != labels.end());
+        Q_EMIT(*help)->linkActivated("thresholdDb");
+        QCOMPARE(links, QStringList{"low/thresholdDb"});
         fields.first()->setValue(-10);
         QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -10.f);
         mixer.findChildren<QPushButton *>("reset-strip").first()->click();

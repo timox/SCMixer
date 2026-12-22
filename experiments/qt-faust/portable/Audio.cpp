@@ -116,6 +116,7 @@ struct Channel
     float *zones[6];
     Ramp gain, level;
     bool dcBlock = false;
+    double inputMul = 1, inputAdd = 0;
     double dcIn[2]{}, dcOut[2]{};
     float wet = 0, send = 0;
     Channel()
@@ -129,6 +130,11 @@ struct Channel
     }
     void mix(Strip &s, float *l, float *r, float sum[][N], int count, float stripScale)
     {
+        for (auto *channel : {l, r})
+            for (int i = 0; i < count; ++i) {
+                const float sample = channel[i] * inputMul + inputAdd;
+                channel[i] = std::isfinite(sample) ? sample : 0;
+            }
         gain.apply(l, r, amp(s.p[Gain]), count);
         if (dcBlock) {
             static const double coefficient = std::exp(-2 * M_PI * 5 / 48000.);
@@ -215,6 +221,8 @@ struct Console final : Audio
             decks[i].dcBlock = stripOptions[i][0] != 0;
             decks[i].gain.setLag(stripOptions[i][1]);
             decks[i].level.setLag(stripOptions[i][2]);
+            decks[i].inputMul = stripOptions[i][3];
+            decks[i].inputAdd = stripOptions[i][4];
             const auto &controls = data.strip[i].dynamics;
             size_t compressor = 0;
             for (int j = effectOffsets[i]; j < effectOffsets[i + 1]; ++j) {

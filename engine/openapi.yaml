@@ -1650,8 +1650,8 @@ paths:
                     items: { type: array, items: { type: array, items: { type: number } } }
                   stripOptions:
                     type: array
-                    description: Par tranche, coupe-DC, lissage du gain d’entrée et lissage du volume en secondes.
-                    items: { type: array, minItems: 3, maxItems: 3, items: { type: number } }
+                    description: Par tranche, coupe-DC, lissages du gain d’entrée et du volume en secondes, multiplication et offset de la lecture.
+                    items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
                   stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
                   strips: { type: array, minItems: 3, maxItems: 130, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
         "400": { $ref: "#/components/responses/Error" }

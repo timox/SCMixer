@@ -391,7 +391,7 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
     assert.equal((await edit()).status, 200);
   }
   lane.steps[0].settings.dcBlock = true;
-  assert.deepEqual((await edit()).body.stripOptions[0], [1, 0, 0]);
+  assert.deepEqual((await edit()).body.stripOptions[0], [1, 0, 0, 1, 0]);
   lane.steps[0].settings.dcBlock = false;
   lane.steps[1].variant.formula = 'input';
   assert.equal((await edit()).status, 400);
@@ -486,7 +486,8 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   const vcf = lane.steps.find((step) => step.variant?.name.endsWith('DJ VCF'));
   vcf.variant.values = { bandMix: 0.6, sweepOct: 2 };
   lane.steps[0].settings.dcBlock = true;
-  lane.steps[0].settings.mul = 2.24; // The SCMixer input-gain SynthDef reads gain and dcBlock.
+  lane.steps[0].settings.mul = 2.24;
+  lane.steps[0].settings.add = -0.125;
   lane.steps.at(-1).settings.controlLag = 2;
   const fixedEq = structuredClone(eq);
   fixedEq.id = 'second-eq';
@@ -518,5 +519,5 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   );
   assert.equal(result.program[0][2].at(-1), -6);
   assert.deepEqual(result.program[0][0].slice(5), [1, 0.6, 0, 1, 2]);
-  assert.deepEqual(result.stripOptions[0], [1, 0, 2]);
+  assert.deepEqual(result.stripOptions[0], [1, 0, 2, 2.24, -0.125]);
 });

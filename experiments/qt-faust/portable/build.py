@@ -25,7 +25,7 @@ if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
             [[1, 1, 1, 1000, .707, 1, .5, .2, 2, 1], [0, 1, 1, 0, 0, 0, 0], compander],
             [compander], [[0, 1, 1, 0, 0, 0, 0], compander], [compander],
         ],
-        stripOptions=[[1, 0, 2]] * 4 + [[0, 0, 2], [0, 0, 0]],
+        stripOptions=[[1, 0, 2, 2.24, 0]] * 4 + [[0, 0, 2, 1, 0], [0, 0, 0, 1, 0]],
         stripScales=[1, .5, 1, 1],
         layout={"verticalEq": True, "labels": {"presence": "Prés."}},
         scmixerVersion="0.2.34", modelName="Mixxx · Qualification",

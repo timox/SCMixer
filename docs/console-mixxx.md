@@ -119,7 +119,7 @@ fichier `Mixer.scmixer.json` au format `scmixer.mixer.v2`.
 `strips` contient les valeurs initiales de chaque tranche. `program` contient
 la suite d’effets de chaque tranche dans l’ordre du circuit. `stripScales`
 contient, si nécessaire, les coefficients appliqués à la sommation.
-`stripOptions` porte le coupe-DC et les temps de lissage du modèle. `layout`
+`stripOptions` porte le coupe-DC, les temps de lissage et les réglages de lecture d’entrée. `layout`
 contient les choix de présentation, dont l’ordre visuel des colonnes et les
 libellés. Gardez le modèle SCMixer pour modifier le circuit.
 
