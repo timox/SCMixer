@@ -63,9 +63,9 @@ Sur le banc Mixxx à six sondes et réglages fixes, le graphe C++ spécialisé a
 
 [Parcours illustré de Renoise au Master et publication d’une variante DSP](docs/renoise-carte-et-dsp.md)
 
-Les 22 effets de [SC-DSP 1.1.0](https://github.com/timox/SC-DSP/tree/2a7056a9d7df2db2115c789438189050f2d228b3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/2a7056a9d7df2db2115c789438189050f2d228b3/catalog.json) indique les sources originales et les licences. La version 1.1.0 ajoute neuf traitements SuperCollider, un trémolo et un filtre à trois formants inspirés de SuperDirt, ainsi que Cubic Drive adapté de Faust (Julius O. Smith III, [licence STK](engine/src/contract/STK-4.3.0.md)).
+Les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP/tree/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json) indique les sources originales et les licences. La version 1.1.0 ajoute neuf traitements SuperCollider, un trémolo et un filtre à trois formants inspirés de SuperDirt, ainsi que Cubic Drive adapté de Faust (Julius O. Smith III, [licence STK](engine/src/contract/STK-4.3.0.md)). La version 1.2.0 ajoute quatre traitements DJ : DJ EQ 4, DJ VCF, DJ Crossfader et DJ Monitor. Ce sont des [approximations numériques documentées](engine/README.md#traitements-dj). La version publique 0.2.28 embarque SC-DSP 1.1.0, avec 22 effets.
 
-1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les 22 fiches, même sans signal.
+1. Ouvrez **Dictionnaire DSP** et cherchez `SC-DSP` pour parcourir les 26 fiches, même sans signal.
 2. Dans **Couloirs → Bibliothèque**, cherchez `SC-DSP` et insérez par exemple **SC-DSP - Sleet DC** sur un couloir.
 3. Sélectionnez la carte. Réglez `coef` dans l’inspecteur. La fiche DSP présente la formule, les arguments, leurs bornes, leur effet et la provenance. Chaque insertion conserve sa formule et ses réglages dans la session.
 
@@ -101,7 +101,7 @@ Dans **Couloirs**, suivez les paires entre la source et le Master. Le [guide des
 
 - **Écrêteur franc ou doux.** Limitez les crêtes d’une piste et lisez la réduction en dB sur sa carte. Le suréchantillonnage ×2 facultatif réduit le repliement spectral et ajoute sept échantillons de retard.
 - **Commande externe (*sidechain*).** Pour baisser la musique quand vous parlez, sélectionnez le micro dans l’inspecteur du compresseur d’entrée de la musique. La détection précède le fader et la sourdine du micro.
-- **[Mesures par étape](engine/README.md#diagnostic-dun-couloir).** Comparez le spectre et le niveau RMS avant et après un effet. En mono et stéréo, les sondes affichent aussi la sonie en LUFS et une estimation du *True Peak*. La corrélation stéréo aide à repérer les oppositions de phase.
+- **[Mesures par étape](engine/README.md#diagnostic-dun-couloir).** Comparez le spectre et le niveau RMS avant et après un effet. En mono et stéréo, les sondes affichent aussi la sonie en LUFS et une estimation du *True Peak*. La corrélation stéréo aide à repérer les oppositions de phase. Dans la branche de développement, vous pouvez aussi [enregistrer les mesures](docs/guide-couloirs.md#enregistrer-les-mesures), [comparer deux sondes](docs/guide-couloirs.md#comparer-deux-sondes) et établir un [bilan de qualité](docs/guide-couloirs.md#bilan-de-qualité-du-signal).
 - **Protection du mix.** Un signal invalide sur une piste, notamment à la réactivation d’une bande du compresseur multibande, ne coupe plus les autres pistes sur le Master et la préécoute. Le filtre anti-DC à 5 Hz de l’étape **Entrée** élimine les décalages continus. Il est désactivé par défaut.
 - **Réglages en direct.** Les potentiomètres restent manipulables pendant les réglages. L’inspecteur donne accès aux paramètres et à l’éditeur des effets VST3.
 
@@ -121,7 +121,7 @@ Enregistrez le périphérique choisi et démarrez le moteur. [Guide des modes au
 
 | Composant | Version et rôle |
 |---|---|
-| [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) | **Facultatif en mode direct.** Version recommandée pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de la 1.5.17 permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
+| [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4) | **Facultatif en mode direct.** Dernière version publique, pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de TimoxVasio permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
 SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
@@ -221,7 +221,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 
 ## Installation
 
-1. Pour le [pilote ASIO direct](docs/asio-direct.md), passez à l’étape 2. Pour relier plusieurs applications, installez [TimoxVasio 1.5.17](https://github.com/timox/TimoxVasio/releases/tag/v1.5.17) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.5.17/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
+1. Pour le [pilote ASIO direct](docs/asio-direct.md), passez à l’étape 2. Pour relier plusieurs applications, installez [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4) avec son pilote ASIO virtuel. [Configurez la sortie audio](https://github.com/timox/TimoxVasio/blob/v1.16.4/README.md) via le pilote ASIO de la carte ou un pont WASAPI. Les options TimoxConsole et SDK sont facultatives.
 2. Téléchargez [SCMixer-0.2.28-Windows-Setup.exe](https://github.com/timox/SCMixer/releases/download/v0.2.28-windows/SCMixer-0.2.28-Windows-Setup.exe) et vérifiez son empreinte dans le fichier [SHA256SUMS.txt](https://github.com/timox/SCMixer/releases/download/v0.2.28-windows/SHA256SUMS.txt) avant de le lancer. L’installeur inclut SuperCollider 3.14.1 et VSTPlugin 0.6.2.
 3. Si Node.js 22 ou supérieur manque, acceptez le téléchargement de Node.js 24 LTS proposé par l’assistant. Conservez « Add to PATH ». Hors connexion ou en ligne de commande, installez [Node.js](https://nodejs.org/fr/download) au préalable.
 
