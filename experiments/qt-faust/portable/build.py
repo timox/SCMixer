@@ -34,7 +34,7 @@ if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
         scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
         icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
     ))
-generate(profile, out, inputs.get("model_name", ""))
+generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

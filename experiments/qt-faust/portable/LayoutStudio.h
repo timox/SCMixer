@@ -20,7 +20,7 @@ using StudioEdit = std::function<void(QJsonObject)>;
 // The generated executable and the editor use the same positions and the same controls.
 inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &layout, QWidget *owner,
                            const StudioEdit &edit, int columns = studioColumns,
-                           const QHash<QString, QPoint> &defaults = {})
+                           const QHash<QString, QPoint> &defaults = {}, bool compactFader = false)
 {
     auto scroll = new QScrollArea(owner);
     class Canvas : public QWidget
@@ -128,7 +128,13 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
         auto tileLayout = new QVBoxLayout(tile);
         tileLayout->setContentsMargins(5, 5, 5, 5);
         const int separator = item.title.lastIndexOf(" · ");
-        const auto baseName = separator < 0 ? item.title : item.title.mid(separator + 3);
+        auto baseName = separator < 0 ? item.title : item.title.mid(separator + 3);
+        const auto identifiers = item.id.split('.');
+        if (console && identifiers.size() >= 3 && identifiers.at(1).startsWith("c")) {
+            const auto contextStart = item.title.indexOf(" · ");
+            if (contextStart >= 0)
+                baseName = item.title.mid(contextStart + 3);
+        }
         const auto appearance = layout[item.id].toArray().at(3).toObject();
         const auto name = appearance.value("label").toString(baseName);
         if (separator >= 0 && !console) {
@@ -152,7 +158,8 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
                 slider->setStyleSheet("QSlider::handle{background:" + color + "} QDial{color:" + color + "}");
         }
         if (console) {
-            const auto size = appearance.value("size").toString(item.id.endsWith(".level") ? "large" : "normal");
+            const auto size = appearance.value("size").toString(
+                item.id.endsWith(".level") ? (compactFader ? "small" : "large") : "normal");
             for (auto slider : item.widget->findChildren<QAbstractSlider *>()) {
                 const int extent = size == "large" ? 67 : size == "small" ? 30 : 47;
                 if (qobject_cast<QDial *>(slider))
@@ -244,9 +251,10 @@ inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &la
                     size->addItem(QObject::tr("Petite"), "small");
                     size->addItem(QObject::tr("Normale"), "normal");
                     size->addItem(QObject::tr("Grande"), "large");
-                    size->setCurrentIndex(qMax(0,
-                                               size->findData(appearance.value("size").toString(
-                                                   item.id.endsWith(".level") ? "large" : "normal"))));
+                    size->setCurrentIndex(
+                        qMax(0,
+                             size->findData(appearance.value("size").toString(
+                                 item.id.endsWith(".level") ? (compactFader ? "small" : "large") : "normal"))));
                     form->addRow(QObject::tr("Taille de la commande"), size);
                     auto pixels = new QComboBox;
                     for (int n : {11, 12, 14, 16})

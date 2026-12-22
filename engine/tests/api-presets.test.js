@@ -528,8 +528,23 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
   const modelPath = '/api/models/' + created.id;
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  for (const route of [
+    '/api/models',
+    '/api/models/{id}',
+    '/api/models/{id}/layout',
+    '/api/models/{id}/export',
+    '/api/models/{id}/executable',
+  ]) {
+    assert.ok(Object.values(spec.paths[route]).some((p) => p.tags?.includes('Modèles')));
+  }
   const { body: model } = await h.call('GET', modelPath);
   const initial = model.maquette;
+  const firstLane = model.graph.lanes.find((lane) => lane.sourceId === model.graph.sources[0].id);
+  const variants = firstLane.steps.filter((step) => step.type === 'processing' && step.variant);
+  assert.equal(variants.length, 2);
+  assert.notEqual(variants[0].id, variants[1].id);
+  assert.ok(variants.every((step) => step.model && step.settings));
   assert.equal(model.columns.length, 4);
   assert.deepEqual(initial.layout, { console: true });
   assert.equal(model.executable, null);
@@ -537,6 +552,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
   const layout = {
     console: true,
+    labels: { gain: 'Trim' },
     studio: {
       's0.gain': [0, 0, 'dial'],
       's0.level': [1, 0, 'vertical', { color: '#18ab78', font: 16, size: 'large' }],
@@ -568,6 +584,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.model, { id: created.id, ...latest });
   assert.deepEqual(exported.body.layout, layout);
+  assert.equal(exported.body.graph, undefined);
   assert.deepEqual(exported.body.first, [1, 3, 5, 7, 1, 3]);
   const executable = {
     model: exported.body.model,

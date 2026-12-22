@@ -36,9 +36,10 @@ const shapes = ['', 'dial', 'vertical', 'horizontal'];
 const coordinate = [z.int().min(0).max(7), z.int().min(0).max(2047), z.enum([...shapes, 'number'])];
 const layoutSchema = z.strictObject({
   console: z.literal(true).optional(),
+  arrangement: z.enum(['mix', 'eq', 'compression']).optional(),
   verticalEq: z.boolean().optional(),
   labels: z
-    .record(
+    .partialRecord(
       z.enum(labels),
       name(12).refine((s) => s.trim() === s),
     )
@@ -113,6 +114,7 @@ function controls({ first, program }) {
 }
 
 export function validatePortableLayout(profile, { layout, icon }) {
+  if (layout.arrangement && !layout.console) fail('La disposition nécessite le gabarit Console.');
   const inputs = profile.first.length - 2;
   const order = layout.columnOrder;
   if (order && (order.length !== inputs || new Set(order).size !== inputs || order.some((i) => i >= inputs)))

@@ -65,10 +65,12 @@ def studio_controls(inputs, program):
 
 
 def validate_layout(layout, inputs, program):
-    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio", "console"}:
+    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio", "console", "arrangement"}:
         raise ValueError("Présentation Mixer invalide")
     if "console" in layout and layout["console"] is not True:
         raise ValueError("Gabarit de console invalide")
+    if "arrangement" in layout and (layout.get("console") is not True or layout["arrangement"] not in ("mix", "eq", "compression")):
+        raise ValueError("Disposition de console invalide")
     if type(layout.get("verticalEq", False)) is not bool:
         raise ValueError("Orientation EQ invalide")
     order = layout.get("columnOrder", list(range(inputs)))
@@ -198,17 +200,21 @@ def validate(data):
                 raise ValueError(f"Invalid parameter {k} in strip {index+1}")
 
 
-def generate(payload, folder, model_name=""):
+def generate(payload, folder, model_name="", require_export=False):
     data = json.loads(payload) if payload else dict(first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6)
-    if isinstance(data, dict) and "format" in data:
-        if data.pop("format") not in {"scmixer.mixer4.v1", "scmixer.mixer.v2"}:
-            raise ValueError("Format Mixer inconnu")
     if type(data) is not dict:
         raise ValueError("Profil Mixer invalide")
+    profile_format = data.pop("format", None)
+    if require_export and profile_format != "scmixer.mixer.v2":
+        raise ValueError("Le workflow attend un JSON exporté depuis le modèle SCMixer")
+    if profile_format is not None and profile_format not in {"scmixer.mixer4.v1", "scmixer.mixer.v2"}:
+        raise ValueError("Format Mixer inconnu")
     display_name = data.pop("modelName", "")
     if type(display_name) is not str or (display_name and not display_name.isprintable()):
         raise ValueError("Nom affiché du modèle invalide")
     reference = data.pop("model", None)
+    if require_export and reference is None:
+        raise ValueError("Réexportez le modèle depuis SCMixer pour inclure ses révisions validées")
     if reference is not None and (type(reference) is not dict or set(reference) != {"id", "revision", "layoutRevision"}
             or any(type(value) is not str for value in reference.values())
             or not re.fullmatch(r"preset-[1-9][0-9]*", reference["id"])

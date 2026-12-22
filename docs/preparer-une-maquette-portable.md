@@ -24,7 +24,8 @@ tranches neutres à appliquer puis à modifier.
    commandes échangent leur position si la case est occupée. Le menu de la
    poignée règle la forme. **Propriétés…** règle le libellé, la couleur, la
    taille de la commande et la taille de police. Le filtre et la compression
-   se déplient sur chaque tranche.
+   se déplient sur chaque tranche. Le choix **Disposition** ouvre les sections utiles
+   au mixage, à l’égalisation ou à la compression.
 3. Cliquez sur **Appliquer**, vérifiez les **Constantes du modèle**, puis
    **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
    moteur, avec la révision du modèle. La maquette se recharge à la prochaine
@@ -38,6 +39,14 @@ tranches neutres à appliquer puis à modifier.
 `model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
 Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
+Les anciennes recettes doivent être réexportées pour porter ces deux révisions.
+
+Le contrat complet s’affiche dans **Diagnostic → API → Modèles**. Il décrit
+les propriétés JSON du modèle, la chaîne de traitements dans l’ordre d’origine,
+la disposition et les métadonnées de l’exécutable. Dans `graph.lanes[].steps`,
+chaque instance DSP conserve son identifiant, son modèle, son état de
+contournement et ses réglages. Le profil de compilation dérive de ce graphe.
+Les diagnostics indiquent les instances incompatibles avec le portable.
 
 ## Capacités du moteur actuel
 

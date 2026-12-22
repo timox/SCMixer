@@ -51,6 +51,7 @@ tags:
   - name: Sources
   - name: Sorties
   - name: Variantes DSP
+  - name: Modèles
 
 paths:
   /api/state:
@@ -1694,7 +1695,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /api/models:
     get:
-      tags: [Presets]
+      tags: [Modèles]
       summary: Lister les modèles enregistrés avec leurs sorties
       responses:
         "200":
@@ -1714,7 +1715,7 @@ paths:
   /api/models/{id}:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
-      tags: [Presets]
+      tags: [Modèles]
       summary: Lire le modèle, son profil compilable, sa maquette et son exécutable
       responses:
         "200":
@@ -1726,7 +1727,7 @@ paths:
   /api/models/{id}/layout:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
-      tags: [Presets]
+      tags: [Modèles]
       summary: Vérifier et enregistrer la maquette associée à la révision du modèle
       requestBody:
         required: true
@@ -1745,7 +1746,7 @@ paths:
   /api/models/{id}/export:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
-      tags: [Presets]
+      tags: [Modèles]
       summary: Valider les révisions audio et graphique, puis produire le JSON pour la compilation
       requestBody:
         required: true
@@ -1769,7 +1770,7 @@ paths:
   /api/models/{id}/executable:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
-      tags: [Presets]
+      tags: [Modèles]
       summary: Associer un exécutable versionné issu du build à ce modèle
       description: Réutilise les métadonnées de build.json. Les révisions doivent correspondre à l’export sauvegardé.
       requestBody:
@@ -2309,6 +2310,7 @@ components:
       additionalProperties: false
       properties:
         console: { const: true, description: Grille de deux cases par tranche. Sans cette propriété, grille historique. }
+        arrangement: { enum: [mix, eq, compression], description: Disposition initiale de la console. }
         verticalEq: { type: boolean }
         labels: { type: object, additionalProperties: { type: string, maxLength: 12 } }
         columnLabels: { type: object, additionalProperties: { type: string, maxLength: 32 } }
@@ -2350,36 +2352,85 @@ components:
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     PortableModel:
       type: object
-      required: [id, name, revision, columns, common, outputs, maquette, executable]
+      required: [id, name, revision, graph, columns, common, outputs, maquette, executable]
       properties:
         id: { type: string }
         name: { type: string }
         revision: { type: string }
+        graph:
+          type: object
+          description: Graphe sonore sauvegardé. Les instances DSP sont les étapes ordonnées de chaque couloir, y compris les instances contournées. Ce graphe local ne fait pas partie du JSON de compilation.
+          required: [sources, lanes, outputChannels, outputDestinations]
+          properties:
+            lanes: { type: array, items: { $ref: "#/components/schemas/Lane" } }
+            sources: { type: array, items: { type: object } }
+            outputChannels:
+              type: object
+              properties:
+                master: { type: integer, minimum: 1 }
+                cue: { type: integer, minimum: 1 }
+            outputDestinations:
+              type: object
+              properties:
+                master: { type: [string, 'null'] }
+                cue: { type: [string, 'null'] }
         columns: { type: array, items: { type: object } }
         common: { type: array, items: { type: object } }
         outputs: { type: array, items: { type: object } }
         problems: { type: array, items: { type: string } }
-        profile: { type: object, description: Profil audio compilable quand le circuit est compatible. }
+        profile: { $ref: "#/components/schemas/PortableProfile" }
         maquette: { $ref: "#/components/schemas/ModelLayout" }
         executable:
           oneOf:
             - $ref: "#/components/schemas/ModelExecutable"
             - type: 'null'
-    PortableExport:
+    PortableProfile:
       type: object
-      required: [format, modelName, model, first, strips, layout]
+      required: [first, strips]
+      description: Réglages des tranches dans l’ordre du circuit, suivies de Master et Cue. Le programme conserve l’ordre et les répétitions des traitements.
       properties:
-        format: { const: scmixer.mixer.v2 }
-        modelName: { type: string }
-        model: { $ref: "#/components/schemas/ModelReference" }
-        first: { type: array, items: { type: integer } }
-        strips: { type: array, items: { type: array, items: { type: number } } }
-        program: { type: array, items: { type: array, items: { type: array, items: { type: number } } } }
-        stripOptions: { type: array, items: { type: array, items: { type: number } } }
-        stripScales: { type: array, items: { type: number } }
-        layout: { $ref: "#/components/schemas/ConsoleLayout" }
-        icon: { type: string, contentEncoding: base64 }
-        scmixerVersion: { type: string }
+        first: { type: array, minItems: 3, maxItems: 130, items: { type: integer, minimum: 1, maximum: 255 }, description: Premier canal de chaque paire stéréo. }
+        strips:
+          type: array
+          minItems: 3
+          maxItems: 130
+          items:
+            type: array
+            minItems: 11
+            maxItems: 11
+            description: Gain, Air, Présence, Corps, Grave, fréquence et résonance du filtre, filtre actif, volume, muet et Cue.
+            items: { type: number }
+        program:
+          type: array
+          description: Une chaîne par entrée. Chaque étape commence par le type (0 EQ, 1 VCF, 2 compresseur multibande), le contrôle en façade et le bit actif, suivis des arguments du traitement.
+          items:
+            type: array
+            items:
+              type: array
+              minItems: 5
+              maxItems: 48
+              prefixItems:
+                - { enum: [0, 1, 2] }
+                - { enum: [0, 1] }
+                - { enum: [0, 1] }
+              items: { type: number }
+        stripOptions:
+          type: array
+          description: Coupe-DC, lissages d’entrée et de volume, multiplicateur et décalage d’entrée pour chaque tranche et bus.
+          items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
+        stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
+    PortableExport:
+      allOf:
+        - $ref: "#/components/schemas/PortableProfile"
+        - type: object
+          required: [format, modelName, model, layout]
+          properties:
+            format: { const: scmixer.mixer.v2 }
+            modelName: { type: string }
+            model: { $ref: "#/components/schemas/ModelReference" }
+            layout: { $ref: "#/components/schemas/ConsoleLayout" }
+            icon: { type: string, contentEncoding: base64 }
+            scmixerVersion: { type: string }
     WasapiEndpoint:
       type: object
       required: [id, name, interface, channels, sampleRate]

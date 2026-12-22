@@ -113,6 +113,7 @@ export function registerPresetRoutes(api, engine, presets) {
         id: preset.id,
         name: preset.name,
         revision,
+        graph: preset.content,
         ...portableReview(preset.content),
         maquette,
         executable: executable

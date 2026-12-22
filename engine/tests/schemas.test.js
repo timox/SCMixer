@@ -131,6 +131,7 @@ test('ApiError et codes', () => {
     VALIDATION: 400,
     NOT_FOUND: 404,
     LANE_CHANGED: 409,
+    MODEL_LAYOUT_CHANGED: 409,
     NO_DESTINATION: 409,
     CYCLE: 409,
     BUS_IN_USE: 409,

@@ -199,6 +199,7 @@ public:
             };
             const StudioEdit edit
                 = studioEdit && layoutOptions.value("studio").isObject() ? StudioEdit(update) : StudioEdit{};
+            const auto view = layoutOptions.value("arrangement").toString();
             const QHash<QString, QPoint> positions{{"gain", {0, 0}},     {"probe", {1, 0}},  {"air", {0, 1}},
                                                    {"presence", {1, 1}}, {"body", {0, 2}},   {"bass", {1, 2}},
                                                    {"level", {0, 3}},    {"meters", {1, 3}}, {"cue", {0, 4}},
@@ -228,8 +229,8 @@ public:
                 for (const auto &item : std::as_const(compression))
                     if (item.id.startsWith(prefix))
                         dynamics.append(item);
-                stack->addWidget(studioPage(main, presentation, box, edit, 2, defaults));
-                auto fold = [&](const QList<StudioItem> &items, const QString &title, const QString &key) {
+                stack->addWidget(studioPage(main, presentation, box, edit, 2, defaults, view == "compression"));
+                auto fold = [&](const QList<StudioItem> &items, const QString &title, const QString &key, bool open) {
                     if (items.isEmpty())
                         return;
                     auto toggle = new QToolButton;
@@ -246,9 +247,10 @@ public:
                         controls->setVisible(visible);
                         toggle->setArrowType(visible ? Qt::DownArrow : Qt::RightArrow);
                     });
+                    toggle->setChecked(open);
                 };
-                fold(filters, QObject::tr("Filtre"), "filter-fold");
-                fold(dynamics, QObject::tr("Compression"), "compression-fold");
+                fold(filters, QObject::tr("Filtre"), "filter-fold", view == "eq");
+                fold(dynamics, QObject::tr("Compression"), "compression-fold", view == "compression");
                 stack->addStretch();
                 row->addWidget(box, 0, Qt::AlignTop);
             }

@@ -17,12 +17,22 @@ private slots:
                                                 "Test.Theme", 1, 0, "Theme");
         auto theme = engine.singletonInstance<QObject *>(id);
         QVERIFY(theme);
-        QTemporaryDir tmp;
-        QVERIFY(tmp.isValid());
-        QCoreApplication::setOrganizationName("SCMixer-tests");
         QCoreApplication::setApplicationVersion("0.2.34");
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
+        const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
+        QVariantMap maquette;
+        auto backend = [&](auto action, QObject *, const QVariantMap &body, ApiClient::Callback reply) {
+            if (action == MixerPreview::ModelAction::Save) {
+                maquette = body;
+                maquette["layoutRevision"] = savedRevision;
+                reply({maquette, {}, {}});
+            } else if (action == MixerPreview::ModelAction::Export) {
+                auto exported = data.toVariantMap();
+                exported["layout"] = maquette["layout"];
+                exported["format"] = "scmixer.mixer.v2";
+                exported["model"] = body;
+                reply({exported, {}, {}});
+            }
+        };
         const QJsonArray oneStep{QJsonObject{{"label", "Compresseur multibande"}, {"bypass", false}}};
         QJsonArray columns;
         for (const auto first : {9, 11, 13})
@@ -34,63 +44,34 @@ private slots:
                 QJsonDocument(QJsonObject{{"columns", columns},
                                           {"problems", QJsonArray{"Paire 9–10 · Compresseur multibande indisponible"}}})
                     .toJson(),
-                theme, [](auto, auto, auto) { return false; }, QString(64, 'b'), {});
+                theme, [](auto, auto, auto) { return false; }, QString(64, 'b'), {}, {}, backend);
             const auto strips = blocked.findChildren<QGroupBox *>("circuit-column");
             QCOMPARE(strips.size(), 3);
             QCOMPARE(strips.at(2)->title(), QString("Entrées 13–14"));
             QVERIFY(blocked.compatibilityError().contains("Paire 9–10"));
             QVERIFY(!blocked.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
         }
-        {
-            // A regular file in place of the settings directory reproduces a denied write for any account.
-            QFile unavailable(tmp.filePath("no-settings-directory"));
-            QVERIFY(unavailable.open(QIODevice::WriteOnly));
-            unavailable.close();
-            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, unavailable.fileName());
-            const QJsonObject compact{{"first", QJsonArray{9, 3, 1}},
-                                      {"strips", QJsonArray{rows.at(0), rows.at(4), rows.at(5)}}};
-            const auto payload = QJsonDocument(compact).toJson();
-            const auto failedRevision = QString(64, 'c');
-            QStringList errors;
-            auto logFailure = [&](const QString &message) {
-                errors << message;
-            };
-            MixerPreview failed(
-                "Écriture refusée", payload, theme, [](auto, auto, auto) { return false; }, failedRevision, {},
-                logFailure);
-            QVERIFY2(failed.compatibilityError().isEmpty(), qPrintable(failed.compatibilityError()));
-            auto confirm = failed.findChild<QPushButton *>("associate-mixer-layout");
-            QVERIFY(confirm && confirm->isEnabled());
-            confirm->click();
-            QCOMPARE(errors.size(), 1);
-            QVERIFY(errors.first().contains("Enregistrer l’association"));
-            QVERIFY(errors.first().contains("no-settings-directory"));
-            const auto labels = failed.findChildren<QLabel *>();
-            QVERIFY(std::any_of(labels.begin(), labels.end(), [](const auto *label) {
-                return label->text().contains("Réglages valables dans cette fenêtre");
-            }));
-            QCOMPARE(failed.writeFile(tmp.filePath("export-sans-preferences.json")), QString());
-            MixerPreview reopened("Écriture refusée", payload, theme, [](auto, auto, auto) { return false; },
-                                  failedRevision, {});
-            QVERIFY(reopened.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
-            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp.path());
-        }
-        const auto revision = QString(64, QLatin1Char('a'));
         QStringList sheets;
         QJsonArray previewColumns;
         for (const int first : {9, 11, 13, 15})
             previewColumns.append(
                 QJsonObject{{"name", QString("Entrées %1–%2").arg(first).arg(first + 1)}, {"first", first}});
-        const auto fullPreview = QJsonDocument(QJsonObject{{"columns", previewColumns}, {"profile", data}}).toJson();
+        const auto fullPreview = [&] {
+            return QJsonDocument(QJsonObject{{"columns", previewColumns},
+                                             {"profile", data},
+                                             {"maquette", QJsonObject::fromVariantMap(maquette)}})
+                .toJson();
+        };
         MixerPreview preview(
-            "Nom privé", fullPreview, theme,
+            "Nom privé", fullPreview(), theme,
             [&](QString scope, QString stage, QString) {
                 sheets << scope + "/" + stage;
                 return stage != "mix";
             },
             revision,
             QJsonArray{
-                QJsonObject{{"strip", "Master"}, {"stage", "eq"}, {"settings", QJsonObject{{"highFreq", 8000}}}}});
+                QJsonObject{{"strip", "Master"}, {"stage", "eq"}, {"settings", QJsonObject{{"highFreq", 8000}}}}},
+            {}, backend);
         auto constants = preview.findChild<QPlainTextEdit *>();
         QVERIFY(constants && constants->toPlainText().contains("highFreq = 8000"));
         QVERIFY(!preview.styleSheet().contains("@"));
@@ -159,32 +140,16 @@ private slots:
         auto surface = preview.findChild<QScrollArea *>()->widget();
         auto *mixer = static_cast<Mixer::Surface *>(surface);
         QVERIFY(mixer->coversControls());
-        auto filePath = tmp.filePath("Mixer.scmixer.json");
-        QVERIFY(!preview.writeFile(filePath).isEmpty());
-        QVERIFY(!QFile::exists(filePath));
         auto associate = preview.findChild<QPushButton *>("associate-mixer-layout");
-        QVERIFY(associate);
-        if (!preview.compatibilityError().isEmpty()) {
-            QVERIFY(!associate->isEnabled());
-            return;
-        }
+        QVERIFY(associate && associate->isEnabled());
         associate->click();
-        MixerPreview reopened("Nom privé", QJsonDocument(data).toJson(), theme, [](auto, auto, auto) { return false; },
-                              revision, {});
+        MixerPreview reopened(
+            "Nom privé", fullPreview(), theme, [](auto, auto, auto) { return false; }, revision, {}, {}, backend);
         QVERIFY(!reopened.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
-        QCOMPARE(reopened.writeFile(tmp.filePath("export-reouvert.json")), QString());
-        QVERIFY(!preview.writeFile(tmp.path()).isEmpty());
-        QFile file(tmp.filePath("Mixer.scmixer.json"));
-        QCOMPARE(preview.writeFile(file.fileName()), QString());
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        data.insert("format", "scmixer.mixer.v2");
-        data.insert("modelName", "Nom privé");
-        data.insert("scmixerVersion", "0.2.34");
-        data.insert("layout",
-                    QJsonObject{{"verticalEq", true},
-                                {"labels", QJsonObject{{"presence", "Prés."}}},
-                                {"columnOrder", QJsonArray{1, 0, 2, 3}}});
-        QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), data);
+        const QJsonObject expected{{"verticalEq", true},
+                                   {"labels", QJsonObject{{"presence", "Prés."}}},
+                                   {"columnOrder", QJsonArray{1, 0, 2, 3}}};
+        QCOMPARE(QJsonObject::fromVariantMap(maquette["layout"].toMap()), expected);
         QTimer::singleShot(0, [&] {
             auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(editor);
@@ -259,6 +224,35 @@ private slots:
         mixer.findChildren<QPushButton *>("reset-strip").first()->click();
         QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -24.f);
         QCOMPARE(fields.first()->value(), -24.);
+    }
+
+    void consoleDistinguishesCompressionBands()
+    {
+        Strip strips[3];
+        QJsonArray effect{2, 0, 1, 250, 4000};
+        for (int i = 0; i < 8; ++i) {
+            effect.append(1);
+            effect.append(0);
+        }
+        for (int i = 0; i < 3; ++i)
+            for (const auto &parameter : QJsonArray{0, -24, 1, .25, 10, 100, 1, 0, 0})
+                effect.append(parameter);
+        QJsonArray chain, program;
+        chain.append(effect);
+        program.append(chain);
+        Mixer::Surface mixer(
+            strips, [] {}, nullptr, QJsonObject{{"console", true}, {"arrangement", "compression"}}, {}, {}, 1, program);
+        auto fold = mixer.findChild<QToolButton *>("s0.compression-fold");
+        QVERIFY(fold && fold->isChecked());
+        QStringList thresholds;
+        for (auto *tile : mixer.findChildren<QFrame *>("studio-tile")) {
+            if (!tile->property("studioId").toString().endsWith(".thresholdDb"))
+                continue;
+            for (auto *label : tile->findChildren<QLabel *>())
+                if (label->text().endsWith("Seuil"))
+                    thresholds << label->text();
+        }
+        QCOMPARE(thresholds, QStringList({"Grave · Seuil", "Médium · Seuil", "Aigu · Seuil"}));
     }
 
     void studioMovesControlsAndKeepsBindings()
@@ -388,6 +382,11 @@ private slots:
         QVERIFY(action == MixerPreview::ModelAction::Save);
         QCOMPARE(request["layout"].toMap(), layout.toVariantMap());
         QVERIFY(!copy->isEnabled());
+        std::exchange(reply, {})({{}, "VALIDATION", "Case déjà occupée."});
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(!copy->isEnabled());
+        QVERIFY(save->isEnabled());
+        save->click();
         std::exchange(reply, {})({QVariantMap{{"revision", revision}, {"layoutRevision", savedRevision}}, {}, {}});
         QVERIFY(copy->isEnabled());
         QApplication::clipboard()->setText("inchangé");
@@ -404,6 +403,33 @@ private slots:
         std::exchange(reply, {})({exportProfile, {}, {}});
         QCOMPARE(QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object()["format"].toString(),
                  QString("scmixer.mixer.v2"));
+        QTimer::singleShot(0, [&] {
+            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(editor);
+            auto close = qScopeGuard([editor] { editor->reject(); });
+            auto arrange = editor->findChild<QCheckBox *>("mixer-studio");
+            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
+            QVERIFY(arrange && live);
+            arrange->setChecked(true);
+            QTRY_VERIFY(live->findChild<QPushButton *>("studio-handle"));
+            auto kind = live->findChild<QAction *>("studio-kind-vertical");
+            QVERIFY(kind);
+            kind->trigger();
+            arrange->setChecked(false);
+            QTRY_VERIFY(!live->findChild<QPushButton *>("studio-handle"));
+            auto arrangement = editor->findChild<QComboBox *>("console-arrangement");
+            QVERIFY(arrangement);
+            arrangement->setCurrentIndex(1);
+            QTRY_VERIFY(live->findChild<QToolButton *>("s0.filter-fold")->isChecked());
+            close.dismiss();
+            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        mixer.findChild<QPushButton *>("customize-mixer-layout")->click();
+        QVERIFY(!copy->isEnabled());
+        save->click();
+        const auto revised = request["layout"].toMap();
+        QCOMPARE(revised["arrangement"].toString(), QString("eq"));
+        QVERIFY(!revised["studio"].toMap().isEmpty());
     }
 
     void resetUsesSavedStripValues()
