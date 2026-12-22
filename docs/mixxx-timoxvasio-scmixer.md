@@ -24,6 +24,16 @@ flowchart LR
 
 Si ASIO n’est pas proposé par votre édition de Mixxx, la copie du son partagé du processus par un pont WASAPI TimoxVasio peut servir de source, lorsque le moteur et Windows l’autorisent. Cette copie ne transforme pas automatiquement le casque en sortie indépendante et ne remplace pas le choix d’un périphérique Windows fonctionnel. Ce parcours n’a pas été testé ici.
 
+## Un compresseur par platine
+
+On cherche à tenir quatre platines au même niveau, sans que le kick de l’une fasse pomper les autres.
+
+Mixxx sort chaque platine sur sa propre paire, de 1–2 à 7–8. TimoxVasio relie ces quatre paires à quatre entrées stéréo de SCMixer, et chaque platine a donc son couloir. Un **Compresseur d’entrée** sur chaque couloir retient les crêtes de cette platine seulement, avec son propre seuil. Le fader, placé après, garde la main sur le mix. Les quatre couloirs s’additionnent dans le **Master**, qui part vers les enceintes.
+
+Un seul compresseur sur le Master réagirait à la somme : un kick fort sur une platine baisserait aussi les trois autres.
+
+La sortie Master de Mixxx reste débranchée, sinon le mix s’entend deux fois.
+
 ## Mixage externe sur quatre platines
 
 Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
