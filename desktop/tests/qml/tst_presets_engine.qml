@@ -292,6 +292,7 @@ Item {
             const input = child(engineTab, "wasapi-input")
             const only = child(engineTab, "wasapi-only")
             const save = child(engineTab, "save-wasapi")
+            const mode = child(engineTab, "wasapi-mode")
             compare(output.currentIndex, -1)
             verify(!save.enabled)
             output.currentIndex = 0
@@ -300,11 +301,14 @@ Item {
             input.currentIndex = 0
             verify(!save.enabled)
             only.currentIndex = 1
+            compare(mode.currentIndex, -1)
+            verify(!save.enabled)
+            mode.currentIndex = 1
             verify(save.enabled)
             save.clicked()
             compare(engineCommands.selected.input, "in")
             compare(engineCommands.selected.output, "out")
-            compare(engineCommands.selected.mode, "shared")
+            compare(engineCommands.selected.mode, "exclusive")
             compare(engineCommands.selected.only, "cue")
         }
 

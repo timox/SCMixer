@@ -23,6 +23,7 @@ param(
     [string]$ScDir = 'C:\Program Files\SuperCollider-3.14.1',
     [string]$QtDir = 'C:\Qt\6.12.0\mingw_64',
     [string]$QtTools = 'C:\Qt\Tools',
+    [string]$ExclusiveScsynthDir,
     [string]$VstExtension = $env:SCMIXER_VST_EXTENSION
 )
 $ErrorActionPreference = 'Stop'
@@ -185,6 +186,10 @@ try {
     Get-ChildItem $ScDir -Filter *.dll | Copy-Item -Destination $scData
     foreach ($dir in 'SCClassLibrary', 'plugins', 'platforms', 'styles', 'imageformats', 'iconengines', 'tls', 'networkinformation') {
         Copy-Item (Join-Path $ScDir $dir) $scData -Recurse
+    }
+    if ($ExclusiveScsynthDir) {
+        Need (Join-Path $ExclusiveScsynthDir 'scsynth.exe') 'scsynth WASAPI exclusif'
+        Copy-Item $ExclusiveScsynthDir (Join-Path $scData 'wasapi-exclusive') -Recurse
     }
     Step 'Installateur autonome'
     Run $binarycreator.FullName @('--offline-only', '-c', (Join-Path $stage 'config/config.xml'), '-p', $packages, $setup)

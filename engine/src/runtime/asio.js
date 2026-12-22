@@ -109,8 +109,6 @@ export class WindowsAudio extends EventEmitter {
     return this.run('wasapi-list');
   }
   async inspectWasapi(choice) {
-    if (choice.mode !== 'shared')
-      throw invalid('WASAPI exclusif indisponible avec le scsynth fourni. Choisissez explicitement le mode partagé.');
     const endpoints = await this.listWasapi();
     const input = endpoints.inputs?.find((item) => item.id === choice.input);
     const output = endpoints.outputs?.find((item) => item.id === choice.output);
@@ -137,7 +135,7 @@ export class WindowsAudio extends EventEmitter {
       output.sampleRate > 384000
     )
       throw invalid('WASAPI · Format ou canaux de l’interface incompatibles.');
-    if (input.sampleRate !== output.sampleRate)
+    if (choice.mode === 'shared' && input.sampleRate !== output.sampleRate)
       throw invalid('WASAPI · Réglez les formats partagés d’entrée et de sortie à la même fréquence dans Windows.');
     return {
       inputs: input.channels,

@@ -34,7 +34,7 @@ function insertionUnavailable(status) {
 function timox(connected, engine) {
     const status = engine.status || "stopped"
     const pid = engine.scsynthPid ? " · PID " + engine.scsynthPid : ""
-    if (engine.audioBackend === "wasapi") return {text: (engine.audioSelection?.outputName || "WASAPI partagé") + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
+    if (engine.audioBackend === "wasapi") return {text: (engine.audioSelection?.outputName || "WASAPI") + " · " + (engine.audioSelection?.mode === "exclusive" ? qsTr("Exclusif") : qsTr("Partagé")) + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
     if (engine.audioBackend === "asio") return {text: "ASIO · " + engine.audioSelection.driver + " · " + (connected ? label(status) : qsTr("API indisponible")), tone: !connected || status === "failed" ? "mute" : status === "running" ? "ok" : "neutral"}
     if (engine.audioBackend === "pipewire") {
         if (!connected) return {text: qsTr("PipeWire · API indisponible"), tone: "mute"}

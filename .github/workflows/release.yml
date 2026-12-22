@@ -98,7 +98,8 @@ jobs:
     if: >-
       !cancelled() && (github.event_name == 'pull_request' ||
       (needs.validate.result == 'success' && inputs.platform != 'Linux'))
-    runs-on: windows-latest
+    # Match the Visual Studio 2022 toolchain used for SuperCollider 3.14.1.
+    runs-on: windows-2022
     env:
       SC_VERSION: 3.14.1
       VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
@@ -123,6 +124,24 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-websockets
             mingw-w64-ucrt-x86_64-qt6-shadertools
+      - name: Cache scsynth WASAPI exclusif
+        id: sc-exclusive
+        uses: actions/cache@v4
+        with:
+          path: wasapi-scsynth
+          key: scmixer-scsynth-exclusive-3.14.1-${{ runner.os }}-${{ hashFiles('installer/scsynth-wasapi/**') }}
+      - uses: actions/checkout@v4
+        if: steps.sc-exclusive.outputs.cache-hit != 'true'
+        with:
+          repository: supercollider/supercollider
+          ref: 426edf6d8742e1cc3bd85b51ca0c4e595d37a903
+          submodules: recursive
+          persist-credentials: false
+          path: sc-source
+      - name: Construire et vérifier scsynth WASAPI exclusif
+        if: steps.sc-exclusive.outputs.cache-hit != 'true'
+        shell: cmd
+        run: python installer/scsynth-wasapi/build.py sc-source wasapi-scsynth
       - name: Cache SuperCollider
         id: sc-cache
         uses: actions/cache@v4
@@ -183,7 +202,7 @@ jobs:
         run: |
           ./installer/build-installer.ps1 -Version $env:VERSION -SkipBuild -DependencyDir $env:UCRT_BIN `
             -BuildDir "$env:GITHUB_WORKSPACE\desktop\build\release-ci" -DistDir "$env:GITHUB_WORKSPACE\installer\dist" `
-            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR -VstExtension $env:VST_EXTENSION
+            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR -ExclusiveScsynthDir "$env:GITHUB_WORKSPACE\wasapi-scsynth" -VstExtension $env:VST_EXTENSION
       - name: Empreintes des livrables
         shell: pwsh
         run: |

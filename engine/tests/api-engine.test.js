@@ -538,7 +538,7 @@ test('WASAPI partagé : choix de la même interface, validation des sorties et d
     return inventory;
   };
   const windowsAudio = new WindowsAudio(dir, probe);
-  const h = await startHarness({ running: false, engineOptions: { windowsAudio } });
+  const h = await startHarness({ running: false, engineOptions: { windowsAudio, scDir: dir } });
   t.after(() => h.close());
   const url = '/api/engine/audio';
   assert.deepEqual((await h.call('POST', url, { action: 'wasapi-list' })).body, inventory);
@@ -548,7 +548,7 @@ test('WASAPI partagé : choix de la même interface, validation des sorties et d
   assert.match(other.body.error.message, /même interface/);
   const exclusive = await h.call('PUT', url, { ...choice, mode: 'exclusive' });
   assert.equal(exclusive.status, 400);
-  assert.match(exclusive.body.error.message, /exclusif/);
+  assert.match(exclusive.body.error.message, /scsynth dédié introuvable/);
   assert.equal((await h.call('PUT', url, { ...choice, only: null })).status, 400);
   const result = await h.call('PUT', url, choice);
   assert.equal(result.status, 200);
@@ -569,4 +569,13 @@ test('WASAPI partagé : choix de la même interface, validation des sorties et d
     target.body.destinationTargets.map((pair) => pair.firstChannel),
     [1, 3],
   );
+  const exclusiveDir = path.join(dir, 'wasapi-exclusive');
+  fs.mkdirSync(exclusiveDir);
+  fs.writeFileSync(path.join(exclusiveDir, 'scsynth.exe'), '');
+  const exclusiveChoice = { ...choice, only: null, mode: 'exclusive' };
+  const saved = await h.call('PUT', url, exclusiveChoice);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.audioSelection.mode, 'exclusive');
+  assert.equal((await h.call('POST', '/api/engine/start')).status, 200);
+  assert.match(h.langs.at(-1).bootScript, /wasapi-exclusive\/scsynth\.exe" !\?/);
 });

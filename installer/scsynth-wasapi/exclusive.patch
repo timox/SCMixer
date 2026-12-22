@@ -1,0 +1,39 @@
+diff --git a/common/SC_PaUtils.cpp b/common/SC_PaUtils.cpp
+--- a/common/SC_PaUtils.cpp
++++ b/common/SC_PaUtils.cpp
+@@ -209,5 +209,5 @@ PaStreamParameters MakePaStreamParameters(int device, int channelCount, double s
+             info.hostApiType = paWASAPI;
+             info.version = 1;
+-            info.flags = paWinWasapiAutoConvert; // automatic sample rate conversion
++            info.flags = paWinWasapiExclusive;
+             return info;
+         }();
+diff --git a/server/scsynth/SC_PortAudio.cpp b/server/scsynth/SC_PortAudio.cpp
+--- a/server/scsynth/SC_PortAudio.cpp
++++ b/server/scsynth/SC_PortAudio.cpp
+@@ -301,12 +301,19 @@ bool SC_PortAudioDriver::DriverSetup(int* outNumSamples, double* outSampleRate) {
+ 
+     fprintf(stdout, "\n");
+-    paerror = TryGetDefaultPaDevices(&mDeviceInOut[0], &mDeviceInOut[1], mWorld->mNumInputs, mWorld->mNumOutputs,
+-                                     mPreferredSampleRate);
+-
+-    // if we got an error from TryGetDefaultPaDevices, stop here
+-    if (paerror != paNoError) {
+-        PRINT_PORTAUDIO_ERROR(Pa_OpenStream, paerror);
++    auto exactWasapi = [](PaDeviceIndex device, const char* name) {
++        return device != paNoDevice && name &&
++            Pa_GetHostApiInfo(Pa_GetDeviceInfo(device)->hostApi)->type == paWASAPI &&
++            GetPaDeviceName(device) == name;
++    };
++    if (!mWorld->mNumInputs || !mWorld->mNumOutputs ||
++        !exactWasapi(mDeviceInOut[0], inDeviceName) || !exactWasapi(mDeviceInOut[1], outDeviceName)) {
++        scprintf("SC_PortAudioDriver: PortAudio failed: WASAPI exclusive requires both exact endpoints\n");
+         return false;
+     }
++    if (Pa_GetDeviceInfo(mDeviceInOut[0])->maxInputChannels < mWorld->mNumInputs ||
++        Pa_GetDeviceInfo(mDeviceInOut[1])->maxOutputChannels < mWorld->mNumOutputs) {
++        scprintf("SC_PortAudioDriver: PortAudio failed: WASAPI exclusive channel capacity changed\n");
++        return false;
++    }
+ 
+     *outNumSamples = mWorld->mBufLength;
