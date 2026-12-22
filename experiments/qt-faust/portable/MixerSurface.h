@@ -99,6 +99,8 @@ class Surface : public QWidget
     QJsonObject captions, columnLabels;
     QJsonArray program;
     bool verticalEq;
+    QTabWidget *tabs;
+    QStackedWidget *compressors = nullptr;
     // Each callback restores the exact float and synchronizes its widget without emitting edits.
     QList<QList<std::function<void()>>> reset;
 
@@ -125,7 +127,7 @@ public:
     {
         auto root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
-        auto tabs = new QTabWidget;
+        tabs = new QTabWidget;
         root->addWidget(tabs);
         reset.resize(inputs + 2);
         scope.resize(inputs + 2);
@@ -148,6 +150,8 @@ public:
         for (int i = 0; i < inputs + 2; ++i)
             layout->addWidget(boxes.at(i < inputs && ordered ? order.at(i).toInt() : i), 1);
         tabs->addTab(mixer, "Mixeur");
+        if (compressors)
+            tabs->addTab(compressors, "Compresseurs");
         auto notice = new QTextBrowser;
         notice->setObjectName("mixer-notice");
         notice->setPlainText(
@@ -155,7 +159,8 @@ public:
                     "%1 règle le niveau à l’entrée. DJ EQ 4 agit sur l’air, la présence, le corps et le grave. "
                     "DJ VCF est un passe-bas. Sa fréquence fixe la coupure et la résonance accentue le voisinage de "
                     "cette coupure. "
-                    "Le VCF peut être contourné. Le fader règle le niveau envoyé au mixage. %2 coupe la tranche. "
+                    "Le VCF peut être contourné. Le compresseur applique une dynamique stéréo liée par bande. "
+                    "Le fader règle le niveau envoyé au mixage. %2 coupe la tranche. "
                     "%3 envoie la tranche vers Cue après le fader.\n\n"
                     "Master et Cue\n"
                     "Chaque bus somme ses tranches puis applique son égaliseur trois bandes et son volume de sortie. "
@@ -278,6 +283,93 @@ private:
         }
         return control;
     }
+    QPushButton *compressor(int strip, const QJsonArray &step)
+    {
+        if (!compressors)
+            compressors = new QStackedWidget;
+        auto settings = std::make_unique<MultibandControls>();
+        auto *controls = settings.get();
+        auto &effects = strips[strip].dynamics;
+        effects.push_back(std::move(settings));
+        auto page = new QWidget;
+        auto body = new QVBoxLayout(page);
+        const auto title = QString("Platine %1 · Compresseur multibande %2").arg(strip + 1).arg(effects.size());
+        body->addWidget(new QLabel(title));
+        auto stage = new QCheckBox("Compresseur actif");
+        const bool enabled = step.at(2).toInt() != 0;
+        stage->setChecked(enabled);
+        controls->enabled = enabled;
+        connect(stage, &QCheckBox::toggled, this, [controls](bool value) { controls->enabled = value; });
+        reset[strip].append([stage, controls, enabled] {
+            QSignalBlocker blocker(stage);
+            stage->setChecked(enabled);
+            controls->enabled = enabled;
+        });
+        body->addWidget(stage);
+        auto columns = new QHBoxLayout;
+        body->addLayout(columns);
+        const char *names[] = {"Grave", "Médium", "Aigu"};
+        struct Field
+        {
+            const char *name;
+            double min, max;
+            const char *suffix;
+        };
+        const Field fields[] = {{"Seuil", -80, 0, " dB"},
+                                {"Pente sous le seuil", .05, 10, ""},
+                                {"Pente au-dessus du seuil", .05, 10, ""},
+                                {"Attaque", 1, 100, " ms"},
+                                {"Relâchement", 10, 1000, " ms"}};
+        for (int band = 0; band < 3; ++band) {
+            auto box = new QGroupBox(names[band]);
+            columns->addWidget(box);
+            auto form = new QFormLayout(box);
+            auto bypass = new QCheckBox("Contourner");
+            auto &flag = controls->band[band][0];
+            const int start = 3 + 18 + 9 * band;
+            const bool off = step.at(start).toInt() != 0;
+            flag = off;
+            bypass->setChecked(off);
+            connect(bypass, &QCheckBox::toggled, this, [&flag](bool state) { flag = state; });
+            reset[strip].append([bypass, &flag, off] {
+                QSignalBlocker blocker(bypass);
+                bypass->setChecked(off);
+                flag = off;
+            });
+            form->addRow(bypass);
+            for (int i = 0; i < 5; ++i) {
+                const auto &field = fields[i];
+                auto input = new QDoubleSpinBox;
+                input->setDecimals(3);
+                input->setRange(field.min, field.max);
+                input->setSuffix(field.suffix);
+                input->setKeyboardTracking(false);
+                input->setAccessibleName(QString("%1 · %2").arg(names[band], field.name));
+                const float initial = step.at(start + i + 1).toDouble();
+                auto &value = controls->band[band][i + 1];
+                value = initial;
+                input->setValue(initial);
+                connect(input, &QDoubleSpinBox::valueChanged, this, [&value](double v) { value = v; });
+                reset[strip].append([input, &value, initial] {
+                    QSignalBlocker blocker(input);
+                    input->setValue(initial);
+                    value = initial;
+                });
+                form->addRow(field.name, input);
+            }
+        }
+        body->addStretch();
+        compressors->addWidget(page);
+        auto open = new QPushButton("Compresseur multibande…");
+        open->setProperty("portableTag", "bandCompressor");
+        open->setToolTip("Portable · " + title);
+        connect(open, &QPushButton::clicked, this, [this, page] {
+            compressors->setCurrentWidget(page);
+            tabs->setCurrentWidget(compressors);
+        });
+        return open;
+    }
+
     QGroupBox *column(int i, QObject *theme)
     {
         auto box = new QGroupBox;
@@ -336,14 +428,24 @@ private:
                 = program.isEmpty() ? QJsonArray{QJsonArray{0, 1, 1}, QJsonArray{1, 1, 1}} : program.at(i).toArray();
             for (const auto &item : chain) {
                 const auto step = item.toArray();
-                const bool eq = step.at(0).toInt() == 0;
-                const bool live = step.at(1).toInt() == 1;
-                if (!live || (eq && !step.at(2).toInt())) {
-                    auto label = new QLabel(QString(eq ? "DJ EQ 4" : "DJ VCF")
-                                            + (!step.at(2).toInt() ? " · Contourné" : " · Réglages du modèle"));
-                    label->setWordWrap(true);
-                    stages->addWidget(label);
+                const int kind = step.at(0).toInt();
+                if (kind == 2) {
+                    if (step.size() == 48)
+                        stages->addWidget(compressor(i, step));
+                    continue;
                 }
+                const bool eq = kind == 0;
+                const bool live = step.at(1).toInt() == 1;
+                auto label = new QLabel(QString(eq ? "DJ EQ 4" : "DJ VCF") + " · Portable"
+                                        + (!step.at(2).toInt() ? " · Contourné"
+                                               : !live         ? " · Réglages du modèle"
+                                                               : ""));
+                label->setProperty("portableTag", eq ? "scmixer.djeq" : "scmixer.djvcf");
+                label->setWordWrap(true);
+                if (!program.isEmpty() || !live)
+                    stages->addWidget(label);
+                else
+                    delete label;
                 if (!live)
                     continue;
                 if (eq) {

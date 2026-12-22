@@ -119,6 +119,42 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(file.readAll()).object(), data);
     }
 
+    void portableMultibandControls()
+    {
+        Strip strips[3];
+        QJsonArray effect{2, 0, 1, 250, 4000};
+        for (int i = 0; i < 8; ++i) {
+            effect.append(1);
+            effect.append(0);
+        }
+        const QJsonArray band{1, -24, 1, .25, 10, 100, 1, 0, 0};
+        for (int i = 0; i < 3; ++i)
+            for (const auto &v : band)
+                effect.append(v);
+        QJsonArray chain;
+        chain.append(effect);
+        QJsonArray program;
+        program.append(chain);
+        Mixer::Surface mixer(strips, [] {}, nullptr, {}, {}, {}, 1, program);
+        QVERIFY(mixer.coversControls());
+        const auto buttons = mixer.findChildren<QPushButton *>();
+        const auto compressor = std::find_if(buttons.begin(), buttons.end(), [](const auto *button) {
+            return button->property("portableTag").toString() == "bandCompressor";
+        });
+        QVERIFY(compressor != buttons.end());
+        (*compressor)->click();
+        const auto tabs = mixer.findChild<QTabWidget *>();
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Compresseurs"));
+        QCOMPARE(strips[0].dynamics.size(), size_t(1));
+        const auto fields = tabs->currentWidget()->findChildren<QDoubleSpinBox *>();
+        QCOMPARE(fields.size(), 15);
+        fields.first()->setValue(-10);
+        QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -10.f);
+        mixer.findChildren<QPushButton *>("reset-strip").first()->click();
+        QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -24.f);
+        QCOMPARE(fields.first()->value(), -24.);
+    }
+
     void resetUsesSavedStripValues()
     {
         Strip strips[6];

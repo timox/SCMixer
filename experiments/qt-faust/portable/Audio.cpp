@@ -21,6 +21,8 @@ Biquad shelf(double hz, double rs, bool high, double db = 0)
 }
 struct Ramp
 {
+    double lag = 0;
+    void setLag(double seconds) { lag = seconds > 0 ? std::exp(std::log(.001) / (48000 * seconds)) : 0; }
     float value = 0;
     bool first = true;
     void apply(float *l, float *r, float target, int count)
@@ -29,6 +31,14 @@ struct Ramp
         if (first) {
             value = target;
             first = false;
+        }
+        if (lag) {
+            for (int j = 0; j < count; j++) {
+                value = target + (value - target) * lag;
+                l[j] *= value;
+                r[j] *= value;
+            }
+            return;
         }
         for (int j = 0; j < count; j++) {
             float g = value + (target - value) * ((j + 1.f) / count);
@@ -45,23 +55,35 @@ float amp(float db)
 struct Effect
 {
     EffectStep spec;
-    std::unique_ptr<Deck> deck = std::make_unique<Deck>();
+    std::unique_ptr<Deck> deck;
+    std::unique_ptr<Multiband> multiband;
     float *zones[4]{};
     float wet = 0;
-    explicit Effect(EffectStep step)
+    Effect(EffectStep step, const MultibandControls *live)
         : spec(step)
     {
+        if (spec.kind == 2) {
+            multiband = std::make_unique<Multiband>(spec.params, live);
+            return;
+        }
+        deck = std::make_unique<Deck>();
         const char *eq[] = {"airDb", "presenceDb", "bodyDb", "bassDb"};
-        const char *vcf[] = {"centerHz", "filterQ"};
-        for (int i = 0; i < (spec.kind == 0 ? 4 : 2); ++i) {
-            zones[i] = spec.kind == 0 ? deck->controls.getParamZone(eq[i]) : deck->filter.getParamZone(vcf[i]);
-            if (!zones[i])
+        const char *vcf[] = {"centerHz", "filterQ", "lowMix", "bandMix", "highMix", "cycleHz", "sweepOct"};
+        for (int i = 0; i < (spec.kind == 0 ? 4 : 7); ++i) {
+            auto *zone = spec.kind == 0 ? deck->controls.getParamZone(eq[i]) : deck->filter.getParamZone(vcf[i]);
+            if (!zone)
                 throw std::runtime_error("Missing effect control");
-            *zones[i] = spec.params[i];
+            if (i < 4)
+                zones[i] = zone;
+            *zone = spec.params[i];
         }
     }
     void render(Strip &strip, float *l, float *r, int count)
     {
+        if (multiband) {
+            multiband->render(l, r, count, spec.enabled);
+            return;
+        }
         if (spec.live)
             for (int i = 0; i < (spec.kind == 0 ? 4 : 2); ++i)
                 *zones[i] = strip.p[(spec.kind == 0 ? Air : Frequency) + i].load();
@@ -93,6 +115,8 @@ struct Channel
     std::vector<Effect> program;
     float *zones[6];
     Ramp gain, level;
+    bool dcBlock = false;
+    double dcIn[2]{}, dcOut[2]{};
     float wet = 0, send = 0;
     Channel()
     {
@@ -106,6 +130,18 @@ struct Channel
     void mix(Strip &s, float *l, float *r, float sum[][N], int count, float stripScale)
     {
         gain.apply(l, r, amp(s.p[Gain]), count);
+        if (dcBlock) {
+            static const double coefficient = std::exp(-2 * M_PI * 5 / 48000.);
+            float *channels[] = {l, r};
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < count; ++i) {
+                    auto &sample = channels[c][i];
+                    const double dry = std::isfinite(sample) ? sample : 0;
+                    dcOut[c] = dry - dcIn[c] + coefficient * dcOut[c];
+                    dcIn[c] = dry;
+                    sample = dcOut[c];
+                }
+        }
         float *input[] = {l, r};
         float *dry[] = {deck.tmp[0], deck.tmp[1]}, *fx[] = {deck.filtered[0], deck.filtered[1]};
         const float next = s.p[Filter], cue = s.p[Cue];
@@ -175,9 +211,21 @@ struct Console final : Audio
     explicit Console(Data &d)
         : data(d)
     {
-        for (int i = 0; i < inputStrips; ++i)
-            for (int j = effectOffsets[i]; j < effectOffsets[i + 1]; ++j)
-                decks[i].program.emplace_back(effectProgram[j]);
+        for (int i = 0; i < inputStrips; ++i) {
+            decks[i].dcBlock = stripOptions[i][0] != 0;
+            decks[i].gain.setLag(stripOptions[i][1]);
+            decks[i].level.setLag(stripOptions[i][2]);
+            const auto &controls = data.strip[i].dynamics;
+            size_t compressor = 0;
+            for (int j = effectOffsets[i]; j < effectOffsets[i + 1]; ++j) {
+                const MultibandControls *live = nullptr;
+                if (effectProgram[j].kind == 2 && compressor < controls.size())
+                    live = controls[compressor++].get();
+                decks[i].program.emplace_back(effectProgram[j], live);
+            }
+        }
+        for (int i = 0; i < 2; ++i)
+            bus[i].level.setLag(stripOptions[inputStrips + i][2]);
     }
     void destroy() override { delete this; }
     float meterSamples[inputStrips + 2][2][N]{};

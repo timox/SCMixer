@@ -1,5 +1,6 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import { mixerCircuit, mixerStepLabel as stepLabel, mixerSteps, previewCircuit } from './mixer-circuit.js';
+import { BANDS, CROSSOVER_CASCADES } from '../contract/schemas.js';
 import { ApiError } from '../contract/errors.js';
 import { fourStereoSession } from './dj-four.js';
 import { emptySession } from './session-model.js';
@@ -18,9 +19,67 @@ const reference = storedSession(fourStereoSession(emptySession()));
 const sourceBase = mixerSteps(reference.lanes[0].steps);
 const outputBase = mixerSteps(reference.lanes[4].steps);
 
+const effectSpecs = [
+  { tag: 'scmixer.djeq', controls: ['airDb', 'presenceDb', 'bodyDb', 'bassDb'] },
+  {
+    tag: 'scmixer.djvcf',
+    controls: ['centerHz', 'filterQ'],
+    fixed: ['lowMix', 'bandMix', 'highMix', 'cycleHz', 'sweepOct'],
+  },
+  { tag: 'bandCompressor' },
+];
+const multiband = (step) =>
+  step.type === 'processing' && step.stage === 'bandCompressor' && step.model === 'bandCompressor' && !step.variant;
+
+function portableTag(step, scope) {
+  const ref = sourceBase.find(
+    ({ variant }) =>
+      variant && variant.formula === step.variant?.formula && same(variant.controls, step.variant.controls),
+  );
+  if (ref && step.stage === ref.stage && step.model === ref.model && scope === 'input')
+    return effectSpecs[ref.variant.name.endsWith('DJ EQ 4') ? 0 : 1].tag;
+  if (
+    scope === 'input' &&
+    multiband(step) &&
+    (!step.channels || (step.channels.first === 1 && step.channels.width === 2))
+  )
+    return effectSpecs[2].tag;
+  if (
+    step.type === 'processing' &&
+    !step.variant &&
+    !step.custom &&
+    ((scope === 'output' &&
+      outputBase.some((candidate) => candidate.stage === step.stage && candidate.model === step.model)) ||
+      (scope !== 'output' && ['input', 'mix'].includes(step.stage)))
+  )
+    return step.stage;
+}
+
+function compressorSettings({ low, mid, high, crossover }) {
+  const filters = CROSSOVER_CASCADES.flatMap((id) =>
+    [1, 2].flatMap((n) => [crossover[id + n + 'Mul'], crossover[id + n + 'Add']]),
+  );
+  return [
+    crossover.lowMidFreq,
+    crossover.midHighFreq,
+    ...filters,
+    ...[low, mid, high].flatMap((band) => [
+      Number(band.bypass),
+      band.thresholdDb,
+      band.slopeBelow,
+      band.slopeAbove,
+      band.attackMs,
+      band.releaseMs,
+      band.mul,
+      band.add,
+      band.controlLag,
+    ]),
+  ];
+}
+
 export function portableReview(session) {
   const circuit = mixerCircuit(session);
-  const preview = previewCircuit(circuit, session.lanes);
+  const preview = previewCircuit(circuit, session.lanes, portableTag);
   try {
     return { ...preview, profile: compileCircuit(session, circuit) };
   } catch (error) {
@@ -39,18 +98,19 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
   if (!outputDestinations) problems.push('Enregistrez comme modèle pour conserver les sorties.');
   const destinations = ['master', 'cue'].map((output) => lanes.find((l) => l.outputId === output));
   if (destinations.some((lane) => !lane)) problems.push('Les sorties Master et Cue sont requises.');
-  function checkStages(steps, base, label, kind) {
+  function checkStages(steps, base, label, kind, branch = false) {
     for (const step of mixerSteps(steps))
       if (
-        step.type !== 'processing' ||
-        !base.some((ref) => ref.stage === step.stage && ref.model === step.model && !!ref.variant === !!step.variant)
+        !(branch && multiband(step)) &&
+        (step.type !== 'processing' ||
+          !base.some((ref) => ref.stage === step.stage && ref.model === step.model && !!ref.variant === !!step.variant))
       ) {
         const name = step.type === 'vst3' ? 'VST3 « ' + step.plugin.name + ' »' : stepLabel(step, kind);
         problems.push(`« ${label} » · ${name} non disponible dans le moteur portable.`);
       }
   }
   for (const { lane, input, group, steps } of circuit.columns)
-    checkStages(steps, sourceBase, group ? `Paire ${input.first}–${input.first + 1}` : lane.name, 'source');
+    checkStages(steps, sourceBase, group ? `Paire ${input.first}–${input.first + 1}` : lane.name, 'source', true);
   for (const group of circuit.common) {
     checkStages(group.before, sourceBase.slice(0, 1), group.owner.name + ' · avant séparation', 'source');
     checkStages(group.after, sourceBase.slice(-1), group.owner.name + ' · après la somme', 'source');
@@ -62,6 +122,7 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     strips = [],
     constants = [],
     stripScales = [],
+    stripOptions = [],
     program = [];
   const paths = [
     ...circuit.columns.map((column) => ({ column, lane: column.lane })),
@@ -93,6 +154,14 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
         !step.channels || (step.channels.first === 1 && step.channels.width === 2),
         'Le traitement ' + step.stage + ' doit couvrir toute la paire stéréo.',
       );
+      if (column && multiband(step)) {
+        effects.push([2, 0, Number(!step.bypass), ...compressorSettings(step.settings)]);
+        const settings = { ...step.settings.crossover };
+        for (const band of BANDS)
+          for (const key of ['mul', 'add', 'controlLag']) settings[band + '.' + key] = step.settings[band][key];
+        constants.push({ strip: name, stage: stepLabel(step, lane.kind), settings });
+        continue;
+      }
       const ref =
         column && step.variant
           ? base.find((candidate) => candidate.variant?.formula === step.variant.formula)
@@ -125,10 +194,13 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
         const params = Object.fromEntries(v.controls.map((c) => [c.name, v.values?.[c.name] ?? c.default]));
         const isEq = ref.variant.name.endsWith('DJ EQ 4');
         const kind = isEq ? 0 : 1;
-        const exposed = isEq ? ['airDb', 'presenceDb', 'bodyDb', 'bassDb'] : ['centerHz', 'filterQ'];
+        const { controls: exposed, fixed: optional = [] } = effectSpecs[kind];
         for (const c of v.controls) {
           if (exposed.includes(c.name)) continue;
-          check(params[c.name] === c.default, 'Constante incompatible · ' + step.stage + ' · ' + c.name);
+          check(
+            optional.includes(c.name) || params[c.name] === c.default,
+            'Constante incompatible · ' + step.stage + ' · ' + c.name,
+          );
           fixed[c.name] = params[c.name];
         }
         const live = !liveEffects.has(kind) && (!isEq || !step.bypass);
@@ -138,16 +210,21 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
         } else {
           for (const key of exposed) fixed[key] = params[key];
         }
-        effects.push([kind, Number(live), Number(!step.bypass), ...exposed.map((key) => params[key])]);
+        effects.push([
+          kind,
+          Number(live),
+          Number(!step.bypass),
+          ...[...exposed, ...optional].map((key) => params[key]),
+        ]);
       }
       const settings = { ...ref.settings };
       const keys =
         step.stage === 'mix'
           ? column
-            ? ['volume', 'mute']
-            : ['volume']
+            ? ['volume', 'mute', 'controlLag']
+            : ['volume', 'controlLag']
           : step.stage === 'input'
-            ? ['gain']
+            ? ['gain', 'dcBlock', 'controlLag', 'mul', 'add']
             : step.stage === 'eq'
               ? ['low', 'mid', 'high']
               : [];
@@ -162,6 +239,8 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
         constants.push({ strip: name, stage: step.variant?.name ?? step.stage, settings: fixed });
     }
     const mix = steps.at(-1).settings;
+    const inputSettings = column ? steps[0].settings : {};
+    stripOptions.push([Number(!!inputSettings.dcBlock), inputSettings.controlLag ?? 0, mix.controlLag]);
     if (column) {
       first.push(input.first);
       const cue = owner.destinations.find((d) => d.laneId === 'lane-cue');
@@ -227,5 +306,12 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
       [first.slice(0, -2), first.slice(-2)].every((a) => new Set(a.flatMap((n) => [n, n + 1])).size === 2 * a.length),
     'Paires ASIO superposées ou hors plage 1–256.',
   );
-  return { first, strips, constants, program, ...(stripScales.some((scale) => scale !== 1) && { stripScales }) };
+  return {
+    first,
+    strips,
+    constants,
+    program,
+    ...(stripOptions.some((row) => row.some(Boolean)) && { stripOptions }),
+    ...(stripScales.some((scale) => scale !== 1) && { stripScales }),
+  };
 }
