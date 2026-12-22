@@ -109,12 +109,29 @@ class MixerPreview : public QDialog
         return QCoreApplication::applicationVersion();
     }
 
-    QWidget *buildCircuit() const
+    static QJsonArray displayOrder(const QJsonObject &presentation, qsizetype count)
+    {
+        const auto order = presentation["columnOrder"].toArray();
+        QSet<int> indices;
+        for (const auto &entry : order) {
+            const int index = entry.toInt(-1);
+            if (index >= 0 && index < count)
+                indices.insert(index);
+        }
+        if (order.size() == count && indices.size() == count)
+            return order;
+        QJsonArray initial;
+        for (qsizetype i = 0; i < count; ++i)
+            initial.append(int(i));
+        return initial;
+    }
+
+    QWidget *buildCircuit(const QJsonObject &presentation) const
     {
         auto body = new QWidget;
         auto container = new QVBoxLayout(body);
         auto columns = new QHBoxLayout;
-        auto columnLabels = layoutOptions["columnLabels"].toObject();
+        auto columnLabels = presentation["columnLabels"].toObject();
         auto stages = [](QVBoxLayout *layout, const QJsonArray &steps) {
             for (const auto &item : steps) {
                 const auto stage = item.toObject();
@@ -129,12 +146,7 @@ class MixerPreview : public QDialog
             }
         };
         auto inputs = circuit["columns"].toArray();
-        auto order = layoutOptions["columnOrder"].toArray();
-        if (order.size() != inputs.size()) {
-            order = {};
-            for (qsizetype i = 0; i < inputs.size(); ++i)
-                order.append(int(i));
-        }
+        const auto order = displayOrder(presentation, inputs.size());
         for (const auto &index : order) {
             const auto i = index.toInt();
             const auto strip = inputs.at(i).toObject();
@@ -168,24 +180,21 @@ class MixerPreview : public QDialog
         return body;
     }
 
-    void rebuildSurface()
+    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Strip[]> &data, Mixer::Surface *&mixer)
     {
-        delete scroll->takeWidget();
-        surface = nullptr;
+        mixer = nullptr;
         const auto rows = recipe["strips"].toArray();
         const auto pairs = recipe["first"].toArray();
-        if (rows.size() < 3) {
-            scroll->setWidget(buildCircuit());
-            return;
-        }
-        strips = std::make_unique<Strip[]>(rows.size());
+        if (rows.size() < 3)
+            return buildCircuit(presentation);
+        data = std::make_unique<Strip[]>(rows.size());
         for (qsizetype i = 0; i < rows.size(); ++i) {
             const auto row = rows.at(i).toArray();
             for (int k = 0; k < Count; ++k)
-                strips[i].p[k] = row.at(k).toDouble();
+                data[i].p[k] = row.at(k).toDouble();
         }
-        surface = new Mixer::Surface(
-            strips.get(), [] {}, theme, layoutOptions, modelName, sourceVersion, rows.size() - 2,
+        mixer = new Mixer::Surface(
+            data.get(), [] {}, theme, presentation, modelName, sourceVersion, rows.size() - 2,
             recipe.value("program").toArray(),
             [this](const QString &group, const QString &field) {
                 if (!openSheet("source", "bandCompressor/" + group, field))
@@ -193,11 +202,17 @@ class MixerPreview : public QDialog
                                          tr("Fiche multibande indisponible. Vérifiez le moteur."));
             });
         for (qsizetype i = 0; i < rows.size(); ++i) {
-            surface->scope[i]->setProperty("numeric", true);
+            mixer->scope[i]->setProperty("numeric", true);
             const int n = pairs.at(i).toInt();
-            surface->pair(i, QString("%1–%2").arg(n).arg(n + 1));
+            mixer->pair(i, QString("%1–%2").arg(n).arg(n + 1));
         }
-        scroll->setWidget(surface);
+        return mixer;
+    }
+
+    void rebuildSurface()
+    {
+        delete scroll->takeWidget();
+        scroll->setWidget(makePreview(layoutOptions, strips, surface));
     }
 
     bool editLayout()
@@ -209,16 +224,26 @@ class MixerPreview : public QDialog
         vertical->setObjectName("vertical-eq");
         vertical->setChecked(layoutOptions["verticalEq"].toBool());
         content->addWidget(vertical);
-        auto instructions = new QLabel(tr("Libellés des commandes · 12 caractères maximum. "
-                                          "Un champ vide reprend le libellé d’origine."));
+        auto split = new QSplitter(Qt::Horizontal);
+        split->setChildrenCollapsible(false);
+        content->addWidget(split, 1);
+        auto controlsScroll = new QScrollArea;
+        controlsScroll->setWidgetResizable(true);
+        controlsScroll->setMinimumWidth(280);
+        auto controls = new QWidget;
+        auto deck = new QFormLayout(controls);
+        deck->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        auto instructions
+            = new QLabel(tr("Libellés · 12 caractères maximum. Un champ vide reprend le libellé d’origine."));
         instructions->setWordWrap(true);
-        content->addWidget(instructions);
-        auto columns = new QHBoxLayout;
-        auto deck = new QFormLayout;
-        auto output = new QFormLayout;
-        columns->addLayout(deck);
-        columns->addLayout(output);
-        content->addLayout(columns);
+        deck->addRow(instructions);
+        controlsScroll->setWidget(controls);
+        split->addWidget(controlsScroll);
+        auto presentation = new QWidget;
+        auto panel = new QVBoxLayout(presentation);
+        panel->setContentsMargins(0, 0, 0, 0);
+        split->addWidget(presentation);
+        split->setStretchFactor(1, 1);
         QList<QPair<const Mixer::Caption *, QLineEdit *>> fields;
         const auto labels = layoutOptions["labels"].toObject();
         auto field = [&](QFormLayout *form, const Mixer::Caption &c, const QString &prefix = {}) {
@@ -234,28 +259,50 @@ class MixerPreview : public QDialog
         deck->addRow(new QLabel(tr("Platines")));
         for (int param = Gain; param <= Filter; ++param)
             field(deck, Mixer::deckCaptions[param]);
-        output->addRow(new QLabel(tr("Master et Cue")));
+        deck->addRow(new QLabel(tr("Master et Cue")));
         for (const auto &caption : Mixer::outputEqCaptions)
-            field(output, caption);
-        output->addRow(new QLabel(tr("Toutes les tranches")));
-        field(output, Mixer::deckCaptions[Level]);
-        field(output, Mixer::deckCaptions[Mute]);
-        field(output, Mixer::deckCaptions[Cue], tr("Départ "));
+            field(deck, caption);
+        deck->addRow(new QLabel(tr("Toutes les tranches")));
+        field(deck, Mixer::deckCaptions[Level]);
+        field(deck, Mixer::deckCaptions[Mute]);
+        field(deck, Mixer::deckCaptions[Cue], tr("Départ "));
         QListWidget *stripList = nullptr;
         const auto inputs = circuit["columns"].toArray();
         if (!inputs.isEmpty()) {
-            content->addWidget(
-                new QLabel(tr("Colonnes · glissez pour les déplacer, double-cliquez pour les renommer.")));
+            auto hint = new QLabel(tr("Glissez les en-têtes pour réordonner les tranches. Cliquez sur un libellé dans "
+                                      "l’aperçu pour le modifier."));
+            hint->setWordWrap(true);
+            panel->addWidget(hint);
             stripList = new QListWidget;
             stripList->setDragDropMode(QAbstractItemView::InternalMove);
+            stripList->setFlow(QListView::LeftToRight);
+            stripList->setWrapping(false);
+            stripList->setSpacing(4);
+            stripList->setFixedHeight(58);
+            stripList->setObjectName("mixer-column-order");
+            stripList->setProperty("mixerHeaders", true);
+            stripList->setDropIndicatorShown(true);
             stripList->setAccessibleName(tr("Ordre et libellés des colonnes"));
-            content->addWidget(stripList);
-            auto order = layoutOptions["columnOrder"].toArray();
-            if (order.size() != inputs.size()) {
-                order = {};
-                for (qsizetype i = 0; i < inputs.size(); ++i)
-                    order.append(int(i));
+            auto reorder = new QHBoxLayout;
+            panel->addLayout(reorder);
+            reorder->addWidget(stripList, 1);
+            for (const int offset : {-1, 1}) {
+                auto button = new QPushButton(offset < 0 ? "←" : "→");
+                button->setAccessibleName(offset < 0 ? tr("Déplacer à gauche") : tr("Déplacer à droite"));
+                button->setObjectName(offset < 0 ? "column-move-left" : "column-move-right");
+                reorder->addWidget(button);
+                auto list = stripList;
+                connect(button, &QPushButton::clicked, list, [list, offset] {
+                    const int current = list->currentRow();
+                    const int target = current + offset;
+                    if (current >= 0 && target >= 0 && target < list->count()) {
+                        auto item = list->takeItem(current);
+                        list->insertItem(target, item);
+                        list->setCurrentRow(target);
+                    }
+                });
             }
+            const auto order = displayOrder(layoutOptions, inputs.size());
             const auto labels = layoutOptions["columnLabels"].toObject();
             for (const auto &index : order) {
                 const int i = index.toInt();
@@ -328,16 +375,15 @@ class MixerPreview : public QDialog
             draftIcon.clear();
             showIcon();
         });
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        auto collect = [&](QString *error) {
             QJsonObject renamed;
             for (const auto &[caption, input] : fields) {
                 const auto label = input->text().trimmed();
-                if (std::any_of(label.begin(), label.end(), [](QChar c) { return !c.isPrint() || c.isSurrogate(); })) {
-                    QMessageBox::warning(
-                        &dialog, tr("Libellé"),
-                        tr("Utilisez des caractères imprimables dans %1.").arg(input->accessibleName()));
-                    input->setFocus();
-                    return;
+                if (error && std::any_of(label.begin(), label.end(), [](QChar c) {
+                        return !c.isPrint() || c.isSurrogate();
+                    })) {
+                    *error = tr("Utilisez des caractères imprimables dans %1.").arg(input->accessibleName());
+                    return QJsonObject{};
                 }
                 if (!label.isEmpty())
                     renamed.insert(caption->key, label);
@@ -355,11 +401,11 @@ class MixerPreview : public QDialog
                     const auto *item = stripList->item(position);
                     const int index = item->data(Qt::UserRole).toInt();
                     const auto label = item->text().trimmed();
-                    if (label.size() > 32
-                        || std::any_of(label.begin(), label.end(), [](QChar c) { return !c.isPrint(); })) {
-                        QMessageBox::warning(&dialog, tr("Colonne"),
-                                             tr("Un nom de colonne doit tenir en 32 caractères imprimables."));
-                        return;
+                    if (error && (label.size() > 32 || std::any_of(label.begin(), label.end(), [](QChar c) {
+                                      return !c.isPrint();
+                                  }))) {
+                        *error = tr("Un nom de colonne doit tenir en 32 caractères imprimables.");
+                        return QJsonObject{};
                     }
                     if (!label.isEmpty() && label != inputs.at(index).toObject()["name"].toString())
                         namedColumns[QString::number(index)] = label;
@@ -371,6 +417,83 @@ class MixerPreview : public QDialog
             }
             if (!namedColumns.isEmpty())
                 options.insert("columnLabels", namedColumns);
+            return options;
+        };
+        auto live = new QScrollArea;
+        live->setObjectName("live-mixer-layout");
+        live->setWidgetResizable(true);
+        panel->addWidget(live, 1);
+        std::unique_ptr<Strip[]> liveStrips;
+        QTimer redraw;
+        redraw.setSingleShot(true);
+        redraw.setInterval(0);
+        auto refresh = [&] {
+            auto horizontal = live->horizontalScrollBar();
+            auto vertical = live->verticalScrollBar();
+            const int x = horizontal->value(), y = vertical->value();
+            delete live->takeWidget();
+            Mixer::Surface *draftSurface = nullptr;
+            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface);
+            live->setWidget(widget);
+            horizontal->setValue(x);
+            vertical->setValue(y);
+            if (draftSurface) {
+                for (auto *label : widget->findChildren<QLabel *>()) {
+                    auto *slider = qobject_cast<QSlider *>(label->buddy());
+                    if (!slider)
+                        continue;
+                    const int parameter = slider->property("mixerParam").toInt();
+                    auto *box = slider->parentWidget();
+                    while (box && !qobject_cast<QGroupBox *>(box))
+                        box = box->parentWidget();
+                    const bool out = box && box->property("output").toBool();
+                    const auto *caption = out && parameter == Air ? &Mixer::outputEqCaptions[0]
+                        : out && parameter == Presence            ? &Mixer::outputEqCaptions[1]
+                        : out && parameter == Bass                ? &Mixer::outputEqCaptions[2]
+                                                                  : &Mixer::deckCaptions[parameter];
+                    auto field = std::find_if(fields.cbegin(), fields.cend(),
+                                              [caption](const auto &entry) { return entry.first == caption; });
+                    if (field == fields.cend())
+                        continue;
+                    label->setTextFormat(Qt::RichText);
+                    label->setTextInteractionFlags(Qt::LinksAccessibleByKeyboard | Qt::LinksAccessibleByMouse);
+                    label->setText(QString("<a href='rename' style='color:%1'>%2</a>")
+                                       .arg(theme->property("accent").toString(), label->text().toHtmlEscaped()));
+                    label->setToolTip(tr("Modifier ce libellé"));
+                    auto input = field->second;
+                    connect(label, &QLabel::linkActivated, &dialog, [=] {
+                        controlsScroll->ensureWidgetVisible(input);
+                        input->setFocus();
+                        input->selectAll();
+                    });
+                }
+            }
+        };
+        connect(&redraw, &QTimer::timeout, &dialog, refresh);
+        connect(vertical, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
+        for (const auto &entry : fields)
+            connect(entry.second, &QLineEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
+        if (stripList) {
+            connect(stripList, &QListWidget::itemChanged, &redraw, qOverload<>(&QTimer::start));
+            connect(stripList->model(), &QAbstractItemModel::rowsMoved, &redraw, qOverload<>(&QTimer::start));
+            connect(stripList->model(), &QAbstractItemModel::rowsInserted, &redraw, qOverload<>(&QTimer::start));
+            connect(stripList->model(), &QAbstractItemModel::rowsRemoved, &redraw, qOverload<>(&QTimer::start));
+            connect(stripList->model(), &QAbstractItemModel::modelReset, &redraw, qOverload<>(&QTimer::start));
+        }
+        refresh();
+        auto errorLabel = new QLabel;
+        errorLabel->setWordWrap(true);
+        errorLabel->setStyleSheet("color:" + theme->property("stateDangerText").toString());
+        errorLabel->hide();
+        content->insertWidget(content->count() - 1, errorLabel);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+            QString error;
+            const auto options = collect(&error);
+            if (!error.isEmpty()) {
+                errorLabel->setText(error);
+                errorLabel->show();
+                return;
+            }
             const bool changed = options != layoutOptions || draftIcon != icon;
             if (changed)
                 associated = false;
@@ -380,7 +503,10 @@ class MixerPreview : public QDialog
             dialog.accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        return dialog.exec() == QDialog::Accepted;
+        dialog.resize((screen()->availableGeometry().size() * 0.9).boundedTo(QSize(1500, 850)));
+        const auto result = dialog.exec();
+        delete live->takeWidget();
+        return result == QDialog::Accepted;
     }
     Mixer::Surface *surface = nullptr;
     bool associated = false;
@@ -393,7 +519,11 @@ class MixerPreview : public QDialog
             "QGroupBox[output=true]{border-top-color:@ok}"
             "QGroupBox::title{top:@space2px;left:@space2px}"
             "QLabel,QSlider{background:transparent}"
-            "QTabWidget::pane,QLineEdit,QTextBrowser{border:1px solid @controlBorder;background:@bgSurface}"
+            "QListWidget[mixerHeaders=true],QTabWidget::pane,QLineEdit,QTextBrowser{border:1px solid "
+            "@controlBorder;background:@bgSurface}"
+            "QListWidget[mixerHeaders=true]::item{border:1px solid "
+            "@controlBorder;padding:@space2px;background:@bgRaised}"
+            "QListWidget[mixerHeaders=true]::item:selected{border-color:@accent;color:@accent}"
             "QTabBar::tab{padding:@space1px @space2px;background:@bgRaised}"
             "QTabBar::tab:selected{background:@bgSurface;color:@accent}"
             "QTabBar::tab:focus,QLineEdit:focus{border:1px solid @focusRing}"

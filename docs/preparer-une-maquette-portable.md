@@ -19,10 +19,11 @@ tranches neutres à appliquer puis à modifier.
    montre une colonne par trajet stéréo et les sorties. Si un traitement ne
    peut pas être compilé, vérifiez l’étape et la paire indiquées dans le
    diagnostic. Le circuit reste utilisable dans SCMixer.
-2. Ouvrez **Modifier la maquette…** pour déplacer ou renommer les colonnes,
-   abréger les commandes, orienter les faders d’EQ ou choisir une icône
-   Windows. Dans l’aperçu interactif, les commandes s’essaient à blanc et
-   **Réinitialiser** rétablit les valeurs enregistrées.
+2. Ouvrez **Modifier la maquette…**. Déplacez les en-têtes par glisser-déposer
+   ou avec les flèches. Double-cliquez sur un en-tête pour renommer la tranche.
+   Cliquez sur un libellé de fader dans l’aperçu pour accéder à son champ.
+   Les changements d’ordre, de libellé et d’orientation sont visibles pendant
+   l’édition. Cliquez sur **Appliquer** pour garder les changements.
 3. Vérifiez **Constantes du modèle** et cliquez sur **Associer la maquette**.
    Cette validation humaine porte sur la révision sauvegardée. Une nouvelle
    révision demande une nouvelle association.
