@@ -64,7 +64,7 @@ Item {
                 objectName: "field-preset-name"
                 Layout.fillWidth: true
                 maximumLength: 60
-                placeholderText: qsTr("Nom de la session")
+                placeholderText: qsTr("Nom de la session ou du modèle")
             }
         }
         Flow {
@@ -88,6 +88,11 @@ Item {
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
         }
+        Label {
+            text: qsTr("Créer un point de départ DJ")
+            color: Theme.textPrimary
+            font.weight: Font.DemiBold
+        }
         RowLayout {
             Layout.fillWidth: true
             Styled.ComboBox {
@@ -101,11 +106,13 @@ Item {
             ActionButton {
                 objectName: "create-mixxx"
                 enabled: mixer.currentIndex >= 0
-                text: mixer.source ? qsTr("Créer le modèle · %1 tranches").arg(mixer.source.count) : qsTr("Créer le modèle Mixxx")
+                text: mixer.source ? qsTr("Séparer en %1 tranches DJ").arg(mixer.source.count) : qsTr("Créer le modèle de départ Mixxx")
                 onClicked: {
+                    const name = nameField.text.trim()
                     if (mixer.source)
-                        tab.resource.saveMixer(nameField.text.trim() || qsTr("DJ · %1 tranches · %2").arg(mixer.source.count).arg(mixer.source.name).slice(0,60),mixer.source.id)
-                    else tab.resource.saveModel(qsTr("Mixxx · 4 platines"), true)
+                        tab.resource.saveMixer(name || qsTr("DJ · %1 tranches · %2").arg(mixer.source.count).arg(mixer.source.name).slice(0,60), mixer.source.id)
+                    else
+                        tab.resource.saveModel(name || qsTr("Mixxx · 4 platines"), true)
                 }
             }
         }
@@ -114,8 +121,21 @@ Item {
             wrapMode: Text.Wrap
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSmall
-            text: (mixer.source ? qsTr("Dans la copie, %1 et sa chaîne sont remplacées par une tranche par paire (%2). Les autres sources restent en place. ").arg(mixer.source.name).arg(mixer.source.pairs) : qsTr("Nouvelle session à quatre platines. "))
-                + qsTr("Gain et fader à 0 dB, EQ neutre, VCF contourné. Somme vers Master, Cue post-fader coupé. Vérifiez le niveau avant d’appliquer.")
+            text: (mixer.source ? qsTr("Le modèle de départ remplace %1 et ses traitements par des tranches DJ neutres (%2). Les autres sources restent dans la copie. ").arg(mixer.source.name).arg(mixer.source.pairs) : qsTr("Modèle de départ avec quatre platines neutres sur les entrées 1–8. "))
+                + qsTr("Gain et fader à 0 dB, EQ neutre, VCF contourné, Cue coupé. Pour conserver vos réglages et traitements, utilisez « Enregistrer comme modèle ».")
+        }
+        Label {
+            objectName: "model-notice"
+            visible: !!text
+            text: tab.resource?.modelNotice ?? ""
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            readonly property string details: tab.resource?.modelNoticeDetails ?? ""
+            color: details ? Theme.warn : Theme.textPrimary
+            HoverHandler { id: modelNoticeHover }
+            Styled.ToolTip.visible: modelNoticeHover.hovered && !!details
+            Styled.ToolTip.text: details
         }
         RowLayout {
             Layout.fillWidth: true
@@ -142,7 +162,8 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: qsTr("Windows · %1 · %2").arg(tab.buildInfo.name ?? "").arg(tab.buildInfo.message ?? "")
+                text: (tab.buildInfo.phase === "error" ? qsTr("Maquette Mixer indisponible · %1") : qsTr("Maquette Mixer · %1"))
+                      .arg(tab.buildInfo.name ?? "") + "\n" + (tab.buildInfo.message ?? "")
                 color: tab.buildInfo.phase === "error" ? Theme.warn : Theme.textPrimary
             }
             Flow {
@@ -178,6 +199,7 @@ Item {
                         objectName: "optimize-model"
                         visible: !!modelData.withOutputs
                         text: qsTr("Préparer la maquette…")
+                        Accessible.description: qsTr("Vérifier la compatibilité avec le gabarit Mixer Windows")
                         onClicked: tab.resource.preparePortable(modelData.id)
                     }
                     ConfirmButton {

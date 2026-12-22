@@ -86,17 +86,41 @@ void Presets::remove(const QString &id)
 void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body, quint64 request)
 {
     setError({});
+    if (!m_modelNotice.isEmpty()) {
+        m_modelNotice.clear();
+        m_modelNoticeDetails.clear();
+        emit modelNoticeChanged();
+    }
+    const auto kind = body.value("template").toString();
+    const bool mixer = kind == QStringLiteral("fourStereo") || kind == QStringLiteral("pairStrips");
     m_client->request(
         route, this,
-        [this, request, name = body.value("name").toString()](const auto &result) {
+        [this, request, mixer, kind, ticket = m_ticket, name = body.value("name").toString()](const auto &result) {
             if (!result.code.isEmpty()) {
                 setError(result.message);
                 return;
             }
             const auto response = result.body.toMap();
-            if (response.contains("omittedProbes"))
-                setError(tr("Modèle enregistré sans les sondes absentes ou incompatibles suivantes · %1")
-                             .arg(response.value("omittedProbes").toStringList().join(", ")));
+            if (request && request == m_save && !kind.isEmpty()) {
+                // A model saved after a compatibility check is a different snapshot.
+                if (ticket == m_ticket && !m_portable.isEmpty())
+                    dismissPortable();
+                const auto id = response.value("id").toString();
+                const auto omitted = response.value("omittedProbes").toStringList();
+                m_modelNoticeDetails = omitted.join("\n");
+                if (!omitted.isEmpty())
+                    m_modelNotice = tr("Modèle enregistré · %1 (%2). %n sonde(s) non enregistrée(s) : point de mesure "
+                                       "absent ou incompatible.",
+                                       nullptr, omitted.size())
+                                        .arg(name, id);
+                else if (mixer && response.value("reused").toBool())
+                    m_modelNotice = tr("Modèle de départ déjà enregistré · %1 (%2)").arg(name, id);
+                else if (mixer)
+                    m_modelNotice = tr("Modèle de départ ajouté · %1 (%2)").arg(name, id);
+                else
+                    m_modelNotice = tr("Modèle enregistré · %1 (%2)").arg(name, id);
+                emit modelNoticeChanged();
+            }
             if (request)
                 emit saved(request, name);
         },

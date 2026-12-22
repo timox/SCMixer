@@ -1608,6 +1608,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PresetCreate' } } }
       responses:
+        '200': { description: Modèle de départ DJ identique et de même nom déjà enregistré, content: { application/json: { schema: { $ref: '#/components/schemas/PresetSummary' } } } }
         '201': { description: Preset créé, content: { application/json: { schema: { $ref: '#/components/schemas/PresetSummary' } } } }
         '400': { $ref: '#/components/responses/Error' }
   /api/presets/{id}:
@@ -2622,6 +2623,7 @@ components:
         name: { type: string }
         createdAt: { type: string, format: date-time }
         omittedProbes: { type: array, items: { type: string }, description: Points absents ou incompatibles signalés à la création du modèle. }
+        reused: { type: boolean, description: Le modèle de départ existe déjà et son identifiant est réutilisé. }
         withOutputs: { type: boolean, description: "Restaure aussi les destinations physiques Master et Cue." }
     EqBench:
       type: object

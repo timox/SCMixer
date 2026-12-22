@@ -1,11 +1,12 @@
 import { isDeepStrictEqual as same } from 'node:util';
+import { STAGE_LABELS } from '../contract/descriptors.js';
 import { ApiError } from '../contract/errors.js';
 import { fourStereoSession } from './dj-four.js';
 import { emptySession } from './session-model.js';
 import { storedSession } from './session-lanes.js';
 
 function requireModel(ok, message) {
-  if (!ok) throw new ApiError('VALIDATION', 400, 'Console Windows · ' + message);
+  if (!ok) throw new ApiError('VALIDATION', 400, message);
 }
 
 function level(v) {
@@ -13,14 +14,81 @@ function level(v) {
   return v === 0 ? -60 : 20 * Math.log10(v);
 }
 
+const usedSteps = (lane) => lane.steps.filter((step) => !step.bypass || step.custom || step.variant);
+
+function stepLabel(step, kind) {
+  return (
+    step.variant?.name || STAGE_LABELS[kind]?.[step.stage] || STAGE_LABELS.source[step.stage] || step.stage || step.type
+  );
+}
+
 // Only numeric controls cross the Actions boundary. Never ship a formula, path or source name.
 export function portableModel({ content }) {
   const { sources, lanes, outputChannels, outputDestinations } = content;
-  requireModel(
-    outputDestinations && sources.length === 4 && lanes.length === 6,
-    'Il faut un modèle DJ à quatre tranches stéréo, Master et Cue.',
-  );
   const reference = storedSession(fourStereoSession(emptySession()));
+  const problems = [];
+  const sourceStages = usedSteps(reference.lanes[0]);
+  const outputStages = usedSteps(reference.lanes[4]);
+  if (!outputDestinations)
+    problems.push('Enregistrez la session avec « Enregistrer comme modèle » pour conserver les sorties.');
+  const pairSplits = new Map(
+    lanes
+      .filter((lane) => lane.kind === 'source')
+      .flatMap((lane) => {
+        const split = lane.steps.find((step) => step.type === 'splitter' && step.mode === 'pairs');
+        return split ? [[lane.sourceId, split]] : [];
+      }),
+  );
+  const pairBranches = new Map();
+  if (sources.length !== 4 && !pairSplits.size)
+    problems.push(
+      `Mixer attend quatre sources distinctes, chacune avec une paire stéréo. Sources dans ce modèle : ${sources.length}.`,
+    );
+
+  for (const [index, source] of sources.entries()) {
+    const name = source.name || 'Source ' + (index + 1);
+    const split = pairSplits.get(source.id);
+    if (split) {
+      const pairs = split.bands.map(({ laneId }, i) => {
+        const input = source.inputs[i];
+        const channels = input ? `${input.first}–${input.first + 1}` : `paire ${i + 1}`;
+        pairBranches.set(laneId, channels);
+        return channels;
+      });
+      problems.push(
+        `« ${name} » · ${pairs.length} tranches stéréo (${pairs.join(', ')}) séparées puis sommées. Le générateur Mixer actuel attend des sources séparées.`,
+      );
+    } else if (source.inputs.length !== 1 || source.inputs[0].width !== 2 || source.inputs[0].feed) {
+      problems.push(
+        `« ${name} » doit avoir une seule paire d’entrée stéréo physique (groupes d’entrée dans le modèle : ${source.inputs.length}).`,
+      );
+    }
+  }
+  for (const lane of lanes) {
+    const channels = pairBranches.get(lane.id);
+    const name = channels ? `Paire ${channels}` : lane.name || lane.id;
+    if (lane.kind === 'bus') problems.push(`Couloir de transit « ${name} » non disponible dans Mixer.`);
+    const base = lane.kind === 'source' || channels ? sourceStages : lane.kind === 'output' ? outputStages : [];
+    const split = pairSplits.get(lane.sourceId);
+    for (const step of lane.steps) {
+      if (split && (step.id === split.id || (step.type === 'sum' && step.splitterId === split.id))) continue;
+      if (step.type !== 'processing') {
+        const label = step.type === 'vst3' ? 'VST3 « ' + step.plugin.name + ' »' : 'Routage en plusieurs branches';
+        problems.push(`« ${name} » · ${label} non disponible dans Mixer.`);
+      } else if (
+        (!step.bypass || step.custom || step.variant) &&
+        !base.some((ref) => ref.stage === step.stage && ref.model === step.model && !!ref.variant === !!step.variant)
+      ) {
+        problems.push(`« ${name} » · ${stepLabel(step, lane.kind)} non disponible dans Mixer.`);
+      }
+    }
+  }
+  if (lanes.length !== 6 && !problems.length)
+    problems.push(
+      `Mixer attend les quatre couloirs d’entrée, Master et Cue. Couloirs dans ce modèle : ${lanes.length}.`,
+    );
+  requireModel(!problems.length, problems.join('\n'));
+
   const first = [],
     strips = [],
     constants = [];
@@ -31,18 +99,21 @@ export function portableModel({ content }) {
       source ? l.kind === 'source' && l.sourceId === source.id : l.kind === 'output' && l.outputId === output,
     );
     const name = source ? 'Platine ' + (i + 1) : output;
-    const check = (ok, why) => requireModel(ok, name + ' · ' + why);
+    const label = source ? source.name || name : output === 'master' ? 'Master' : 'Cue';
+    const check = (ok, why) => requireModel(ok, label + ' · ' + why);
     check(lane && !lane.sidechainSourceId, 'Couloir absent ou sidechain.');
     check(!lane.solo, 'Solo non pris en charge. Retirez le solo avant de sauvegarder le modèle.');
     const expected = reference.lanes[i];
+    const steps = usedSteps(lane),
+      base = usedSteps(expected);
     check(
-      lane.steps.every((s) => s.type === 'processing'),
-      'VST, embranchements et traitements externes exclus, même contournés.',
+      steps.length === base.length,
+      'Chaîne Mixer attendue · ' +
+        base.map((step) => stepLabel(step, lane.kind)).join(' → ') +
+        '. Chaîne enregistrée · ' +
+        steps.map((step) => stepLabel(step, lane.kind)).join(' → ') +
+        '.',
     );
-    const used = (l) => l.steps.filter((s) => !s.bypass || s.custom || s.variant);
-    const steps = used(lane),
-      base = used(expected);
-    check(steps.length === base.length, 'Chaîne DJ incompatible. Vérifiez le nombre de traitements.');
     const values = [];
     for (const [j, step] of steps.entries()) {
       check(
@@ -55,7 +126,11 @@ export function portableModel({ content }) {
           step.model === ref.model &&
           !!step.variant === !!ref.variant &&
           (step.bypass === ref.bypass || (j === 2 && source)),
-        'Ordre ou contournement incompatible · ' + step.stage,
+        'Ordre ou contournement incompatible · ' +
+          stepLabel(step, lane.kind) +
+          '. Attendu à cet endroit · ' +
+          stepLabel(ref, lane.kind) +
+          '.',
       );
       const fixed = {};
       if (ref.variant) {
@@ -96,9 +171,7 @@ export function portableModel({ content }) {
     }
     const mix = steps.at(-1).settings;
     if (source) {
-      const p = source.inputs[0];
-      check(source.inputs.length === 1 && p.width === 2 && !p.feed, 'Une seule paire ASIO par tranche est requise.');
-      first.push(p.first);
+      first.push(source.inputs[0].first);
       const cue = lane.destinations.find((d) => d.laneId === 'lane-cue');
       check(
         cue && same(lane.destinations, [expected.destinations[0], { ...expected.destinations[1], mute: cue.mute }]),

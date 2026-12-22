@@ -8,6 +8,8 @@
 4. **Prévisualiser puis associer.** L’aperçu affiche la fenêtre du futur exécutable avec les valeurs sauvegardées et les sondes au repos. « Associer la maquette » enregistre localement l’association entre la révision du modèle et Mixer v1. Le gabarit fixe la correspondance des commandes. Une modification du modèle demande de vérifier la nouvelle révision avant de lui associer une maquette.
 5. **Exporter le fichier de génération depuis l’écran de préparation.** Le fichier local doit suffire pour compiler avec le générateur du dépôt. Le format `scmixer.mixer4.v1` identifie le gabarit. Le JSON contient les paires et les réglages de jeu. Le gabarit fixe le placement des tranches et les liaisons. Le fichier contient aussi les personnalisations de la maquette. L’export est local. Le fichier est ensuite transmis à GitHub Actions par une action distincte. La compilation Windows produit un exécutable versionné et ses dépendances dans un ZIP.
 
+**Créer le modèle de départ Mixxx** fournit quatre tranches neutres à appliquer puis à modifier. **Séparer en tranches DJ** crée ce point de départ à partir des paires d’une source. Un point de départ déjà enregistré avec le même nom et le même contenu est réutilisé. Pour garder vos traitements, choisissez **Enregistrer comme modèle** dans la session où vous les avez réglés.
+
 ## Vérifications avant l’association et l’export
 
 | Règle | Affichage et correction |
@@ -16,7 +18,7 @@
 | Le modèle portable ne contient aucun VST | Signaler chaque insertion, même contournée, avec son couloir et son emplacement. Créer une révision compatible dans SCMixer, puis la tester. Aucun retrait automatique. |
 | Les contrôles de jeu sont exposés | Le composant partagé vérifie chaque commande par tranche. Les réglages avancés figurent dans les constantes fixées par la version de gabarit. |
 | L’interface de commande tient dans une seule fenêtre | Le préparateur compare la taille minimale de la surface au bureau disponible. La console portable regroupe toutes les commandes dans cette surface Qt et permet de replier la configuration audio. |
-| La chaîne correspond au gabarit | Indiquer le premier écart de routage ou de traitement et permettre de revenir au modèle. Un égaliseur supplémentaire sur la platine 2, par exemple, dépasse le gabarit Mixer actuel. |
+| La chaîne correspond au gabarit | Indiquer le premier écart de routage ou de traitement et permettre de revenir au modèle. Un compresseur multibande ajouté sur une platine reste utilisable dans le modèle SCMixer. La maquette du portable Mixer est bloquée et affiche le nom de la tranche et du traitement concerné. |
 
 Une erreur bloque l’association ou l’export de la révision concernée. L’utilisateur peut continuer à utiliser son modèle sonore dans SCMixer. Pour déclarer la correspondance vérifiée, contrôler aussi le sens des commandes, leurs plages, leurs valeurs initiales et la prise d’effet dans le moteur. Par exemple, la variante EQ doit afficher et appliquer −9 dB dans le grave et −3 dB en présence sur la platine 2, ainsi que −3 dB dans l’aigu du Master.
 

@@ -38,7 +38,7 @@ Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixe
 | Platine 3 | 5–6 | Platine 3 |
 | Platine 4 | 7–8 | Platine 4 |
 
-3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle Mixxx**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
+3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle de départ Mixxx**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
 4. Baissez le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Le rappel remplace toute la session. Si une paire physique mémorisée manque, vérifiez le routage et choisissez à nouveau la sortie.
 5. Lancez une seule platine. Contrôlez ses canaux gauche et droit, puis le Master. Répétez pour les autres platines. Pour vérifier l’indépendance, ajustez le grave de la platine 2, puis activez son VCF dans **Couloirs**. Utilisez **Afficher** pour retrouver les traitements contournés. Les trois autres voies doivent rester inchangées.
 
@@ -54,7 +54,7 @@ Les DSP cherchent à se rapprocher de certaines commandes de la Xone:92. Ici, ch
 | --- | --- | --- |
 | Sauvegarder la session | `{"name":"Répétition"}` | Les destinations du poste restent en place |
 | Enregistrer comme modèle | `{"name":"Scène","template":"session"}` | Restaure les destinations enregistrées, même déconnectées |
-| Créer le modèle Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
+| Créer le modèle de départ Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
 
 Ces trois commandes enregistrent un nouvel élément. `GET /api/presets` indique les modèles par `withOutputs: true`. Pour appliquer un modèle avec le moteur démarré, utilisez `POST /api/presets/{id}/apply` avec son identifiant. Cet appel remplace la session directement. La confirmation en deux temps appartient à l’interface.
 
