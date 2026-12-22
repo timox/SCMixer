@@ -432,4 +432,24 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   assert.equal(invalid.status, 400);
   assert.match(invalid.body.error.message, /quatre sources distinctes.*modèle : 1/);
   assert.match(invalid.body.error.message, /Mixxx groupé.*paire.*4/);
+  const root = (await h.call('GET', '/api/lanes')).body.find((lane) => lane.sourceId === source.body.id);
+  const split = await h.call('PATCH', '/api/lanes/' + root.id + '/steps/' + root.steps[0].id, {
+    revision: root.revision,
+    pairRouting: { mode: 'separate', gain: 'unity' },
+  });
+  assert.equal(split.status, 200);
+  const firstPair = split.body.lane.steps.find((step) => step.mode === 'pairs').bands[0].laneId;
+  const branch = (await h.call('GET', '/api/lanes/' + firstPair)).body;
+  const compressor = await h.call('POST', '/api/lanes/' + firstPair + '/steps', {
+    revision: branch.revision,
+    type: 'processing',
+    stage: 'bandCompressor',
+  });
+  assert.equal(compressor.status, 200);
+  const separated = await post({ name: 'Quatre branches stéréo', template: 'session' });
+  const resultOnBranches = await h.call('GET', '/api/presets/' + separated.body.id + '/portable');
+  assert.equal(resultOnBranches.status, 400);
+  assert.match(resultOnBranches.body.error.message, /4 tranches stéréo \(9–10, 11–12, 13–14, 15–16\)/);
+  assert.match(resultOnBranches.body.error.message, /Paire 9–10.*Compresseur multibande/);
+  assert.doesNotMatch(resultOnBranches.body.error.message, /Sources dans ce modèle : 1|Routage en plusieurs branches/);
 });

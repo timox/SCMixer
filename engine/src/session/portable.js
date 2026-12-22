@@ -31,23 +31,47 @@ export function portableModel({ content }) {
   const outputStages = usedSteps(reference.lanes[4]);
   if (!outputDestinations)
     problems.push('Enregistrez la session avec « Enregistrer comme modèle » pour conserver les sorties.');
-  if (sources.length !== 4)
+  const pairSplits = new Map(
+    lanes
+      .filter((lane) => lane.kind === 'source')
+      .flatMap((lane) => {
+        const split = lane.steps.find((step) => step.type === 'splitter' && step.mode === 'pairs');
+        return split ? [[lane.sourceId, split]] : [];
+      }),
+  );
+  const pairBranches = new Map();
+  if (sources.length !== 4 && !pairSplits.size)
     problems.push(
       `Mixer attend quatre sources distinctes, chacune avec une paire stéréo. Sources dans ce modèle : ${sources.length}.`,
     );
 
   for (const [index, source] of sources.entries()) {
     const name = source.name || 'Source ' + (index + 1);
-    if (source.inputs.length !== 1 || source.inputs[0].width !== 2 || source.inputs[0].feed)
+    const split = pairSplits.get(source.id);
+    if (split) {
+      const pairs = split.bands.map(({ laneId }, i) => {
+        const input = source.inputs[i];
+        const channels = input ? `${input.first}–${input.first + 1}` : `paire ${i + 1}`;
+        pairBranches.set(laneId, channels);
+        return channels;
+      });
+      problems.push(
+        `« ${name} » · ${pairs.length} tranches stéréo (${pairs.join(', ')}) séparées puis sommées. Le générateur Mixer actuel attend des sources séparées.`,
+      );
+    } else if (source.inputs.length !== 1 || source.inputs[0].width !== 2 || source.inputs[0].feed) {
       problems.push(
         `« ${name} » doit avoir une seule paire d’entrée stéréo physique (groupes d’entrée dans le modèle : ${source.inputs.length}).`,
       );
+    }
   }
   for (const lane of lanes) {
-    const name = lane.name || lane.id;
+    const channels = pairBranches.get(lane.id);
+    const name = channels ? `Paire ${channels}` : lane.name || lane.id;
     if (lane.kind === 'bus') problems.push(`Couloir de transit « ${name} » non disponible dans Mixer.`);
-    const base = lane.kind === 'source' ? sourceStages : lane.kind === 'output' ? outputStages : [];
+    const base = lane.kind === 'source' || channels ? sourceStages : lane.kind === 'output' ? outputStages : [];
+    const split = pairSplits.get(lane.sourceId);
     for (const step of lane.steps) {
+      if (split && (step.id === split.id || (step.type === 'sum' && step.splitterId === split.id))) continue;
       if (step.type !== 'processing') {
         const label = step.type === 'vst3' ? 'VST3 « ' + step.plugin.name + ' »' : 'Routage en plusieurs branches';
         problems.push(`« ${name} » · ${label} non disponible dans Mixer.`);
