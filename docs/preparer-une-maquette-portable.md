@@ -1,5 +1,39 @@
 # Du modèle sonore à l’exécutable Windows
 
+## Vue d’ensemble
+
+```mermaid
+flowchart TD
+    subgraph Studio["SCMixer · Construire et essayer"]
+        Circuit["Construire le circuit dans Couloirs<br/>Entrées → tranches et DSP → somme → Master / Cue"]
+        Modele["Écouter puis enregistrer comme modèle<br/>Graphe, ordre des DSP, réglages et sorties · révision audio"]
+        Designer["Préparer la maquette dans le designer Qt<br/>Une tranche par entrée · position et aspect des commandes"]
+        Circuit --> Modele --> Designer
+    end
+
+    subgraph Api["API du moteur · Valider et exporter"]
+        Maquette["Enregistrer la maquette du modèle<br/>Contrôles disponibles, positions et propriétés · révision graphique"]
+        Validation{"Profil portable compatible<br/>et deux révisions à jour ?"}
+        Json["JSON validé<br/>Profil audio ordonné, disposition et référence du modèle"]
+        Diagnostic["Diagnostic dans SCMixer<br/>Corriger le circuit ou la maquette"]
+        Maquette --> Validation
+        Validation -->|Oui| Json
+        Validation -->|Refus| Diagnostic
+    end
+
+    subgraph Actions["GitHub Actions · Compiler"]
+        Build["Lancer le workflow Windows manuellement<br/>Coller le JSON dans model · contrôle avant compilation"]
+        Zip["ZIP du portable Windows<br/>EXE versionné, dépendances et build.json"]
+        Build --> Zip
+    end
+
+    Designer --> Maquette
+    Diagnostic -.-> Designer
+    Diagnostic -.-> Circuit
+    Json --> Build
+    Zip --> Association["Associer build.json dans SCMixer<br/>L’objet modèle indique l’exécutable et sa version pour ces révisions"]
+```
+
 ## Préparer le modèle dans SCMixer
 
 Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Une tranche
