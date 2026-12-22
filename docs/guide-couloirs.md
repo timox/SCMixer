@@ -291,24 +291,13 @@ Pour utiliser un couloir existant, ouvrez **Couloirs → Bibliothèque** et ins�
 
 ## 6. Compression parallèle
 
-Une batterie plus dense, qui garde ses attaques : l’original et une copie très compressée jouent ensemble.
+On cherche à épaissir une batterie sans écraser ses attaques.
 
-**Il faut**
+Le couloir de la batterie se sépare en deux branches avec le **Répartiteur parallèle · copie**, qui envoie le signal entier dans chacune. La première reste intacte et garde les attaques. La seconde porte un compresseur réglé fort, qui remonte le corps et la résonance des fûts. Les deux se rejoignent dans la **Somme**, et le niveau de la branche compressée dose l’épaisseur.
 
-- une batterie sur un couloir ;
-- le **Répartiteur parallèle · copie** ;
-- un compresseur, SuperCollider ou VST3.
+SCMixer ne compense pas le retard entre les branches. Un effet qui ajoute de la latence sur la branche compressée peut creuser le son.
 
-**Faire**
-
-1. Poser le répartiteur sur le couloir de la batterie. Il crée deux branches et leur somme.
-2. Laisser la branche 1 intacte.
-3. Mettre le compresseur sur la branche 2 et compresser fort.
-4. Baisser la branche 2, puis la remonter jusqu’à ce que la batterie s’épaississe.
-
-**Si le son se creuse**, l’effet de la branche 2 ajoute du retard. SCMixer ne le compense pas : choisir un effet sans latence.
-
-Même montage avec une saturation sur une basse ou une voix.
+Le même montage sert à salir une basse ou une voix, avec une saturation à la place du compresseur.
 
 ## 7. Enregistrer le son d’un couloir
 

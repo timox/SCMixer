@@ -8,11 +8,11 @@
 
 ## À quoi ça sert
 
-- **Garder l’attaque d’une batterie tout en la grossissant.** Une copie très compressée se mélange à l’original. [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
-- **Parler sur la musique.** La musique baisse dès que vous parlez au micro, puis remonte.
-- **Préparer le morceau suivant.** Mixxx joue dans la salle, la boucle de Renoise reste au casque.
-- **Mixer quatre platines.** Chaque platine de Mixxx a son égaliseur et son filtre. *Branche de développement.*
-- **Trouver ce qui abîme le son.** Une mesure avant et après chaque effet montre lequel sature ou coupe.
+- **Épaissir une batterie sans écraser ses attaques** : une branche intacte et une branche très compressée, mélangées en fin de couloir. [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
+- **Parler sur la musique** : le micro commande le compresseur de la musique, qui baisse pendant la voix.
+- **Préparer le morceau suivant** : Mixxx part en salle par le Master, la boucle de Renoise reste au casque sur Cue.
+- **Mixer quatre platines** : quatre entrées stéréo, chacune avec son égaliseur et son filtre. *Branche de développement.*
+- **Trouver ce qui abîme le son** : des sondes avant et après chaque effet montrent lequel sature ou coupe.
 
 SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio). La branche de développement fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13. [Modes audio](docs/asio-direct.md)
 
