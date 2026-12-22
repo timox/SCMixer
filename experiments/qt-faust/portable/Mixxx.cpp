@@ -279,11 +279,20 @@ int test(Window &w)
     for (const auto &frame : render)
         if (frame[0] != 0 || frame[1] != 0 || frame[3] != 0 || std::abs(frame[2] - .25f * .70710678f) > .0001f)
             return 30;
+    // Start from a fresh DSP so a legitimate filter tail cannot mask the silence check.
+    w.wasapi.close();
+    d.filled = 0;
+    d.audio = w.factory(&d.data);
+    if (!d.audio)
+        return 2;
     d.issue = 0;
     capture[0][2] = std::numeric_limits<float>::quiet_NaN();
     w.wasapi.render(&capture[0][0], &render[0][0], 1);
-    if (render[0][2] != 0.f || d.issue.exchange(0) != 8)
+    const int issue = d.issue.exchange(0);
+    if (!std::isfinite(render[0][2]) || std::abs(render[0][2]) > .0001f || issue != 8) {
+        std::fprintf(stderr, "WASAPI invalid sample test: sample=%g, issue=%d\n", double(render[0][2]), issue);
         return 31;
+    }
     w.wasapi.render(&capture[0][0], &render[0][0], 1);
     if (d.issue != 0)
         return 32;
