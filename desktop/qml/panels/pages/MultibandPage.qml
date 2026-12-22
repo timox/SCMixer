@@ -15,7 +15,7 @@ Item {
         stage: page.stage
         count: 160
         settings: [page.value.crossover, page.sampleRate]
-        active: page.visible
+        active: page.visible && !page.insertedStep
     }
     required property string stage
     property var dspLibrary: null
@@ -27,6 +27,7 @@ Item {
     property real sampleRate: 0
     property var docs: []
     property bool crossoverExpanded: true
+    property bool insertedStep: false
     property string stageTitle: ""
     property string stageContext: ""
     property var store: null
@@ -45,8 +46,15 @@ Item {
         stage: page.stage
         count: 160
         settings: page.sampleRate
-        active: page.visible && crossover.dragging
+        active: page.visible && !page.insertedStep && crossover.dragging
         previewOverrides: page.chainPreviewOverrides
+    }
+
+    function crossoverRows(settings, fallback) {
+        if (!insertedStep)
+            return fallback;
+        return curves && settings && sampleRate > 0
+            ? (curves.evaluate("crossoverResponse", [settings, sampleRate, 160]) ?? []) : [];
     }
 
     function bandActive(band) { return value[band] ? !value[band].bypass : false; }
@@ -68,6 +76,7 @@ Item {
         context: page.stageContext
         dspTarget: page.dspTarget
         stage: page.stage
+        resettable: !page.insertedStep
         dsp: crossover.dspView
         store: page.store
         sections: page.sections
@@ -86,7 +95,7 @@ Item {
                     bottomDb: -48
                     emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                     series: {
-                        var confirmed = confirmedCurve.rows;
+                        var confirmed = page.crossoverRows(page.value.crossover, confirmedCurve.rows);
                         var list = [
                             { points: confirmed, key: "low", color: Theme.bandLow, width: page.bandActive("low") ? 2 : 1 },
                             { points: confirmed, key: "mid", color: Theme.bandMid, width: page.bandActive("mid") ? 2 : 1 },
@@ -94,7 +103,7 @@ Item {
                             { points: confirmed, key: "sum", color: Theme.textSecondary, width: 1 }
                         ];
                         if (crossover.dragging) {
-                            var p = previewCurve.rows;
+                            var p = page.crossoverRows(crossover.preview, previewCurve.rows);
                             list.push({ points: p, key: "low", color: Theme.preview, width: 1, dashed: true });
                             list.push({ points: p, key: "mid", color: Theme.preview, width: 1, dashed: true });
                             list.push({ points: p, key: "high", color: Theme.preview, width: 1, dashed: true });
@@ -128,6 +137,7 @@ Item {
                 objectName: "panel-crossover"
                 Layout.fillWidth: true
                 client: page.client
+                resettable: !page.insertedStep
                 dspTarget: page.dspTarget
                 stage: page.stage + "/crossover"
                 value: page.value.crossover || ({})
@@ -164,6 +174,7 @@ Item {
                         Layout.fillWidth: true
                         visible: bandPanel.expanded
                         vertical: true
+                        resettable: !page.insertedStep
                         client: page.client
                         curves: page.curves
                         dspTarget: page.dspTarget

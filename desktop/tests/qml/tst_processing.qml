@@ -684,6 +684,50 @@ Rectangle {
             } finally { targets.change=null; root.standalone = true }
         }
 
+        function test_customMultibandInStereoBranch() {
+            const split = {id:"pair-split",type:"splitter",mode:"pairs",pairGain:"unity",bands:[
+                {laneId:"pair-a",fromHz:0,toHz:24000}, {laneId:"pair-b",fromHz:0,toHz:24000}]}
+            const band = {thresholdDb:-20,slopeBelow:1,slopeAbove:0.25,attackMs:10,releaseMs:100,mul:1,add:0,bypass:false}
+            const step = {id:"comp-pair",stage:"bandCompressor",model:"bandCompressor",type:"processing",
+                custom:true,bypass:false,canBypass:true,canRouteChannels:true,routedWidth:2,
+                settings:{low:band,mid:band,high:band,crossover:{lowMidFreq:250,midHighFreq:4000}}}
+            targets.laneData = [
+                {id:"pair-root",kind:"source",sourceId:"src-1",name:"Musique",width:4,inputPairs:[9,11],revision:1,
+                    steps:[split,{id:"pair-sum",type:"sum",splitterId:split.id}]},
+                {id:"pair-a",kind:"band",parentLaneId:"pair-root",splitterId:split.id,name:"9–10",width:2,revision:1,steps:[]},
+                {id:"pair-b",kind:"band",parentLaneId:"pair-root",splitterId:split.id,name:"11–12",width:2,revision:1,steps:[step]}
+            ]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 3)
+                view.runtime = {sampleRateActual:48000}
+                view.openLane("pair-root")
+                view.openSheet(view.rowOf("pair-b"),step)
+                tryVerify(() => !!child(view,"lane-multiband-controls")?.visible)
+                const multiband = child(view,"lane-multiband-controls")
+                const splitControls = child(multiband,"panel-crossover")
+                const low = child(multiband,"band-low").controls
+                verify(splitControls.control("lowMidFreq").visible)
+                verify(low.control("thresholdDb").visible)
+                verify(child(multiband,"band-mid") && child(multiband,"band-high"))
+                compare(child(multiband,"graph-crossover").series[0].points.length,160)
+                verify(!child(multiband,"stage-reset-all").visible)
+                splitControls.send("lowMidFreq",350)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.lane,"pair-b")
+                compare(targets.change.step,"comp-pair")
+                compare(targets.change.fields,{settings:{crossover:{lowMidFreq:350}}})
+                low.send("thresholdDb",-30)
+                low.send("attackMs",18)
+                targets.change.done({lane:Object.assign({},targets.laneData[2],{revision:2})}, "")
+                tryVerify(() => targets.change.fields.settings.low !== undefined)
+                compare(targets.change.fields,{settings:{low:{thresholdDb:-30,attackMs:18}}})
+                targets.change.done(null,"Refus de test")
+            } finally { targets.change = null; root.standalone = true }
+        }
+
         function test_customCompressorCurve() {
             const step = {id:"comp",stage:"inputCompressor",model:"Compander",type:"processing",custom:true,
                 bypass:false,canBypass:true,settings:{thresholdDb:-18,slopeAbove:0.5,slopeBelow:1,mul:1,bypass:false}}

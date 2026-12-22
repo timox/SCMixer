@@ -1090,8 +1090,12 @@ ColumnLayout {
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
         if (previous?.fields.values && fields.values)
             merged.values = Object.assign({}, previous.fields.values, fields.values);
-        if (previous?.fields.settings && fields.settings)
+        if (previous?.fields.settings && fields.settings) {
             merged.settings = Object.assign({}, previous.fields.settings, fields.settings);
+            if (step.stage === "bandCompressor")
+                for (const group of Object.keys(fields.settings))
+                    merged.settings[group] = Object.assign({}, previous.fields.settings[group], fields.settings[group]);
+        }
         editQueue = Object.assign({}, editQueue, {
             [key]: {
                 laneId: row.lane.id,

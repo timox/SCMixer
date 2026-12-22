@@ -32,6 +32,7 @@ Item {
     property var appliedVariant: null
     property var unavailableOptions: []
     property bool vertical: false
+    property bool resettable: true
     property string stageContext: ""
     property var store: null
     property alias controls: controls
@@ -44,6 +45,7 @@ Item {
         id: body
         anchors.fill: parent
         embedded: view.vertical
+        resettable: view.resettable
         title: view.title
         context: view.stageContext
         descriptors: view.descriptors
@@ -69,6 +71,7 @@ Item {
             client: view.client
             title: view.vertical ? view.title : ""
             hideState: !view.vertical
+            resettable: view.resettable
             filter: body.filterText
             titleColor: view.titleColor
             dspTarget: view.dspTarget

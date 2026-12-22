@@ -1205,6 +1205,50 @@ test('rendu Master : fichier et interpolation obligatoires, verrou, PANIC et ann
   assert.deepEqual(h.engine.session(), saved);
 });
 
+test('Réglages indépendants des multibandes insérés sur deux paires stéréo', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 4 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((entry) => entry.kind === 'source');
+  const split = await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + lane.steps[0].id, {
+    revision: lane.revision,
+    pairRouting: { mode: 'separate', gain: 'unity' },
+  });
+  assert.equal(split.status, 200);
+  const branches = split.body.lane.steps.find((step) => step.mode === 'pairs').bands;
+  const inserted = [];
+  for (const { laneId } of branches) {
+    const branch = (await h.call('GET', '/api/lanes/' + laneId)).body;
+    const r = await h.call('POST', '/api/lanes/' + laneId + '/steps', {
+      revision: branch.revision,
+      type: 'processing',
+      stage: 'bandCompressor',
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    inserted.push(r.body.lane.steps[0]);
+  }
+  const route = '/api/lanes/' + branches[0].laneId + '/steps/' + inserted[0].id;
+  const first = await h.call('PATCH', route, { settings: { low: { slopeAbove: 0.6 } } });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const second = await h.call('PATCH', route, {
+    settings: {
+      low: { thresholdDb: -31, bypass: false },
+      crossover: { lowMidFreq: 320 },
+    },
+  });
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  const { settings } = second.body.lane.steps[0];
+  assert.deepEqual(settings.low, { ...inserted[0].settings.low, slopeAbove: 0.6, thresholdDb: -31, bypass: false });
+  assert.deepEqual(settings.crossover, { ...inserted[0].settings.crossover, lowMidFreq: 320 });
+  assert.deepEqual(settings.mid, inserted[0].settings.mid);
+  assert.deepEqual(settings.high, inserted[0].settings.high);
+  const untouched = await h.call('GET', '/api/lanes/' + branches[1].laneId);
+  assert.deepEqual(untouched.body.steps[0].settings, inserted[1].settings);
+  const invalid = await h.call('PATCH', route, { settings: { low: { thresholdDb: 'invalid' } } });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + branches[0].laneId)).body.steps[0].settings, settings);
+});
+
 test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somme obligatoire', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
