@@ -123,7 +123,7 @@ class MixerPreview : public QDialog
         }
         surface = new Mixer::Surface(
             strips.get(), [] {}, theme, layoutOptions, modelName, sourceVersion, rows.size() - 2,
-            recipe["program"].toArray());
+            recipe.value("program").toArray());
         for (qsizetype i = 0; i < rows.size(); ++i) {
             surface->scope[i]->setProperty("numeric", true);
             const int n = pairs.at(i).toInt();
