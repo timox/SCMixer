@@ -26,7 +26,7 @@ Item {
         }
         return id
     }
-    readonly property bool asio: engine?.audioBackend === "asio"
+    readonly property bool asio: ["asio", "wasapi"].includes(engine?.audioBackend)
     readonly property bool pipeWire: engine?.audioBackend === "pipewire"
     function refresh() {
         if (pipeWire || asio) return
@@ -75,7 +75,7 @@ Item {
         anchors.fill: parent
         anchors.margins: Theme.space4
         spacing: Theme.space3
-        SectionLabel { text: "ASIO · " + (tab.engine.audioSelection?.driver || "") }
+        SectionLabel { text: (tab.engine.audioBackend === "wasapi" ? "WASAPI · " : "ASIO · ") + (tab.engine.audioSelection?.outputName || tab.engine.audioSelection?.driver || "") }
         Text {
             Layout.fillWidth: true
             color: Theme.textPrimary
@@ -97,7 +97,7 @@ Item {
                 }
                 Styled.ComboBox {
                     Layout.preferredWidth: 240
-                    Accessible.name: qsTr("Sorties ASIO de %1").arg(directRow.modelData)
+                    Accessible.name: qsTr("Sorties directes de %1").arg(directRow.modelData)
                     model: [1,3,5,7].filter(n => n < (tab.engine.audioSelection?.outputs || 0)).map(n => n + "–" + (n+1))
                     currentIndex: directRow.first > 0 && directRow.first < count*2 ? (directRow.first-1)/2 : -1
                     displayText: currentIndex < 0 ? qsTr("Paire indisponible") : currentText

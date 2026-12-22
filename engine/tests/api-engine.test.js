@@ -524,3 +524,40 @@ test('API ASIO direct : corriger les paires hors ligne, filtrer les sorties et r
   assert.equal((await h.call('POST', '/api/engine/start')).status, 200);
   assert.equal((await h.call('PUT', url, { driver: null, only: null })).status, 409);
 });
+
+test('WASAPI partagé : choix de la même interface, validation des sorties et démarrage sans TimoxVasio', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-wasapi-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const endpoint = (id, name, group, channels) => ({ id, name, interface: group, channels, sampleRate: 48000 });
+  const inventory = {
+    inputs: [endpoint('input', 'Capture USB', 'interface', 8), endpoint('other', 'Autre', 'other', 2)],
+    outputs: [endpoint('output', 'Sortie USB', 'interface', 2)],
+  };
+  const probe = async (action) => {
+    assert.equal(action, 'wasapi-list');
+    return inventory;
+  };
+  const windowsAudio = new WindowsAudio(dir, probe);
+  const h = await startHarness({ running: false, engineOptions: { windowsAudio } });
+  t.after(() => h.close());
+  const url = '/api/engine/audio';
+  assert.deepEqual((await h.call('POST', url, { action: 'wasapi-list' })).body, inventory);
+  const choice = { backend: 'wasapi', input: 'input', output: 'output', mode: 'shared', only: 'master' };
+  const other = await h.call('PUT', url, { ...choice, input: 'other' });
+  assert.equal(other.status, 400);
+  assert.match(other.body.error.message, /même interface/);
+  const exclusive = await h.call('PUT', url, { ...choice, mode: 'exclusive' });
+  assert.equal(exclusive.status, 400);
+  assert.match(exclusive.body.error.message, /exclusif/);
+  assert.equal((await h.call('PUT', url, { ...choice, only: null })).status, 400);
+  const result = await h.call('PUT', url, choice);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.audioBackend, 'wasapi');
+  assert.deepEqual(new WindowsAudio(dir, probe).choice, choice);
+  assert.equal((await h.call('PUT', '/api/outputs/cue/channels', { firstChannel: 3 })).status, 400);
+  const started = await h.call('POST', '/api/engine/start');
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.audioClock.sampleRate, 48000);
+  assert.equal(started.body.openInputChannels, 8);
+  assert.match(h.langs.at(-1).bootScript, /\["Windows WASAPI : Capture USB","Windows WASAPI : Sortie USB"\]/);
+});

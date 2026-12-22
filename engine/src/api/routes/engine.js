@@ -1,3 +1,4 @@
+import { windowsAudioChoice } from '../../runtime/asio.js';
 import { serviceIdentity } from '../../runtime/service-identity.js';
 import { readSynthDefGraph } from '../../sc/synthdef-graph.js';
 import { route } from '../async-route.js';
@@ -52,6 +53,10 @@ export function registerEngineRoutes(api, engine) {
   api.post(
     '/engine/audio',
     route(async (req, res) => {
+      if (req.body?.action === 'wasapi-list') {
+        parse(z.strictObject({ action: z.literal('wasapi-list') }), req.body, 'Inventaire WASAPI');
+        return res.json(await engine.audio('wasapi-list'));
+      }
       const { action, driver } = parse(
         z.strictObject({ action: z.enum(['panel', 'inspect']), driver: z.string().min(1) }),
         req.body,
@@ -63,12 +68,8 @@ export function registerEngineRoutes(api, engine) {
   api.put(
     '/engine/audio',
     route(async (req, res) => {
-      const { driver, only } = parse(
-        z.strictObject({ driver: z.string().min(1).nullable(), only: z.enum(['master', 'cue']).nullable() }),
-        req.body,
-        'Pilote ASIO',
-      );
-      res.json(await engine.audio('select', driver, only));
+      const choice = parse(windowsAudioChoice, req.body, 'Pilote audio Windows');
+      res.json(await engine.audio('select', choice.driver, choice.only, choice));
     }),
   );
   api.get(

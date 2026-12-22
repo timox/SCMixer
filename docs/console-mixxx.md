@@ -141,3 +141,9 @@ Une exécution manuelle sur main, dépose le ZIP contrôlé dans une nouvelle re
 Réutiliser `PortableWindow.h` pour le cycle de vie audio, `DevicePanel.h` et `Routing.h` pour la sélection des ports, `Driver.h` pour ASIO, `Timox.h` pour le transport et la vérification, `Journal.h` pour les traces. Le modèle fournit ses nombres de paires, les affectations de départ, ses noms de tranches, sa description des routes et ses traitements. Aucune copie du pilote par modèle. Les sondes lisent des fenêtres complètes de 64 échantillons, indépendamment du tampon choisi.
 
 Le test Windows utilise des ports locaux éphémères. Il doit recevoir une publication sans id puis une lecture de l’état sans envoyer de réponse WebSocket. Il contrôle aussi les affectations et les sorties partielles. Les traces synthétiques restent dans test.log. Un refus est visible et l’utilisateur peut relancer explicitement la publication.
+
+### WASAPI sous Windows
+
+Dans la console portable, ouvrir **Configuration audio**, choisir **WASAPI**, puis sélectionner une sortie et une entrée de la même interface Windows. Choisir **Partagé** ou **Exclusif**. En partagé, Windows peut mélanger le flux avec d’autres applications. En exclusif, fermer les applications qui utilisent le périphérique et vérifier que Windows autorise le contrôle exclusif. Le portable ouvre à 48 kHz. Un format refusé ou un nombre de canaux insuffisant est signalé dans la fenêtre et le journal.
+
+Adapter les paires à la capacité annoncée par Windows. Sur une seule paire de sortie, régler Master ou Cue sur 1–2 et déclarer l’autre sortie **Non utilisée**. Procéder de même pour les platines qui dépassent les entrées disponibles. Le choix du pilote et ses paires se font à l’ouverture du portable. Le fichier du modèle reste utilisable avec ASIO et TimoxVasio.

@@ -127,7 +127,7 @@ paths:
           content: { application/json: { schema: { type: object, properties: { drivers: { type: array, items: { type: string } } } } } }
     post:
       tags: [Moteur]
-      summary: Lire les capacités du pilote ou ouvrir son panneau ASIO
+      summary: Lire les capacités ASIO ou inventorier les périphériques WASAPI
       description: Inspection limitée à dix secondes. Seul le processus de la sonde est arrêté au dépassement. Le panneau constructeur interactif reste ouvert sans délai imposé.
       requestBody:
         required: true
@@ -135,9 +135,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [action, driver]
+              required: [action]
               properties:
-                action: { type: string, enum: [inspect, panel] }
+                action: { type: string, enum: [inspect, panel, wasapi-list] }
                 driver: { type: string }
       responses:
         '200':
@@ -147,8 +147,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  inputs: { type: integer }
-                  outputs: { type: integer }
+                  inputs: { oneOf: [ { type: integer }, { type: array, items: { $ref: "#/components/schemas/WasapiEndpoint" } } ] }
+                  outputs: { oneOf: [ { type: integer }, { type: array, items: { $ref: "#/components/schemas/WasapiEndpoint" } } ] }
                   sampleRate: { type: integer }
                   bufferFrames: { type: integer }
     put:
@@ -160,10 +160,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [driver, only]
+              required: [only]
               properties:
                 driver: { type: [string, 'null'] }
                 only: { enum: [master, cue, null] }
+                backend: { type: string, enum: [wasapi] }
+                input: { type: string, description: Identifiant du périphérique de capture WASAPI }
+                output: { type: string, description: Identifiant du périphérique de rendu WASAPI }
+                mode: { type: string, enum: [shared], description: Le scsynth fourni utilise le mode partagé. }
       responses:
         '200': { $ref: '#/components/responses/EngineState' }
   /api/engine/start:
@@ -2147,6 +2151,15 @@ components:
       description: Sortie confirmée
       content: { application/json: { schema: { $ref: '#/components/schemas/Output' } } }
   schemas:
+    WasapiEndpoint:
+      type: object
+      required: [id, name, interface, channels, sampleRate]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        interface: { type: string, description: Identifiant de conteneur Windows ou chaîne vide si inconnu. }
+        channels: { type: integer }
+        sampleRate: { type: integer }
     LaneUndo:
       type: object
       required: [revision, token]
@@ -3288,6 +3301,12 @@ components:
           properties:
             driver: { type: [string, 'null'] }
             only: { enum: [master, cue, null] }
+            backend: { type: string, enum: [wasapi] }
+            input: { type: string }
+            output: { type: string }
+            mode: { type: string, enum: [shared] }
+            inputName: { type: string }
+            outputName: { type: string }
             probing: { type: boolean }
             inputs: { type: integer }
             outputs: { type: integer }
@@ -3295,7 +3314,7 @@ components:
             bufferFrames: { type: integer }
         audioBackend:
           type: string
-          enum: [pipewire, asio]
+          enum: [pipewire, asio, wasapi]
           description: Sous Linux, les ports JACK de scsynth sont routés par PipeWire. Les champs de supervision TimoxVasio restent vides.
         timoxVasio:
           description: >
@@ -3326,7 +3345,7 @@ components:
               required: [sampleRate, bufferFrames]
               properties:
                 sampleRate: { type: integer, minimum: 1 }
-                bufferFrames: { type: integer, minimum: 1 }
+                bufferFrames: { type: integer, minimum: 0, description: 0 laisse le pilote choisir la taille. }
         routing:
           description: >
             Routes créées par SCMixer dans TimoxVasio. master et cue : routed, unassigned (aucune paire choisie),

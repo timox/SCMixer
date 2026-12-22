@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "Devices.h"
+#include "../Driver.h"
+
+namespace Wasapi {
+struct Stream
+{
+    Driver &d;
+    PaStream *stream = nullptr;
+    int captureChannels = 0, renderChannels = 0;
+    bool initialized = false;
+    std::atomic<bool> reported{false};
+
+    explicit Stream(Driver &driver)
+        : d(driver)
+    { }
+
+    static int process(const void *in, void *out, unsigned long frames, const PaStreamCallbackTimeInfo *,
+                       PaStreamCallbackFlags flags, void *context)
+    {
+        auto &self = *static_cast<Stream *>(context);
+        self.render(static_cast<const float *>(in), static_cast<float *>(out), frames);
+        if (flags && !self.reported.exchange(true)) {
+            self.d.issue = 9;
+            SetEvent(self.d.data.event);
+        }
+        return paContinue;
+    }
+
+    void render(const float *in, float *out, unsigned long frames)
+    {
+        if (!d.received.exchange(true, std::memory_order_relaxed))
+            SetEvent(d.data.event);
+        for (unsigned long offset = 0; offset < frames;) {
+            const int count = int(std::min<unsigned long>(64 - d.filled, frames - offset));
+            for (int c = 0; c < Driver::ins; ++c) {
+                const int pair = d.routing.channel(c / 2);
+                for (int j = 0; j < count; ++j) {
+                    const float value = pair && in ? in[(offset + j) * captureChannels + pair - 1 + c % 2] : 0.f;
+                    d.input[c][j] = std::isfinite(value) ? value : 0.f;
+                }
+            }
+            d.audio->process(d.input, d.output, d.filled, count);
+            std::fill_n(out + offset * renderChannels, count * renderChannels, 0.f);
+            for (int c = 0; c < Driver::outs; ++c) {
+                const int pair = d.routing.channel(Routing::inputs + c / 2);
+                if (!pair)
+                    continue;
+                for (int j = 0; j < count; ++j) {
+                    const float value = d.output[c][j];
+                    out[(offset + j) * renderChannels + pair - 1 + c % 2] = std::isfinite(value) ? value : 0.f;
+                }
+            }
+            d.filled = (d.filled + count) % 64;
+            offset += count;
+        }
+    }
+
+    QString open(const QString &input, const QString &output, bool exclusive, long requested, Factory factory)
+    {
+        auto fail = [this](const QString &reason) {
+            const auto cleanup = close();
+            return cleanup.isEmpty() ? reason : reason + QStringLiteral(" · ") + cleanup;
+        };
+        auto code = Pa_Initialize();
+        if (code != paNoError)
+            return error(code);
+        initialized = true;
+        const auto all = devices();
+        const auto capture
+            = std::find_if(all.begin(), all.end(), [&](const auto &dev) { return dev.id == input && dev.inputs; });
+        const auto renderDevice
+            = std::find_if(all.begin(), all.end(), [&](const auto &dev) { return dev.id == output && dev.outputs; });
+        if (capture == all.end() || renderDevice == all.end())
+            return fail(QStringLiteral("WASAPI · Entrée ou sortie absente. Relisez les périphériques."));
+        if (capture->container.isEmpty() || capture->container != renderDevice->container)
+            return fail(QStringLiteral("WASAPI · L’entrée et la sortie doivent appartenir à la même interface."));
+        captureChannels = capture->inputs;
+        renderChannels = renderDevice->outputs;
+        if (captureChannels < d.routing.last(true) || renderChannels < d.routing.last())
+            return fail(QStringLiteral("WASAPI · %1 entrées et %2 sorties disponibles. Vérifiez les paires.")
+                            .arg(captureChannels)
+                            .arg(renderChannels));
+
+        PaWasapiStreamInfo mode{};
+        mode.size = sizeof(mode);
+        mode.hostApiType = paWASAPI;
+        mode.version = 1;
+        mode.flags = exclusive ? paWinWasapiExclusive : 0;
+        PaStreamParameters in{capture->index, captureChannels, paFloat32,
+                              requested ? requested / 48000. : capture->inputLatency, &mode};
+        PaStreamParameters out{renderDevice->index, renderChannels, paFloat32,
+                               requested ? requested / 48000. : renderDevice->outputLatency, &mode};
+
+        if ((code = Pa_IsFormatSupported(&in, &out, 48000)) != paNoError)
+            return fail(error(code) + QStringLiteral(" · La console demande 48 kHz. Vérifiez le format Windows."));
+        if ((code = Pa_OpenStream(&stream, &in, &out, 48000, requested, paNoFlag, process, this)) != paNoError)
+            return fail(error(code));
+        unsigned int frames = 0;
+        if ((code = PaWasapi_GetFramesPerHostBuffer(stream, nullptr, &frames)) != paNoError)
+            return fail(error(code));
+        d.frames = frames;
+        d.received = false;
+        d.issue = 0;
+        d.filled = 0;
+        d.data.pending = false;
+        reported = false;
+        d.audio = factory(&d.data);
+        if (!d.audio)
+            return fail(QStringLiteral("WASAPI · DSP indisponible."));
+        if ((code = Pa_StartStream(stream)) != paNoError)
+            return fail(error(code));
+        return {};
+    }
+
+    QString close()
+    {
+        if (stream) {
+            const auto code = Pa_CloseStream(stream);
+            if (code != paNoError)
+                return error(code);
+            stream = nullptr;
+        }
+        if (d.audio) {
+            d.audio->destroy();
+            d.audio = nullptr;
+        }
+        if (initialized) {
+            initialized = false;
+            return error(Pa_Terminate());
+        }
+        return {};
+    }
+};
+} // namespace Wasapi

@@ -19,7 +19,7 @@ public:
             : action == "select"      ? ApiRoutes::putEngineAudio()
                                       : ApiRoutes::postEngineAudio();
         auto body = fields;
-        if (action == "inspect" || action == "panel")
+        if (action == "inspect" || action == "panel" || action == "wasapi-list")
             body.insert("action", action);
         m_client->request(
             route, owner,

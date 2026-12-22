@@ -260,6 +260,25 @@ int test(Window &w)
             }
             d.close();
         }
+    // Exercise the same interleaved path as the WASAPI callback without opening a device.
+    d.routing = {{3, 0, 0, 0, 3, 0}};
+    for (int i = 0; i < 6; ++i) {
+        d.data.strip[i].p[Level] = 0;
+        d.data.strip[i].p[Mute] = 0;
+    }
+    d.data.strip[0].p[Gain] = 0;
+    d.audio = w.factory(&d.data);
+    if (!d.audio)
+        return 2;
+    w.wasapi.captureChannels = w.wasapi.renderChannels = 4;
+    float capture[80][4]{}, render[80][4]{};
+    for (auto &frame : capture)
+        frame[2] = .25f;
+    w.wasapi.render(&capture[0][0], &render[0][0], 80);
+    for (const auto &frame : render)
+        if (frame[0] != 0 || frame[1] != 0 || frame[3] != 0 || std::abs(frame[2] - .25f * .70710678f) > .0001f)
+            return 30;
+    w.wasapi.close();
     if (!w.grab().save("console.png"))
         return 7;
     // Test a missing driver without instantiating any registered device.

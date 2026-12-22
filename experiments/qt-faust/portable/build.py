@@ -23,9 +23,14 @@ flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DE
 for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
     run(*flags,cpu,"-shared","-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
         src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+wasapi = Path("win-bench/build/wasapi")
+run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
+run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
+pa_inc = wasapi/"_deps/portaudio-src/include"
+pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
-run(*flags,"-I",out,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mixxx.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core","-lole32","-o",exe)
+run(*flags,"-I",out,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
+    src/"Mixxx.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe)
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
@@ -33,6 +38,7 @@ env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="wind
 for option in [[],["--generic"]]:
     run(exe.resolve(),"--test",*option,env=env)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
+shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")

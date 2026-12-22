@@ -2,14 +2,19 @@
 #include "Driver.h"
 #include "DevicePanel.h"
 #include "Timox.h"
+#include "wasapi/Stream.h"
 #include <QWinEventNotifier>
 struct PortableWindow : QWidget
 {
     Driver driver;
+    Wasapi::Stream wasapi{driver};
     Timox timox;
     DevicePanel<Routing> *panel;
     QPushButton *verify = new QPushButton("Vérifier TimoxVasio");
-    bool isTimox() const { return devices->currentText().compare("TimoxVasio", Qt::CaseInsensitive) == 0; }
+    bool isTimox() const
+    {
+        return !panel->wasapi() && devices->currentText().compare("TimoxVasio", Qt::CaseInsensitive) == 0;
+    }
 
     QTimer awaiting;
     bool waiting = false;
@@ -18,14 +23,14 @@ struct PortableWindow : QWidget
         if (waiting && driver.received.load()) {
             waiting = false;
             awaiting.stop();
-            message(QString("Premier bloc ASIO reçu · 48 kHz · %1 échantillons").arg(driver.frames));
+            message(QString("Premier bloc audio reçu · 48 kHz · %1 échantillons").arg(driver.frames));
         }
     }
     virtual void resetMeters() = 0;
     virtual void updateMeters() = 0;
     QComboBox *devices = panel->devices;
     QPushButton *button = new QPushButton("Démarrer l’audio");
-    QLabel *state = new QLabel("Choisissez le pilote ASIO · choisissez les entrées et sorties");
+    QLabel *state = new QLabel("Choisissez le pilote audio · choisissez les entrées et sorties");
     QThread thread;
     QObject worker;
     Factory factory;
@@ -42,7 +47,7 @@ struct PortableWindow : QWidget
     {
         if (opened || busy) {
             e->ignore();
-            message("Arrêtez le flux ASIO avant de fermer la console.");
+            message("Arrêtez le flux audio avant de fermer la console.");
         }
     }
     void toggle()
@@ -58,6 +63,10 @@ struct PortableWindow : QWidget
                 journal(QString("Paire %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
         auto id = devices->currentData().toUuid();
+        const bool useWasapi = panel->wasapi();
+        const auto input = panel->wasapiInput->currentData().toString();
+        const auto output = panel->wasapiOutput->currentData().toString();
+        const bool exclusive = panel->wasapiMode->currentIndex() == 2;
         auto handle = (HWND)winId();
         journal((start ? "Démarrer · " : "Arrêter · ") + devices->currentText());
         waiting = false;
@@ -72,10 +81,25 @@ struct PortableWindow : QWidget
         timox.retry->setEnabled(false);
         verify->setEnabled(false);
         button->setEnabled(false);
-        message(start ? "Ouverture ASIO en cours…" : "Arrêt en cours…");
-        QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested] {
+        message(start ? "Ouverture audio en cours…" : "Arrêt en cours…");
+        QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested, useWasapi, input, output, exclusive] {
             QString error;
-            if (start) {
+            if (useWasapi) {
+                if (start) {
+                    const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                    if (FAILED(hr))
+                        error = QString("Échec COM · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
+                    else {
+                        error = wasapi.open(input, output, exclusive, requested, factory);
+                        if (!wasapi.stream)
+                            CoUninitialize();
+                    }
+                } else {
+                    error = wasapi.close();
+                    if (!wasapi.stream)
+                        CoUninitialize();
+                }
+            } else if (start) {
                 auto hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
                 if (FAILED(hr))
                     error = QString("Échec COM · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
@@ -89,10 +113,11 @@ struct PortableWindow : QWidget
                 if (!driver.asio)
                     CoUninitialize();
             }
-            QMetaObject::invokeMethod(this, [this, error] {
+            const bool active = useWasapi ? wasapi.stream != nullptr : driver.asio != nullptr;
+            QMetaObject::invokeMethod(this, [this, error, active, useWasapi, exclusive] {
                 warning.stop();
                 busy = false;
-                opened = driver.asio != nullptr;
+                opened = active;
                 if (!opened) {
                     timox.reset();
                     if (isTimox()) {
@@ -106,7 +131,9 @@ struct PortableWindow : QWidget
                 else if (!opened)
                     message("Arrêté");
                 else {
-                    message("ASIO ouvert · attente du premier bloc…");
+                    message(useWasapi ? (exclusive ? "WASAPI exclusif · attente du premier bloc…"
+                                                   : "WASAPI partagé · attente du premier bloc…")
+                                      : "ASIO ouvert · attente du premier bloc…");
                     waiting = true;
                     awaiting.start(3000);
                     firstBlock();
@@ -156,16 +183,47 @@ struct PortableWindow : QWidget
                 message("Pilote ouvert, aucun bloc ASIO reçu après 3 s. Vérifiez le moteur et son horloge.");
         });
         button->setEnabled(false);
-        connect(devices, &QComboBox::currentIndexChanged, this, [this](int n) {
-            button->setEnabled(n > 0);
+        auto ready = [this] {
+            button->setEnabled(!busy && (opened || panel->ready()));
+        };
+        for (auto *choice : {panel->wasapiInput, panel->wasapiOutput, panel->wasapiMode})
+            connect(choice, &QComboBox::currentIndexChanged, this, ready);
+        connect(devices, &QComboBox::currentIndexChanged, this, [this, ready] {
+            panel->wasapiSettings->setVisible(panel->wasapi());
             timox.reset();
             verify->setVisible(isTimox());
             if (isTimox())
                 timox.read();
+            if (!panel->wasapi()) {
+                ready();
+                return;
+            }
+            busy = true;
+            ready();
+            panel->setEnabled(false);
+            warning.start(10000);
+            message("Lecture des périphériques WASAPI…");
+            QMetaObject::invokeMethod(&worker, [this, ready] {
+                const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                const auto inventory = FAILED(hr) ? QJsonObject{{"error", "WASAPI · Initialisation COM impossible."}}
+                                                  : Wasapi::inventory();
+                if (SUCCEEDED(hr))
+                    CoUninitialize();
+                QMetaObject::invokeMethod(this, [this, ready, inventory] {
+                    busy = false;
+                    warning.stop();
+                    panel->setEnabled(true);
+                    panel->listWasapi(inventory);
+                    ready();
+                    const auto error = inventory["error"].toString();
+                    message(!error.isEmpty() ? error
+                                : panel->wasapiOutput->count() == 1
+                                ? "Aucune sortie WASAPI avec interface identifiable."
+                                : "Choisissez une sortie, une entrée de la même interface et le mode WASAPI.");
+                });
+            });
         });
         connect(button, &QPushButton::clicked, this, &PortableWindow::toggle);
-        if (devices->count() == 1)
-            message("Aucun pilote ASIO x64 détecté. Installez le pilote puis relancez.");
         bar->addStretch();
         bar->addWidget(button);
         layout->addLayout(bar);
@@ -194,13 +252,14 @@ struct PortableWindow : QWidget
                                    "Resynchronisation demandée",
                                    "Latence modifiée",
                                    "Fréquence modifiée",
-                                   "Échantillon non fini remplacé par zéro"};
+                                   "Échantillon non fini remplacé par zéro",
+                                   "WASAPI · Tampon interrompu"};
                 message(issues.value(code) + " · Vérifiez le pilote, arrêtez puis relancez le flux.");
             }
         });
         warning.setSingleShot(true);
         connect(&warning, &QTimer::timeout, this, [this] {
-            message("Pilote ASIO sans réponse depuis 10 s. Vérifiez le panneau du pilote et les autres "
+            message("Pilote audio sans réponse depuis 10 s. Vérifiez le panneau du pilote et les autres "
                     "applications audio. Opération toujours en attente.");
         });
         worker.moveToThread(&thread);

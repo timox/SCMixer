@@ -1,10 +1,53 @@
 #pragma once
 #include "Routing.h"
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QtWidgets>
 
 template<class Layout> struct DevicePanel : QWidget
 {
     QComboBox *devices = new QComboBox;
+    QComboBox *wasapiInput = new QComboBox, *wasapiOutput = new QComboBox, *wasapiMode = new QComboBox;
+    QWidget *wasapiSettings = new QWidget;
+    bool wasapi() const { return devices->currentData() == QStringLiteral("wasapi"); }
+    bool ready() const
+    {
+        return devices->currentIndex() > 0
+            && (!wasapi()
+                || (wasapiInput->currentIndex() > 0 && wasapiOutput->currentIndex() > 0
+                    && wasapiMode->currentIndex() > 0));
+    }
+    void listWasapi(const QJsonObject &inventory)
+    {
+        const auto inputs = inventory["inputs"].toArray();
+        auto fillInputs = [this, inputs] {
+            wasapiInput->clear();
+            wasapiInput->addItem("Choisir une entrée…");
+            const auto group = wasapiOutput->currentData(Qt::UserRole + 1).toString();
+            for (const auto &value : inputs) {
+                const auto row = value.toObject();
+                if (!group.isEmpty() && row["interface"].toString() == group)
+                    wasapiInput->addItem(
+                        QString("%1 · %2 canaux").arg(row["name"].toString()).arg(row["channels"].toInt()),
+                        row["id"].toString());
+            }
+        };
+        if (inputFilter)
+            disconnect(inputFilter);
+        wasapiOutput->clear();
+        wasapiOutput->addItem("Choisir une sortie…");
+        for (const auto &value : inventory["outputs"].toArray()) {
+            const auto row = value.toObject();
+            if (row["interface"].toString().isEmpty())
+                continue;
+            wasapiOutput->addItem(QString("%1 · %2 canaux").arg(row["name"].toString()).arg(row["channels"].toInt()),
+                                  row["id"].toString());
+            wasapiOutput->setItemData(wasapiOutput->count() - 1, row["interface"].toString(), Qt::UserRole + 1);
+        }
+        inputFilter = connect(wasapiOutput, &QComboBox::currentIndexChanged, this, fillInputs);
+        fillInputs();
+    }
+    QMetaObject::Connection inputFilter;
     QSpinBox *bufferSize = new QSpinBox;
     QComboBox *pairs[Layout::inputs + Layout::outputs];
     DevicePanel(const int *defaults, const QStringList &names)
@@ -18,7 +61,16 @@ template<class Layout> struct DevicePanel : QWidget
             if (!id.isNull())
                 devices->addItem(group, id);
         }
-        grid->addWidget(new QLabel("Pilote ASIO"), 0, 0);
+        devices->addItem("WASAPI", QStringLiteral("wasapi"));
+        grid->addWidget(new QLabel("Pilote audio"), 0, 0);
+        auto endpoints = new QHBoxLayout(wasapiSettings);
+        endpoints->setContentsMargins(0, 0, 0, 0);
+        endpoints->addWidget(wasapiOutput, 1);
+        endpoints->addWidget(wasapiInput, 1);
+        endpoints->addWidget(wasapiMode);
+        wasapiMode->addItems({"Choisir le mode…", "Partagé", "Exclusif"});
+        grid->addWidget(wasapiSettings, 1 + (Layout::inputs + 3) / 4 + (Layout::outputs + 3) / 4, 0, 1, 8);
+        wasapiSettings->hide();
         grid->addWidget(devices, 0, 1, 1, 5);
         grid->addWidget(new QLabel("Tampon"), 0, 6);
         grid->addWidget(bufferSize, 0, 7);

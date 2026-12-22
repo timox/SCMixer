@@ -60,3 +60,9 @@ Le nombre de canaux vaut pour toutes les instances de `scsynth.exe`. Après une 
 Dans **Couloirs**, ouvrez le **+** du lien à analyser et choisissez **Détection de tempo ici**. En mode **Audio · autonome**, sélectionnez la paire, puis la sortie MIDI. Pour passer par TimoxVasio, réservez un [groupe MIDI](https://github.com/timox/TimoxVasio/blob/main/docs/MIDI_PATCHBAY.md#groups) à SCMixer et reliez-le à la destination. Évitez de doubler ce trajet par un envoi direct.
 
 SCMixer envoie 24 impulsions par noire, sans commandes de transport. Lancez et arrêtez le motif sur l’appareil. Pour contrôler le calage à l’oreille, consultez le [guide des couloirs](guide-couloirs.md).
+
+### Démarrer avec WASAPI en accès direct
+
+Dans **Diagnostic → Moteur**, arrêter le moteur et choisir **Choisir WASAPI…**. Sélectionner la sortie puis l’entrée de la même interface. Sur une seule paire de sortie, choisir Master seul ou Cue seul. Enregistrer et démarrer. Les fréquences des formats partagés d’entrée et de sortie doivent correspondre dans les paramètres de son Windows. Vérifier les paires de la session lorsque l’interface offre moins de canaux que le pilote précédent.
+
+Le scsynth SuperCollider 3.14.1 fourni utilise WASAPI en mode partagé. Le mode exclusif est proposé par la console portable, qui ouvre le flux directement. WASAPI direct utilise les périphériques Windows et ne crée aucun port dans TimoxVasio. Pour les connexions virtuelles entre applications, conserver le parcours TimoxVasio.

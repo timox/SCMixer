@@ -369,7 +369,7 @@ export class EngineProcess extends EventEmitter {
         if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
       },
       validateAudio: (session) => this.#timoxVasio.validate?.(session),
-      inputCapacity: () => (this.#timoxVasio.backend === 'asio' ? null : this.#bootInputs),
+      inputCapacity: () => (this.#timoxVasio === this.#windows ? null : this.#bootInputs),
       restartForInputs: (session, inputs) => this.#restartForInputs(session, inputs),
       commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
         const alive = new Set(session.sources.map((s) => s.id));
@@ -493,8 +493,8 @@ export class EngineProcess extends EventEmitter {
   }
 
   #switchAudio() {
-    const { driver } = this.#windows.choice;
-    this.#timoxVasio = driver ? this.#windows : this.#virtual;
+    const { driver, backend } = this.#windows.choice;
+    this.#timoxVasio = driver || backend === 'wasapi' ? this.#windows : this.#virtual;
     this.#audioDevice = driver ? 'ASIO : ' + driver : AUDIO_DEVICE;
     this.#bootInputs = null;
     this.#audioClock = null;
@@ -502,8 +502,8 @@ export class EngineProcess extends EventEmitter {
     this.#routing = { master: null, cue: null, feeds: {}, error: null };
   }
 
-  async audio(action, driver, only) {
-    if (!this.#windows) throw new ApiError('VALIDATION', 400, 'Sélection ASIO réservée à Windows.');
+  async audio(action, driver, only, choice) {
+    if (!this.#windows) throw new ApiError('VALIDATION', 400, 'Sélection audio réservée à Windows.');
     if (action === 'cancel') {
       this.#windows.cancel();
       return this.state();
@@ -513,15 +513,16 @@ export class EngineProcess extends EventEmitter {
     this.#transition = Symbol();
     try {
       await this.#cleanup;
+      if (action === 'wasapi-list') return await this.#windows.listWasapi();
       if (action === 'list') return { drivers: await this.#windows.list() };
       if (action === 'inspect' || action === 'panel') return await this.#windows.inspect(driver, action === 'panel');
-      await this.#windows.select({ driver, only });
+      await this.#windows.select(choice ?? { driver, only });
       this.#switchAudio();
       this.#setStatus('stopped');
       this.emit('audioDevice');
       return this.state();
     } catch (error) {
-      this.#journalAppend('service', 'ASIO · ' + error.message);
+      this.#journalAppend('service', 'Audio Windows · ' + error.message);
       throw error;
     } finally {
       this.#transition = false;
@@ -776,6 +777,10 @@ export class EngineProcess extends EventEmitter {
       __MX_VST_DIR__: vstExtension ? JSON.stringify(fwd(vstExtension)) : 'nil',
       __MX_ONLY__: this.#windows?.choice.only ? '\\' + this.#windows.choice.only : 'nil',
       __MX_DEVICE__: this.#audioDevice,
+      __MX_WASAPI__:
+        this.#timoxVasio.backend === 'wasapi'
+          ? JSON.stringify([this.#windows.info.inputName, this.#windows.info.outputName])
+          : 'nil',
       __MX_SAMPLE_RATE__: String(sampleRate),
       __MX_BUFFER__: String(bufferFrames),
       __MX_RELAY_PORT__: String(relayPort),
@@ -848,7 +853,7 @@ export class EngineProcess extends EventEmitter {
       }
       return this.state();
     } catch (error) {
-      if (this.#timoxVasio.backend === 'asio' && !this.#ctx && this.#status !== 'failed')
+      if (this.#timoxVasio === this.#windows && !this.#ctx && this.#status !== 'failed')
         this.#setStatus('failed', error.message);
       throw error;
     } finally {
@@ -1121,7 +1126,7 @@ export class EngineProcess extends EventEmitter {
           sclangPid: sclang.pid,
           serverPort,
           serverExecutable,
-          device: this.#audioDevice,
+          device: this.#timoxVasio.backend === 'wasapi' ? this.#windows.info.outputName : this.#audioDevice,
         });
         break;
       } catch (e) {
