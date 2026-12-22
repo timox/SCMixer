@@ -125,13 +125,17 @@ Item {
                 + qsTr("Gain et fader à 0 dB, EQ neutre, VCF contourné, Cue coupé. Pour conserver vos réglages et traitements, utilisez « Enregistrer comme modèle ».")
         }
         Label {
-            objectName: "mixer-notice"
+            objectName: "model-notice"
             visible: !!text
-            text: tab.resource?.mixerNotice ?? ""
+            text: tab.resource?.modelNotice ?? ""
             textFormat: Text.PlainText
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            color: Theme.textPrimary
+            readonly property string details: tab.resource?.modelNoticeDetails ?? ""
+            color: details ? Theme.warn : Theme.textPrimary
+            HoverHandler { id: modelNoticeHover }
+            Styled.ToolTip.visible: modelNoticeHover.hovered && !!details
+            Styled.ToolTip.text: details
         }
         RowLayout {
             Layout.fillWidth: true

@@ -859,9 +859,30 @@ private slots:
         const auto initial = transport.requests.size();
         presets.saveModel("Mixxx", true);
         transport.reply(initial, 200, R"({"id":"preset-29","name":"Mixxx","withOutputs":true,"reused":true})");
-        QVERIFY(presets.mixerNotice().contains("déjà enregistré"));
-        QVERIFY(presets.mixerNotice().contains("preset-29"));
+        QVERIFY(presets.modelNotice().contains("déjà enregistré"));
+        QVERIFY(presets.modelNotice().contains("preset-29"));
         QCOMPARE(transport.requests.size(), initial + 1);
+    }
+
+    void savingModelClearsPreviousMaquetteAndExplainsOmittedProbe()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        transport.reply(transport.requests.size() - 1, 200, R"([{"id":"old","name":"Ancien","withOutputs":true}])");
+        presets.preparePortable("old");
+        transport.reply(transport.requests.size() - 1, 400, R"({"error":{"code":"VALIDATION","message":"Refus"}})");
+        QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
+        presets.saveModel("Nouvelle copie", false);
+        transport.reply(transport.requests.size() - 1, 201, R"({"id":"new","omittedProbes":["lane-old@entry"]})");
+        QVERIFY(presets.portable().isEmpty());
+        QVERIFY(presets.modelNotice().contains("Nouvelle copie"));
+        QVERIFY(presets.modelNotice().contains("1 sonde"));
+        QCOMPARE(presets.modelNoticeDetails(), QString("lane-old@entry"));
+        QVERIFY(presets.error().isEmpty());
     }
 
     void presetsIgnoreStaleListsAndReportFailedSaves()
