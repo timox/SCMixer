@@ -31,9 +31,41 @@ Item {
     property bool readingDriver: false
     property var drivers: []
     property var caps: null
+    property var wasapi: null
+    readonly property var wasapiOutputs: (wasapi?.outputs || []).filter(device => device.interface && device.channels >= 2)
+    readonly property var selectedOutput: wasapiOutputs[wasapiOutput.currentIndex]
+    readonly property var wasapiInputs: selectedOutput
+        ? (wasapi?.inputs || []).filter(device => device.interface === selectedOutput.interface) : []
+    function configureWasapi(save) {
+        readingDriver = true
+        drivers = []
+        audioError = ""
+        const fields = save ? {
+            backend: "wasapi", mode: "shared",
+            input: wasapiInputs[wasapiInput.currentIndex].id, output: selectedOutput.id,
+            only: selectedOutput.channels >= 4 ? null : wasapiOnly.currentIndex === 0 ? "master" : "cue"
+        } : {}
+        commands.audio(save ? "select" : "wasapi-list", fields, tab, (ok, message, json) => {
+            readingDriver = false
+            if (!ok) {
+                audioError = message
+                notifications?.reportError(message)
+                return
+            }
+            wasapi = save ? null : JSON.parse(json)
+            if (!save) {
+                wasapiOutput.currentIndex = wasapiOutputs.findIndex(device => device.id === audio.output)
+                wasapiInput.currentIndex = wasapiInputs.findIndex(device => device.id === audio.input)
+                wasapiOnly.currentIndex = audio.only ? (audio.only === "master" ? 0 : 1) : -1
+                if (!wasapiOutputs.length)
+                    audioError = qsTr("Aucune sortie WASAPI stéréo avec une interface identifiable.")
+            }
+        })
+    }
     property string audioError: ""
     readonly property var audio: engine.audioSelection || ({})
     function configure(action) {
+        wasapi = null
         const name = driver.currentIndex > 0 ? driver.currentText : null
         const only = caps && caps.outputs < 4 ? (single.currentIndex === 0 ? "master" : "cue") : null
         const fields = action === "list" ? {} : action === "select" ? {driver:name, only:only} : {driver:name}
@@ -154,17 +186,74 @@ Item {
                             Layout.fillWidth: true
                             color: Theme.textPrimary
                             elide: Text.ElideRight
-                            text: "ASIO · " + (tab.audio.driver || "TimoxVasio") + (tab.audio.only ? " · " + tab.audio.only + " → 1–2" : "")
+                            text: (tab.audio.backend === "wasapi" ? (tab.audio.outputName || qsTr("WASAPI partagé"))
+                                  : "ASIO · " + (tab.audio.driver || "TimoxVasio"))
+                                  + (tab.audio.only ? " · " + tab.audio.only + " → 1–2" : "")
                         }
                         ActionButton {
-                            label: tab.readingDriver ? qsTr("Lecture…") : qsTr("Choisir le pilote…")
+                            label: qsTr("TimoxVasio / ASIO…")
                             enabled: tab.canStart && !tab.readingDriver
                             onClicked: tab.configure("list")
                         }
                     }
                     ActionButton {
+                        label: qsTr("Choisir WASAPI…")
+                        enabled: tab.canStart && !tab.readingDriver
+                        onClicked: tab.configureWasapi(false)
+                    }
+                    ColumnLayout {
+                        visible: !!tab.wasapi && tab.canStart
+                        enabled: !tab.readingDriver
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Mode partagé avec le moteur SuperCollider actuel. Choisissez les deux périphériques de la même interface.")
+                        }
+                        Styled.ComboBox {
+                            id: wasapiOutput
+                            objectName: "wasapi-output"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Sortie WASAPI")
+                            model: tab.wasapiOutputs
+                            textRole: "name"
+                            displayText: currentIndex < 0 ? qsTr("Choisir la sortie WASAPI") : currentText
+                            onActivated: { wasapiInput.currentIndex = -1; wasapiOnly.currentIndex = -1 }
+                        }
+                        Styled.ComboBox {
+                            id: wasapiInput
+                            objectName: "wasapi-input"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Entrée WASAPI")
+                            model: tab.wasapiInputs
+                            textRole: "name"
+                            displayText: currentIndex < 0 ? qsTr("Choisir l’entrée de la même interface") : currentText
+                        }
+                        Styled.ComboBox {
+                            id: wasapiOnly
+                            objectName: "wasapi-only"
+                            Layout.fillWidth: true
+                            visible: !!tab.selectedOutput && tab.selectedOutput.channels < 4
+                            Accessible.name: qsTr("Écoute sur les sorties WASAPI 1–2")
+                            model: [qsTr("Master seul → 1–2"), qsTr("Cue seul → 1–2")]
+                            displayText: currentIndex < 0 ? qsTr("Choisir l’écoute sur 1–2") : currentText
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: Theme.graphControlGap
+                            ActionButton {
+                                objectName: "save-wasapi"
+                                label: qsTr("Enregistrer WASAPI partagé")
+                                enabled: !!tab.selectedOutput && wasapiInput.currentIndex >= 0
+                                         && (tab.selectedOutput.channels >= 4 || wasapiOnly.currentIndex >= 0)
+                                onClicked: tab.configureWasapi(true)
+                            }
+                            ActionButton { label: qsTr("Annuler"); onClicked: { tab.wasapi = null; tab.audioError = "" } }
+                        }
+                    }
+                    ActionButton {
                         visible: !!tab.audio.probing
-                        label: qsTr("Arrêter la sonde ou fermer le panneau ASIO")
+                        label: qsTr("Arrêter la sonde ou fermer le panneau du pilote")
                         onClicked: tab.lifecycle("cancelProbe")
                     }
                     ColumnLayout {
@@ -240,7 +329,7 @@ Item {
                         Label { text: qsTr("Audio"); font.capitalization: Font.AllUppercase; font.weight: Font.DemiBold; color: Theme.textSecondary }
                         Repeater {
                             model: [
-                                [qsTr("Pilote"), tab.engine.audioBackend === "pipewire" ? "PipeWire (JACK)" : tab.audio.driver || tab.engine.timoxVasio?.physicalDriverId],
+                                [qsTr("Pilote"), tab.engine.audioBackend === "pipewire" ? "PipeWire (JACK)" : tab.audio.outputName || tab.audio.driver || tab.engine.timoxVasio?.physicalDriverId],
                                 [qsTr("Fréquence"), tab.engine.audioClock?.sampleRate, "Hz"],
                                 [qsTr("Bloc de calcul"), tab.runtime?.blockSize, qsTr("échantillons")],
                                 [qsTr("Tampon matériel"), tab.engine.audioClock?.bufferFrames, qsTr("trames")],

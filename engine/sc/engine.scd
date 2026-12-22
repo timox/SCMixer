@@ -39,6 +39,15 @@ Server.default = s;
 options = s.options;
 ~mxOnly = __MX_ONLY__;
 options.device = "__MX_DEVICE__";
+__MX_WASAPI__ !? { |pair|
+  // PortAudio can otherwise choose another endpoint when a requested name disappears.
+  if((ServerOptions.inDevices ? []).count { |name| name.find(pair[0]).notNil } != 1
+    or: { (ServerOptions.outDevices ? []).count { |name| name.find(pair[1]).notNil } != 1 }) {
+    ~mxFail.("Périphériques WASAPI indisponibles ou ambigus pour scsynth. Relisez les périphériques.");
+  };
+  options.inDevice = pair[0];
+  options.outDevice = pair[1];
+};
 options.sampleRate = __MX_SAMPLE_RATE__;
 options.hardwareBufferSize = __MX_BUFFER__;
 options.blockSize = __MX_BLOCK_SIZE__;

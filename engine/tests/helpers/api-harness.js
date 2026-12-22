@@ -63,7 +63,9 @@ class FakeLang extends EventEmitter {
     this.laneRecords = new Set();
     this.process = { pid: 7001, spawnfile: 'sclang.exe', spawnargs: ['sclang.exe', '-u', '57131'] };
   }
-  async executeFile() {}
+  async executeFile(file) {
+    this.bootScript = fs.readFileSync(file, 'utf8');
+  }
   async interpret(text) {
     const load = /^"(.+\.scd)"\.load$/.exec(text);
     const code = load ? fs.readFileSync(load[1], 'utf8') : text;

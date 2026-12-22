@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <windows.h>
 #include <objbase.h>
+#include "../../experiments/qt-faust/portable/wasapi/Devices.h"
 
 // Préfixe de la table COM IASIO x64, dans l'ordre de l'ABI ASIO 2.
 // Les emplacements réservés ne sont jamais appelés.
@@ -84,7 +85,9 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
         return 1;
-    auto data = QJsonDocument(probe(app.arguments())).toJson(QJsonDocument::Compact);
+    const auto args = app.arguments();
+    auto data = QJsonDocument(args.value(1) == "wasapi-list" ? Wasapi::inventory() : probe(args))
+                    .toJson(QJsonDocument::Compact);
     CoUninitialize();
     std::fwrite(data.constData(), 1, data.size(), stdout);
     return 0;

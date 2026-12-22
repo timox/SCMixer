@@ -20,6 +20,7 @@ concurrency:
 jobs:
   debian:
     name: Linux · Debian 13 · Paquet .deb et tests PipeWire
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'windows-only')
     runs-on: ubuntu-latest
     # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
     container: public.ecr.aws/docker/library/debian:13

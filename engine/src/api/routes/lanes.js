@@ -180,10 +180,11 @@ function presentLane(lane, session, engine, variants) {
       step.cutLimits = { min: Math.max(step.bands[0].fromHz, LANE_LIMITS.minCutHz), max: step.bands.at(-1).toHz };
     }
   }
-  const direct = lane.kind === 'output' ? engine.state().audioSelection : null;
+  const selection = lane.kind === 'output' ? engine.state().audioSelection : null;
+  const direct = selection?.driver || selection?.backend === 'wasapi' ? selection : null;
   const destinationTargets =
     lane.kind === 'output'
-      ? PHYSICAL_PAIRS.filter((n) => !direct?.driver || (!direct.only && n < direct.outputs)).map((firstChannel) => ({
+      ? PHYSICAL_PAIRS.filter((n) => !direct || (!direct.only && n < direct.outputs)).map((firstChannel) => ({
           kind: 'physical',
           firstChannel,
           width: 2,
