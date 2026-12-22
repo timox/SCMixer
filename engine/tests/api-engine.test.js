@@ -555,9 +555,18 @@ test('WASAPI partagé : choix de la même interface, validation des sorties et d
   assert.equal(result.body.audioBackend, 'wasapi');
   assert.deepEqual(new WindowsAudio(dir, probe).choice, choice);
   assert.equal((await h.call('PUT', '/api/outputs/cue/channels', { firstChannel: 3 })).status, 400);
+  assert.deepEqual((await h.call('GET', '/api/lanes/lane-master')).body.destinationTargets, []);
   const started = await h.call('POST', '/api/engine/start');
   assert.equal(started.status, 200, JSON.stringify(started.body));
   assert.equal(started.body.audioClock.sampleRate, 48000);
   assert.equal(started.body.openInputChannels, 8);
   assert.match(h.langs.at(-1).bootScript, /\["Windows WASAPI : Capture USB","Windows WASAPI : Sortie USB"\]/);
+  assert.equal((await h.call('POST', '/api/engine/stop')).status, 200);
+  inventory.outputs[0].channels = 4;
+  assert.equal((await h.call('PUT', url, { ...choice, only: null })).status, 200);
+  const target = await h.call('GET', '/api/lanes/lane-cue');
+  assert.deepEqual(
+    target.body.destinationTargets.map((pair) => pair.firstChannel),
+    [1, 3],
+  );
 });
