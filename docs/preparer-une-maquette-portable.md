@@ -71,20 +71,30 @@ tranches neutres à appliquer puis à modifier.
 2. Ouvrez **Modifier la maquette…**. La liste des traitements
    et de leurs réglages vient du moteur (`GET /api/models/{id}`, champ `bricks`).
    - **Briques** : choisissez le potentiomètre (classique, valeur à glisser,
-     valeur avec − et +, grand arc), le fader (classique, large gradué, barre
-     horizontale) et la sonde (spectrographe ou spectre instantané).
+     valeur avec − et +, grand arc, anneau de points, aiguille), le fader
+     (classique, large gradué, barre horizontale, fin, colonne LED) et la sonde
+     (spectrographe ou spectre instantané). **Boutons Fiche dans les panneaux**
+     décoché retire les boutons Fiche du portable ; les fiches restent dans le
+     menu **Fiches DSP** de SCMixer.
    - **Onglets** : ajoutez jusqu’à six onglets après **Mixeur**. Chaque famille
      de traitements insérés (une variante SC-DSP, un compresseur, un filtre…)
      peut être placée dans un onglet. L’entrée, le Mix et les étages de sortie
      restent dans **Mixeur**.
-   - **Par famille** : changez la variante de potentiomètre ou de fader et
-     décochez les réglages à figer. Les réglages proposés sont les contrôles
-     réels de la SynthDef, décrits par `GET /api/parameters`, plus l’état
-     **Actif** d’une étape insérée, le départ **Cue** des sources et la sourdine
-     des sorties. Un réglage décoché garde la valeur du modèle, n’a plus de
-     commande et figure dans la **Notice**.
+   - **Par famille** : changez le titre du panneau, sa couleur d’accent, la
+     variante de potentiomètre ou de fader, et décochez les réglages à figer.
+     Le champ à côté de chaque réglage le renomme dans le portable (24
+     caractères au plus). Les réglages proposés sont les contrôles réels de la
+     SynthDef, décrits par `GET /api/parameters`, plus l’état **Actif** d’une
+     étape insérée, le départ **Cue** des sources et la sourdine des sorties.
+     Un réglage décoché garde la valeur du modèle, n’a plus de commande et
+     figure dans la **Notice**.
    - Ordre et nom des colonnes, icône : comme auparavant.
-   L’aperçu se met à jour à chaque changement.
+   L’éditeur s’ouvre en plein écran. L’aperçu se met à jour à chaque changement
+   sans perdre l’onglet ni la position affichés. **Aperçu** limite l’affichage à
+   une tranche : la maquette s’applique toujours à toutes les tranches, puisque
+   chaque réglage vaut pour sa famille de traitements.
+   Les étages fixes de sortie contournés dans SCMixer (filtres, égaliseur,
+   écrêteur) ne sont pas compilés et n’apparaissent pas dans la maquette.
 3. Cliquez sur **Appliquer**, puis **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
    moteur, avec la révision du modèle. La maquette se recharge à la prochaine
    ouverture. L’événement `models.changed` met à jour les autres fenêtres.

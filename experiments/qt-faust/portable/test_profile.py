@@ -136,13 +136,16 @@ class ProfileTest(unittest.TestCase):
             graph = default()["graph"]
             known = families(graph)
             eq = next(f for f in known if f.startswith("variant."))
-            layout = dict(interface=dict(knob="arc", tabs=["Effets"], dsp={eq: dict(tab=1)},
+            layout = dict(interface=dict(knob="needle", fader="led", tabs=["Effets"], sheets=False,
+                                         dsp={eq: dict(tab=1, knob="dots", label="EQ de platine", color="#ff8800")},
+                                         labels={"mix.volume": "Volume"},
                                          constants=[eq + ".active", "input.dcBlock"]),
                           columnOrder=[3, 2, 1, 0], columnLabels={"0": "A"})
             generate(json.dumps(default() | dict(layout=layout)), out)
             self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
             for bad in [dict(dsp={"mix": dict(tab=1)}), dict(dsp={"multiband": {}}), dict(constants=["eq.body"]),
-                        dict(tabs=["A", "A"]), dict(knob="dial"), dict(dsp={eq: dict(tab=2)})]:
+                        dict(tabs=["A", "A"]), dict(knob="dial"), dict(dsp={eq: dict(tab=2)}),
+                        dict(dsp={eq: dict(color="orange")}), dict(labels={"mix.missing": "X"}), dict(sheets="non")]:
                 with self.assertRaises(ValueError):
                     generate(json.dumps(default() | dict(layout=dict(interface=bad))), out)
             for bad in [dict(columnOrder=[0, 1]), dict(columnLabels={"4": "X"}), dict(labels={"gain": "Trim"})]:

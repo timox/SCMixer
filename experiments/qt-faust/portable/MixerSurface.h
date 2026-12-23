@@ -150,6 +150,28 @@ class Surface : public QWidget
         return Fader::styleOf(dspStyle(family)["fader"].toString(bricks["fader"].toString("classic")));
     }
     bool shown(const QString &key) const { return !constants.contains(key); }
+    // Label chosen in the maquette for a setting (family.control), else the engine's.
+    QString labelOf(const QString &family, const QString &control, const QString &fallback) const
+    {
+        return bricks["labels"][family + "." + control].toString(fallback);
+    }
+    QString titleOf(const QString &family, const QString &fallback) const
+    {
+        return dspStyle(family)["label"].toString(fallback);
+    }
+    // Sheet buttons of the panels, unless the maquette hides them.
+    bool sheets() const { return options.help && bricks["sheets"].toBool(true); }
+    // Accent of a family chosen in the maquette: widgets copy the palette, so the surface palette is tinted while
+    // the family's panel is built.
+    std::shared_ptr<void> tint(const QString &family)
+    {
+        const auto chosen = dspStyle(family)["color"].toString();
+        if (!QColor::isValidColorName(chosen))
+            return {};
+        auto saved = std::make_shared<Colors>(colors);
+        colors.accent = QColor::fromString(chosen);
+        return std::shared_ptr<void>(nullptr, [this, saved](void *) { colors = *saved; });
+    }
     static bool movable(const QString &family)
     {
         return family != "input" && family != "mix" && !family.startsWith("output.");
@@ -278,7 +300,7 @@ class Surface : public QWidget
         auto conversion = std::make_shared<Conversion>(current());
         auto scale = conversion->scale;
         scale.origin = conversion->fromAudio(start);
-        const auto title = control["label"].toString();
+        const auto title = labelOf(family, control["control"].toString(), control["label"].toString());
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
             : new Knob(title, scale, scale.origin, colors, knobOf(family));
@@ -341,7 +363,7 @@ class Surface : public QWidget
     {
         auto frame = new Panel(title, colors);
         frame->setProperty("portableDsp", family);
-        if (options.help && !sheetRef.isEmpty()) {
+        if (sheets() && !sheetRef.isEmpty()) {
             auto sheet = new QToolButton;
             sheet->setObjectName("brick-sheet");
             sheet->setText(QObject::tr("Fiche"));
@@ -358,14 +380,15 @@ class Surface : public QWidget
     {
         const auto family = op["family"].toString();
         const auto id = laneId(strip);
-        auto frame = panel(op["familyName"].toString(family) + suffix, family, op["sheet"].toObject());
+        const auto tinted = tint(family);
+        auto frame = panel(titleOf(family, op["familyName"].toString(family)) + suffix, family, op["sheet"].toObject());
         bool any = false;
         // Inserted step (not a fixed stage): its active / bypassed state is an executor control.
         if (op["inserted"].toBool() && shown(family + ".active")) {
             expect(strip, valueKey(id, index, "@bypass"));
-            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"), QObject::tr("État de l’étape"),
-                                    QObject::tr("Actif"), QObject::tr("Contourné"),
-                                    value(valueKey(id, index, "@bypass")), true));
+            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"),
+                                    labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
+                                    QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true));
             any = true;
         }
         int cell = 0;
@@ -379,8 +402,8 @@ class Surface : public QWidget
             any = true;
             QWidget *widget;
             if (control["type"] == "boolean")
-                widget = toggle(strip, key, control["label"].toString(), QObject::tr("Oui"), QObject::tr("Non"),
-                                value(key));
+                widget = toggle(strip, key, labelOf(family, name, control["label"].toString()), QObject::tr("Oui"),
+                                QObject::tr("Non"), value(key));
             else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             frame->grid->addWidget(widget, cell / 4, cell % 4);
@@ -463,8 +486,8 @@ class Surface : public QWidget
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
-            switches->addWidget(toggle(strip, muteKey, QObject::tr("Muet"), QObject::tr("Muet"), QObject::tr("Muet"),
-                                       value(muteKey), false, lane));
+            switches->addWidget(toggle(strip, muteKey, labelOf("mix", "mute", QObject::tr("Muet")), QObject::tr("Muet"),
+                                       QObject::tr("Muet"), value(muteKey), false, lane));
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
@@ -581,7 +604,7 @@ class Surface : public QWidget
                 auto layout = new QVBoxLayout(slot);
                 layout->setContentsMargins(4, 8, 4, 4);
                 layout->setSpacing(4);
-                if (options.help) {
+                if (sheets()) {
                     // The level of a branch is the gain of its sum (mx_laneSum): sheet of that SynthDef.
                     auto sheet = new QToolButton;
                     sheet->setObjectName("brick-sheet");
@@ -697,7 +720,7 @@ class Surface : public QWidget
             area->setWidget(editors[i]);
             eqStack->addWidget(area);
         }
-        if (options.help) {
+        if (sheets()) {
             auto sheet = new QToolButton;
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP de l’égaliseur"));

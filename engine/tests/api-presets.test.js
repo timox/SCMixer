@@ -667,7 +667,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     vcfId = family('DJ VCF');
   assert.deepEqual(
     model.bricks.map(({ id }) => id),
-    [eqId, vcfId, 'input', 'mix', 'output.infraHpf', 'output.sideHpf', 'output.eq', 'output.mix', 'output.clipper'],
+    [eqId, vcfId, 'input', 'mix', 'output.eq', 'output.mix'],
   );
   assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.active', name: 'Actif', brick: 'switch' });
   assert.ok(!model.bricks[1].params.some((p) => p.key === vcfId + '.enabled'));
@@ -682,8 +682,13 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       fader: 'wide',
       probe: 'spectrum',
       tabs: ['Filtre'],
-      dsp: { [vcfId]: { tab: 1, knob: 'arc' }, 'output.mix': { fader: 'bars' } },
+      dsp: {
+        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800' },
+        'output.mix': { fader: 'led' },
+      },
       constants: [eqId + '.mxVar1', 'input.dcBlock'],
+      labels: { [eqId + '.mxVar0']: 'Basses', 'mix.volume': 'Volume' },
+      sheets: false,
     },
   };
   const draft = { ...revisions, layout, icon: '' };
@@ -697,6 +702,9 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, constants: ['bandCompressor.lowBypass'] },
     { ...layout.interface, constants: ['input.dcBlock', 'input.dcBlock'] },
     { ...layout.interface, tabs: ['Filtre', 'Filtre'] },
+    { ...layout.interface, labels: { [eqId + '.missing']: 'Basses' } },
+    { ...layout.interface, dsp: { [vcfId]: { color: 'orange' } } },
+    { ...layout.interface, knob: 'knob' },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));
@@ -873,4 +881,19 @@ test('Compilation portable : nom public accepté par le workflow', async () => {
   assert.equal(workflowName('Mes « platines » 4 · été'), 'Mes - platines - 4 - ete');
   assert.equal(workflowName('EQDJ'), 'EQDJ');
   assert.equal(workflowName('🎧'), '');
+});
+
+test('Portable : un étage fixe de sortie contourné n’arrive ni dans le graphe ni dans la maquette', () => {
+  const content = storedSession(fourStereoSession(emptySession()));
+  const kinds = (c) =>
+    portableModel({ content: c })
+      .graph.lanes.find((l) => l.outputId === 'master')
+      .ops.map((op) => op.kind);
+  assert.deepEqual(kinds(content), ['outputEq', 'outputMix']);
+  const enabled = structuredClone(content);
+  const master = enabled.lanes.find((l) => l.outputId === 'master');
+  for (const stage of ['infraHpf', 'clipper']) master.steps.find((s) => s.stage === stage).settings.enabled = true;
+  master.steps.find((s) => s.stage === 'eq').settings.bypass = true;
+  assert.deepEqual(kinds(enabled), ['outputInfraHpf', 'outputMix', 'outputClipper']);
+  assert.ok(portableModel({ content: enabled }).bricks.some((f) => f.id === 'output.clipper'));
 });
