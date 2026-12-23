@@ -1,0 +1,30 @@
+name: Extraire les captures du rendu TouchOSC
+on:
+  push:
+    branches: [test/touchosc-windows-render]
+    paths: [.github/workflows/touchosc-render-captures.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  captures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51214213746
+          name: TouchOSC-Render-Windows-x64
+          path: ${{ runner.temp }}/render
+      - name: Conserver les deux captures du test sur la branche expérimentale
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest=experiments/touchosc-render/captures
+          mkdir -p "$dest"
+          cp "$RUNNER_TEMP/render/TouchOSC-Mixxx.png" "$RUNNER_TEMP/render/TouchOSC-source.png" "$dest/"
+          file "$dest/"*.png
+          git add "$dest/TouchOSC-Mixxx.png" "$dest/TouchOSC-source.png"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Joindre les captures du test Windows 51214213746'
+          git push origin HEAD:test/touchosc-windows-render
