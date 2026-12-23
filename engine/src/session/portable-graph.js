@@ -270,6 +270,8 @@ export function portableGraph(session) {
   for (const lane of lanes) {
     const label = lane.name || lane.id;
     const width = laneWidth(session, lane);
+    // Limite du générateur et de l'exécuteur (profile_data.py, portableSynthDefScript) : 16 voies par couloir.
+    if (width > 16) problems.push(`« ${label} » · ${width} voies : le portable accepte 16 voies au plus par couloir.`);
     if (lane.solo)
       problems.push(`« ${label} » · Solo non pris en charge. Retirez le solo avant de sauvegarder le modèle.`);
     let program;

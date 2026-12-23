@@ -176,6 +176,24 @@ static int firstSource()
     return -1;
 }
 
+// Audible state for the synthetic checks, whatever the saved model: lanes, sends, Mix and output faders open.
+static void audible(Data &data)
+{
+    for (int l = 0; l < graph::laneCount; ++l) {
+        data.values.at(graph::lanes[l].mute) = 0;
+        for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s) {
+            data.values.at(graph::sends[s].mute) = 0;
+            data.values.at(graph::sends[s].gain) = 1;
+        }
+    }
+    for (int i = 0; i < graph::opCount; ++i)
+        for (const char *name : {"volume", "mixVolume"})
+            if (const int k = graph::Values::find(i, name); k >= 0)
+                data.values.at(k) = 1;
+    for (int i = 0; i < graph::opCount; ++i)
+        if (graph::ops[i].kind == graph::Mix)
+            data.values.at(graph::ops[i].b) = 0;
+}
 // Exercise the real DSP, the first fader and every probe in the Windows executable.
 static bool testAudio(Window &w, Audio &audio)
 {
@@ -192,6 +210,7 @@ static bool testAudio(Window &w, Audio &audio)
     const int out = firstOutput(true);
     if (level == faders.cend() || out < 0)
         return false;
+    audible(data);
     const double initialLevel = (*level)->value();
     (*level)->setValueNotify((*level)->range().max);
     static float source_[graph::inputCount ? graph::inputCount : 1][64],
@@ -327,7 +346,8 @@ int test(Window &w, bool verifyAudio)
     for (int i = 0; i < graph::valueCount; i++)
         if (d.data.values[i] != graph::values[i].initial)
             return 13;
-    // Exercise both halves of the driver's float32 buffers without hardware.
+    // Exercise both halves of the driver's float32 buffers without hardware, from an audible state.
+    audible(d.data);
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;

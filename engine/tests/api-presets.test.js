@@ -607,6 +607,11 @@ test('Portable : répartiteur contourné, côtés des voies au Mix, réglages fi
   // Conversion d'affichage : une fréquence 0..1 suit minHz et maxHz du même étage.
   const filters = ops.flatMap((op) => op.controls ?? []).filter((c) => c.display === 'linexp');
   for (const c of filters) assert.ok(c.minControl && c.maxControl);
+  // Au-delà de 16 voies, la revue refuse le couloir (limite du générateur et de l'exécuteur).
+  const wide = structuredClone(source);
+  wide.inputs = [{ first: 1, width: 18 }];
+  wide.width = 18;
+  assert.throws(() => portableModel({ content: { ...content, sources: [wide] } }), /16 voies au plus/);
   // Plugin serveur MixetteFaustRMS : refusé à la revue plutôt qu'au build Windows.
   const master = structuredClone(outputs[0]);
   const compressor = master.steps.find((step) => step.stage === 'compressor');
