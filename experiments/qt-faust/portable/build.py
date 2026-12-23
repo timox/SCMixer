@@ -29,7 +29,7 @@ def run(*args, **kwargs):
 
 flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
 for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
-    run(*flags,cpu,"-shared","-I",out,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+    run(*flags,cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 # Routing of the executor (copies, sums, A/B selection, bus with channel map, mute) on a graph without SynthDef.
 run(sys.executable, src/"test_graph.py", tools["include"])
 wasapi = Path("win-bench/build/wasapi")
@@ -38,7 +38,7 @@ run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2
 pa_inc = wasapi/"_deps/portaudio-src/include"
 pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
-run(*flags,"-I",out,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
+run(*flags,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
     src/"Mixxx.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe)
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
