@@ -181,3 +181,8 @@ test('SC-DSP : un effet qui dépend du nombre de voies s’applique à tout le c
   const tremolo = Object.values(scDspSheets).find((s) => s.id === 'scmixer.tremolo');
   assert.equal(countsChannels({ variant: laneEffect(tremolo.variantId) }), false);
 });
+
+test('SC-DSP : la détection des voies suit le découpage du validateur (espaces autour du point)', () => {
+  assert.ok(countsChannels({ variant: { formula: 'input.asArray. mean + input' } }));
+  assert.ok(countsChannels({ variant: { formula: 'input.asArray .size' } }));
+});
