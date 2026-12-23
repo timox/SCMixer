@@ -358,6 +358,19 @@ test('vue d’ensemble : lien vers une cible placée à gauche, temps de calcul 
                 'verticale hors des cadres : ' + JSON.stringify(back.points));
     }
     assert.ok(back.points[1][0] >= 90 && back.points.at(-2)[0] <= 10, 'sortie à droite, entrée par la gauche');
+    // Huit sources vers Master en contournant un bus intermédiaire : le faisceau du couloir reste hors du bus.
+    const passing = [{id: 'bus', x: 400, y: 0, w: 200, h: 1000}, {id: 'master', x: 800, y: 0, w: 200, h: 400},
+        ...Array.from({length: 8}, (_, i) => ({id: 'p' + i, x: 0, y: i * 50, w: 200, h: 40}))];
+    const detours = Map_.sessionLinks(Array.from({length: 8}, (_, i) => ({id: 'p' + i + '→master',
+        from: {x: 200, y: i * 50 + 20}, to: {x: 800, y: 40 + i * 40}})), passing, metrics);
+    const bus = passing[0];
+    for (const l of detours)
+        for (let i = 1; i < l.points.length; i++) {
+            const [x0, y0] = l.points[i - 1], [x1, y1] = l.points[i];
+            assert.ok(!(Math.max(x0, x1) > bus.x + 0.5 && Math.min(x0, x1) < bus.x + bus.w - 0.5
+                        && Math.max(y0, y1) > bus.y + 0.5 && Math.min(y0, y1) < bus.y + bus.h - 0.5),
+                l.id + ' traverse le bus : ' + JSON.stringify(l.points));
+        }
     // 32 sources vers Master et Cue : le calcul reste rapide (recalculé pendant le déplacement d’un cadre).
     const n = 32;
     const roots = [...Array.from({length: n}, (_, i) => ({id: 's' + i, kind: 'source', destinations: [{kind: 'lane', laneId: 'master'}, {kind: 'lane', laneId: 'cue'}]})),

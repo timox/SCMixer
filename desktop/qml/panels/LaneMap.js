@@ -1043,8 +1043,15 @@ function sessionLinks(links, frames, m) {
     const xs = assignTracks(items, m)
     const corridors = {}
     plans.forEach((p, k) => { if (p.corridor !== undefined) (corridors[Math.round(p.corridor)] = corridors[Math.round(p.corridor)] || []).push(k) })
+    // Un faisceau de couloir reste hors des cadres : centré s'il le peut, sinon tout entier du côté libre.
     const offset = {}
-    for (const key in corridors) corridors[key].forEach((k, i) => { offset[k] = (i - (corridors[key].length - 1) / 2) * spacing })
+    const clear = (k, y) => !blocks(xs[k + ":0"], xs[k + ":1"], y)
+    for (const key in corridors) {
+        const list = corridors[key], n = list.length
+        const layouts = [i => (i - (n - 1) / 2) * spacing, i => -i * spacing, i => i * spacing]
+        const chosen = layouts.find(f => list.every((k, i) => clear(k, plans[k].corridor + f(i)))) || layouts[0]
+        list.forEach((k, i) => { offset[k] = chosen(i) })
+    }
     return plans.map((p, k) => {
         const a = p.l.from, b = p.l.to
         let pts
