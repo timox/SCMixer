@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "effects": [
     {
       "id": "gfx.lpf",
@@ -832,6 +832,392 @@
           "default": 1,
           "unit": "",
           "help": "1 pour la branche Cue, 0 pour le Master. Affectation arrondie."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.delay",
+      "uuid": "c6311172-41ff-4795-b0f9-6e64e9cfa3fa",
+      "name": "Delay",
+      "category": "Space",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#delay",
+      "author": "SCMixer · CombL",
+      "license": "GPL-3.0",
+      "description": "Écho à retour par canal, sans décalage entre canaux. Les répétitions peuvent s’accumuler : surveiller le niveau avec un retour élevé.",
+      "expression": "(input * (1 - mix)) + (CombL.ar(input, 2, delaySec, (delaySec * -6.90775528) / feedback.max(0.000001).log) * mix)",
+      "parameters": [
+        {
+          "name": "delaySec",
+          "min": 0.001,
+          "max": 2,
+          "default": 0.25,
+          "unit": "s",
+          "help": "Temps entre deux répétitions. Tampon fixe de 2 s. Pour un écho par temps, 60 / BPM."
+        },
+        {
+          "name": "feedback",
+          "min": 0,
+          "max": 0.95,
+          "default": 0.4,
+          "unit": "",
+          "help": "Gain de chaque répétition par rapport à la précédente. À zéro, un seul écho."
+        },
+        {
+          "name": "mix",
+          "min": 0,
+          "max": 1,
+          "default": 0.3,
+          "unit": "",
+          "help": "Part du signal retardé. À zéro, signal direct seul."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.reverb",
+      "uuid": "acf9b092-395a-4864-ae0c-010ef575a892",
+      "name": "Reverb",
+      "category": "Space",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#reverb",
+      "author": "SCMixer · FreeVerb",
+      "license": "GPL-3.0",
+      "description": "Réverbération FreeVerb indépendante sur chaque canal. Aucune décorrélation entre canaux. Longueurs internes fixes en échantillons.",
+      "expression": "FreeVerb.ar(input, mix, room, damp)",
+      "parameters": [
+        {
+          "name": "mix",
+          "min": 0,
+          "max": 1,
+          "default": 0.33,
+          "unit": "",
+          "help": "Part du signal réverbéré. À zéro, signal direct seul."
+        },
+        {
+          "name": "room",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Taille de la pièce, donc durée de la queue."
+        },
+        {
+          "name": "damp",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Amortissement des aigus dans la queue."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.chorus",
+      "uuid": "ebf44baf-6727-4164-9726-86157b588fcf",
+      "name": "Chorus",
+      "category": "Modulation",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#chorus",
+      "author": "SCMixer · DelayC",
+      "license": "GPL-3.0",
+      "description": "Une voix retardée et modulée par canal. En stéréo, modulations en opposition de phase. Sans retour.",
+      "expression": "(input * (1 - mix)) + (DelayC.ar(input, 0.05, (baseMs + SinOsc.ar(rateHz, 0.series(1, input.asArray.size - 1) * (6.28318531 / input.asArray.size), depthMs)) * 0.001) * mix)",
+      "parameters": [
+        {
+          "name": "baseMs",
+          "min": 5,
+          "max": 30,
+          "default": 15,
+          "unit": "ms",
+          "help": "Retard moyen de la voix modulée."
+        },
+        {
+          "name": "depthMs",
+          "min": 0,
+          "max": 5,
+          "default": 2,
+          "unit": "ms",
+          "help": "Écart maximal autour du retard moyen. Tampon fixe de 50 ms."
+        },
+        {
+          "name": "rateHz",
+          "min": 0.05,
+          "max": 5,
+          "default": 0.8,
+          "unit": "Hz",
+          "help": "Vitesse de la modulation."
+        },
+        {
+          "name": "mix",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Part de la voix modulée. 0,5 donne le battement le plus marqué."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.phaser",
+      "uuid": "726c97c4-2d4c-485c-b825-09c7c3053c90",
+      "name": "Phaser",
+      "category": "Modulation",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#phaser",
+      "author": "SCMixer · BAllPass",
+      "license": "GPL-3.0",
+      "description": "Trois passe-tout du second ordre balayés par une sinusoïde, mélangés au signal direct. Sans retour. Fréquence bornée entre 30 Hz et 15 kHz.",
+      "expression": "(input * (1 - mix)) + (BAllPass.ar(BAllPass.ar(BAllPass.ar(input, (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq) * mix)",
+      "parameters": [
+        {
+          "name": "centerHz",
+          "min": 30,
+          "max": 15000,
+          "default": 800,
+          "unit": "Hz",
+          "help": "Fréquence centrale du balayage."
+        },
+        {
+          "name": "depthOct",
+          "min": 0,
+          "max": 4,
+          "default": 2,
+          "unit": "oct",
+          "help": "Excursion de part et d’autre de la fréquence centrale."
+        },
+        {
+          "name": "rateHz",
+          "min": 0.02,
+          "max": 5,
+          "default": 0.3,
+          "unit": "Hz",
+          "help": "Vitesse du balayage."
+        },
+        {
+          "name": "widthRq",
+          "min": 0.1,
+          "max": 2,
+          "default": 1,
+          "unit": "",
+          "help": "Inverse du facteur de qualité des passe-tout. Une petite valeur resserre les creux."
+        },
+        {
+          "name": "mix",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "unit": "",
+          "help": "Part du signal déphasé. 0,5 donne les creux les plus profonds, 1 un simple déphasage."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.autopan",
+      "uuid": "33165c89-57a5-40d1-b277-7ecbcdbb22fe",
+      "name": "Auto Pan",
+      "category": "Modulation",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#auto-pan",
+      "author": "SCMixer · SinOsc",
+      "license": "GPL-3.0",
+      "description": "Gain oscillant décalé d’une fraction de cycle par canal. En stéréo, gauche et droite en opposition. En mono, simple trémolo.",
+      "expression": "input * SinOsc.ar(rateHz, (0.series(1, input.asArray.size - 1) * (6.28318531 / input.asArray.size)) + 1.57079633, depth * 0.5, 1 - (depth * 0.5))",
+      "parameters": [
+        {
+          "name": "rateHz",
+          "min": 0.05,
+          "max": 10,
+          "default": 0.5,
+          "unit": "Hz",
+          "help": "Nombre d’allers-retours par seconde."
+        },
+        {
+          "name": "depth",
+          "min": 0,
+          "max": 1,
+          "default": 0.8,
+          "unit": "",
+          "help": "À zéro, niveau constant. À un, chaque canal descend jusqu’au silence."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.gate",
+      "uuid": "22432761-1d6b-4d49-96a4-958cc6341803",
+      "name": "Gate",
+      "category": "Dynamics",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#gate",
+      "author": "SCMixer · Amplitude",
+      "license": "GPL-3.0",
+      "description": "Porte de bruit par canal. Détecteur de crête aux temps fixes, sans hystérésis ni maintien.",
+      "expression": "input * (floorDb.dbamp + ((1 - floorDb.dbamp) * LagUD.ar((Amplitude.ar(input, 0.001, 0.1) - thresholdDb.dbamp).sign.max(0), attackSec, releaseSec)))",
+      "parameters": [
+        {
+          "name": "thresholdDb",
+          "min": -90,
+          "max": 0,
+          "default": -50,
+          "unit": "dB",
+          "help": "Niveau crête au-dessus duquel la porte s’ouvre."
+        },
+        {
+          "name": "floorDb",
+          "min": -120,
+          "max": 0,
+          "default": -80,
+          "unit": "dB",
+          "help": "Atténuation porte fermée. Minimum fini à la place de −∞."
+        },
+        {
+          "name": "attackSec",
+          "min": 0.0005,
+          "max": 0.1,
+          "default": 0.002,
+          "unit": "s",
+          "help": "Temps d’ouverture, à 60 dB près."
+        },
+        {
+          "name": "releaseSec",
+          "min": 0.01,
+          "max": 2,
+          "default": 0.15,
+          "unit": "s",
+          "help": "Temps de fermeture, à 60 dB près."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.deesser",
+      "uuid": "ed53bbe3-d5cc-402f-8909-784876f94891",
+      "name": "De-esser",
+      "category": "Dynamics",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#de-esser",
+      "author": "SCMixer · Compander",
+      "license": "GPL-3.0",
+      "description": "Compression de la bande haute seule, après séparation Linkwitz-Riley du quatrième ordre. Bande haute entière, sans filtre de détection.",
+      "expression": "LPF.ar(LPF.ar(input, splitHz), splitHz) + Compander.ar(HPF.ar(HPF.ar(input, splitHz), splitHz), HPF.ar(HPF.ar(input, splitHz), splitHz), thresholdDb.dbamp, 1, ratio.reciprocal, attackSec, releaseSec)",
+      "parameters": [
+        {
+          "name": "splitHz",
+          "min": 2000,
+          "max": 12000,
+          "default": 6000,
+          "unit": "Hz",
+          "help": "Fréquence de séparation des deux bandes."
+        },
+        {
+          "name": "thresholdDb",
+          "min": -60,
+          "max": 0,
+          "default": -30,
+          "unit": "dB",
+          "help": "Niveau de la bande haute à partir duquel la réduction commence."
+        },
+        {
+          "name": "ratio",
+          "min": 1,
+          "max": 20,
+          "default": 4,
+          "unit": "",
+          "help": "Rapport de compression de la bande haute. À un, aucune réduction."
+        },
+        {
+          "name": "attackSec",
+          "min": 0.0005,
+          "max": 0.05,
+          "default": 0.002,
+          "unit": "s",
+          "help": "Temps de réaction à une sifflante."
+        },
+        {
+          "name": "releaseSec",
+          "min": 0.01,
+          "max": 0.5,
+          "default": 0.08,
+          "unit": "s",
+          "help": "Temps de retour après la sifflante."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.freqshift",
+      "uuid": "deb914ca-b5ef-42be-b46a-57b7678345eb",
+      "name": "Frequency Shifter",
+      "category": "Modulation",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#frequency-shifter",
+      "author": "SCMixer · FreqShift",
+      "license": "GPL-3.0",
+      "description": "Décalage linéaire de toutes les fréquences par transformée de Hilbert. Rapports harmoniques non conservés. Mélange coloré même sans décalage.",
+      "expression": "(input * (1 - mix)) + (FreqShift.ar(input, shiftHz) * mix)",
+      "parameters": [
+        {
+          "name": "shiftHz",
+          "min": -2000,
+          "max": 2000,
+          "default": 0,
+          "unit": "Hz",
+          "help": "Décalage en Hz. Valeur négative vers le grave."
+        },
+        {
+          "name": "mix",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "unit": "",
+          "help": "Part du signal décalé. Une valeur intermédiaire crée des interférences de phase."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.resonz",
+      "uuid": "79741f8f-ca9c-41fe-946a-9b5c09696d3d",
+      "name": "Resonz",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#resonz",
+      "author": "SCMixer · Resonz",
+      "license": "GPL-3.0",
+      "description": "Passe-bande résonant à gain unitaire au centre. Une bande étroite baisse le niveau global. Garder la fréquence sous Nyquist.",
+      "expression": "Resonz.ar(input, hz, bwr) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 1000,
+          "unit": "Hz",
+          "help": "Fréquence de résonance."
+        },
+        {
+          "name": "bwr",
+          "min": 0.01,
+          "max": 2,
+          "default": 0.1,
+          "unit": "",
+          "help": "Largeur de bande divisée par la fréquence. Une petite valeur accentue la résonance."
+        },
+        {
+          "name": "levelDb",
+          "min": -120,
+          "max": 24,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.width",
+      "uuid": "68592f50-7942-43c9-9fa4-813d52188dc5",
+      "name": "Stereo Width",
+      "category": "Space",
+      "source": "https://github.com/timox/SC-DSP/blob/main/EFFETS.md#stereo-width",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Écart de chaque canal à la moyenne des canaux, multiplié par la largeur. Sans effet en mono. Surveiller les crêtes au-delà de 1.",
+      "expression": "input.asArray.mean + ((input - input.asArray.mean) * width)",
+      "parameters": [
+        {
+          "name": "width",
+          "min": 0,
+          "max": 2,
+          "default": 1,
+          "unit": "",
+          "help": "À zéro, mono. À un, signal inchangé. À deux, côtés doublés."
         }
       ]
     }
