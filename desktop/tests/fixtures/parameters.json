@@ -7415,7 +7415,7 @@
           "name": "GFX LPF",
           "synthDef": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
           "def": "mx_variant_b1447990b7004330a2375abd80f6c867_87315119536f_{width}",
-          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.2.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
+          "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.3.0 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
           "label": "SC-DSP - GFX LPF",
           "category": "Filters",
           "parameters": [
@@ -7509,7 +7509,7 @@
           "name": "GFX HPF",
           "synthDef": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
           "def": "mx_variant_3cc3fabdbfec49bb8ef8dd85b94f3847_5d9bc175bb9f_{width}",
-          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.2.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
+          "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.3.0 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
           "label": "SC-DSP - GFX HPF",
           "category": "Filters",
           "parameters": [
@@ -7603,7 +7603,7 @@
           "name": "GFX RLPF",
           "synthDef": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
           "def": "mx_variant_4a0049578cab4969a37b98c31b9d232c_1d0d711258f2_{width}",
-          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.2.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
+          "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.3.0 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
           "label": "SC-DSP - GFX RLPF",
           "category": "Filters",
           "parameters": [
@@ -7714,7 +7714,7 @@
           "name": "GFX RHPF",
           "synthDef": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
           "def": "mx_variant_c1faada86b224c1b847870484f2daf1b_133062585796_{width}",
-          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.2.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
+          "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.3.0 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
           "label": "SC-DSP - GFX RHPF",
           "category": "Filters",
           "parameters": [
@@ -7825,7 +7825,7 @@
           "name": "GFX Soft",
           "synthDef": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
           "def": "mx_variant_c46deb3bb6de42f886aeb3fd2a521222_adb2a57aac0b_{width}",
-          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.2.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.3.0 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
           "label": "SC-DSP - GFX Soft",
           "category": "Saturation",
           "parameters": [
@@ -7938,7 +7938,7 @@
           "name": "GFX Tanh",
           "synthDef": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
           "def": "mx_variant_8b945c253b1a4173be5394e27c20cc79_4ec02ed52527_{width}",
-          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.2.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
+          "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.3.0 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
           "label": "SC-DSP - GFX Tanh",
           "category": "Saturation",
           "parameters": [
@@ -8051,7 +8051,7 @@
           "name": "Sleet DC",
           "synthDef": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
           "def": "mx_variant_28c835bffd9146a4ab01bb722b514edb_f0d74ddcb534_{width}",
-          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.2.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
+          "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.3.0 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
           "label": "SC-DSP - Sleet DC",
           "category": "Dynamics",
           "parameters": [
@@ -8117,7 +8117,7 @@
           "name": "Sleet Ring",
           "synthDef": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
           "def": "mx_variant_3261befdfa294d699a86d1b4768cb842_93ea052399af_{width}",
-          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.2.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.3.0 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Ring",
           "category": "Modulation",
           "parameters": [
@@ -8270,7 +8270,7 @@
           "name": "Sleet Bitcrush",
           "synthDef": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
           "def": "mx_variant_dfe9b4df067346c1906bd89b3f690016_17b69195decb_{width}",
-          "summary": "Quantification par arrondi du signal. · SC-DSP 1.2.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Quantification par arrondi du signal. · SC-DSP 1.3.0 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Bitcrush",
           "category": "Lo-fi",
           "parameters": [
@@ -8415,7 +8415,7 @@
           "name": "Sleet Shaper",
           "synthDef": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
           "def": "mx_variant_5723172f8c1c4f17b2eeb90fa7df78ae_1204779b54ab_{width}",
-          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.2.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
+          "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.3.0 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Shaper",
           "category": "Saturation",
           "parameters": [
@@ -8497,7 +8497,7 @@
           "name": "Band Pass",
           "synthDef": "mx_variant_249a65fb03044a85b45a5cbfde2c26ef_02f70c1d1043_{width}",
           "def": "mx_variant_249a65fb03044a85b45a5cbfde2c26ef_02f70c1d1043_{width}",
-          "summary": "Isole une plage autour de la fréquence centrale. · SC-DSP 1.2.0 · scmixer.band · SCMixer · BPF · GPL-3.0 · https://doc.sccode.org/Classes/BPF.html",
+          "summary": "Isole une plage autour de la fréquence centrale. · SC-DSP 1.3.0 · scmixer.band · SCMixer · BPF · GPL-3.0 · https://doc.sccode.org/Classes/BPF.html",
           "label": "SC-DSP - Band Pass",
           "category": "Filters",
           "parameters": [
@@ -8580,7 +8580,7 @@
           "name": "Notch",
           "synthDef": "mx_variant_2e4a9bdbf1d843fcbf16e9ae231fd96e_ea011d8713dc_{width}",
           "def": "mx_variant_2e4a9bdbf1d843fcbf16e9ae231fd96e_ea011d8713dc_{width}",
-          "summary": "Atténue une bande étroite, par exemple un ronflement à 50 Hz. · SC-DSP 1.2.0 · scmixer.notch · SCMixer · BBandStop · GPL-3.0 · https://doc.sccode.org/Classes/BBandStop.html",
+          "summary": "Atténue une bande étroite, par exemple un ronflement à 50 Hz. · SC-DSP 1.3.0 · scmixer.notch · SCMixer · BBandStop · GPL-3.0 · https://doc.sccode.org/Classes/BBandStop.html",
           "label": "SC-DSP - Notch",
           "category": "Filters",
           "parameters": [
@@ -8663,7 +8663,7 @@
           "name": "Parametric Bell",
           "synthDef": "mx_variant_220658d1a4424635b7ae8a2183bfc4a3_7a606113040b_{width}",
           "def": "mx_variant_220658d1a4424635b7ae8a2183bfc4a3_7a606113040b_{width}",
-          "summary": "Corrige une zone du spectre sans modifier les extrémités. · SC-DSP 1.2.0 · scmixer.bell · SCMixer · BPeakEQ · GPL-3.0 · https://doc.sccode.org/Classes/BPeakEQ.html",
+          "summary": "Corrige une zone du spectre sans modifier les extrémités. · SC-DSP 1.3.0 · scmixer.bell · SCMixer · BPeakEQ · GPL-3.0 · https://doc.sccode.org/Classes/BPeakEQ.html",
           "label": "SC-DSP - Parametric Bell",
           "category": "Filters",
           "parameters": [
@@ -8763,7 +8763,7 @@
           "name": "Low Shelf",
           "synthDef": "mx_variant_a0121d4b7bdb4d668f7d5d911b323aa1_59c2833c8727_{width}",
           "def": "mx_variant_a0121d4b7bdb4d668f7d5d911b323aa1_59c2833c8727_{width}",
-          "summary": "Règle le niveau sous la fréquence de transition. · SC-DSP 1.2.0 · scmixer.low · SCMixer · BLowShelf · GPL-3.0 · https://doc.sccode.org/Classes/BLowShelf.html",
+          "summary": "Règle le niveau sous la fréquence de transition. · SC-DSP 1.3.0 · scmixer.low · SCMixer · BLowShelf · GPL-3.0 · https://doc.sccode.org/Classes/BLowShelf.html",
           "label": "SC-DSP - Low Shelf",
           "category": "Filters",
           "parameters": [
@@ -8853,7 +8853,7 @@
           "name": "High Shelf",
           "synthDef": "mx_variant_ba6c3b8d14cd4e7fac8e499d08f54b31_6e772979b7cd_{width}",
           "def": "mx_variant_ba6c3b8d14cd4e7fac8e499d08f54b31_6e772979b7cd_{width}",
-          "summary": "Règle le niveau au-dessus de la fréquence de transition. · SC-DSP 1.2.0 · scmixer.high · SCMixer · BHiShelf · GPL-3.0 · https://doc.sccode.org/Classes/BHiShelf.html",
+          "summary": "Règle le niveau au-dessus de la fréquence de transition. · SC-DSP 1.3.0 · scmixer.high · SCMixer · BHiShelf · GPL-3.0 · https://doc.sccode.org/Classes/BHiShelf.html",
           "label": "SC-DSP - High Shelf",
           "category": "Filters",
           "parameters": [
@@ -8943,7 +8943,7 @@
           "name": "Ladder",
           "synthDef": "mx_variant_00e52d0692ed463399c5cbeef4012e17_01cd06c54646_{width}",
           "def": "mx_variant_00e52d0692ed463399c5cbeef4012e17_01cd06c54646_{width}",
-          "summary": "Passe-bas résonant MoogFF. Surveillez les crêtes à forte résonance. · SC-DSP 1.2.0 · scmixer.ladder · SCMixer · MoogFF · GPL-3.0 · https://doc.sccode.org/Classes/MoogFF.html",
+          "summary": "Passe-bas résonant MoogFF. Surveillez les crêtes à forte résonance. · SC-DSP 1.3.0 · scmixer.ladder · SCMixer · MoogFF · GPL-3.0 · https://doc.sccode.org/Classes/MoogFF.html",
           "label": "SC-DSP - Ladder",
           "category": "Filters",
           "parameters": [
@@ -9033,7 +9033,7 @@
           "name": "Hard Clip",
           "synthDef": "mx_variant_80f081f173f64b2c884ad2c76cce55a2_c8388765f0c0_{width}",
           "def": "mx_variant_80f081f173f64b2c884ad2c76cce55a2_c8388765f0c0_{width}",
-          "summary": "Limite les deux polarités au même seuil, sans compensation de niveau. · SC-DSP 1.2.0 · scmixer.clip · SCMixer · Clip · GPL-3.0 · https://doc.sccode.org/Classes/Clip.html",
+          "summary": "Limite les deux polarités au même seuil, sans compensation de niveau. · SC-DSP 1.3.0 · scmixer.clip · SCMixer · Clip · GPL-3.0 · https://doc.sccode.org/Classes/Clip.html",
           "label": "SC-DSP - Hard Clip",
           "category": "Saturation",
           "parameters": [
@@ -9094,7 +9094,7 @@
           "name": "Compressor",
           "synthDef": "mx_variant_a9f4624466e243f4a2c9db48c3cce14c_3c9656f945c1_{width}",
           "def": "mx_variant_a9f4624466e243f4a2c9db48c3cce14c_3c9656f945c1_{width}",
-          "summary": "Réduit les écarts au-dessus du seuil, canal par canal. · SC-DSP 1.2.0 · scmixer.compress · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
+          "summary": "Réduit les écarts au-dessus du seuil, canal par canal. · SC-DSP 1.3.0 · scmixer.compress · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
           "label": "SC-DSP - Compressor",
           "category": "Dynamics",
           "parameters": [
@@ -9243,7 +9243,7 @@
           "name": "Expander",
           "synthDef": "mx_variant_a7c7698297cf4e32a01f14efb96bba4d_12ec6680eccd_{width}",
           "def": "mx_variant_a7c7698297cf4e32a01f14efb96bba4d_12ec6680eccd_{width}",
-          "summary": "Atténue les sons faibles sous le seuil. · SC-DSP 1.2.0 · scmixer.expand · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
+          "summary": "Atténue les sons faibles sous le seuil. · SC-DSP 1.3.0 · scmixer.expand · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
           "label": "SC-DSP - Expander",
           "category": "Dynamics",
           "parameters": [
@@ -9392,7 +9392,7 @@
           "name": "Tremolo",
           "synthDef": "mx_variant_bdf96a08bd3f466eb24e4061d04b86cf_1f0a35e80f51_{width}",
           "def": "mx_variant_bdf96a08bd3f466eb24e4061d04b86cf_1f0a35e80f51_{width}",
-          "summary": "Oscillation du volume entre le niveau direct et le minimum choisi. Départ au maximum. · SC-DSP 1.2.0 · scmixer.tremolo · Principe de dirt_tremolo dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L305-L315",
+          "summary": "Oscillation du volume entre le niveau direct et le minimum choisi. Départ au maximum. · SC-DSP 1.3.0 · scmixer.tremolo · Principe de dirt_tremolo dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L305-L315",
           "label": "SC-DSP - Tremolo",
           "category": "Modulation",
           "parameters": [
@@ -9470,7 +9470,7 @@
           "name": "Three Formants",
           "synthDef": "mx_variant_504dd12ccf024fc2ba9e0a2981137afa_ee8b67887738_{width}",
           "def": "mx_variant_504dd12ccf024fc2ba9e0a2981137afa_ee8b67887738_{width}",
-          "summary": "Coloration vocale avec trois bandes en parallèle. Chaque canal reste indépendant. · SC-DSP 1.2.0 · scmixer.formants · Principe de dirt_vowel dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L212-L225",
+          "summary": "Coloration vocale avec trois bandes en parallèle. Chaque canal reste indépendant. · SC-DSP 1.3.0 · scmixer.formants · Principe de dirt_vowel dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L212-L225",
           "label": "SC-DSP - Three Formants",
           "category": "Filters",
           "parameters": [
@@ -9633,7 +9633,7 @@
           "name": "Cubic Drive",
           "synthDef": "mx_variant_f4100c99a1f54788a63aa73ab17c2ac5_5f729953bc4c_{width}",
           "def": "mx_variant_f4100c99a1f54788a63aa73ab17c2ac5_5f729953bc4c_{width}",
-          "summary": "Courbe symétrique sans décalage. Le niveau maximal atteint deux tiers de la pleine échelle. · SC-DSP 1.2.0 · scmixer.cubic · Julius O. Smith III · Faust ef.cubicnl · STK 4.3 · https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
+          "summary": "Courbe symétrique sans décalage. Le niveau maximal atteint deux tiers de la pleine échelle. · SC-DSP 1.3.0 · scmixer.cubic · Julius O. Smith III · Faust ef.cubicnl · STK 4.3 · https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
           "label": "SC-DSP - Cubic Drive",
           "category": "Saturation",
           "parameters": [
@@ -9735,7 +9735,7 @@
           "name": "DJ EQ 4",
           "synthDef": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
           "def": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
-          "summary": "Quatre bandes inspirées du manuel AP5345 p. 22. Largeurs et transition vers la coupure approximatives, sans mesure matérielle. · SC-DSP 1.2.0 · scmixer.djeq · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#eq",
+          "summary": "Quatre bandes inspirées du manuel AP5345 p. 22. Largeurs et transition vers la coupure approximatives, sans mesure matérielle. · SC-DSP 1.3.0 · scmixer.djeq · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#eq",
           "label": "SC-DSP - DJ EQ 4",
           "category": "Filters",
           "parameters": [
@@ -10678,7 +10678,7 @@
           "name": "DJ VCF",
           "synthDef": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
           "def": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
-          "summary": "Passe-bas, bande et haut combinables. Biquads numériques, sans saturation VCA. LFO sinusoïdal libre, sans synchronisation. Surveiller les crêtes. · SC-DSP 1.2.0 · scmixer.djvcf · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#vcf",
+          "summary": "Passe-bas, bande et haut combinables. Biquads numériques, sans saturation VCA. LFO sinusoïdal libre, sans synchronisation. Surveiller les crêtes. · SC-DSP 1.3.0 · scmixer.djvcf · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#vcf",
           "label": "SC-DSP - DJ VCF",
           "category": "Filters",
           "parameters": [
@@ -11090,7 +11090,7 @@
           "name": "DJ Crossfader",
           "synthDef": "mx_variant_692027c2b31a444dbc235dd3473ea796_f11399e5eef3_{width}",
           "def": "mx_variant_692027c2b31a444dbc235dd3473ea796_f11399e5eef3_{width}",
-          "summary": "Gain d’un côté du fondu X/Y. Piloter les deux côtés avec la même position. Courbe numérique, sans modèle des VCA. · SC-DSP 1.2.0 · scmixer.djcross · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#cross",
+          "summary": "Gain d’un côté du fondu X/Y. Piloter les deux côtés avec la même position. Courbe numérique, sans modèle des VCA. · SC-DSP 1.3.0 · scmixer.djcross · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#cross",
           "label": "SC-DSP - DJ Crossfader",
           "category": "Gain",
           "parameters": [
@@ -11219,7 +11219,7 @@
           "name": "DJ Monitor",
           "synthDef": "mx_variant_675b90a03b5e4b7f90c65f19ae5d2403_d40bff1e186e_{width}",
           "def": "mx_variant_675b90a03b5e4b7f90c65f19ae5d2403_d40bff1e186e_{width}",
-          "summary": "Gain de branche casque Cue ou Master avant sommation. Le prélèvement pré-fader et le routage stéréo relèvent de l’hôte. Sans Split Cue. · SC-DSP 1.2.0 · scmixer.djmonitor · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#monitor",
+          "summary": "Gain de branche casque Cue ou Master avant sommation. Le prélèvement pré-fader et le routage stéréo relèvent de l’hôte. Sans Split Cue. · SC-DSP 1.3.0 · scmixer.djmonitor · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#monitor",
           "label": "SC-DSP - DJ Monitor",
           "category": "Gain",
           "parameters": [
@@ -11297,6 +11297,2198 @@
             }
           ],
           "code": "dry * (listenMix - cueSide.round(1)).abs"
+        },
+        "mx_variant_c631117241ff4795b0f96e64e9cfa3fa_8b39b858cb1b_{width}": {
+          "id": "scmixer.delay",
+          "variantId": "variant-c6311172-41ff-4795-b0f9-6e64e9cfa3fa",
+          "name": "Delay",
+          "synthDef": "mx_variant_c631117241ff4795b0f96e64e9cfa3fa_8b39b858cb1b_{width}",
+          "def": "mx_variant_c631117241ff4795b0f96e64e9cfa3fa_8b39b858cb1b_{width}",
+          "summary": "Écho à retour par canal, sans décalage entre canaux. Les répétitions peuvent s’accumuler : surveiller le niveau avec un retour élevé. · SC-DSP 1.3.0 · scmixer.delay · SCMixer · CombL · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#delay",
+          "label": "SC-DSP - Delay",
+          "category": "Space",
+          "parameters": [
+            {
+              "name": "delaySec",
+              "min": 0.001,
+              "max": 2,
+              "default": 0.25,
+              "unit": "s",
+              "help": "Temps entre deux répétitions. Tampon fixe de 2 s. Pour un écho par temps, 60 / BPM."
+            },
+            {
+              "name": "feedback",
+              "min": 0,
+              "max": 0.95,
+              "default": 0.4,
+              "unit": "",
+              "help": "Gain de chaque répétition par rapport à la précédente. À zéro, un seul écho."
+            },
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 1,
+              "default": 0.3,
+              "unit": "",
+              "help": "Part du signal retardé. À zéro, signal direct seul."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.max",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "feedback",
+                  "controls": [
+                    "feedback"
+                  ]
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "0.000001",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.log",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "feedback.max(0.000001)",
+                  "controls": [
+                    "feedback"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "CombL.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "maxdelaytime",
+                  "access": "fixed",
+                  "impact": "2",
+                  "controls": []
+                },
+                {
+                  "name": "delaytime",
+                  "access": "direct",
+                  "impact": "delaySec",
+                  "controls": [
+                    "delaySec"
+                  ]
+                },
+                {
+                  "name": "decaytime",
+                  "access": "derived",
+                  "impact": "(delaySec*-6.90775528)/feedback.max(0.000001).log",
+                  "controls": [
+                    "delaySec",
+                    "feedback"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.max",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.log",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "CombL.ar",
+              "arguments": [
+                "in",
+                "maxdelaytime",
+                "delaytime",
+                "decaytime",
+                "mul",
+                "add"
+              ],
+              "doc": "CombL"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "(dry * (1 - mix)) + (CombL.ar(dry, 2, delaySec, (delaySec * -6.90775528) / feedback.max(0.000001).log) * mix)"
+        },
+        "mx_variant_acf9b092395a4864ae0c010ef575a892_34f30fafe1c2_{width}": {
+          "id": "scmixer.reverb",
+          "variantId": "variant-acf9b092-395a-4864-ae0c-010ef575a892",
+          "name": "Reverb",
+          "synthDef": "mx_variant_acf9b092395a4864ae0c010ef575a892_34f30fafe1c2_{width}",
+          "def": "mx_variant_acf9b092395a4864ae0c010ef575a892_34f30fafe1c2_{width}",
+          "summary": "Réverbération FreeVerb indépendante sur chaque canal. Aucune décorrélation entre canaux. Longueurs internes fixes en échantillons. · SC-DSP 1.3.0 · scmixer.reverb · SCMixer · FreeVerb · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#reverb",
+          "label": "SC-DSP - Reverb",
+          "category": "Space",
+          "parameters": [
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 1,
+              "default": 0.33,
+              "unit": "",
+              "help": "Part du signal réverbéré. À zéro, signal direct seul."
+            },
+            {
+              "name": "room",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Taille de la pièce, donc durée de la queue."
+            },
+            {
+              "name": "damp",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Amortissement des aigus dans la queue."
+            }
+          ],
+          "functions": [
+            {
+              "name": "FreeVerb.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "mix",
+                  "access": "direct",
+                  "impact": "mix",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "room",
+                  "access": "direct",
+                  "impact": "room",
+                  "controls": [
+                    "room"
+                  ]
+                },
+                {
+                  "name": "damp",
+                  "access": "direct",
+                  "impact": "damp",
+                  "controls": [
+                    "damp"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "FreeVerb.ar",
+              "arguments": [
+                "in",
+                "mix",
+                "room",
+                "damp",
+                "mul",
+                "add"
+              ],
+              "doc": "FreeVerb"
+            }
+          ],
+          "code": "FreeVerb.ar(dry, mix, room, damp)"
+        },
+        "mx_variant_ebf44baf67274164972686157b588fcf_35660367b868_{width}": {
+          "id": "scmixer.chorus",
+          "variantId": "variant-ebf44baf-6727-4164-9726-86157b588fcf",
+          "name": "Chorus",
+          "synthDef": "mx_variant_ebf44baf67274164972686157b588fcf_35660367b868_{width}",
+          "def": "mx_variant_ebf44baf67274164972686157b588fcf_35660367b868_{width}",
+          "summary": "Une voix retardée et modulée par canal. En stéréo, modulations en opposition de phase. Sans retour. · SC-DSP 1.3.0 · scmixer.chorus · SCMixer · DelayC · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#chorus",
+          "label": "SC-DSP - Chorus",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "baseMs",
+              "min": 5,
+              "max": 30,
+              "default": 15,
+              "unit": "ms",
+              "help": "Retard moyen de la voix modulée."
+            },
+            {
+              "name": "depthMs",
+              "min": 0,
+              "max": 5,
+              "default": 2,
+              "unit": "ms",
+              "help": "Écart maximal autour du retard moyen. Tampon fixe de 50 ms."
+            },
+            {
+              "name": "rateHz",
+              "min": 0.05,
+              "max": 5,
+              "default": 0.8,
+              "unit": "Hz",
+              "help": "Vitesse de la modulation."
+            },
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Part de la voix modulée. 0,5 donne le battement le plus marqué."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.size",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.series",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "second",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "last",
+                  "access": "signal",
+                  "impact": "dry.asArray.size-1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.size",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "signal",
+                  "impact": "0.series(1,dry.asArray.size-1)*(6.28318531/dry.asArray.size)",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "depthMs",
+                  "controls": [
+                    "depthMs"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "DelayC.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "maxdelaytime",
+                  "access": "fixed",
+                  "impact": "0.05",
+                  "controls": []
+                },
+                {
+                  "name": "delaytime",
+                  "access": "derived",
+                  "impact": "(baseMs+SinOsc.ar(rateHz,0.series(1,dry.asArray.size-1)*(6.28318531/dry.asArray.size),depthMs))*0.001",
+                  "controls": [
+                    "baseMs",
+                    "depthMs",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Object.asArray",
+              "arguments": [],
+              "doc": "Object"
+            },
+            {
+              "name": "Collection.size",
+              "arguments": [],
+              "doc": "Collection"
+            },
+            {
+              "name": "SimpleNumber.series",
+              "arguments": [
+                "second",
+                "last"
+              ],
+              "doc": "SimpleNumber"
+            },
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            },
+            {
+              "name": "DelayC.ar",
+              "arguments": [
+                "in",
+                "maxdelaytime",
+                "delaytime",
+                "mul",
+                "add"
+              ],
+              "doc": "DelayC"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "(dry * (1 - mix)) + (DelayC.ar(dry, 0.05, (baseMs + SinOsc.ar(rateHz, 0.series(1, dry.asArray.size - 1) * (6.28318531 / dry.asArray.size), depthMs)) * 0.001) * mix)"
+        },
+        "mx_variant_726c97c42d4c485cb82509c7c3053c90_5340e308bdd1_{width}": {
+          "id": "scmixer.phaser",
+          "variantId": "variant-726c97c4-2d4c-485c-b825-09c7c3053c90",
+          "name": "Phaser",
+          "synthDef": "mx_variant_726c97c42d4c485cb82509c7c3053c90_5340e308bdd1_{width}",
+          "def": "mx_variant_726c97c42d4c485cb82509c7c3053c90_5340e308bdd1_{width}",
+          "summary": "Trois passe-tout du second ordre balayés par une sinusoïde, mélangés au signal direct. Sans retour. Fréquence bornée entre 30 Hz et 15 kHz. · SC-DSP 1.3.0 · scmixer.phaser · SCMixer · BAllPass · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#phaser",
+          "label": "SC-DSP - Phaser",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "centerHz",
+              "min": 30,
+              "max": 15000,
+              "default": 800,
+              "unit": "Hz",
+              "help": "Fréquence centrale du balayage."
+            },
+            {
+              "name": "depthOct",
+              "min": 0,
+              "max": 4,
+              "default": 2,
+              "unit": "oct",
+              "help": "Excursion de part et d’autre de la fréquence centrale."
+            },
+            {
+              "name": "rateHz",
+              "min": 0.02,
+              "max": 5,
+              "default": 0.3,
+              "unit": "Hz",
+              "help": "Vitesse du balayage."
+            },
+            {
+              "name": "widthRq",
+              "min": 0.1,
+              "max": 2,
+              "default": 1,
+              "unit": "",
+              "help": "Inverse du facteur de qualité des passe-tout. Une petite valeur resserre les creux."
+            },
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 1,
+              "default": 0.5,
+              "unit": "",
+              "help": "Part du signal déphasé. 0,5 donne les creux les plus profonds, 1 un simple déphasage."
+            }
+          ],
+          "functions": [
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "depthOct",
+                  "controls": [
+                    "depthOct"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "2",
+                  "controls": []
+                },
+                {
+                  "name": "aNumber",
+                  "access": "derived",
+                  "impact": "SinOsc.ar(rateHz,0,depthOct)",
+                  "controls": [
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.clip",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct)))",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "lo",
+                  "access": "fixed",
+                  "impact": "30",
+                  "controls": []
+                },
+                {
+                  "name": "hi",
+                  "access": "fixed",
+                  "impact": "15000",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "BAllPass.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000)",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "widthRq",
+                  "controls": [
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "depthOct",
+                  "controls": [
+                    "depthOct"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "2",
+                  "controls": []
+                },
+                {
+                  "name": "aNumber",
+                  "access": "derived",
+                  "impact": "SinOsc.ar(rateHz,0,depthOct)",
+                  "controls": [
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.clip",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct)))",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "lo",
+                  "access": "fixed",
+                  "impact": "30",
+                  "controls": []
+                },
+                {
+                  "name": "hi",
+                  "access": "fixed",
+                  "impact": "15000",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "BAllPass.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "BAllPass.ar(dry,(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000),widthRq)",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz",
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000)",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "widthRq",
+                  "controls": [
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "direct",
+                  "impact": "depthOct",
+                  "controls": [
+                    "depthOct"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "2",
+                  "controls": []
+                },
+                {
+                  "name": "aNumber",
+                  "access": "derived",
+                  "impact": "SinOsc.ar(rateHz,0,depthOct)",
+                  "controls": [
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "UGen.clip",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct)))",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "lo",
+                  "access": "fixed",
+                  "impact": "30",
+                  "controls": []
+                },
+                {
+                  "name": "hi",
+                  "access": "fixed",
+                  "impact": "15000",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "BAllPass.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "BAllPass.ar(BAllPass.ar(dry,(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000),widthRq),(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000),widthRq)",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz",
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "freq",
+                  "access": "derived",
+                  "impact": "(centerHz*2.pow(SinOsc.ar(rateHz,0,depthOct))).clip(30,15000)",
+                  "controls": [
+                    "centerHz",
+                    "depthOct",
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "rq",
+                  "access": "direct",
+                  "impact": "widthRq",
+                  "controls": [
+                    "widthRq"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            },
+            {
+              "name": "SimpleNumber.pow",
+              "arguments": [
+                "aNumber",
+                "adverb"
+              ],
+              "doc": "SimpleNumber"
+            },
+            {
+              "name": "UGen.clip",
+              "arguments": [
+                "lo",
+                "hi"
+              ],
+              "doc": "UGen"
+            },
+            {
+              "name": "BAllPass.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "rq",
+                "mul",
+                "add"
+              ],
+              "doc": "BAllPass"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "(dry * (1 - mix)) + (BAllPass.ar(BAllPass.ar(BAllPass.ar(dry, (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq) * mix)"
+        },
+        "mx_variant_33165c8957a540d1b2777ecbcdbb22fe_8be1d55da115_{width}": {
+          "id": "scmixer.autopan",
+          "variantId": "variant-33165c89-57a5-40d1-b277-7ecbcdbb22fe",
+          "name": "Auto Pan",
+          "synthDef": "mx_variant_33165c8957a540d1b2777ecbcdbb22fe_8be1d55da115_{width}",
+          "def": "mx_variant_33165c8957a540d1b2777ecbcdbb22fe_8be1d55da115_{width}",
+          "summary": "Gain oscillant décalé d’une fraction de cycle par canal. En stéréo, gauche et droite en opposition. En mono, simple trémolo. · SC-DSP 1.3.0 · scmixer.autopan · SCMixer · SinOsc · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#auto-pan",
+          "label": "SC-DSP - Auto Pan",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "rateHz",
+              "min": 0.05,
+              "max": 10,
+              "default": 0.5,
+              "unit": "Hz",
+              "help": "Nombre d’allers-retours par seconde."
+            },
+            {
+              "name": "depth",
+              "min": 0,
+              "max": 1,
+              "default": 0.8,
+              "unit": "",
+              "help": "À zéro, niveau constant. À un, chaque canal descend jusqu’au silence."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.size",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SimpleNumber.series",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "second",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "last",
+                  "access": "signal",
+                  "impact": "dry.asArray.size-1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.size",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SinOsc.ar",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "rateHz",
+                  "controls": [
+                    "rateHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "signal",
+                  "impact": "(0.series(1,dry.asArray.size-1)*(6.28318531/dry.asArray.size))+1.57079633",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "derived",
+                  "impact": "depth*0.5",
+                  "controls": [
+                    "depth"
+                  ]
+                },
+                {
+                  "name": "add",
+                  "access": "derived",
+                  "impact": "1-(depth*0.5)",
+                  "controls": [
+                    "depth"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Object.asArray",
+              "arguments": [],
+              "doc": "Object"
+            },
+            {
+              "name": "Collection.size",
+              "arguments": [],
+              "doc": "Collection"
+            },
+            {
+              "name": "SimpleNumber.series",
+              "arguments": [
+                "second",
+                "last"
+              ],
+              "doc": "SimpleNumber"
+            },
+            {
+              "name": "SinOsc.ar",
+              "arguments": [
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "SinOsc"
+            }
+          ],
+          "code": "dry * SinOsc.ar(rateHz, (0.series(1, dry.asArray.size - 1) * (6.28318531 / dry.asArray.size)) + 1.57079633, depth * 0.5, 1 - (depth * 0.5))"
+        },
+        "mx_variant_224327611d6b4d4996a4958cc6341803_91f3d9a39f6d_{width}": {
+          "id": "scmixer.gate",
+          "variantId": "variant-22432761-1d6b-4d49-96a4-958cc6341803",
+          "name": "Gate",
+          "synthDef": "mx_variant_224327611d6b4d4996a4958cc6341803_91f3d9a39f6d_{width}",
+          "def": "mx_variant_224327611d6b4d4996a4958cc6341803_91f3d9a39f6d_{width}",
+          "summary": "Porte de bruit par canal. Détecteur de crête aux temps fixes, sans hystérésis ni maintien. · SC-DSP 1.3.0 · scmixer.gate · SCMixer · Amplitude · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#gate",
+          "label": "SC-DSP - Gate",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "thresholdDb",
+              "min": -90,
+              "max": 0,
+              "default": -50,
+              "unit": "dB",
+              "help": "Niveau crête au-dessus duquel la porte s’ouvre."
+            },
+            {
+              "name": "floorDb",
+              "min": -120,
+              "max": 0,
+              "default": -80,
+              "unit": "dB",
+              "help": "Atténuation porte fermée. Minimum fini à la place de −∞."
+            },
+            {
+              "name": "attackSec",
+              "min": 0.0005,
+              "max": 0.1,
+              "default": 0.002,
+              "unit": "s",
+              "help": "Temps d’ouverture, à 60 dB près."
+            },
+            {
+              "name": "releaseSec",
+              "min": 0.01,
+              "max": 2,
+              "default": 0.15,
+              "unit": "s",
+              "help": "Temps de fermeture, à 60 dB près."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "floorDb",
+                  "controls": [
+                    "floorDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "floorDb",
+                  "controls": [
+                    "floorDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Amplitude.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "attackTime",
+                  "access": "fixed",
+                  "impact": "0.001",
+                  "controls": []
+                },
+                {
+                  "name": "releaseTime",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "thresholdDb",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.sign",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "(Amplitude.ar(dry,0.001,0.1)-thresholdDb.dbamp)",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.max",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "(Amplitude.ar(dry,0.001,0.1)-thresholdDb.dbamp).sign",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "LagUD.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "(Amplitude.ar(dry,0.001,0.1)-thresholdDb.dbamp).sign.max(0)",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                },
+                {
+                  "name": "lagTimeU",
+                  "access": "direct",
+                  "impact": "attackSec",
+                  "controls": [
+                    "attackSec"
+                  ]
+                },
+                {
+                  "name": "lagTimeD",
+                  "access": "direct",
+                  "impact": "releaseSec",
+                  "controls": [
+                    "releaseSec"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "Amplitude.ar",
+              "arguments": [
+                "in",
+                "attackTime",
+                "releaseTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Amplitude"
+            },
+            {
+              "name": "AbstractFunction.sign",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.max",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "LagUD.ar",
+              "arguments": [
+                "in",
+                "lagTimeU",
+                "lagTimeD",
+                "mul",
+                "add"
+              ],
+              "doc": "LagUD"
+            }
+          ],
+          "code": "dry * (floorDb.dbamp + ((1 - floorDb.dbamp) * LagUD.ar((Amplitude.ar(dry, 0.001, 0.1) - thresholdDb.dbamp).sign.max(0), attackSec, releaseSec)))"
+        },
+        "mx_variant_ed53bbe3d5cc402f8909784876f94891_9cf55a14df27_{width}": {
+          "id": "scmixer.deesser",
+          "variantId": "variant-ed53bbe3-d5cc-402f-8909-784876f94891",
+          "name": "De-esser",
+          "synthDef": "mx_variant_ed53bbe3d5cc402f8909784876f94891_9cf55a14df27_{width}",
+          "def": "mx_variant_ed53bbe3d5cc402f8909784876f94891_9cf55a14df27_{width}",
+          "summary": "Compression de la bande haute seule, après séparation Linkwitz-Riley du quatrième ordre. Bande haute entière, sans filtre de détection. · SC-DSP 1.3.0 · scmixer.deesser · SCMixer · Compander · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#de-esser",
+          "label": "SC-DSP - De-esser",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "splitHz",
+              "min": 2000,
+              "max": 12000,
+              "default": 6000,
+              "unit": "Hz",
+              "help": "Fréquence de séparation des deux bandes."
+            },
+            {
+              "name": "thresholdDb",
+              "min": -60,
+              "max": 0,
+              "default": -30,
+              "unit": "dB",
+              "help": "Niveau de la bande haute à partir duquel la réduction commence."
+            },
+            {
+              "name": "ratio",
+              "min": 1,
+              "max": 20,
+              "default": 4,
+              "unit": "",
+              "help": "Rapport de compression de la bande haute. À un, aucune réduction."
+            },
+            {
+              "name": "attackSec",
+              "min": 0.0005,
+              "max": 0.05,
+              "default": 0.002,
+              "unit": "s",
+              "help": "Temps de réaction à une sifflante."
+            },
+            {
+              "name": "releaseSec",
+              "min": 0.01,
+              "max": 0.5,
+              "default": 0.08,
+              "unit": "s",
+              "help": "Temps de retour après la sifflante."
+            }
+          ],
+          "functions": [
+            {
+              "name": "LPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "LPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "LPF.ar(dry,splitHz)",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "HPF.ar(dry,splitHz)",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "HPF.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "HPF.ar(dry,splitHz)",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "splitHz",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "thresholdDb",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.reciprocal",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "ratio",
+                  "controls": [
+                    "ratio"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Compander.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "derived",
+                  "impact": "HPF.ar(HPF.ar(dry,splitHz),splitHz)",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "control",
+                  "access": "derived",
+                  "impact": "HPF.ar(HPF.ar(dry,splitHz),splitHz)",
+                  "controls": [
+                    "splitHz"
+                  ]
+                },
+                {
+                  "name": "thresh",
+                  "access": "derived",
+                  "impact": "thresholdDb.dbamp",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                },
+                {
+                  "name": "slopeBelow",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "slopeAbove",
+                  "access": "derived",
+                  "impact": "ratio.reciprocal",
+                  "controls": [
+                    "ratio"
+                  ]
+                },
+                {
+                  "name": "clampTime",
+                  "access": "direct",
+                  "impact": "attackSec",
+                  "controls": [
+                    "attackSec"
+                  ]
+                },
+                {
+                  "name": "relaxTime",
+                  "access": "direct",
+                  "impact": "releaseSec",
+                  "controls": [
+                    "releaseSec"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "LPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "LPF"
+            },
+            {
+              "name": "HPF.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "mul",
+                "add"
+              ],
+              "doc": "HPF"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.reciprocal",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "Compander.ar",
+              "arguments": [
+                "in",
+                "control",
+                "thresh",
+                "slopeBelow",
+                "slopeAbove",
+                "clampTime",
+                "relaxTime",
+                "mul",
+                "add"
+              ],
+              "doc": "Compander"
+            }
+          ],
+          "code": "LPF.ar(LPF.ar(dry, splitHz), splitHz) + Compander.ar(HPF.ar(HPF.ar(dry, splitHz), splitHz), HPF.ar(HPF.ar(dry, splitHz), splitHz), thresholdDb.dbamp, 1, ratio.reciprocal, attackSec, releaseSec)"
+        },
+        "mx_variant_deb914cab5ef42beb46a57b7678345eb_5a43512f6a1b_{width}": {
+          "id": "scmixer.freqshift",
+          "variantId": "variant-deb914ca-b5ef-42be-b46a-57b7678345eb",
+          "name": "Frequency Shifter",
+          "synthDef": "mx_variant_deb914cab5ef42beb46a57b7678345eb_5a43512f6a1b_{width}",
+          "def": "mx_variant_deb914cab5ef42beb46a57b7678345eb_5a43512f6a1b_{width}",
+          "summary": "Décalage linéaire de toutes les fréquences par transformée de Hilbert. Rapports harmoniques non conservés. Mélange coloré même sans décalage. · SC-DSP 1.3.0 · scmixer.freqshift · SCMixer · FreqShift · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#frequency-shifter",
+          "label": "SC-DSP - Frequency Shifter",
+          "category": "Modulation",
+          "parameters": [
+            {
+              "name": "shiftHz",
+              "min": -2000,
+              "max": 2000,
+              "default": 0,
+              "unit": "Hz",
+              "help": "Décalage en Hz. Valeur négative vers le grave."
+            },
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 1,
+              "default": 1,
+              "unit": "",
+              "help": "Part du signal décalé. Une valeur intermédiaire crée des interférences de phase."
+            }
+          ],
+          "functions": [
+            {
+              "name": "FreqShift.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "shiftHz",
+                  "controls": [
+                    "shiftHz"
+                  ]
+                },
+                {
+                  "name": "phase",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "FreqShift.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "phase",
+                "mul",
+                "add"
+              ],
+              "doc": "FreqShift"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "(dry * (1 - mix)) + (FreqShift.ar(dry, shiftHz) * mix)"
+        },
+        "mx_variant_79741f8fca9c41fe946a9b5c09696d3d_570fdae58dae_{width}": {
+          "id": "scmixer.resonz",
+          "variantId": "variant-79741f8f-ca9c-41fe-946a-9b5c09696d3d",
+          "name": "Resonz",
+          "synthDef": "mx_variant_79741f8fca9c41fe946a9b5c09696d3d_570fdae58dae_{width}",
+          "def": "mx_variant_79741f8fca9c41fe946a9b5c09696d3d_570fdae58dae_{width}",
+          "summary": "Passe-bande résonant à gain unitaire au centre. Une bande étroite baisse le niveau global. Garder la fréquence sous Nyquist. · SC-DSP 1.3.0 · scmixer.resonz · SCMixer · Resonz · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#resonz",
+          "label": "SC-DSP - Resonz",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 1000,
+              "unit": "Hz",
+              "help": "Fréquence de résonance."
+            },
+            {
+              "name": "bwr",
+              "min": 0.01,
+              "max": 2,
+              "default": 0.1,
+              "unit": "",
+              "help": "Largeur de bande divisée par la fréquence. Une petite valeur accentue la résonance."
+            },
+            {
+              "name": "levelDb",
+              "min": -120,
+              "max": 24,
+              "default": 0,
+              "unit": "dB",
+              "help": "Gain de sortie converti en amplitude. Minimum fini à la place de −∞."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Resonz.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                },
+                {
+                  "name": "freq",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "bwr",
+                  "access": "direct",
+                  "impact": "bwr",
+                  "controls": [
+                    "bwr"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "levelDb",
+                  "controls": [
+                    "levelDb"
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Resonz.ar",
+              "arguments": [
+                "in",
+                "freq",
+                "bwr",
+                "mul",
+                "add"
+              ],
+              "doc": "Resonz"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "Resonz.ar(dry, hz, bwr) * levelDb.dbamp"
+        },
+        "mx_variant_68592f50794243c99fa4813d52188dc5_a0fd4839bec3_{width}": {
+          "id": "scmixer.width",
+          "variantId": "variant-68592f50-7942-43c9-9fa4-813d52188dc5",
+          "name": "Stereo Width",
+          "synthDef": "mx_variant_68592f50794243c99fa4813d52188dc5_a0fd4839bec3_{width}",
+          "def": "mx_variant_68592f50794243c99fa4813d52188dc5_a0fd4839bec3_{width}",
+          "summary": "Écart de chaque canal à la moyenne des canaux, multiplié par la largeur. Sans effet en mono. Surveiller les crêtes au-delà de 1. · SC-DSP 1.3.0 · scmixer.width · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#stereo-width",
+          "label": "SC-DSP - Stereo Width",
+          "category": "Space",
+          "parameters": [
+            {
+              "name": "width",
+              "min": 0,
+              "max": 2,
+              "default": 1,
+              "unit": "",
+              "help": "À zéro, mono. À un, signal inchangé. À deux, côtés doublés."
+            }
+          ],
+          "functions": [
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.mean",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Collection.mean",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "dry.asArray",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "width"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "Object.asArray",
+              "arguments": [],
+              "doc": "Object"
+            },
+            {
+              "name": "Collection.mean",
+              "arguments": [],
+              "doc": "Collection"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "dry.asArray.mean + ((dry - dry.asArray.mean) * width)"
         }
       }
     },

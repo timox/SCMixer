@@ -6,6 +6,9 @@ function methodName(method, receiver) {
   if (method.endsWith('.ar')) return method;
   if (['linlin', 'linexp', 'lincurve', 'clip', 'madd'].includes(method)) return 'UGen.' + method;
   if (method === 'pow' && /^\d/.test(receiver[0])) return 'SimpleNumber.pow';
+  if (method === 'series') return 'SimpleNumber.series';
+  if (method === 'asArray') return 'Object.asArray';
+  if (['size', 'mean'].includes(method)) return 'Collection.' + method;
   return 'AbstractFunction.' + method;
 }
 
@@ -47,5 +50,17 @@ export function formulaFunctions(entry) {
     });
     functions.push({ name, parameters });
   });
+  // Réglage qui n’entre dans aucun appel : il agit par l’arithmétique de la formule (mélange sec/traité,
+  // largeur M/S). La fiche le relie à l’opérateur, comme le fait SuperCollider avec BinaryOpUGen.
+  const linked = new Set(functions.flatMap((f) => f.parameters.flatMap((a) => a.controls ?? [])));
+  for (const key of keys.filter((k) => !linked.has(k)))
+    functions.push({
+      name: 'AbstractFunction.*',
+      parameters: [
+        argument('this', 'signal', 'Signal ou terme de la formule.'),
+        argument('function', 'derived', 'Coefficient calculé par la formule à partir du réglage.', [key]),
+        argument('adverb', 'fixed', 'Valeur par défaut de SuperCollider.'),
+      ],
+    });
   return functions;
 }

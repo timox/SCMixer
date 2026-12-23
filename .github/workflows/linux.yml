@@ -44,12 +44,35 @@ jobs:
           cp installer/linux/README.md dist/
           cd dist
           sha256sum *.deb > SHA256SUMS
-      - name: Installer le paquet et charger la fenêtre sans écran
-        run: |
-          apt-get install -y --no-install-recommends ./dist/*.deb
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scmixer --check-qml
       - uses: actions/upload-artifact@v4
         with:
           name: SCMixer-Linux-Debian13-amd64
           path: dist/
           if-no-files-found: error
+
+  # Le conteneur de construction contient déjà Qt et ses paquets -dev : un essai d’installation n’y prouve rien.
+  # Chaque distribution part donc d’une image propre, où APT doit résoudre seul le champ Depends du paquet.
+  installation:
+    name: Linux · ${{ matrix.distribution }} · Installation du paquet et démarrage du moteur
+    needs: debian
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/${{ matrix.image }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: Debian 13
+            image: debian:13
+          - distribution: Ubuntu 26.04
+            image: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCMixer-Linux-Debian13-amd64
+          path: dist
+      - name: Installer par APT, charger la fenêtre puis démarrer le moteur sous PipeWire
+        run: bash installer/linux/verifier-installation.sh dist/*.deb

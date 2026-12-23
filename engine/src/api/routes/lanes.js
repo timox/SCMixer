@@ -31,6 +31,7 @@ import {
   LaneRecord,
   LaneChannels,
   canRouteChannels,
+  countsChannels,
   LaneDestination,
   Lanes,
   LANE_LIMITS,
@@ -710,6 +711,12 @@ export function registerLaneRoutes(api, engine, variants) {
         return change(req, res, revision ?? initial.revision, (lane, next) => {
           const { step } = locateStep(lane, selected.id);
           const range = edit.channels;
+          if (range && countsChannels(step))
+            throw new ApiError(
+              'VALIDATION',
+              400,
+              'Ce traitement dépend du nombre de voies : il s’applique à toutes les voies du couloir.',
+            );
           if (!canRouteChannels(lane, step) || (range && range.first + range.width - 1 > routedWidth(next, lane)))
             throw new ApiError('VALIDATION', 400, 'Canaux incompatibles avec le traitement.');
           if (range) step.channels = range;

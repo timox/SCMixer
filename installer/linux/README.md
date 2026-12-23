@@ -1,6 +1,19 @@
-# SCMixer pour Debian 13 et PipeWire
+# SCMixer pour Debian, Ubuntu et PipeWire
 
-Version expérimentale pour Linux x86-64. La session graphique doit utiliser PipeWire. Le paquet installe le client Qt et le moteur Node. APT fournit SuperCollider et la compatibilité JACK.
+Version expérimentale pour Linux x86-64. La session graphique doit utiliser PipeWire. Le paquet installe le client Qt et le moteur Node. APT fournit Qt, Node.js, SuperCollider et la compatibilité JACK depuis les dépôts de la distribution.
+
+## Distributions prises en charge
+
+Le paquet exige Qt 6.8 ou plus récent et Node.js 20.10 ou plus récent.
+
+| Distribution | Qt | Node.js | État |
+| --- | --- | --- | --- |
+| Debian 13 « trixie » | 6.8 | 20.19 | vérifiée par la CI |
+| Ubuntu 26.04 LTS | 6.10 | 22 | vérifiée par la CI |
+| Ubuntu 25.04 et 25.10 | 6.8 et 6.9 | 20.18 et 20.19 | essayées le 23 décembre 2026, versions en fin de support |
+| Ubuntu 24.04 LTS | 6.4 | 18.19 | non prise en charge : APT refuse l’installation |
+
+Pour chaque distribution vérifiée, la CI installe le paquet dans un conteneur propre. Elle charge la fenêtre sans écran, puis démarre le moteur sous PipeWire par l’API. Elle vérifie ensuite les ports JACK et l’arrêt de scsynth à la fermeture.
 
 ## Installation
 
@@ -8,7 +21,7 @@ Pour construire une version précise dans GitHub Actions, ouvrir **Installeurs W
 
 Pour une compilation de test, ouvrir **SCMixer Linux**, choisir la compilation de la branche et télécharger **SCMixer-Linux-Debian13-amd64** avec un compte GitHub connecté. Extraire le ZIP puis vérifier le paquet avec `sha256sum -c SHA256SUMS`.
 
-Depuis le dossier du paquet, exécuter `sudo apt install ./SCMixer-0.1.0~pipewire1-Linux-amd64.deb`. Lancer ensuite `scmixer` sans sudo. Pour vérifier seulement le chargement de la fenêtre, utiliser `scmixer --check-qml`.
+Depuis le dossier du paquet, exécuter `sudo apt install ./SCMixer-0.1.0~pipewire1-Linux-amd64.deb`. Lancer ensuite `scmixer` sans sudo : sclang refuse de démarrer sous root. Pour vérifier seulement le chargement de la fenêtre, utiliser `scmixer --check-qml`.
 
 ## Premier signal
 
