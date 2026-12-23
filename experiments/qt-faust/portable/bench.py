@@ -34,7 +34,7 @@ def benchmark(exe, tools, graph, out, env):
     defs = work / 'reference'
     defs.mkdir()
     script = (work/'portable.scd').read_text(encoding='utf8')
-    script = script.replace('mxPortable: true, mxOfflineResponse: true', 'mxPortable: false, mxOfflineResponse: false')
+    script = script.replace('mxPortable: true, mxOfflineResponse: true', 'mxPortable: false, mxOfflineResponse: true')
     script = script.replace((work/'build/synthdefs').as_posix(), defs.as_posix())
     assert defs.as_posix() in script and 'mxPortable: false' in script
     sc = work/'reference.scd'
@@ -66,7 +66,7 @@ def benchmark(exe, tools, graph, out, env):
             f.writeframes(pcm.tobytes())
         Path('score.osc').write_bytes(packet(b'#bundle\0'+bytes(8)+nodes)+
             packet(b'#bundle\0'+struct.pack('>II',seconds,0)+osc('/c_set',0,0)))
-        commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-N',
+        commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
                      'score.osc','input.wav','out.wav','48000','WAV','float'],
                     'exe':[exe.resolve(),'--test']}
         for n in range(6):
@@ -74,7 +74,14 @@ def benchmark(exe, tools, graph, out, env):
             for name in (['exe','scsynth'] if n%2 else ['scsynth','exe']):
                 settings = dict(os.environ,SC_SYNTHDEF_PATH=str(defs)) if name=='scsynth' else dict(env,MIX_BENCH='1')
                 start = time.perf_counter()
-                subprocess.run(commands[name],env=settings,check=True,timeout=100)
+                import ctypes as ct
+                with subprocess.Popen(commands[name],env=settings) as proc:
+                    if proc.wait(timeout=100):
+                        raise RuntimeError(f'{name} failed {proc.returncode}')
+                    times = [ct.c_ulonglong() for _ in range(4)]
+                    if not ct.windll.kernel32.GetProcessTimes(ct.c_void_p(int(proc._handle)), *map(ct.byref,times)):
+                        raise RuntimeError("GetProcessTimes")
+                    row[name+'_cpu'] = (times[2].value+times[3].value)/1e7
                 row[name] = time.perf_counter()-start
             print(row,flush=True)
             results.append(row)
