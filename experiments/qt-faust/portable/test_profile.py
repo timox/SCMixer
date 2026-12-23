@@ -119,6 +119,20 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | {"layout": {"studio": invalid}}), out)
 
+    def test_portable_build_requires_model_revisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = dict(format="scmixer.mixer.v2", first=[9, 1, 3], strips=[DEFAULT] * 3)
+            with self.assertRaisesRegex(ValueError, "révisions"):
+                generate(json.dumps(data), out, require_export=True)
+            data["model"] = dict(id="preset-48", revision="a" * 64, layoutRevision="b" * 64)
+            data["layout"] = dict(console=True, arrangement="compression",
+                                  studio={"s0.gain": [0, 0, "dial", {"size": "small", "font": 14}]})
+            generate(json.dumps(data), out, require_export=True)
+            manifest = json.loads((out / "model.json").read_text())
+            self.assertEqual(manifest["model"], data["model"])
+            self.assertEqual(manifest["layout"], data["layout"])
+
     def test_numeric_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

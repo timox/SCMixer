@@ -98,3 +98,30 @@ Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workfl
 SCMixer exige désormais l’API **2.0** (TimoxVasio **1.3.5**). Il conserve l’ouverture des seules entrées nécessaires introduite par la PR #43. L’ancien `/api/v1/application-profiles` n’existe plus : SCMixer ne modifie aucun défaut global ni profil par nom d’exécutable. Les nombres annoncés par TimoxVasio et un éventuel profil explicitement associé au processus doivent permettre les canaux utilisés par la session. Les routes configurées désignent un PID et son `processStart` ; une connexion d’une instance terminée n’est jamais réutilisée par son seul nom.
 
 La distribution embarque aussi VSTPlugin 0.6.2, obtenu depuis l’archive officielle avec une empreinte SHA-256 imposée. Avant de créer le brouillon, le runner installe puis répare la même version dans un dossier temporaire : fichier altéré restauré, session conservée et extension VST présente. Les journaux et `repair-report.json` sont dans l’artefact `SCMixer-repair-<sha>`. Le Setup est conservé séparément, même si cette qualification échoue.
+
+### Modèle, maquette et exécutable
+
+Dans SCMixer, enregistrez le circuit sonore comme modèle, ouvrez **Préparer la maquette…**
+puis **Modifier la maquette…**. Le mode **Agencer** donne accès aux cases et aux propriétés
+des commandes de chaque platine. Enregistrez la maquette avant d’exporter ou de copier le JSON.
+
+L’[OpenAPI SCMixer](../engine/openapi.yaml) décrit l’objet **Modèle** et ses opérations.
+Le circuit sauvegardé et sa présentation ont chacun leur révision.
+`GET /api/models/{id}` est le point d’accès à ces deux révisions, au profil, aux diagnostics du
+circuit et à l’exécutable associé. `PUT /api/models/{id}/layout` reçoit le JSON de la
+maquette et les révisions lues. Il vérifie les commandes, les formes, les positions,
+les libellés, les couleurs et l’icône. À chaque export ou copie,
+`POST /api/models/{id}/export` relit le modèle et la maquette enregistrée, valide leurs
+révisions et renvoie le JSON complet à compiler. Une révision concurrente entraîne un
+`409 MODEL_LAYOUT_CHANGED`. Rouvrez le modèle pour travailler sur sa dernière maquette.
+
+Collez le JSON exporté dans le champ `model` de la compilation Windows et lancez le workflow
+manuellement. Le ZIP contient l’exécutable et son `build.json`. Dans le menu **GitHub Actions**
+de la maquette, **Associer un build…** charge ce manifeste et appelle
+`PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux
+révisions. Il enregistre le nom du fichier, la version Windows et l’identifiant du run.
+Un changement de disposition marque l’exécutable précédent comme issu d’une ancienne révision.
+Les workflows **Compilation modèle portable** et **Mixxx Windows** (banc DSP)
+sont lancés à la demande. Les PR exécutent les tests de contrat JSON et les
+tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
+workflow portable est lancé.

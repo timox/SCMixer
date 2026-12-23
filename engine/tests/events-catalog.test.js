@@ -50,7 +50,7 @@ test('catalogue des événements : les abonnés existent et citent l’événeme
     for (const f of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, f.name);
       if (f.isDirectory()) walk(p);
-      else if (/\.(cpp|qml)$/.test(f.name)) files.set(basename(p), p);
+      else if (/\.(cpp|h|qml)$/.test(f.name)) files.set(basename(p), p);
     }
   };
   for (const dir of ['../desktop/src', '../desktop/qml']) if (existsSync(join(root, dir))) walk(join(root, dir));

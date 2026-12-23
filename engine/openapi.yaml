@@ -51,6 +51,7 @@ tags:
   - name: Sources
   - name: Sorties
   - name: Variantes DSP
+  - name: Modèles
 
 paths:
   /api/state:
@@ -1692,6 +1693,100 @@ paths:
                   problems: { type: array, items: { type: string } }
                   profile: { type: object, description: Profil Mixer numérique lorsqu’il est compilable. }
         "404": { $ref: "#/components/responses/Error" }
+  /api/models:
+    get:
+      tags: [Modèles]
+      summary: Lister les modèles enregistrés avec leurs sorties
+      responses:
+        "200":
+          description: Identifiants et noms disponibles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    createdAt: { type: string }
+                    withOutputs: { const: true }
+  /api/models/{id}:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    get:
+      tags: [Modèles]
+      summary: Lire le modèle, son profil compilable, sa maquette et son exécutable
+      responses:
+        "200":
+          description: Profil ou diagnostics audio, révision, disposition et version du portable associé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortableModel" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/layout:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    put:
+      tags: [Modèles]
+      summary: Vérifier et enregistrer la maquette associée à la révision du modèle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelLayout" }
+      responses:
+        "200":
+          description: Maquette validée avec sa nouvelle révision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelLayout" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/export:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    post:
+      tags: [Modèles]
+      summary: Valider les révisions audio et graphique, puis produire le JSON pour la compilation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ModelRevisions"
+                - type: object
+                  properties:
+                    scmixerVersion: { type: string }
+      responses:
+        "200":
+          description: Profil portable validé, sans déclenchement de compilation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortableExport" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/executable:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    put:
+      tags: [Modèles]
+      summary: Associer un exécutable versionné issu du build à ce modèle
+      description: Réutilise les métadonnées de build.json. Les révisions doivent correspondre à l’export sauvegardé.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelExecutable" }
+      responses:
+        "200":
+          description: Exécutable associé au modèle. Aucune exécution ni téléchargement.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelExecutable" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/presets/{id}/apply:
     parameters: [ { $ref: '#/components/parameters/PresetId' } ]
     post:
@@ -1995,6 +2090,20 @@ x-websocket:
         required: [probes]
         properties:
           probes: { $ref: '#/components/schemas/ModelProbes' }
+    models.changed:
+      description: Propriétés confirmées après l’enregistrement d’une maquette ou l’association d’un exécutable. La suppression du preset modèle publie removed.
+      data:
+        type: object
+        required: [id, revision]
+        properties:
+          id: { type: string }
+          removed: { const: true }
+          revision: { type: integer, minimum: 1 }
+          maquette: { $ref: "#/components/schemas/ModelLayout" }
+          executable:
+            oneOf:
+              - $ref: "#/components/schemas/ModelExecutable"
+              - type: 'null'
     presets.changed:
       description: Un preset a été créé ou supprimé (removed). Relire GET /api/presets.
       data:
@@ -2197,6 +2306,146 @@ components:
       description: Sortie confirmée
       content: { application/json: { schema: { $ref: '#/components/schemas/Output' } } }
   schemas:
+    ModelRevisions:
+      type: object
+      required: [revision, layoutRevision]
+      properties:
+        revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+        layoutRevision: { type: string, pattern: '^([a-f0-9]{64})?$', description: Vide avant le premier enregistrement. }
+    ModelReference:
+      allOf:
+        - $ref: "#/components/schemas/ModelRevisions"
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
+    ConsoleLayout:
+      type: object
+      additionalProperties: false
+      properties:
+        console: { const: true, description: Grille de deux cases par tranche. Sans cette propriété, grille historique. }
+        arrangement: { enum: [mix, eq, compression], description: Disposition initiale de la console. }
+        verticalEq: { type: boolean }
+        labels: { type: object, additionalProperties: { type: string, maxLength: 12 } }
+        columnLabels: { type: object, additionalProperties: { type: string, maxLength: 32 } }
+        columnOrder: { type: array, items: { type: integer, minimum: 0, maximum: 127 } }
+        studio:
+          type: object
+          description: Position et apparence de chaque commande, indexée par son identifiant dans le profil.
+          additionalProperties:
+            type: array
+            minItems: 3
+            maxItems: 4
+            prefixItems:
+              - { type: integer, minimum: 0, maximum: 7 }
+              - { type: integer, minimum: 0, maximum: 2047 }
+              - { enum: ['', dial, vertical, horizontal, number] }
+              - type: object
+                additionalProperties: false
+                properties:
+                  label: { type: string, maxLength: 24 }
+                  color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+                  size: { enum: [small, normal, large] }
+                  font: { enum: [11, 12, 14, 16] }
+    ModelLayout:
+      allOf:
+        - $ref: "#/components/schemas/ModelRevisions"
+        - type: object
+          required: [layout, icon]
+          properties:
+            layout: { $ref: "#/components/schemas/ConsoleLayout" }
+            icon: { type: string, contentEncoding: base64, maxLength: 54616 }
+    ModelExecutable:
+      type: object
+      required: [model, version, executable, run]
+      properties:
+        model: { $ref: "#/components/schemas/ModelReference" }
+        version: { type: string, example: 1.0.0-build.42 }
+        executable: { type: string, example: SCMixer-Mixxx-1.0.0-build.42.exe }
+        run: { type: string, description: Identifiant du run GitHub Actions. }
+        current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
+    PortableModel:
+      type: object
+      required: [id, name, revision, eventRevision, graph, columns, common, outputs, maquette, executable]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        revision: { type: string }
+        eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
+        graph:
+          type: object
+          description: Graphe sonore sauvegardé. Les instances DSP sont les étapes ordonnées de chaque couloir, y compris les instances contournées. Ce graphe local ne fait pas partie du JSON de compilation.
+          required: [sources, lanes, outputChannels, outputDestinations]
+          properties:
+            lanes: { type: array, items: { $ref: "#/components/schemas/Lane" } }
+            sources: { type: array, items: { type: object } }
+            outputChannels:
+              type: object
+              properties:
+                master: { type: integer, minimum: 1 }
+                cue: { type: integer, minimum: 1 }
+            outputDestinations:
+              type: object
+              properties:
+                master: { type: [string, 'null'] }
+                cue: { type: [string, 'null'] }
+        columns: { type: array, items: { type: object } }
+        common: { type: array, items: { type: object } }
+        outputs: { type: array, items: { type: object } }
+        problems: { type: array, items: { type: string } }
+        profile: { $ref: "#/components/schemas/PortableProfile" }
+        maquette: { $ref: "#/components/schemas/ModelLayout" }
+        executable:
+          oneOf:
+            - $ref: "#/components/schemas/ModelExecutable"
+            - type: 'null'
+    PortableProfile:
+      type: object
+      required: [first, strips]
+      description: Réglages des tranches dans l’ordre du circuit, suivies de Master et Cue. Le programme conserve l’ordre et les répétitions des traitements.
+      properties:
+        first: { type: array, minItems: 3, maxItems: 130, items: { type: integer, minimum: 1, maximum: 255 }, description: Premier canal de chaque paire stéréo. }
+        strips:
+          type: array
+          minItems: 3
+          maxItems: 130
+          items:
+            type: array
+            minItems: 11
+            maxItems: 11
+            description: Gain, Air, Présence, Corps, Grave, fréquence et résonance du filtre, filtre actif, volume, muet et Cue.
+            items: { type: number }
+        program:
+          type: array
+          description: Une chaîne par entrée. Chaque étape commence par le type (0 EQ, 1 VCF, 2 compresseur multibande), le contrôle en façade et le bit actif, suivis des arguments du traitement.
+          items:
+            type: array
+            items:
+              type: array
+              minItems: 5
+              maxItems: 48
+              prefixItems:
+                - { enum: [0, 1, 2] }
+                - { enum: [0, 1] }
+                - { enum: [0, 1] }
+              items: { type: number }
+        stripOptions:
+          type: array
+          description: Coupe-DC, lissages d’entrée et de volume, multiplicateur et décalage d’entrée pour chaque tranche et bus.
+          items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
+        stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
+    PortableExport:
+      allOf:
+        - $ref: "#/components/schemas/PortableProfile"
+        - type: object
+          required: [format, modelName, model, layout]
+          properties:
+            format: { const: scmixer.mixer.v2 }
+            modelName: { type: string }
+            model: { $ref: "#/components/schemas/ModelReference" }
+            layout: { $ref: "#/components/schemas/ConsoleLayout" }
+            icon: { type: string, contentEncoding: base64 }
+            scmixerVersion: { type: string }
     WasapiEndpoint:
       type: object
       required: [id, name, interface, channels, sampleRate]
@@ -3078,7 +3327,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, LANE_CHANGED, NO_DESTINATION, CYCLE, BUS_IN_USE, MAX_BANDS, MAX_DEPTH, SUM_REQUIRED, VST3_LAYOUT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
+              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, LANE_CHANGED, MODEL_LAYOUT_CHANGED, NO_DESTINATION, CYCLE, BUS_IN_USE, MAX_BANDS, MAX_DEPTH, SUM_REQUIRED, VST3_LAYOUT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, INTERNAL]
               description: >
                 VALIDATION 400, NOT_FOUND 404, CHANNEL_OVERLAP 409, CHANNEL_LIMIT 400,
                 ENGINE_NOT_RUNNING 409, ENGINE_BUSY 409, ENGINE_RESTART_REQUIRED 409, MODEL_UNAVAILABLE 409, TIMOXVASIO_NOT_READY 409, BENCH_RUNNING 409, BENCH_NOT_RUNNING 409,

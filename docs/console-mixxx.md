@@ -110,41 +110,37 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
 
 Voir le [parcours de préparation et d’association d’une maquette](preparer-une-maquette-portable.md) pour les étapes dans SCMixer.
 
-L’aperçu et l’export local fonctionnent sans compte GitHub. Dans **Session**,
-choisissez **Préparer la maquette…** sur un modèle enregistré. Après vérification
-et association de la maquette, **Exporter pour GitHub Actions…** enregistre un
-fichier `Mixer.scmixer.json` au format `scmixer.mixer.v2`.
+Dans **Session**, ouvrez **Préparer la maquette…** sur un modèle enregistré.
+Vérifiez les entrées, Master et Cue, puis cliquez sur **Enregistrer la
+maquette**. **Exporter le JSON…** produit `Mixer.scmixer.json` après validation
+par le moteur SCMixer. Vous pouvez aussi copier le JSON depuis le menu **GitHub Actions**.
 
-`first` donne le premier canal de chaque paire d’entrée, puis de Master et Cue.
-`strips` contient les valeurs initiales de chaque tranche. `program` contient
-la suite d’effets de chaque tranche dans l’ordre du circuit. `stripScales`
-contient, si nécessaire, les coefficients appliqués à la sommation.
-`stripOptions` porte le coupe-DC, les temps de lissage et les réglages de lecture d’entrée. `layout`
-contient les choix de présentation, dont l’ordre visuel des colonnes et les
-libellés. Gardez le modèle SCMixer pour modifier le circuit.
-
-Pour envoyer le fichier plus tard, même après avoir fermé SCMixer, utiliser GitHub CLI dans son dossier. Le nom public est facultatif.
+Ouvrez **Actions → Compilation modèle portable → Run workflow**, collez le JSON
+dans `model` et lancez la compilation. Chaque exécution produit le portable
+pour le modèle demandé. Le banc **Mixxx Windows** se lance lui aussi à la demande.
+Pour transmettre le fichier avec GitHub CLI, utilisez la commande ci-dessous
+depuis le dossier du fichier. Le compte GitHub doit pouvoir lancer les workflows
+du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa disposition.
 
 ```sh
 gh workflow run mixxx-portable.yml --repo timox/SCMixer --ref main -F model=@Mixer.scmixer.json -f "model_name=4x2 input from Mixxx - 2EQ - output Master and Cue"
 ```
 
-Pour lancer la compilation, installer [GitHub CLI](https://cli.github.com/) sur le poste qui exécute SCMixer, puis se connecter une fois avec `gh auth login` à github.com. Le compte doit pouvoir lancer les workflows de timox/SCMixer (Actions en écriture). Le poste de lecture du ZIP n’a besoin ni de GitHub CLI ni de SuperCollider.
+Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa
+version sur le modèle d’origine, importez le `build.json` via **GitHub Actions →
+Associer un build…** dans SCMixer.
 
-1. Dans **Session**, enregistrer un modèle DJ avec sorties, puis ouvrir **Préparer la maquette…**. Vérifier les paires d’entrée, Master et Cue dans l’aperçu.
-2. Examiner **Constantes du modèle** et cliquer sur **Associer la maquette**. Exporter le seul fichier `Mixer.scmixer.json` avec **Exporter pour GitHub Actions…**.
-3. Envoyer le fichier à l’aide de la commande ci-dessus. GitHub reçoit les indices de canaux et les valeurs de réglage, ainsi que l’éventuel nom public fourni à la commande. Vérifier que les tâches portable, verify-zip et draft ont réussi, puis extraire tout le ZIP du brouillon et lancer l’exécutable versionné.
-
-Le générateur suit les chaînes stéréo composées de gain, DJ EQ 4, DJ VCF
-et compresseur multibande, avec mixage vers Master et Cue. Le nombre de sondes correspond aux entrées
-et sorties stéréo. Les limites et les traitements indisponibles sont détaillés
-dans le [guide de préparation](preparer-une-maquette-portable.md).
+Le JSON au format `scmixer.mixer.v2` contient `program` pour l’ordre des effets,
+`first` et `strips` pour les canaux et leurs valeurs initiales, `layout` pour
+la présentation, et `model` pour l’identifiant et les deux révisions. Les options
+`stripScales` et `stripOptions` conservent le gain de sommation, le coupe-DC, les
+lissages et les réglages de lecture d’entrée.
 
 ### Versions portables Windows
 
 Le champ `version` de `experiments/qt-faust/portable/model.json` versionne le modèle DJ indépendamment de SCMixer. Chaque profil compilé est identifié par le SHA-256 de son fichier `model.json`. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
 
-Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42.exe`. Le numéro provient du workflow **Compilation modèle portable**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ afin de ne pas transmettre de nom privé. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 1.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
+Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42.exe`. Le numéro provient du workflow **Compilation modèle portable**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 1.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Une exécution manuelle sur main, dépose le ZIP contrôlé dans une nouvelle release **draft**. Elle reste privée aux collaborateurs disposant des droits nécessaires. Les PR produisent uniquement un artefact de test. L’EXE a besoin des DLL de son dossier.
 

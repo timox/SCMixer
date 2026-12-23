@@ -521,3 +521,111 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   assert.deepEqual(result.program[0][0].slice(5), [1, 0.6, 0, 1, 2]);
   assert.deepEqual(result.stripOptions[0], [1, 0, 2, 2.24, -0.125]);
 });
+
+test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
+  assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
+  const events = [];
+  const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
+  t.after(() => ws.close());
+  ws.on('message', (raw) => {
+    const { type, data } = JSON.parse(String(raw));
+    if (type === 'models.changed') events.push(data);
+  });
+  await once(ws, 'open');
+  const flushEvents = async () => {
+    const pong = once(ws, 'pong', { signal: AbortSignal.timeout(5000) });
+    ws.ping();
+    await pong;
+  };
+  const modelPath = '/api/models/' + created.id;
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  for (const route of [
+    '/api/models',
+    '/api/models/{id}',
+    '/api/models/{id}/layout',
+    '/api/models/{id}/export',
+    '/api/models/{id}/executable',
+  ]) {
+    assert.ok(Object.values(spec.paths[route]).some((p) => p.tags?.includes('Modèles')));
+  }
+  const { body: model } = await h.call('GET', modelPath);
+  const initial = model.maquette;
+  const firstLane = model.graph.lanes.find((lane) => lane.sourceId === model.graph.sources[0].id);
+  const variants = firstLane.steps.filter((step) => step.type === 'processing' && step.variant);
+  assert.equal(variants.length, 2);
+  assert.notEqual(variants[0].id, variants[1].id);
+  assert.ok(variants.every((step) => step.model && step.settings));
+  assert.equal(model.columns.length, 4);
+  assert.deepEqual(initial.layout, { console: true });
+  assert.equal(model.executable, null);
+  const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
+  assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
+  const layout = {
+    console: true,
+    labels: { gain: 'Trim' },
+    studio: {
+      's0.gain': [0, 0, 'dial'],
+      's0.level': [1, 0, 'vertical', { color: '#18ab78', font: 16, size: 'large' }],
+      's1.gain': [0, 0, 'dial'],
+      's0.frequency': [0, 0, 'dial'],
+    },
+  };
+  const draft = { ...revisions, layout, icon: '' };
+  for (const [key, cell] of [
+    ['s0.missing', [0, 0, 'dial']],
+    ['s0.mute', [1, 0, 'dial']],
+    ['s0.volume', [2, 0, 'dial']],
+    ['s0.air', [0, 0, 'dial']],
+    ['s0.level', [1, 0, 'vertical', { color: 'danger' }]],
+  ]) {
+    const bad = await h.call('PUT', modelPath + '/layout', {
+      ...draft,
+      layout: { ...layout, studio: { ...layout.studio, [key]: cell } },
+    });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+  }
+  const saved = await h.call('PUT', modelPath + '/layout', draft);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const reloaded = (await h.call('GET', modelPath)).body;
+  assert.deepEqual(reloaded.maquette, saved.body);
+  assert.equal(reloaded.eventRevision, 1);
+  await flushEvents();
+  assert.deepEqual(events, [{ id: created.id, revision: 1, maquette: saved.body, executable: null }]);
+  assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
+  assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 409);
+  const latest = { ...revisions, layoutRevision: saved.body.layoutRevision };
+  const exported = await h.call('POST', modelPath + '/export', latest);
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.deepEqual(exported.body.model, { id: created.id, ...latest });
+  assert.deepEqual(exported.body.layout, layout);
+  assert.equal(exported.body.graph, undefined);
+  assert.deepEqual(exported.body.first, [1, 3, 5, 7, 1, 3]);
+  const executable = {
+    model: exported.body.model,
+    run: '12345',
+    version: '1.0.0-build.12',
+    executable: 'SCMixer-Mixxx-1.0.0-build.12.exe',
+  };
+  assert.equal(
+    (await h.call('PUT', modelPath + '/executable', { ...executable, model: { ...executable.model, id: 'preset-99' } }))
+      .status,
+    400,
+  );
+  assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 200);
+  assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: true });
+  await flushEvents();
+  assert.deepEqual(events.at(-1).executable, { ...executable, current: true });
+  const changed = await h.call('PUT', modelPath + '/layout', {
+    ...draft,
+    ...latest,
+    layout: { ...layout, verticalEq: true },
+  });
+  assert.equal(changed.status, 200);
+  assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });
+  await flushEvents();
+  assert.deepEqual(events.at(-1).executable, { ...executable, current: false });
+  assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 409);
+});

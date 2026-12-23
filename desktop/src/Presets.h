@@ -32,7 +32,7 @@ public:
 signals:
     void portableChanged();
     void previewRequested(const QString &name, const QByteArray &profile, const QString &revision,
-                          const QJsonArray &constants);
+                          const QJsonArray &constants, const QString &id);
     void probesLoaded(const QVariantList &probes);
     void listChanged();
     void errorChanged();
@@ -42,7 +42,8 @@ signals:
 private:
     void portableState(const QString &phase, const QString &message);
     QVariantMap m_portable;
-    QString m_selected;
+    QString m_selected, m_pendingModel;
+    QJsonObject m_pendingModelEvent;
     quint64 m_ticket = 0;
     void setError(const QString &message);
     void mutate(const ApiRoutes::Operation &route, const QVariantMap &body = {}, quint64 request = 0);

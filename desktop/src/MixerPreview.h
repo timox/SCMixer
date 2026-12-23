@@ -1,12 +1,29 @@
 #pragma once
-#include <QSettings>
 #include <memory>
 #include <QtEndian>
+#include "ApiClient.h"
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
-// Independent copy of the validated preset. No driver, live session or network.
+// Preview uses a local copy of the sound parameters. The API owns model metadata and exports.
 class MixerPreview : public QDialog
 {
+public:
+    enum class ModelAction { Save, Export, Executable };
+    using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
+
+private:
+    ModelRequest requestModel;
+    QString modelRevision, layoutRevision;
+    QJsonObject executable;
+    bool pending = false;
+    bool dirty = false;
+    bool conflicted = false;
+    QString synchronization;
+    quint64 snapshotTicket = 0;
+    std::function<void()> modelDisplayed;
+
+    QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
+
     std::unique_ptr<Strip[]> strips;
     QJsonObject recipe, circuit;
     QStringList problems;
@@ -17,64 +34,7 @@ class MixerPreview : public QDialog
     QObject *theme;
     std::function<bool(QString, QString, QString)> openSheet;
     QScrollArea *scroll;
-    QString settingsPath, settingsNotice;
-    std::function<void(const QString &)> reportSettingsError;
-
-    void settingsFailure(const QString &operation, const QString &error)
-    {
-        const auto detail = tr("%1 · %2 · %3").arg(operation, QDir::toNativeSeparators(settingsPath), error);
-        settingsNotice = tr("Réglages valables dans cette fenêtre. %1").arg(detail);
-        if (reportSettingsError)
-            reportSettingsError(detail);
-    }
-
-    void saveSettings(const QString &operation)
-    {
-        QDir().mkpath(QFileInfo(settingsPath).absolutePath());
-        const auto bytes = QJsonDocument(QJsonObject{{"associated", associated},
-                                                     {"layout", layoutOptions},
-                                                     {"icon", QString::fromLatin1(icon.toBase64())}})
-                               .toJson(QJsonDocument::Compact);
-        QSaveFile file(settingsPath);
-        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-            settingsFailure(operation, file.errorString());
-        else
-            settingsNotice.clear();
-    }
-
-    void loadSettings(const QString &revision)
-    {
-        const QSettings userFile(QSettings::IniFormat, QSettings::UserScope, QCoreApplication::organizationName(),
-                                 QCoreApplication::applicationName());
-        settingsPath = QFileInfo(userFile.fileName()).absoluteDir().filePath("portable-v2/" + revision + ".json");
-        QFile file(settingsPath);
-        if (!file.exists()) {
-            const QSettings legacy;
-            const auto key = "portable/scmixer.mixer.v2/" + revision;
-            associated = legacy.value(key).toBool();
-            layoutOptions = QJsonDocument::fromJson(legacy.value(key + "-layout").toByteArray()).object();
-            icon = legacy.value(key + "-icon").toByteArray();
-            return;
-        }
-        const auto operation = tr("Lire les réglages de la maquette");
-        if (!file.open(QIODevice::ReadOnly)) {
-            settingsFailure(operation, file.errorString());
-            return;
-        }
-        QJsonParseError parse;
-        const auto data = QJsonDocument::fromJson(file.readAll(), &parse).object();
-        if (file.error() != QFileDevice::NoError || parse.error != QJsonParseError::NoError
-            || !data["associated"].isBool() || !data["layout"].isObject() || !data["icon"].isString()) {
-            settingsFailure(operation,
-                            file.error() != QFileDevice::NoError          ? file.errorString()
-                                : parse.error != QJsonParseError::NoError ? parse.errorString()
-                                                                          : tr("Structure JSON invalide"));
-            return;
-        }
-        associated = data["associated"].toBool();
-        layoutOptions = data["layout"].toObject();
-        icon = QByteArray::fromBase64(data["icon"].toString().toLatin1());
-    }
+    std::function<void(const QString &)> reportError;
 
     static constexpr int iconLimit = 40 * 1024;
 
@@ -136,9 +96,6 @@ class MixerPreview : public QDialog
             for (const auto &item : steps) {
                 const auto stage = item.toObject();
                 auto label = new QLabel(stage["label"].toString()
-                                        + (!stage["portableTag"].isNull() && stage["portableTag"].isString()
-                                               ? tr(" · Portable")
-                                               : QString())
                                         + (stage["bypass"].toBool() ? tr(" · Contourné") : QString()));
                 label->setTextFormat(Qt::PlainText);
                 label->setWordWrap(true);
@@ -220,13 +177,27 @@ class MixerPreview : public QDialog
     bool editLayout()
     {
         QDialog dialog(this);
+        const auto openedRevision = layoutRevision;
         dialog.setWindowTitle(tr("Modifier la maquette"));
         auto content = new QVBoxLayout(&dialog);
         auto studio = new QCheckBox(tr("Studio graphique · déplacer et choisir les commandes"));
         studio->setObjectName("mixer-studio");
+        if (layoutOptions["console"].toBool())
+            studio->setText(tr("Agencer · poignées et cases libres"));
         studio->setEnabled(!recipe.value("strips").toArray().isEmpty());
-        studio->setChecked(layoutOptions.value("studio").isObject());
+        studio->setChecked(!layoutOptions["console"].toBool() && layoutOptions.value("studio").isObject());
         auto mode = new QHBoxLayout;
+        const bool console = layoutOptions["console"].toBool();
+        auto arrangement = new QComboBox;
+        arrangement->setObjectName("console-arrangement");
+        arrangement->addItem(tr("Mixage"), "mix");
+        arrangement->addItem(tr("Égalisation"), "eq");
+        arrangement->addItem(tr("Compression"), "compression");
+        arrangement->setCurrentIndex(qMax(0, arrangement->findData(layoutOptions["arrangement"].toString("mix"))));
+        arrangement->setVisible(console);
+        if (console)
+            mode->addWidget(new QLabel(tr("Disposition")));
+        mode->addWidget(arrangement);
         mode->addWidget(studio);
         mode->addStretch();
         auto showLabels = new QPushButton(tr("Libellés"));
@@ -423,7 +394,12 @@ class MixerPreview : public QDialog
                     renamed.insert(caption->key, label);
             }
             QJsonObject options;
-            if (studio->isChecked())
+            if (console) {
+                options["console"] = true;
+                if (arrangement->currentData().toString() != "mix")
+                    options["arrangement"] = arrangement->currentData().toString();
+            }
+            if (studio->isChecked() || !studioItems.isEmpty())
                 options["studio"] = studioItems;
             if (vertical->isChecked())
                 options.insert("verticalEq", true);
@@ -463,6 +439,7 @@ class MixerPreview : public QDialog
         QTimer redraw;
         redraw.setSingleShot(true);
         redraw.setInterval(0);
+        auto lastArrangement = arrangement->currentIndex();
         auto refresh = [&] {
             auto horizontal = live->horizontalScrollBar();
             auto vertical = live->verticalScrollBar();
@@ -473,13 +450,24 @@ class MixerPreview : public QDialog
             auto previousScroll = previousTabs ? qobject_cast<QScrollArea *>(previousTabs->currentWidget()) : nullptr;
             const int left = previousScroll ? previousScroll->horizontalScrollBar()->value() : 0;
             const int top = previousScroll ? previousScroll->verticalScrollBar()->value() : 0;
+            QHash<QString, bool> folds;
+            if (old && lastArrangement == arrangement->currentIndex())
+                for (auto *button : old->findChildren<QToolButton *>())
+                    if (button->objectName().endsWith("-fold"))
+                        folds.insert(button->objectName(), button->isChecked());
+            lastArrangement = arrangement->currentIndex();
             delete old;
             Mixer::Surface *draftSurface = nullptr;
-            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface, [&](const QJsonObject &items) {
+            const Mixer::StudioEdit edit = studio->isChecked() ? Mixer::StudioEdit([&](const QJsonObject &items) {
                 studioItems = items;
                 redraw.start();
-            });
+            })
+                                                               : Mixer::StudioEdit{};
+            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface, edit);
             live->setWidget(widget);
+            for (auto it = folds.cbegin(); it != folds.cend(); ++it)
+                if (auto *button = widget->findChild<QToolButton *>(it.key()))
+                    button->setChecked(it.value());
             if (auto tabs = widget->findChild<QTabWidget *>()) {
                 tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
                 if (auto page = qobject_cast<QScrollArea *>(tabs->currentWidget())) {
@@ -523,6 +511,7 @@ class MixerPreview : public QDialog
         };
         connect(&redraw, &QTimer::timeout, &dialog, refresh);
         connect(studio, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
+        connect(arrangement, &QComboBox::currentIndexChanged, &redraw, qOverload<>(&QTimer::start));
         connect(vertical, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
         for (const auto &entry : fields)
             connect(entry.second, &QLineEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
@@ -540,6 +529,11 @@ class MixerPreview : public QDialog
         errorLabel->hide();
         content->insertWidget(content->count() - 1, errorLabel);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+            if (conflicted || layoutRevision != openedRevision) {
+                errorLabel->setText(tr("Le modèle ou sa maquette a changé. Fermez puis rouvrez la maquette."));
+                errorLabel->show();
+                return;
+            }
             QString error;
             const auto options = collect(&error);
             if (!error.isEmpty()) {
@@ -548,11 +542,12 @@ class MixerPreview : public QDialog
                 return;
             }
             const bool changed = options != layoutOptions || draftIcon != icon;
-            if (changed)
+            if (changed) {
                 associated = false;
+                dirty = true;
+            }
             layoutOptions = options;
             icon = draftIcon;
-            saveSettings(tr("Enregistrer les réglages de la maquette"));
             dialog.accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -606,35 +601,110 @@ class MixerPreview : public QDialog
     }
 
 public:
+    void observeModel(ApiClient &api, const QString &id)
+    {
+        connect(&api, &ApiClient::eventReceived, this, [this, id](const QString &type, const QJsonObject &data) {
+            if (type != "models.changed" || data["id"].toString() != id)
+                return;
+            ++snapshotTicket;
+            applyModelChange(data);
+        });
+        auto reconnect = [this, &api, id] {
+            const auto ticket = ++snapshotTicket;
+            if (!api.isConnected()) {
+                synchronization
+                    = tr("Connexion au moteur interrompue. La maquette sera resynchronisée à la reconnexion.");
+                modelDisplayed();
+                return;
+            }
+            synchronization = tr("Resynchronisation du modèle…");
+            modelDisplayed();
+            api.request(ApiRoutes::getModelsById(id), this, [this, ticket](const ApiClient::Result &result) {
+                if (ticket != snapshotTicket)
+                    return;
+                if (!result.code.isEmpty()) {
+                    synchronization = tr("Resynchronisation impossible · %1 · %2").arg(result.code, result.message);
+                    if (reportError)
+                        reportError(synchronization);
+                    modelDisplayed();
+                    return;
+                }
+                applyModelChange(QJsonObject::fromVariantMap(result.body.toMap()));
+            });
+        };
+        connect(&api, &ApiClient::connectedChanged, this, reconnect);
+        if (!api.isConnected())
+            reconnect();
+    }
+
+    // Changes to the persisted model arrive on the engine event channel for every open editor.
+    void applyModelChange(const QJsonObject &change)
+    {
+        synchronization.clear();
+        const auto saved = change["maquette"].toObject();
+        if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
+            conflicted = true;
+        } else {
+            const auto next = saved["layoutRevision"].toString();
+            const auto options = saved["layout"].toObject();
+            const auto image = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
+            const bool differs = options != layoutOptions || image != icon;
+            if (next != layoutRevision && dirty && differs) {
+                conflicted = true;
+            } else if (next != layoutRevision || !differs) {
+                layoutRevision = next;
+                layoutOptions = options;
+                icon = image;
+                dirty = false;
+                associated = !next.isEmpty();
+                if (differs)
+                    rebuildSurface();
+            }
+            executable = change["executable"].toObject();
+        }
+        modelDisplayed();
+    }
+
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
-                 const QJsonArray &constants, std::function<void(const QString &)> reportSettingsError = {})
-        : modelName(name)
+                 const QJsonArray &constants, std::function<void(const QString &)> reportError, ModelRequest request)
+        : requestModel(std::move(request))
+        , modelRevision(revision)
+        , modelName(name)
         , sourceVersion(installedVersion())
         , theme(theme)
         , openSheet(openSheet)
-        , reportSettingsError(std::move(reportSettingsError))
+        , reportError(std::move(reportError))
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
-        loadSettings(revision);
+        const auto data = QJsonDocument::fromJson(profile).object();
+        const auto saved = data["maquette"].toObject();
+        layoutOptions = saved["layout"].toObject();
+        layoutRevision = saved["layoutRevision"].toString();
+        associated = !layoutRevision.isEmpty();
+        icon = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
+        executable = data["executable"].toObject();
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
-        const auto data = QJsonDocument::fromJson(profile).object();
-        if (data.contains("columns")) {
-            circuit = data;
-            recipe = data["profile"].toObject();
-            for (const auto &problem : data["problems"].toArray())
-                problems.append(problem.toString());
-        } else {
-            recipe = data;
-        }
-        auto description = new QLabel(tr("Maquette du modèle · %1 tranche(s) stéréo · Master et Cue")
-                                          .arg(circuit.isEmpty() ? qMax(0, recipe["strips"].toArray().size() - 2)
-                                                                 : circuit["columns"].toArray().size()));
+        circuit = data;
+        recipe = data["profile"].toObject();
+        for (const auto &problem : data["problems"].toArray())
+            problems.append(problem.toString());
+        auto description = new QLabel(
+            tr("Maquette du modèle · %1 tranche(s) stéréo · Master et Cue").arg(circuit["columns"].toArray().size()));
         description->setWordWrap(true);
         layout->addWidget(description);
-        recipe.insert("format", "scmixer.mixer.v2");
-        recipe.insert("modelName", modelName);
+        auto build = new QLabel;
+        build->setWordWrap(true);
+        layout->addWidget(build);
+        const auto showBuild = [this, build] {
+            build->setText(executable.isEmpty()
+                               ? tr("Exécutable · aucun build associé")
+                               : tr("Exécutable · %1 · %2%3")
+                                     .arg(executable["executable"].toString(), executable["version"].toString(),
+                                          executable["current"].toBool() ? QString() : tr(" · révision précédente")));
+        };
+        showBuild();
         scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         rebuildSurface();
@@ -694,31 +764,79 @@ public:
         github->setMenu(actions);
         auto copy = actions->addAction(tr("Copier le JSON pour le workflow"));
         copy->setObjectName("copy-portable-json");
-        connect(copy, &QAction::triggered, this, [this, status] {
-            if (!associated || !compatibilityError().isEmpty())
-                return;
-            QApplication::clipboard()->setText(QString::fromUtf8(exportBytes()));
-            status->setText(tr("JSON copié. Collez-le dans le champ model du workflow."));
-        });
         actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
             if (!QDesktopServices::openUrl(
                     QUrl("https://github.com/timox/SCMixer/actions/workflows/mixxx-portable.yml")))
                 status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
-        auto associate = buttons->addButton(tr("Associer la maquette"), QDialogButtonBox::ActionRole);
+        auto associate = buttons->addButton(tr("Enregistrer la maquette"), QDialogButtonBox::ActionRole);
         associate->setObjectName("associate-mixer-layout");
+        auto import = actions->addAction(tr("Associer un build…"));
         auto updateStatus = [=] {
             const auto error = compatibilityError();
-            associate->setEnabled(error.isEmpty() && !associated);
-            save->setEnabled(error.isEmpty() && associated);
+            customize->setEnabled(!pending && !conflicted);
+            associate->setEnabled(!pending && synchronization.isEmpty() && !conflicted && surface && !associated);
+            save->setEnabled(!pending && synchronization.isEmpty() && !conflicted && error.isEmpty() && associated);
             copy->setEnabled(save->isEnabled());
-            auto message = !error.isEmpty() ? error
-                : associated                ? tr("Maquette associée à cette révision. Export local disponible.")
-                             : tr("Vérifiez les commandes et les constantes, puis associez la maquette.");
-            if (!settingsNotice.isEmpty())
-                message += "\n" + settingsNotice;
+            import->setEnabled(save->isEnabled());
+            auto message = conflicted
+                ? tr("Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.")
+                : !synchronization.isEmpty() ? synchronization
+                : !error.isEmpty()           ? error
+                : associated                 ? tr("Maquette associée à cette révision. Export disponible.")
+                             : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
+            status->setStyleSheet({});
             status->setText(message);
         };
+        modelDisplayed = [=] {
+            showBuild();
+            updateStatus();
+        };
+        auto errorMessage = [=](const QString &message) {
+            status->setStyleSheet(errorStyle);
+            status->setText(message);
+            if (this->reportError)
+                this->reportError(message);
+        };
+        auto perform = [=](ModelAction action, const QVariantMap &body, const QString &progress,
+                           std::function<void(QJsonObject)> done) {
+            pending = true;
+            updateStatus();
+            status->setText(progress);
+            requestModel(action, this, body, [=](const ApiClient::Result &result) {
+                pending = false;
+                updateStatus();
+                if (!result.code.isEmpty()) {
+                    errorMessage(tr("%1 · %2").arg(result.code, result.message));
+                    return;
+                }
+                done(QJsonObject::fromVariantMap(result.body.toMap()));
+            });
+        };
+        auto validated = [=](std::function<void(QByteArray)> use) {
+            if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
+                return;
+            auto check = revisions();
+            if (!sourceVersion.isEmpty())
+                check.insert("scmixerVersion", sourceVersion);
+            perform(ModelAction::Export, check, tr("Validation du modèle et de la maquette…"),
+                    [=](const QJsonObject &value) {
+                        const auto ref = value["model"].toObject();
+                        if (value["format"].toString() != "scmixer.mixer.v2"
+                            || ref["revision"].toString() != modelRevision
+                            || ref["layoutRevision"].toString() != layoutRevision || !value["strips"].isArray()) {
+                            errorMessage(tr("Le moteur n’a pas renvoyé un export validé pour cette révision."));
+                            return;
+                        }
+                        use(QJsonDocument(value).toJson());
+                    });
+        };
+        connect(copy, &QAction::triggered, this, [=] {
+            validated([=](const QByteArray &bytes) {
+                QApplication::clipboard()->setText(QString::fromUtf8(bytes));
+                status->setText(tr("JSON validé et copié. Collez-le dans le champ model du workflow."));
+            });
+        });
         connect(customize, &QPushButton::clicked, this, [=] {
             if (editLayout()) {
                 rebuildSurface();
@@ -726,26 +844,62 @@ public:
             }
         });
         connect(associate, &QPushButton::clicked, this, [=] {
-            if (!compatibilityError().isEmpty())
+            if (pending || conflicted || !synchronization.isEmpty() || !surface)
                 return;
-            associated = true;
-            saveSettings(tr("Enregistrer l’association de la maquette"));
-            updateStatus();
+            auto draft = revisions();
+            draft.insert("layout", layoutOptions.toVariantMap());
+            draft.insert("icon", QString::fromLatin1(icon.toBase64()));
+            perform(ModelAction::Save, draft, tr("Enregistrement de la maquette…"), [=](const QJsonObject &value) {
+                const auto revision = value["layoutRevision"].toString();
+                if (value["revision"].toString() != modelRevision || revision.isEmpty()) {
+                    errorMessage(tr("Le moteur n’a pas confirmé la révision enregistrée."));
+                    return;
+                }
+                if (layoutRevision != revision && !conflicted)
+                    status->setText(tr("Maquette enregistrée. En attente de l’événement du moteur."));
+            });
+        });
+        connect(import, &QAction::triggered, this, [=] {
+            const auto path = QFileDialog::getOpenFileName(this, tr("Choisir le build.json du portable"), {},
+                                                           tr("Métadonnées du build (*.json)"));
+            if (path.isEmpty())
+                return;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) {
+                errorMessage(tr("Lecture du build impossible · %1").arg(file.errorString()));
+                return;
+            }
+            if (file.size() > 64 * 1024) {
+                errorMessage(tr("Les métadonnées du build dépassent 64 Kio."));
+                return;
+            }
+            const auto metadata = QJsonDocument::fromJson(file.readAll());
+            if (!metadata.isObject()) {
+                errorMessage(tr("Métadonnées de build invalides · Choisissez build.json."));
+                return;
+            }
+            perform(ModelAction::Executable, metadata.object().toVariantMap(), tr("Vérification du build…"),
+                    [=](const QJsonObject &value) {
+                        if (executable["version"] != value["version"] && !conflicted)
+                            status->setText(tr("Build enregistré. En attente de l’événement du moteur."));
+                    });
         });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        connect(save, &QPushButton::clicked, this, [this, status, errorStyle] {
-            auto dialog = new QFileDialog(this, tr("Exporter le gabarit Mixer"));
+        connect(save, &QPushButton::clicked, this, [=] {
+            auto dialog = new QFileDialog(this, tr("Exporter le modèle portable"));
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->setAcceptMode(QFileDialog::AcceptSave);
             dialog->setDefaultSuffix("json");
             dialog->setNameFilter(tr("Fichier Mixer (*.json)"));
             dialog->selectFile("Mixer.scmixer.json");
-            connect(dialog, &QFileDialog::fileSelected, this, [this, status, errorStyle](const QString &path) {
-                const auto error = writeFile(path);
-                status->setStyleSheet(error.isEmpty() ? QString() : errorStyle);
-                status->setText(error.isEmpty()
-                                    ? tr("Fichier enregistré · %1 · Nom du modèle inclus · Aucun envoi").arg(path)
-                                    : tr("Échec de l’export · %1 · %2").arg(path, error));
+            connect(dialog, &QFileDialog::fileSelected, this, [=](const QString &path) {
+                validated([=](const QByteArray &bytes) {
+                    const auto error = writeBytes(path, bytes);
+                    if (error.isEmpty())
+                        status->setText(tr("Fichier validé et enregistré · %1").arg(path));
+                    else
+                        errorMessage(tr("Échec de l’export · %1 · %2").arg(path, error));
+                });
             });
             dialog->open();
         });
@@ -774,26 +928,10 @@ public:
                 .arg(available.height());
         return {};
     }
-    QByteArray exportBytes() const
-    {
-        auto data = recipe;
-        if (!layoutOptions.isEmpty())
-            data.insert("layout", layoutOptions);
-        if (!sourceVersion.isEmpty())
-            data.insert("scmixerVersion", sourceVersion);
-        if (!icon.isEmpty())
-            data.insert("icon", QString::fromLatin1(icon.toBase64()));
-        return QJsonDocument(data).toJson();
-    }
 
-    QString writeFile(const QString &path) const
+private:
+    static QString writeBytes(const QString &path, const QByteArray &bytes)
     {
-        const auto error = compatibilityError();
-        if (!error.isEmpty())
-            return error;
-        if (!associated)
-            return tr("Associez la maquette avant d’exporter.");
-        const auto bytes = exportBytes();
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
             return file.errorString();

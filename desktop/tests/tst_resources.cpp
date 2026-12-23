@@ -821,7 +821,7 @@ private slots:
         QSignalSpy previews(&presets, &Presets::previewRequested);
         presets.preparePortable("a");
         QCOMPARE(transport.requests.last().method, QString("GET"));
-        QCOMPARE(transport.requests.last().url.path(), QString("/api/presets/a/mixer-preview"));
+        QCOMPARE(transport.requests.last().url.path(), QString("/api/models/a"));
         presets.preparePortable("b");
         transport.reply(i + 1, 400, R"({"error":{"code":"VALIDATION","message":"ancien"}})");
         QCOMPARE(presets.portable()["phase"].toString(), QString("reading"));
@@ -834,8 +834,19 @@ private slots:
         QJsonArray rows;
         for (int k = 0; k < 6; k++)
             rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, 0, 0, 0});
+        const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
+        const auto event = QJsonDocument(QJsonObject{
+            {"type", "models.changed"},
+            {"data",
+             QJsonObject{{"id", "a"},
+                         {"revision", 2},
+                         {"maquette", QJsonObject{{"revision", revision}, {"layoutRevision", savedRevision}}}}}});
+        emit channel.textReceived(QString::fromUtf8(event.toJson()));
         transport.reply(i + 4, 200,
                         QJsonDocument(QJsonObject{{"columns", QJsonArray{}},
+                                                  {"id", "a"},
+                                                  {"maquette", QJsonObject{}},
+                                                  {"eventRevision", 1},
                                                   {"revision", QString(64, QLatin1Char('a'))},
                                                   {"profile",
                                                    QJsonObject{{"first", QJsonArray{1, 3, 5, 7, 1, 3}},
@@ -850,6 +861,11 @@ private slots:
                      .toObject()["strips"]
                      .toArray(),
                  rows);
+        QCOMPARE(QJsonDocument::fromJson(previews.first().at(1).toByteArray())
+                     .object()["maquette"]
+                     .toObject()["layoutRevision"]
+                     .toString(),
+                 savedRevision);
         presets.dismissPortable();
         QVERIFY(presets.portable().isEmpty());
     }

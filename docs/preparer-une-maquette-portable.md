@@ -1,5 +1,39 @@
 # Du modèle sonore à l’exécutable Windows
 
+## Vue d’ensemble
+
+```mermaid
+flowchart TD
+    subgraph Studio["SCMixer · Construire et essayer"]
+        Circuit["Construire le circuit dans Couloirs<br/>Entrées → tranches et DSP → somme → Master / Cue"]
+        Modele["Écouter puis enregistrer comme modèle<br/>Graphe, ordre des DSP, réglages et sorties · révision audio"]
+        Designer["Préparer la maquette dans le designer Qt<br/>Une tranche par entrée · position et aspect des commandes"]
+        Circuit --> Modele --> Designer
+    end
+
+    subgraph Api["API du moteur · Valider et exporter"]
+        Maquette["Enregistrer la maquette du modèle<br/>Contrôles disponibles, positions et propriétés · révision graphique"]
+        Validation{"Profil portable compatible<br/>et deux révisions à jour ?"}
+        Json["JSON validé<br/>Profil audio ordonné, disposition et référence du modèle"]
+        Diagnostic["Diagnostic dans SCMixer<br/>Corriger le circuit ou la maquette"]
+        Maquette --> Validation
+        Validation -->|Oui| Json
+        Validation -->|Refus| Diagnostic
+    end
+
+    subgraph Actions["GitHub Actions · Compiler"]
+        Build["Lancer le workflow Windows manuellement<br/>Coller le JSON dans model · contrôle avant compilation"]
+        Zip["ZIP du portable Windows<br/>EXE versionné, dépendances et build.json"]
+        Build --> Zip
+    end
+
+    Designer --> Maquette
+    Diagnostic -.-> Designer
+    Diagnostic -.-> Circuit
+    Json --> Build
+    Zip --> Association["Associer build.json dans SCMixer<br/>L’objet modèle indique l’exécutable et sa version pour ces révisions"]
+```
+
 ## Préparer le modèle dans SCMixer
 
 Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Une tranche
@@ -13,66 +47,55 @@ Dans **Session**, choisissez **Enregistrer comme modèle** pour conserver le
 circuit et les sorties. **Créer le modèle de départ Mixxx** fournit quatre
 tranches neutres à appliquer puis à modifier.
 
-## Vérifier et associer la maquette
+## Régler, enregistrer et exporter la maquette
 
 1. Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. La maquette
    montre une colonne par trajet stéréo et les sorties. Si un traitement ne
    peut pas être compilé, vérifiez l’étape et la paire indiquées dans le
    diagnostic. Le circuit reste utilisable dans SCMixer.
-2. Ouvrez **Modifier la maquette…**. Déplacez les en-têtes par glisser-déposer
-   ou avec les flèches. Double-cliquez sur un en-tête pour renommer la tranche.
-   Cliquez sur un libellé de fader dans l’aperçu pour accéder à son champ.
-   Les changements d’ordre, de libellé et d’orientation sont visibles pendant
-   l’édition. Cliquez sur **Appliquer** pour garder les changements.
-3. Vérifiez **Constantes du modèle** et cliquez sur **Associer la maquette**.
-   Cette validation humaine porte sur la révision sauvegardée. Une nouvelle
-   révision demande une nouvelle association.
-4. Cliquez sur **Exporter pour GitHub Actions…** pour enregistrer un seul JSON.
-   Il contient le profil de traitement et la présentation. Envoyez ensuite
-   ce fichier au workflow Windows pour produire un ZIP avec l’exécutable
-   versionné et ses dépendances.
+2. Ouvrez **Modifier la maquette…** et activez **Agencer**. Glissez la poignée
+   vers une case libre ou une autre commande de la même tranche. Les deux
+   commandes échangent leur position si la case est occupée. Le menu de la
+   poignée règle la forme. **Propriétés…** règle le libellé, la couleur, la
+   taille de la commande et la taille de police. Le filtre et la compression
+   se déplient sur chaque tranche. Le choix **Disposition** ouvre les sections utiles
+   au mixage, à l’égalisation ou à la compression.
+3. Cliquez sur **Appliquer**, vérifiez les **Constantes du modèle**, puis
+   **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
+   moteur, avec la révision du modèle. La maquette se recharge à la prochaine
+   ouverture. L’événement `models.changed` met à jour les autres fenêtres.
+   Si l’une contient des modifications locales, elle les conserve et indique le
+   conflit de révision. Après une coupure, la fenêtre relit le modèle une fois à la reconnexion.
+4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
+   le workflow**. SCMixer vérifie que les traitements peuvent être compilés et
+   que le circuit et la maquette correspondent aux versions enregistrées.
+   En cas de refus, le diagnostic indique le traitement et la tranche à
+   vérifier, ou la maquette à rouvrir si elle a changé ailleurs.
 
-## Disposer les commandes dans le studio
+**Ouvrir la compilation Windows** mène au workflow. Collez le JSON exporté dans
+`model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
+Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
+ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
+Les anciennes recettes doivent être réexportées pour porter ces deux révisions.
 
-Dans **Modifier la maquette…**, cochez **Studio graphique** pour disposer les
-commandes sur le canevas. Glissez l’en-tête d’une commande vers une case. Deux
-commandes échangent leur place lorsque la destination est occupée. Le menu
-de l’en-tête contient aussi les déplacements au clavier et les formes
-disponibles pour le réglage. Le gain peut devenir un potentiomètre ou un
-fader. Le seuil ou l’attaque d’un compresseur peuvent aussi être présentés
-sous forme numérique.
-
-Les onglets **Mixeur** et **Compression** ont chacun leur disposition. Les
-sondes et les commandes de réinitialisation du mixeur sont également
-déplaçables. Les réglages du modèle restent associés aux mêmes paramètres.
-La disposition est enregistrée avec la maquette après **Appliquer**, puis
-confirmée avec **Associer la maquette**.
-
-Pour lancer un build manuel, **GitHub Actions → Copier le JSON pour le
-workflow** place la maquette associée dans le presse-papiers. **Ouvrir la
-compilation Windows** ouvre la page du workflow. Le champ `model` reçoit le
-JSON et **Run workflow** déclenche la compilation.
-
-## Si l’enregistrement de la maquette échoue
-
-Le message indique l’opération, le fichier de préférences et la cause retournée
-par le système. Le détail est aussi disponible dans **Diagnostic → Journal**.
-L’association ouvrant droit à l’export reste valable dans la fenêtre ouverte.
-Si les préférences n’ont pas pu être enregistrées, il faut associer de nouveau
-la version affichée lors de la prochaine ouverture.
+Le contrat complet s’affiche dans **Diagnostic → API → Modèles**. Il décrit
+les propriétés JSON du modèle, la chaîne de traitements dans l’ordre d’origine,
+la disposition et les métadonnées de l’exécutable. Dans `graph.lanes[].steps`,
+chaque instance DSP conserve son identifiant, son modèle, son état de
+contournement et ses réglages. Le profil de compilation dérive de ce graphe.
+Les diagnostics indiquent les instances incompatibles avec le portable.
 
 ## Capacités du moteur actuel
 
-Le badge **Portable** indique un traitement pris en charge à son emplacement.
-Le moteur couvre le gain avec coupe-DC, le DJ EQ 4, le DJ VCF avec modulation,
-le compresseur multibande par tranche et le mixage stéréo vers Master et Cue. Il applique les effets dans leur ordre d’origine, y compris les
-répétitions. La première occurrence réglable de chaque effet fournit les
-commandes de jeu. Les paramètres des occurrences suivantes figurent dans les
-constantes. Pour une source séparée, les réglages partagés d’entrée et de
+Une tranche portable peut utiliser le DJ EQ 4, le DJ VCF et le compresseur
+multibande. Les DSP restent dans l’ordre du circuit, y compris les
+répétitions. La première occurrence réglable d’une famille EQ ou VCF fournit
+les commandes à l’écran. Les réglages des suivantes restent dans le modèle.
+Pour une source séparée, les réglages partagés d’entrée et de
 mixage donnent leurs valeurs initiales aux tranches, où ils deviennent
 réglables indépendamment.
 
-Le réglage du multibande s’ouvre dans l’onglet **Compresseurs** de la même fenêtre.
+Le réglage du multibande s’ouvre dans **Compression** sur chaque tranche.
 Chaque occurrence expose les commandes de ses trois bandes. Les fréquences de
 répartition et les réglages avancés restent ceux du modèle et figurent dans
 ses constantes. Les trois bandes contournées restituent le signal direct.

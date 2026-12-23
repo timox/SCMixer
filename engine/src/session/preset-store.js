@@ -167,8 +167,20 @@ export class PresetStore {
     return this.read(id);
   }
 
+  mixerLayout(id) {
+    if (!ID.test(id)) throw fail('NOT_FOUND', `Preset inconnu : ${id}.`);
+    const file = path.join(this.dir, 'maquettes', id + '.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  }
+
+  saveMixerLayout(id, layout) {
+    if (!ID.test(id)) throw fail('NOT_FOUND', `Preset inconnu : ${id}.`);
+    writeJsonAtomic(path.join(this.dir, 'maquettes', id + '.json'), layout);
+  }
+
   remove(id) {
     if (!ID.test(id) || !fs.existsSync(this.fileOf(id))) throw fail('NOT_FOUND', `Preset inconnu : ${id}.`);
     fs.rmSync(this.fileOf(id));
+    fs.rmSync(path.join(this.dir, 'maquettes', id + '.json'), { force: true });
   }
 }
