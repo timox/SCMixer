@@ -2397,6 +2397,15 @@ components:
               properties:
                 master: { type: [string, 'null'] }
                 cue: { type: [string, 'null'] }
+        portableEq:
+          type: object
+          description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.
+          required: [lowFreq, controls, names, labels]
+          properties:
+            lowFreq: { type: number }
+            controls: { type: object, additionalProperties: { type: object } }
+            names: { type: array, items: { type: string } }
+            labels: { type: object, additionalProperties: { type: object } }
         bricks:
           type: array
           description: Traitements du portable et paramètres affichables, dans l’ordre de l’éditeur de maquette. Absent si le circuit ne compile pas.
@@ -2415,7 +2424,7 @@ components:
                   properties:
                     key: { type: string }
                     name: { type: string }
-                    brick: { enum: [knob, fader, switch] }
+                    brick: { enum: [knob, fader, switch, equalizer] }
         columns: { type: array, items: { type: object } }
         common: { type: array, items: { type: object } }
         outputs: { type: array, items: { type: object } }
@@ -2461,6 +2470,12 @@ components:
           description: Coupe-DC, lissages d’entrée et de volume, multiplicateur et décalage d’entrée pour chaque tranche et bus.
           items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
         stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
+        outputEq:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: Réglages complets de l’égaliseur de Master puis de Cue, mêmes champs que l’étage eq de sortie (engine/src/contract/portable-eq.json).
+          items: { type: object, additionalProperties: { type: [number, boolean, string] } }
     PortableExport:
       allOf:
         - $ref: "#/components/schemas/PortableProfile"

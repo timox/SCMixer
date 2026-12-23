@@ -38,7 +38,7 @@ export const PORTABLE_DSP = {
     ),
   ],
   mix: ['level', 'mute', 'cue'],
-  output: ['high', 'mid', 'low', 'level', 'mute'],
+  output: ['eq', 'level', 'mute'],
 };
 const movable = ['input', 'eq', 'vcf', 'multiband'];
 const dspNames = {
@@ -50,7 +50,7 @@ const dspNames = {
   output: 'Égaliseur et volume de sortie',
 };
 const paramNames = {
-  enabled: 'Activé',
+  enabled: 'Actif',
   gain: 'Gain',
   air: 'Air',
   presence: 'Présence',
@@ -61,9 +61,7 @@ const paramNames = {
   level: 'Volume',
   mute: 'Muet',
   cue: 'Cue',
-  high: 'Aigu',
-  mid: 'Médium',
-  low: 'Grave',
+  eq: 'Égaliseur',
   bypass: 'Contourner',
   thresholdDb: 'Seuil',
   slopeBelow: 'Pente sous le seuil',

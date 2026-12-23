@@ -1,0 +1,2164 @@
+{
+  "id": "preset-1",
+  "revision": "4cfb2068ad3f228762beaa93036a192b9a99a4607584db1ccc23bb092e71eb06",
+  "maquette": {
+    "revision": "4cfb2068ad3f228762beaa93036a192b9a99a4607584db1ccc23bb092e71eb06",
+    "layoutRevision": "",
+    "layout": {},
+    "icon": ""
+  },
+  "executable": null,
+  "name": "Mixxx",
+  "columns": [
+    {
+      "name": "Platine 1",
+      "first": 1,
+      "steps": [
+        {
+          "label": "Entrée",
+          "bypass": false,
+          "portableTag": "input"
+        },
+        {
+          "label": "SC-DSP - DJ EQ 4",
+          "bypass": false,
+          "portableTag": "scmixer.djeq"
+        },
+        {
+          "label": "SC-DSP - DJ VCF",
+          "bypass": true,
+          "portableTag": "scmixer.djvcf"
+        },
+        {
+          "label": "Mix",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    },
+    {
+      "name": "Platine 2",
+      "first": 3,
+      "steps": [
+        {
+          "label": "Entrée",
+          "bypass": false,
+          "portableTag": "input"
+        },
+        {
+          "label": "SC-DSP - DJ EQ 4",
+          "bypass": false,
+          "portableTag": "scmixer.djeq"
+        },
+        {
+          "label": "SC-DSP - DJ VCF",
+          "bypass": true,
+          "portableTag": "scmixer.djvcf"
+        },
+        {
+          "label": "Mix",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    },
+    {
+      "name": "Platine 3",
+      "first": 5,
+      "steps": [
+        {
+          "label": "Entrée",
+          "bypass": false,
+          "portableTag": "input"
+        },
+        {
+          "label": "SC-DSP - DJ EQ 4",
+          "bypass": false,
+          "portableTag": "scmixer.djeq"
+        },
+        {
+          "label": "SC-DSP - DJ VCF",
+          "bypass": true,
+          "portableTag": "scmixer.djvcf"
+        },
+        {
+          "label": "Mix",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    },
+    {
+      "name": "Platine 4",
+      "first": 7,
+      "steps": [
+        {
+          "label": "Entrée",
+          "bypass": false,
+          "portableTag": "input"
+        },
+        {
+          "label": "SC-DSP - DJ EQ 4",
+          "bypass": false,
+          "portableTag": "scmixer.djeq"
+        },
+        {
+          "label": "SC-DSP - DJ VCF",
+          "bypass": true,
+          "portableTag": "scmixer.djvcf"
+        },
+        {
+          "label": "Mix",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    }
+  ],
+  "common": [],
+  "outputs": [
+    {
+      "name": "Master",
+      "steps": [
+        {
+          "label": "Égaliseur",
+          "bypass": false,
+          "portableTag": "eq"
+        },
+        {
+          "label": "Volume",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    },
+    {
+      "name": "Cue",
+      "steps": [
+        {
+          "label": "Égaliseur",
+          "bypass": false,
+          "portableTag": "eq"
+        },
+        {
+          "label": "Volume",
+          "bypass": false,
+          "portableTag": "mix"
+        }
+      ]
+    }
+  ],
+  "profile": {
+    "first": [
+      1,
+      3,
+      5,
+      7,
+      1,
+      3
+    ],
+    "strips": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0.707,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "constants": [
+      {
+        "strip": "Platine 1",
+        "stage": "SC-DSP - DJ EQ 4",
+        "settings": {
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 1",
+        "stage": "SC-DSP - DJ VCF",
+        "settings": {
+          "lowMix": 1,
+          "bandMix": 0,
+          "highMix": 0,
+          "cycleHz": 1,
+          "sweepOct": 0,
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 1",
+        "stage": "mix",
+        "settings": {
+          "balance": 0.5,
+          "useSplay": false,
+          "panLevel": 1,
+          "balanceLevel": 1,
+          "spread": 1,
+          "splayLevel": 1,
+          "center": 0,
+          "levelComp": 0.5
+        }
+      },
+      {
+        "strip": "Platine 2",
+        "stage": "SC-DSP - DJ EQ 4",
+        "settings": {
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 2",
+        "stage": "SC-DSP - DJ VCF",
+        "settings": {
+          "lowMix": 1,
+          "bandMix": 0,
+          "highMix": 0,
+          "cycleHz": 1,
+          "sweepOct": 0,
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 2",
+        "stage": "mix",
+        "settings": {
+          "balance": 0.5,
+          "useSplay": false,
+          "panLevel": 1,
+          "balanceLevel": 1,
+          "spread": 1,
+          "splayLevel": 1,
+          "center": 0,
+          "levelComp": 0.5
+        }
+      },
+      {
+        "strip": "Platine 3",
+        "stage": "SC-DSP - DJ EQ 4",
+        "settings": {
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 3",
+        "stage": "SC-DSP - DJ VCF",
+        "settings": {
+          "lowMix": 1,
+          "bandMix": 0,
+          "highMix": 0,
+          "cycleHz": 1,
+          "sweepOct": 0,
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 3",
+        "stage": "mix",
+        "settings": {
+          "balance": 0.5,
+          "useSplay": false,
+          "panLevel": 1,
+          "balanceLevel": 1,
+          "spread": 1,
+          "splayLevel": 1,
+          "center": 0,
+          "levelComp": 0.5
+        }
+      },
+      {
+        "strip": "Platine 4",
+        "stage": "SC-DSP - DJ EQ 4",
+        "settings": {
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 4",
+        "stage": "SC-DSP - DJ VCF",
+        "settings": {
+          "lowMix": 1,
+          "bandMix": 0,
+          "highMix": 0,
+          "cycleHz": 1,
+          "sweepOct": 0,
+          "enabled": true,
+          "model": "LPF",
+          "freq": 1,
+          "minHz": 20,
+          "maxHz": 20000,
+          "q": 1,
+          "gain": 2,
+          "mul": 1,
+          "add": 0,
+          "controlLag": 0
+        }
+      },
+      {
+        "strip": "Platine 4",
+        "stage": "mix",
+        "settings": {
+          "balance": 0.5,
+          "useSplay": false,
+          "panLevel": 1,
+          "balanceLevel": 1,
+          "spread": 1,
+          "splayLevel": 1,
+          "center": 0,
+          "levelComp": 0.5
+        }
+      }
+    ],
+    "program": [
+      [
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1000,
+          0.707,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1000,
+          0.707,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1000,
+          0.707,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1000,
+          0.707,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      ]
+    ],
+    "outputEq": [
+      {
+        "bypass": false,
+        "low": 0.5,
+        "mid": 0.5,
+        "high": 0.5,
+        "rangeDb": 12,
+        "lowMute": false,
+        "midMute": false,
+        "highMute": false,
+        "lowSolo": false,
+        "midSolo": false,
+        "highSolo": false,
+        "lowMidFreq": 250,
+        "midHighFreq": 4000,
+        "lowFreq": 200,
+        "lowRs": 0.5,
+        "lowMul": 1,
+        "lowAdd": 0,
+        "midFreq": 1000,
+        "midRq": 0.7,
+        "midMul": 1,
+        "midAdd": 0,
+        "highFreq": 8000,
+        "highRs": 0.5,
+        "highMul": 1,
+        "highAdd": 0,
+        "controlLag": 0,
+        "band1Name": "",
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1BandPass": false,
+        "band1HighPass": false,
+        "band1LowPass": false,
+        "band1LowShelf": false,
+        "band1HighShelf": false,
+        "band1Steep": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Q": 0.71,
+        "band1Gain": 0,
+        "band2Name": "",
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2BandPass": false,
+        "band2HighPass": false,
+        "band2LowPass": false,
+        "band2LowShelf": false,
+        "band2HighShelf": false,
+        "band2Steep": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Q": 0.71,
+        "band2Gain": 0,
+        "band3Name": "",
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3BandPass": false,
+        "band3HighPass": false,
+        "band3LowPass": false,
+        "band3LowShelf": false,
+        "band3HighShelf": false,
+        "band3Steep": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Q": 0.71,
+        "band3Gain": 0,
+        "band4Name": "",
+        "band4Enabled": false,
+        "band4Notch": false,
+        "band4BandPass": false,
+        "band4HighPass": false,
+        "band4LowPass": false,
+        "band4LowShelf": false,
+        "band4HighShelf": false,
+        "band4Steep": false,
+        "band4Freq": 1000,
+        "band4Bandwidth": 0.5,
+        "band4Q": 0.71,
+        "band4Gain": 0,
+        "band5Name": "",
+        "band5Enabled": false,
+        "band5Notch": false,
+        "band5BandPass": false,
+        "band5HighPass": false,
+        "band5LowPass": false,
+        "band5LowShelf": false,
+        "band5HighShelf": false,
+        "band5Steep": false,
+        "band5Freq": 1000,
+        "band5Bandwidth": 0.5,
+        "band5Q": 0.71,
+        "band5Gain": 0,
+        "band6Name": "",
+        "band6Enabled": false,
+        "band6Notch": false,
+        "band6BandPass": false,
+        "band6HighPass": false,
+        "band6LowPass": false,
+        "band6LowShelf": false,
+        "band6HighShelf": false,
+        "band6Steep": false,
+        "band6Freq": 1000,
+        "band6Bandwidth": 0.5,
+        "band6Q": 0.71,
+        "band6Gain": 0,
+        "band7Name": "",
+        "band7Enabled": false,
+        "band7Notch": false,
+        "band7BandPass": false,
+        "band7HighPass": false,
+        "band7LowPass": false,
+        "band7LowShelf": false,
+        "band7HighShelf": false,
+        "band7Steep": false,
+        "band7Freq": 1000,
+        "band7Bandwidth": 0.5,
+        "band7Q": 0.71,
+        "band7Gain": 0,
+        "band8Name": "",
+        "band8Enabled": false,
+        "band8Notch": false,
+        "band8BandPass": false,
+        "band8HighPass": false,
+        "band8LowPass": false,
+        "band8LowShelf": false,
+        "band8HighShelf": false,
+        "band8Steep": false,
+        "band8Freq": 1000,
+        "band8Bandwidth": 0.5,
+        "band8Q": 0.71,
+        "band8Gain": 0
+      },
+      {
+        "bypass": false,
+        "low": 0.5,
+        "mid": 0.5,
+        "high": 0.5,
+        "rangeDb": 12,
+        "lowMute": false,
+        "midMute": false,
+        "highMute": false,
+        "lowSolo": false,
+        "midSolo": false,
+        "highSolo": false,
+        "lowMidFreq": 250,
+        "midHighFreq": 4000,
+        "lowFreq": 200,
+        "lowRs": 0.5,
+        "lowMul": 1,
+        "lowAdd": 0,
+        "midFreq": 1000,
+        "midRq": 0.7,
+        "midMul": 1,
+        "midAdd": 0,
+        "highFreq": 8000,
+        "highRs": 0.5,
+        "highMul": 1,
+        "highAdd": 0,
+        "controlLag": 0,
+        "band1Name": "",
+        "band1Enabled": false,
+        "band1Notch": false,
+        "band1BandPass": false,
+        "band1HighPass": false,
+        "band1LowPass": false,
+        "band1LowShelf": false,
+        "band1HighShelf": false,
+        "band1Steep": false,
+        "band1Freq": 1000,
+        "band1Bandwidth": 0.5,
+        "band1Q": 0.71,
+        "band1Gain": 0,
+        "band2Name": "",
+        "band2Enabled": false,
+        "band2Notch": false,
+        "band2BandPass": false,
+        "band2HighPass": false,
+        "band2LowPass": false,
+        "band2LowShelf": false,
+        "band2HighShelf": false,
+        "band2Steep": false,
+        "band2Freq": 1000,
+        "band2Bandwidth": 0.5,
+        "band2Q": 0.71,
+        "band2Gain": 0,
+        "band3Name": "",
+        "band3Enabled": false,
+        "band3Notch": false,
+        "band3BandPass": false,
+        "band3HighPass": false,
+        "band3LowPass": false,
+        "band3LowShelf": false,
+        "band3HighShelf": false,
+        "band3Steep": false,
+        "band3Freq": 1000,
+        "band3Bandwidth": 0.5,
+        "band3Q": 0.71,
+        "band3Gain": 0,
+        "band4Name": "",
+        "band4Enabled": false,
+        "band4Notch": false,
+        "band4BandPass": false,
+        "band4HighPass": false,
+        "band4LowPass": false,
+        "band4LowShelf": false,
+        "band4HighShelf": false,
+        "band4Steep": false,
+        "band4Freq": 1000,
+        "band4Bandwidth": 0.5,
+        "band4Q": 0.71,
+        "band4Gain": 0,
+        "band5Name": "",
+        "band5Enabled": false,
+        "band5Notch": false,
+        "band5BandPass": false,
+        "band5HighPass": false,
+        "band5LowPass": false,
+        "band5LowShelf": false,
+        "band5HighShelf": false,
+        "band5Steep": false,
+        "band5Freq": 1000,
+        "band5Bandwidth": 0.5,
+        "band5Q": 0.71,
+        "band5Gain": 0,
+        "band6Name": "",
+        "band6Enabled": false,
+        "band6Notch": false,
+        "band6BandPass": false,
+        "band6HighPass": false,
+        "band6LowPass": false,
+        "band6LowShelf": false,
+        "band6HighShelf": false,
+        "band6Steep": false,
+        "band6Freq": 1000,
+        "band6Bandwidth": 0.5,
+        "band6Q": 0.71,
+        "band6Gain": 0,
+        "band7Name": "",
+        "band7Enabled": false,
+        "band7Notch": false,
+        "band7BandPass": false,
+        "band7HighPass": false,
+        "band7LowPass": false,
+        "band7LowShelf": false,
+        "band7HighShelf": false,
+        "band7Steep": false,
+        "band7Freq": 1000,
+        "band7Bandwidth": 0.5,
+        "band7Q": 0.71,
+        "band7Gain": 0,
+        "band8Name": "",
+        "band8Enabled": false,
+        "band8Notch": false,
+        "band8BandPass": false,
+        "band8HighPass": false,
+        "band8LowPass": false,
+        "band8LowShelf": false,
+        "band8HighShelf": false,
+        "band8Steep": false,
+        "band8Freq": 1000,
+        "band8Bandwidth": 0.5,
+        "band8Q": 0.71,
+        "band8Gain": 0
+      }
+    ]
+  },
+  "bricks": [
+    {
+      "id": "input",
+      "name": "Gain d’entrée",
+      "movable": true,
+      "params": [
+        {
+          "key": "input.gain",
+          "name": "Gain",
+          "brick": "knob"
+        }
+      ]
+    },
+    {
+      "id": "eq",
+      "name": "DJ EQ 4",
+      "movable": true,
+      "params": [
+        {
+          "key": "eq.enabled",
+          "name": "Actif",
+          "brick": "switch"
+        },
+        {
+          "key": "eq.air",
+          "name": "Air",
+          "brick": "knob"
+        },
+        {
+          "key": "eq.presence",
+          "name": "Présence",
+          "brick": "knob"
+        },
+        {
+          "key": "eq.body",
+          "name": "Corps",
+          "brick": "knob"
+        },
+        {
+          "key": "eq.bass",
+          "name": "Grave",
+          "brick": "knob"
+        }
+      ]
+    },
+    {
+      "id": "vcf",
+      "name": "DJ VCF",
+      "movable": true,
+      "params": [
+        {
+          "key": "vcf.enabled",
+          "name": "Actif",
+          "brick": "switch"
+        },
+        {
+          "key": "vcf.frequency",
+          "name": "Fréquence",
+          "brick": "knob"
+        },
+        {
+          "key": "vcf.resonance",
+          "name": "Résonance",
+          "brick": "knob"
+        }
+      ]
+    },
+    {
+      "id": "mix",
+      "name": "Volume, muet et Cue",
+      "movable": false,
+      "params": [
+        {
+          "key": "mix.level",
+          "name": "Volume",
+          "brick": "fader"
+        },
+        {
+          "key": "mix.mute",
+          "name": "Muet",
+          "brick": "switch"
+        },
+        {
+          "key": "mix.cue",
+          "name": "Cue",
+          "brick": "switch"
+        }
+      ]
+    },
+    {
+      "id": "output",
+      "name": "Égaliseur et volume de sortie",
+      "movable": false,
+      "params": [
+        {
+          "key": "output.eq",
+          "name": "Égaliseur",
+          "brick": "knob"
+        },
+        {
+          "key": "output.level",
+          "name": "Volume",
+          "brick": "fader"
+        },
+        {
+          "key": "output.mute",
+          "name": "Muet",
+          "brick": "switch"
+        }
+      ]
+    }
+  ],
+  "portableEq": {
+    "lowFreq": 200,
+    "controls": {
+      "bypass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "low": {
+        "min": 0,
+        "max": 1,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "mid": {
+        "min": 0,
+        "max": 1,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "high": {
+        "min": 0,
+        "max": 1,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "rangeDb": {
+        "min": 0,
+        "max": 24,
+        "default": 12,
+        "warp": "lin"
+      },
+      "lowMute": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "midMute": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "highMute": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "lowSolo": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "midSolo": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "highSolo": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "lowMidFreq": {
+        "min": 20,
+        "max": 20000,
+        "default": 250,
+        "warp": "exp"
+      },
+      "midHighFreq": {
+        "min": 20,
+        "max": 20000,
+        "default": 4000,
+        "warp": "exp"
+      },
+      "lowFreq": {
+        "min": 20,
+        "max": 20000,
+        "default": 200,
+        "warp": "exp"
+      },
+      "lowRs": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "lowMul": {
+        "min": 0,
+        "max": 4,
+        "default": 1,
+        "warp": "lin"
+      },
+      "lowAdd": {
+        "min": -1,
+        "max": 1,
+        "default": 0,
+        "warp": "lin"
+      },
+      "midFreq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "midRq": {
+        "min": 0.05,
+        "max": 10,
+        "default": 0.7,
+        "warp": "lin"
+      },
+      "midMul": {
+        "min": 0,
+        "max": 4,
+        "default": 1,
+        "warp": "lin"
+      },
+      "midAdd": {
+        "min": -1,
+        "max": 1,
+        "default": 0,
+        "warp": "lin"
+      },
+      "highFreq": {
+        "min": 20,
+        "max": 20000,
+        "default": 8000,
+        "warp": "exp"
+      },
+      "highRs": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "highMul": {
+        "min": 0,
+        "max": 4,
+        "default": 1,
+        "warp": "lin"
+      },
+      "highAdd": {
+        "min": -1,
+        "max": 1,
+        "default": 0,
+        "warp": "lin"
+      },
+      "controlLag": {
+        "min": 0,
+        "max": 2,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band1Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band1Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band1Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band1Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band1Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band2Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band2Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band2Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band2Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band2Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band3Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band3Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band3Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band3Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band3Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band4Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band4Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band4Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band4Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band4Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band5Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band5Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band5Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band5Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band5Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band6Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band6Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band6Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band6Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band6Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band7Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band7Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band7Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band7Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band7Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      },
+      "band8Enabled": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8Notch": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8BandPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8HighPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8LowPass": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8LowShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8HighShelf": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8Steep": {
+        "min": 0,
+        "max": 1,
+        "default": 0,
+        "warp": "lin",
+        "boolean": true
+      },
+      "band8Freq": {
+        "min": 20,
+        "max": 20000,
+        "default": 1000,
+        "warp": "exp"
+      },
+      "band8Bandwidth": {
+        "min": 0.05,
+        "max": 2,
+        "default": 0.5,
+        "warp": "lin"
+      },
+      "band8Q": {
+        "min": 0.1,
+        "max": 10,
+        "default": 0.71,
+        "warp": "lin"
+      },
+      "band8Gain": {
+        "min": -24,
+        "max": 24,
+        "default": 0,
+        "warp": "lin"
+      }
+    },
+    "names": [
+      "band1Name",
+      "band2Name",
+      "band3Name",
+      "band4Name",
+      "band5Name",
+      "band6Name",
+      "band7Name",
+      "band8Name"
+    ],
+    "labels": {
+      "bypass": {
+        "label": "Contourner l’égaliseur"
+      },
+      "low": {
+        "label": "Grave",
+        "bipolar": "rangeDb"
+      },
+      "mid": {
+        "label": "Médium",
+        "bipolar": "rangeDb"
+      },
+      "high": {
+        "label": "Aigu",
+        "bipolar": "rangeDb"
+      },
+      "rangeDb": {
+        "label": "Plage",
+        "unit": "dB"
+      },
+      "lowMute": {
+        "label": "Coupure grave"
+      },
+      "midMute": {
+        "label": "Coupure médium"
+      },
+      "highMute": {
+        "label": "Coupure aiguë"
+      },
+      "lowSolo": {
+        "label": "Solo grave"
+      },
+      "midSolo": {
+        "label": "Solo médium"
+      },
+      "highSolo": {
+        "label": "Solo aigu"
+      },
+      "lowMidFreq": {
+        "label": "Croisement grave / médium",
+        "unit": "Hz"
+      },
+      "midHighFreq": {
+        "label": "Croisement médium / aigu",
+        "unit": "Hz"
+      },
+      "lowFreq": {
+        "label": "Fréquence grave",
+        "unit": "Hz"
+      },
+      "lowRs": {
+        "label": "Pente grave"
+      },
+      "lowMul": {
+        "label": "Gain grave"
+      },
+      "lowAdd": {
+        "label": "Décalage grave"
+      },
+      "midFreq": {
+        "label": "Fréquence médium",
+        "unit": "Hz"
+      },
+      "midRq": {
+        "label": "Largeur médium"
+      },
+      "midMul": {
+        "label": "Gain médium"
+      },
+      "midAdd": {
+        "label": "Décalage médium"
+      },
+      "highFreq": {
+        "label": "Fréquence aigu",
+        "unit": "Hz"
+      },
+      "highRs": {
+        "label": "Pente aigu"
+      },
+      "highMul": {
+        "label": "Gain aigu"
+      },
+      "highAdd": {
+        "label": "Décalage aigu"
+      },
+      "controlLag": {
+        "label": "Lissage",
+        "unit": "s"
+      },
+      "band1Name": {
+        "label": "Nom du point"
+      },
+      "band1Enabled": {
+        "label": "Point actif"
+      },
+      "band1Notch": {
+        "label": "Coupe-bande"
+      },
+      "band1BandPass": {
+        "label": "Passe-bande"
+      },
+      "band1HighPass": {
+        "label": "Passe-haut"
+      },
+      "band1LowPass": {
+        "label": "Passe-bas"
+      },
+      "band1LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band1HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band1Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band1Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band1Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band1Q": {
+        "label": "Q"
+      },
+      "band1Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band2Name": {
+        "label": "Nom du point"
+      },
+      "band2Enabled": {
+        "label": "Point actif"
+      },
+      "band2Notch": {
+        "label": "Coupe-bande"
+      },
+      "band2BandPass": {
+        "label": "Passe-bande"
+      },
+      "band2HighPass": {
+        "label": "Passe-haut"
+      },
+      "band2LowPass": {
+        "label": "Passe-bas"
+      },
+      "band2LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band2HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band2Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band2Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band2Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band2Q": {
+        "label": "Q"
+      },
+      "band2Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band3Name": {
+        "label": "Nom du point"
+      },
+      "band3Enabled": {
+        "label": "Point actif"
+      },
+      "band3Notch": {
+        "label": "Coupe-bande"
+      },
+      "band3BandPass": {
+        "label": "Passe-bande"
+      },
+      "band3HighPass": {
+        "label": "Passe-haut"
+      },
+      "band3LowPass": {
+        "label": "Passe-bas"
+      },
+      "band3LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band3HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band3Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band3Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band3Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band3Q": {
+        "label": "Q"
+      },
+      "band3Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band4Name": {
+        "label": "Nom du point"
+      },
+      "band4Enabled": {
+        "label": "Point actif"
+      },
+      "band4Notch": {
+        "label": "Coupe-bande"
+      },
+      "band4BandPass": {
+        "label": "Passe-bande"
+      },
+      "band4HighPass": {
+        "label": "Passe-haut"
+      },
+      "band4LowPass": {
+        "label": "Passe-bas"
+      },
+      "band4LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band4HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band4Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band4Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band4Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band4Q": {
+        "label": "Q"
+      },
+      "band4Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band5Name": {
+        "label": "Nom du point"
+      },
+      "band5Enabled": {
+        "label": "Point actif"
+      },
+      "band5Notch": {
+        "label": "Coupe-bande"
+      },
+      "band5BandPass": {
+        "label": "Passe-bande"
+      },
+      "band5HighPass": {
+        "label": "Passe-haut"
+      },
+      "band5LowPass": {
+        "label": "Passe-bas"
+      },
+      "band5LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band5HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band5Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band5Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band5Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band5Q": {
+        "label": "Q"
+      },
+      "band5Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band6Name": {
+        "label": "Nom du point"
+      },
+      "band6Enabled": {
+        "label": "Point actif"
+      },
+      "band6Notch": {
+        "label": "Coupe-bande"
+      },
+      "band6BandPass": {
+        "label": "Passe-bande"
+      },
+      "band6HighPass": {
+        "label": "Passe-haut"
+      },
+      "band6LowPass": {
+        "label": "Passe-bas"
+      },
+      "band6LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band6HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band6Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band6Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band6Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band6Q": {
+        "label": "Q"
+      },
+      "band6Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band7Name": {
+        "label": "Nom du point"
+      },
+      "band7Enabled": {
+        "label": "Point actif"
+      },
+      "band7Notch": {
+        "label": "Coupe-bande"
+      },
+      "band7BandPass": {
+        "label": "Passe-bande"
+      },
+      "band7HighPass": {
+        "label": "Passe-haut"
+      },
+      "band7LowPass": {
+        "label": "Passe-bas"
+      },
+      "band7LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band7HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band7Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band7Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band7Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band7Q": {
+        "label": "Q"
+      },
+      "band7Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      },
+      "band8Name": {
+        "label": "Nom du point"
+      },
+      "band8Enabled": {
+        "label": "Point actif"
+      },
+      "band8Notch": {
+        "label": "Coupe-bande"
+      },
+      "band8BandPass": {
+        "label": "Passe-bande"
+      },
+      "band8HighPass": {
+        "label": "Passe-haut"
+      },
+      "band8LowPass": {
+        "label": "Passe-bas"
+      },
+      "band8LowShelf": {
+        "label": "Plateau grave"
+      },
+      "band8HighShelf": {
+        "label": "Plateau aigu"
+      },
+      "band8Steep": {
+        "label": "Pente 24 dB/oct"
+      },
+      "band8Freq": {
+        "label": "Fréquence",
+        "unit": "Hz"
+      },
+      "band8Bandwidth": {
+        "label": "Largeur",
+        "unit": "oct."
+      },
+      "band8Q": {
+        "label": "Q"
+      },
+      "band8Gain": {
+        "label": "Gain",
+        "unit": "dB"
+      }
+    }
+  },
+  "eventRevision": 0
+}

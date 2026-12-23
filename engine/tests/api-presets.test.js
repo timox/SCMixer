@@ -357,10 +357,9 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   assert.deepEqual(first.body.first, [1, 3, 5, 7, 1, 3]);
   assert.match(first.body.revision, /^[a-f0-9]{64}$/);
   assert.equal((await get()).body.revision, first.body.revision);
-  assert.equal(
-    first.body.constants.find((entry) => entry.strip === 'master' && entry.stage === 'eq').settings.highFreq,
-    8000,
-  );
+  assert.equal(first.body.outputEq[0].highFreq, 8000);
+  assert.equal(first.body.outputEq[0].lowFreq, 200);
+  assert.ok(!first.body.constants.some((entry) => entry.strip === 'master' && entry.stage === 'eq'));
   const lane = model.content.lanes[0];
   lane.steps[1].variant.values = { bassDb: -8 };
   lane.steps[2].bypass = false;
@@ -563,7 +562,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     model.bricks.map(({ id }) => id),
     ['input', 'eq', 'vcf', 'mix', 'output'],
   );
-  assert.deepEqual(model.bricks[2].params[0], { key: 'vcf.enabled', name: 'Activé', brick: 'switch' });
+  assert.deepEqual(model.bricks[2].params[0], { key: 'vcf.enabled', name: 'Actif', brick: 'switch' });
+  assert.equal(model.portableEq.controls.lowFreq.default, 200);
   assert.deepEqual(initial.layout, {});
   assert.equal(model.executable, null);
   const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };

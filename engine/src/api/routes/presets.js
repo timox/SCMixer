@@ -9,6 +9,7 @@ import {
   portableCatalog,
 } from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
+import { portableEqContract } from '../../session/portable-eq.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -145,7 +146,7 @@ export function registerPresetRoutes(api, engine, presets) {
         name: preset.name,
         graph: preset.content,
         ...review,
-        ...(review.profile && { bricks: portableCatalog(review.profile) }),
+        ...(review.profile && { bricks: portableCatalog(review.profile), portableEq: portableEqContract() }),
       },
     };
   }

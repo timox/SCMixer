@@ -123,7 +123,8 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     constants = [],
     stripScales = [],
     stripOptions = [],
-    program = [];
+    program = [],
+    outputEq = [];
   const paths = [
     ...circuit.columns.map((column) => ({ column, lane: column.lane })),
     ...destinations.map((lane, index) => ({ lane, output: ['master', 'cue'][index] })),
@@ -226,7 +227,9 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
           : step.stage === 'input'
             ? ['gain', 'dcBlock', 'controlLag', 'mul', 'add']
             : step.stage === 'eq'
-              ? ['low', 'mid', 'high']
+              ? column
+                ? ['low', 'mid', 'high']
+                : Object.keys(step.settings)
               : [];
       for (const key of keys) settings[key] = step.settings[key];
       for (const [key, value] of Object.entries(settings)) {
@@ -286,6 +289,8 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     } else {
       const ch = outputChannels[output],
         eq = steps[0].settings;
+      // The portable runs the same equalizer as SCMixer: every setting of Master and Cue is exported.
+      outputEq.push(Object.fromEntries(Object.entries(eq).filter(([key]) => !['inserted', 'model'].includes(key))));
       check(
         outputDestinations[output] === null &&
           same(lane.destinations, [{ kind: 'physical', firstChannel: ch, width: 2 }]),
@@ -317,6 +322,7 @@ function compileCircuit({ lanes, outputChannels, outputDestinations }, circuit) 
     strips,
     constants,
     program,
+    outputEq,
     ...(stripOptions.some(([dc, inputLag, volumeLag, mul, add]) => dc || inputLag || volumeLag || mul !== 1 || add) && {
       stripOptions,
     }),

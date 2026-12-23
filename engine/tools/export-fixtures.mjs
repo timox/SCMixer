@@ -7,6 +7,7 @@
  *   node tools/export-fixtures.mjs
  *
  * Contenu de state.json : trois sources de largeurs 1, 2 et 5 (src-1, src-2, src-3), EQ de src-2 neutre.
+ * portable-model.json : modèle de départ Mixxx tel que GET /api/models/{id} le sert à la maquette portable.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +45,9 @@ try {
 `,
   );
   fs.writeFileSync(path.join(out, 'engine-topology.json'), `${JSON.stringify(exampleTopology(), null, 2)}\n`);
+  const model = await ok('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
+  const { graph: _graph, ...portable } = await ok('GET', `/api/models/${model.id}`);
+  fs.writeFileSync(path.join(out, 'portable-model.json'), `${JSON.stringify(portable, null, 2)}\n`);
   console.log(`Données de test écrites dans ${out}.`);
 } finally {
   await h.close();
