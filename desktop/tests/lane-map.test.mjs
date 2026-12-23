@@ -227,6 +227,33 @@ test('pistes : une verticale par signal dans un écart, tronc commun pour un mê
     assert.ok(bent.every((l) => l.path.includes('Q')), 'coudes arrondis');
 });
 
+test('barres : somme placée si son répartiteur contourné est masqué, bornes après une bande remontée', () => {
+    const s = split('m', 2, {'m-b1': [step('lo')], 'm-b2': [step('mid')]});
+    s.steps[0].bypass = true;
+    const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
+    const map = Map_.laneMap(lanes, 'master', {...defaults, hidden: {[Map_.hiddenKey('master', 'm-split')]: true}});
+    const sum = map.nodes.find((n) => n.kind === 'sum');
+    assert.ok(sum && !map.nodes.some((n) => n.id === 'm-split'), 'répartiteur masqué, somme active');
+    const layout = Map_.mapLayout(map, metrics);
+    const box = layout.positions[sum.id];
+    assert.ok(box && box.w > 0 && box.h > 0, 'la somme a une place');
+    assert.ok(box.x > layout.positions['m-eq'].x && layout.positions['m-vol'].x > box.x);
+    const links = Map_.mapLinks(map, layout, metrics);
+    assert.ok(links.some((l) => l.target === sum.id) && links.some((l) => l.source === sum.id), 'chaîne reliée');
+    // Bande 1 glissée sous la bande 2 : les barres couvrent toujours leurs poignées.
+    const t = split('n', 2, {'n-b1': [step('lo')], 'n-b2': [step('mid')]});
+    const nmap = Map_.laneMap([master([step('m-eq'), ...t.steps, step('m-vol')]), ...t.lanes], 'master', defaults);
+    const base = Map_.mapLayout(nmap, metrics).positions;
+    const moved = Map_.mapLayout(nmap, metrics, {lo: {x: base.lo.x, y: base.mid.y + 300}}).positions;
+    const nsum = nmap.nodes.find((n) => n.kind === 'sum').id;
+    for (const id of ['n-split', nsum]) {
+        const bar = moved[id];
+        assert.ok(bar.h > 0, id + ' de hauteur positive');
+        assert.ok(bar.mids.every((y) => y >= bar.y && y <= bar.y + bar.h), id + ' couvre ses poignées');
+        assert.ok(bar.mids[0] > bar.mids[1], 'les poignées gardent l’ordre des bandes');
+    }
+});
+
 test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées numérotées, liens arrondis', () => {
     const s = split('m', 3, {'m-b1': [step('lo')]});
     const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
@@ -318,6 +345,32 @@ test('carte commune : transits successifs, entrées parallèles et cadre déplac
     }
     const verticals = links.flatMap((l) => l.points.slice(1).filter((q, i) => q[0] === l.points[i][0] && q[1] !== l.points[i][1]).map((q) => q[0]));
     assert.equal(new Set(verticals).size, verticals.length, 'une verticale par lien');
+});
+
+test('vue d’ensemble : lien vers une cible placée à gauche, temps de calcul borné', () => {
+    const frames = [{id: 'a', x: 0, y: 0, w: 100, h: 100}, {id: 'b', x: 0, y: 200, w: 100, h: 100}];
+    const [back] = Map_.sessionLinks([{id: 'a→b', from: {x: 90, y: 50}, to: {x: 10, y: 250}}], frames, metrics);
+    for (let i = 1; i < back.points.length; i++) {
+        const [x0, y0] = back.points[i - 1], [x1, y1] = back.points[i];
+        if (x0 !== x1) continue;
+        for (const f of frames)
+            assert.ok(!(x0 > f.x + 0.5 && x0 < f.x + f.w - 0.5 && Math.max(y0, y1) > f.y + 0.5 && Math.min(y0, y1) < f.y + f.h - 0.5),
+                'verticale hors des cadres : ' + JSON.stringify(back.points));
+    }
+    assert.ok(back.points[1][0] >= 90 && back.points.at(-2)[0] <= 10, 'sortie à droite, entrée par la gauche');
+    // 32 sources vers Master et Cue : le calcul reste rapide (recalculé pendant le déplacement d’un cadre).
+    const n = 32;
+    const roots = [...Array.from({length: n}, (_, i) => ({id: 's' + i, kind: 'source', destinations: [{kind: 'lane', laneId: 'master'}, {kind: 'lane', laneId: 'cue'}]})),
+        {id: 'master', kind: 'output', outputId: 'master', destinations: []}, {id: 'cue', kind: 'output', outputId: 'cue', destinations: []}];
+    const sizes = roots.map((l) => l.kind === 'source' ? {w: 300, h: 140} : {w: 300, h: 60 + 24 * n});
+    const layout = Map_.sessionLayout(roots, sizes, 10, {});
+    const boxes = roots.map((l, i) => Object.assign({id: l.id}, layout[l.id], sizes[i]));
+    const at = (id) => boxes.find((f) => f.id === id);
+    const links = roots.slice(0, n).flatMap((l, i) => ['master', 'cue'].map((t, k) => ({id: l.id + '→' + t,
+        from: {x: at(l.id).x + 300, y: at(l.id).y + 40 + 30 * k}, to: {x: at(t).x, y: at(t).y + 30 + 24 * i}})));
+    const start = performance.now();
+    assert.equal(Map_.sessionLinks(links, boxes, metrics).length, 2 * n);
+    assert.ok(performance.now() - start < 500, 'routage en moins de 500 ms');
 });
 
 test('mise à jour par couloir : révision connue ignorée, couloir retiré, destinations relues', () => {

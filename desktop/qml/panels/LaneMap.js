@@ -285,7 +285,15 @@ function blockLayout(map, m) {
         let right = x, bottom = top + H, cursor = x
         const list = owned[owner] || []
         for (const node of list) {
-            if (node.kind === "sum") continue
+            // Une somme se place avec son répartiteur ; si celui-ci est masqué, elle prend place dans la chaîne.
+            if (node.kind === "sum" && list.some(n => n.id === node.step?.splitterId)) continue
+            if (node.kind === "sum") {
+                positions[node.id] = {x: cursor, y: top, w: barWidth(m), h: H}
+                mids[node.id] = [top + H / 2]
+                right = cursor + barWidth(m)
+                cursor = right + gap
+                continue
+            }
             if (node.kind !== "splitter") {
                 const size = nodeSize(node, m)
                 const y = top + Math.max(0, (H - Math.min(size.h, H)) / 2)
@@ -586,7 +594,10 @@ function mapLayout(map, m, saved) {
                 return f ? f.y + m.bandTabHeight / 2 + m.bandPadding + m.nodeHeaderHeight / 2 : own.y + m.nodeHeaderHeight / 2
             })
             if (!ys.length) ys.push(own.y + m.nodeHeaderHeight / 2)
-            const barTop = ys[0] - m.nodeHeaderHeight / 2, barH = ys[ys.length - 1] - ys[0] + m.nodeHeaderHeight
+            // Les bandes déplacées à la main peuvent changer d'ordre vertical : bornes par minimum et maximum,
+            // les poignées gardent l'ordre des bandes.
+            const low = Math.min(...ys), high = Math.max(...ys)
+            const barTop = low - m.nodeHeaderHeight / 2, barH = high - low + m.nodeHeaderHeight
             positions[n.id] = Object.assign({}, own, {y: barTop, h: barH, mids: ys})
             const sum = map.nodes.find(s => s.kind === "sum" && s.step?.splitterId === n.id)
             if (sum && positions[sum.id]) positions[sum.id] = Object.assign({}, positions[sum.id], {y: barTop, h: barH, mids: ys})
@@ -704,21 +715,20 @@ function sidePoint(node, box, side, m) {
 // choisi pour limiter les croisements. tracks : [{key, group, a:{x,y}, b:{x,y}, lo, hi}] où lo..hi est la
 // plage d'abscisses libre pour la verticale ; rend {clé: abscisse}.
 function trackSpacing(m) { return m.trackSpacing || 8 }
-function verticalCrossings(order, xs, items) {
+function verticalCrossings(order, xs, items, spans) {
     // Croisements entre la verticale de chaque groupe et les horizontales des autres groupes de l'écart.
+    // spans : étendue verticale de chaque groupe, calculée une fois par écart.
     let count = 0
     for (const g of order) {
-        const x = xs[g]
+        const x = xs[g], span = spans[g]
         for (const it of items) {
             if (it.group === g) continue
             const ix = xs[it.group]
             // Horizontale d'arrivée (de x de sa verticale à b.x) et de départ (de a.x à sa verticale).
-            for (const seg of [[it.a.x, ix, it.a.y], [ix, it.b.x, it.b.y]]) {
-                const lo = Math.min(seg[0], seg[1]), hi = Math.max(seg[0], seg[1])
-                if (x <= lo + 0.5 || x >= hi - 0.5) continue
-                const mine = items.filter(o => o.group === g)
-                if (mine.some(o => seg[2] > Math.min(o.a.y, o.b.y) + 0.5 && seg[2] < Math.max(o.a.y, o.b.y) - 0.5)) count++
-            }
+            if (x > Math.min(it.a.x, ix) + 0.5 && x < Math.max(it.a.x, ix) - 0.5
+                && it.a.y > span.lo + 0.5 && it.a.y < span.hi - 0.5) count++
+            if (x > Math.min(ix, it.b.x) + 0.5 && x < Math.max(ix, it.b.x) - 0.5
+                && it.b.y > span.lo + 0.5 && it.b.y < span.hi - 0.5) count++
         }
     }
     return count
@@ -744,15 +754,24 @@ function assignTracks(items, m) {
             const own = list.filter(it => it.group === g)
             return own.reduce((a, it) => a + (it.b.y - it.a.y), 0) / own.length
         }
+        const spans = {}
+        for (const it of list) {
+            const sp = spans[it.group] = spans[it.group] || {lo: Infinity, hi: -Infinity}
+            sp.lo = Math.min(sp.lo, it.a.y, it.b.y)
+            sp.hi = Math.max(sp.hi, it.a.y, it.b.y)
+        }
         let order = groups.slice().sort((p, q) => span(q) - span(p))
-        let best = verticalCrossings(order, xsFor(order), list)
+        let best = verticalCrossings(order, xsFor(order), list, spans)
+        // Échanges de toutes les paires pour un petit écart, de voisins seulement au-delà : le coût reste
+        // borné pendant le déplacement d'un cadre (recalcul à chaque position).
+        const allPairs = order.length <= 12
         for (let pass = 0; pass < 4 && best > 0; pass++) {
             let improved = false
             for (let i = 0; i < order.length; i++)
-                for (let j = i + 1; j < order.length; j++) {
+                for (let j = i + 1; j < (allPairs ? order.length : Math.min(order.length, i + 2)); j++) {
                     const next = order.slice()
                     const t = next[i]; next[i] = next[j]; next[j] = t
-                    const score = verticalCrossings(next, xsFor(next), list)
+                    const score = verticalCrossings(next, xsFor(next), list, spans)
                     if (score < best) { best = score; order = next; improved = true }
                 }
             if (!improved) break
@@ -983,8 +1002,23 @@ function sessionLinks(links, frames, m) {
     // Bornes libres autour d'une abscisse : du bord droit du cadre précédent au bord gauche du suivant.
     const freeAfter = x => Math.min(Infinity, ...frames.filter(f => f.x >= x - eps).map(f => f.x))
     const freeBefore = x => Math.max(-Infinity, ...frames.filter(f => f.x + f.w <= x + eps).map(f => f.x + f.w))
+    const corridorNear = (x0, x1, around) => {
+        const span = frames.filter(f => f.x < Math.max(x0, x1) - eps && f.x + f.w > Math.min(x0, x1) + eps)
+        const candidates = [Math.min(...span.map(f => f.y)) - 2 * m.linkStub]
+            .concat(span.map(f => f.y + f.h + 2 * m.linkStub), span.map(f => f.y - 2 * m.linkStub))
+            .filter(c => Number.isFinite(c) && !blocks(x0, x1, c))
+        return candidates.length ? candidates.sort((p, q) => Math.abs(p - around) - Math.abs(q - around))[0] : around
+    }
     const plans = links.map(l => {
         const a = l.from, b = l.to
+        const room = 6 * m.linkStub
+        // Cible à gauche de sa source (cadre déplacé à la main) : sortie vers la droite, retour par un couloir
+        // libre au-dessus ou au-dessous des cadres, entrée par la gauche. Aucune verticale dans un cadre.
+        if (b.x < a.x + 2 * m.linkStub) {
+            const after = {lo: a.x, hi: Math.min(freeAfter(a.x + 1), a.x + room)}
+            const before = {lo: Math.max(freeBefore(b.x), b.x - room), hi: b.x}
+            return {l, gaps: [after, before], corridor: corridorNear(before.lo, after.hi, (a.y + b.y) / 2)}
+        }
         const before = {lo: Math.max(a.x, freeBefore(b.x)), hi: b.x}
         if (Math.abs(a.y - b.y) < eps && !blocks(a.x, b.x, a.y)) return {l, straight: true}
         if (!blocks(a.x, before.lo + 1, a.y) && !columnBlocks((before.lo + before.hi) / 2, a.y, b.y))
