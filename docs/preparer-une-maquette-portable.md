@@ -86,12 +86,13 @@ Les diagnostics indiquent les instances incompatibles avec le portable.
 
 ## Capacités du moteur actuel
 
-Le badge **Portable** indique un traitement pris en charge à son emplacement.
-Le moteur couvre le gain avec coupe-DC, le DJ EQ 4, le DJ VCF avec modulation,
-le compresseur multibande par tranche et le mixage stéréo vers Master et Cue. Il applique les effets dans leur ordre d’origine, y compris les
-répétitions. La première occurrence réglable de chaque effet fournit les
-commandes de jeu. Les paramètres des occurrences suivantes figurent dans les
-constantes. Pour une source séparée, les réglages partagés d’entrée et de
+Dans **Couloirs**, le tag **Maquette** repère les DSP compatibles lorsqu’ils
+sont placés sur une tranche ou une sortie prise en charge. Par exemple, le
+DJ EQ 4, le DJ VCF et le compresseur multibande peuvent être utilisés sur
+une tranche stéréo. Les DSP restent dans l’ordre du circuit, y compris les
+répétitions. La première occurrence réglable d’une famille EQ ou VCF fournit
+les commandes à l’écran. Les réglages des suivantes restent dans le modèle.
+Pour une source séparée, les réglages partagés d’entrée et de
 mixage donnent leurs valeurs initiales aux tranches, où ils deviennent
 réglables indépendamment.
 

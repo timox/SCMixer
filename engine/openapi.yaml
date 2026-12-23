@@ -2683,6 +2683,7 @@ components:
         id: { type: string, minLength: 1 }
         bypass: { type: boolean }
         custom: { const: true }
+        portableTag: { type: string, readOnly: true, description: DSP pris en charge dans une maquette à ce point du circuit. }
         canBypass: { type: boolean }
         canRemove: { type: boolean }
         canEditCuts: { type: boolean }

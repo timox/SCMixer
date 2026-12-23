@@ -97,7 +97,7 @@ private:
                 const auto stage = item.toObject();
                 auto label = new QLabel(stage["label"].toString()
                                         + (!stage["portableTag"].isNull() && stage["portableTag"].isString()
-                                               ? tr(" · Portable")
+                                               ? tr(" · Compatible maquette")
                                                : QString())
                                         + (stage["bypass"].toBool() ? tr(" · Contourné") : QString()));
                 label->setTextFormat(Qt::PlainText);

@@ -589,7 +589,7 @@ private:
         }
         body->addStretch();
         compressors->addWidget(page);
-        auto open = new QPushButton("Multibande · Portable");
+        auto open = new QPushButton(QObject::tr("Multibande · Compatible maquette"));
         open->setAccessibleName(title);
         open->setProperty("portableTag", "bandCompressor");
         open->setToolTip("Portable · " + title);
@@ -670,7 +670,7 @@ private:
                 const bool eq = kind == 0;
                 const bool live = step.at(1).toInt() == 1;
                 if (!program.isEmpty()) {
-                    auto text = QString(eq ? "DJ EQ 4" : "DJ VCF") + " · Portable";
+                    auto text = QString(eq ? "DJ EQ 4" : "DJ VCF") + QObject::tr(" · Compatible maquette");
                     if (!live)
                         text += step.at(2).toInt() ? " · Réglages du modèle" : " · Contourné";
                     auto label = new QLabel(text);
