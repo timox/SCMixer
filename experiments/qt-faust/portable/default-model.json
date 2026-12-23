@@ -32,7 +32,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-6e654bdc-180b-4605-a0b0-453ed2d24f33",
+            "id": "step-72bc6fc2-d110-4bc4-b330-803dc420ef4e",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -50,6 +50,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -94,7 +95,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-4578a2cd-c3b0-4b63-9b06-bb2b7ba98f83",
+            "id": "step-8917ec14-7927-47d1-9938-155f9ce5d910",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -115,6 +116,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -383,7 +385,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-5949d2a5-d8cb-4cf6-8fa7-eb447bcfc939",
+            "id": "step-bddd96e0-6f80-4be2-97d8-b13b38988078",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -401,6 +403,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -445,7 +448,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-4a50d78e-e6c1-4cf8-a48b-e135decdcedb",
+            "id": "step-64e4ae42-2214-4485-bc72-d8b10c83366d",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -466,6 +469,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -734,7 +738,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-5fd4212a-cb36-48fe-a197-a01c569ef87d",
+            "id": "step-c9131d99-19f4-4984-9080-802db9d8897d",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -752,6 +756,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -796,7 +801,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-b42069a6-0feb-48dd-8d5a-5d8302168667",
+            "id": "step-b4188385-a895-4d7c-af46-fed375f74724",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -817,6 +822,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -1085,7 +1091,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-eda4fde6-fabc-4c8a-a0f8-f84f833b3cc0",
+            "id": "step-3980d2b9-e150-4222-9e4c-9cf7418169f3",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1103,6 +1109,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -1147,7 +1154,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-c9060a33-839e-4498-abd2-7327b1fb973d",
+            "id": "step-fce79083-0de8-4c9b-b20b-7089844da406",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1168,6 +1175,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",

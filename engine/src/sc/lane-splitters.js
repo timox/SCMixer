@@ -90,7 +90,11 @@ function compiler(session, portable = false, laneKind = 'source') {
       const target = portable && bus === 0 && laneKind === 'source' ? pendingSteps : ops;
       const before = target.length;
       compileStep(step, bus, target);
-      if (skipped) for (const op of target.slice(before)) op.bypass = true;
+      // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
+      for (const op of target.slice(before)) {
+        if (portable && step.type === 'processing') op.inserted = true;
+        if (skipped) op.bypass = true;
+      }
     }
   }
   // Étages fixes de source et de sortie (portable) : mêmes règles de présence et d'ordre que lane-plan.js.

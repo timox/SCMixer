@@ -1,8 +1,8 @@
 {
   "id": "preset-1",
-  "revision": "039c9ea0361e8028db985846125e91fd6a846b1ca20088405f4f3f11405e437d",
+  "revision": "0d2ed4bdd4a5ba2a732c20d924d6fda7dbd0c8293693f1a2078d3fde7e01fc87",
   "maquette": {
-    "revision": "039c9ea0361e8028db985846125e91fd6a846b1ca20088405f4f3f11405e437d",
+    "revision": "0d2ed4bdd4a5ba2a732c20d924d6fda7dbd0c8293693f1a2078d3fde7e01fc87",
     "layoutRevision": "",
     "layout": {},
     "icon": ""
@@ -179,7 +179,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-b574a651-e080-4a42-abe3-f0f76e73d486",
+            "id": "step-922a7ae6-8483-4964-830b-7d8d3843deff",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -197,6 +197,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -241,7 +242,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-12301443-72a7-48e3-9c52-e22205d873d5",
+            "id": "step-6f0c65ac-40ec-4b6d-a8c5-faaf847ac942",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -262,6 +263,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -388,7 +390,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -422,6 +426,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -527,7 +532,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-3d35ea2f-35ee-42fa-9da2-011d8bcca1a2",
+            "id": "step-67ee625b-5195-4b8b-832b-59817f17aea3",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -545,6 +550,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -589,7 +595,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-35408507-fd44-4069-a6a7-35d1d7965202",
+            "id": "step-2b9000bc-2248-4666-9ecc-94e479c1b60b",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -610,6 +616,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -736,7 +743,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -770,6 +779,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -875,7 +885,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-8aede641-8f9d-4725-8251-27db5abcd396",
+            "id": "step-27472b0c-a4a0-4857-980c-50a619c01b43",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -893,6 +903,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -937,7 +948,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-ba308648-6118-4950-b0c4-43eb7fdf232e",
+            "id": "step-195f8525-f98b-4d93-9e8d-0b4bb6fce9b5",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -958,6 +969,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -1084,7 +1096,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -1118,6 +1132,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -1223,7 +1238,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-ecb0e871-e904-4f38-9410-77146c2ffb22",
+            "id": "step-4789012f-36b7-4cd4-b953-fe17170b9b7a",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1241,6 +1256,7 @@
               "mxVar3": 0
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
+            "inserted": true,
             "def": 0,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
@@ -1285,7 +1301,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-36b1b168-c144-4345-a274-5e90d77967bc",
+            "id": "step-c7adf111-d317-470f-aa5b-d6dcb1c53b26",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1306,6 +1322,7 @@
               "mxVar6": 0
             },
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
+            "inserted": true,
             "bypass": true,
             "def": 1,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
@@ -1432,7 +1449,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -1466,6 +1485,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {

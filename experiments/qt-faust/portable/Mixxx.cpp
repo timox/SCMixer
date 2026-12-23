@@ -168,14 +168,25 @@ static int firstOutput(bool master)
                     return graph::sends[s].physical;
     return master ? firstOutput(false) : -1;
 }
-static int firstSource()
+// First source that reaches an output by its direct stereo send: its fader acts on that output (a send to a bus is
+// taken before the Mix volume, as in SCMixer). Returns the source lane and the logical output, or -1.
+static std::pair<int, int> faderRoute()
 {
-    for (int l = 0; l < graph::laneCount; ++l)
-        if (graph::lanes[l].kind == graph::Source)
-            return l;
-    return -1;
+    for (int l = 0; l < graph::laneCount; ++l) {
+        if (graph::lanes[l].kind != graph::Source)
+            continue;
+        for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s) {
+            const auto &send = graph::sends[s];
+            if (send.lane < 0 || send.map >= 0 || graph::lanes[send.lane].kind != graph::Output)
+                continue;
+            const auto &target = graph::lanes[send.lane];
+            for (int t = target.sends; t < target.sends + target.sendCount; ++t)
+                if (graph::sends[t].physical >= 0)
+                    return {l, graph::sends[t].physical};
+        }
+    }
+    return {-1, -1};
 }
-
 // Audible state for the synthetic checks, whatever the saved model: lanes, sends, Mix and output faders open.
 static void audible(Data &data)
 {
@@ -202,17 +213,20 @@ static bool testAudio(Window &w, Audio &audio)
     QList<Mixer::ValueControl *> faders;
     for (auto *widget : w.surface->findChildren<QWidget *>("brick-fader"))
         faders.append(static_cast<Mixer::ValueControl *>(widget));
-    const int source = firstSource();
+    const auto [source, routed] = faderRoute();
     const auto level = std::find_if(faders.cbegin(), faders.cend(), [source](const auto *fader) {
         return fader->property("mixerStrip").toInt() == source
             && fader->property("mixerKey").toString().endsWith(":volume");
     });
-    const int out = firstOutput(true);
-    if (level == faders.cend() || out < 0)
+    // Without a direct route from a source to an output, only the probes and the output signal are qualified.
+    const bool route = source >= 0 && level != faders.cend();
+    const int out = route ? routed : firstOutput(true);
+    if (out < 0)
         return false;
     audible(data);
-    const double initialLevel = (*level)->value();
-    (*level)->setValueNotify((*level)->range().max);
+    const double initialLevel = route ? (*level)->value() : 0;
+    if (route)
+        (*level)->setValueNotify((*level)->range().max);
     static float source_[graph::inputCount ? graph::inputCount : 1][64],
         in[graph::inputCount ? graph::inputCount : 1][64], output[graph::outputCount ? graph::outputCount : 1][64];
     for (int c = 0; c < graph::inputCount; ++c)
@@ -234,19 +248,25 @@ static bool testAudio(Window &w, Audio &audio)
                               return std::isfinite(f.left) && std::isfinite(f.right);
                           });
     w.updateMeters();
-    (*level)->setValueNotify((*level)->range().min);
-    const auto reduced = render();
-    const bool linked = std::abs(full - reduced) > 1e-8;
-    (*level)->setValueNotify(initialLevel);
+    double reduced = full;
+    if (route) {
+        (*level)->setValueNotify((*level)->range().min);
+        reduced = render();
+        (*level)->setValueNotify(initialLevel);
+    }
+    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0;
     data.values.reset();
     data.pending = false;
     QFile report("audio-test.txt");
     if (!report.open(QIODevice::WriteOnly | QIODevice::Text))
         return false;
     QTextStream log(&report);
-    log << "Lane probes published: " << (received ? graph::laneCount : 0) << '\n'
-        << "Master energy with the first fader at maximum: " << full << '\n'
-        << "Master energy with the first fader at minimum: " << reduced << '\n';
+    log << "Lane probes published: " << (received ? graph::laneCount : 0) << '\n';
+    if (route)
+        log << "Output energy with the fader of " << graph::lanes[source].name << " at maximum: " << full << '\n'
+            << "Output energy with that fader at minimum: " << reduced << '\n';
+    else
+        log << "No direct route from a source to an output: fader not qualified. Output energy: " << full << '\n';
     return received && linked;
 }
 

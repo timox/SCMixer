@@ -2452,6 +2452,7 @@ components:
                     bus: { type: integer, minimum: 0 }
                     def: { type: integer, minimum: 0, description: Indice dans defs. }
                     bypass: { const: true, description: Étape contournée, réactivable dans le portable. }
+                    inserted: { const: true, description: 'Étape insérée (pas un étage fixe) : son état actif / contourné est une commande du portable.' }
                     args: { type: object, additionalProperties: { type: number } }
                     family: { type: string }
                     familyName: { type: string }

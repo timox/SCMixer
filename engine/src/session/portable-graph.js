@@ -164,8 +164,9 @@ export function graphCatalog(graph) {
     }
   // Réglages appliqués par l'exécuteur : état actif / contourné d'une étape insérée, départ Cue d'une source,
   // sourdine d'une sortie.
+  const inserted = new Set(graph.lanes.flatMap((l) => l.ops.filter((op) => op.inserted).map((op) => op.family)));
   for (const family of families.values())
-    if (!FIXED_FAMILIES.test(family.id))
+    if (inserted.has(family.id))
       family.params = new Map([
         ['active', { key: family.id + '.active', name: 'Actif', brick: 'switch' }],
         ...family.params,

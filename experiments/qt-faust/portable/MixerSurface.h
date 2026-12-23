@@ -321,7 +321,8 @@ class Surface : public QWidget
         const auto id = laneId(strip);
         auto frame = panel(op["familyName"].toString(family) + suffix, family, op["sheet"].toObject());
         bool any = false;
-        if (movable(family) && shown(family + ".active")) {
+        // Inserted step (not a fixed stage): its active / bypassed state is an executor control.
+        if (op["inserted"].toBool() && shown(family + ".active")) {
             expect(strip, valueKey(id, index, "@bypass"));
             frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"), QObject::tr("État de l’étape"),
                                     QObject::tr("Actif"), QObject::tr("Contourné"),
@@ -537,6 +538,16 @@ class Surface : public QWidget
                 auto layout = new QVBoxLayout(slot);
                 layout->setContentsMargins(4, 8, 4, 4);
                 layout->setSpacing(4);
+                if (options.help) {
+                    // The level of a branch is the gain of its sum (mx_laneSum): sheet of that SynthDef.
+                    auto sheet = new QToolButton;
+                    sheet->setObjectName("brick-sheet");
+                    sheet->setText(QObject::tr("Fiche"));
+                    sheet->setToolTip(QObject::tr("Ouvrir la fiche de la somme des branches"));
+                    connect(sheet, &QToolButton::clicked, this,
+                            [this] { options.help("synthdef", "mx_laneSum_{width}", {}); });
+                    layout->addWidget(sheet, 0, Qt::AlignRight);
+                }
                 // The band columns stand before their lane in the Mixeur page, in the other tabs with it.
                 pages[tab]->insertWidget(pages[tab]->count() - 1, slot, 0, Qt::AlignTop);
             }

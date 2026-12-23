@@ -119,8 +119,9 @@ def families(graph):
                 continue
             params = found.setdefault(op["family"], set())
             params.update(c["control"] for c in op.get("controls", []))
+    inserted = {op["family"] for lane in graph["lanes"] for op in lane["ops"] if op.get("inserted") and "family" in op}
     for family, params in found.items():
-        if not FIXED_FAMILIES.fullmatch(family):
+        if family in inserted:
             params.add("active")
     if "mix" in found:
         found["mix"].add("cue")
