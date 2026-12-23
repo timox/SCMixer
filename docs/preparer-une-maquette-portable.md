@@ -86,10 +86,8 @@ Les diagnostics indiquent les instances incompatibles avec le portable.
 
 ## Capacités du moteur actuel
 
-Dans **Couloirs**, le tag **Maquette** repère les DSP compatibles lorsqu’ils
-sont placés sur une tranche ou une sortie prise en charge. Par exemple, le
-DJ EQ 4, le DJ VCF et le compresseur multibande peuvent être utilisés sur
-une tranche stéréo. Les DSP restent dans l’ordre du circuit, y compris les
+Une tranche portable peut utiliser le DJ EQ 4, le DJ VCF et le compresseur
+multibande. Les DSP restent dans l’ordre du circuit, y compris les
 répétitions. La première occurrence réglable d’une famille EQ ou VCF fournit
 les commandes à l’écran. Les réglages des suivantes restent dans le modèle.
 Pour une source séparée, les réglages partagés d’entrée et de

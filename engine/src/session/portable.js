@@ -1,6 +1,5 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import { mixerCircuit, mixerStepLabel as stepLabel, mixerSteps, previewCircuit } from './mixer-circuit.js';
-import { splitterOwner } from '../contract/lanes.js';
 import { BANDS, CROSSOVER_CASCADES } from '../contract/schemas.js';
 import { ApiError } from '../contract/errors.js';
 import { fourStereoSession } from './dj-four.js';
@@ -32,44 +31,28 @@ const effectSpecs = [
 const multiband = (step) =>
   step.type === 'processing' && step.stage === 'bandCompressor' && step.model === 'bandCompressor' && !step.variant;
 
-export function portableTag(step, scope) {
-  if (!scope || (step.channels && (step.channels.first !== 1 || step.channels.width !== 2))) return;
+function portableTag(step, scope) {
   const ref = sourceBase.find(
     ({ variant }) =>
       variant && variant.formula === step.variant?.formula && same(variant.controls, step.variant.controls),
   );
   if (ref && step.stage === ref.stage && step.model === ref.model && scope === 'input')
     return effectSpecs[ref.variant.name.endsWith('DJ EQ 4') ? 0 : 1].tag;
-  if (scope === 'input' && multiband(step)) return effectSpecs[2].tag;
+  if (
+    scope === 'input' &&
+    multiband(step) &&
+    (!step.channels || (step.channels.first === 1 && step.channels.width === 2))
+  )
+    return effectSpecs[2].tag;
   if (
     step.type === 'processing' &&
     !step.variant &&
     !step.custom &&
     ((scope === 'output' &&
       outputBase.some((candidate) => candidate.stage === step.stage && candidate.model === step.model)) ||
-      (scope !== 'output' &&
-        ['input', 'mix'].includes(step.stage) &&
-        sourceBase.some((candidate) => candidate.stage === step.stage && candidate.model === step.model)))
+      (scope !== 'output' && ['input', 'mix'].includes(step.stage)))
   )
     return step.stage;
-}
-
-export function portableLaneScope(session, lane) {
-  if (lane.kind === 'output') return 'output';
-  if (lane.kind === 'source') {
-    const source = session.sources.find(({ id }) => id === lane.sourceId);
-    if (!source || source.file || source.inputs.some((input) => input.width !== 2 || input.feed)) return;
-    if (lane.steps.some((step) => step.type === 'splitter' && step.mode === 'pairs')) return 'common';
-    if (source.inputs.length === 1) return 'input';
-  }
-  if (lane.kind === 'band') {
-    const parent = splitterOwner(session.lanes, lane.splitterId);
-    const split = parent?.steps.find(({ id }) => id === lane.splitterId);
-    const index = split?.bands?.findIndex(({ laneId }) => laneId === lane.id) ?? -1;
-    const source = parent?.kind === 'source' ? session.sources.find(({ id }) => id === parent.sourceId) : null;
-    const input = source?.inputs[index];
-    if (split?.mode === 'pairs' && input?.width === 2 && !input.feed && !source.file) return 'input';
-  }
 }
 
 function compressorSettings({ low, mid, high, crossover }) {

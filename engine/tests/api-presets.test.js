@@ -450,7 +450,6 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
     stage: 'bandCompressor',
   });
   assert.equal(compressor.status, 200);
-  assert.equal(compressor.body.lane.steps[0].portableTag, 'bandCompressor');
   const separated = await post({ name: 'Quatre branches stéréo', template: 'session' });
   const resultOnBranches = await h.call('GET', '/api/presets/' + separated.body.id + '/portable');
   assert.equal(resultOnBranches.status, 200, JSON.stringify(resultOnBranches.body));

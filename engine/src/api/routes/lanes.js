@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { portableLaneScope, portableTag } from '../../session/portable.js';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
@@ -126,10 +125,7 @@ function presentLane(lane, session, engine, variants) {
   lane.library = engine.vstAvailable() ? offers : offers.filter((e) => e.type !== 'vst3');
   const owner = band ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id);
   const inserts = lane.steps.some((s) => s.type === 'vst3') ? engine.vstInserts(owner) : [];
-  const portableScope = portableLaneScope(session, lane);
   for (const step of lane.steps) {
-    const tag = portableTag(step, portableScope);
-    if (tag) step.portableTag = tag;
     if (
       !step.variantId &&
       (['inputCompressor', 'bandCompressor', 'limiter', 'clipper', 'laneClip'].includes(step.stage) ||

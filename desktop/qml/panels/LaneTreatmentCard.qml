@@ -140,12 +140,8 @@ Button {
             }
             Badge {
                 visible: card.kind === "synth" || card.plugin
-                objectName: "lane-dsp-tag-" + card.modelData.id
-                text: card.plugin ? qsTr("VST3") : card.modelData.portableTag ? qsTr("Maquette") : qsTr("SC")
-                tone: card.plugin ? "plugin" : card.modelData.portableTag ? "ok" : "stage"
-                ToolTip.visible: compatibleHover.hovered && !!card.modelData.portableTag
-                ToolTip.text: qsTr("Compatible maquette · voir les réglages et le routage pour la validation du modèle.")
-                HoverHandler { id: compatibleHover }
+                text: card.plugin ? qsTr("VST3") : qsTr("SC")
+                tone: card.plugin ? "plugin" : "stage"
             }
         }
         Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
