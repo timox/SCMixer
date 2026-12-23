@@ -98,7 +98,7 @@ template<class Layout> struct DevicePanel : QWidget
             grid->addWidget(box, row, col + 1);
             box->addItem("Non utilisée", 0);
             // Ports of two channels keep the odd pairs of the console, plus the saved first channel.
-            for (int n = 1; n + width - 1 <= 255; n++)
+            for (int n = 1; n + width - 1 <= 256; n++)
                 if (width != 2 || n % 2 || n == defaults.channel(i))
                     box->addItem(width == 1 ? QString::number(n) : QString("%1–%2").arg(n).arg(n + width - 1), n);
             box->setCurrentIndex(box->findData(defaults.channel(i)));

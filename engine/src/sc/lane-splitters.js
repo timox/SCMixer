@@ -111,6 +111,9 @@ function compiler(session, portable = false, laneKind = 'source') {
         const definition =
           step.variant?.def ?? (step.stage === 'limiter' ? 'mx_output_limiter' : OUTPUT_COMPRESSORS[values.model]);
         if (!definition) throw Error('Modèle de compresseur inconnu : ' + values.model);
+        // MixetteFaustRMS est un plugin serveur : FaustCollision ne traduit que les UGens du cœur.
+        if (definition === OUTPUT_COMPRESSORS.FaustRMS)
+          throw Error('Compresseur FaustRMS non disponible dans le portable.');
         const args = { ...numeric(outputControls(step.stage, values)), ...variantArgs(step.variant) };
         ops.push({ kind: step.stage, id: step.id, bus, definition, args });
         return true;

@@ -131,6 +131,7 @@ class Surface : public QWidget
     QStackedWidget *eqStack = nullptr;
     QWidget *eqPage = nullptr;
     QButtonGroup *eqChoice = nullptr;
+    bool eqEditable = false;
 
     QJsonObject lane(int i) const { return lanes.at(i).toObject(); }
     QString laneId(int i) const { return lane(i)["id"].toString(); }
@@ -483,7 +484,13 @@ class Surface : public QWidget
         editor->hide();
         editors.append(editor);
         editorLane.append(strip);
-        if (!shown("output.eq.eqBypass") && !shown("output.eq.eqLow"))
+        // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
+        const auto controls = op["controls"].toArray();
+        const bool editable = std::any_of(controls.begin(), controls.end(), [this](const QJsonValue &c) {
+            return shown("output.eq." + c.toObject()["control"].toString());
+        });
+        eqEditable |= editable;
+        if (!editable)
             return nullptr;
         expect(strip, "output.eq");
         const int which = editors.size() - 1;
@@ -614,7 +621,7 @@ class Surface : public QWidget
     }
     void buildEqTab()
     {
-        if (editors.isEmpty() || (!shown("output.eq.eqBypass") && !shown("output.eq.eqLow")))
+        if (editors.isEmpty() || !eqEditable)
             return;
         eqPage = new QWidget;
         eqPage->setObjectName("mixer-eq-tab");

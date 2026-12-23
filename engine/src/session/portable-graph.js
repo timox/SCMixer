@@ -50,7 +50,8 @@ function familyOf(op, variant) {
       id: 'variant.' + hex,
       label: variant.name ?? 'Variante',
       fields: [],
-      ...(effect && { sheet: { scope: 'lane', stage: effect.id } }),
+      // Variante SC-DSP : sa fiche ; variante de l'utilisateur : la fiche de l'étage qu'elle remplace.
+      sheet: effect ? { scope: 'lane', stage: effect.id } : { scope: variant.scope ?? 'source', stage: variant.stage },
     };
   }
   if (op.kind.startsWith('output') || ['compressor', 'limiter'].includes(op.kind)) {
@@ -290,7 +291,8 @@ export function portableGraph(session) {
       return {
         ...op,
         args,
-        def: useDef(name, fixed, width, variant),
+        // Les SynthDefs de sortie sont stéréo, même insérées dans un couloir plus large (deux premières voies).
+        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant),
         ...(family && {
           family: family.id,
           familyName: family.label,

@@ -19,7 +19,7 @@ FADERS = {"classic", "wide", "bars"}
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
 FIXED_FAMILIES = re.compile(r"input|mix|band|output\..*")
 EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter", "laneRecord"}
-LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=255)
+LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=256)
 
 
 def printable(value, limit):
@@ -87,7 +87,8 @@ def validate_graph(graph):
                                              for k, v in args.items()):
                 fail(f"{label} : arguments invalides pour {op['kind']}")
             if op["kind"] not in EXECUTOR_OPS:
-                if type(op.get("def")) is not int or not 0 <= op["def"] < len(defs) or defs[op["def"]]["width"] != width:
+                # A stereo output stage may run in a wider source lane (first two channels).
+                if type(op.get("def")) is not int or not 0 <= op["def"] < len(defs) or defs[op["def"]]["width"] > width:
                     fail(f"{label} : SynthDef d’opération invalide")
         for band in lane.get("bands", []):
             gain = band.get("gain") if type(band) is dict else None

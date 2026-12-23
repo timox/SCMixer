@@ -64,7 +64,7 @@ struct Instance
     std::unique_ptr<dsp> unit;
     MapUI ui;
     std::vector<std::pair<float *, int>> links; // Faust zone, value index
-    int inputs = 0, outputs = 0;
+    int inputs = 0, outputs = 0, width = 0;
     Block scratch; // outputs
     float wet = 1;
 };
@@ -99,8 +99,12 @@ public:
             unit.inputs = unit.unit->getNumInputs();
             unit.outputs = unit.unit->getNumOutputs();
             const int width = lanes[op.lane].width;
-            const int expected = op.kind == Split ? 2 * width : op.kind == Mix ? 2 : width;
-            if (unit.outputs != expected || unit.inputs < width || unit.inputs > width + 1)
+            // A Dsp may be narrower than its bus (stereo output stage in a wider source): it processes the first
+            // channels and leaves the others as they are, like In.ar(bus, 2) / ReplaceOut.ar(bus, ...) in scsynth.
+            unit.width = op.kind == Split ? unit.outputs / 2 : op.kind == Mix ? unit.inputs : unit.outputs;
+            const int expected = op.kind == Split ? 2 * width : op.kind == Mix ? 2 : unit.width;
+            if (unit.outputs != expected || unit.width < 1 || unit.width > width || unit.inputs < unit.width
+                || unit.inputs > unit.width + 1 || ((op.kind == Split || op.kind == Mix) && unit.width != width))
                 throw std::runtime_error("Canaux inattendus pour l’opération " + std::to_string(i));
             unit.scratch.assign(size_t(unit.outputs) * Frames, 0);
             // Every control the class really reads must come from the model: a missing value is a build error.
@@ -169,7 +173,7 @@ private:
     {
         const auto &op = ops[index];
         auto &unit = instances[index];
-        const int width = lanes[op.lane].width;
+        const int width = unit.width;
         auto &bus = state.buses[op.bus];
         for (auto &[zone, value] : unit.links)
             *zone = v[value];

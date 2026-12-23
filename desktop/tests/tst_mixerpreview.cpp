@@ -404,10 +404,18 @@ private slots:
         QTest::mouseClick(previews.at(1), Qt::LeftButton);
         QCOMPARE(mixer.tabWidget()->currentWidget()->objectName(), QString("mixer-eq-tab"));
         QVERIFY(mixer.findChild<QToolButton *>("eq-choose-cue")->isChecked());
-        // Kept as constants: no editor tab, the hidden editors still belong to the surface.
-        Bench fixed(graph,
-                    QJsonObject{{"interface",
-                                 QJsonObject{{"constants", QJsonArray{"output.eq.eqBypass", "output.eq.eqLow"}}}}});
+        // Two frozen fields keep the editor; every field frozen removes it, the editors still belong to the surface.
+        Bench partly(graph,
+                     QJsonObject{{"interface",
+                                  QJsonObject{{"constants", QJsonArray{"output.eq.eqBypass", "output.eq.eqLow"}}}}});
+        Mixer::Surface kept([] {}, partly.options);
+        QVERIFY(kept.coversControls());
+        QVERIFY(kept.findChild<QWidget *>("mixer-eq-tab"));
+        QJsonArray all;
+        for (const auto &item :
+             graph["lanes"].toArray().at(master).toObject()["ops"].toArray().at(op).toObject()["controls"].toArray())
+            all.append("output.eq." + item.toObject()["control"].toString());
+        Bench fixed(graph, QJsonObject{{"interface", QJsonObject{{"constants", all}}}});
         Mixer::Surface hidden([] {}, fixed.options);
         QVERIFY(hidden.coversControls());
         QVERIFY(!hidden.findChild<QWidget *>("mixer-eq-tab"));

@@ -55,6 +55,16 @@ static float laneGain(const Data &data, int lane)
             return data.values[graph::ops[i].a] * (1 - data.values[graph::ops[i].b]);
     return 1.f;
 }
+// Level of an output lane: its fader (mixVolume of the output Mix), zero when muted.
+static float outputGain(const Data &data, int lane)
+{
+    if (data.values[graph::lanes[lane].mute])
+        return 0.f;
+    for (int i = graph::lanes[lane].ops; i < graph::lanes[lane].ops + graph::lanes[lane].opCount; ++i)
+        if (const int k = graph::Values::find(i, "mixVolume"); k >= 0)
+            return data.values[k];
+    return 1.f;
+}
 // Gain from a lane to an output lane, through the buses of the graph (sum of the paths).
 static float pathGain(const Data &data, int from, int to, int depth = 0)
 {
@@ -103,7 +113,7 @@ static void modelPorts(const Data &data, const Routing &routing, QJsonArray &sou
             outputs.append(QJsonObject{{"id", id},
                                        {"name", names[i]},
                                        {"outputChannels", channels(i)},
-                                       {"gain", data.values[graph::lanes[lane].mute] ? 0. : 1.}});
+                                       {"gain", double(outputGain(data, lane))}});
     }
 }
 

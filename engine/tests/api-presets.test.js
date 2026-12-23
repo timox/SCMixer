@@ -607,6 +607,14 @@ test('Portable : répartiteur contourné, côtés des voies au Mix, réglages fi
   // Conversion d'affichage : une fréquence 0..1 suit minHz et maxHz du même étage.
   const filters = ops.flatMap((op) => op.controls ?? []).filter((c) => c.display === 'linexp');
   for (const c of filters) assert.ok(c.minControl && c.maxControl);
+  // Plugin serveur MixetteFaustRMS : refusé à la revue plutôt qu'au build Windows.
+  const master = structuredClone(outputs[0]);
+  const compressor = master.steps.find((step) => step.stage === 'compressor');
+  compressor.settings = { ...compressor.settings, inserted: true, model: 'FaustRMS' };
+  assert.throws(
+    () => portableModel({ content: { ...content, lanes: [lane, master, outputs[1]] } }),
+    /FaustRMS non disponible/,
+  );
 });
 
 test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
