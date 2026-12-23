@@ -39,8 +39,9 @@ run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
+verify = ["--verify-touchosc-audio"] if os.environ.get("VERIFY_TOUCHOSC_AUDIO") == "true" else []
 for option in [[],["--generic"]]:
-    run(exe.resolve(),"--test",*option,env=env)
+    run(exe.resolve(),"--test",*verify,*option,env=env)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())

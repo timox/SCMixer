@@ -147,7 +147,7 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
     return received && linked;
 }
 
-int test(Window &w)
+int test(Window &w, bool verifyTouchOscAudio)
 {
     QApplication::processEvents();
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
@@ -155,6 +155,10 @@ int test(Window &w)
         return 29;
     }
     const bool imported = w.surface->findChild<QWidget *>("touchosc-canvas");
+    if (verifyTouchOscAudio && !imported) {
+        std::fputs("TouchOSC: no compiled canvas for audio qualification\n", stderr);
+        return 32;
+    }
     if (imported || hasProgram || inputStrips != 4
         || std::any_of(std::begin(stripScales), std::end(stripScales), [](double value) { return value != 1; })) {
         auto &d = w.driver;
@@ -165,7 +169,7 @@ int test(Window &w)
         float inputs[2 * inputStrips][64]{}, outputs[4][64]{};
         inputs[0][0] = 0.1f;
         audio->process(inputs, outputs, 0, 64);
-        const bool touchOscSignal = !imported || testTouchOscSignal(w, *audio);
+        const bool touchOscSignal = !verifyTouchOscAudio || testTouchOscSignal(w, *audio);
         audio->destroy();
         if (!touchOscSignal) {
             std::fputs("TouchOSC: DSP binding or stereo probe validation failed\n", stderr);
@@ -431,6 +435,6 @@ int main(int argc, char **argv)
     Window w(factory, fast);
     w.show();
     if (check)
-        return test(w);
+        return test(w, app.arguments().contains("--verify-touchosc-audio"));
     return app.exec();
 }
