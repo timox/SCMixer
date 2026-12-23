@@ -27,9 +27,7 @@ Les entrées gardent les sources séparées. Quatre platines de Mixxx occupent q
 
 Le transit les regroupe. Renoise et Mixxx traversent le même compresseur dans **Musique**, sans que le micro soit touché.
 
-Un couloir peut se diviser en branches, puis les réunir. Une batterie garde ses attaques dans une branche intacte et prend du corps dans une branche très compressée. [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
-
-Un couloir peut aussi en commander un autre. Mixxx baisse quand quelqu’un parle au micro.
+Un couloir peut se diviser en branches, puis les réunir.Sur ce principe on peut simuler une [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
 
 Des sondes se posent sur les liaisons de la carte. Placées avant et après un effet, elles montrent s’il sature.
 
