@@ -8,7 +8,7 @@
 class MixerPreview : public QDialog
 {
 public:
-    enum class ModelAction { Save, Export, Executable };
+    enum class ModelAction { Save, Export, Executable, ImportTouchOsc };
     using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
 
 private:
@@ -394,6 +394,8 @@ private:
                     renamed.insert(caption->key, label);
             }
             QJsonObject options;
+            if (layoutOptions.contains("touchosc"))
+                options["touchosc"] = layoutOptions["touchosc"];
             if (console) {
                 options["console"] = true;
                 if (arrangement->currentData().toString() != "mix")
@@ -740,6 +742,11 @@ public:
         });
         auto customize = buttons->addButton(tr("Modifier la maquette…"), QDialogButtonBox::ActionRole);
         customize->setObjectName("customize-mixer-layout");
+        auto touchOscButton = buttons->addButton(tr("TouchOSC"), QDialogButtonBox::ActionRole);
+        auto touchOscMenu = new QMenu(touchOscButton);
+        touchOscButton->setMenu(touchOscMenu);
+        auto loadTouchOsc = touchOscMenu->addAction(tr("Importer une maquette .tosc…"));
+        auto clearTouchOsc = touchOscMenu->addAction(tr("Revenir à la maquette SCMixer"));
         auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
         auto menu = new QMenu(docs);
         docs->setMenu(menu);
@@ -775,6 +782,8 @@ public:
         auto updateStatus = [=] {
             const auto error = compatibilityError();
             customize->setEnabled(!pending && !conflicted);
+            touchOscButton->setEnabled(!pending && !conflicted && synchronization.isEmpty() && surface);
+            clearTouchOsc->setEnabled(layoutOptions.contains("touchosc"));
             associate->setEnabled(!pending && synchronization.isEmpty() && !conflicted && surface && !associated);
             save->setEnabled(!pending && synchronization.isEmpty() && !conflicted && error.isEmpty() && associated);
             copy->setEnabled(save->isEnabled());
@@ -813,6 +822,51 @@ public:
                 done(QJsonObject::fromVariantMap(result.body.toMap()));
             });
         };
+        connect(loadTouchOsc, &QAction::triggered, this, [=] {
+            const auto path = QFileDialog::getOpenFileName(this, tr("Importer une maquette TouchOSC"), {},
+                                                           tr("Maquette TouchOSC (*.tosc)"));
+            if (path.isEmpty())
+                return;
+            constexpr qsizetype limit = 64 * 1024;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) {
+                errorMessage(tr("Lecture de la maquette TouchOSC impossible · %1").arg(file.errorString()));
+                return;
+            }
+            const auto bytes = file.read(limit + 1);
+            if (bytes.isEmpty() || bytes.size() > limit || file.error() != QFileDevice::NoError) {
+                errorMessage(tr("Choisissez un fichier .tosc lisible de 64 Kio maximum."));
+                return;
+            }
+            auto body = revisions();
+            body.insert("file", QString::fromLatin1(bytes.toBase64()));
+            perform(ModelAction::ImportTouchOsc, body, tr("Vérification de la maquette TouchOSC…"),
+                    [=](const QJsonObject &value) {
+                        if (conflicted || !synchronization.isEmpty())
+                            return;
+                        const auto layout = value["touchosc"].toObject();
+                        if (!layout["items"].isObject()) {
+                            errorMessage(tr("Le moteur n’a pas renvoyé la maquette TouchOSC validée."));
+                            return;
+                        }
+                        if (layout != layoutOptions["touchosc"].toObject()) {
+                            layoutOptions["touchosc"] = layout;
+                            associated = false;
+                            dirty = true;
+                            rebuildSurface();
+                        }
+                        updateStatus();
+                        for (const auto &warning : value["warnings"].toArray())
+                            status->setText(status->text() + "\n" + warning.toString());
+                    });
+        });
+        connect(clearTouchOsc, &QAction::triggered, this, [=] {
+            layoutOptions.remove("touchosc");
+            associated = false;
+            dirty = true;
+            rebuildSurface();
+            updateStatus();
+        });
         auto validated = [=](std::function<void(QByteArray)> use) {
             if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;

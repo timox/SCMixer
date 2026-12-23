@@ -33,8 +33,39 @@ const appearance = z.strictObject({
   font: z.union([z.literal(11), z.literal(12), z.literal(14), z.literal(16)]).optional(),
 });
 const shapes = ['', 'dial', 'vertical', 'horizontal'];
+const point = z.number().min(0).max(8192);
+const extent = z.number().min(1).max(8192);
+const frame = z.tuple([point, point, extent, extent]);
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const touchosc = z.strictObject({
+  width: extent,
+  height: extent,
+  color: color.optional(),
+  items: z.record(
+    z
+      .string()
+      .regex(/^s\d+\.[A-Za-z0-9.]+$/)
+      .max(80),
+    z.strictObject({
+      frame,
+      shape: z.enum(shapes),
+      color: color.optional(),
+    }),
+  ),
+  decorations: z
+    .array(
+      z.strictObject({
+        frame,
+        text: name(160).optional(),
+        font: z.number().min(1).max(96).optional(),
+        color: color.optional(),
+      }),
+    )
+    .max(512),
+});
 const coordinate = [z.int().min(0).max(7), z.int().min(0).max(2047), z.enum([...shapes, 'number'])];
 const layoutSchema = z.strictObject({
+  touchosc: touchosc.optional(),
   console: z.literal(true).optional(),
   arrangement: z.enum(['mix', 'eq', 'compression']).optional(),
   verticalEq: z.boolean().optional(),
@@ -51,6 +82,7 @@ const layoutSchema = z.strictObject({
 const rev = z.string().regex(/^[a-f0-9]{64}$/);
 export const LayoutRevision = z.strictObject({ revision: rev, layoutRevision: z.union([z.literal(''), rev]) });
 export const LayoutSave = LayoutRevision.extend({ layout: layoutSchema, icon: z.base64().max(54616) });
+export const TouchOscImport = LayoutRevision.extend({ file: z.base64().min(4).max(87384) });
 export const LayoutExport = LayoutRevision.extend({
   scmixerVersion: z
     .string()
@@ -136,6 +168,17 @@ export function validatePortableLayout(profile, { layout, icon }) {
     const position = [group, layout.console ? strip : '', col, row].join('/');
     if (occupied.has(position)) fail('Deux commandes occupent la même case : ' + key + '.');
     occupied.add(position);
+  }
+  if (layout.touchosc) {
+    const { width, height, items, decorations } = layout.touchosc;
+    const outside = ([x, y, w, h]) => x + w > width || y + h > height;
+    if (!Object.keys(items).length) fail('La maquette TouchOSC doit contenir au moins une commande.');
+    for (const [key, { frame, shape }] of Object.entries(items)) {
+      if (!known.has(key)) fail('Commande TouchOSC absente du modèle : ' + key + '.');
+      if (!known.get(key).includes(shape)) fail('Forme TouchOSC incompatible avec la commande ' + key + '.');
+      if (outside(frame)) fail('Commande TouchOSC hors de la page : ' + key + '.');
+    }
+    if (decorations.some(({ frame }) => outside(frame))) fail('Un décor TouchOSC dépasse les limites de la page.');
   }
   if (!icon) return;
   const bytes = Buffer.from(icon, 'base64');

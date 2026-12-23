@@ -108,6 +108,7 @@ class Surface : public QWidget
 
     bool studio, console;
     QJsonObject presentation;
+    TouchOscLayout touchOsc;
     QList<StudioItem> mixers, compression;
 
     QString stripName(int strip) const
@@ -118,7 +119,13 @@ class Surface : public QWidget
 
     QString stripKey(int strip) const { return QString("s%1.").arg(strip); }
 
-    QString widgetStyle(const QString &id) const { return presentation.value(id).toArray().at(2).toString(); }
+    QString widgetStyle(const QString &id) const
+    {
+        const auto it = touchOsc.items.constFind(id);
+        if (it != touchOsc.items.cend())
+            return it->shape;
+        return presentation.value(id).toArray().at(2).toString();
+    }
 
     static QAbstractSlider *sliderOf(const QString &style, bool vertical)
     {
@@ -140,7 +147,7 @@ public:
     Surface(Strip *data, std::function<void()> onEdit, QObject *theme = nullptr, const QJsonObject &layoutOptions = {},
             const QString &modelName = {}, const QString &sourceVersion = {}, int inputs = 4,
             const QJsonArray &program = {}, std::function<void(QString, QString)> dynamicsHelp = {},
-            StudioEdit studioEdit = {})
+            StudioEdit studioEdit = {}, TouchOscLayout nativeLayout = {})
         : strips(data)
         , edited(std::move(onEdit))
         , inputs(inputs)
@@ -149,9 +156,12 @@ public:
         , program(program)
         , verticalEq(layoutOptions["verticalEq"].toBool())
         , dynamicsHelp(std::move(dynamicsHelp))
-        , studio(layoutOptions.value("studio").isObject() || layoutOptions.value("console").toBool())
+        , studio(layoutOptions.value("studio").isObject() || layoutOptions.value("console").toBool()
+                 || layoutOptions.value("touchosc").isObject() || !nativeLayout.items.isEmpty())
         , console(layoutOptions.value("console").toBool())
         , presentation(layoutOptions.value("studio").toObject())
+        , touchOsc(nativeLayout.items.isEmpty() ? previewTouchOsc(layoutOptions["touchosc"].toObject())
+                                                : std::move(nativeLayout))
     {
         auto root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
@@ -179,7 +189,18 @@ public:
             boxes[strip] = column(strip, theme);
             layout->addWidget(boxes[strip], 1);
         }
-        if (console) {
+        if (!touchOsc.items.isEmpty()) {
+            mixer->setParent(this);
+            mixer->hide();
+            if (compressors) {
+                compressors->setParent(this);
+                compressors->hide();
+            }
+            auto remaining = mixers + compression;
+            tabs->addTab(touchOscPage(remaining, touchOsc, tabs), QObject::tr("TouchOSC"));
+            if (!remaining.isEmpty())
+                tabs->addTab(studioPage(remaining, {}, tabs, {}), QObject::tr("Autres commandes"));
+        } else if (console) {
             mixer->setParent(this);
             mixer->hide();
             if (compressors) {
@@ -342,7 +363,7 @@ public:
                         continue;
                     if (step.at(0).toInt() == 0)
                         missing.unite({Air, Presence, Body, Bass});
-                    else
+                    else if (step.at(0).toInt() == 1)
                         missing.unite({Frequency, Resonance, Filter});
                 }
             }

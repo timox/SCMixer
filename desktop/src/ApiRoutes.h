@@ -526,6 +526,11 @@ inline Operation putModelsByIdLayout(const QString &id)
     return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/layout")};
 }
 
+inline Operation postModelsByIdLayoutTouchosc(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/layout/touchosc")};
+}
+
 inline Operation postModelsByIdExport(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/export")};

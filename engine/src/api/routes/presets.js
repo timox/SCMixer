@@ -1,6 +1,13 @@
+import { importTouchOscLayout } from '../../session/touchosc-layout.js';
 import { createHash } from 'node:crypto';
 import { ApiError, codes } from '../../contract/errors.js';
-import { LayoutSave, LayoutExport, ExecutableBuild, validatePortableLayout } from '../../session/portable-layout.js';
+import {
+  LayoutSave,
+  LayoutExport,
+  TouchOscImport,
+  ExecutableBuild,
+  validatePortableLayout,
+} from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
@@ -159,6 +166,24 @@ export function registerPresetRoutes(api, engine, presets) {
       presets.saveMixerLayout(preset.id, updated);
       publishModel(preset.id, updated);
       res.json(maquette);
+    }),
+  );
+
+  api.post(
+    '/models/:id/layout/touchosc',
+    route((req, res) => {
+      const request = parse(TouchOscImport, req.body, 'Import TouchOSC');
+      const { saved, model } = modelFor(req.params.id);
+      checkLayoutRevision(request, saved);
+      const profile = compiled(model);
+      const { touchosc, warnings } = importTouchOscLayout(request.file);
+      const draft = parse(
+        LayoutSave,
+        { revision: request.revision, layoutRevision: request.layoutRevision, layout: { touchosc }, icon: '' },
+        'Maquette TouchOSC',
+      );
+      validatePortableLayout(profile, draft);
+      res.json({ touchosc, warnings });
     }),
   );
 

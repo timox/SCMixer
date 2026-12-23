@@ -65,7 +65,7 @@ def studio_controls(inputs, program):
 
 
 def validate_layout(layout, inputs, program):
-    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio", "console", "arrangement"}:
+    if type(layout) is not dict or set(layout) - {"verticalEq", "labels", "columnLabels", "columnOrder", "studio", "console", "arrangement", "touchosc"}:
         raise ValueError("Présentation Mixer invalide")
     if "console" in layout and layout["console"] is not True:
         raise ValueError("Gabarit de console invalide")
@@ -120,6 +120,43 @@ def validate_layout(layout, inputs, program):
         if location in occupied:
             raise ValueError("Deux commandes du studio occupent la même case")
         occupied.add(location)
+
+    if "touchosc" in layout:
+        validate_touchosc(layout["touchosc"], studio_controls(inputs, program))
+
+
+def validate_touchosc(layout, controls):
+    if (type(layout) is not dict or set(layout) - {"width", "height", "items", "decorations", "color"}
+            or not {"width", "height", "items", "decorations"} <= set(layout)):
+        raise ValueError("Maquette TouchOSC invalide")
+    width, height = layout["width"], layout["height"]
+    if not within([width, height], [(1, 8192)] * 2):
+        raise ValueError("Taille de la page TouchOSC invalide")
+
+    def color(value):
+        return type(value) is str and re.fullmatch(r"#[a-fA-F0-9]{6}", value)
+
+    def frame(value):
+        return (type(value) is list and within(value, [(0, width), (0, height), (1, width), (1, height)])
+                and value[0] + value[2] <= width and value[1] + value[3] <= height)
+
+    if "color" in layout and not color(layout["color"]):
+        raise ValueError("Couleur de la page TouchOSC invalide")
+    items, decorations = layout["items"], layout["decorations"]
+    if type(items) is not dict or not items or type(decorations) is not list or len(decorations) > 512:
+        raise ValueError("Commandes ou décors TouchOSC invalides")
+    for key, item in items.items():
+        if (key not in controls or type(item) is not dict or set(item) - {"frame", "shape", "color"}
+                or type(item.get("shape")) is not str or item["shape"] not in controls[key]
+                or not frame(item.get("frame")) or ("color" in item and not color(item["color"]))):
+            raise ValueError(f"Commande TouchOSC invalide : {key}")
+    for item in decorations:
+        if (type(item) is not dict or set(item) - {"frame", "text", "font", "color"} or not frame(item.get("frame"))
+                or ("text" in item and (type(item["text"]) is not str or not item["text"].isprintable()
+                                        or not 1 <= len(item["text"].encode("utf-16-le")) // 2 <= 160))
+                or ("font" in item and not within([item["font"]], [(1, 96)]))
+                or ("color" in item and not color(item["color"]))):
+            raise ValueError("Décor TouchOSC invalide")
 
 
 ICON_LIMIT = 40 * 1024
@@ -200,6 +237,37 @@ def validate(data):
                 raise ValueError(f"Invalid parameter {k} in strip {index+1}")
 
 
+def write_touchosc_header(folder, layout):
+    # Encode label bytes as C++ string literals, never as expressions.
+    def text(value):
+        return 'QString::fromUtf8("' + "".join(f"\\x{b:02x}" for b in value.encode("utf-8")) + '")'
+
+    def color(value):
+        return f'QColor("{value}")' if value else "QColor()"
+
+    def rect(frame):
+        return "QRectF(" + ", ".join(str(value) for value in frame) + ")"
+
+    body = "return {};"
+    if layout:
+        controls = [
+            f'{{"{key}", {{{rect(item["frame"])}, "{item["shape"]}", {color(item.get("color"))}}}}}'
+            for key, item in layout["items"].items()
+        ]
+        decorations = [
+            f'{{{rect(item["frame"])}, {text(item.get("text", ""))}, '
+            f'{int(item.get("font", 14) + .5)}, {color(item.get("color"))}}}'
+            for item in layout["decorations"]
+        ]
+        body = (
+            f'return {{QSizeF({layout["width"]}, {layout["height"]}), {color(layout.get("color"))},'
+            " {\n" + ",\n".join(controls) + "\n}, {\n" + ",\n".join(decorations) + "\n}};"
+        )
+    (folder / "TouchOscProfile.h").write_text(
+        "#pragma once\ninline Mixer::TouchOscLayout compiledTouchOsc() {\n" + body + "\n}\n", encoding="utf-8"
+    )
+
+
 def generate(payload, folder, model_name="", require_export=False):
     data = json.loads(payload) if payload else dict(first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6)
     if type(data) is not dict:
@@ -231,7 +299,9 @@ def generate(payload, folder, model_name="", require_export=False):
     program = data.get("program")
     validate_layout(layout, inputs, program)
     # User labels stay UTF-8 data, even when they contain C++ punctuation or escape sequences.
-    layout_hex = json.dumps(layout, ensure_ascii=False).encode("utf-8").hex()
+    write_touchosc_header(folder, layout.get("touchosc"))
+    layout_hex = json.dumps({key: value for key, value in layout.items() if key != "touchosc"},
+                            ensure_ascii=False).encode("utf-8").hex()
     effects, offsets = [], [0]
     for chain in program if program is not None else [[]] * inputs:
         for step in chain:
