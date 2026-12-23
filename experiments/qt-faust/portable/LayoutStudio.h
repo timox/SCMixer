@@ -17,6 +17,110 @@ struct StudioItem
 
 using StudioEdit = std::function<void(QJsonObject)>;
 
+struct TouchOscControl
+{
+    QRectF frame;
+    QString shape;
+    QColor color;
+    bool inverted = false;
+};
+
+struct TouchOscDecoration
+{
+    QRectF frame;
+    QString text;
+    int font;
+    QColor color;
+};
+
+struct TouchOscLayout
+{
+    QSizeF size;
+    QColor color;
+    QHash<QString, TouchOscControl> items;
+    QList<TouchOscDecoration> decorations;
+};
+
+// Desktop receives validated data from the API. The portable generates the same structure as C++.
+inline TouchOscLayout previewTouchOsc(const QJsonObject &layout)
+{
+    auto rect = [](const QJsonValue &value) {
+        const auto f = value.toArray();
+        return QRectF(f.at(0).toDouble(), f.at(1).toDouble(), f.at(2).toDouble(), f.at(3).toDouble());
+    };
+    TouchOscLayout result{
+        {layout["width"].toDouble(), layout["height"].toDouble()}, QColor(layout["color"].toString()), {}, {}};
+    const auto items = layout["items"].toObject();
+    for (auto it = items.begin(); it != items.end(); ++it) {
+        const auto item = it.value().toObject();
+        result.items.insert(it.key(),
+                            {rect(item["frame"]), item["shape"].toString(), QColor(item["color"].toString()),
+                             item["inverted"].toBool()});
+    }
+    for (const auto &entry : layout["decorations"].toArray()) {
+        const auto item = entry.toObject();
+        result.decorations.append({rect(item["frame"]), item["text"].toString(), qRound(item["font"].toDouble(14)),
+                                   QColor(item["color"].toString())});
+    }
+    return result;
+}
+
+// Keep the same DSP widgets and place their containers on the imported canvas.
+inline QScrollArea *touchOscPage(QList<StudioItem> &items, const TouchOscLayout &layout, QWidget *owner)
+{
+    auto scroll = new QScrollArea(owner);
+    auto canvas = new QWidget;
+    canvas->setObjectName("touchosc-canvas");
+    canvas->setFixedSize(layout.size.toSize());
+    if (layout.color.isValid()) {
+        canvas->setAttribute(Qt::WA_StyledBackground);
+        canvas->setStyleSheet("QWidget#touchosc-canvas { background:" + layout.color.name() + " }");
+    }
+    for (const auto &decoration : layout.decorations) {
+        auto label = new QLabel(decoration.text, canvas);
+        label->setTextFormat(Qt::PlainText);
+        label->setAlignment(Qt::AlignCenter);
+        label->setWordWrap(true);
+        const auto mode = decoration.text.isEmpty() ? "background:" : "color:";
+        if (decoration.color.isValid())
+            label->setStyleSheet(QString::fromLatin1(mode) + decoration.color.name());
+        auto font = label->font();
+        font.setPixelSize(decoration.font);
+        label->setFont(font);
+        label->setGeometry(decoration.frame.toRect());
+    }
+    items.removeIf([&](const StudioItem &item) {
+        const auto it = layout.items.constFind(item.id);
+        if (it == layout.items.cend())
+            return false;
+        auto slot = new QWidget(canvas);
+        slot->setProperty("touchoscBinding", item.id);
+        auto contents = new QVBoxLayout(slot);
+        contents->setSizeConstraint(QLayout::SetNoConstraint);
+        contents->setContentsMargins(0, 0, 0, 0);
+        contents->addWidget(item.widget);
+        item.widget->show();
+        for (auto *slider : item.widget->findChildren<QAbstractSlider *>()) {
+            if (it->inverted) {
+                slider->setInvertedAppearance(true);
+                slider->setInvertedControls(true);
+            }
+            if (it->color.isValid()) {
+                auto palette = slider->palette();
+                palette.setColor(QPalette::Button, it->color);
+                palette.setColor(QPalette::Highlight, it->color);
+                slider->setPalette(palette);
+                if (qobject_cast<QSlider *>(slider))
+                    slider->setStyleSheet("QSlider::handle { background:" + it->color.name() + " }");
+            }
+        }
+        slot->setGeometry(it->frame.toRect());
+        return true;
+    });
+    scroll->setWidget(canvas);
+    return scroll;
+}
+
 // The generated executable and the editor use the same positions and the same controls.
 inline QWidget *studioPage(const QList<StudioItem> &items, const QJsonObject &layout, QWidget *owner,
                            const StudioEdit &edit, int columns = studioColumns,

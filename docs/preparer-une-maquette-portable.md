@@ -114,3 +114,41 @@ Le JSON inclut l’icône personnalisée lorsqu’elle est fournie (.ico, 40 Kio
 maximum).
 
 Voir la [commande de compilation et le format du profil Mixer](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).
+
+## Dessiner la maquette dans TouchOSC
+
+Dans **Préparer la maquette**, ouvre **TouchOSC → Importer une maquette .tosc**.
+SCMixer valide le document pour la révision du modèle ouverte et affiche le
+résultat. Enregistre la maquette après vérification, puis exporte le JSON
+habituel pour la compilation Windows. Après une retouche dans TouchOSC,
+réimporte le fichier puis enregistre la nouvelle disposition.
+
+La disposition utilise les positions et dimensions de la page TouchOSC, en
+pixels logiques. Les groupes imbriqués servent à placer les éléments. Les
+textes et les fonds unis sont repris. Pour lier une commande, renseigne son
+**nom** dans TouchOSC avec l’identifiant SCMixer. Les tranches sont numérotées
+à partir de zéro par ordre du graphe, puis viennent Master et Cue. Pour un
+modèle à quatre tranches, `s4` désigne Master et `s5` désigne Cue.
+
+| Nom dans TouchOSC | Type TouchOSC | Commande SCMixer |
+| --- | --- | --- |
+| `s0.level` | Fader | Fader de la première tranche |
+| `s0.gain`, `s0.air`, `s0.presence`, `s0.body`, `s0.bass` | Fader ou Radial | Gain et bandes d’EQ présentes dans la tranche |
+| `s0.cue`, `s0.mute`, `s0.reset` | Button | Départ Cue, coupure ou réinitialisation |
+| `s0.c0.enabled`, `s0.c0.low.thresholdDb` | Button, Fader ou Radial selon le paramètre | Compresseur multibande de la première tranche |
+| `s0.probe`, `s4.probe` | Box | Sonde stéréo de la première tranche ou de Master |
+| `s0.meters` | Box | Niveaux gauche et droit |
+
+Une Box portant le nom d’une sonde lui réserve un emplacement d’au moins
+136 × 60 pixels. Les autres commandes prennent au moins 32 × 30 pixels.
+Le sens de déplacement des faders est repris. Toutes les
+commandes absentes de la maquette se retrouvent dans **Autres commandes**.
+SCMixer conserve les réglages, entrées et sorties du modèle sonore. Le
+générateur Windows produit une structure C++ pour la maquette et réutilise
+les mêmes contrôles natifs et les mêmes sondes que le portable SCMixer.
+
+L’import couvre les documents `.tosc` modernes à une page, jusqu’à 64 Kio
+compressés. Les scripts Lua et les types de contrôle inconnus sont signalés
+avec leur nom. Les éventuels messages MIDI et OSC de TouchOSC sont remplacés
+par les liaisons locales du modèle. La maquette et les contrôles sont
+embarqués dans le portable Windows.

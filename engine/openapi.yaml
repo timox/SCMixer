@@ -1743,6 +1743,37 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/layout/touchosc:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    post:
+      tags: [Modèles]
+      summary: Convertir une maquette TouchOSC en disposition du modèle
+      description: Vérifie les deux révisions et renvoie la disposition à prévisualiser avant son enregistrement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ModelRevisions"
+                - type: object
+                  required: [file]
+                  properties:
+                    file: { type: string, contentEncoding: base64, maxLength: 87384 }
+      responses:
+        "200":
+          description: Maquette convertie et avertissements éventuels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [touchosc, warnings]
+                properties:
+                  touchosc: { $ref: "#/components/schemas/TouchOscLayout" }
+                  warnings: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/export:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
@@ -2323,6 +2354,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        touchosc: { $ref: "#/components/schemas/TouchOscLayout" }
         console: { const: true, description: Grille de deux cases par tranche. Sans cette propriété, grille historique. }
         arrangement: { enum: [mix, eq, compression], description: Disposition initiale de la console. }
         verticalEq: { type: boolean }
@@ -2347,6 +2379,48 @@ components:
                   color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
                   size: { enum: [small, normal, large] }
                   font: { enum: [11, 12, 14, 16] }
+    TouchOscFrame:
+      type: array
+      description: Position x/y suivie de la largeur et de la hauteur, en pixels logiques.
+      minItems: 4
+      maxItems: 4
+      prefixItems:
+        - { type: number, minimum: 0, maximum: 8192 }
+        - { type: number, minimum: 0, maximum: 8192 }
+        - { type: number, minimum: 1, maximum: 8192 }
+        - { type: number, minimum: 1, maximum: 8192 }
+    TouchOscLayout:
+      type: object
+      required: [width, height, items, decorations]
+      additionalProperties: false
+      properties:
+        width: { type: number, minimum: 1, maximum: 8192 }
+        height: { type: number, minimum: 1, maximum: 8192 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        items:
+          type: object
+          description: Commandes indexées par leur identifiant SCMixer.
+          additionalProperties:
+            type: object
+            required: [frame, shape]
+            additionalProperties: false
+            properties:
+              frame: { $ref: "#/components/schemas/TouchOscFrame" }
+              shape: { enum: ['', dial, vertical, horizontal] }
+              inverted: { const: true, description: Sens inversé pour un fader horizontal ou vertical. }
+              color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        decorations:
+          type: array
+          maxItems: 512
+          items:
+            type: object
+            additionalProperties: false
+            required: [frame]
+            properties:
+              frame: { $ref: "#/components/schemas/TouchOscFrame" }
+              text: { type: string, minLength: 1, maxLength: 160 }
+              font: { type: number, minimum: 1, maximum: 96 }
+              color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
     ModelLayout:
       allOf:
         - $ref: "#/components/schemas/ModelRevisions"

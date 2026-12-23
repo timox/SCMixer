@@ -79,7 +79,7 @@ private slots:
         QVERIFY(constants && constants->toPlainText().contains("highFreq = 8000"));
         QVERIFY(!preview.styleSheet().contains("@"));
         QVERIFY(preview.styleSheet().contains(theme->property("fontMono").toString()));
-        auto menu = preview.findChild<QMenu *>();
+        auto menu = preview.findChild<QMenu *>("mixer-dsp-menu");
         QVERIFY(menu && menu->isEnabled());
         for (auto action : menu->actions())
             action->trigger();
