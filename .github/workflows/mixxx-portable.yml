@@ -60,6 +60,7 @@ jobs:
           call npm ci --no-audit --no-fund || exit /b 1
           cd .. || exit /b 1
           python -m pip install numpy==2.2.6 || exit /b 1
+          python -c "import sys; print('PORTABLE_PYTHON=' + sys.executable)" >> "%GITHUB_ENV%" || exit /b 1
           python experiments/qt-faust/windows.py --generate
       - uses: jurplel/install-qt-action@v4
         with:
@@ -68,14 +69,14 @@ jobs:
           modules: qtwebsockets
           tools: 'tools_mingw1310'
           cache: true
-      # build.py tourne avec l'interpréteur de setup-python (numpy pour FaustCollision) : le PATH MinGW de Qt
-      # passe avant lui dans cette étape.
+      # build.py tourne avec l'interpréteur qui a reçu numpy pour FaustCollision : install-qt-action installe
+      # son propre Python, qui remplace pythonLocation.
       - name: Construire puis tester la console
         id: build
         shell: cmd
         run: |
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
-          "%pythonLocation%\python.exe" experiments/qt-faust/portable/build.py
+          "%PORTABLE_PYTHON%" experiments/qt-faust/portable/build.py
       - uses: actions/upload-artifact@v4
         id: upload
         with:
