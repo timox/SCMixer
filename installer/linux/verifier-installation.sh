@@ -82,13 +82,20 @@ ports || fail "ports JACK SCMixer:in_1 ou SCMixer:out_1 absents de PipeWire : $(
 echo "Ports JACK SCMixer présents dans PipeWire"
 
 # Fermer SCMixer arrête son moteur : plus aucun scsynth ne doit rester (procps absent des images minimales).
+# Un processus terminé mais non récupéré (état Z) ne compte pas : dans un conteneur, le PID 1 ne récupère
+# pas toujours les orphelins.
 scsynth_actif() {
-    grep -qx scsynth /proc/[0-9]*/comm 2>/dev/null
+    local stat comm state
+    for stat in /proc/[0-9]*/stat; do
+        read -r _ comm state _ <"$stat" 2>/dev/null || continue
+        [ "$comm" = "(scsynth)" ] && [ "$state" != Z ] && return 0
+    done
+    return 1
 }
 kill -TERM "$app"
 code=0
 wait "$app" || code=$?
 for _ in $(seq 20); do scsynth_actif || break; sleep 0.5; done
-scsynth_actif && fail "scsynth encore actif après la fermeture (code de sortie $code)"
+scsynth_actif && fail "scsynth encore actif après la fermeture (code de sortie $code) : $(grep -h scsynth /proc/[0-9]*/stat)"
 echo "SCMixer fermé (code $code), moteur arrêté"
 '
