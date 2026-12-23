@@ -4,11 +4,11 @@ import { startHarness } from './helpers/api-harness.js';
 import { laneEffects, laneEffect, scDspSheets } from '../src/contract/sc-dsp.js';
 import { buildVariant } from '../src/sc/variant-code.js';
 import { variantArgs } from '../src/contract/variant-controls.js';
-import { Lanes } from '../src/contract/lanes.js';
+import { Lanes, canRouteChannels, countsChannels } from '../src/contract/lanes.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 26);
+  assert.equal(entries.length, 36);
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
@@ -93,6 +93,8 @@ test('SC-DSP : chaque appel de la formule publie une signature, une classe et le
     const calls = [...sheet.code.matchAll(/\b([A-Z]\w*\.ar)\(|\.([a-z]\w*)\b/g)].map(
       ([, ugen, method]) => ugen || method,
     );
+    // Réglage qui n'agit que par l'arithmétique de la formule : relié à l'opérateur *, avec sa signature.
+    if (sheet.functions.some((f) => f.name === 'AbstractFunction.*')) calls.push('*');
     assert.deepEqual(
       sheet.calls.map((c) => (c.name.endsWith('.ar') ? c.name : c.name.split('.')[1])).sort(),
       [...new Set(calls)].sort(),
@@ -166,4 +168,21 @@ test('fiche publiée : une copie native conserve les réglages de coupure, gain 
     group.parameters.map((p) => p.controls),
     [[], ['freq', 'minHz', 'maxHz'], ['mul'], ['add']],
   );
+});
+
+test('SC-DSP : un effet qui dépend du nombre de voies s’applique à tout le couloir', () => {
+  const lane = { kind: 'source' };
+  for (const id of ['scmixer.width', 'scmixer.chorus', 'scmixer.autopan']) {
+    const sheet = Object.values(scDspSheets).find((s) => s.id === id);
+    const step = { type: 'processing', stage: 'lp', variant: laneEffect(sheet.variantId) };
+    assert.ok(countsChannels(step), id);
+    assert.equal(canRouteChannels(lane, step), false, id);
+  }
+  const tremolo = Object.values(scDspSheets).find((s) => s.id === 'scmixer.tremolo');
+  assert.equal(countsChannels({ variant: laneEffect(tremolo.variantId) }), false);
+});
+
+test('SC-DSP : la détection des voies suit le découpage du validateur (espaces autour du point)', () => {
+  assert.ok(countsChannels({ variant: { formula: 'input.asArray. mean + input' } }));
+  assert.ok(countsChannels({ variant: { formula: 'input.asArray .size' } }));
 });

@@ -13,7 +13,7 @@ function sharedExcerpt(rows, selected, info) {
 
 function categoryLabel(category) {
     return ({Filters: "Filtres", Saturation: "Saturation", Dynamics: "Dynamique",
-             Modulation: "Modulation", "Lo-fi": "Lo-fi"})[category] || category || ""
+             Modulation: "Modulation", "Lo-fi": "Lo-fi", Space: "Espace"})[category] || category || ""
 }
 
 function sectionName(category) {

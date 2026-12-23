@@ -12,6 +12,8 @@ const tokenPattern =
 // Classes de traitement de signal. Les classes de routage, d'écriture et de télémétrie
 // restent dans la SynthDef hôte. Seul le nombre d'arguments obligatoires est précisé ici.
 const ugens = Object.freeze({
+  Amplitude: 1,
+  BAllPass: 1,
   BBandStop: 1,
   BHiPass: 1,
   BHiPass4: 1,
@@ -22,17 +24,23 @@ const ugens = Object.freeze({
   BPeakEQ: 1,
   BPF: 1,
   Clip: 1,
+  CombL: 4,
   Compander: 2,
+  DelayC: 3,
   DelayN: 3,
+  FreeVerb: 1,
+  FreqShift: 2,
   HPF: 1,
   Limiter: 3,
   LPF: 1,
+  LagUD: 3,
   LeakDC: 1,
   SinOsc: 1,
   MixetteFaustRMS: 7,
   MoogFF: 1,
   RHPF: 1,
   RLPF: 1,
+  Resonz: 1,
   SOS: 1,
 });
 const methods = Object.freeze({
@@ -52,6 +60,12 @@ const methods = Object.freeze({
   max: 1,
   clip: 2,
   madd: 2,
+  log: 0,
+  sign: 0,
+  series: 2,
+  asArray: 0,
+  size: 0,
+  mean: 0,
 });
 const binary = new Set(['+', '-', '*', '/']);
 const number = /^\d/;
