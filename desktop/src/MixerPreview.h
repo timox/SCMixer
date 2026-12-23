@@ -749,6 +749,7 @@ public:
         auto clearTouchOsc = touchOscMenu->addAction(tr("Revenir à la maquette SCMixer"));
         auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
         auto menu = new QMenu(docs);
+        menu->setObjectName("mixer-dsp-menu");
         docs->setMenu(menu);
         auto sheet = [menu, openSheet, status](QString label, QString scope, QString stage) {
             menu->addAction(label, [=] {
