@@ -495,6 +495,22 @@ class EqEditor : public QWidget
 
     void store(const QJsonObject &change)
     {
+        // Same rule as the engine schema and the generator: the low/mid crossover stays under the mid/high one.
+        auto at = [&](const char *key) {
+            return change.contains(key) ? change[key].toDouble() : model.number(key);
+        };
+        if (at("lowMidFreq") >= at("midHighFreq")) {
+            if (warning) {
+                warning->setText(QObject::tr("Le croisement grave / médium doit rester sous le croisement médium / "
+                                             "aigu. Valeur refusée."));
+                warning->show();
+            }
+            for (const auto &refresh : std::as_const(sync))
+                refresh();
+            return;
+        }
+        if (warning)
+            warning->hide();
         bool points = false;
         for (auto it = change.begin(); it != change.end(); ++it) {
             model.value[it.key()] = it.value();
@@ -542,12 +558,12 @@ class EqEditor : public QWidget
     // Band gains are stored from 0 to 1 and shown in dB, like the bipolar fields of SCMixer.
     QWidget *gainKnob(const QString &band)
     {
-        Scale scale;
-        scale.min = -model.range();
-        scale.max = model.range();
-        scale.unit = "dB";
-        scale.origin = (origin.value(band).toDouble(.5) * 2 - 1) * model.range();
-        auto control = new Knob(model.label(band), scale, model.gainDb(band), colors, look);
+        Scale range;
+        range.min = -model.range();
+        range.max = model.range();
+        range.unit = "dB";
+        range.origin = (origin.value(band).toDouble(.5) * 2 - 1) * model.range();
+        auto control = new Knob(model.label(band), range, model.gainDb(band), colors, look);
         control->setObjectName("eq-" + band);
         control->changed = [this, band](double db) {
             store({{band, std::clamp((db / std::max(1e-6, model.range()) + 1) / 2, 0., 1.)}});
@@ -657,6 +673,7 @@ class EqEditor : public QWidget
         pointHost->addWidget(panel);
     }
     int fixedSync = 0;
+    QLabel *warning = nullptr;
 
 public:
     EqEditor(const QJsonObject &contract, const QJsonObject &settings, BusEqControls *controls, const Colors &palette,
@@ -693,6 +710,14 @@ public:
         int column = 0;
         for (const char *key : {"rangeDb", "lowMidFreq", "midHighFreq", "controlLag"})
             common->grid->addWidget(knob(key), 0, column++);
+        warning = new QLabel;
+        warning->setObjectName("eq-warning");
+        warning->setWordWrap(true);
+        auto alert = warning->palette();
+        alert.setColor(QPalette::WindowText, colors.danger);
+        warning->setPalette(alert);
+        warning->hide();
+        common->addRow(warning);
         layout->addWidget(common);
         fixedSync = sync.size();
         rebuildPoints();

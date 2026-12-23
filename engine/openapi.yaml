@@ -2319,34 +2319,30 @@ components:
           required: [id]
           properties:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
-    BrickVariants:
+    PortableInterface:
       type: object
       additionalProperties: false
+      description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
       properties:
         knob: { enum: [classic, drag, stepper, arc], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et + ou grand arc. }
         fader: { enum: [classic, wide, bars], description: Fader classique, large gradué ou barre horizontale. }
-    PortableInterface:
-      description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
-      allOf:
-        - $ref: "#/components/schemas/BrickVariants"
-        - type: object
-          properties:
-            probe: { enum: [spectrogram, spectrum], description: Spectrographe défilant ou spectre instantané des sondes. }
-            tabs: { type: array, maxItems: 6, items: { type: string, minLength: 1, maxLength: 24 }, description: Onglets de traitements ajoutés après Mixeur. }
-            dsp:
-              type: object
-              description: Onglet et variantes par traitement. L’onglet 0 est Mixeur, n désigne le n-ième onglet ajouté.
-              propertyNames: { enum: [input, eq, vcf, multiband, mix, output] }
-              additionalProperties:
-                allOf:
-                  - $ref: "#/components/schemas/BrickVariants"
-                  - type: object
-                    properties:
-                      tab: { type: integer, minimum: 0, maximum: 6 }
-            constants:
-              type: array
-              description: Paramètres figés à la valeur du modèle, sous la forme traitement.paramètre (eq.body, multiband.low.attackMs).
-              items: { type: string, pattern: '^(input|eq|vcf|multiband|mix|output)\.[A-Za-z.]+$' }
+        probe: { enum: [spectrogram, spectrum], description: Spectrographe défilant ou spectre instantané des sondes. }
+        tabs: { type: array, maxItems: 6, items: { type: string, minLength: 1, maxLength: 24 }, description: Onglets de traitements ajoutés après Mixeur. }
+        dsp:
+          type: object
+          description: Onglet et variantes par traitement. L’onglet 0 est Mixeur, n désigne le n-ième onglet ajouté.
+          propertyNames: { enum: [input, eq, vcf, multiband, mix, output] }
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              tab: { type: integer, minimum: 0, maximum: 6 }
+              knob: { enum: [classic, drag, stepper, arc] }
+              fader: { enum: [classic, wide, bars] }
+        constants:
+          type: array
+          description: Paramètres figés à la valeur du modèle, sous la forme traitement.paramètre (eq.body, multiband.low.attackMs).
+          items: { type: string, pattern: '^(input|eq|vcf|multiband|mix|output)\.[A-Za-z.]+$' }
     ConsoleLayout:
       type: object
       additionalProperties: false

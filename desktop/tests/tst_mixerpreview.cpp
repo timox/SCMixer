@@ -38,9 +38,9 @@ QList<Mixer::ValueControl *> values(QWidget *root)
 }
 template<class T> T *control(QWidget *root, int strip, const QString &key)
 {
-    for (auto *widget : root->findChildren<T *>())
+    for (auto *widget : root->findChildren<QWidget *>())
         if (widget->property("mixerStrip").toInt() == strip && widget->property("mixerKey").toString() == key)
-            return widget;
+            return static_cast<T *>(widget);
     return nullptr;
 }
 } // namespace
@@ -361,12 +361,27 @@ private slots:
         (*masterReset)->click();
         QCOMPARE(strips[1].eq->find("lowSolo")->load(), 0.f);
         QCOMPARE(strips[1].eq->find("lowFreq")->load(), 120.f);
+        // The crossovers keep their order, as required by the engine and the generator.
+        static_cast<Mixer::ValueControl *>(eq->findChild<QWidget *>("eq-lowMidFreq"))->setValueNotify(9000);
+        QCOMPARE(strips[1].eq->find("lowMidFreq")->load(), 250.f);
+        QVERIFY(!eq->findChild<QLabel *>("eq-warning")->isHidden());
+        static_cast<Mixer::ValueControl *>(eq->findChild<QWidget *>("eq-lowMidFreq"))->setValueNotify(300);
+        QCOMPARE(strips[1].eq->find("lowMidFreq")->load(), 300.f);
+        QVERIFY(eq->findChild<QLabel *>("eq-warning")->isHidden());
         // The column preview opens the editor of its bus.
         auto previews = mixer.findChildren<QWidget *>("eq-preview");
         QCOMPARE(previews.size(), 2);
         QTest::mouseClick(previews.at(1), Qt::LeftButton);
         QCOMPARE(mixer.tabWidget()->currentWidget()->objectName(), QString("mixer-eq-tab"));
         QVERIFY(mixer.findChild<QToolButton *>("eq-choose-cue")->isChecked());
+        // Kept as a constant: no editor tab, the hidden editors still belong to the surface.
+        auto fixed = options;
+        fixed.layout = QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq"}}}}};
+        Strip others[3];
+        Mixer::Surface hidden(others, [] {}, fixed);
+        QVERIFY(hidden.coversControls());
+        QVERIFY(!hidden.findChild<QWidget *>("mixer-eq-tab"));
+        QVERIFY(hidden.equalizer(0) && hidden.equalizer(0)->parent() == &hidden);
     }
 
     void brickGestures()
@@ -395,6 +410,15 @@ private slots:
         QCOMPARE(last, -12.);
         QTest::keyClick(&fader, Qt::Key_End);
         QCOMPARE(last, 0.);
+        // A non-finite entry never reaches the audio thread.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTest::keyClick(&fader, Qt::Key_F2);
+        entry = fader.findChild<QLineEdit *>("brick-entry");
+        QVERIFY(entry);
+        entry->setText("nan");
+        QTest::keyClick(entry, Qt::Key_Return);
+        QCOMPARE(last, 0.);
+        QCOMPARE(fader.value(), 0.);
         Mixer::Switch toggle("VCF", "Actif", "Contourné", false, {});
         QTest::keyClick(&toggle, Qt::Key_Space);
         QVERIFY(toggle.isChecked());
@@ -420,6 +444,11 @@ private slots:
         QCOMPARE(edits, before + 1);
         QCOMPARE(strips[0].p[Level].load(), -2.125f);
         QCOMPARE(strips[0].p[Frequency].load(), 1234.125f);
+        // Double click on the fader: back to the saved level, not to 0 dB.
+        auto *level = control<Mixer::Fader>(first, 0, "mix.level");
+        level->setValueNotify(-30);
+        QTest::mouseDClick(level, Qt::LeftButton);
+        QCOMPARE(strips[0].p[Level].load(), -2.125f);
         QCOMPARE(strips[0].p[Cue].load(), 1.f);
         QCOMPARE(strips[1].p[Level].load(), -7.f);
     }

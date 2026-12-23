@@ -386,9 +386,11 @@ class Surface : public QWidget
     {
         auto row = new QHBoxLayout;
         if (shown(dsp + ".level")) {
-            auto fader
-                = new Fader(caption(Level), db(-60, 0, true), strips[strip].p[Level].load(), colors, faderOf(dsp));
             const float start = strips[strip].p[Level].load();
+            // The double click restores the level saved in the model.
+            auto scale = db(-60, 0, true);
+            scale.origin = start;
+            auto fader = new Fader(caption(Level), scale, start, colors, faderOf(dsp));
             claim(fader, strip, dsp + ".level");
             auto &value = strips[strip].p[Level];
             QLabel *text = nullptr;
@@ -549,7 +551,11 @@ class Surface : public QWidget
                     complete[it.key()]
                         = spec["boolean"].toBool() ? QJsonValue(spec["default"].toDouble() != 0) : spec["default"];
             }
-            editors.append(new EqEditor(options.eqContract, complete, buses[bus]->eq.get(), colors, knobOf("output")));
+            // Owned by the surface from the start, even when the editor stays hidden (output.eq constant).
+            auto editor = new EqEditor(options.eqContract, complete, buses[bus]->eq.get(), colors, knobOf("output"));
+            editor->setParent(this);
+            editor->hide();
+            editors.append(editor);
         }
         if (!shown("output.eq"))
             return;

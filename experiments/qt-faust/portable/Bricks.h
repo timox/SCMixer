@@ -85,6 +85,9 @@ protected:
 
     void commit(double v)
     {
+        // A non-finite value would poison the recursive filters of the audio thread.
+        if (!std::isfinite(v))
+            return;
         v = std::clamp(v, scale.min, scale.max);
         if (v == current)
             return;
@@ -171,7 +174,7 @@ protected:
             const double value = entry->text().replace(',', '.').replace(QChar(0x2212), '-').toDouble(&ok);
             entry->deleteLater();
             entry = nullptr;
-            if (ok)
+            if (ok && std::isfinite(value))
                 commit(value);
             setFocus();
         });
