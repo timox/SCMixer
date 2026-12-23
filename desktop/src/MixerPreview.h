@@ -8,7 +8,7 @@
 class MixerPreview : public QDialog
 {
 public:
-    enum class ModelAction { Save, Export, Executable };
+    enum class ModelAction { Save, Export, Executable, Build };
     using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
 
 private:
@@ -790,6 +790,7 @@ public:
         rebuildSurface();
         layout->addWidget(scroll, 1);
         auto status = new QLabel;
+        status->setObjectName("mixer-preview-status");
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -826,10 +827,17 @@ public:
         auto github = buttons->addButton(tr("GitHub Actions"), QDialogButtonBox::ActionRole);
         auto actions = new QMenu(github);
         github->setMenu(actions);
-        auto copy = actions->addAction(tr("Copier le JSON pour le workflow"));
-        copy->setObjectName("copy-portable-json");
-        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
-            if (!QDesktopServices::openUrl(QUrl("https://github.com/timox/SCMixer/actions/workflows/portable.yml")))
+        // The engine launches the build through the GitHub API with a compact model: the workflow form accepts at
+        // most 65,535 characters, less than an indented export.
+        auto launch = actions->addAction(tr("Lancer la compilation Windows"));
+        launch->setObjectName("launch-portable-build");
+        auto verifyAudio = actions->addAction(tr("Qualifier l’audio pendant la compilation"));
+        verifyAudio->setObjectName("verify-portable-audio");
+        verifyAudio->setCheckable(true);
+        // Workflow page of the repository the engine dispatched to (SCMIXER_GITHUB_REPO), known after a launch.
+        auto runs = std::make_shared<QUrl>("https://github.com/timox/SCMixer/actions/workflows/portable.yml");
+        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status, runs] {
+            if (!QDesktopServices::openUrl(*runs))
                 status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
         auto associate = buttons->addButton(tr("Enregistrer la maquette"), QDialogButtonBox::ActionRole);
@@ -840,7 +848,7 @@ public:
             customize->setEnabled(!pending && !conflicted);
             associate->setEnabled(!pending && synchronization.isEmpty() && !conflicted && surface && !associated);
             save->setEnabled(!pending && synchronization.isEmpty() && !conflicted && error.isEmpty() && associated);
-            copy->setEnabled(save->isEnabled());
+            launch->setEnabled(save->isEnabled());
             import->setEnabled(save->isEnabled());
             auto message = conflicted
                 ? tr("Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.")
@@ -894,11 +902,28 @@ public:
                         use(QJsonDocument(value).toJson());
                     });
         };
-        connect(copy, &QAction::triggered, this, [=] {
-            validated([=](const QByteArray &bytes) {
-                QApplication::clipboard()->setText(QString::fromUtf8(bytes));
-                status->setText(tr("JSON validé et copié. Collez-le dans le champ model du workflow."));
-            });
+        connect(launch, &QAction::triggered, this, [=] {
+            if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
+                return;
+            auto request = revisions();
+            if (!sourceVersion.isEmpty())
+                request.insert("scmixerVersion", sourceVersion);
+            request.insert("verifyAudio", verifyAudio->isChecked());
+            perform(ModelAction::Build, request, tr("Envoi du modèle à GitHub Actions…"),
+                    [=](const QJsonObject &value) {
+                        const auto id = value["request"].toString();
+                        if (const QUrl page(value["runs"].toString());
+                            page.scheme() == "https" && page.host() == "github.com")
+                            *runs = page;
+                        if (id.isEmpty()) {
+                            errorMessage(tr("Le moteur n’a pas confirmé la compilation."));
+                            return;
+                        }
+                        status->setText(tr("Compilation demandée (%1, %2 caractères) · Suivez-la dans GitHub Actions, "
+                                           "menu GitHub Actions › Ouvrir la compilation Windows.")
+                                            .arg(id)
+                                            .arg(value["characters"].toInt()));
+                    });
         });
         connect(customize, &QPushButton::clicked, this, [=] {
             if (editLayout()) {

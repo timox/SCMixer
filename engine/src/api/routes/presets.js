@@ -3,6 +3,7 @@ import { ApiError, codes } from '../../contract/errors.js';
 import {
   LayoutSave,
   LayoutExport,
+  LayoutBuild,
   ExecutableBuild,
   validatePortableLayout,
   currentLayout,
@@ -11,6 +12,7 @@ import {
 import { portableModel, portableReview } from '../../session/portable.js';
 import { graphCatalog } from '../../session/portable-graph.js';
 import { portableEqContract } from '../../session/portable-eq.js';
+import { dispatchPortableBuild } from '../../session/portable-build.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -202,6 +204,16 @@ export function registerPresetRoutes(api, engine, presets) {
     route((req, res) => {
       const request = parse(LayoutExport, req.body, 'Export portable');
       res.json(validatedExport(req.params.id, request));
+    }),
+  );
+
+  // Compilation lancée par le moteur (jeton SCMIXER_GITHUB_TOKEN) : même export validé que /export.
+  api.post(
+    '/models/:id/build',
+    route(async (req, res) => {
+      const { verifyAudio, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
+      const exported = validatedExport(req.params.id, request);
+      res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }));
     }),
   );
 

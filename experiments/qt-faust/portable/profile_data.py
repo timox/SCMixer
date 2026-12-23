@@ -10,6 +10,7 @@ import json
 import math
 import re
 import struct
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -218,9 +219,30 @@ def hex_json(value):
 DEFAULT_NAME = "4x2 input from Mixxx - 2EQ - output Master and Cue"
 
 
+# Compact form sent by SCMixer (POST /api/models/{id}/build): gzip of the minified export, in base64, so that the
+# model fits in the 65,535 characters of a workflow_dispatch. Plain JSON stays accepted.
+COMPACT = "scmixer.gz64:"
+COMPACT_LIMIT = 4 * 1024 * 1024
+
+
+def decode_payload(payload):
+    text = payload.strip()
+    if not text.startswith(COMPACT):
+        return text
+    try:
+        packed = base64.b64decode(text[len(COMPACT):], validate=True)
+        inflater = zlib.decompressobj(wbits=31)
+        raw = inflater.decompress(packed, COMPACT_LIMIT)
+        if inflater.unconsumed_tail or not inflater.eof:
+            fail("Modèle compact tronqué ou trop volumineux")
+        return raw.decode("utf-8")
+    except (binascii.Error, zlib.error, UnicodeDecodeError):
+        fail("Modèle compact illisible : relancez la compilation depuis SCMixer")
+
+
 def generate(payload, folder, model_name="", require_export=False):
     """Validate the export, write Model.h and model.json in `folder`, and return the graph."""
-    raw = payload or DEFAULT_MODEL.read_text(encoding="utf-8")
+    raw = decode_payload(payload) if payload else DEFAULT_MODEL.read_text(encoding="utf-8")
     data = json.loads(raw)
     if type(data) is not dict or data.get("format") != "scmixer.mixer.v3":
         fail("Le workflow attend un JSON exporté depuis le modèle SCMixer (scmixer.mixer.v3)")
