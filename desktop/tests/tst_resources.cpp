@@ -830,11 +830,24 @@ private slots:
         presets.preparePortable("b");
         transport.reply(i + 3, 200, R"({"first":[1,3,5,7,1,3],"strips":[]})");
         QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
-        presets.preparePortable("a");
-        QJsonArray rows;
-        for (int k = 0; k < 6; k++)
-            rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, 0, 0, 0});
         const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
+        const QJsonArray lanes{QJsonObject{{"id", "lane-src-1"}, {"kind", "source"}}};
+        auto model = [&](const QJsonObject &graph) {
+            return QJsonDocument(QJsonObject{{"columns", QJsonArray{}},
+                                             {"id", "a"},
+                                             {"maquette", QJsonObject{}},
+                                             {"eventRevision", 1},
+                                             {"revision", revision},
+                                             {"portable", graph}})
+                .toJson();
+        };
+        // A graph in another format is refused with its cause, without opening the preview.
+        presets.preparePortable("a");
+        transport.reply(i + 4, 200, model(QJsonObject{{"format", "scmixer.mixer.v2"}, {"lanes", lanes}}));
+        QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
+        QVERIFY(presets.portable()["message"].toString().contains("Graphe portable"));
+        QCOMPARE(previews.size(), 0);
+        presets.preparePortable("a");
         const auto event = QJsonDocument(QJsonObject{
             {"type", "models.changed"},
             {"data",
@@ -842,25 +855,15 @@ private slots:
                          {"revision", 2},
                          {"maquette", QJsonObject{{"revision", revision}, {"layoutRevision", savedRevision}}}}}});
         emit channel.textReceived(QString::fromUtf8(event.toJson()));
-        transport.reply(i + 4, 200,
-                        QJsonDocument(QJsonObject{{"columns", QJsonArray{}},
-                                                  {"id", "a"},
-                                                  {"maquette", QJsonObject{}},
-                                                  {"eventRevision", 1},
-                                                  {"revision", QString(64, QLatin1Char('a'))},
-                                                  {"profile",
-                                                   QJsonObject{{"first", QJsonArray{1, 3, 5, 7, 1, 3}},
-                                                               {"strips", rows},
-                                                               {"constants", QJsonArray{}}}}})
-                            .toJson());
+        transport.reply(i + 5, 200, model(QJsonObject{{"format", "scmixer.graph.v1"}, {"lanes", lanes}}));
         QCOMPARE(presets.portable()["phase"].toString(), QString("ready"));
         QCOMPARE(previews.size(), 1);
         QCOMPARE(previews.first().first().toString(), QString("A"));
         QCOMPARE(QJsonDocument::fromJson(previews.first().at(1).toByteArray())
-                     .object()["profile"]
-                     .toObject()["strips"]
+                     .object()["portable"]
+                     .toObject()["lanes"]
                      .toArray(),
-                 rows);
+                 lanes);
         QCOMPARE(QJsonDocument::fromJson(previews.first().at(1).toByteArray())
                      .object()["maquette"]
                      .toObject()["layoutRevision"]

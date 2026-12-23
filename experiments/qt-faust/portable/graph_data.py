@@ -1,0 +1,213 @@
+"""GraphData.h: tables of the portable graph read by Graph.h, from the exported graph and the Faust controls.
+
+Each operation owns a contiguous run of values: the arguments the engine exported, then the controls its Faust
+class reads that the model leaves at the SynthDef default. Bypass, volumes and sends are values too, so the
+interface writes one atomic float per setting. Logical channels follow the ports in order (inputs, outputs).
+"""
+import json
+import math
+
+OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8}
+LANE_KINDS = {"source": 0, "bus": 1, "output": 2}
+
+
+def runs(channels):
+    """Contiguous runs of one-based physical channels, in the source's order."""
+    out = []
+    for ch in channels:
+        if out and out[-1][0] + out[-1][1] == ch:
+            out[-1][1] += 1
+        else:
+            out.append([ch, 1])
+    return out
+
+
+def c_string(value):
+    return json.dumps(value, ensure_ascii=False) if value is not None else "nullptr"
+
+
+def c_float(value):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError("Valeur non finie dans le graphe")
+    return repr(value) + "f"
+
+
+def build_tables(graph, def_controls):
+    lanes = graph["lanes"]
+    index = {lane["id"]: i for i, lane in enumerate(lanes)}
+    order = [index[i] for i in graph["order"]]
+    values, ops, sends, maps, inputs, ports, controls, families, meters = [], [], [], [], [], [], [], [], []
+    family_index = {}
+
+    keys = []
+    prefix = [""]
+
+    # Key of a value, shared with MixerSurface.h (valueKey, sendKey): the interface binds its controls by key.
+    def value(name, initial, key=None):
+        values.append((name, float(initial)))
+        keys.append(key or prefix[0] + name)
+        return len(values) - 1
+
+    logical_in = 0
+    for i, lane in enumerate(lanes):
+        if lane["kind"] != "source":
+            continue
+        for first, width in runs(lane.get("inputs", [])):
+            ports.append((i, width, first, True))
+    port_base = {}
+    logical_out = 0
+    for i, lane in enumerate(lanes):
+        for d, dest in enumerate(lane["destinations"]):
+            if "physical" in dest:
+                ports.append((i, dest["width"], dest["physical"], False))
+                port_base[(i, d)] = logical_out
+                logical_out += dest["width"]
+    lane_rows = []
+    for i, lane in enumerate(lanes):
+        width = lane["width"]
+        first_input = len(inputs)
+        if lane["kind"] == "source":
+            if len(lane.get("inputs", [])) != width:
+                raise ValueError(f"« {lane['name']} » : {width} voies pour {len(lane.get('inputs', []))} entrées")
+            inputs.extend(range(logical_in, logical_in + width))
+            logical_in += width
+        first_op = len(ops)
+        for op_index, op in enumerate(lane["ops"]):
+            prefix[0] = f"{lane['id']}:{op_index}:"
+            kind = op["kind"]
+            args = dict(op.get("args", {}))
+            row = dict(kind=0, lane=i, deff=-1, bus=op["bus"], a=-1, b=-1, aux=-1, values=len(values), count=0,
+                       bypass=-1, key=-1, family=-1)
+            if kind == "input":
+                row["kind"] = OP_KINDS["Input"]
+                row["a"] = value("mul", args.get("mul", 1))
+                row["b"] = value("add", args.get("add", 0))
+            elif kind == "laneTap":
+                row["kind"] = OP_KINDS["Tap"]
+                row["a"] = op["left"]
+                if "pairIndex" in args:
+                    value("pairIndex", args["pairIndex"])
+                    value("pairGain", args.get("pairGain", 1))
+            elif kind == "laneSum":
+                row["kind"] = OP_KINDS["Sum"]
+                row["a"], row["b"] = op["left"], op["right"]
+                value("leftGain", args.get("leftGain", 1))
+                value("rightGain", args.get("rightGain", 1))
+            elif kind == "laneSelect":
+                row["kind"] = OP_KINDS["Select"]
+                row["a"] = op["left"]
+                value("selectedB", args.get("selectedB", 0))
+            elif kind == "laneMeter":
+                row["kind"] = OP_KINDS["Meter"]
+                row["a"] = len(meters)
+                meters.append(op.get("meter", ""))
+            elif kind == "laneRecord":
+                row["kind"] = OP_KINDS["Skip"]  # l'enregistrement de fichier n'existe pas dans le portable
+            else:
+                if "def" not in op:
+                    raise ValueError(f"Opération sans SynthDef : {kind}")
+                row["deff"] = op["def"]
+                row["kind"] = OP_KINDS["Split" if kind == "laneSplit" else "Mix" if kind == "mix" else "Dsp"]
+                if kind == "laneSplit":
+                    row["a"], row["b"] = op["low"], op["high"]
+                if kind == "inputCompressor" and lane.get("sidechain"):
+                    row["key"] = index[lane["sidechain"]]
+                    args["keyBus"] = 1
+                used = def_controls[op["def"]]
+                for name, initial in args.items():
+                    value(name, initial)
+                for name, default in used.items():
+                    if name not in args:
+                        value(name, default)
+                if kind == "mix":
+                    names = [n for n, _ in values[row["values"]:]]
+                    for field, key in (("a", "volume"), ("b", "mute"), ("aux", "controlLag")):
+                        if key not in names:
+                            raise ValueError(f"Mix sans {key}")
+                        row[field] = row["values"] + names.index(key)
+                elif kind != "laneSplit":
+                    row["bypass"] = value("@bypass", 1 if op.get("bypass") else 0)
+                if op.get("family"):
+                    if op["family"] not in family_index:
+                        family_index[op["family"]] = len(families)
+                        families.append((op["family"], op.get("familyName", op["family"])))
+                    row["family"] = family_index[op["family"]]
+                    names = {values[k][0]: k for k in range(row["values"], len(values))}
+                    for control in op.get("controls", []):
+                        if control["control"] in names:
+                            controls.append(dict(control, value=names[control["control"]], op=len(ops),
+                                                 family=row["family"]))
+            row["count"] = len(values) - row["values"]
+            ops.append(row)
+        first_send = len(sends)
+        for d, dest in enumerate(lane["destinations"]):
+            gain = value("@send", 10 ** (dest.get("levelDb", 0) / 20), f"{lane['id']}:send{d}:gain")
+            mute = value("@sendMute", 1 if dest.get("mute") else 0, f"{lane['id']}:send{d}:mute")
+            if "physical" in dest:
+                sends.append((-1, port_base[(i, d)], dest["width"], gain, mute, -1, 0))
+                continue
+            target = index.get(dest["lane"])
+            if target is None:
+                raise ValueError(f"« {lane['name']} » envoie vers un couloir absent : {dest['lane']}")
+            cmap = dest.get("channelMap") or []
+            first_map = len(maps) if cmap else -1
+            for pair in cmap:
+                if not (1 <= pair["from"] <= width and 1 <= pair["to"] <= lanes[target]["width"]):
+                    raise ValueError(f"« {lane['name']} » : affectation de canaux hors du couloir")
+                maps.append((pair["from"] - 1, pair["to"] - 1))
+            if not cmap and (lane["kind"] != "source" or lanes[target]["kind"] != "output"):
+                raise ValueError(f"« {lane['name']} » : envoi sans affectation de canaux")
+            sends.append((target, -1, 2, gain, mute, first_map, len(cmap)))
+        mute = value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
+        lane_rows.append((LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
+                          first_send, len(sends) - first_send, first_input, mute, lane["id"], lane["name"]))
+    if len(set(keys)) != len(keys):
+        raise ValueError("Clé de valeur répétée dans le graphe")
+    return dict(keys=keys, values=values, ops=ops, sends=sends, maps=maps, inputs=inputs, ports=ports, controls=controls,
+                families=families, meters=meters, lanes=lane_rows, order=order, outputs=logical_out,
+                inputCount=logical_in)
+
+
+def array(kind, name, rows, empty, suffix=""):
+    body = ",\n".join("    " + r for r in rows) if rows else "    " + empty
+    return f"inline constexpr {kind} {name}[]{suffix} = {{\n{body}\n}};"
+
+
+def write_graph_data(graph, def_controls, out):
+    t = build_tables(graph, def_controls)
+    lines = ["// Generated by graph_data.py from the exported graph. Do not edit.", "#pragma once",
+             '#include "GraphTypes.h"', "namespace graph {"]
+    for name, count in (("laneCount", len(t["lanes"])), ("opCount", len(t["ops"])), ("valueCount", len(t["values"])),
+                        ("sendCount", len(t["sends"])), ("controlCount", len(t["controls"])),
+                        ("familyCount", len(t["families"])), ("portCount", len(t["ports"])),
+                        ("meterCount", len(t["meters"])), ("inputCount", t["inputCount"]),
+                        ("outputCount", t["outputs"])):
+        lines.append(f"inline constexpr int {name} = {count};")
+    lines.append(array("Lane", "lanes", ["{" + ",".join(map(str, r[:9])) + f",{c_string(r[9])},{c_string(r[10])}" + "}"
+                                         for r in t["lanes"]], "{}"))
+    lines.append(array("int", "order", [str(i) for i in t["order"]], "0"))
+    lines.append(array("Op", "ops", ["{" + ",".join(str(r[k]) for k in ("kind", "lane", "deff", "bus", "a", "b", "aux",
+                                                                         "values", "count", "bypass", "key", "family"))
+                                     + "}" for r in t["ops"]], "{}"))
+    lines.append(array("Send", "sends", ["{" + ",".join(map(str, r)) + "}" for r in t["sends"]], "{}"))
+    lines.append(array("int", "channelMap", [f"{{{a},{b}}}" for a, b in t["maps"]], "{0,0}", "[2]"))
+    lines.append(array("int", "inputChannels", [str(i) for i in t["inputs"]], "0"))
+    lines.append(array("Value", "values", [f"{{{c_string(n)},{c_float(v)}}}" for n, v in t["values"]], '{"",0}'))
+    lines.append(array("const char *", "valueKeys", [c_string(k) for k in t["keys"]], '""'))
+    lines.append(array("Family", "families", [f"{{{c_string(i)},{c_string(n)}}}" for i, n in t["families"]],
+                       "{nullptr,nullptr}"))
+    rows = []
+    for c in t["controls"]:
+        boolean = c.get("type") == "boolean"
+        lo = 0 if boolean else c.get("min", 0)
+        hi = 1 if boolean else c.get("max", 1)
+        rows.append(f"{{{c['value']},{c['op']},{c['family']},{c_string(c['label'])},{c_string(c.get('unit'))},"
+                    f"{c_string(c.get('display'))},{c_float(lo if lo is not None else 0)},"
+                    f"{c_float(hi if hi is not None else 1)},{str(boolean).lower()},{str(bool(c.get('log'))).lower()}}}")
+    lines.append(array("Control", "controls", rows, "{}"))
+    lines.append(array("Port", "ports", [f"{{{l},{w},{f},{str(i).lower()}}}" for l, w, f, i in t["ports"]], "{}"))
+    lines.append(array("const char *", "meterIds", [c_string(m) for m in t["meters"]], '""'))
+    lines.append("} // namespace graph")
+    (out / "GraphData.h").write_text("\n".join(line for line in lines if line) + "\n", encoding="utf-8")
+    return t

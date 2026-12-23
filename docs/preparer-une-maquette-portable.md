@@ -36,11 +36,13 @@ flowchart TD
 
 ## Préparer le modèle dans SCMixer
 
-Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Une tranche
-portable part d’une paire stéréo et suit les effets de la branche dans l’ordre
-du graphe. Une source à quatre paires séparées produit quatre tranches, comme
-quatre sources stéréo indépendantes. Le gabarit accepte une tranche ou plus,
-avec deux sorties stéréo, Master et Cue. Le diagnostic de l’inspecteur se met
+Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Le
+portable reprend le graphe tel quel : une tranche par couloir de source, quelle
+que soit sa largeur, puis les bus et les sorties. Les répartitions en bandes,
+les sommes, les sélecteurs A/B, les bus avec leur affectation de canaux et la
+commande externe des compresseurs d’entrée (sidechain) sont calculés comme dans
+SCMixer. Seuls les VST3, le lecteur de fichier et le solo empêchent l’export.
+Les sorties Master et Cue sont requises. Le diagnostic de l’inspecteur se met
 à jour sur les modifications confirmées du graphe.
 
 Dans **Session**, choisissez **Enregistrer comme modèle** pour conserver le
@@ -50,24 +52,27 @@ tranches neutres à appliquer puis à modifier.
 ## Régler, enregistrer et exporter la maquette
 
 1. Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. L’aperçu montre
-   l’application portable : une tranche par trajet stéréo, Master et Cue. Si un
-   traitement ne peut pas être compilé, vérifiez l’étape et la paire indiquées
-   dans le diagnostic. Le circuit reste utilisable dans SCMixer.
+   l’application portable : une tranche par couloir de source, puis les bus et
+   les sorties. Si une étape ne peut pas être compilée, le diagnostic indique
+   le couloir et l’étape. Le circuit reste utilisable dans SCMixer.
 2. Ouvrez **Modifier la maquette…**. C’est l’étape 1 : la liste des traitements
    et de leurs réglages vient du moteur (`GET /api/models/{id}`, champ `bricks`).
    - **Briques** : choisissez le potentiomètre (classique, valeur à glisser,
      valeur avec − et +, grand arc), le fader (classique, large gradué, barre
      horizontale) et la sonde (spectrographe ou spectre instantané).
-   - **Onglets** : ajoutez jusqu’à six onglets après **Mixeur**. Chaque
-     traitement des tranches (entrée, DJ EQ 4, DJ VCF, compresseur multibande)
-     peut être placé dans un onglet. Les tranches s’y répètent pour chaque entrée.
-   - **Par traitement** : changez la variante de potentiomètre ou de fader et
-     décochez les réglages à figer. Un réglage décoché garde la valeur du modèle,
-     n’a plus de commande et figure dans la **Notice**.
-   - **Libellés**, ordre et nom des colonnes, icône : comme auparavant.
+   - **Onglets** : ajoutez jusqu’à six onglets après **Mixeur**. Chaque famille
+     de traitements insérés (une variante SC-DSP, un compresseur, un filtre…)
+     peut être placée dans un onglet. L’entrée, le Mix et les étages de sortie
+     restent dans **Mixeur**.
+   - **Par famille** : changez la variante de potentiomètre ou de fader et
+     décochez les réglages à figer. Les réglages proposés sont les contrôles
+     réels de la SynthDef, décrits par `GET /api/parameters`, plus l’état
+     **Actif** d’une étape insérée, le départ **Cue** des sources et la sourdine
+     des sorties. Un réglage décoché garde la valeur du modèle, n’a plus de
+     commande et figure dans la **Notice**.
+   - Ordre et nom des colonnes, icône : comme auparavant.
    L’aperçu se met à jour à chaque changement.
-3. Cliquez sur **Appliquer**, vérifiez les **Constantes du modèle**, puis
-   **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
+3. Cliquez sur **Appliquer**, puis **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
    moteur, avec la révision du modèle. La maquette se recharge à la prochaine
    ouverture. L’événement `models.changed` met à jour les autres fenêtres.
    Si l’une contient des modifications locales, elle les conserve et indique le
@@ -88,39 +93,52 @@ Le contrat complet s’affiche dans **Diagnostic → API → Modèles**. Il déc
 les propriétés JSON du modèle, la chaîne de traitements dans l’ordre d’origine,
 la disposition et les métadonnées de l’exécutable. Dans `graph.lanes[].steps`,
 chaque instance DSP conserve son identifiant, son modèle, son état de
-contournement et ses réglages. Le profil de compilation dérive de ce graphe.
-Les diagnostics indiquent les instances incompatibles avec le portable.
+contournement et ses réglages. Le champ `portable` en dérive : le programme de
+chaque couloir dans l’ordre d’exécution (`scmixer.graph.v1`). L’export
+`scmixer.mixer.v3` le transporte avec la maquette. Les diagnostics indiquent
+les étapes incompatibles avec le portable.
 
 ## Capacités du moteur actuel
 
-Une tranche portable peut utiliser le DJ EQ 4, le DJ VCF et le compresseur
-multibande. Les DSP restent dans l’ordre du circuit, y compris les
-répétitions. **Chaque occurrence** a ses propres commandes et son interrupteur
-Actif/Contourné, sauf si le réglage est figé à l’étape 1. Pour une source
-séparée, les réglages partagés d’entrée et de mixage donnent leurs valeurs
-initiales aux tranches, où ils deviennent réglables indépendamment.
+Chaque SynthDef du graphe est reconstruite par le moteur avec la métadonnée
+`mxPortable` (lecture `SoundIn`, écriture `Out 0`, sans télémétrie), traduite
+par FaustCollision puis compilée par Faust : le son du portable est celui de
+SCMixer, étape par étape. Une variante n’est transportée que par sa formule ;
+le moteur la recompile avec la grammaire des éditions utilisateur. Ajouter une
+SynthDef ne demande rien de plus que ce qu’exige AGENTS.md : elle devient
+portable dès qu’elle passe par `~mxIn` et `~mxReplaceOut` et que FaustCollision
+la traduit.
 
-Le multibande expose les commandes de ses trois bandes. Les fréquences de
-répartition et les réglages avancés restent ceux du modèle et figurent dans
-ses constantes. Les trois bandes contournées restituent le signal direct.
-À 48 kHz, le détecteur stéréo suit le niveau crête maximal. Le gain varie par
-échantillon dans le portable. SuperCollider calcule une rampe de gain par bloc,
-ce qui peut produire des écarts sur les transitoires.
+L’exécuteur (`experiments/qt-faust/portable/Graph.h`) calcule les couloirs dans
+l’ordre du graphe, chaque émetteur avant sa cible, les sidechains compris. Il
+applique lui-même la lecture des entrées, les copies et sommes de bandes, les
+sélecteurs (rampe linéaire sur un bloc de 64 échantillons, contre 20 ms dans
+SuperCollider), le volume et la sourdine du Mix, les envois vers les bus et les
+sorties avec leur gain, et l’état actif / contourné de chaque étape insérée
+(fondu sur un bloc). L’enregistreur de couloir n’a pas d’effet dans le
+portable.
 
-Master et Cue utilisent l’égaliseur de SCMixer : le code `~mxEqChain` de
-`engine/sc/source-defs.scd` est traduit par FaustCollision, comme les DSP DJ.
-L’export transporte tous ses réglages (`outputEq`) : fréquences, pentes,
-coupure et solo par bande, jusqu’à huit points. Dans le portable, l’onglet
-**Égaliseur Master et Cue** reprend la page EQ de SCMixer : courbe, poignées
+**Contraintes de FaustCollision.** Il ne traduit que des arguments constants
+pour certains UGens :
+
+- `PitchShift` : `pitchDispersion` et `timeDispersion` valent 0 dans le
+  portable ; `windowSize` garde la valeur du modèle.
+- `Limiter` : la durée d’anticipation (`durMs`) garde la valeur du modèle.
+- `MoogFF` : la remise à zéro (`reset`) reste constante.
+
+Ces valeurs sont figées à la construction de la SynthDef portable et figurent
+dans la Notice.
+
+Master et Cue utilisent l’égaliseur de SCMixer. Dans le portable, l’onglet
+**Égaliseur des sorties** reprend la page EQ de SCMixer : courbe, poignées
 G, M et A, double-clic pour poser un point, molette pour sa largeur ou son Q,
 clic droit ou touche Menu pour sa forme, Suppr pour le retirer. Les bornes et
 les libellés viennent du contrat publié par l’API
 (`engine/src/contract/portable-eq.json`, `node engine/tools/export-portable-eq.mjs`).
 
-Les VST, les DSP sans équivalent C++ et les routages de transit sont signalés
-avec leur emplacement. Ils empêchent l’export. Le préparateur
-vérifie aussi que la surface de commandes tient dans une seule fenêtre. Le
-portable a une sonde stéréo par entrée et par sortie.
+Le portable a une sonde stéréo par couloir : après le Mix pour une source,
+après les traitements pour un bus ou une sortie. Le panneau de configuration
+propose un sélecteur par port physique du modèle, de la largeur du port.
 
 Les briques se règlent à la souris (glisser, Maj pour un réglage fin, molette,
 double-clic pour revenir à la valeur du modèle) et au clavier (flèches,
@@ -130,4 +148,4 @@ version de SCMixer utilisée pour l’export et le lien vers timox.github.io.
 Le JSON inclut l’icône personnalisée lorsqu’elle est fournie (.ico, 40 Kio
 maximum).
 
-Voir la [commande de compilation et le format du profil Mixer](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).
+Voir la [commande de compilation et le format de l’export](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).

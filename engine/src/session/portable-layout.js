@@ -1,22 +1,6 @@
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 
-const labels = [
-  'gain',
-  'air',
-  'presence',
-  'body',
-  'bass',
-  'frequency',
-  'resonance',
-  'filter',
-  'level',
-  'mute',
-  'cue',
-  'high',
-  'mid',
-  'low',
-];
 const name = (max) =>
   z
     .string()
@@ -25,76 +9,11 @@ const name = (max) =>
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
 const knobs = ['classic', 'drag', 'stepper', 'arc'];
 const faders = ['classic', 'wide', 'bars'];
-const bands = ['low', 'mid', 'high'];
-// Every DSP family lists the parameters a brick can show. Hidden parameters stay at the model value.
-export const PORTABLE_DSP = {
-  input: ['gain'],
-  eq: ['enabled', 'air', 'presence', 'body', 'bass'],
-  vcf: ['enabled', 'frequency', 'resonance'],
-  multiband: [
-    'enabled',
-    ...bands.flatMap((band) =>
-      ['bypass', 'thresholdDb', 'slopeBelow', 'slopeAbove', 'attackMs', 'releaseMs'].map((key) => band + '.' + key),
-    ),
-  ],
-  mix: ['level', 'mute', 'cue'],
-  output: ['eq', 'level', 'mute'],
-};
-const movable = ['input', 'eq', 'vcf', 'multiband'];
-const dspNames = {
-  input: 'Gain d’entrée',
-  eq: 'DJ EQ 4',
-  vcf: 'DJ VCF',
-  multiband: 'Compresseur multibande',
-  mix: 'Volume, muet et Cue',
-  output: 'Égaliseur et volume de sortie',
-};
-const paramNames = {
-  enabled: 'Actif',
-  gain: 'Gain',
-  air: 'Air',
-  presence: 'Présence',
-  body: 'Corps',
-  bass: 'Grave',
-  frequency: 'Fréquence',
-  resonance: 'Résonance',
-  level: 'Volume',
-  mute: 'Muet',
-  cue: 'Cue',
-  eq: 'Égaliseur',
-  bypass: 'Contourner',
-  thresholdDb: 'Seuil',
-  slopeBelow: 'Pente sous le seuil',
-  slopeAbove: 'Pente au-dessus du seuil',
-  attackMs: 'Attaque',
-  releaseMs: 'Relâchement',
-};
-const bandNames = { low: 'Grave', mid: 'Médium', high: 'Aigu' };
-const switches = new Set(['enabled', 'mute', 'cue', 'bypass']);
-const paramBrick = (key) => (switches.has(key.split('.').at(-1)) ? 'switch' : key === 'level' ? 'fader' : 'knob');
-
-// The desktop builds the brick editor from this catalog, so the API stays the only source of the DSP list.
-export function portableCatalog(profile) {
-  const present = new Set(['input', 'mix', 'output']);
-  for (const chain of profile?.program ?? [[[0], [1]]])
-    for (const [kind] of chain) present.add(['eq', 'vcf', 'multiband'][kind]);
-  return Object.entries(PORTABLE_DSP)
-    .filter(([dsp]) => present.has(dsp))
-    .map(([dsp, params]) => ({
-      id: dsp,
-      name: dspNames[dsp],
-      movable: movable.includes(dsp),
-      params: params.map((key) => {
-        const [band, field] = key.includes('.') ? key.split('.') : [null, key];
-        return {
-          key: dsp + '.' + key,
-          name: band ? bandNames[band] + ' · ' + paramNames[field] : paramNames[field],
-          brick: paramBrick(key),
-        };
-      }),
-    }));
-}
-const constantKeys = Object.entries(PORTABLE_DSP).flatMap(([dsp, params]) => params.map((key) => dsp + '.' + key));
+// Clé d'une famille de traitements du graphe portable (graphCatalog) ou d'un de ses réglages.
+const familyKey = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$/)
+  .max(96);
 const brickSchema = z.strictObject({
   knob: z.enum(knobs).optional(),
   fader: z.enum(faders).optional(),
@@ -104,8 +23,8 @@ const brickSchema = z.strictObject({
     .max(6)
     .optional(),
   dsp: z
-    .partialRecord(
-      z.enum(Object.keys(PORTABLE_DSP)),
+    .record(
+      familyKey,
       z.strictObject({
         tab: z.int().min(0).max(6).optional(),
         knob: z.enum(knobs).optional(),
@@ -113,22 +32,69 @@ const brickSchema = z.strictObject({
       }),
     )
     .optional(),
-  constants: z.array(z.enum(constantKeys)).max(constantKeys.length).optional(),
+  constants: z.array(familyKey).max(512).optional(),
 });
 const layoutSchema = z.strictObject({
   interface: brickSchema.optional(),
-  labels: z
-    .partialRecord(
-      z.enum(labels),
-      name(12).refine((s) => s.trim() === s),
-    )
-    .optional(),
   columnLabels: z.record(z.string().regex(/^(0|[1-9]\d{0,2})$/), name(32)).optional(),
   columnOrder: z.array(z.int().min(0).max(127)).max(128).optional(),
 });
 // Layouts saved before the brick interface keep their labels, order and column names.
 export function currentLayout(layout = {}) {
   return Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
+}
+// Maquettes enregistrées avec l'ancien catalogue fixe (input, eq, vcf, multiband, mix, output) : chaque famille et
+// chaque réglage sont retrouvés dans le catalogue du graphe (graphCatalog) par leur traitement et leur contrôle.
+// Une entrée sans équivalent (compresseur multibande remplacé par les branches) est retirée.
+const LEGACY = {
+  input: { family: (f) => f.id === 'input', params: { gain: 'gain' } },
+  eq: {
+    family: (f) => / - DJ EQ 4$/.test(f.name),
+    params: { enabled: 'active', air: 'airDb', presence: 'presenceDb', body: 'bodyDb', bass: 'bassDb' },
+  },
+  vcf: {
+    family: (f) => / - DJ VCF$/.test(f.name),
+    params: { enabled: 'active', frequency: 'centerHz', resonance: 'filterQ' },
+  },
+  mix: { family: (f) => f.id === 'mix', params: { level: 'volume', mute: 'mute', cue: 'cue' } },
+  output: {
+    family: (f) => f.id === 'output.mix',
+    params: { level: 'mixVolume', mute: 'mute', eq: ['output.eq', 'eqBypass'] },
+  },
+};
+export function migrateLayout(layout, bricks) {
+  const style = layout?.interface;
+  if (!style) return layout;
+  const families = new Map(bricks.map((f) => [f.id, f]));
+  const legacy = (id) => {
+    const entry = LEGACY[id];
+    return entry ? { entry, family: bricks.find(entry.family) } : null;
+  };
+  const current = new Set(bricks.flatMap((f) => f.params.map((p) => p.key)));
+  const param = (key) => {
+    if (current.has(key)) return key;
+    const [id, ...rest] = key.split('.');
+    const found = legacy(id);
+    const target = found?.entry.params[rest.join('.')];
+    if (!target) return null;
+    const [familyId, control] = Array.isArray(target) ? target : [found.family?.id, target];
+    const family = families.get(familyId);
+    return family?.params.find((p) => p.key === familyId + '.' + control || p.name === control)?.key ?? null;
+  };
+  const dsp = {};
+  for (const [id, brick] of Object.entries(style.dsp ?? {})) {
+    const target = families.has(id) ? id : legacy(id)?.family?.id;
+    if (target) dsp[target] = brick;
+  }
+  const constants = [...new Set((style.constants ?? []).map(param).filter(Boolean))];
+  return {
+    ...layout,
+    interface: {
+      ...style,
+      ...(style.dsp && { dsp }),
+      ...(style.constants && { constants }),
+    },
+  };
 }
 const rev = z.string().regex(/^[a-f0-9]{64}$/);
 export const LayoutRevision = z.strictObject({ revision: rev, layoutRevision: z.union([z.literal(''), rev]) });
@@ -154,27 +120,27 @@ const fail = (message) => {
   throw new ApiError('VALIDATION', codes.VALIDATION, message);
 };
 
-export function validatePortableLayout(profile, { layout, icon }) {
-  const inputs = profile.first.length - 2;
+export function validatePortableLayout(graph, bricks, { layout, icon }) {
+  const inputs = graph.lanes.filter((lane) => lane.kind === 'source').length;
   const order = layout.columnOrder;
   if (order && (order.length !== inputs || new Set(order).size !== inputs || order.some((i) => i >= inputs)))
     fail('La maquette doit contenir un ordre unique pour toutes les tranches.');
   if (Object.keys(layout.columnLabels ?? {}).some((key) => Number(key) >= inputs))
     fail('Un libellé de tranche ne correspond à aucune entrée.');
-  const bricks = layout.interface ?? {};
-  const tabs = bricks.tabs ?? [];
+  const style = layout.interface ?? {};
+  const tabs = style.tabs ?? [];
   if (new Set(tabs).size !== tabs.length) fail('Deux onglets portent le même nom.');
-  const kinds = new Set(['input', 'mix', 'output']);
-  for (const chain of profile.program ?? [[[0], [1]]])
-    for (const [kind] of chain) kinds.add(['eq', 'vcf', 'multiband'][kind]);
-  for (const [dsp, style] of Object.entries(bricks.dsp ?? {})) {
-    if (!kinds.has(dsp)) fail('Traitement absent du modèle : ' + dsp + '.');
-    if (style.tab > tabs.length) fail('Onglet inexistant pour ' + dsp + '.');
-    if (style.tab && !movable.includes(dsp)) fail('Le traitement ' + dsp + ' reste dans l’onglet Mixeur.');
+  const families = new Map(bricks.map((family) => [family.id, family]));
+  for (const [dsp, brick] of Object.entries(style.dsp ?? {})) {
+    const family = families.get(dsp);
+    if (!family) fail('Traitement absent du modèle : ' + dsp + '.');
+    if (brick.tab > tabs.length) fail('Onglet inexistant pour ' + family.name + '.');
+    if (brick.tab && !family.movable) fail('Le traitement ' + family.name + ' reste dans l’onglet Mixeur.');
   }
-  for (const key of bricks.constants ?? [])
-    if (!kinds.has(key.split('.')[0])) fail('Constante d’un traitement absent du modèle : ' + key + '.');
-  if (new Set(bricks.constants).size !== (bricks.constants ?? []).length) fail('Constante répétée.');
+  const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
+  for (const key of style.constants ?? [])
+    if (!params.has(key)) fail('Constante d’un réglage absent du modèle : ' + key + '.');
+  if (new Set(style.constants).size !== (style.constants ?? []).length) fail('Constante répétée.');
   if (!icon) return;
   const bytes = Buffer.from(icon, 'base64');
   if (bytes.length < 6 || bytes.length > 40 * 1024 || bytes.readUInt16LE(0) || bytes.readUInt16LE(2) !== 1)

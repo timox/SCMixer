@@ -24,8 +24,9 @@ private:
 
     QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
 
-    std::unique_ptr<Strip[]> strips;
-    QJsonObject recipe, circuit, eqContract;
+    std::unique_ptr<Mixer::ValueStore> values;
+    // Portable graph (GET /api/models/{id}, field portable), with the preview of the strips (columns).
+    QJsonObject graph, circuit, eqContract;
     // Catalog of the portable DSP families and of their parameters, published by GET /api/models/{id}.
     QJsonArray catalog;
     QStringList problems;
@@ -112,20 +113,17 @@ private:
             auto box = new QGroupBox(columnLabels[QString::number(i)].toString(strip["name"].toString()));
             box->setObjectName("circuit-column");
             auto layout = new QVBoxLayout(box);
-            const auto first = strip["first"].toInt();
-            layout->addWidget(new QLabel(tr("Entrées %1–%2").arg(first).arg(first + 1)));
+            layout->addWidget(new QLabel(tr("Première entrée %1").arg(strip["first"].toInt())));
             stages(layout, strip["steps"].toArray());
             layout->addStretch();
             columns->addWidget(box, 1);
         }
         container->addLayout(columns, 1);
-        for (const auto &item : circuit["common"].toArray()) {
-            const auto group = item.toObject();
-            auto box = new QGroupBox(tr("Traitements communs · %1").arg(group["name"].toString()));
+        for (const auto &item : circuit["buses"].toArray()) {
+            const auto bus = item.toObject();
+            auto box = new QGroupBox(tr("Bus · %1").arg(bus["name"].toString()));
             auto layout = new QVBoxLayout(box);
-            stages(layout, group["before"].toArray());
-            layout->addWidget(new QLabel(tr("Somme · gain %1 par paire").arg(group["gain"].toDouble())));
-            stages(layout, group["after"].toArray());
+            stages(layout, bus["steps"].toArray());
             container->addWidget(box);
         }
         for (const auto &item : circuit["outputs"].toArray()) {
@@ -139,47 +137,47 @@ private:
         return body;
     }
 
-    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Strip[]> &data, Mixer::Surface *&mixer)
+    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Mixer::ValueStore> &data,
+                         Mixer::Surface *&mixer)
     {
         mixer = nullptr;
-        const auto rows = recipe["strips"].toArray();
-        const auto pairs = recipe["first"].toArray();
-        if (rows.size() < 3)
+        if (graph["lanes"].toArray().isEmpty())
             return buildCircuit(presentation);
-        data = std::make_unique<Strip[]>(rows.size());
-        for (qsizetype i = 0; i < rows.size(); ++i) {
-            const auto row = rows.at(i).toArray();
-            for (int k = 0; k < Count; ++k)
-                data[i].p[k] = row.at(k).toDouble();
-        }
+        // Each preview works on its own copy of the model's values: the API owns the model.
+        data = std::make_unique<Mixer::ValueStore>(graph);
         Mixer::Options options;
         options.theme = theme;
         options.layout = presentation;
+        options.graph = graph;
         options.modelName = modelName;
         options.sourceVersion = sourceVersion;
-        options.inputs = int(rows.size() - 2);
-        options.program = recipe.value("program").toArray();
-        options.constants = recipe.value("constants").toArray();
-        if (!eqContract.isEmpty()) {
-            options.outputEq = recipe.value("outputEq").toArray();
-            options.eqContract = eqContract;
-        }
-        // Each frame opens the DSP sheet served by the engine for its family.
-        options.help = [this](const QString &dsp, const QString &field) {
-            const QHash<QString, QPair<QString, QString>> sheets{
-                {"input", {"source", "input"}},     {"eq", {"lane", "scmixer.djeq"}},
-                {"vcf", {"lane", "scmixer.djvcf"}}, {"multiband", {"source", "bandCompressor/low"}},
-                {"mix", {"source", "mix"}},         {"output", {"output", "eq"}}};
-            const auto sheet = sheets.value(dsp);
-            if (sheet.first.isEmpty() || !openSheet(sheet.first, sheet.second, field))
-                QMessageBox::warning(this, tr("Fiche DSP"),
-                                     tr("Fiche « %1 » indisponible. Vérifiez la connexion au moteur.").arg(dsp));
+        options.eqContract = eqContract;
+        options.bind = [store = data.get()](const QString &key) {
+            return store->bind(key);
         };
-        mixer = new Mixer::Surface(data.get(), [] {}, options);
-        for (qsizetype i = 0; i < rows.size(); ++i) {
+        // Each frame opens the DSP sheet served by the engine for its step.
+        options.help = [this](const QString &scope, const QString &stage, const QString &field) {
+            if (!openSheet(scope, stage, field))
+                QMessageBox::warning(this, tr("Fiche DSP"),
+                                     tr("Fiche « %1 » indisponible. Vérifiez la connexion au moteur.").arg(stage));
+        };
+        mixer = new Mixer::Surface([] {}, options);
+        const auto lanes = graph["lanes"].toArray();
+        for (qsizetype i = 0; i < lanes.size(); ++i) {
             mixer->scope[i]->setProperty("numeric", true);
-            const int n = pairs.at(i).toInt();
-            mixer->pair(int(i), QString("%1–%2").arg(n).arg(n + 1));
+            const auto lane = lanes.at(i).toObject();
+            QStringList channels;
+            for (const auto &channel : lane["inputs"].toArray())
+                channels << QString::number(channel.toInt());
+            for (const auto &item : lane["destinations"].toArray()) {
+                const auto dest = item.toObject();
+                if (dest.contains("physical"))
+                    channels << QString("%1–%2")
+                                    .arg(dest["physical"].toInt())
+                                    .arg(dest["physical"].toInt() + dest["width"].toInt() - 1);
+            }
+            if (!channels.isEmpty())
+                mixer->pair(int(i), channels.join(lane["kind"] == "source" ? "," : " · "));
         }
         return mixer;
     }
@@ -187,7 +185,7 @@ private:
     void rebuildSurface()
     {
         delete scroll->takeWidget();
-        scroll->setWidget(makePreview(layoutOptions, strips, surface));
+        scroll->setWidget(makePreview(layoutOptions, values, surface));
     }
 
     // Step 1 of the portable: variants of the bricks, tabs, tab of each DSP and parameters kept as constants.
@@ -350,22 +348,6 @@ private:
         };
         fillTabs();
 
-        deck->addWidget(
-            new QLabel(tr("Libellés · 12 caractères maximum. Un champ vide reprend le libellé d’origine.")));
-        QList<QPair<const Mixer::Caption *, QLineEdit *>> fields;
-        const auto labels = layoutOptions["labels"].toObject();
-        auto labelForm = new QFormLayout;
-        deck->addLayout(labelForm);
-        for (int param = Gain; param < Count; ++param) {
-            const auto &c = Mixer::deckCaptions[param];
-            auto input = new QLineEdit(labels[c.key].toString());
-            input->setObjectName(QString::fromLatin1("caption-") + c.key);
-            input->setMaxLength(Mixer::captionLimit);
-            input->setPlaceholderText(QString::fromUtf8(c.name));
-            input->setAccessibleName(QString::fromUtf8(c.name));
-            labelForm->addRow(QString::fromUtf8(c.name), input);
-            fields.append({&c, input});
-        }
         deck->addStretch();
 
         QListWidget *stripList = nullptr;
@@ -453,14 +435,8 @@ private:
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         buttons->button(QDialogButtonBox::Ok)->setText(tr("Appliquer"));
         buttons->button(QDialogButtonBox::Cancel)->setText(tr("Annuler"));
-        auto abbreviate = buttons->addButton(tr("Abréger les libellés"), QDialogButtonBox::ActionRole);
         auto clear = buttons->addButton(tr("Réinitialiser la maquette"), QDialogButtonBox::ResetRole);
         content->addWidget(buttons);
-        connect(abbreviate, &QPushButton::clicked, &dialog, [&] {
-            for (const auto &[caption, input] : fields)
-                if (input->text().isEmpty() && qstrcmp(caption->name, caption->shortName) != 0)
-                    input->setText(QString::fromUtf8(caption->shortName));
-        });
         QTimer redraw;
         redraw.setSingleShot(true);
         redraw.setInterval(0);
@@ -481,8 +457,6 @@ private:
             for (auto &family : families)
                 if (family.tab)
                     family.tab->setCurrentIndex(0);
-            for (const auto &entry : fields)
-                entry.second->clear();
             if (stripList) {
                 stripList->clear();
                 for (qsizetype i = 0; i < inputs.size(); ++i) {
@@ -517,18 +491,6 @@ private:
             redraw.start();
         });
         auto collect = [&](QString *error) {
-            QJsonObject renamed;
-            for (const auto &[caption, input] : fields) {
-                const auto label = input->text().trimmed();
-                if (error && std::any_of(label.begin(), label.end(), [](QChar c) {
-                        return !c.isPrint() || c.isSurrogate();
-                    })) {
-                    *error = tr("Utilisez des caractères imprimables dans %1.").arg(input->accessibleName());
-                    return QJsonObject{};
-                }
-                if (!label.isEmpty())
-                    renamed.insert(caption->key, label);
-            }
             QJsonObject interface;
             if (knob->currentData().toString() != "classic")
                 interface["knob"] = knob->currentData().toString();
@@ -572,8 +534,6 @@ private:
             QJsonObject options;
             if (!interface.isEmpty())
                 options["interface"] = interface;
-            if (!renamed.isEmpty())
-                options.insert("labels", renamed);
             QJsonObject namedColumns;
             QJsonArray order;
             if (stripList) {
@@ -604,14 +564,14 @@ private:
         live->setObjectName("live-mixer-layout");
         live->setWidgetResizable(true);
         panel->addWidget(live, 1);
-        std::unique_ptr<Strip[]> liveStrips;
+        std::unique_ptr<Mixer::ValueStore> liveValues;
         auto refresh = [&] {
             auto old = live->takeWidget();
             auto previousTabs = old ? old->findChild<QTabWidget *>() : nullptr;
             const int tab = previousTabs ? previousTabs->currentIndex() : 0;
             delete old;
             Mixer::Surface *draftSurface = nullptr;
-            auto widget = makePreview(collect(nullptr), liveStrips, draftSurface);
+            auto widget = makePreview(collect(nullptr), liveValues, draftSurface);
             live->setWidget(widget);
             if (auto tabs = widget->findChild<QTabWidget *>())
                 tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
@@ -630,8 +590,6 @@ private:
             fillTabs();
             redraw.start();
         });
-        for (const auto &entry : fields)
-            connect(entry.second, &QLineEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
         if (stripList) {
             connect(stripList, &QListWidget::itemChanged, &redraw, qOverload<>(&QTimer::start));
             connect(stripList->model(), &QAbstractItemModel::rowsMoved, &redraw, qOverload<>(&QTimer::start));
@@ -785,7 +743,7 @@ public:
 
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
                  std::function<bool(QString, QString, QString)> openSheet, const QString &revision,
-                 const QJsonArray &constants, std::function<void(const QString &)> reportError, ModelRequest request)
+                 std::function<void(const QString &)> reportError, ModelRequest request)
         : requestModel(std::move(request))
         , modelRevision(revision)
         , modelName(name)
@@ -805,13 +763,15 @@ public:
         setStyleSheet(skin(theme));
         auto layout = new QVBoxLayout(this);
         circuit = data;
-        recipe = data["profile"].toObject();
+        graph = data["portable"].toObject();
         catalog = data["bricks"].toArray();
         eqContract = data["portableEq"].toObject();
         for (const auto &problem : data["problems"].toArray())
             problems.append(problem.toString());
-        auto description = new QLabel(
-            tr("Maquette du modèle · %1 tranche(s) stéréo · Master et Cue").arg(circuit["columns"].toArray().size()));
+        auto description = new QLabel(tr("Maquette du modèle · %1 tranche(s) · %2 bus · %3 sortie(s)")
+                                          .arg(circuit["columns"].toArray().size())
+                                          .arg(circuit["buses"].toArray().size())
+                                          .arg(circuit["outputs"].toArray().size()));
         description->setWordWrap(true);
         layout->addWidget(description);
         auto build = new QLabel;
@@ -830,34 +790,12 @@ public:
         rebuildSurface();
         layout->addWidget(scroll, 1);
         auto status = new QLabel;
-        auto constantsView = new QPlainTextEdit;
-        constantsView->setReadOnly(true);
-        constantsView->hide();
-        QStringList lines;
-        for (const auto &group : constants) {
-            const auto section = group.toObject();
-            lines << section["strip"].toString() + " · " + section["stage"].toString();
-            const auto settings = section["settings"].toObject();
-            for (auto it = settings.constBegin(); it != settings.constEnd(); ++it) {
-                auto json = QJsonDocument(QJsonArray{it.value()}).toJson(QJsonDocument::Compact);
-                lines << "  " + it.key() + " = " + QString::fromUtf8(json.mid(1, json.size() - 2));
-            }
-            lines << QString();
-        }
-        constantsView->setPlainText(lines.join('\n'));
-        layout->addWidget(constantsView, 1);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse);
         layout->addWidget(status);
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         buttons->button(QDialogButtonBox::Close)->setText(tr("Fermer"));
-        auto constantsButton = buttons->addButton(tr("Constantes du modèle"), QDialogButtonBox::ActionRole);
-        constantsButton->setCheckable(true);
-        connect(constantsButton, &QPushButton::toggled, this, [=](bool showConstants) {
-            scroll->setVisible(!showConstants);
-            constantsView->setVisible(showConstants);
-        });
         auto customize = buttons->addButton(tr("Modifier la maquette…"), QDialogButtonBox::ActionRole);
         customize->setObjectName("customize-mixer-layout");
         auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
@@ -872,12 +810,17 @@ public:
                             .arg(label));
             });
         };
-        sheet(tr("Gain d’entrée"), "source", "input");
-        sheet(tr("DJ EQ 4"), "lane", "scmixer.djeq");
-        sheet(tr("DJ VCF"), "lane", "scmixer.djvcf");
-        sheet(tr("Volume, muet et Cue"), "source", "mix");
-        sheet(tr("Égaliseur Master et Cue"), "output", "eq");
-        sheet(tr("Volume de sortie"), "output", "mix");
+        // One entry per processing family of the graph, with the sheet reference published by the engine.
+        QSet<QString> listed;
+        for (const auto &lane : graph["lanes"].toArray())
+            for (const auto &item : lane.toObject()["ops"].toArray()) {
+                const auto op = item.toObject();
+                const auto ref = op["sheet"].toObject();
+                if (ref.isEmpty() || listed.contains(op["family"].toString()))
+                    continue;
+                listed.insert(op["family"].toString());
+                sheet(op["familyName"].toString(), ref["scope"].toString(), ref["stage"].toString());
+            }
         const auto errorStyle = "color:" + theme->property("stateDangerText").toString();
         auto save = buttons->addButton(tr("Exporter le JSON…"), QDialogButtonBox::ActionRole);
         auto github = buttons->addButton(tr("GitHub Actions"), QDialogButtonBox::ActionRole);
@@ -943,9 +886,9 @@ public:
             perform(ModelAction::Export, check, tr("Validation du modèle et de la maquette…"),
                     [=](const QJsonObject &value) {
                         const auto ref = value["model"].toObject();
-                        if (value["format"].toString() != "scmixer.mixer.v2"
+                        if (value["format"].toString() != "scmixer.mixer.v3"
                             || ref["revision"].toString() != modelRevision
-                            || ref["layoutRevision"].toString() != layoutRevision || !value["strips"].isArray()) {
+                            || ref["layoutRevision"].toString() != layoutRevision || !value["graph"].isObject()) {
                             errorMessage(tr("Le moteur n’a pas renvoyé un export validé pour cette révision."));
                             return;
                         }

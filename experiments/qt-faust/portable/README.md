@@ -1,15 +1,15 @@
 # {{modelName}}
 
-Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon annoncé par le pilote ou saisi en échantillons, les entrées et sorties affichées sur les tranches. Avec TimoxVasio, relier chaque platine du logiciel DJ à sa paire dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
+Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon annoncé par le pilote ou saisi en échantillons, les entrées et sorties affichées sur les tranches. Avec TimoxVasio, relier chaque source du logiciel DJ à ses entrées dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
 
 Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni SuperCollider nécessaire.
 
 ## Premier essai
 
 - Garder le niveau d’écoute bas. Éviter de renvoyer les sorties dans les entrées de la console. Laisser la sommation à 0 dB et surveiller les crêtes, aucun limiteur n’est ajouté.
-- Envoyer une seule platine à la fois sur chacune des paires indiquées. Vérifier la sonde avant gain et la sortie Master. Le centre de la balance applique le facteur 1/√2 du modèle.
+- Envoyer une seule source à la fois sur les entrées indiquées. Vérifier la sonde de la tranche (après le Mix) et la sortie Master. Le centre de la balance applique le facteur 1/√2 du Mix de SCMixer.
 - Cliquer sur Cue dans cette tranche pour l’envoyer aussi à la sortie Cue. Le départ suit le fader et Muet. Vérifier les deux sondes après traitement. Clip compte les intervalles de mesure reçus qui atteignent 0 dBFS.
-- Essayer le VCF, puis le contourner. Les quatre bandes et la fréquence/résonance sont réglables. Le VCF est ici un passe-bas, sans modulation. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. **Configuration audio** masque ou réaffiche le pilote, le tampon et les paires sans interrompre le son.
+- Essayer chaque traitement, puis le contourner avec son interrupteur Actif / Contourné. Les réglages affichés sont ceux du modèle ; la Notice liste ceux qui sont figés. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. **Configuration audio** masque ou réaffiche le pilote, le tampon et les ports sans interrompre le son.
 - Cliquer sur Arrêter avant de fermer. Les réglages de jeu sont temporaires. Relancer rétablit le modèle. Aucun changement dans SCMixer.
 
 ## Périmètre
@@ -22,11 +22,11 @@ Le lancement de cet exécutable avec --test lance un essai synthétique sans mat
 
 Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mixxx\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
 
-Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées stéréo, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. Après publication sans identifiant de requête et sans acquittement, une lecture de l’état déclenchée après 100 ms vérifie le PID, la date de création, la révision et les canaux ouverts. Vérifier TimoxVasio relit uniquement l’état. Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
+Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. Après publication sans identifiant de requête et sans acquittement, une lecture de l’état déclenchée après 100 ms vérifie le PID, la date de création, la révision et les canaux ouverts. Vérifier TimoxVasio relit uniquement l’état. Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
 
 Avec un autre pilote ASIO, la console ne contacte pas cette API. Le bouton Arrêter libère le pilote et ferme la connexion de publication.
 
-## Pilote et paires
+## Pilote et ports
 
 Avant de démarrer l’audio, sélectionner les entrées et les sorties. Les valeurs du modèle sont des propositions. Pour une seule paire physique, affecter 1–2 à Master ou à Cue et choisir « Non utilisée » sur l’autre bus. Une entrée non utilisée reçoit du silence. Les sondes restent internes au modèle. Pour modifier ces choix en cours de jeu, arrêter le flux. Le réglage « Taille du pilote » utilise la préférence annoncée. Saisir 0 pour y revenir.
 

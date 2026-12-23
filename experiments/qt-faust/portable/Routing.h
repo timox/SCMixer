@@ -1,47 +1,86 @@
 #pragma once
 #include <algorithm>
-#include <array>
 #include <cstdlib>
+#include <vector>
 
-// One-based stereo pairs. Zero disconnects a pair, without renumbering DSP buses.
-template<int Inputs, int Outputs> struct StereoRouting
+// Physical ports of the model (graph::ports): one-based first channel of each run of contiguous channels.
+// Zero disconnects a port without renumbering the logical channels of the DSP.
+struct PortRouting
 {
-    static constexpr int inputs = Inputs, outputs = Outputs;
-    int first[Inputs + Outputs]{};
-    int channel(int strip) const { return first[strip]; }
-    int begin(bool input) const { return input ? 0 : Inputs; }
-    int end(bool input) const { return input ? Inputs : Inputs + Outputs; }
-    int count(bool input = false) const
+    struct Spec
+    {
+        int width;
+        bool input;
+    };
+    std::vector<Spec> specs;
+    std::vector<int> first;
+    PortRouting() = default;
+    PortRouting(std::vector<Spec> ports, std::vector<int> start)
+        : specs(std::move(ports))
+        , first(std::move(start))
+    {
+        first.resize(specs.size());
+    }
+    int size() const { return int(specs.size()); }
+    int channel(int port) const { return first[port]; }
+    int width(int port) const { return specs[port].width; }
+    bool input(int port) const { return specs[port].input; }
+    // Logical channels of one direction, in port order: the DSP always sees every port.
+    int logical(bool in) const
     {
         int n = 0;
-        for (int i = begin(input); i < end(input); i++)
-            if (first[i])
-                n += 2;
+        for (const auto &spec : specs)
+            if (spec.input == in)
+                n += spec.width;
         return n;
     }
-    int last(bool input = false) const
+    int count(bool in = false) const
     {
         int n = 0;
-        for (int i = begin(input); i < end(input); i++)
-            if (first[i])
-                n = std::max(n, first[i] + 1);
+        for (int i = 0; i < size(); i++)
+            if (specs[i].input == in && first[i])
+                n += specs[i].width;
         return n;
     }
-    bool overlap(bool input = false) const
+    int last(bool in = false) const
     {
-        for (int i = begin(input); i < end(input); i++)
-            for (int j = begin(input); j < i; j++)
-                if (first[i] && first[j] && std::abs(first[i] - first[j]) < 2)
+        int n = 0;
+        for (int i = 0; i < size(); i++)
+            if (specs[i].input == in && first[i])
+                n = std::max(n, first[i] + specs[i].width - 1);
+        return n;
+    }
+    bool overlap(bool in = false) const
+    {
+        for (int i = 0; i < size(); i++)
+            for (int j = 0; j < i; j++)
+                if (specs[i].input == in && specs[j].input == in && first[i] && first[j]
+                    && first[i] < first[j] + specs[j].width && first[j] < first[i] + specs[i].width)
                     return true;
         return false;
     }
-    // ASIO only receives enabled pairs. Each slot maps back to one DSP channel.
+    // One-based physical channel of a logical channel, or 0 when its port is disconnected.
+    int physical(bool in, int logical) const
+    {
+        for (int i = 0; i < size(); i++) {
+            if (specs[i].input != in)
+                continue;
+            if (logical < specs[i].width)
+                return first[i] ? first[i] + logical : 0;
+            logical -= specs[i].width;
+        }
+        return 0;
+    }
+    // ASIO only receives enabled ports. Each slot maps back to one logical DSP channel.
     template<class Assign> void map(Assign assign) const
     {
-        int slot = 0;
-        for (int i = 0; i < Inputs + Outputs; i++)
+        int slot = 0, base[2] = {0, 0};
+        for (int i = 0; i < size(); i++) {
+            const int side = specs[i].input ? 0 : 1;
             if (first[i])
-                for (int side = 0; side < 2; side++)
-                    assign(slot++, i * 2 + side, first[i] - 1 + side, i < Inputs);
+                for (int c = 0; c < specs[i].width; c++)
+                    assign(slot++, base[side] + c, first[i] - 1 + c, specs[i].input);
+            base[side] += specs[i].width;
+        }
     }
 };
