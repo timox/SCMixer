@@ -8,7 +8,9 @@ the original translation for that SynthDef.
 import re
 
 KINDS = dict(blpc="Low", bhpc="High", ballc="AllPass", bpkc="Peak", blshc="LowShelf", bhshc="HighShelf")
-NODE = re.compile(r"^( +u\d+ = )sc\.(?:beq_k\(sc\.(\w+), |sos_k\()([^;]+)\);$", re.M)
+# Signal inputs are generally bound by a Faust lambda. Its arguments in the
+# pinned translator are wires or numeric literals, never nested expressions.
+NODE = re.compile(r"sc\.(?:beq_k\(sc\.(\w+), |sos_k\()([^();]+)\)")
 
 
 def lower(source):
@@ -16,14 +18,14 @@ def lower(source):
     declarations = []
 
     def node(match):
-        prefix, coefficient, args = match.groups()
+        coefficient, args = match.groups()
         if coefficient and coefficient not in KINDS:
             return match[0]
         name = f"mxNativeBQ{len(sections)}"
         sections[name] = KINDS[coefficient] if coefficient else "Sos"
         types = "float, " * (4 if coefficient else 6) + "int"
         declarations.append(f'{name} = ffunction(float {name}({types}), <math.h>, "");')
-        return f"{prefix}{name}({args}, ba.time);"
+        return f"{name}({args}, ba.time)"
 
     code = NODE.sub(node, source)
     return "\n".join(declarations + [code]), sections
