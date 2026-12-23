@@ -1,6 +1,6 @@
 {
   "format": "scmixer.mixer.v3",
-  "modelName": "Mixxx · 4 platines",
+  "modelName": "4 platines",
   "graph": {
     "format": "scmixer.graph.v1",
     "order": [
@@ -32,7 +32,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-d4e4764c-09cc-474d-9c24-d8f5ad77d2b4",
+            "id": "step-bdd14809-742c-4b41-80c5-f29ec4a9c2a2",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -94,7 +94,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-36669a54-3f39-4372-b494-66fa647b92af",
+            "id": "step-df4c44b2-08b1-4298-80c7-e7e0e68a5bac",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -380,7 +380,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-967a4c7e-af74-4843-baa0-68a2274b5b39",
+            "id": "step-c4df5f64-d68f-4f80-81b8-b0e114efddbe",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -442,7 +442,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-1b4ec3ac-86e1-4edf-a7b2-00ed1788d2b1",
+            "id": "step-f393b204-4c4b-4faf-9dc2-313717ecf087",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -728,7 +728,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-dc5184f5-e161-449b-86c9-dc8e330488c8",
+            "id": "step-c7d369c2-63ca-46e8-b5e4-2fe8d7c6d8c7",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -790,7 +790,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-5398c347-f970-45bd-8195-12728143857e",
+            "id": "step-7a1ef75e-aeea-4b8c-a7d9-19f0ddada073",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1076,7 +1076,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-026c9f9c-f5af-4307-bc27-29a3bb3b14d9",
+            "id": "step-fabacda3-b592-4764-9805-1f981ac76a78",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1138,7 +1138,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-9e424d19-c975-4df9-ad37-025b934c995c",
+            "id": "step-ba024533-67d7-4c65-b60a-625c49a6ffe2",
             "bus": 0,
             "args": {
               "enabled": 1,

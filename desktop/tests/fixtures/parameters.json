@@ -557,8 +557,8 @@
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
-            "from": 434,
-            "to": 474
+            "from": 435,
+            "to": 475
           }
         ],
         "calls": [
@@ -11607,7 +11607,7 @@
           }
         ],
         "source": "sc/source-defs.scd",
-        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\nSynthDef(name.(\\pitch), { |bus|\n      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.\n      var window = if(~mxPortable.()) { ~mxPortableValues[\\windowSize] ? ~mxPitchWindowMaxSeconds } {\n        \\windowSize.ir(~mxPitchWindowMaxSeconds) }.min(~mxPitchWindowMaxSeconds);\n      // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).\n      var shifted = if((UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) and: { ~mxPortable.().not }) { sig } {\n        // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :\n        // les dispersions de PitchShift sont aléatoires.\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\\pitchDispersion, 0) },\n          if(~mxPortable.()) { 0 } { lg.(\\timeDispersion, 0.01) }, lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ~mxReplaceOut.(bus, route[1].(XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1))));\n    }),",
+        "code": "~mxChannelRoute = { |dry|\n  var first = \\mxFirst.kr(0), count = \\mxCount.kr(256);\n  var mask = Array.fill(dry.asArray.size,{ |i| (first <= i) * ((first + count) > i) });\n  var select = { |a,b| mask.collect { |on,i| Select.ar(on,[a.asArray[i], b.asArray[i]]) } };\n  var input = select.(DC.ar(0) ! mask.size, dry);\n  if(mask.size == 1) { [input[0], { |wet| select.(dry,wet)[0] }] } { [input, { |wet| select.(dry,wet) }] }\n};\n\nSynthDef(name.(\\pitch), { |bus|\n      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];\n      var lg = { |field, default| ~mxLg.(nil, field, default) };\n      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.\n      // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.\n      var window = if(~mxPortable.()) {\n        (~mxPortableValues[\\windowSize] ? ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds)\n      } { \\windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds) };\n      // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).\n      var shifted = if((UGen.buildSynthDef.metadata[\\mxOfflineResponse] == true) and: { ~mxPortable.().not }) { sig } {\n        // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :\n        // les dispersions de PitchShift sont aléatoires.\n        PitchShift.ar(sig, window, lg.(\\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\\pitchDispersion, 0) },\n          if(~mxPortable.()) { 0 } { lg.(\\timeDispersion, 0.01) }, lg.(\\mul, 1), lg.(\\add, 0))\n      };\n      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.\n      ~mxReplaceOut.(bus, route[1].(XFade2.ar(sig, shifted, lg.(\\blend, -1), lg.(\\level, 1))));\n    }),",
         "sourceRanges": [
           {
             "file": "sc/source-defs.scd",
@@ -11617,7 +11617,7 @@
           {
             "file": "sc/source-defs.scd",
             "from": 383,
-            "to": 399
+            "to": 400
           }
         ],
         "mapping": {
@@ -12070,8 +12070,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 405,
-              "to": 428
+              "from": 406,
+              "to": 429
             }
           ],
           "mapping": {
@@ -12539,8 +12539,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 405,
-              "to": 428
+              "from": 406,
+              "to": 429
             }
           ],
           "mapping": {
@@ -13008,8 +13008,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 405,
-              "to": 428
+              "from": 406,
+              "to": 429
             }
           ],
           "mapping": {
@@ -13682,8 +13682,8 @@
             },
             {
               "file": "sc/source-defs.scd",
-              "from": 405,
-              "to": 428
+              "from": 406,
+              "to": 429
             }
           ],
           "mapping": {

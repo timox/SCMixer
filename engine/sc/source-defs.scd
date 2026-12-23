@@ -385,8 +385,9 @@
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
       // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.
-      var window = if(~mxPortable.()) { ~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds } {
-        \windowSize.ir(~mxPitchWindowMaxSeconds) }.min(~mxPitchWindowMaxSeconds);
+      var window = if(~mxPortable.()) {
+        (~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds)
+      } { \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds) };
       // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).
       var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }) { sig } {
         // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :

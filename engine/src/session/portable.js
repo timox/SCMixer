@@ -58,9 +58,9 @@ export function portableModel({ content }) {
   return { graph: review.portable, bricks: graphCatalog(review.portable) };
 }
 
-/** Export du modèle Mixxx quatre platines, compilé quand le workflow ne reçoit aucun modèle. */
+/** Export du modèle de départ à quatre platines, compilé quand le workflow ne reçoit aucun modèle. */
 export function defaultPortableExport() {
   const session = storedSession(fourStereoSession(emptySession()));
   const { graph } = portableModel({ content: { ...session, outputDestinations: session.outputDestinations ?? {} } });
-  return { format: 'scmixer.mixer.v3', modelName: 'Mixxx · 4 platines', graph, layout: {} };
+  return { format: 'scmixer.mixer.v3', modelName: '4 platines', graph, layout: {} };
 }
