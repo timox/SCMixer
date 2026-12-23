@@ -143,6 +143,23 @@ SynthDef ne demande rien de plus que ce qu’exige AGENTS.md : elle devient
 portable dès qu’elle passe par `~mxIn` et `~mxReplaceOut` et que FaustCollision
 la traduit.
 
+**Égaliseurs et filtres du module expérimental.** À 48 kHz, le générateur
+reconnaît les biquads BEQ pris en charge et les sections SOS pilotées au débit
+de contrôle. Il conserve les coefficients et l’historique de chaque canal en
+double précision native. Le reste du signal reste en simple précision. Les
+filtres gardent leur mémoire même quand le gain est à zéro dB. Pour l’EQ de
+sortie compatible, le module recalcule les commandes une fois par bloc de
+64 échantillons. Les changements de gain et d’offset de MulAdd à débit de
+contrôle sont interpolés dans le bloc. Si la forme générée ne permet pas
+cette spécialisation, la compilation conserve la traduction Faust standard.
+
+Le titre indique la variante choisie au lancement. Les processeurs compatibles
+AVX et FMA utilisent `mix-fma.dll`. L’option `--generic` force `mix-x64.dll`.
+Pour comparer, gardez le même modèle, le même signal et le même ordinateur.
+Testez aussi les mouvements des potentiomètres et le retour au neutre.
+Le [banc hors ligne à quatre VCF](https://timox.github.io/scmixer/module/#mesures)
+sépare le calcul du graphe des sondes et de Qt. Il ne mesure pas la latence du pilote.
+
 L’exécuteur (`experiments/qt-faust/portable/Graph.h`) calcule les couloirs dans
 l’ordre du graphe, chaque émetteur avant sa cible, les sidechains compris. Il
 applique lui-même la lecture des entrées, les copies et sommes de bandes, les
