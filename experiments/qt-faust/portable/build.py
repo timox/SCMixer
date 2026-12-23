@@ -75,9 +75,10 @@ for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")
 
-if inputs.get('request') in ('native-fma','native-x64'):
+
+if inputs.get('request') == 'compiler':
     from bench import benchmark
-    run(sys.executable,src/'timed.py')
-    for target,opts in [('headless',[]),('profile',['-DPROFILE'])]:
-        run(*flags,*opts,'-mfma' if inputs['request']=='native-fma' else '-march=x86-64','-I','.', '-I',out/'sources','-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
-    benchmark(exe,tools,graph,out,env,12 if inputs['request']=='native-fma' else 20)
+    run("g++","--version")
+    for target,opts in [('generic',['-march=x86-64']), ('fma',['-mfma']), ('o2',['-mfma','-O2']), ('contract',['-mfma','-ffp-contract=fast'])]:
+        run(*flags,*opts,'-I',out/'sources','-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+    benchmark(exe,tools,graph,out,env,12)
