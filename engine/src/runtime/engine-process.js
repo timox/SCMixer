@@ -1983,6 +1983,22 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
+  /**
+   * Détail de la détection de tempo (attaques, crêtes, temps, phase, dérive), envoyé par SuperCollider
+   * seulement tant qu'un destinataire le demande. Sans demande, seuls les changements d'état arrivent.
+   */
+  setBeatWatch(watch) {
+    return this.#serializeMutation(async () => {
+      const ctx = this.#status === 'running' ? this.#ctx : null;
+      if (!ctx) return { watch: false };
+      const reply = await ctx.queue.run('~mxBeatWatch.(' + !!watch + ')', { result: true });
+      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+      if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
+      ctx.beatWatch = !!watch;
+      return { watch: ctx.beatWatch };
+    });
+  }
+
   /** Points mesurés par le Spectre (« couloir » ou « couloir@étape ») ; vide tant que le moteur ne tourne pas. */
   laneSpectrumState() {
     const ctx = this.#status === 'running' ? this.#ctx : null;

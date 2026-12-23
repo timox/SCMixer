@@ -537,6 +537,32 @@ ColumnLayout {
     property bool beatSelected: false
     property bool beatPending: false
     property var beatFrame: null
+    // Le détail du tempo (attaques, crêtes, temps) n'est demandé au moteur que pendant que l'inspecteur Tempo
+    // l'affiche ; sinon seuls les changements d'état arrivent.
+    readonly property bool beatWatched: beatSelected && beatActive && connected && running
+    property bool beatWatchSent: false
+    onBeatWatchedChanged: {
+        if (!beatWatched) {
+            measurementDelay.stop()
+            beatDelayed = false
+        }
+        syncBeatWatch()
+    }
+    function syncBeatWatch() {
+        if (!connected || !running) {
+            beatWatchSent = false
+            return
+        }
+        if (beatWatchSent === beatWatched) return
+        const wanted = beatWatched
+        beatWatchSent = wanted
+        resources.setBeatWatch(wanted, view, (_, error) => {
+            if (error) {
+                beatWatchSent = !wanted
+                beatError = error
+            }
+        })
+    }
     property bool beatDelayed: false
     property bool commandDelayed: false
     Timer {
@@ -581,7 +607,8 @@ ColumnLayout {
         beatDelayed = false
         if (data.mode !== "off") beatPoint = data.point.split("#")[0]
         beatFrame = data.mode === "off" ? null : data
-        if (beatActive) measurementDelay.restart()
+        // Sans détail demandé, rien n'arrive entre deux changements d'état : pas de délai à surveiller.
+        if (beatWatched) measurementDelay.restart()
         else measurementDelay.stop()
     }
     function applyBeat(config, confirmed) {

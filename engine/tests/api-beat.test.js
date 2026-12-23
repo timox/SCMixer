@@ -158,3 +158,19 @@ test('tempo sans MIDI : journal par transition et absence de trame distincte du 
   assert.equal((await set({ mode: 'off' })).status, 200);
   assert.match(logs(), /arrêt/);
 });
+
+test('tempo : détail envoyé seulement tant qu’un destinataire le demande', async (t) => {
+  const h = await startHarness({
+    lang: { reply: (code) => (code.includes('~mxBeatWatch.') ? 'ok' : undefined) },
+  });
+  t.after(() => h.close());
+  const watch = (body) => h.call('PUT', '/api/lanes/beat/watch', body);
+  assert.equal((await watch({})).status, 400);
+  assert.equal((await watch({ watch: 'oui' })).status, 400);
+  const on = await watch({ watch: true });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.deepEqual(on.body, { watch: true });
+  assert.ok(h.langs.at(-1).commands().at(-1).includes('~mxBeatWatch.(true)'));
+  assert.deepEqual((await watch({ watch: false })).body, { watch: false });
+  assert.ok(h.langs.at(-1).commands().at(-1).includes('~mxBeatWatch.(false)'));
+});

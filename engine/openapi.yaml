@@ -755,6 +755,38 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/lanes/beat/watch:
+    put:
+      tags: [Couloirs]
+      summary: Demander ou arrêter le détail de la détection de tempo
+      description: >
+        Sans demande, SuperCollider n'envoie l'état du tempo (événement laneBeat) qu'à ses changements :
+        démarrage, tempo estimé, grille, perte, reprise, émission, arrêt. Le détail (attaques, crêtes, temps,
+        phase, dérive) n'est envoyé, tous les dixièmes de seconde, que tant qu'un destinataire le demande, par
+        exemple l'inspecteur Tempo ouvert. La demande est perdue au redémarrage du moteur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [watch]
+              properties:
+                watch: { type: boolean }
+      responses:
+        "200":
+          description: Demande appliquée (watch reste false tant que le moteur ne tourne pas).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [watch]
+                properties:
+                  watch: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /api/lanes/spectrum:
     get:
       tags: [Couloirs]
@@ -2238,7 +2270,10 @@ x-websocket:
       description: Quatre courbes de 31 bandes, mises à jour à 15 Hz seulement pendant l’analyse.
       data: { $ref: '#/components/schemas/MasterSpectrum' }
     laneBeat:
-      description: Horloge active à 10 Hz, ou mode off à l’arrêt. BPM nul pendant la recherche.
+      description: >-
+        État de la détection de tempo à chacun de ses changements (démarrage, tempo estimé, grille, perte, reprise,
+        émission), ou mode off à l’arrêt. BPM nul pendant la recherche. attack, tick, attacks et wave ne sont remplis
+        que dans le détail demandé par PUT /api/lanes/beat/watch (dix fois par seconde tant qu’il est demandé).
       data:
         type: object
         required: [mode]

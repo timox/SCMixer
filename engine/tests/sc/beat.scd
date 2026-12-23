@@ -3,6 +3,9 @@
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
 var server = Server(\mxBeatTest, NetAddr("127.0.0.1",57147));
 var check = { |ok,msg| if(ok.not) { Error(msg).throw } };
+// La détection dépend de l'horloge audio (BeatTrack doit converger) : attendre la condition jusqu'à une échéance
+// plutôt qu'un délai fixe, que la charge d'une machine de CI peut dépasser.
+var until = { |condition, limit| var waited = 0; while { condition.value.not and: { waited < limit } } { 0.1.wait; waited = waited + 0.1 } };
 server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 2;
@@ -11,7 +14,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 server.waitForBoot({
   var bus = Bus.audio(server,2), node, marks, reply, a, b, tempo, cuePeak=0, masterPeak=0;
-  var peaks=0, relayBpm=0;
+  var peaks=0, relayBpm=0, frames=0, detail=0;
   var entry = ["lane-test@entry#2:1","source","test",\laneEntry,1,1];
   ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
   ~mxRelayPort = NetAddr.langPort;
@@ -22,6 +25,8 @@ server.waitForBoot({
       var first = 20 + msg[19];
       if(msg[1].asString == entry[0] and: { msg[18] == 1 }) { relayBpm = msg[2] };
       if(msg.size > first and: { msg[first+1] > 0 }) { peaks = peaks + 1 };
+      frames = frames + 1;
+      if(msg.size > 20) { detail = detail + 1 };
     },'/mx/beat');
     ~mxCueBus = Bus.audio(server,2); ~mxMasterBus = Bus.audio(server,2);
     ~mxOutputGroup = Group.after(server.defaultGroup);
@@ -48,8 +53,11 @@ server.waitForBoot({
     check.(~mxSignalLane.("test",false).interpret[5].size == 1,"sonde incluse dans le trajet audio");
     2.wait;
     check.(~mxBeat[\estimate].isNil,"tempo inventé dans une introduction sans percussion");
+    // Sans destinataire du détail : un seul état au démarrage, aucune trame périodique.
+    check.(frames <= 1 and: { detail == 0 },"trames envoyées sans demande : " ++ frames);
+    check.(~mxBeatWatch.(true) == "ok","détail refusé");
     node.set(\rhythm,1);
-    7.wait;
+    until.({ (~mxBeat[\marks].size >= 6) and: { ((~mxBeat[\estimate] ? 0) - 2).abs < 0.1 } }, 14);
     check.(peaks > 0,"enveloppe absente des événements");
     check.(~mxBeat[\clock].isNil,"émission avant confirmation");
     check.(cuePeak == 0,"clic avant validation");
@@ -72,7 +80,8 @@ server.waitForBoot({
     check.(~mxBeat.isNil,"horloge restante");
     relayBpm = 0;
     check.(~mxBeatStart.(entry,\audio,-1,true,false)=="ok","démarrage automatique refusé");
-    6.wait;
+    // Nouveau nœud d'analyse : BeatTrack converge de nouveau avant les neuf attaques alignées.
+    until.({ ~mxBeat[\sending] and: { (relayBpm - 120).abs < 6 } }, 14);
     check.(~mxBeat[\sending],"mode automatique sans émission");
     check.((relayBpm - 120).abs < 6,"tempo autonome absent ou incorrect sur /mx/beat");
     node.run(false); 1.6.wait;
