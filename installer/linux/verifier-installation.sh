@@ -68,11 +68,35 @@ fetch(\"http://127.0.0.1:3100/api\" + path, {
 for _ in $(seq 60); do api GET /state >/dev/null 2>&1 && break; sleep 0.5; done
 api GET /state >/dev/null || fail "l’API du moteur ne répond pas sur 127.0.0.1:3100"
 echo "API du moteur joignable"
-api POST /sources "{\"name\":\"Essai\",\"firstChannel\":1,\"width\":2}" >/dev/null || fail "création d’une tranche stéréo"
-api POST /engine/start >start.json || fail "démarrage du moteur : $(cat start.json)"
-status=$(node -p "require(\"./start.json\").status")
-[ "$status" = running ] || fail "moteur dans l’état $status : $(cat start.json)"
-echo "Moteur démarré (scsynth $(node -p "require(\"./start.json\").scsynthPid"))"
+# L’interface demande elle-même un démarrage au premier état reçu (EngineAutoStart) : selon l’ordre d’arrivée,
+# la création de la tranche ou la demande de démarrage peut tomber pendant une transition et recevoir 409.
+# On réessaie donc jusqu’à un état stable, sans présumer de qui a lancé scsynth.
+created=
+for _ in $(seq 60); do
+    if api POST /sources "{\"name\":\"Essai\",\"firstChannel\":1,\"width\":2}" >source.json; then
+        created=1
+        break
+    fi
+    sleep 0.5
+done
+[ -n "$created" ] || fail "création d’une tranche stéréo : $(cat source.json)"
+champ() {
+    node -p "require(\"./state.json\").engine.$1"
+}
+status=
+: >start.json
+for _ in $(seq 180); do
+    api GET /state >state.json || fail "lecture de l’état du moteur : $(cat state.json)"
+    status=$(champ status)
+    case $status in
+    running) break ;;
+    failed) fail "démarrage du moteur : $(champ error)" ;;
+    stopped) api POST /engine/start >start.json || echo "Démarrage refusé, nouvel essai : $(cat start.json)" ;;
+    esac
+    sleep 0.5
+done
+[ "$status" = running ] || fail "moteur dans l’état $status après 90 s ; dernière réponse au démarrage : $(cat start.json)"
+echo "Moteur démarré (scsynth $(champ scsynthPid))"
 # Les ports du client JACK peuvent apparaître dans PipeWire un peu après la réponse de démarrage.
 ports() {
     pw-link -o | grep -qx SCMixer:out_1 && pw-link -i | grep -qx SCMixer:in_1
