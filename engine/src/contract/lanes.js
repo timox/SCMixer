@@ -105,8 +105,12 @@ export const LaneChannels = z.strictObject({
   first: channel.max(MAX_CHANNELS),
   width: z.union([z.literal(1), z.literal(2)]),
 });
+// Formule qui dépend du nombre de voies (moyenne, déphasage réparti) : ~mxChannelRoute lui fournit toujours la
+// largeur complète du bus, voies non sélectionnées à zéro. Elle s'applique donc à toutes les voies du couloir.
+export const countsChannels = (step) => /\.(?:size|mean)\b/.test(step.variant?.formula ?? '');
 export function canRouteChannels(lane, step) {
   return (
+    !countsChannels(step) &&
     step.type === 'processing' &&
     step.scope !== 'output' &&
     (step.custom || lane.kind === 'source') &&

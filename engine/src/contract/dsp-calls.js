@@ -18,6 +18,7 @@ const SIGNATURES = {
   'AbstractFunction.reciprocal': '',
   'AbstractFunction.squared': '',
   'AbstractFunction.log': '',
+  'AbstractFunction.*': 'function adverb',
   'AbstractFunction.sign': '',
   'SimpleNumber.series': 'second last',
   'Object.asArray': '',

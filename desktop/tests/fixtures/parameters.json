@@ -11469,6 +11469,14 @@
                 "add"
               ],
               "doc": "CombL"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "(dry * (1 - mix)) + (CombL.ar(dry, 2, delaySec, (delaySec * -6.90775528) / feedback.max(0.000001).log) * mix)"
@@ -11821,6 +11829,14 @@
                 "add"
               ],
               "doc": "DelayC"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "(dry * (1 - mix)) + (DelayC.ar(dry, 0.05, (baseMs + SinOsc.ar(rateHz, 0.series(1, dry.asArray.size - 1) * (6.28318531 / dry.asArray.size), depthMs)) * 0.001) * mix)"
@@ -12331,6 +12347,14 @@
                 "add"
               ],
               "doc": "BAllPass"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "(dry * (1 - mix)) + (BAllPass.ar(BAllPass.ar(BAllPass.ar(dry, (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq), (centerHz * 2.pow(SinOsc.ar(rateHz, 0, depthOct))).clip(30, 15000), widthRq) * mix)"
@@ -13233,6 +13257,14 @@
                 "add"
               ],
               "doc": "FreqShift"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "(dry * (1 - mix)) + (FreqShift.ar(dry, shiftHz) * mix)"
@@ -13446,6 +13478,14 @@
               "name": "Collection.mean",
               "arguments": [],
               "doc": "Collection"
+            },
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
             }
           ],
           "code": "dry.asArray.mean + ((dry - dry.asArray.mean) * width)"
