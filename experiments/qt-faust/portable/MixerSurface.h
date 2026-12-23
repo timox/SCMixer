@@ -300,7 +300,10 @@ class Surface : public QWidget
         auto conversion = std::make_shared<Conversion>(current());
         auto scale = conversion->scale;
         scale.origin = conversion->fromAudio(start);
-        const auto title = labelOf(family, control["control"].toString(), control["label"].toString());
+        // A control driven by the executor (branch level) names its catalogue key apart from its DSP control.
+        const auto title = control.contains("labelKey")
+            ? bricks["labels"][control["labelKey"].toString()].toString(control["label"].toString())
+            : labelOf(family, control["control"].toString(), control["label"].toString());
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
             : new Knob(title, scale, scale.origin, colors, knobOf(family));
@@ -495,8 +498,8 @@ class Surface : public QWidget
         if (cue >= 0 && shown("mix.cue")) {
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
-            switches->addWidget(toggle(strip, key, QObject::tr("Départ Cue"), QObject::tr("Cue"), QObject::tr("Cue"),
-                                       value(key), true));
+            const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
+            switches->addWidget(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true));
         }
         stack->addLayout(switches);
         auto restore = new QPushButton(QObject::tr("Réinitialiser"));
@@ -678,6 +681,7 @@ class Surface : public QWidget
                 const auto key = valueKey(id, gain["op"].toInt(), gain["control"].toString());
                 const QJsonObject level{{"control", gain["control"]},
                                         {"label", QObject::tr("Niveau de la branche")},
+                                        {"labelKey", "band.level"},
                                         {"min", 0},
                                         {"max", 4},
                                         {"display", "db"}};

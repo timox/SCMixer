@@ -285,7 +285,8 @@ private slots:
                      {"labels",
                       QJsonObject{{eq + "." + bassControl, "Basses"},
                                   {"output.mix.mute", "Coupure"},
-                                  {"output.eq.eqLow", "Grave de sortie"}}},
+                                  {"output.eq.eqLow", "Grave de sortie"},
+                                  {"mix.cue", "Pré-écoute"}}},
                      {"dsp",
                       QJsonObject{{eq, QJsonObject{{"knob", "dots"}, {"label", "EQ de platine"}, {"color", "#ff8800"}}},
                                   {"mix", QJsonObject{{"color", "#22aa44"}}}}}}}});
@@ -329,6 +330,9 @@ private slots:
         const auto named = mixer.findChildren<QWidget *>();
         QVERIFY(
             std::any_of(named.begin(), named.end(), [](auto *w) { return w->accessibleName() == "Grave de sortie"; }));
+        QCOMPARE(std::count_if(switches.begin(), switches.end(),
+                               [](auto *b) { return b->accessibleName() == "Pré-écoute"; }),
+                 4);
         QVERIFY(std::all_of(faders.begin(), faders.end(),
                             [](auto *f) { return f->property("brickStyle").toInt() == int(Mixer::Fader::Led); }));
         mixer.resize(1600, 900);
@@ -563,11 +567,18 @@ private slots:
                                                {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
         lanes[0] = lane;
         graph["lanes"] = lanes;
-        Bench bench(graph, QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}}}}});
+        Bench bench(graph,
+                    QJsonObject{{"interface",
+                                 QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}},
+                                             {"labels", QJsonObject{{"band.level", "Branche"}}}}}});
         Mixer::Surface mixer([] {}, bench.options);
         QVERIFY(mixer.coversControls());
         const auto id = laneId(graph, 0);
         const auto bandColumns = mixer.findChildren<QGroupBox *>("mixer-band");
+        // Branch level renamed by its catalogue key (band.level), not by its DSP control.
+        const auto branchFaders = bricks<Mixer::Fader>(&mixer, "brick-fader");
+        QVERIFY(std::any_of(branchFaders.begin(), branchFaders.end(),
+                            [](auto *f) { return f->accessibleName() == "Branche"; }));
         QCOMPARE(bandColumns.size(), 2);
         QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
         QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);
