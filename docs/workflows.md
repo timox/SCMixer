@@ -9,7 +9,7 @@ Les workflows de `.github/workflows/` se répartissent par cible :
 | Linux | `linux-package.yml` | Paquet Linux (une distribution) | appelé par `linux.yml` et `release.yml` |
 | Windows | `windows.yml` | Installateur Windows | appelé par `release.yml` ; essai à blanc `0.0.0` sur une PR qui touche l’installateur Windows |
 | Versions | `release.yml` | Versions Windows et Linux (manuel) | manuel : Windows, Linux ou les deux à la même version |
-| Modèles portables | `mixxx-portable.yml` | Compilation modèle portable | manuel, avec le JSON exporté par SCMixer |
+| Modèles portables | `portable.yml` | Modèle portable SCMixer (JSON injecté) | manuel, avec le JSON exporté par SCMixer |
 
 Le client SDK de TimoxVasio se construit et se teste dans le dépôt TimoxVasio.
 
@@ -128,6 +128,6 @@ de la maquette, **Associer un build…** charge ce manifeste et appelle
 `PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux
 révisions. Il enregistre le nom du fichier, la version Windows et l’identifiant du run.
 Un changement de disposition marque l’exécutable précédent comme issu d’une ancienne révision.
-Le workflow **Compilation modèle portable** est lancé à la demande. Les PR exécutent les tests de contrat JSON et les
+Le workflow **Modèle portable SCMixer (JSON injecté)** est lancé à la demande. Les PR exécutent les tests de contrat JSON et les
 tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
 workflow portable est lancé.

@@ -69,7 +69,7 @@ for name in ["Model.h", "GraphData.h", "Dsps.h"]:
 for file in out.glob("d*.hpp"):
     shutil.move(file, out/"sources"/file.name)
 shutil.copy2("console.png",out)
-shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
+shutil.copy2(".github/workflows/portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")

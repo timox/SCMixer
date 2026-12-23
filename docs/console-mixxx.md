@@ -115,7 +115,7 @@ Vérifiez les entrées, Master et Cue, puis cliquez sur **Enregistrer la
 maquette**. **Exporter le JSON…** produit `Mixer.scmixer.json` après validation
 par le moteur SCMixer. Vous pouvez aussi copier le JSON depuis le menu **GitHub Actions**.
 
-Ouvrez **Actions → Compilation modèle portable → Run workflow**, collez le JSON
+Ouvrez **Actions → Modèle portable SCMixer (JSON injecté) → Run workflow**, collez le JSON
 dans `model` et lancez la compilation. Chaque exécution produit le portable
 pour le modèle demandé. Le banc **Mixxx Windows** se lance lui aussi à la demande.
 Pour transmettre le fichier avec GitHub CLI, utilisez la commande ci-dessous
@@ -124,7 +124,7 @@ fader de la première tranche avec un signal de test. Le compte GitHub doit pouv
 du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa disposition.
 
 ```sh
-gh workflow run mixxx-portable.yml --repo timox/SCMixer --ref main -F model=@Mixer.scmixer.json -f "model_name=4x2 input from Mixxx - 2EQ - output Master and Cue"
+gh workflow run portable.yml --repo timox/SCMixer --ref main -F model=@Mixer.scmixer.json -f "model_name=4x2 input from Mixxx - 2EQ - output Master and Cue"
 ```
 
 Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa
@@ -154,7 +154,7 @@ Sans JSON, le workflow compile le modèle Mixxx quatre platines de
 
 Le champ `version` du `model.json` produit par `profile_data.py` versionne le format du portable indépendamment de SCMixer (2.0.0 pour le graphe généralisé). Chaque modèle compilé est identifié par le SHA-256 de son fichier `model.json`, qui contient le graphe et la maquette. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
 
-Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Compilation modèle portable**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
+Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Modèle portable SCMixer (JSON injecté)**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Une exécution manuelle sur main, dépose le ZIP contrôlé dans une nouvelle release **draft**. Elle reste privée aux collaborateurs disposant des droits nécessaires. Les PR produisent uniquement un artefact de test. L’EXE a besoin des DLL de son dossier.
 
