@@ -661,6 +661,11 @@ private:
             // The redrawn preview keeps its tab and scroll position: the panel being edited stays in view.
             const int across = live->horizontalScrollBar()->value(), down = live->verticalScrollBar()->value();
             auto old = live->takeWidget();
+            // Each mixer page and each output equalizer scrolls on its own: their offsets are kept in order.
+            QList<QPoint> offsets;
+            if (old)
+                for (auto *area : old->findChildren<QScrollArea *>())
+                    offsets.append({area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
             auto previousTabs = old ? old->findChild<QTabWidget *>() : nullptr;
             const int tab = previousTabs ? previousTabs->currentIndex() : 0;
             delete old;
@@ -683,9 +688,18 @@ private:
             }
             focus->setCurrentIndex(qMax(0, focus->findData(selected)));
             applyFocus();
-            QTimer::singleShot(0, live, [live, across, down] {
+            QTimer::singleShot(0, live, [live, across, down, offsets] {
                 live->horizontalScrollBar()->setValue(across);
                 live->verticalScrollBar()->setValue(down);
+                if (!live->widget())
+                    return;
+                const auto areas = live->widget()->findChildren<QScrollArea *>();
+                if (areas.size() != offsets.size())
+                    return;
+                for (qsizetype i = 0; i < areas.size(); ++i) {
+                    areas[i]->horizontalScrollBar()->setValue(offsets[i].x());
+                    areas[i]->verticalScrollBar()->setValue(offsets[i].y());
+                }
             });
         };
         connect(focus, &QComboBox::currentIndexChanged, &dialog, applyFocus);

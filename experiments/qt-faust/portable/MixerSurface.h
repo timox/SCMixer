@@ -401,10 +401,11 @@ class Surface : public QWidget
             expect(strip, key);
             any = true;
             QWidget *widget;
-            if (control["type"] == "boolean")
-                widget = toggle(strip, key, labelOf(family, name, control["label"].toString()), QObject::tr("Oui"),
-                                QObject::tr("Non"), value(key));
-            else
+            if (control["type"] == "boolean") {
+                // The switch shows its setting's name next to it; its position gives the state.
+                const auto title = labelOf(family, name, control["label"].toString());
+                widget = toggle(strip, key, title, title, title, value(key));
+            } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             frame->grid->addWidget(widget, cell / 4, cell % 4);
             ++cell;
@@ -487,8 +488,8 @@ class Surface : public QWidget
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
-            switches->addWidget(toggle(strip, muteKey, labelOf(family, "mute", QObject::tr("Muet")),
-                                       QObject::tr("Muet"), QObject::tr("Muet"), value(muteKey), false, lane));
+            const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
+            switches->addWidget(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane));
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
@@ -548,7 +549,20 @@ class Surface : public QWidget
             const auto field = QString::fromStdString(key);
             return value(valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1)));
         };
-        auto editor = new EqEditor(options.eqContract, settings, binding, colors, knobOf("output.eq"));
+        // Labels renamed in the maquette (output.eq.eq<Field>) replace those of the contract.
+        auto eqContract = options.eqContract;
+        auto eqLabels = eqContract["labels"].toObject();
+        for (auto it = contract.begin(); it != contract.end(); ++it) {
+            const auto custom
+                = bricks["labels"]["output.eq.eq" + it.key().left(1).toUpper() + it.key().mid(1)].toString();
+            if (custom.isEmpty())
+                continue;
+            auto entry = eqLabels[it.key()].toObject();
+            entry["label"] = custom;
+            eqLabels[it.key()] = entry;
+        }
+        eqContract["labels"] = eqLabels;
+        auto editor = new EqEditor(eqContract, settings, binding, colors, knobOf("output.eq"));
         editor->setParent(this);
         editor->hide();
         editors.append(editor);

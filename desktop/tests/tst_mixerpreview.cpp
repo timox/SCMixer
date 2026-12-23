@@ -282,7 +282,10 @@ private slots:
                      {"knob", "needle"},
                      {"fader", "led"},
                      {"sheets", false},
-                     {"labels", QJsonObject{{eq + "." + bassControl, "Basses"}, {"output.mix.mute", "Coupure"}}},
+                     {"labels",
+                      QJsonObject{{eq + "." + bassControl, "Basses"},
+                                  {"output.mix.mute", "Coupure"},
+                                  {"output.eq.eqLow", "Grave de sortie"}}},
                      {"dsp",
                       QJsonObject{{eq, QJsonObject{{"knob", "dots"}, {"label", "EQ de platine"}, {"color", "#ff8800"}}},
                                   {"mix", QJsonObject{{"color", "#22aa44"}}}}}}}});
@@ -322,6 +325,10 @@ private slots:
         QCOMPARE(
             std::count_if(switches.begin(), switches.end(), [](auto *b) { return b->accessibleName() == "Coupure"; }),
             2);
+        // Output equalizer: the label renamed in the maquette replaces the contract's.
+        const auto named = mixer.findChildren<QWidget *>();
+        QVERIFY(
+            std::any_of(named.begin(), named.end(), [](auto *w) { return w->accessibleName() == "Grave de sortie"; }));
         QVERIFY(std::all_of(faders.begin(), faders.end(),
                             [](auto *f) { return f->property("brickStyle").toInt() == int(Mixer::Fader::Led); }));
         mixer.resize(1600, 900);
