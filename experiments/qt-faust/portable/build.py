@@ -73,3 +73,7 @@ shutil.copy2(".github/workflows/portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")
+
+if inputs.get('request') == 'bench-4vcf':
+    from bench import benchmark
+    benchmark(exe, tools, graph, out, env)

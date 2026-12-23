@@ -294,6 +294,28 @@ int test(Window &w, bool verifyAudio)
         if (!audio)
             return 2;
         static float inputs[Driver::ins][64]{}, outputs[Driver::outs ? Driver::outs : 1][64]{};
+        if (qEnvironmentVariableIsSet("MIX_BENCH") && Driver::ins == 8 && Driver::outs == 4) {
+            QFile src("input.wav"), dst("portable.raw");
+            if (!src.open(QIODevice::ReadOnly) || !src.seek(44) || !dst.open(QIODevice::WriteOnly))
+                return 61;
+            qint16 pcm[64][8];
+            float result[64][4];
+            while (!src.atEnd()) {
+                if (src.read(reinterpret_cast<char *>(pcm), sizeof pcm) != sizeof pcm)
+                    return 62;
+                for (int j = 0; j < 64; ++j)
+                    for (int c = 0; c < 8; ++c)
+                        inputs[c][j] = pcm[j][c] / 32768.f;
+                audio->process(inputs, outputs, 0, 64);
+                for (int j = 0; j < 64; ++j)
+                    for (int c = 0; c < 4; ++c)
+                        result[j][c] = outputs[c][j];
+                if (dst.write(reinterpret_cast<char *>(result), sizeof result) != sizeof result)
+                    return 63;
+            }
+            audio->destroy();
+            return 0;
+        }
         inputs[0][0] = 0.1f;
         audio->process(inputs, outputs, 0, 64);
         const bool signal = !verifyAudio || testAudio(w, *audio);
