@@ -32,6 +32,7 @@ for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
     run(*flags,cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 # Routing of the executor (copies, sums, A/B selection, bus with channel map, mute) on a graph without SynthDef.
 run(sys.executable, src/"test_graph.py", tools["include"])
+run(sys.executable, src/"test_native_biquads.py")
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
