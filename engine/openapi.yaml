@@ -2440,7 +2440,7 @@ components:
               physical: { type: integer, minimum: 1 }
               bands:
                 type: array
-                description: Branches d’un répartiteur (bandes ou paires) : bus de la branche et gain de sommation qui porte son niveau (op, contrôle leftGain ou rightGain).
+                description: 'Branches d’un répartiteur (bandes ou paires) : bus de la branche et gain de sommation qui porte son niveau (op, contrôle leftGain ou rightGain).'
                 items: { type: object }
               ops:
                 type: array
