@@ -1,3 +1,3 @@
 Stereo probes with signal: 6
-Master energy at 0 dB: 0.0239073
-Master energy with first deck fader at minimum: 0.0150056
+Master energy at 0 dB: 0.756018
+Master energy with first deck fader at minimum: 0.474518
