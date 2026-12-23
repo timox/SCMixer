@@ -461,9 +461,7 @@ int main(int argc, char *argv[])
                            ApiClient::Callback done) {
                     const auto route = action == MixerPreview::ModelAction::Save ? ApiRoutes::putModelsByIdLayout(id)
                         : action == MixerPreview::ModelAction::Export            ? ApiRoutes::postModelsByIdExport(id)
-                        : action == MixerPreview::ModelAction::ImportTouchOsc
-                        ? ApiRoutes::postModelsByIdLayoutTouchosc(id)
-                        : ApiRoutes::putModelsByIdExecutable(id);
+                                                                      : ApiRoutes::putModelsByIdExecutable(id);
                     api.request(route, owner, std::move(done), body);
                 });
             preview->observeModel(api, id);

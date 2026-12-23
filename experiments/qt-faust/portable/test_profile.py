@@ -58,7 +58,7 @@ class ProfileTest(unittest.TestCase):
             out = Path(".")
             ico = ICON
             icon = base64.b64encode(ico.read_bytes()).decode("ascii")
-            layout = {"verticalEq": True, "labels": {"presence": "Prés.", "mid": 'Méd. "M"'}}
+            layout = {"interface": {"knob": "arc"}, "labels": {"presence": "Prés.", "mid": 'Méd. "M"'}}
             data = dict(format="scmixer.mixer4.v1", first=[1, 3, 5, 7, 1, 3], strips=[DEFAULT]*6,
                         layout=layout, icon=icon, scmixerVersion="0.2.34", modelName="Mixxx · Écoute")
             generate(json.dumps(data), out)
@@ -70,7 +70,8 @@ class ProfileTest(unittest.TestCase):
             self.assertEqual((out / "portable.ico").read_bytes(), ico.read_bytes())
             self.assertIn('1 ICON "portable.ico"', (out / "version.rc").read_text())
             for patch_data in [
-                dict(layout={"verticalEq": 1}),
+                dict(layout={"verticalEq": True}),
+                dict(layout={"console": True}),
                 dict(layout={"labels": {"unknown": "x"}}),
                 dict(layout={"labels": {"mid": "A" * 13}}),
                 dict(layout={"labels": {"mid": "A\nB"}}),
@@ -81,31 +82,56 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | patch_data), out)
 
-    def test_touchosc_generates_native_controls(self):
+    def test_interface_and_constants_reach_the_header(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            items = {"s0.level": {"frame": [14, 35, 40, 100], "shape": "vertical", "inverted": True},
-                     "s1.probe": {"frame": [120, 35, 160, 122], "shape": ""}}
-            layout = {"width": 320, "height": 210, "items": items, "decorations": [
-                {"frame": [10, 5, 300, 20], "text": 'Mixxx « Master »'}
-            ]}
-            data = dict(first=[9, 1, 3], strips=[DEFAULT] * 3, layout={"touchosc": layout})
+            compressor = [2, 0, 1, 250, 4000] + [1, 0] * 8 + [0, -20, 1, .25, 10, 100, 1, 0, 0] * 3
+            bricks = {"knob": "drag", "fader": "wide", "probe": "spectrum", "tabs": ["Compression", "Filtre"],
+                      "dsp": {"multiband": {"tab": 1, "knob": "stepper"}, "vcf": {"tab": 2}, "output": {"fader": "bars"}},
+                      "constants": ["eq.body", "multiband.low.attackMs", "vcf.enabled"]}
+            constants = [{"strip": "Platine 1", "stage": "SC-DSP - DJ VCF",
+                          "settings": {"lowMix": 1, "model": "LPF", "enabled": True}}]
+            data = dict(first=[9, 1, 3], strips=[DEFAULT] * 3, constants=constants,
+                        program=[[[0, 1, 1, 0, 0, 0, 0], [1, 1, 1, 1000, .707], compressor]],
+                        layout={"interface": bricks})
             generate(json.dumps(data), out)
-            generated = (out / "TouchOscProfile.h").read_text()
-            self.assertIn('{"s0.level", {QRectF(14, 35, 40, 100), "vertical", QColor(), true}', generated)
-            self.assertIn('{"s1.probe", {QRectF(120, 35, 160, 122)', generated)
-            self.assertNotIn("touchosc", bytes.fromhex((out / "Profile.h").read_text()
-                                                     .split('layoutJsonHex[]="')[1].split('"')[0]).decode())
-            for key, item in [
-                ("s3.probe", items["s1.probe"]),
-                ("s1.probe", items["s1.probe"] | {"shape": "dial"}),
-                ("s1.probe", items["s1.probe"] | {"inverted": True}),
-                ("s1.probe", items["s1.probe"] | {"frame": [120, 35, 160, 40]}),
-                ("s0.level", items["s0.level"] | {"frame": [300, 35, 40, 100]}),
-            ]:
-                bad = layout | {"items": items | {key: item}}
+            header = (out / "Profile.h").read_text()
+            hexed = lambda name: json.loads(bytes.fromhex(header.split(name + '[]="')[1].split('"')[0]))
+            self.assertEqual(hexed("layoutJsonHex")["interface"], bricks)
+            self.assertEqual(hexed("constantsJsonHex"), constants)
+            self.assertFalse((out / "TouchOscProfile.h").exists())
+            self.assertIn("hasOutputEq=false", header)
+            eq = [{"lowFreq": 120, "band1Enabled": True, "band1Name": "Kick"}, {}]
+            generate(json.dumps(data | {"outputEq": eq}), out)
+            header = (out / "Profile.h").read_text()
+            self.assertIn("hasOutputEq=true", header)
+            self.assertEqual(hexed("outputEqJsonHex"), eq)
+            self.assertIn("lowRs", hexed("eqContractJsonHex")["controls"])
+            for bad in ([{}], [{"lowFreq": 5}, {}], [{"band1Enabled": 1}, {}], [{"unknown": 1}, {}],
+                        [{"band1Name": "a\nb"}, {}], [{"lowMidFreq": 5000}, {}]):
                 with self.assertRaises(ValueError):
-                    generate(json.dumps(data | {"layout": {"touchosc": bad}}), out)
+                    generate(json.dumps(data | {"outputEq": bad}), out)
+            for bad in (
+                bricks | {"knob": "dial"},
+                bricks | {"probe": "scope"},
+                bricks | {"tabs": ["A", "A"]},
+                bricks | {"tabs": ["x" * 25]},
+                bricks | {"dsp": {"multiband": {"tab": 3}}},
+                bricks | {"dsp": {"mix": {"tab": 1}}},
+                bricks | {"dsp": {"eq": {"color": "#ffffff"}}},
+                bricks | {"constants": ["eq.body", "eq.body"]},
+                bricks | {"constants": ["eq.unknown"]},
+                bricks | {"extra": True},
+            ):
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | {"layout": {"interface": bad}}), out)
+            no_multiband = data | {"program": [[[0, 1, 1, 0, 0, 0, 0]]]}
+            with self.assertRaises(ValueError):
+                generate(json.dumps(no_multiband | {"layout": {"interface": {"constants": ["multiband.enabled"]}}}), out)
+            for bad in ([{"strip": "P", "stage": "S"}], [{"strip": "P", "stage": "S", "settings": {"k": [1]}}],
+                        [{"strip": "P", "stage": "S", "settings": {"k": "a\nb"}}]):
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | {"constants": bad}), out)
 
     def test_ordered_program_and_layout_are_independent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,27 +150,6 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data | patch_data), out)
 
-    def test_studio_keeps_widget_positions_and_rejects_collisions(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            compressor = [2, 0, 1, 250, 4000] + [1, 0] * 8 + [0, -20, 1, .25, 10, 100, 1, 0, 0] * 3
-            data = dict(first=[9, 1, 3], strips=[DEFAULT] * 3, program=[[compressor]])
-            studio = {"s0.gain": [2, 1, "dial"], "s0.c0.low.thresholdDb": [2, 1, "vertical"]}
-            generate(json.dumps(data | {"layout": {"studio": studio}}), out)
-            manifest = json.loads((out / "model.json").read_text())
-            self.assertEqual(manifest["layout"]["studio"], studio)
-            for invalid in (
-                studio | {"s0.level": [2, 1, "horizontal"]},
-                studio | {"s0.level": [8, 1, "horizontal"]},
-                studio | {"s0.level": [3, 1, "code"]},
-                studio | {"s4.gain": [3, 1, "dial"]},
-                studio | {"s0.air": [3, 1, "dial"]},
-                studio | {"s0.c1.low.attackMs": [3, 1, "dial"]},
-                studio | {"s0.cue": [3, 1, "dial"]},
-            ):
-                with self.assertRaises(ValueError):
-                    generate(json.dumps(data | {"layout": {"studio": invalid}}), out)
-
     def test_portable_build_requires_model_revisions(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
@@ -152,8 +157,7 @@ class ProfileTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "révisions"):
                 generate(json.dumps(data), out, require_export=True)
             data["model"] = dict(id="preset-48", revision="a" * 64, layoutRevision="b" * 64)
-            data["layout"] = dict(console=True, arrangement="compression",
-                                  studio={"s0.gain": [0, 0, "dial", {"size": "small", "font": 14}]})
+            data["layout"] = dict(interface={"tabs": ["Égalisation"], "dsp": {"eq": {"tab": 1}}})
             generate(json.dumps(data), out, require_export=True)
             manifest = json.loads((out / "model.json").read_text())
             self.assertEqual(manifest["model"], data["model"])

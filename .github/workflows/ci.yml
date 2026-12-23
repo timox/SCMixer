@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['desktop/**', 'experiments/qt-faust/portable/MixerSurface.h', 'experiments/qt-faust/portable/Strip.h', 'experiments/qt-faust/Probe.h', 'engine/openapi.yaml', 'engine/package-lock.json']
+    paths: ['desktop/**', 'experiments/qt-faust/portable/MixerSurface.h', 'experiments/qt-faust/portable/Strip.h', 'experiments/qt-faust/portable/Bricks.h', 'experiments/qt-faust/portable/Eq.h', 'experiments/qt-faust/portable/Multiband.h', 'experiments/qt-faust/Probe.h', 'engine/openapi.yaml', 'engine/package-lock.json']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -43,7 +43,7 @@ jobs:
           # npm test lance aussi les tests de l'installateur.
           echo "engine=$(echo "$files" | grep -qE '^(engine|installer)/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # Les tests Qt lisent le contrat OpenAPI et les données de test exportées par le moteur.
-          echo "desktop=$(echo "$files" | grep -qE '^(desktop/|experiments/qt-faust/(portable/(MixerSurface|Strip)|Probe)\.h$|engine/openapi\.yaml$|engine/package-lock\.json$|\.clang-format$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "desktop=$(echo "$files" | grep -qE '^(desktop/|experiments/qt-faust/(portable/(MixerSurface|Strip|Bricks|Eq|Multiband)|Probe)\.h$|engine/openapi\.yaml$|engine/package-lock\.json$|\.clang-format$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   style:
     name: Style (ESLint, Prettier, clang-format)

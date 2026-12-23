@@ -9,7 +9,6 @@
 #include <cstdio>
 #include <limits>
 #include "MixerSurface.h"
-#include "TouchOscProfile.h"
 static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sources, QJsonArray &outputs,
                        QJsonArray &routes)
 {
@@ -54,11 +53,7 @@ static QStringList portNames()
 struct Window : PortableWindow
 {
     Mixer::Surface *surface;
-    void resetMeters() override
-    {
-        for (auto m : surface->meters)
-            m->setValue(0);
-    }
+    void resetMeters() override { surface->resetMeters(); }
     Window(Factory make, bool fast)
         : PortableWindow(make, fast, modelName, firstChannel, portNames(), mixxxPorts)
     {
@@ -68,12 +63,21 @@ struct Window : PortableWindow
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
         setStyleSheet(Mixer::style());
-        const auto layout = QJsonDocument::fromJson(QByteArray::fromHex(layoutJsonHex)).object();
-        surface = new Mixer::Surface(
-            driver.data.strip, [this] { timox.edited(); }, nullptr, layout,
-            QString::fromUtf8(QByteArray::fromHex(displayNameHex)), QString::fromUtf8(sourceScmixerVersion),
-            inputStrips, QJsonDocument::fromJson(QByteArray::fromHex(programJsonHex)).array(), {}, {},
-            compiledTouchOsc());
+        const auto json = [](const char *hex) {
+            return QJsonDocument::fromJson(QByteArray::fromHex(hex));
+        };
+        Mixer::Options options;
+        options.layout = json(layoutJsonHex).object();
+        options.modelName = QString::fromUtf8(QByteArray::fromHex(displayNameHex));
+        options.sourceVersion = QString::fromUtf8(sourceScmixerVersion);
+        options.inputs = inputStrips;
+        options.program = json(programJsonHex).array();
+        options.constants = json(constantsJsonHex).array();
+        if (hasOutputEq) {
+            options.outputEq = json(outputEqJsonHex).array();
+            options.eqContract = json(eqContractJsonHex).object();
+        }
+        surface = new Mixer::Surface(driver.data.strip, [this] { timox.edited(); }, options);
         for (int i = 0; i < inputStrips + 2; i++) {
             auto title = [this, i] {
                 surface->pair(i, panel->pairs[i]->currentText());
@@ -85,23 +89,20 @@ struct Window : PortableWindow
     }
     void updateMeters() override
     {
-        for (int i = 0; i < inputStrips + 2; i++) {
-            auto &f = driver.data.frame[i];
-            surface->scope[i]->feed(f);
-            for (int k = 0; k < 2; k++)
-                surface->meters[i * 2 + k]->setValue(
-                    std::clamp(int(100 + 33.33 * log10(std::max(1e-6, k ? f.right : f.left))), 0, 100));
-        }
+        for (int i = 0; i < inputStrips + 2; i++)
+            surface->feed(i, driver.data.frame[i]);
     }
 };
 // Exercise the real DSP and all stereo taps in the Windows executable.
-static bool testTouchOscSignal(Window &w, Audio &audio)
+static bool testAudio(Window &w, Audio &audio)
 {
     auto &data = w.driver.data;
-    const auto sliders = w.surface->findChildren<QAbstractSlider *>();
+    // The bricks have no moc: they are found by object name.
+    QList<Mixer::ValueControl *> sliders;
+    for (auto *widget : w.surface->findChildren<QWidget *>("brick-fader"))
+        sliders.append(static_cast<Mixer::ValueControl *>(widget));
     const auto level = std::find_if(sliders.cbegin(), sliders.cend(), [](const auto *slider) {
-        return slider->property("mixerStrip").isValid() && slider->property("mixerStrip").toInt() == 0
-            && slider->property("mixerParam").isValid() && slider->property("mixerParam").toInt() == Level;
+        return slider->property("mixerStrip").toInt() == 0 && slider->property("mixerKey").toString() == "mix.level";
     });
     if (level == sliders.cend())
         return false;
@@ -116,8 +117,8 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
             data.strip[i].p[Cue] = 1;
         }
     }
-    const int initialLevel = (*level)->value();
-    (*level)->setValue((*level)->maximum());
+    const double initialLevel = (*level)->value();
+    (*level)->setValueNotify((*level)->range().max);
     float source[2 * inputStrips][64]{}, in[2 * inputStrips][64]{}, out[4][64]{};
     for (int c = 0; c < 2 * inputStrips; ++c)
         for (int n = 0; n < 64; ++n)
@@ -139,15 +140,15 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
                               return f.left > 0 && f.right > 0 && std::isfinite(f.left) && std::isfinite(f.right);
                           });
     w.updateMeters();
-    (*level)->setValue((*level)->minimum());
+    (*level)->setValueNotify((*level)->range().min);
     const auto reduced = render();
     const bool linked = data.strip[0].p[Level] == -60 && std::abs(full - reduced) > 1e-8;
-    (*level)->setValue(initialLevel);
+    (*level)->setValueNotify(initialLevel);
     for (int i = 0; i < inputStrips + 2; ++i)
         for (int k = 0; k < Count; ++k)
             data.strip[i].p[k] = original[i][k];
     data.pending = false;
-    QFile report("touchosc-audio-test.txt");
+    QFile report("audio-test.txt");
     if (!report.open(QIODevice::WriteOnly | QIODevice::Text))
         return false;
     QTextStream log(&report);
@@ -157,20 +158,14 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
     return received && linked;
 }
 
-int test(Window &w, bool verifyTouchOscAudio)
+int test(Window &w, bool verifyAudio)
 {
     QApplication::processEvents();
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
     }
-    auto *canvas = w.surface->findChild<QWidget *>("touchosc-canvas");
-    const bool imported = canvas != nullptr;
-    if (verifyTouchOscAudio && !imported) {
-        std::fputs("TouchOSC: no compiled canvas for audio qualification\n", stderr);
-        return 32;
-    }
-    if (imported || hasProgram || inputStrips != 4
+    if (verifyAudio || hasProgram || hasOutputEq || inputStrips != 4
         || std::any_of(std::begin(stripScales), std::end(stripScales), [](double value) { return value != 1; })) {
         auto &d = w.driver;
         std::copy_n(firstChannel, inputStrips + 2, d.routing.first);
@@ -180,10 +175,10 @@ int test(Window &w, bool verifyTouchOscAudio)
         float inputs[2 * inputStrips][64]{}, outputs[4][64]{};
         inputs[0][0] = 0.1f;
         audio->process(inputs, outputs, 0, 64);
-        const bool touchOscSignal = !verifyTouchOscAudio || testTouchOscSignal(w, *audio);
+        const bool signal = !verifyAudio || testAudio(w, *audio);
         audio->destroy();
-        if (!touchOscSignal) {
-            std::fputs("TouchOSC: DSP binding or stereo probe validation failed\n", stderr);
+        if (!signal) {
+            std::fputs("Audio: fader binding or stereo probe validation failed\n", stderr);
             return 32;
         }
         for (auto &channel : outputs)
@@ -194,8 +189,6 @@ int test(Window &w, bool verifyTouchOscAudio)
         if (payload["routes"].toArray().size() != 2 * inputStrips || payload["sources"].toArray().size() != inputStrips
             || payload["outputs"].toArray().size() != 2)
             return 16;
-        if (imported && !canvas->grab().save("touchosc.png"))
-            return 7;
         return w.grab().save("console.png") ? 0 : 7;
     }
     auto &d = w.driver;
@@ -448,6 +441,6 @@ int main(int argc, char **argv)
     Window w(factory, fast);
     w.show();
     if (check)
-        return test(w, app.arguments().contains("--verify-touchosc-audio"));
+        return test(w, app.arguments().contains("--verify-audio"));
     return app.exec();
 }

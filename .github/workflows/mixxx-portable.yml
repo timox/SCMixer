@@ -10,8 +10,8 @@ on:
         description: JSON exporté depuis SCMixer (vide pour Mixxx par défaut)
         type: string
         required: false
-      verify_touchosc_audio:
-        description: Qualifier les sorties actives et les liaisons TouchOSC avec un signal de test
+      verify_audio:
+        description: Qualifier les sondes et le fader de la première tranche avec un signal de test
         type: boolean
         default: false
       request:
@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 18
     env:
       PYTHONUTF8: '1'
-      VERIFY_TOUCHOSC_AUDIO: ${{ inputs.verify_touchosc_audio }}
+      VERIFY_AUDIO: ${{ inputs.verify_audio }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,7 +81,7 @@ jobs:
           merge-multiple: true
       - name: Vérifier la version Windows et tester les deux variantes sans Qt dans le PATH
         env:
-          VERIFY_TOUCHOSC_AUDIO: ${{ inputs.verify_touchosc_audio }}
+          VERIFY_AUDIO: ${{ inputs.verify_audio }}
         shell: cmd
         run: python sources/portable/version.py
 

@@ -119,7 +119,8 @@ Ouvrez **Actions → Compilation modèle portable → Run workflow**, collez le 
 dans `model` et lancez la compilation. Chaque exécution produit le portable
 pour le modèle demandé. Le banc **Mixxx Windows** se lance lui aussi à la demande.
 Pour transmettre le fichier avec GitHub CLI, utilisez la commande ci-dessous
-depuis le dossier du fichier. Le compte GitHub doit pouvoir lancer les workflows
+depuis le dossier du fichier. L’option `verify_audio` qualifie les sondes et le
+fader de la première tranche avec un signal de test. Le compte GitHub doit pouvoir lancer les workflows
 du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa disposition.
 
 ```sh
@@ -131,8 +132,10 @@ version sur le modèle d’origine, importez le `build.json` via **GitHub Action
 Associer un build…** dans SCMixer.
 
 Le JSON au format `scmixer.mixer.v2` contient `program` pour l’ordre des effets,
-`first` et `strips` pour les canaux et leurs valeurs initiales, `layout` pour
-la présentation, et `model` pour l’identifiant et les deux révisions. Les options
+`first` et `strips` pour les canaux et leurs valeurs initiales, `outputEq` pour
+l’égaliseur de Master et Cue, `constants` pour la Notice, `layout` pour la
+présentation (`layout.interface` : briques, onglets et constantes) et `model`
+pour l’identifiant et les deux révisions. Les options
 `stripScales` et `stripOptions` conservent le gain de sommation, le coupe-DC, les
 lissages et les réglages de lecture d’entrée.
 

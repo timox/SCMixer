@@ -1,14 +1,15 @@
-import { importTouchOscLayout } from '../../session/touchosc-layout.js';
 import { createHash } from 'node:crypto';
 import { ApiError, codes } from '../../contract/errors.js';
 import {
   LayoutSave,
   LayoutExport,
-  TouchOscImport,
   ExecutableBuild,
   validatePortableLayout,
+  currentLayout,
+  portableCatalog,
 } from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
+import { portableEqContract } from '../../session/portable-eq.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -30,7 +31,9 @@ export function registerPresetRoutes(api, engine, presets) {
   const revisionOf = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   function layoutFor(id, revision) {
     const saved = presets.mixerLayout(id);
-    return saved?.revision === revision ? saved : { revision, layoutRevision: '', layout: { console: true }, icon: '' };
+    return saved?.revision === revision
+      ? { ...saved, layout: currentLayout(saved.layout) }
+      : { revision, layoutRevision: '', layout: {}, icon: '' };
   }
   function checkLayoutRevision(body, saved) {
     if (body.revision !== saved.revision || body.layoutRevision !== saved.layoutRevision)
@@ -134,6 +137,7 @@ export function registerPresetRoutes(api, engine, presets) {
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = revisionOf(preset);
     const saved = layoutFor(preset.id, revision);
+    const review = portableReview(preset.content);
     return {
       preset,
       saved,
@@ -141,7 +145,8 @@ export function registerPresetRoutes(api, engine, presets) {
         ...modelMetadata(preset.id, saved),
         name: preset.name,
         graph: preset.content,
-        ...portableReview(preset.content),
+        ...review,
+        ...(review.profile && { bricks: portableCatalog(review.profile), portableEq: portableEqContract() }),
       },
     };
   }
@@ -169,31 +174,13 @@ export function registerPresetRoutes(api, engine, presets) {
     }),
   );
 
-  api.post(
-    '/models/:id/layout/touchosc',
-    route((req, res) => {
-      const request = parse(TouchOscImport, req.body, 'Import TouchOSC');
-      const { saved, model } = modelFor(req.params.id);
-      checkLayoutRevision(request, saved);
-      const profile = compiled(model);
-      const { touchosc, warnings } = importTouchOscLayout(request.file);
-      const draft = parse(
-        LayoutSave,
-        { revision: request.revision, layoutRevision: request.layoutRevision, layout: { touchosc }, icon: '' },
-        'Maquette TouchOSC',
-      );
-      validatePortableLayout(profile, draft);
-      res.json({ touchosc, warnings });
-    }),
-  );
-
   function validatedExport(id, request, current = modelFor(id)) {
     const { preset, saved, model } = current;
     checkLayoutRevision(request, saved);
     if (!saved.layoutRevision)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Enregistrez la maquette avant de demander son export.');
     const draft = parse(LayoutSave, model.maquette, 'Maquette enregistrée');
-    const { constants: _constants, ...profile } = compiled(model);
+    const profile = compiled(model);
     validatePortableLayout(profile, draft);
     return {
       format: 'scmixer.mixer.v2',

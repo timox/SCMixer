@@ -357,10 +357,9 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   assert.deepEqual(first.body.first, [1, 3, 5, 7, 1, 3]);
   assert.match(first.body.revision, /^[a-f0-9]{64}$/);
   assert.equal((await get()).body.revision, first.body.revision);
-  assert.equal(
-    first.body.constants.find((entry) => entry.strip === 'master' && entry.stage === 'eq').settings.highFreq,
-    8000,
-  );
+  assert.equal(first.body.outputEq[0].highFreq, 8000);
+  assert.equal(first.body.outputEq[0].lowFreq, 200);
+  assert.ok(!first.body.constants.some((entry) => entry.strip === 'master' && entry.stage === 'eq'));
   const lane = model.content.lanes[0];
   lane.steps[1].variant.values = { bassDb: -8 };
   lane.steps[2].bypass = false;
@@ -559,34 +558,43 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.notEqual(variants[0].id, variants[1].id);
   assert.ok(variants.every((step) => step.model && step.settings));
   assert.equal(model.columns.length, 4);
-  assert.deepEqual(initial.layout, { console: true });
+  assert.deepEqual(
+    model.bricks.map(({ id }) => id),
+    ['input', 'eq', 'vcf', 'mix', 'output'],
+  );
+  assert.deepEqual(model.bricks[2].params[0], { key: 'vcf.enabled', name: 'Actif', brick: 'switch' });
+  assert.equal(model.portableEq.controls.lowFreq.default, 200);
+  assert.deepEqual(initial.layout, {});
   assert.equal(model.executable, null);
   const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
   const layout = {
-    console: true,
     labels: { gain: 'Trim' },
-    studio: {
-      's0.gain': [0, 0, 'dial'],
-      's0.level': [1, 0, 'vertical', { color: '#18ab78', font: 16, size: 'large' }],
-      's1.gain': [0, 0, 'dial'],
-      's0.frequency': [0, 0, 'dial'],
+    interface: {
+      knob: 'drag',
+      fader: 'wide',
+      probe: 'spectrum',
+      tabs: ['Filtre'],
+      dsp: { vcf: { tab: 1, knob: 'arc' }, output: { fader: 'bars' } },
+      constants: ['eq.body', 'vcf.resonance'],
     },
   };
   const draft = { ...revisions, layout, icon: '' };
-  for (const [key, cell] of [
-    ['s0.missing', [0, 0, 'dial']],
-    ['s0.mute', [1, 0, 'dial']],
-    ['s0.volume', [2, 0, 'dial']],
-    ['s0.air', [0, 0, 'dial']],
-    ['s0.level', [1, 0, 'vertical', { color: 'danger' }]],
+  for (const bad of [
+    { ...layout.interface, knob: 'dial' },
+    { ...layout.interface, dsp: { vcf: { tab: 2 } } },
+    { ...layout.interface, dsp: { mix: { tab: 1 } } },
+    { ...layout.interface, dsp: { multiband: { tab: 0 } } },
+    { ...layout.interface, constants: ['eq.missing'] },
+    { ...layout.interface, constants: ['multiband.low.bypass'] },
+    { ...layout.interface, constants: ['eq.body', 'eq.body'] },
+    { ...layout.interface, tabs: ['Filtre', 'Filtre'] },
   ]) {
-    const bad = await h.call('PUT', modelPath + '/layout', {
-      ...draft,
-      layout: { ...layout, studio: { ...layout.studio, [key]: cell } },
-    });
-    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+    const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
+    assert.equal(refused.status, 400, JSON.stringify(bad));
   }
+  for (const legacy of [{ console: true }, { studio: {} }, { touchosc: {} }, { verticalEq: true }])
+    assert.equal((await h.call('PUT', modelPath + '/layout', { ...draft, layout: legacy })).status, 400);
   const saved = await h.call('PUT', modelPath + '/layout', draft);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const reloaded = (await h.call('GET', modelPath)).body;
@@ -603,6 +611,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.deepEqual(exported.body.layout, layout);
   assert.equal(exported.body.graph, undefined);
   assert.deepEqual(exported.body.first, [1, 3, 5, 7, 1, 3]);
+  assert.ok(exported.body.constants.some(({ stage }) => stage.endsWith('DJ VCF')));
   const executable = {
     model: exported.body.model,
     run: '12345',
@@ -621,7 +630,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const changed = await h.call('PUT', modelPath + '/layout', {
     ...draft,
     ...latest,
-    layout: { ...layout, verticalEq: true },
+    layout: { ...layout, interface: { ...layout.interface, knob: 'stepper' } },
   });
   assert.equal(changed.status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });

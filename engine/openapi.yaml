@@ -1743,37 +1743,6 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
-  /api/models/{id}/layout/touchosc:
-    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
-    post:
-      tags: [Modèles]
-      summary: Convertir une maquette TouchOSC en disposition du modèle
-      description: Vérifie les deux révisions et renvoie la disposition à prévisualiser avant son enregistrement.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: "#/components/schemas/ModelRevisions"
-                - type: object
-                  required: [file]
-                  properties:
-                    file: { type: string, contentEncoding: base64, maxLength: 87384 }
-      responses:
-        "200":
-          description: Maquette convertie et avertissements éventuels.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [touchosc, warnings]
-                properties:
-                  touchosc: { $ref: "#/components/schemas/TouchOscLayout" }
-                  warnings: { type: array, items: { type: string } }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/export:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
@@ -2350,77 +2319,38 @@ components:
           required: [id]
           properties:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
+    PortableInterface:
+      type: object
+      additionalProperties: false
+      description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
+      properties:
+        knob: { enum: [classic, drag, stepper, arc], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et + ou grand arc. }
+        fader: { enum: [classic, wide, bars], description: Fader classique, large gradué ou barre horizontale. }
+        probe: { enum: [spectrogram, spectrum], description: Spectrographe défilant ou spectre instantané des sondes. }
+        tabs: { type: array, maxItems: 6, items: { type: string, minLength: 1, maxLength: 24 }, description: Onglets de traitements ajoutés après Mixeur. }
+        dsp:
+          type: object
+          description: Onglet et variantes par traitement. L’onglet 0 est Mixeur, n désigne le n-ième onglet ajouté.
+          propertyNames: { enum: [input, eq, vcf, multiband, mix, output] }
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              tab: { type: integer, minimum: 0, maximum: 6 }
+              knob: { enum: [classic, drag, stepper, arc] }
+              fader: { enum: [classic, wide, bars] }
+        constants:
+          type: array
+          description: Paramètres figés à la valeur du modèle, sous la forme traitement.paramètre (eq.body, multiband.low.attackMs).
+          items: { type: string, pattern: '^(input|eq|vcf|multiband|mix|output)\.[A-Za-z.]+$' }
     ConsoleLayout:
       type: object
       additionalProperties: false
       properties:
-        touchosc: { $ref: "#/components/schemas/TouchOscLayout" }
-        console: { const: true, description: Grille de deux cases par tranche. Sans cette propriété, grille historique. }
-        arrangement: { enum: [mix, eq, compression], description: Disposition initiale de la console. }
-        verticalEq: { type: boolean }
+        interface: { $ref: "#/components/schemas/PortableInterface" }
         labels: { type: object, additionalProperties: { type: string, maxLength: 12 } }
         columnLabels: { type: object, additionalProperties: { type: string, maxLength: 32 } }
         columnOrder: { type: array, items: { type: integer, minimum: 0, maximum: 127 } }
-        studio:
-          type: object
-          description: Position et apparence de chaque commande, indexée par son identifiant dans le profil.
-          additionalProperties:
-            type: array
-            minItems: 3
-            maxItems: 4
-            prefixItems:
-              - { type: integer, minimum: 0, maximum: 7 }
-              - { type: integer, minimum: 0, maximum: 2047 }
-              - { enum: ['', dial, vertical, horizontal, number] }
-              - type: object
-                additionalProperties: false
-                properties:
-                  label: { type: string, maxLength: 24 }
-                  color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
-                  size: { enum: [small, normal, large] }
-                  font: { enum: [11, 12, 14, 16] }
-    TouchOscFrame:
-      type: array
-      description: Position x/y suivie de la largeur et de la hauteur, en pixels logiques.
-      minItems: 4
-      maxItems: 4
-      prefixItems:
-        - { type: number, minimum: 0, maximum: 8192 }
-        - { type: number, minimum: 0, maximum: 8192 }
-        - { type: number, minimum: 1, maximum: 8192 }
-        - { type: number, minimum: 1, maximum: 8192 }
-    TouchOscLayout:
-      type: object
-      required: [width, height, items, decorations]
-      additionalProperties: false
-      properties:
-        width: { type: number, minimum: 1, maximum: 8192 }
-        height: { type: number, minimum: 1, maximum: 8192 }
-        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
-        items:
-          type: object
-          description: Commandes indexées par leur identifiant SCMixer.
-          additionalProperties:
-            type: object
-            required: [frame, shape]
-            additionalProperties: false
-            properties:
-              frame: { $ref: "#/components/schemas/TouchOscFrame" }
-              shape: { enum: ['', dial, vertical, horizontal] }
-              inverted: { const: true, description: Sens inversé pour un fader horizontal ou vertical. }
-              color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
-        decorations:
-          type: array
-          maxItems: 512
-          items:
-            type: object
-            additionalProperties: false
-            required: [frame]
-            properties:
-              frame: { $ref: "#/components/schemas/TouchOscFrame" }
-              text: { type: string, minLength: 1, maxLength: 160 }
-              font: { type: number, minimum: 1, maximum: 96 }
-              color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
     ModelLayout:
       allOf:
         - $ref: "#/components/schemas/ModelRevisions"
@@ -2463,6 +2393,34 @@ components:
               properties:
                 master: { type: [string, 'null'] }
                 cue: { type: [string, 'null'] }
+        portableEq:
+          type: object
+          description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.
+          required: [lowFreq, controls, names, labels]
+          properties:
+            lowFreq: { type: number }
+            controls: { type: object, additionalProperties: { type: object } }
+            names: { type: array, items: { type: string } }
+            labels: { type: object, additionalProperties: { type: object } }
+        bricks:
+          type: array
+          description: Traitements du portable et paramètres affichables, dans l’ordre de l’éditeur de maquette. Absent si le circuit ne compile pas.
+          items:
+            type: object
+            required: [id, name, movable, params]
+            properties:
+              id: { enum: [input, eq, vcf, multiband, mix, output] }
+              name: { type: string }
+              movable: { type: boolean, description: Peut être placé dans un onglet ajouté. }
+              params:
+                type: array
+                items:
+                  type: object
+                  required: [key, name, brick]
+                  properties:
+                    key: { type: string }
+                    name: { type: string }
+                    brick: { enum: [knob, fader, switch, equalizer] }
         columns: { type: array, items: { type: object } }
         common: { type: array, items: { type: object } }
         outputs: { type: array, items: { type: object } }
@@ -2508,6 +2466,12 @@ components:
           description: Coupe-DC, lissages d’entrée et de volume, multiplicateur et décalage d’entrée pour chaque tranche et bus.
           items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
         stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
+        outputEq:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: Réglages complets de l’égaliseur de Master puis de Cue, mêmes champs que l’étage eq de sortie (engine/src/contract/portable-eq.json).
+          items: { type: object, additionalProperties: { type: [number, boolean, string] } }
     PortableExport:
       allOf:
         - $ref: "#/components/schemas/PortableProfile"
@@ -2518,6 +2482,16 @@ components:
             modelName: { type: string }
             model: { $ref: "#/components/schemas/ModelReference" }
             layout: { $ref: "#/components/schemas/ConsoleLayout" }
+            constants:
+              type: array
+              description: Constantes du circuit reprises dans la Notice du portable.
+              items:
+                type: object
+                required: [strip, stage, settings]
+                properties:
+                  strip: { type: string }
+                  stage: { type: string }
+                  settings: { type: object, additionalProperties: { type: [number, boolean, string] } }
             icon: { type: string, contentEncoding: base64 }
             scmixerVersion: { type: string }
     WasapiEndpoint:
