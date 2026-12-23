@@ -7,7 +7,7 @@ on:
         type: string
         required: false
       model:
-        description: JSON scmixer.mixer.v3 exporté par SCMixer (vide pour le modèle 4 platines par défaut)
+        description: Modèle envoyé par SCMixer (scmixer.gz64:…) ou JSON scmixer.mixer.v3 de moins de 65 535 caractères ; vide pour le modèle 4 platines
         type: string
         required: false
       verify_audio:

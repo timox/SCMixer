@@ -113,18 +113,31 @@ Voir le [parcours de préparation et d’association d’une maquette](preparer-
 Dans **Session**, ouvrez **Préparer la maquette…** sur un modèle enregistré.
 Vérifiez les entrées, Master et Cue, puis cliquez sur **Enregistrer la
 maquette**. **Exporter le JSON…** produit `Mixer.scmixer.json` après validation
-par le moteur SCMixer. Vous pouvez aussi copier le JSON depuis le menu **GitHub Actions**.
+par le moteur SCMixer.
 
-Ouvrez **Actions → Modèle portable SCMixer (JSON injecté) → Run workflow**, collez le JSON
-dans `model` et lancez la compilation. Chaque exécution produit le portable
-pour le modèle demandé. Le banc **Mixxx Windows** se lance lui aussi à la demande.
-Pour transmettre le fichier avec GitHub CLI, utilisez la commande ci-dessous
-depuis le dossier du fichier. L’option `verify_audio` qualifie les sondes et le
-fader de la première tranche avec un signal de test. Le compte GitHub doit pouvoir lancer les workflows
+**GitHub Actions → Lancer la compilation Windows** demande le build au moteur
+(`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
+compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
+formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
+indenté, et ne sert donc pas à coller le JSON. Le moteur lit le jeton dans la
+variable d’environnement `SCMIXER_GITHUB_TOKEN` (jeton à grain fin limité au
+dépôt, droit **Actions** en écriture), puis `SCMIXER_GITHUB_REPO`
+(`timox/SCMixer` par défaut) et `SCMIXER_GITHUB_REF` (`main` par défaut).
+Redémarrez SCMixer après les avoir définies. L’option **Qualifier l’audio pendant
+la compilation** active `verify_audio`. Le message d’état donne l’identifiant de
+suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
+affiche les exécutions.
+
+Chaque exécution produit le portable pour le modèle demandé.
+Sans SCMixer, GitHub CLI peut envoyer un fichier exporté s’il tient dans la limite
+de 65 535 caractères une fois minifié ; sinon, compressez-le au même format
+que le moteur. L’option `verify_audio` qualifie les sondes et le fader d’une
+source routée avec un signal de test. Le compte GitHub doit pouvoir lancer les workflows
 du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa disposition.
 
 ```sh
-gh workflow run portable.yml --repo timox/SCMixer --ref main -F model=@Mixer.scmixer.json -f "model_name=4x2 input from Mixxx - 2EQ - output Master and Cue"
+model=$(python -c "import base64,gzip,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print('scmixer.gz64:'+base64.b64encode(gzip.compress(json.dumps(d,separators=(',',':')).encode())).decode())" Mixer.scmixer.json)
+gh workflow run portable.yml --repo timox/SCMixer --ref main -f "model=$model" -f "model_name=4 platines"
 ```
 
 Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa

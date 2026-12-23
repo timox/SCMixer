@@ -92,7 +92,7 @@ private slots:
         QCoreApplication::setApplicationVersion("0.2.34");
         const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
         const auto graph = portableGraph();
-        QVariantMap maquette;
+        QVariantMap maquette, built;
         auto backend = [&](auto action, QObject *owner, const QVariantMap &body, ApiClient::Callback reply) {
             if (action == MixerPreview::ModelAction::Save) {
                 maquette = body;
@@ -106,6 +106,9 @@ private slots:
                                      {"layout", maquette["layout"]},
                                      {"model", body}};
                 reply({exported, {}, {}});
+            } else if (action == MixerPreview::ModelAction::Build) {
+                built = body;
+                reply({QVariantMap{{"request", "scmixer-0123abcd"}, {"characters", 7109}}, {}, {}});
             }
         };
         const QJsonArray oneStep{QJsonObject{{"label", "Compresseur multibande"}, {"bypass", false}}};
@@ -240,14 +243,15 @@ private slots:
         customize->click();
         QVERIFY(associate->isEnabled());
         associate->click();
-        auto copy = preview.findChild<QAction *>("copy-portable-json");
-        QVERIFY(copy && copy->isEnabled());
-        copy->trigger();
-        const auto copied = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
-        QCOMPARE(copied["format"].toString(), QString("scmixer.mixer.v3"));
-        const auto saved = copied["layout"].toObject()["interface"].toObject();
-        QCOMPARE(saved["tabs"].toArray(), QJsonArray{"Filtre"});
-        QCOMPARE(saved["dsp"].toObject()[vcf].toObject()["tab"].toInt(), 1);
+        auto launch = preview.findChild<QAction *>("launch-portable-build");
+        QVERIFY(launch && launch->isEnabled());
+        preview.findChild<QAction *>("verify-portable-audio")->setChecked(true);
+        launch->trigger();
+        QCOMPARE(built["revision"].toString(), revision);
+        QCOMPARE(built["layoutRevision"].toString(), savedRevision);
+        QCOMPARE(built["scmixerVersion"].toString(), QString("0.2.34"));
+        QCOMPARE(built["verifyAudio"].toBool(), true);
+        QTRY_VERIFY(preview.findChild<QLabel *>("mixer-preview-status")->text().contains("scmixer-0123abcd"));
     }
 
     void graphControlsBindValues()
@@ -625,25 +629,25 @@ private slots:
                 request = body;
                 reply = std::move(done);
             });
-        auto copy = mixer.findChild<QAction *>("copy-portable-json");
+        auto launch = mixer.findChild<QAction *>("launch-portable-build");
         auto save = mixer.findChild<QPushButton *>("associate-mixer-layout");
-        QVERIFY(copy && save);
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(launch && save);
+        QVERIFY(!launch->isEnabled());
         QCOMPARE(mixer.findChildren<QGroupBox *>("mixer-strip").count(), 6);
         save->click();
         QVERIFY(action == MixerPreview::ModelAction::Save);
         QCOMPARE(request["layout"].toMap(), layout.toVariantMap());
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         std::exchange(reply, {})({{}, "VALIDATION", "Onglet inexistant pour vcf."});
         QCOMPARE(errors.size(), 1);
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         QVERIFY(save->isEnabled());
         save->click();
         std::exchange(reply, {})({QVariantMap{{"revision", revision}, {"layoutRevision", savedRevision}}, {}, {}});
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         auto confirmed = QJsonObject{{"revision", revision}, {"layoutRevision", savedRevision}, {"layout", layout}};
         mixer.applyModelChange(QJsonObject{{"revision", revision}, {"maquette", confirmed}});
-        QVERIFY(copy->isEnabled());
+        QVERIFY(launch->isEnabled());
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
@@ -656,12 +660,12 @@ private slots:
         mixer.observeModel(api, "preset-1");
         QCOMPARE(transport.requests.size(), opened);
         emit channel.disconnected();
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         connectEngine();
         const auto snapshot = transport.requests.size() - 1;
         QCOMPARE(transport.requests.at(snapshot).url.path(), QString("/api/models/preset-1"));
         QCOMPARE(transport.requests.size(), opened + 3);
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         const QJsonObject modelState{{"id", "preset-1"}, {"maquette", confirmed}};
         auto fresh = modelState;
         fresh["executable"] = QJsonObject{{"version", "1.0.0-build.9"}, {"executable", "Mixxx.exe"}, {"current", true}};
@@ -670,30 +674,27 @@ private slots:
         transport.reply(snapshot, 200, QJsonDocument(modelState).toJson());
         const auto labels = mixer.findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(std::any_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
-        QVERIFY(copy->isEnabled());
+        QVERIFY(launch->isEnabled());
         emit channel.disconnected();
         connectEngine();
         transport.reply(transport.requests.size() - 1, 200, QJsonDocument(modelState).toJson());
-        QVERIFY(copy->isEnabled());
+        QVERIFY(launch->isEnabled());
         QVERIFY(
             std::none_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
-        QApplication::clipboard()->setText("inchangé");
-        copy->trigger();
-        QVERIFY(action == MixerPreview::ModelAction::Export);
+        launch->trigger();
+        QVERIFY(action == MixerPreview::ModelAction::Build);
         QCOMPARE(request["layoutRevision"].toString(), savedRevision);
-        std::exchange(reply, {})({{}, "MODEL_LAYOUT_CHANGED", "Rouvrez le modèle."});
-        QCOMPARE(QApplication::clipboard()->text(), QString("inchangé"));
-        QVERIFY(!errors.isEmpty());
-        // An answer in the previous format is refused, the clipboard keeps its content.
-        copy->trigger();
-        std::exchange(reply, {})({QVariantMap{{"format", "scmixer.mixer.v2"}, {"model", request}}, {}, {}});
-        QCOMPARE(QApplication::clipboard()->text(), QString("inchangé"));
-        copy->trigger();
-        QVariantMap exported{
-            {"format", "scmixer.mixer.v3"}, {"graph", portableGraph().toVariantMap()}, {"model", request}};
-        std::exchange(reply, {})({exported, {}, {}});
-        QCOMPARE(QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object()["format"].toString(),
-                 QString("scmixer.mixer.v3"));
+        QCOMPARE(request["verifyAudio"].toBool(), false);
+        std::exchange(reply, {})({{}, "GITHUB_TOKEN_MISSING", "Jeton GitHub absent."});
+        QVERIFY(errors.last().contains("GITHUB_TOKEN_MISSING"));
+        // A reply without request id is not taken as a launched build.
+        const auto reported = errors.size();
+        launch->trigger();
+        std::exchange(reply, {})({QVariantMap{}, {}, {}});
+        QCOMPARE(errors.size(), reported + 1);
+        launch->trigger();
+        std::exchange(reply, {})({QVariantMap{{"request", "scmixer-0123abcd"}, {"characters", 7109}}, {}, {}});
+        QVERIFY(mixer.findChild<QLabel *>("mixer-preview-status")->text().contains("scmixer-0123abcd"));
         QTimer::singleShot(0, [&] {
             auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(editor);
@@ -716,7 +717,7 @@ private slots:
             editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         });
         mixer.findChild<QPushButton *>("customize-mixer-layout")->click();
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         save->click();
         const auto revised = request["layout"].toMap()["interface"].toMap();
         QCOMPARE(revised["fader"].toString(), QString("bars"));
@@ -727,7 +728,7 @@ private slots:
                                  {"revision", revision}};
         mixer.applyModelChange(QJsonObject{{"revision", revision}, {"maquette", remote}});
         QVERIFY(!save->isEnabled());
-        QVERIFY(!copy->isEnabled());
+        QVERIFY(!launch->isEnabled());
         const auto messages = mixer.findChildren<QLabel *>();
         QVERIFY(std::any_of(messages.begin(), messages.end(),
                             [](auto *label) { return label->text().contains("Rouvrez la maquette"); }));

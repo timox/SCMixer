@@ -66,6 +66,20 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate("", out, bad)
 
+    def test_compact_payload_from_scmixer(self):
+        import base64, gzip
+        data = default() | dict(model=REFERENCE)
+        packed = gzip.compress(json.dumps(data, separators=(",", ":")).encode())
+        compact = "scmixer.gz64:" + base64.b64encode(packed).decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp)/"a", Path(tmp)/"b"
+            a.mkdir(); b.mkdir()
+            self.assertEqual(generate(compact, a, require_export=True), generate(json.dumps(data), b, require_export=True))
+            self.assertEqual((a/"model.json").read_text(), (b/"model.json").read_text())
+            for bad in ["scmixer.gz64:%%%", "scmixer.gz64:" + base64.b64encode(packed[:40]).decode()]:
+                with self.assertRaises(ValueError):
+                    generate(bad, a, require_export=True)
+
     def test_graph_reaches_the_header_and_the_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

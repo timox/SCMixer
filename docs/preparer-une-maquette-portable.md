@@ -77,14 +77,26 @@ tranches neutres à appliquer puis à modifier.
    ouverture. L’événement `models.changed` met à jour les autres fenêtres.
    Si l’une contient des modifications locales, elle les conserve et indique le
    conflit de révision. Après une coupure, la fenêtre relit le modèle une fois à la reconnexion.
-4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
-   le workflow**. SCMixer vérifie que les traitements peuvent être compilés et
+4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Lancer la compilation
+   Windows**. SCMixer vérifie que les traitements peuvent être compilés et
    que le circuit et la maquette correspondent aux versions enregistrées.
    En cas de refus, le diagnostic indique le traitement et la tranche à
    vérifier, ou la maquette à rouvrir si elle a changé ailleurs.
 
-**Ouvrir la compilation Windows** mène au workflow. Collez le JSON exporté dans
-`model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
+**GitHub Actions → Lancer la compilation Windows** demande le build au moteur
+(`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
+compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
+formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
+indenté, et ne sert donc pas à coller le JSON. Le moteur lit le jeton dans la
+variable d’environnement `SCMIXER_GITHUB_TOKEN` (jeton à grain fin limité au
+dépôt, droit **Actions** en écriture), puis `SCMIXER_GITHUB_REPO`
+(`timox/SCMixer` par défaut) et `SCMIXER_GITHUB_REF` (`main` par défaut).
+Redémarrez SCMixer après les avoir définies. L’option **Qualifier l’audio pendant
+la compilation** active `verify_audio`. Le message d’état donne l’identifiant de
+suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
+affiche les exécutions.
+
+Après compilation, choisissez **GitHub
 Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
 Les anciennes recettes doivent être réexportées pour porter ces deux révisions.

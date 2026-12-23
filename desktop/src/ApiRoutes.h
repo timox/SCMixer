@@ -531,6 +531,11 @@ inline Operation postModelsByIdExport(const QString &id)
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/export")};
 }
 
+inline Operation postModelsByIdBuild(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/build")};
+}
+
 inline Operation putModelsByIdExecutable(const QString &id)
 {
     return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/executable")};

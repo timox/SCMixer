@@ -26,6 +26,8 @@ export const codes = Object.freeze({
   ANALYZER_STATE: 409,
   RECORDING_OPEN_FAILED: 502,
   SC_COMMAND_FAILED: 502,
+  GITHUB_TOKEN_MISSING: 409,
+  GITHUB_DISPATCH_FAILED: 502,
 });
 
 export class ApiError extends Error {

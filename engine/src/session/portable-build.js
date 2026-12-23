@@ -1,0 +1,98 @@
+import { gzipSync } from 'node:zlib';
+import { randomBytes } from 'node:crypto';
+import { ApiError, codes } from '../contract/errors.js';
+
+// Lancement de la compilation d'un modèle portable par l'API GitHub (workflow portable.yml), sans passer par le
+// formulaire : un workflow_dispatch accepte au plus 65 535 caractères d'entrées, alors qu'un export indenté en fait
+// vite plus de 100 000. Le moteur envoie donc l'export minifié, compressé en gzip et encodé en base64, avec le
+// préfixe que profile_data.py reconnaît.
+export const COMPACT = 'scmixer.gz64:';
+const INPUT_LIMIT = 60000;
+const WORKFLOW = 'portable.yml';
+
+export function compactModel(exported) {
+  return COMPACT + gzipSync(Buffer.from(JSON.stringify(exported)), { level: 9 }).toString('base64');
+}
+
+// Nom public accepté par le workflow (lettres ASCII, chiffres, espaces et tirets, commençant par une lettre ou un
+// chiffre) ; un nom sans équivalent laisse le nom générique du build.
+export function workflowName(name) {
+  const ascii = String(name ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 -]+/g, '-')
+    .replace(/^[ -]+|[ -]+$/g, '')
+    .replace(/ {2,}/g, ' ')
+    .slice(0, 60)
+    .trim();
+  return /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(ascii) ? ascii : '';
+}
+
+export function buildSettings(env = process.env) {
+  return {
+    token: env.SCMIXER_GITHUB_TOKEN?.trim() ?? '',
+    repository: env.SCMIXER_GITHUB_REPO?.trim() || 'timox/SCMixer',
+    ref: env.SCMIXER_GITHUB_REF?.trim() || 'main',
+  };
+}
+
+export async function dispatchPortableBuild(exported, { verifyAudio = false } = {}, settings = buildSettings()) {
+  if (!settings.token)
+    throw new ApiError(
+      'GITHUB_TOKEN_MISSING',
+      codes.GITHUB_TOKEN_MISSING,
+      'Jeton GitHub absent · Définissez SCMIXER_GITHUB_TOKEN (droit Actions en écriture sur le dépôt) puis redémarrez SCMixer.',
+    );
+  const model = compactModel(exported);
+  if (model.length > INPUT_LIMIT)
+    throw new ApiError(
+      'VALIDATION',
+      codes.VALIDATION,
+      `Modèle trop volumineux pour GitHub Actions même compressé (${model.length} caractères, ${INPUT_LIMIT} au plus).`,
+    );
+  const request = 'scmixer-' + randomBytes(4).toString('hex');
+  const name = workflowName(exported.modelName);
+  const inputs = { model, verify_audio: Boolean(verifyAudio), request, ...(name && { model_name: name }) };
+  const url = `https://api.github.com/repos/${settings.repository}/actions/workflows/${WORKFLOW}/dispatches`;
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${settings.token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: settings.ref, inputs }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (error) {
+    throw new ApiError('GITHUB_DISPATCH_FAILED', codes.GITHUB_DISPATCH_FAILED, `GitHub injoignable · ${error.message}`);
+  }
+  if (response.status !== 204) {
+    let detail = '';
+    try {
+      detail = (await response.json()).message ?? '';
+    } catch {
+      // Réponse sans JSON : le statut suffit.
+    }
+    const hint =
+      response.status === 401 || response.status === 403 || response.status === 404
+        ? ' · Vérifiez SCMIXER_GITHUB_TOKEN et son droit Actions en écriture sur ' + settings.repository
+        : '';
+    throw new ApiError(
+      'GITHUB_DISPATCH_FAILED',
+      codes.GITHUB_DISPATCH_FAILED,
+      `GitHub a refusé la compilation (${response.status}${detail ? ' : ' + detail : ''})${hint}.`,
+    );
+  }
+  return {
+    request,
+    repository: settings.repository,
+    ref: settings.ref,
+    modelName: name,
+    characters: model.length,
+    runs: `https://github.com/${settings.repository}/actions/workflows/${WORKFLOW}`,
+  };
+}

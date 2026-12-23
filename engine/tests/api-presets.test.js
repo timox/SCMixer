@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { once } from 'node:events';
@@ -648,6 +649,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     '/api/models/{id}',
     '/api/models/{id}/layout',
     '/api/models/{id}/export',
+    '/api/models/{id}/build',
     '/api/models/{id}/executable',
   ]) {
     assert.ok(Object.values(spec.paths[route]).some((p) => p.tags?.includes('Modèles')));
@@ -719,6 +721,46 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal(exported.body.graph.format, 'scmixer.graph.v1');
   assert.equal(exported.body.graph.lanes.length, 6);
   assert.equal(exported.body.graph.sources, undefined);
+  // Compilation lancée par le moteur : export compact dans l'entrée model du workflow, sans formulaire.
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  let reply = () => new Response(null, { status: 204 });
+  globalThis.fetch = (url, options) => {
+    if (!String(url).startsWith('https://api.github.com/')) return realFetch(url, options);
+    sent.push({ url: String(url), options });
+    return Promise.resolve(reply());
+  };
+  const token = process.env.SCMIXER_GITHUB_TOKEN;
+  try {
+    delete process.env.SCMIXER_GITHUB_TOKEN;
+    const missing = await h.call('POST', modelPath + '/build', latest);
+    assert.equal(missing.status, 409);
+    assert.equal(missing.body.error.code, 'GITHUB_TOKEN_MISSING');
+    process.env.SCMIXER_GITHUB_TOKEN = 'jeton-test';
+    assert.equal((await h.call('POST', modelPath + '/build', revisions)).status, 409);
+    const built = await h.call('POST', modelPath + '/build', { ...latest, verifyAudio: true });
+    assert.equal(built.status, 202, JSON.stringify(built.body));
+    assert.match(built.body.request, /^scmixer-[0-9a-f]{8}$/);
+    assert.equal(built.body.runs, 'https://github.com/timox/SCMixer/actions/workflows/portable.yml');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'https://api.github.com/repos/timox/SCMixer/actions/workflows/portable.yml/dispatches');
+    assert.equal(sent[0].options.headers.Authorization, 'Bearer jeton-test');
+    const { ref, inputs } = JSON.parse(sent[0].options.body);
+    assert.equal(ref, 'main');
+    assert.equal(inputs.verify_audio, true);
+    assert.equal(inputs.request, built.body.request);
+    assert.ok(inputs.model.startsWith('scmixer.gz64:') && inputs.model.length < 60000);
+    const unpacked = JSON.parse(gunzipSync(Buffer.from(inputs.model.slice(13), 'base64')).toString());
+    assert.deepEqual(unpacked, exported.body);
+    reply = () => Response.json({ message: 'Bad credentials' }, { status: 401 });
+    const refused = await h.call('POST', modelPath + '/build', latest);
+    assert.equal(refused.status, 502);
+    assert.match(refused.body.error.message, /401 : Bad credentials.*SCMIXER_GITHUB_TOKEN/);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (token === undefined) delete process.env.SCMIXER_GITHUB_TOKEN;
+    else process.env.SCMIXER_GITHUB_TOKEN = token;
+  }
   const executable = {
     model: exported.body.model,
     run: '12345',
@@ -824,4 +866,11 @@ test('Portable : la variante d’un étage fixe garde le réglage actif / contou
     inserted.map((c) => c.control),
     ['mxVar0'],
   );
+});
+
+test('Compilation portable : nom public accepté par le workflow', async () => {
+  const { workflowName } = await import('../src/session/portable-build.js');
+  assert.equal(workflowName('Mes « platines » 4 · été'), 'Mes - platines - 4 - ete');
+  assert.equal(workflowName('EQDJ'), 'EQDJ');
+  assert.equal(workflowName('🎧'), '');
 });

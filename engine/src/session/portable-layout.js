@@ -106,6 +106,7 @@ export const LayoutExport = LayoutRevision.extend({
     .optional(),
 });
 
+export const LayoutBuild = LayoutExport.extend({ verifyAudio: z.boolean().optional() });
 export const ExecutableBuild = z.object({
   model: LayoutRevision.extend({ id: z.string().regex(/^preset-[1-9]\d*$/) }),
   version: z.string().regex(/^\d+\.\d+\.\d+-build\.\d+(-r\d+)?$/),
