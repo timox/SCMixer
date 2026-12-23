@@ -4,6 +4,7 @@ Steps (build.py): the engine writes the sclang script (engine/tools/portable-sc.
 SynthDef and rebuilds variants from their formula), sclang builds each SynthDef with the mxPortable metadata,
 FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d1...).
 """
+import eq_controls
 import native_biquads
 import json
 import re
@@ -74,18 +75,30 @@ def compile_faust(project, names, faust, lib, out):
             raise RuntimeError(f"FaustCollision n’a pas traduit {name}")
         header = out / f"{name}.hpp"
         flags = [faust, "-I", lib, "-lang", "cpp", "-single", "-cn", name]
-        optimized, sections = native_biquads.lower(dsp.read_text(encoding="utf-8"))
+        source = dsp.read_text(encoding="utf-8")
         bound = None
-        if sections:
-            candidate = gen / f"{name}_native.dsp"
-            candidate.write_text(optimized, encoding="utf-8")
-            run(*flags, "-sts", candidate.name, "-o", header, cwd=gen)
-            bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections)
-            if bound:
-                header.write_text(bound, encoding="utf-8")
-                print(f"{name}: {len(sections)} native double biquads", flush=True)
-            else:
-                print(f"{name}: native call layout unsupported, keeping FaustCollision", flush=True)
+        try:
+            split = eq_controls.split(source)
+            if split:
+                source, control, count = split
+                ctrl = gen / f"{name}Controls.dsp"
+                ctrl.write_text(control, encoding="utf-8")
+                run(*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp"), cwd=gen)
+            optimized, sections = native_biquads.lower(source)
+            if sections:
+                candidate = gen / f"{name}_native.dsp"
+                candidate.write_text(optimized, encoding="utf-8")
+                run(*flags, "-sts", candidate.name, "-o", header, cwd=gen)
+                bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections)
+                if bound and split:
+                    bound = eq_controls.bind(bound, name, ctrl.with_suffix(".hpp").read_text(encoding="utf-8"), count)
+                if bound:
+                    header.write_text(bound, encoding="utf-8")
+                    print(f"{name}: {len(sections)} native double biquads, {count if split else 0} block controls", flush=True)
+                else:
+                    print(f"{name}: native call layout unsupported, keeping FaustCollision", flush=True)
+        except subprocess.CalledProcessError:
+            print(f"{name}: native compilation failed, keeping FaustCollision", flush=True)
         if not bound:
             run(*flags, dsp.name, "-o", header, cwd=gen)
         known = defaults(project, name)
@@ -128,7 +141,7 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc):
     if names != [f"d{i}" for i in range(len(defs))]:
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs portables")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
-    run(sys.executable, "-m", "translator.build", "--project", work, "--no-sclang", cwd=fc)
+    run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
     controls = compile_faust(work, names, faust, lib, out)
     write_header(names, controls, out)
     return controls

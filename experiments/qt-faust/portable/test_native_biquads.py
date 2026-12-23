@@ -34,3 +34,17 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["g++", "-std=c++17", "-O3", "-ffp-contract=off",
                     src / "test_native_biquads.cpp", "-o", exe], check=True)
     subprocess.run([exe], check=True)
+
+import eq_controls
+
+eq = """ctl_eqBand1Enabled = hslider("eqBand1Enabled",0,0,1,1);
+process(in0) = u2
+with {
+    u1 = sc.a2k(ctl_eqBand1Enabled);
+    u2 = sc.sos_k(in0, u1, 0, 0, 0, 0);
+};
+"""
+audio, ctrl, count = eq_controls.split(eq)
+assert count == 1 and "mxRead(0, ba.time)" in audio and "process = u1" in ctrl
+assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(in0)"))
+assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(sc.unknown(0))"))
