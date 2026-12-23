@@ -31,8 +31,12 @@ export function createServer({ engine, presets, variants, scDir }) {
   app.disable('x-powered-by');
   const api = express.Router();
   // The compressed import can expand well beyond the default 100 KiB JSON body limit.
-  api.put('/models/:id/layout', express.json({ limit: '2mb' }));
-  api.use(express.json());
+  const readLayout = express.json({ limit: '2mb' });
+  const readJson = express.json();
+  api.use((req, res, next) => {
+    const read = req.method === 'PUT' && /^\/models\/[^/]+\/layout\/?$/i.test(req.path) ? readLayout : readJson;
+    read(req, res, next);
+  });
   api.use((req, res, next) => {
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
