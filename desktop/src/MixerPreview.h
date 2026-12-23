@@ -652,8 +652,9 @@ private:
             if (!live->widget())
                 return;
             const int strip = focus->currentData().toInt();
-            for (auto *box : live->widget()->findChildren<QGroupBox *>("mixer-strip"))
-                box->setVisible(strip < 0 || box->property("mixerStrip").toInt() == strip);
+            for (auto *box : live->widget()->findChildren<QGroupBox *>())
+                if (box->objectName() == "mixer-strip" || box->objectName() == "mixer-band")
+                    box->setVisible(strip < 0 || box->property("mixerStrip").toInt() == strip);
         };
         std::unique_ptr<Mixer::ValueStore> liveValues;
         auto refresh = [&] {

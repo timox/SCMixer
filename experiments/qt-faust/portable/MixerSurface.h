@@ -455,6 +455,7 @@ class Surface : public QWidget
                     const QString &family, const QString &muteKey, bool laneMute)
     {
         const auto id = laneId(strip);
+        const auto tinted = tint(family);
         auto row = new QHBoxLayout;
         const auto faderControl = fader["control"].toString();
         if (faderOp >= 0 && shown(family + "." + faderControl)) {
@@ -486,8 +487,8 @@ class Surface : public QWidget
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
-            switches->addWidget(toggle(strip, muteKey, labelOf("mix", "mute", QObject::tr("Muet")), QObject::tr("Muet"),
-                                       QObject::tr("Muet"), value(muteKey), false, lane));
+            switches->addWidget(toggle(strip, muteKey, labelOf(family, "mute", QObject::tr("Muet")),
+                                       QObject::tr("Muet"), QObject::tr("Muet"), value(muteKey), false, lane));
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
@@ -527,6 +528,7 @@ class Surface : public QWidget
     QWidget *eqPreview(int strip, int index, const QJsonObject &op)
     {
         const auto id = laneId(strip);
+        const auto tinted = tint(op["family"].toString());
         const auto contract = options.eqContract["controls"].toObject();
         const auto args = op["args"].toObject();
         QJsonObject settings;

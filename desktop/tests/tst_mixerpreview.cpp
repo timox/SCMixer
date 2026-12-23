@@ -282,10 +282,10 @@ private slots:
                      {"knob", "needle"},
                      {"fader", "led"},
                      {"sheets", false},
-                     {"labels", QJsonObject{{eq + "." + bassControl, "Basses"}}},
+                     {"labels", QJsonObject{{eq + "." + bassControl, "Basses"}, {"output.mix.mute", "Coupure"}}},
                      {"dsp",
-                      QJsonObject{
-                          {eq, QJsonObject{{"knob", "dots"}, {"label", "EQ de platine"}, {"color", "#ff8800"}}}}}}}});
+                      QJsonObject{{eq, QJsonObject{{"knob", "dots"}, {"label", "EQ de platine"}, {"color", "#ff8800"}}},
+                                  {"mix", QJsonObject{{"color", "#22aa44"}}}}}}}});
         QStringList links;
         bench.options.help = [&](QString scope, QString stage, QString) {
             links << scope + "/" + stage;
@@ -311,6 +311,17 @@ private slots:
         }));
         const auto faders = bricks<Mixer::Fader>(&mixer, "brick-fader");
         QVERIFY(!faders.isEmpty());
+        // Mix color on the source faders, not on the output ones; output mute renamed, source mute unchanged.
+        QVERIFY(std::any_of(faders.begin(), faders.end(), [](auto *f) {
+            return f->property("portableFamily") == "mix" && f->property("brickAccent") == "#22aa44";
+        }));
+        QVERIFY(std::none_of(faders.begin(), faders.end(), [](auto *f) {
+            return f->property("portableFamily") == "output.mix" && f->property("brickAccent") == "#22aa44";
+        }));
+        const auto switches = mixer.findChildren<QAbstractButton *>();
+        QCOMPARE(
+            std::count_if(switches.begin(), switches.end(), [](auto *b) { return b->accessibleName() == "Coupure"; }),
+            2);
         QVERIFY(std::all_of(faders.begin(), faders.end(),
                             [](auto *f) { return f->property("brickStyle").toInt() == int(Mixer::Fader::Led); }));
         mixer.resize(1600, 900);
