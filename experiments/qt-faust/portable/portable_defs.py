@@ -4,6 +4,7 @@ Steps (build.py): the engine writes the sclang script (engine/tools/portable-sc.
 SynthDef and rebuilds variants from their formula), sclang builds each SynthDef with the mxPortable metadata,
 FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d1...).
 """
+import native_biquads
 import json
 import re
 import subprocess
@@ -71,7 +72,22 @@ def compile_faust(project, names, faust, lib, out):
         dsp = gen / f"{name}.dsp"
         if not dsp.is_file():
             raise RuntimeError(f"FaustCollision n’a pas traduit {name}")
-        run(faust, "-I", lib, "-lang", "cpp", "-single", "-cn", name, dsp.name, "-o", out / f"{name}.hpp", cwd=gen)
+        header = out / f"{name}.hpp"
+        flags = [faust, "-I", lib, "-lang", "cpp", "-single", "-cn", name]
+        optimized, sections = native_biquads.lower(dsp.read_text(encoding="utf-8"))
+        bound = None
+        if sections:
+            candidate = gen / f"{name}_native.dsp"
+            candidate.write_text(optimized, encoding="utf-8")
+            run(*flags, "-sts", candidate.name, "-o", header, cwd=gen)
+            bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections)
+            if bound:
+                header.write_text(bound, encoding="utf-8")
+                print(f"{name}: {len(sections)} native double biquads", flush=True)
+            else:
+                print(f"{name}: native call layout unsupported, keeping FaustCollision", flush=True)
+        if not bound:
+            run(*flags, dsp.name, "-o", header, cwd=gen)
         known = defaults(project, name)
         used = sorted(set(SLIDER.findall(dsp.read_text(encoding="utf-8"))))
         missing = [c for c in used if c not in known]
