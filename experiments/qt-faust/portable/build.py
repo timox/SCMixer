@@ -78,5 +78,5 @@ if inputs.get('request') == 'headless-vcf':
     from bench import benchmark
     run(sys.executable,src/'timed.py')
     for target,opts in [('headless',[]),('profile',['-DPROFILE'])]:
-        run(*flags,*opts,'-march=x86-64','-I','.', '-I',out/'sources','-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+        run(*flags,*opts,'-mfma','-I','.', '-I',out/'sources','-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
     benchmark(exe,tools,graph,out,env)

@@ -65,7 +65,7 @@ def run_case(lang, graph, defs, mode, out):
                          *[a for k,v in args.items() for a in (k,float(v))])
     assert ident == (126 if mode=="full" else 124) and len(list(defs.glob('*.scsyndef'))) == 9
     results = []
-    for seconds in (20,):
+    for seconds in (12,):
         pcm = np.random.default_rng(42).integers(-1800,1800,(48000*seconds,8),dtype='<i2')
         with wave.open('input.wav','wb') as f:
             f.setparams((8,2,48000,0,'NONE','NONE'))
