@@ -35,7 +35,7 @@ DSP_PARAMS = {
     "multiband": ["enabled"] + [f"{band}.{key}" for band in BANDS
                                 for key in ("bypass", "thresholdDb", "slopeBelow", "slopeAbove", "attackMs", "releaseMs")],
     "mix": ["level", "mute", "cue"],
-    "output": ["high", "mid", "low", "level", "mute"],
+    "output": ["eq", "level", "mute"],
 }
 MOVABLE = {"input", "eq", "vcf", "multiband"}
 KNOBS = {"classic", "drag", "stepper", "arc"}
@@ -102,6 +102,36 @@ def validate_layout(layout, inputs, program):
     if any(not printable(label, 12) for label in labels.values()):
         raise ValueError("Chaque libellé Mixer doit contenir 1 à 12 caractères imprimables")
     validate_interface(layout.get("interface", {}), program)
+
+
+EQ_CONTRACT = Path(__file__).resolve().parents[3] / "engine/src/contract/portable-eq.json"
+
+
+def eq_contract():
+    path = EQ_CONTRACT if EQ_CONTRACT.is_file() else Path(__file__).with_name("portable-eq.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def validate_output_eq(settings):
+    """Master and Cue run SCMixer's equalizer: every value stays inside the contract published by the API."""
+    contract = eq_contract()
+    if type(settings) is not list or len(settings) != 2:
+        raise ValueError("Égaliseurs de Master et Cue attendus")
+    for eq in settings:
+        if type(eq) is not dict or set(eq) - set(contract["controls"]) - set(contract["names"]):
+            raise ValueError("Réglage inconnu dans l’égaliseur de sortie")
+        for key, value in eq.items():
+            spec = contract["controls"].get(key)
+            if spec is None:
+                if type(value) is not str or len(value) > 40 or (value and not printable(value, 40)):
+                    raise ValueError(f"Nom de point invalide : {key}")
+            elif spec.get("boolean"):
+                if type(value) is not bool:
+                    raise ValueError(f"Booléen attendu dans l’égaliseur de sortie : {key}")
+            elif type(value) not in (int, float) or not spec["min"] <= value <= spec["max"]:
+                raise ValueError(f"Réglage hors plage dans l’égaliseur de sortie : {key}")
+        if eq.get("lowMidFreq", 250) >= eq.get("midHighFreq", 4000):
+            raise ValueError("lowMidFreq doit être inférieur à midHighFreq")
 
 
 def validate_constants(constants):
@@ -225,6 +255,9 @@ def generate(payload, folder, model_name="", require_export=False):
     icon = decode_icon(data.pop("icon")) if "icon" in data else None
     constants = data.pop("constants", [])
     validate_constants(constants)
+    output_eq = data.pop("outputEq", None)
+    if output_eq is not None:
+        validate_output_eq(output_eq)
     validate(data)
     inputs = len(data["first"]) - 2
     program = data.get("program")
@@ -253,7 +286,10 @@ def generate(payload, folder, model_name="", require_export=False):
         "inline constexpr int effectOffsets[]=" + literal(offsets) + ";\n" +
         'inline constexpr char programJsonHex[]="' + json.dumps(program or []).encode("ascii").hex() + '";\n' +
         'inline constexpr char layoutJsonHex[]="' + layout_hex + '";\n' +
-        'inline constexpr char constantsJsonHex[]="' + constants_hex + '";\n')
+        'inline constexpr char constantsJsonHex[]="' + constants_hex + '";\n' +
+        "inline constexpr bool hasOutputEq=" + str(output_eq is not None).lower() + ";\n" +
+        'inline constexpr char outputEqJsonHex[]="' + json.dumps(output_eq or [], ensure_ascii=False).encode("utf-8").hex() + '";\n' +
+        'inline constexpr char eqContractJsonHex[]="' + json.dumps(eq_contract(), ensure_ascii=False).encode("utf-8").hex() + '";\n')
     model = json.loads(Path(__file__).with_name("model.json").read_text(encoding="utf-8"))
     if layout:
         model["layout"] = layout
@@ -288,6 +324,8 @@ def generate(payload, folder, model_name="", require_export=False):
             model[key] = data[key]
     if program is not None:
         model["program"] = program
+    if output_eq is not None:
+        model["outputEq"] = output_eq
     for i, strip in enumerate(model["inputs"] + model["outputs"]):
         strip["first"] = data["first"][i]
         strip["settings"] = data["strips"][i]

@@ -45,7 +45,7 @@ run(sys.executable, src / "prepare.py")
 run(sclang, "-D", (work / "build/pair.scd").as_posix(), cwd=sclang.parent)
 run(sys.executable, "-m", "translator.build", "--project", work, "--no-sclang", cwd=root / "fc")
 gen = work / "build/faust"
-for effect in ["deckEq", "deckVcf"]:
+for effect in ["deckEq", "deckVcf", "busEq"]:
     run(compiler, "-I", lib, "-lang", "cpp", "-single", "-cn", effect, effect + ".dsp",
         "-o", effect + ".hpp", cwd=gen)
 

@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Prefabricated controls of the portable mixer. Header only, without moc: callbacks replace signals.
+#pragma once
+#include "../Probe.h"
+#include <QtWidgets>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+
+namespace Mixer {
+struct Colors
+{
+    QColor accent{"#8fd3dc"}, track{"#354550"}, text{"#dce7ed"}, muted{"#879299"}, inset{"#0e161b"}, surface{"#1b242b"},
+        danger{"#ff967d"}, warn{"#e0b354"}, ok{"#65cf9a"}, low{"#d9845a"}, mid{"#6cc08b"}, high{"#5aa9e6"};
+    static Colors from(QObject *theme)
+    {
+        Colors c;
+        if (!theme)
+            return c;
+        auto take = [theme](QColor &color, const char *role) {
+            const auto value = theme->property(role).toString();
+            if (QColor::isValidColorName(value))
+                color = QColor::fromString(value);
+        };
+        take(c.accent, "accent");
+        take(c.track, "borderStrong");
+        take(c.text, "textPrimary");
+        take(c.muted, "textSecondary");
+        take(c.inset, "bgInset");
+        take(c.surface, "bgSurface");
+        take(c.danger, "stateDangerText");
+        take(c.warn, "warn");
+        take(c.ok, "ok");
+        take(c.low, "bandLow");
+        take(c.mid, "bandMid");
+        take(c.high, "bandHigh");
+        return c;
+    }
+};
+
+// Value range of a control. The origin is the value saved in the model, restored by a double click.
+struct Scale
+{
+    double min = 0, max = 1;
+    bool log = false;
+    int decimals = 1;
+    QString unit;
+    double origin = 0;
+    bool infiniteAtMin = false;
+    double toUnit(double v) const
+    {
+        v = std::clamp(v, min, max);
+        return log ? std::log(v / min) / std::log(max / min) : (v - min) / (max - min);
+    }
+    double fromUnit(double u) const
+    {
+        u = std::clamp(u, 0., 1.);
+        return log ? min * std::pow(max / min, u) : min + (max - min) * u;
+    }
+    QString text(double v) const
+    {
+        if (infiniteAtMin && v <= min)
+            return QStringLiteral("−∞");
+        auto number = QString::number(v, 'f', decimals);
+        if (number.startsWith('-'))
+            number.replace(0, 1, QChar(0x2212));
+        return unit.isEmpty() ? number : number + QChar(0x202f) + unit;
+    }
+};
+
+// Shared mouse and keyboard behaviour: drag over 200 px for the whole range, Shift for fine moves, wheel,
+// double click to return to the model value, arrows and page keys, typing a number to enter it.
+class ValueControl : public QWidget
+{
+protected:
+    Scale scale;
+    double current = 0;
+    Colors colors;
+    QString name;
+    bool horizontal = false;
+    QPoint anchor;
+    double anchorUnit = 0;
+    QLineEdit *entry = nullptr;
+
+    void commit(double v)
+    {
+        v = std::clamp(v, scale.min, scale.max);
+        if (v == current)
+            return;
+        current = v;
+        update();
+        setToolTip(name + " · " + scale.text(current));
+        if (changed)
+            changed(current);
+    }
+    void nudge(double units) { commit(scale.fromUnit(scale.toUnit(current) + units)); }
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton)
+            return QWidget::mousePressEvent(event);
+        setFocus(Qt::MouseFocusReason);
+        anchor = event->position().toPoint();
+        anchorUnit = scale.toUnit(current);
+        pressed(event->position());
+    }
+    virtual void pressed(QPointF) { }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!(event->buttons() & Qt::LeftButton))
+            return;
+        const auto delta = event->position().toPoint() - anchor;
+        const double travel = horizontal ? delta.x() : -delta.y();
+        const double span = (event->modifiers() & Qt::ShiftModifier) ? 2000. : dragSpan();
+        commit(scale.fromUnit(anchorUnit + travel / span));
+    }
+    virtual double dragSpan() const { return 200; }
+    void mouseDoubleClickEvent(QMouseEvent *) override { commit(scale.origin); }
+    void wheelEvent(QWheelEvent *event) override
+    {
+        const double notches = event->angleDelta().y() / 120.;
+        nudge(notches * ((event->modifiers() & Qt::ShiftModifier) ? .001 : .01));
+        event->accept();
+    }
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        switch (event->key()) {
+        case Qt::Key_Up:
+        case Qt::Key_Right:
+            return nudge(.01);
+        case Qt::Key_Down:
+        case Qt::Key_Left:
+            return nudge(-.01);
+        case Qt::Key_PageUp:
+            return nudge(.1);
+        case Qt::Key_PageDown:
+            return nudge(-.1);
+        case Qt::Key_Home:
+            return commit(scale.min);
+        case Qt::Key_End:
+            return commit(scale.max);
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+        case Qt::Key_F2:
+            return edit({});
+        default:
+            break;
+        }
+        const auto text = event->text();
+        if (!text.isEmpty() && (text.at(0).isDigit() || text == "-" || text == "." || text == ","))
+            return edit(text);
+        QWidget::keyPressEvent(event);
+    }
+    void edit(const QString &start)
+    {
+        if (entry)
+            return;
+        entry = new QLineEdit(this);
+        entry->setObjectName("brick-entry");
+        entry->setAlignment(Qt::AlignCenter);
+        entry->setText(start.isEmpty() ? QString::number(current, 'f', scale.decimals) : start);
+        entry->setGeometry(rect().adjusted(0, height() / 2 - 12, 0, -(height() / 2 - 12)));
+        entry->show();
+        entry->setFocus();
+        if (start.isEmpty())
+            entry->selectAll();
+        connect(entry, &QLineEdit::editingFinished, this, [this] {
+            if (!entry)
+                return;
+            bool ok = false;
+            const double value = entry->text().replace(',', '.').replace(QChar(0x2212), '-').toDouble(&ok);
+            entry->deleteLater();
+            entry = nullptr;
+            if (ok)
+                commit(value);
+            setFocus();
+        });
+    }
+    QString valueText() const { return scale.text(current); }
+
+public:
+    std::function<void(double)> changed;
+    ValueControl(const QString &title, Scale range, double start, const Colors &palette)
+        : scale(std::move(range))
+        , current(std::clamp(start, scale.min, scale.max))
+        , colors(palette)
+        , name(title)
+    {
+        setFocusPolicy(Qt::StrongFocus);
+        setAccessibleName(title);
+        setToolTip(title + " · " + scale.text(current));
+        setCursor(Qt::SizeVerCursor);
+    }
+    double value() const { return current; }
+    // Synchronizes the display without calling the change callback.
+    void setValue(double v)
+    {
+        current = std::clamp(v, scale.min, scale.max);
+        setToolTip(name + " · " + scale.text(current));
+        update();
+    }
+    void setValueNotify(double v) { commit(v); }
+    void setScale(const Scale &next)
+    {
+        scale = next;
+        setValue(current);
+    }
+    const Scale &range() const { return scale; }
+};
+
+class Knob : public ValueControl
+{
+public:
+    enum Style { Classic, Drag, Stepper, Arc };
+    static Style styleOf(const QString &name)
+    {
+        return name == "drag" ? Drag : name == "stepper" ? Stepper : name == "arc" ? Arc : Classic;
+    }
+
+private:
+    Style style;
+    QToolButton *minus = nullptr, *plus = nullptr;
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const double u = scale.toUnit(current), zero = scale.toUnit(std::clamp(0., scale.min, scale.max));
+        const QRectF area = rect();
+        QFont label = font();
+        label.setPointSizeF(std::max(7., label.pointSizeF() * .9));
+        if (style == Drag || style == Stepper) {
+            const QRectF box
+                = style == Stepper ? area.adjusted(height(), 0, -height(), 0) : area.adjusted(1, 1, -1, -1);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.setBrush(colors.inset);
+            p.drawRoundedRect(box, 4, 4);
+            QRectF fill = box.adjusted(1, box.height() - 4, -1, -1);
+            fill.setWidth(fill.width() * u);
+            p.fillRect(fill, colors.accent);
+            p.setPen(colors.muted);
+            p.setFont(label);
+            p.drawText(box.adjusted(4, 1, -4, 0), Qt::AlignLeft | Qt::AlignTop, name);
+            p.setPen(colors.text);
+            p.setFont(font());
+            p.drawText(box.adjusted(4, 0, -4, -4), Qt::AlignRight | Qt::AlignBottom, valueText());
+            return;
+        }
+        const double textHeight = fontMetrics().height();
+        const double size = std::min(area.width(), area.height() - 2 * textHeight) - 4;
+        const QRectF dial(area.center().x() - size / 2, textHeight + 2, size, size);
+        const double start = 225, sweep = -270;
+        const double thickness = style == Arc ? std::max(5., size / 8) : 3;
+        p.setPen(QPen(colors.track, thickness, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(dial.adjusted(thickness, thickness, -thickness, -thickness), int(start * 16), int(sweep * 16));
+        p.setPen(QPen(colors.accent, thickness, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(dial.adjusted(thickness, thickness, -thickness, -thickness), int((start + sweep * zero) * 16),
+                  int(sweep * (u - zero) * 16));
+        if (style == Classic) {
+            const QRectF body = dial.adjusted(size * .22, size * .22, -size * .22, -size * .22);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.setBrush(colors.surface);
+            p.drawEllipse(body);
+            const double angle = qDegreesToRadians(start + sweep * u);
+            const QPointF c = body.center();
+            p.setPen(QPen(colors.text, 2, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(c + QPointF(std::cos(angle), -std::sin(angle)) * body.width() * .15,
+                       c + QPointF(std::cos(angle), -std::sin(angle)) * body.width() * .45);
+        } else if (hasFocus()) {
+            p.setPen(QPen(colors.accent, 1, Qt::DotLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(dial);
+        }
+        p.setPen(colors.muted);
+        p.setFont(label);
+        p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
+        p.setPen(colors.text);
+        QFont value = font();
+        if (style == Arc)
+            value.setPointSizeF(std::max(7., value.pointSizeF() * std::min(1., size / 90.)));
+        p.setFont(value);
+        const QRectF valueBox = style == Arc ? dial : QRectF(area.left(), dial.bottom(), area.width(), textHeight);
+        p.drawText(valueBox, Qt::AlignCenter, valueText());
+    }
+    QSize sizeHint() const override
+    {
+        const int line = fontMetrics().height();
+        if (style == Drag)
+            return {96, 2 * line + 8};
+        if (style == Stepper)
+            return {96 + 2 * (2 * line + 8), 2 * line + 8};
+        return style == Arc ? QSize(96, 88 + line) : QSize(64, 44 + 2 * line);
+    }
+    QSize minimumSizeHint() const override { return sizeHint() * .8; }
+    void resizeEvent(QResizeEvent *) override
+    {
+        if (!minus)
+            return;
+        minus->setGeometry(0, 0, height(), height());
+        plus->setGeometry(width() - height(), 0, height(), height());
+    }
+
+public:
+    Knob(const QString &title, Scale range, double start, const Colors &palette, Style look)
+        : ValueControl(title, std::move(range), start, palette)
+        , style(look)
+    {
+        setObjectName("brick-knob");
+        setProperty("brickStyle", int(style));
+        if (style != Stepper)
+            return;
+        setCursor(Qt::IBeamCursor);
+        for (auto *button : {minus = new QToolButton(this), plus = new QToolButton(this)}) {
+            const bool up = button == plus;
+            button->setText(up ? "+" : QString(QChar(0x2212)));
+            button->setAccessibleName((up ? QObject::tr("Augmenter ") : QObject::tr("Diminuer ")) + title);
+            button->setAutoRepeat(true);
+            button->setFocusPolicy(Qt::NoFocus);
+            connect(button, &QToolButton::clicked, this, [this, up] {
+                nudge((QApplication::keyboardModifiers() & Qt::ShiftModifier ? .001 : .01) * (up ? 1 : -1));
+            });
+        }
+    }
+};
+
+class Fader : public ValueControl
+{
+public:
+    enum Style { Classic, Wide, Bars };
+    static Style styleOf(const QString &name) { return name == "wide" ? Wide : name == "bars" ? Bars : Classic; }
+
+private:
+    Style style;
+    double dragSpan() const override { return std::max(80, horizontal ? width() - 8 : height() - 8); }
+    QRectF groove() const
+    {
+        const auto r = QRectF(rect()).adjusted(2, 2, -2, -2);
+        if (style == Bars)
+            return r.adjusted(0, fontMetrics().height(), 0, 0);
+        const double w = style == Wide ? 10 : 5;
+        return {r.center().x() - w / 2 + (style == Wide ? 8 : 0), r.top() + 8, w, r.height() - 16};
+    }
+    void pressed(QPointF at) override
+    {
+        // A click on the groove moves the fader there. Dragging the handle keeps its offset.
+        const auto g = groove();
+        const double u = horizontal ? (at.x() - g.left()) / g.width() : (g.bottom() - at.y()) / g.height();
+        if (std::abs(u - scale.toUnit(current)) > .06) {
+            commit(scale.fromUnit(u));
+            anchorUnit = scale.toUnit(current);
+        }
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto g = groove();
+        const double u = scale.toUnit(current);
+        if (style == Bars) {
+            p.setPen(colors.muted);
+            p.drawText(QRectF(0, 0, width(), g.top()), Qt::AlignLeft | Qt::AlignVCenter, name);
+            p.setPen(colors.text);
+            p.drawText(QRectF(0, 0, width() - 2, g.top()), Qt::AlignRight | Qt::AlignVCenter, valueText());
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.setBrush(colors.inset);
+            p.drawRoundedRect(g, 3, 3);
+            QRectF fill = g.adjusted(2, 2, -2, -2);
+            fill.setWidth(fill.width() * u);
+            p.fillRect(fill, colors.accent);
+            return;
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(colors.track);
+        p.drawRoundedRect(g, g.width() / 2, g.width() / 2);
+        QRectF fill = g;
+        fill.setTop(g.bottom() - g.height() * u);
+        p.setBrush(colors.accent);
+        p.drawRoundedRect(fill, g.width() / 2, g.width() / 2);
+        if (style == Wide) {
+            p.setPen(colors.muted);
+            QFont small = font();
+            small.setPointSizeF(std::max(6.5, small.pointSizeF() * .8));
+            p.setFont(small);
+            for (double mark : {6., 0., -6., -12., -24., -40.}) {
+                if (mark < scale.min || mark > scale.max)
+                    continue;
+                const double y = g.bottom() - g.height() * scale.toUnit(mark);
+                p.drawLine(QPointF(g.left() - 5, y), QPointF(g.left() - 1, y));
+                p.drawText(QRectF(0, y - 7, g.left() - 7, 14), Qt::AlignRight | Qt::AlignVCenter,
+                           QString::number(mark, 'f', 0).replace('-', QChar(0x2212)));
+            }
+            p.setFont(font());
+        }
+        const double y = g.bottom() - g.height() * u;
+        const double handleWidth = style == Wide ? 34 : 24;
+        const QRectF handle(g.center().x() - handleWidth / 2, y - 6, handleWidth, 12);
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+        p.setBrush(colors.text);
+        p.drawRoundedRect(handle, 3, 3);
+        p.setPen(QPen(colors.inset, 1));
+        p.drawLine(QPointF(handle.left() + 4, y), QPointF(handle.right() - 4, y));
+    }
+    QSize sizeHint() const override
+    {
+        if (style == Bars)
+            return {120, fontMetrics().height() + 22};
+        return {style == Wide ? 64 : 40, 180};
+    }
+    QSize minimumSizeHint() const override
+    {
+        return style == Bars ? QSize(80, fontMetrics().height() + 16) : QSize(style == Wide ? 56 : 32, 110);
+    }
+
+public:
+    Fader(const QString &title, Scale range, double start, const Colors &palette, Style look)
+        : ValueControl(title, std::move(range), start, palette)
+        , style(look)
+    {
+        setObjectName("brick-fader");
+        horizontal = style == Bars;
+        setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
+        setSizePolicy(horizontal ? QSizePolicy::Expanding : QSizePolicy::Fixed,
+                      horizontal ? QSizePolicy::Fixed : QSizePolicy::Expanding);
+    }
+    // The fader shows its value under itself, except for the horizontal bar that already prints it.
+    bool printsValue() const { return style == Bars; }
+    QString text() const { return valueText(); }
+};
+
+// Two-state selector drawn as a slide switch: never a push button, as asked for the portable.
+class Switch : public QAbstractButton
+{
+    Colors colors;
+    QString on, off;
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const double h = 16, w = 30;
+        const QRectF track(1, (height() - h) / 2, w, h);
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+        p.setBrush(isChecked() ? colors.accent : colors.inset);
+        p.drawRoundedRect(track, h / 2, h / 2);
+        const double x = isChecked() ? track.right() - h + 2 : track.left() + 2;
+        p.setPen(Qt::NoPen);
+        p.setBrush(isChecked() ? colors.inset : colors.muted);
+        p.drawEllipse(QRectF(x, track.top() + 2, h - 4, h - 4));
+        p.setPen(isChecked() ? colors.text : colors.muted);
+        p.drawText(QRectF(w + 7, 0, width() - w - 7, height()), Qt::AlignLeft | Qt::AlignVCenter,
+                   isChecked() ? on : off);
+    }
+    QSize sizeHint() const override
+    {
+        const auto fm = fontMetrics();
+        return {38 + std::max(fm.horizontalAdvance(on), fm.horizontalAdvance(off)), std::max(22, fm.height() + 6)};
+    }
+    void nextCheckState() override { setChecked(!isChecked()); }
+
+public:
+    Switch(const QString &title, const QString &onText, const QString &offText, bool checked, const Colors &palette)
+        : colors(palette)
+        , on(onText)
+        , off(offText)
+    {
+        setObjectName("brick-switch");
+        setCheckable(true);
+        setChecked(checked);
+        setAccessibleName(title);
+        setToolTip(title);
+        setFocusPolicy(Qt::StrongFocus);
+        setCursor(Qt::PointingHandCursor);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+};
+
+// Stereo level meter with peak hold and clip counter. A click on the counter clears it.
+class Meter : public QWidget
+{
+    Colors colors;
+    double level[2]{}, held[2]{};
+    int hold[2]{}, clips = 0;
+    static double position(double v) { return std::clamp((20 * std::log10(std::max(1e-6, v)) + 60) / 60, 0., 1.); }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        const int line = fontMetrics().height();
+        const QRect bars = rect().adjusted(0, 0, 0, -line - 2);
+        const int w = (bars.width() - 3) / 2;
+        for (int c = 0; c < 2; ++c) {
+            const QRect bar(bars.left() + c * (w + 3), bars.top(), w, bars.height());
+            p.fillRect(bar, colors.inset);
+            const int filled = int(bar.height() * position(level[c]));
+            QLinearGradient gradient(bar.bottomLeft(), bar.topLeft());
+            gradient.setColorAt(0, colors.ok);
+            gradient.setColorAt(.85, colors.warn);
+            gradient.setColorAt(1, colors.danger);
+            p.fillRect(QRect(bar.left(), bar.bottom() - filled, bar.width(), filled), gradient);
+            const int peak = bar.bottom() - int(bar.height() * position(held[c]));
+            p.fillRect(QRect(bar.left(), peak, bar.width(), 2), colors.text);
+        }
+        p.setPen(clips ? colors.danger : colors.muted);
+        p.drawText(QRect(0, height() - line, width(), line), Qt::AlignCenter,
+                   clips ? QString::number(clips) : QStringLiteral("0"));
+    }
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->position().y() > height() - fontMetrics().height() - 2) {
+            clips = 0;
+            update();
+        }
+    }
+    QSize sizeHint() const override { return {24, 160}; }
+    QSize minimumSizeHint() const override { return {18, 90}; }
+
+public:
+    explicit Meter(const Colors &palette)
+        : colors(palette)
+    {
+        setObjectName("brick-meter");
+        setAccessibleName(QObject::tr("Niveaux gauche et droit"));
+        setToolTip(
+            QObject::tr("Niveaux gauche et droit, crêtes et nombre de clips. Clic sur le nombre : remise à zéro."));
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    }
+    void feed(double left, double right, double peak)
+    {
+        const double values[2]{left, right};
+        for (int c = 0; c < 2; ++c) {
+            level[c] = values[c];
+            if (values[c] >= held[c] || ++hold[c] > 15) {
+                held[c] = values[c];
+                hold[c] = 0;
+            }
+        }
+        if (peak >= 1)
+            ++clips;
+        update();
+    }
+    void reset()
+    {
+        std::fill(std::begin(level), std::end(level), 0.);
+        std::fill(std::begin(held), std::end(held), 0.);
+        clips = 0;
+        update();
+    }
+    int clipCount() const { return clips; }
+    double left() const { return level[0]; }
+};
+
+// Probe: scrolling spectrogram or instant spectrum of the 31 third-octave bands.
+class Scope : public QWidget
+{
+    QImage image{200, 31, QImage::Format_RGB32};
+    double bands[31]{}, lr[2]{};
+    int clips = 0;
+    bool spectrum;
+    Colors colors;
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        const int line = fontMetrics().height();
+        const QRect plot(0, 0, width(), height() - line - 4);
+        if (spectrum) {
+            p.fillRect(plot, colors.inset);
+            const double w = plot.width() / 31.;
+            for (int j = 0; j < 31; ++j) {
+                const double x = std::clamp((20 * std::log10(std::max(1e-6, bands[j])) + 90) / 90, 0., 1.);
+                p.fillRect(QRectF(plot.left() + j * w + 1, plot.bottom() - plot.height() * x, w - 2, plot.height() * x),
+                           colors.accent);
+            }
+        } else {
+            p.drawImage(plot, image);
+        }
+        p.setPen(clips ? colors.danger : colors.muted);
+        p.drawText(QRect(0, height() - line, width(), line), Qt::AlignLeft | Qt::AlignVCenter,
+                   QString("G %1    D %2    Clip %3").arg(db(lr[0]), db(lr[1])).arg(clips));
+    }
+    static QString db(double v)
+    {
+        return v > 1e-5 ? QString::number(20 * std::log10(v), 'f', 1).replace('-', QChar(0x2212)) : QString("−∞");
+    }
+
+public:
+    Scope(const Colors &palette, bool instant, int height)
+        : spectrum(instant)
+        , colors(palette)
+    {
+        setObjectName(instant ? "brick-spectrum" : "brick-spectrogram");
+        setFixedHeight(height);
+        image.fill(colors.inset);
+        setAccessibleName(instant ? QObject::tr("Spectre instantané") : QObject::tr("Spectrographe"));
+    }
+    void feed(const StereoProbe::Frame &f)
+    {
+        std::copy(std::begin(f.bands), std::end(f.bands), std::begin(bands));
+        for (int j = 0; j < 31; j++) {
+            auto row = (QRgb *)image.scanLine(30 - j);
+            std::memmove(row, row + 1, 199 * sizeof(QRgb));
+            double x = std::clamp((20 * std::log10(std::max(1e-6, f.bands[j])) + 90) / 90, 0., 1.);
+            row[199] = qRgb(14 + 125 * x, 22 + 198 * x, 27 + 193 * x);
+        }
+        lr[0] = f.left;
+        lr[1] = f.right;
+        if (f.peak >= 1)
+            clips++;
+        update();
+    }
+    void reset()
+    {
+        image.fill(colors.inset);
+        std::fill(std::begin(bands), std::end(bands), 0.);
+        lr[0] = lr[1] = 0;
+        clips = 0;
+        update();
+    }
+};
+
+// One frame per DSP: title, its Actif/Contourné switch when the state is not a constant, then the controls.
+class Panel : public QFrame
+{
+    QVBoxLayout *stack;
+    QHBoxLayout *head;
+
+public:
+    QGridLayout *grid;
+    Panel(const QString &title, const Colors &colors)
+    {
+        setObjectName("brick-panel");
+        setFrameShape(QFrame::StyledPanel);
+        setProperty("brickPanel", true);
+        stack = new QVBoxLayout(this);
+        stack->setContentsMargins(6, 4, 6, 6);
+        stack->setSpacing(4);
+        head = new QHBoxLayout;
+        auto label = new QLabel(title);
+        label->setObjectName("brick-panel-title");
+        label->setTextFormat(Qt::PlainText);
+        auto font = label->font();
+        font.setBold(true);
+        label->setFont(font);
+        auto palette = label->palette();
+        palette.setColor(QPalette::WindowText, colors.text);
+        label->setPalette(palette);
+        head->addWidget(label, 1);
+        stack->addLayout(head);
+        grid = new QGridLayout;
+        grid->setSpacing(4);
+        stack->addLayout(grid);
+    }
+    void addHeader(QWidget *widget) { head->addWidget(widget); }
+    void addRow(QWidget *widget) { stack->addWidget(widget); }
+};
+} // namespace Mixer

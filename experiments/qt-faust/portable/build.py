@@ -59,6 +59,7 @@ for file in gen.glob("*.hpp"):
     shutil.copy2(file,out)
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
+shutil.copy2("engine/src/contract/portable-eq.json",out/"sources")
 shutil.move(out/"Profile.h",out/"sources"/"Profile.h")
 shutil.copy2("console.png",out)
 shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")

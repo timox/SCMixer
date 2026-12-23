@@ -100,6 +100,17 @@ class ProfileTest(unittest.TestCase):
             self.assertEqual(hexed("layoutJsonHex")["interface"], bricks)
             self.assertEqual(hexed("constantsJsonHex"), constants)
             self.assertFalse((out / "TouchOscProfile.h").exists())
+            self.assertIn("hasOutputEq=false", header)
+            eq = [{"lowFreq": 120, "band1Enabled": True, "band1Name": "Kick"}, {}]
+            generate(json.dumps(data | {"outputEq": eq}), out)
+            header = (out / "Profile.h").read_text()
+            self.assertIn("hasOutputEq=true", header)
+            self.assertEqual(hexed("outputEqJsonHex"), eq)
+            self.assertIn("lowRs", hexed("eqContractJsonHex")["controls"])
+            for bad in ([{}], [{"lowFreq": 5}, {}], [{"band1Enabled": 1}, {}], [{"unknown": 1}, {}],
+                        [{"band1Name": "a\nb"}, {}], [{"lowMidFreq": 5000}, {}]):
+                with self.assertRaises(ValueError):
+                    generate(json.dumps(data | {"outputEq": bad}), out)
             for bad in (
                 bricks | {"knob": "dial"},
                 bricks | {"probe": "scope"},
