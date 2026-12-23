@@ -119,7 +119,7 @@ def verify():
             kernel.FreeLibrary(module)
     print(info, flush=True)
     env = dict(os.environ, PATH=r"C:\Windows\System32;C:\Windows")
-    qualification = ["--verify-touchosc-audio"] if os.environ.get("VERIFY_TOUCHOSC_AUDIO") == "true" else []
+    qualification = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
     for options in [[], ["--generic"]]:
         subprocess.run([exe, "--test", *qualification, *options], env=env, check=True, timeout=120)
 

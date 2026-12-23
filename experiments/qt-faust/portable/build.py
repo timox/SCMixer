@@ -39,9 +39,9 @@ run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
-verify = ["--verify-touchosc-audio"] if os.environ.get("VERIFY_TOUCHOSC_AUDIO") == "true" else []
+verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
 for option in [[],["--generic"]]:
-    report = Path("touchosc-audio-test.txt")
+    report = Path("audio-test.txt")
     if verify:
         report.unlink(missing_ok=True)
     try:
@@ -49,7 +49,7 @@ for option in [[],["--generic"]]:
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
-            shutil.copy2(report, out/("touchosc-audio-x64.txt" if option else "touchosc-audio-native.txt"))
+            shutil.copy2(report, out/("audio-x64.txt" if option else "audio-native.txt"))
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
@@ -59,11 +59,8 @@ for file in gen.glob("*.hpp"):
     shutil.copy2(file,out)
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
-for header in ["Profile.h", "TouchOscProfile.h"]:
-    shutil.move(out/header,out/"sources"/header)
+shutil.move(out/"Profile.h",out/"sources"/"Profile.h")
 shutil.copy2("console.png",out)
-if Path("touchosc.png").is_file():
-    shutil.copy2("touchosc.png",out)
 shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
