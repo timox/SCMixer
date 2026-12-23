@@ -339,6 +339,11 @@ test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme
   assert.equal((await save([{ point: 'lane-master@entry', mode: 'unknown' }])).status, 400);
 });
 
+// Programme d'un couloir du graphe portable, sans les opérations de l'exécuteur.
+const opsOf = (graph, predicate) => graph.lanes.find(predicate).ops;
+const variantOp = (ops, suffix) => ops.find((op) => op.familyName?.endsWith(suffix));
+const variantValue = (op, name) => op.args[op.controls.find((c) => c.label === name).control];
+
 test('Console portable : lire le modèle enregistré sans modifier la session ni envoyer de code', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
@@ -354,12 +359,32 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   };
   const first = await get();
   assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.deepEqual(first.body.first, [1, 3, 5, 7, 1, 3]);
+  const { graph } = first.body;
+  assert.equal(graph.format, 'scmixer.graph.v1');
+  assert.deepEqual(
+    graph.lanes.filter((l) => l.kind === 'source').map((l) => l.inputs),
+    [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [7, 8],
+    ],
+  );
+  assert.deepEqual(
+    graph.lanes.filter((l) => l.kind === 'output').map((l) => [l.outputId, l.physical]),
+    [
+      ['master', 1],
+      ['cue', 3],
+    ],
+  );
+  assert.deepEqual(graph.order.slice(-2), ['lane-master', 'lane-cue']);
   assert.match(first.body.revision, /^[a-f0-9]{64}$/);
   assert.equal((await get()).body.revision, first.body.revision);
-  assert.equal(first.body.outputEq[0].highFreq, 8000);
-  assert.equal(first.body.outputEq[0].lowFreq, 200);
-  assert.ok(!first.body.constants.some((entry) => entry.strip === 'master' && entry.stage === 'eq'));
+  const eq = opsOf(graph, (l) => l.outputId === 'master').find((op) => op.kind === 'outputEq');
+  assert.equal(eq.args.eqHighFreq, 8000);
+  assert.equal(eq.args.eqLowFreq, 200);
+  // Chaque SynthDef n'est construite qu'une fois pour tous les couloirs de même largeur.
+  assert.equal(new Set(graph.defs.map((d) => d.name)).size, graph.defs.length);
   const lane = model.content.lanes[0];
   lane.steps[1].variant.values = { bassDb: -8 };
   lane.steps[2].bypass = false;
@@ -367,40 +392,55 @@ test('Console portable : lire le modèle enregistré sans modifier la session ni
   lane.steps.at(-1).settings.volume = 0.5;
   const result = await edit();
   assert.equal(result.status, 200, JSON.stringify(result.body));
-  assert.equal(result.body.strips[0][4], -8);
   assert.notEqual(result.body.revision, first.body.revision);
-  assert.equal(result.body.strips[0][7], 1);
-  assert.equal(result.body.strips[0][10], 1);
-  assert.ok(Math.abs(result.body.strips[0][8] + 6.0206) < 0.001);
-  assert.doesNotMatch(JSON.stringify(result.body), /platines|formula|variant/);
+  const ops = opsOf(result.body.graph, (l) => l.sourceId === lane.sourceId);
+  assert.equal(variantValue(variantOp(ops, 'DJ EQ 4'), 'bassDb'), -8);
+  assert.equal(variantOp(ops, 'DJ VCF').bypass, undefined);
+  assert.equal(ops.find((op) => op.kind === 'mix').args.volume, 0.5);
+  assert.deepEqual(
+    result.body.graph.lanes[0].destinations.map((d) => d.mute),
+    [false, false],
+  );
+  // Seule la formule validée transporte la variante : aucun code SuperCollider dans le graphe.
+  assert.doesNotMatch(JSON.stringify(result.body), /SynthDef|ReplaceOut|NamedControl/);
   lane.mute = true;
   const master = model.content.lanes.find((l) => l.outputId === 'master');
   master.mute = true;
-  const muted = await edit();
-  assert.equal(muted.body.strips[0][9], 1);
-  assert.equal(muted.body.strips[4][9], 1);
-  assert.equal(muted.body.strips[5][9], 0);
+  const muted = (await edit()).body.graph;
+  assert.equal(muted.lanes[0].mute, true);
+  assert.equal(muted.lanes.find((l) => l.outputId === 'master').mute, true);
+  assert.equal(muted.lanes.find((l) => l.outputId === 'cue').mute, undefined);
   master.solo = true;
   assert.match((await edit()).body.error.message, /Solo/);
   master.solo = false;
-  for (const step of lane.steps.slice(1, 3)) {
-    step.channels = { first: 2, width: 1 };
-    assert.match((await edit()).body.error.message, /paire stéréo/);
-    step.channels = { first: 1, width: 2 };
-    assert.equal((await edit()).status, 200);
-  }
+  // Une étape limitée à une voie reste dans le graphe avec ses canaux.
+  lane.steps[1].channels = { first: 2, width: 1 };
+  const narrow = await edit();
+  assert.equal(narrow.status, 200, JSON.stringify(narrow.body));
+  const narrowOp = variantOp(
+    opsOf(narrow.body.graph, (l) => l.sourceId === lane.sourceId),
+    'DJ EQ 4',
+  );
+  assert.deepEqual([narrowOp.args.mxFirst, narrowOp.args.mxCount], [1, 1]);
+  lane.steps[1].channels = { first: 1, width: 2 };
   lane.steps[0].settings.dcBlock = true;
-  assert.deepEqual((await edit()).body.stripOptions[0], [1, 0, 0, 1, 0]);
+  const dc = (await edit()).body.graph;
+  assert.equal(opsOf(dc, (l) => l.sourceId === lane.sourceId).find((op) => op.kind === 'inputGain').args.dcBlock, 1);
   lane.steps[0].settings.dcBlock = false;
   lane.steps[1].variant.formula = 'input';
   assert.equal((await edit()).status, 400);
   assert.deepEqual(h.store.load(), before);
 });
 
-test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', async (t) => {
+test('Maquette Mixer : compresseurs par platine, entrées groupées et paires séparées', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const post = (body) => h.call('POST', '/api/presets', body);
+  const portable = async (id) => {
+    const result = await h.call('GET', '/api/presets/' + id + '/portable');
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body.graph;
+  };
   const stock = await post({ name: 'Mixxx · 4 platines', template: 'fourStereo' });
   assert.equal(stock.status, 201);
   assert.equal((await h.call('POST', '/api/presets/' + stock.body.id + '/apply')).status, 200);
@@ -417,13 +457,14 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
     assert.equal(added.status, 200, JSON.stringify(added.body));
   }
   const edited = await post({ name: 'Quatre compresseurs', template: 'session' });
-  assert.equal(edited.status, 201);
-  const result = await h.call('GET', '/api/presets/' + edited.body.id + '/portable');
-  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const four = await portable(edited.body.id);
   assert.deepEqual(
-    result.body.program.map((chain) => chain.filter(([kind]) => kind === 2).length),
+    four.lanes.filter((l) => l.kind === 'source').map((l) => l.ops.filter((op) => op.kind === 'dyn').length),
     [1, 1, 1, 1],
   );
+  const dyn = four.lanes[0].ops.find((op) => op.kind === 'dyn');
+  assert.equal(dyn.family, 'bandCompressor');
+  assert.ok(dyn.controls.some((c) => c.control === 'lowThresholdDb'));
 
   for (const { id } of h.store.load().sources) assert.equal((await h.call('DELETE', '/api/sources/' + id)).status, 204);
   const source = await h.call('POST', '/api/sources', {
@@ -431,10 +472,13 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
     inputs: [9, 11, 13, 15].map((first) => ({ first, width: 2 })),
   });
   assert.equal(source.status, 201);
+  // Une source de huit voies forme une seule tranche : le portable suit le routage du modèle.
   const grouped = await post({ name: 'Groupé', template: 'session' });
-  const invalid = await h.call('GET', '/api/presets/' + grouped.body.id + '/portable');
-  assert.equal(invalid.status, 400);
-  assert.match(invalid.body.error.message, /Mixxx groupé.*séparez les paires/);
+  const wide = await portable(grouped.body.id);
+  const wideLane = wide.lanes.find((l) => l.sourceId === source.body.id);
+  assert.equal(wideLane.width, 8);
+  assert.deepEqual(wideLane.inputs, [9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.ok(wide.defs.some((d) => d.name === 'mx_mix_8'));
   const root = (await h.call('GET', '/api/lanes')).body.find((lane) => lane.sourceId === source.body.id);
   const split = await h.call('PATCH', '/api/lanes/' + root.id + '/steps/' + root.steps[0].id, {
     revision: root.revision,
@@ -450,34 +494,24 @@ test('Maquette Mixer : distinguer quatre compresseurs des entrées groupées', a
   });
   assert.equal(compressor.status, 200);
   const separated = await post({ name: 'Quatre branches stéréo', template: 'session' });
-  const resultOnBranches = await h.call('GET', '/api/presets/' + separated.body.id + '/portable');
-  assert.equal(resultOnBranches.status, 200, JSON.stringify(resultOnBranches.body));
-  assert.deepEqual(resultOnBranches.body.program[0][0].slice(0, 5), [2, 0, 1, 250, 4000]);
+  const pairs = (await portable(separated.body.id)).lanes.find((l) => l.sourceId === source.body.id);
+  assert.deepEqual(
+    pairs.ops.filter((op) => op.kind === 'laneTap' && op.args?.pairIndex > 0).map((op) => op.args.pairIndex),
+    [1, 2, 3, 4, 1],
+  );
+  assert.ok(pairs.ops.some((op) => op.kind === 'dyn' && op.bus > 0));
+  assert.equal(pairs.ops.filter((op) => op.kind === 'laneSum').length, 3);
   const review = (await h.call('GET', '/api/presets/' + separated.body.id + '/mixer-preview')).body;
   assert.deepEqual(
     review.columns.map(({ first }) => first),
-    [9, 11, 13, 15],
+    [9],
   );
-  assert.match(review.columns[0].steps[0].label, /Compresseur multibande/);
-  assert.equal(review.columns[0].steps[0].portableTag, 'bandCompressor');
+  assert.equal(review.problems, undefined);
   const live = (await h.call('GET', '/api/state')).body.engine.mixerCheck;
-  assert.equal(live.strips, 4);
-  assert.deepEqual(live.problems, []);
-  const step = compressor.body.lane.steps[0];
-  const removed = await h.call(
-    'DELETE',
-    '/api/lanes/' + firstPair + '/steps/' + step.id + '?revision=' + compressor.body.lane.revision,
-  );
-  assert.equal(removed.status, 200);
-  const simple = await post({ name: 'Quatre branches sans dynamique', template: 'session' });
-  const resultOnSimple = await h.call('GET', '/api/presets/' + simple.body.id + '/portable');
-  assert.equal(resultOnSimple.status, 200, JSON.stringify(resultOnSimple.body));
-  assert.deepEqual(resultOnSimple.body.first, [9, 11, 13, 15, 1, 3]);
-  assert.deepEqual(resultOnSimple.body.program, [[], [], [], []]);
-  assert.deepEqual((await h.call('GET', '/api/state')).body.engine.mixerCheck, { strips: 4, problems: [] });
+  assert.deepEqual(live, { strips: 1, problems: [] });
 });
 
-test('Maquette : nombre de tranches réel et ordre des effets conservé dans le programme compilé', () => {
+test('Maquette : nombre de tranches réel et ordre des effets conservé dans le graphe', () => {
   const snapshot = storedSession(fourStereoSession(emptySession()));
   const source = snapshot.sources[0];
   const lane = snapshot.lanes.find(({ sourceId }) => sourceId === source.id);
@@ -493,7 +527,7 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   fixedEq.variant.values = { bassDb: -6 };
   lane.steps = [lane.steps[0], vcf, eq, fixedEq, lane.steps.at(-1)];
   const outputs = snapshot.lanes.filter((l) => l.kind === 'output');
-  const profile = (count) =>
+  const model = (count) =>
     portableModel({
       content: {
         ...snapshot,
@@ -502,23 +536,25 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
       },
     });
   for (const count of [1, 2, 3]) {
-    const result = profile(count);
-    assert.deepEqual(result.first, [...[1, 3, 5].slice(0, count), 1, 3]);
-    assert.equal(result.strips.length, count + 2);
-    assert.equal(result.program.length, count);
+    const { graph } = model(count);
+    assert.equal(graph.lanes.filter((l) => l.kind === 'source').length, count);
+    assert.equal(graph.lanes.length, count + 2);
   }
-  const result = profile(1);
+  const { graph, bricks } = model(1);
+  const ops = graph.lanes[0].ops;
+  // Sans étage fixe intermédiaire, le gain d'entrée suit la lecture, puis les étapes dans l'ordre du couloir
+  // (même règle que sourcePlan dans lane-plan.js).
   assert.deepEqual(
-    result.program[0].map((step) => step.slice(0, 3)),
-    [
-      [1, 1, 0],
-      [0, 1, 1],
-      [0, 0, 1],
-    ],
+    ops.map((op) => op.familyName ?? op.kind),
+    ['input', 'Entrée', 'SC-DSP - DJ VCF', 'SC-DSP - DJ EQ 4', 'SC-DSP - DJ EQ 4', 'Mix'],
   );
-  assert.equal(result.program[0][2].at(-1), -6);
-  assert.deepEqual(result.program[0][0].slice(5), [1, 0.6, 0, 1, 2]);
-  assert.deepEqual(result.stripOptions[0], [1, 0, 2, 2.24, -0.125]);
+  assert.equal(variantValue(ops[4], 'bassDb'), -6);
+  assert.equal(ops[3].def, ops[4].def);
+  assert.deepEqual([ops[0].args.mul, ops[0].args.add], [2.24, -0.125]);
+  assert.equal(ops[1].args.dcBlock, 1);
+  assert.equal(ops[5].args.controlLag, 2);
+  assert.ok(bricks.find((f) => f.id === 'mix').params.some((p) => p.key === 'mix.cue'));
+  assert.equal(bricks.find((f) => f.id === 'input').movable, false);
 });
 
 test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
@@ -558,42 +594,45 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.notEqual(variants[0].id, variants[1].id);
   assert.ok(variants.every((step) => step.model && step.settings));
   assert.equal(model.columns.length, 4);
+  const family = (suffix) => model.bricks.find((f) => f.name.endsWith(suffix)).id;
+  const eqId = family('DJ EQ 4'),
+    vcfId = family('DJ VCF');
   assert.deepEqual(
     model.bricks.map(({ id }) => id),
-    ['input', 'eq', 'vcf', 'mix', 'output'],
+    [eqId, vcfId, 'input', 'mix', 'output.infraHpf', 'output.sideHpf', 'output.eq', 'output.mix', 'output.clipper'],
   );
-  assert.deepEqual(model.bricks[2].params[0], { key: 'vcf.enabled', name: 'Actif', brick: 'switch' });
+  assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.enabled', name: 'Actif', brick: 'switch' });
   assert.equal(model.portableEq.controls.lowFreq.default, 200);
   assert.deepEqual(initial.layout, {});
   assert.equal(model.executable, null);
   const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
   const layout = {
-    labels: { gain: 'Trim' },
     interface: {
       knob: 'drag',
       fader: 'wide',
       probe: 'spectrum',
       tabs: ['Filtre'],
-      dsp: { vcf: { tab: 1, knob: 'arc' }, output: { fader: 'bars' } },
-      constants: ['eq.body', 'vcf.resonance'],
+      dsp: { [vcfId]: { tab: 1, knob: 'arc' }, 'output.mix': { fader: 'bars' } },
+      constants: [eqId + '.mxVar1', 'input.dcBlock'],
     },
   };
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
-    { ...layout.interface, dsp: { vcf: { tab: 2 } } },
+    { ...layout.interface, dsp: { [vcfId]: { tab: 2 } } },
     { ...layout.interface, dsp: { mix: { tab: 1 } } },
-    { ...layout.interface, dsp: { multiband: { tab: 0 } } },
-    { ...layout.interface, constants: ['eq.missing'] },
-    { ...layout.interface, constants: ['multiband.low.bypass'] },
-    { ...layout.interface, constants: ['eq.body', 'eq.body'] },
+    { ...layout.interface, dsp: { 'output.eq': { tab: 1 } } },
+    { ...layout.interface, dsp: { bandCompressor: { tab: 0 } } },
+    { ...layout.interface, constants: [eqId + '.missing'] },
+    { ...layout.interface, constants: ['bandCompressor.lowBypass'] },
+    { ...layout.interface, constants: ['input.dcBlock', 'input.dcBlock'] },
     { ...layout.interface, tabs: ['Filtre', 'Filtre'] },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));
   }
-  for (const legacy of [{ console: true }, { studio: {} }, { touchosc: {} }, { verticalEq: true }])
+  for (const legacy of [{ console: true }, { studio: {} }, { touchosc: {} }, { labels: { gain: 'Trim' } }])
     assert.equal((await h.call('PUT', modelPath + '/layout', { ...draft, layout: legacy })).status, 400);
   const saved = await h.call('PUT', modelPath + '/layout', draft);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -609,9 +648,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.model, { id: created.id, ...latest });
   assert.deepEqual(exported.body.layout, layout);
-  assert.equal(exported.body.graph, undefined);
-  assert.deepEqual(exported.body.first, [1, 3, 5, 7, 1, 3]);
-  assert.ok(exported.body.constants.some(({ stage }) => stage.endsWith('DJ VCF')));
+  assert.equal(exported.body.format, 'scmixer.mixer.v3');
+  assert.equal(exported.body.graph.format, 'scmixer.graph.v1');
+  assert.equal(exported.body.graph.lanes.length, 6);
+  assert.equal(exported.body.graph.sources, undefined);
   const executable = {
     model: exported.body.model,
     run: '12345',

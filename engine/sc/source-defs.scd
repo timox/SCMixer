@@ -55,6 +55,15 @@
 // Contrôle continu lissé par le controlLag de son groupe (Lag.kr ; lagTime 0 = valeur directe).
 ~mxLg = { |group, field, default| ~mxCtl.(group, field, default).lag(~mxCtl.(group, \controlLag, 0)) };
 
+// Entrées et sorties de bus d'un étage. Une SynthDef construite avec la métadonnée mxPortable lit l'entrée
+// stéréo (SoundIn) et écrit le bus 0 : FaustCollision la traduit pour l'exécutable portable
+// (experiments/qt-faust/portable). Le routage entre étages est alors fait par l'exécuteur du portable.
+~mxPortable = { UGen.buildSynthDef.metadata[\mxPortable] == true };
+// Valeurs du modèle figées dans une SynthDef portable (arguments lus une fois à la création, ex. limiterDurMs).
+~mxPortableValues = ~mxPortableValues ? ();
+~mxIn = { |bus, w| if(~mxPortable.()) { SoundIn.ar((0..(w - 1))) } { In.ar(bus, w) } };
+~mxReplaceOut = { |bus, sig| if(~mxPortable.()) { Out.ar(0, sig) } { ReplaceOut.ar(bus, sig) } };
+
 // Compression liée : un seul signal de contrôle (maximum des valeurs absolues) pour tous les canaux.
 // dsp:begin mxLinkedControl
 ~mxLinkedControl = { |sig, width| if(width > 1) { sig.abs.reduce(\max) } { sig } };
@@ -211,11 +220,11 @@
   SynthDef(name, {
     var bus = \bus.kr(0);
     var lg = { |field, default| ~mxLg.(nil, field, default) };
-    var route = ~mxChannelRoute.(In.ar(bus, w)), dry = route[0];
+    var route = ~mxChannelRoute.(~mxIn.(bus, w)), dry = route[0];
     var cutoff = lg.(\freq, freqDefault).linexp(0, 1, lg.(\minHz, 20), lg.(\maxHz, 20000));
     var filtered = filter.(dry, cutoff, lg);
     // L'interpolation linéaire garde l'unité sur un matériau corrélé pendant la bascule.
-    ReplaceOut.ar(bus, route[1].(dry + ((filtered - dry) * lg.(\enabled, 0))))
+    ~mxReplaceOut.(bus, route[1].(dry + ((filtered - dry) * lg.(\enabled, 0))))
   })
 };
 // dsp:end mxPassDef
@@ -251,32 +260,33 @@
         Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0)))
       });
       // graph:end inputRead
-      ReplaceOut.ar(bus, sig);
+      ~mxReplaceOut.(bus, sig);
     })),
     // dsp:end mx_in_{width}
     // dsp:begin mx_smoothing_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\smoothing), { |bus|
-      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
+      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
       // graph:begin smoothInput
       sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
       // graph:end smoothInput
-      ReplaceOut.ar(bus, route[1].(sig));
+      ~mxReplaceOut.(bus, route[1].(sig));
     })),
     // dsp:end mx_smoothing_{width}
     // dsp:begin mx_inputCompressor_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus, keyBus=0|
-      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
+      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
       // Si la source de commande suit cette piste, son dernier bloc reste disponible.
-      var control = Select.ar(keyBus > 0, [linked.(sig, w), InFeedback.ar(keyBus, 1)]);
+      var key = if(~mxPortable.()) { SoundIn.ar(w) } { InFeedback.ar(keyBus, 1) };
+      var control = Select.ar(keyBus > 0, [linked.(sig, w), key]);
       // graph:begin compressInput
       sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
       // graph:end compressInput
-      ReplaceOut.ar(bus, route[1].(sig));
+      ~mxReplaceOut.(bus, route[1].(sig));
     })),
     // dsp:end mx_inputCompressor_{width}
     // dsp:begin mx_inputGain_{width}
     ~mxFinalizeTrace.(SynthDef(name.(\inputGain), { |bus, meterId=0|
-      var sig = In.ar(bus, w);
+      var sig = ~mxIn.(bus, w);
       // graph:begin inputGain
       sig = ~mxTraceStage.(\input, \inputGain, {
         var dry = sig * ~mxLg.(nil, \gain, 1);
@@ -287,21 +297,21 @@
       if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
         SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)
       };
-      ReplaceOut.ar(bus, sig);
+      ~mxReplaceOut.(bus, sig);
     })),
     // dsp:end mx_inputGain_{width}
 
     // dsp:begin mx_eq_{width}
     SynthDef(name.(\eq), { |bus|
-      var route = ~mxChannelRoute.(In.ar(bus, w));
-      ReplaceOut.ar(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
+      var route = ~mxChannelRoute.(~mxIn.(bus, w));
+      ~mxReplaceOut.(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
     }),
 
     // dsp:end mx_eq_{width}
 
     // EQ neutre : graphe distinct, sans UGen d'égalisation.
     SynthDef(name.(\eqdirect), { |bus|
-      ReplaceOut.ar(bus, In.ar(bus, w));
+      ~mxReplaceOut.(bus, ~mxIn.(bus, w));
     }),
 
     // dsp:begin mx_hpHPF_{width}
@@ -371,16 +381,21 @@
 
     // dsp:begin mx_pitch_{width}
     SynthDef(name.(\pitch), { |bus|
-      var route = ~mxChannelRoute.(In.ar(bus, w)), sig = route[0];
+      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
-      var window = \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds);
-      var shifted = if(UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) { sig } {
-        PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, lg.(\pitchDispersion, 0),
-          lg.(\timeDispersion, 0.01), lg.(\mul, 1), lg.(\add, 0))
+      // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.
+      var window = if(~mxPortable.()) { ~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds } {
+        \windowSize.ir(~mxPitchWindowMaxSeconds) }.min(~mxPitchWindowMaxSeconds);
+      // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).
+      var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }) { sig } {
+        // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :
+        // les dispersions de PitchShift sont aléatoires.
+        PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\pitchDispersion, 0) },
+          if(~mxPortable.()) { 0 } { lg.(\timeDispersion, 0.01) }, lg.(\mul, 1), lg.(\add, 0))
       };
       // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
-      ReplaceOut.ar(bus, route[1].(XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1))));
+      ~mxReplaceOut.(bus, route[1].(XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1))));
     }),
     // dsp:end mx_pitch_{width}
 
@@ -390,7 +405,7 @@
     ~mxFinalizeTrace.(SynthDef(name.(\dyn), { |bus|
       // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut
       // sinon rester dans leur état et ressortir à la première bande réactivée.
-      var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus, w))), sig = route[0];
+      var route = ~mxChannelRoute.(Sanitize.ar(~mxIn.(bus, w))), sig = route[0];
       var cl = { |field, default| ~mxLg.(\crossover, field, default) };
       // graph:begin crossoverBands
       var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
@@ -409,7 +424,7 @@
       var processed = results.collect { |r| r[0] };
       var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });
       // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
-      ReplaceOut.ar(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));
+      ~mxReplaceOut.(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));
     })),
     // dsp:end mx_dyn_{width}
 
@@ -417,7 +432,7 @@
     // retrait ; rampe linéaire de fadeSeconds, avant /n_free (graph.scd).
     // dsp:begin mx_mix_{width}
     SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|
-      var input = In.ar(bus, w);
+      var input = ~mxIn.(bus, w);
       var lg = { |field, default| ~mxLg.(nil, field, default) };
       var volume = lg.(\volume, 1);
       var cue = lg.(\cue, 0);
@@ -430,7 +445,8 @@
       var splayLevel = lg.(\splayLevel, 1);
       var center = lg.(\center, 0);
       var levelComp = lg.(\levelComp, 0.5);
-      var level = volume * (1 - mute) * if(UGen.buildSynthDef.metadata[\mxFileToMaster] == true) { 1 } { VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0) };
+      // Portable : volume, muet et envois Master/Cue sont appliqués par l'exécuteur ; l'étage garde le placement.
+      var level = if(~mxPortable.()) { 1 } { volume * (1 - mute) * if(UGen.buildSynthDef.metadata[\mxFileToMaster] == true) { 1 } { VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0) } };
       var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {
         // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
         var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });
@@ -450,9 +466,11 @@
         (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
       };
       // Détection liée avant volume, panoramique, mute, solo et envois.
-      Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));
-      Out.ar(out, masterSig);
-      Out.ar(cueOut, cueSig);
+      if(~mxPortable.()) { Out.ar(0, stereo) } {
+        Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));
+        Out.ar(out, masterSig);
+        Out.ar(cueOut, cueSig);
+      };
     })
     // dsp:end mx_mix_{width}
   ]

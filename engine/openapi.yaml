@@ -1627,34 +1627,16 @@ paths:
       summary: Préparer les réglages numériques de la console Windows sans appliquer le modèle ni contacter GitHub
       responses:
         "200":
-          description: Premiers canaux des tranches stéréo puis Master et Cue. Chaque ligne contient gain, air, présence, corps, grave, fréquence, Q, filtre, volume, muet et Cue. Niveaux en dB.
+          description: Graphe de l’exécutable portable et familles de briques. Refus 400 avec chaque étape non disponible (VST3, lecteur de fichier, solo, boucle de routage).
           content:
             application/json:
               schema:
                 type: object
-                required: [first, strips, revision, constants]
+                required: [graph, bricks, revision]
                 properties:
                   revision: { type: string, description: Empreinte du modèle sauvegardé utilisée pour associer la maquette }
-                  constants:
-                    type: array
-                    items:
-                      type: object
-                      required: [strip, stage, settings]
-                      properties:
-                        strip: { type: string }
-                        stage: { type: string }
-                        settings: { type: object, additionalProperties: true }
-                  first: { type: array, minItems: 3, maxItems: 130, items: { type: integer, minimum: 1, maximum: 255 } }
-                  program:
-                    type: array
-                    description: Effets de chaque tranche dans l’ordre du circuit, avec contrôles exportés ou constants.
-                    items: { type: array, items: { type: array, items: { type: number } } }
-                  stripOptions:
-                    type: array
-                    description: Par tranche, coupe-DC, lissages du gain d’entrée et du volume en secondes, multiplication et offset de la lecture.
-                    items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
-                  stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
-                  strips: { type: array, minItems: 3, maxItems: 130, items: { type: array, minItems: 11, maxItems: 11, items: { type: number } } }
+                  graph: { $ref: "#/components/schemas/PortableGraph" }
+                  bricks: { $ref: "#/components/schemas/PortableBricks" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /api/presets/{id}/mixer-preview:
@@ -1669,16 +1651,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [columns, common, outputs, revision]
+                required: [columns, buses, outputs, revision]
                 properties:
                   revision: { type: string }
                   columns:
                     type: array
+                    description: Une tranche par couloir de source, dans l’ordre du modèle.
                     items:
                       type: object
                       properties:
                         name: { type: string }
-                        first: { type: integer, minimum: 1 }
+                        first: { type: integer, minimum: 1, description: Premier canal physique de la source. }
                         steps:
                           type: array
                           items:
@@ -1687,11 +1670,11 @@ paths:
                             properties:
                               label: { type: string }
                               bypass: { type: boolean }
-                              portableTag: { type: [string, 'null'], description: Identifiant du traitement pris en charge dans ce contexte. }
-                  common: { type: array, items: { type: object } }
+                              portableTag: { type: [string, 'null'], description: Étage ou type de l’étape ; null pour un VST3, absent du portable. }
+                  buses: { type: array, items: { type: object } }
                   outputs: { type: array, items: { type: object } }
                   problems: { type: array, items: { type: string } }
-                  profile: { type: object, description: Profil Mixer numérique lorsqu’il est compilable. }
+                  portable: { $ref: "#/components/schemas/PortableGraph" }
         "404": { $ref: "#/components/responses/Error" }
   /api/models:
     get:
@@ -2331,7 +2314,7 @@ components:
         dsp:
           type: object
           description: Onglet et variantes par traitement. L’onglet 0 est Mixeur, n désigne le n-ième onglet ajouté.
-          propertyNames: { enum: [input, eq, vcf, multiband, mix, output] }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Identifiant d’une famille de PortableBricks. }
           additionalProperties:
             type: object
             additionalProperties: false
@@ -2341,14 +2324,13 @@ components:
               fader: { enum: [classic, wide, bars] }
         constants:
           type: array
-          description: Paramètres figés à la valeur du modèle, sous la forme traitement.paramètre (eq.body, multiband.low.attackMs).
-          items: { type: string, pattern: '^(input|eq|vcf|multiband|mix|output)\.[A-Za-z.]+$' }
+          description: Réglages figés à la valeur du modèle et masqués, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
+          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
     ConsoleLayout:
       type: object
       additionalProperties: false
       properties:
         interface: { $ref: "#/components/schemas/PortableInterface" }
-        labels: { type: object, additionalProperties: { type: string, maxLength: 12 } }
         columnLabels: { type: object, additionalProperties: { type: string, maxLength: 32 } }
         columnOrder: { type: array, items: { type: integer, minimum: 0, maximum: 127 } }
     ModelLayout:
@@ -2370,7 +2352,7 @@ components:
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     PortableModel:
       type: object
-      required: [id, name, revision, eventRevision, graph, columns, common, outputs, maquette, executable]
+      required: [id, name, revision, eventRevision, graph, columns, buses, outputs, maquette, executable]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2402,98 +2384,96 @@ components:
             controls: { type: object, additionalProperties: { type: object } }
             names: { type: array, items: { type: string } }
             labels: { type: object, additionalProperties: { type: object } }
-        bricks:
-          type: array
-          description: Traitements du portable et paramètres affichables, dans l’ordre de l’éditeur de maquette. Absent si le circuit ne compile pas.
-          items:
-            type: object
-            required: [id, name, movable, params]
-            properties:
-              id: { enum: [input, eq, vcf, multiband, mix, output] }
-              name: { type: string }
-              movable: { type: boolean, description: Peut être placé dans un onglet ajouté. }
-              params:
-                type: array
-                items:
-                  type: object
-                  required: [key, name, brick]
-                  properties:
-                    key: { type: string }
-                    name: { type: string }
-                    brick: { enum: [knob, fader, switch, equalizer] }
+        bricks: { $ref: "#/components/schemas/PortableBricks" }
         columns: { type: array, items: { type: object } }
-        common: { type: array, items: { type: object } }
+        buses: { type: array, items: { type: object } }
         outputs: { type: array, items: { type: object } }
         problems: { type: array, items: { type: string } }
-        profile: { $ref: "#/components/schemas/PortableProfile" }
+        portable: { $ref: "#/components/schemas/PortableGraph" }
         maquette: { $ref: "#/components/schemas/ModelLayout" }
         executable:
           oneOf:
             - $ref: "#/components/schemas/ModelExecutable"
             - type: 'null'
-    PortableProfile:
-      type: object
-      required: [first, strips]
-      description: Réglages des tranches dans l’ordre du circuit, suivies de Master et Cue. Le programme conserve l’ordre et les répétitions des traitements.
-      properties:
-        first: { type: array, minItems: 3, maxItems: 130, items: { type: integer, minimum: 1, maximum: 255 }, description: Premier canal de chaque paire stéréo. }
-        strips:
-          type: array
-          minItems: 3
-          maxItems: 130
-          items:
-            type: array
-            minItems: 11
-            maxItems: 11
-            description: Gain, Air, Présence, Corps, Grave, fréquence et résonance du filtre, filtre actif, volume, muet et Cue.
-            items: { type: number }
-        program:
-          type: array
-          description: Une chaîne par entrée. Chaque étape commence par le type (0 EQ, 1 VCF, 2 compresseur multibande), le contrôle en façade et le bit actif, suivis des arguments du traitement.
-          items:
+    PortableBricks:
+      type: array
+      description: Familles de traitements du graphe portable et réglages affichables, dans l’ordre des couloirs. Absent si le modèle ne se traduit pas.
+      items:
+        type: object
+        required: [id, name, movable, params]
+        properties:
+          id: { type: string, description: 'input, mix, output.<étage>, étage de source, laneTone, laneClip ou variant.<identifiant>.' }
+          name: { type: string }
+          movable: { type: boolean, description: Peut être placé dans un onglet ajouté. }
+          params:
             type: array
             items:
-              type: array
-              minItems: 5
-              maxItems: 48
-              prefixItems:
-                - { enum: [0, 1, 2] }
-                - { enum: [0, 1] }
-                - { enum: [0, 1] }
-              items: { type: number }
-        stripOptions:
+              type: object
+              required: [key, name, brick]
+              properties:
+                key: { type: string, description: famille.contrôle ; mix.cue est le départ vers la sortie Cue. }
+                name: { type: string }
+                brick: { enum: [knob, fader, switch] }
+    PortableGraph:
+      type: object
+      required: [format, order, lanes, defs]
+      description: Couloirs du modèle et programme complet de chacun pour l’exécutable portable. Chaque traitement désigne une SynthDef de SCMixer, construite avec la métadonnée mxPortable et traduite par FaustCollision. Aucun code SuperCollider n’y figure ; une variante porte sa formule validée.
+      properties:
+        format: { const: scmixer.graph.v1 }
+        order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
+        lanes:
           type: array
-          description: Coupe-DC, lissages d’entrée et de volume, multiplicateur et décalage d’entrée pour chaque tranche et bus.
-          items: { type: array, minItems: 5, maxItems: 5, items: { type: number } }
-        stripScales: { type: array, items: { type: number, minimum: 0 }, description: Gains fixes des branches au sommateur. }
-        outputEq:
+          items:
+            type: object
+            required: [id, name, kind, width, busCount, ops, destinations]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              kind: { enum: [source, bus, output] }
+              width: { type: integer, minimum: 1, maximum: 16 }
+              sourceId: { type: string }
+              outputId: { type: string }
+              mute: { const: true }
+              busCount: { type: integer, minimum: 0, description: Bus internes en plus du bus 0 du couloir (bandes, points B). }
+              inputs: { type: array, items: { type: integer, minimum: 1 }, description: Canaux physiques lus par une source. }
+              sidechain: { type: [string, 'null'], description: Couloir dont l’entrée du Mix commande le compresseur d’entrée. }
+              physical: { type: integer, minimum: 1 }
+              ops:
+                type: array
+                items:
+                  type: object
+                  required: [kind, bus]
+                  properties:
+                    kind: { type: string, description: 'input, laneTap, laneSum, laneSelect, laneMeter, laneRecord (exécuteur) ou traitement.' }
+                    bus: { type: integer, minimum: 0 }
+                    def: { type: integer, minimum: 0, description: Indice dans defs. }
+                    bypass: { const: true, description: Étape contournée, réactivable dans le portable. }
+                    args: { type: object, additionalProperties: { type: number } }
+                    family: { type: string }
+                    familyName: { type: string }
+                    controls: { type: array, items: { type: object } }
+              destinations: { type: array, items: { type: object } }
+        defs:
           type: array
-          minItems: 2
-          maxItems: 2
-          description: Réglages complets de l’égaliseur de Master puis de Cue, mêmes champs que l’étage eq de sortie (engine/src/contract/portable-eq.json).
-          items: { type: object, additionalProperties: { type: [number, boolean, string] } }
+          items:
+            type: object
+            required: [name, width]
+            properties:
+              name: { type: string }
+              width: { type: integer, minimum: 1, maximum: 16 }
+              fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs).' }
+              variant: { type: object, description: Formule et contrôles de la variante, recompilés et validés par le moteur. }
     PortableExport:
-      allOf:
-        - $ref: "#/components/schemas/PortableProfile"
-        - type: object
-          required: [format, modelName, model, layout]
-          properties:
-            format: { const: scmixer.mixer.v2 }
-            modelName: { type: string }
-            model: { $ref: "#/components/schemas/ModelReference" }
-            layout: { $ref: "#/components/schemas/ConsoleLayout" }
-            constants:
-              type: array
-              description: Constantes du circuit reprises dans la Notice du portable.
-              items:
-                type: object
-                required: [strip, stage, settings]
-                properties:
-                  strip: { type: string }
-                  stage: { type: string }
-                  settings: { type: object, additionalProperties: { type: [number, boolean, string] } }
-            icon: { type: string, contentEncoding: base64 }
-            scmixerVersion: { type: string }
+      type: object
+      required: [format, modelName, model, graph, layout]
+      properties:
+        format: { const: scmixer.mixer.v3 }
+        modelName: { type: string }
+        model: { $ref: "#/components/schemas/ModelReference" }
+        graph: { $ref: "#/components/schemas/PortableGraph" }
+        layout: { $ref: "#/components/schemas/ConsoleLayout" }
+        icon: { type: string, contentEncoding: base64 }
+        scmixerVersion: { type: string }
     WasapiEndpoint:
       type: object
       required: [id, name, interface, channels, sampleRate]

@@ -1,0 +1,351 @@
+import { portableLaneProgram } from '../sc/lane-splitters.js';
+import { buildVariant } from '../sc/variant-code.js';
+import { inputChannels } from './source-inputs.js';
+import { ApiError } from '../contract/errors.js';
+import { buildParameterCatalog } from '../contract/descriptors.js';
+import { controlName } from '../contract/controls.js';
+
+/*
+ * Graphe de l'exécutable portable (experiments/qt-faust/portable) : les couloirs du modèle, leur programme
+ * complet (étages fixes, étapes insérées, répartiteurs, sommes, sélecteurs) et leurs destinations, dans un
+ * ordre de calcul sans boucle. Chaque traitement désigne une SynthDef de SCMixer ; le générateur la construit
+ * avec la métadonnée mxPortable et FaustCollision la traduit. Seuls les VST3 et le lecteur de fichier sont refusés.
+ */
+
+// Opérations calculées par l'exécuteur lui-même (copie, somme, choix A/B) ou sans effet sur le signal.
+const EXECUTOR_OPS = new Set(['input', 'laneTap', 'laneSum', 'laneSelect', 'laneMeter', 'laneRecord']);
+// Arguments lus à la création du UGen : constantes de la SynthDef portable (voir ~mxPortableValues).
+const CREATION_ARGS = ['windowSize', 'limiterDurMs'];
+
+const STRUCTURAL_FIELDS = {
+  laneTone: [
+    { key: 'frequency', type: 'number', label: 'Fréquence', min: 20, max: 20000, scale: 'log', unit: 'Hz' },
+    { key: 'emitting', type: 'boolean', label: 'Émission' },
+    { key: 'replace', type: 'boolean', label: 'Remplace le signal' },
+  ],
+  laneClip: [
+    { key: 'thresholdDb', type: 'number', label: 'Seuil', min: -80, max: 0, unit: 'dB' },
+    { key: 'soft', type: 'boolean', label: 'Écrêtage doux' },
+    { key: 'startPct', type: 'number', label: 'Début de courbure', min: 0, max: 100, unit: '%' },
+  ],
+};
+const STRUCTURAL_LABELS = { laneTone: 'Générateur de test', laneClip: 'Écrêteur' };
+// Familles qui restent dans l'onglet Mixeur : entrée, placement et sorties.
+const FIXED_FAMILIES = /^(input|mix|output\..*)$/;
+
+let catalog;
+// Famille d'une opération : clé stable des briques de la maquette (interface.dsp, constantes) et descripteurs
+// (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
+function familyOf(op, variant) {
+  catalog ??= buildParameterCatalog();
+  if (variant)
+    return {
+      id: 'variant.' + (variant.def.match(/^mx_variant_([0-9a-f]+)_/)?.[1] ?? variant.def),
+      label: variant.name ?? 'Variante',
+      fields: [],
+    };
+  if (op.kind.startsWith('output') || ['compressor', 'limiter'].includes(op.kind)) {
+    const stage = op.kind.startsWith('output') ? op.kind[6].toLowerCase() + op.kind.slice(7) : op.kind;
+    const entry = catalog.output[stage];
+    return { id: 'output.' + stage, label: entry?.label ?? stage, fields: entry?.fields ?? [], prefix: stage };
+  }
+  const structural = op.kind.replace('2x', '');
+  if (STRUCTURAL_FIELDS[structural])
+    return { id: structural, label: STRUCTURAL_LABELS[structural], fields: STRUCTURAL_FIELDS[structural] };
+  if (op.kind === 'laneSplit' || op.kind === 'lanePhase') return null;
+  const stage =
+    op.kind === 'inputGain'
+      ? 'input'
+      : op.kind === 'dyn'
+        ? 'bandCompressor'
+        : op.kind.startsWith('hp')
+          ? 'hp'
+          : op.kind.startsWith('lp')
+            ? 'lp'
+            : op.kind;
+  const entry = catalog.source[stage];
+  if (stage === 'bandCompressor')
+    return {
+      id: stage,
+      label: entry?.label ?? stage,
+      fields: ['low', 'mid', 'high', 'crossover'].flatMap((group) =>
+        (catalog.source.bandCompressor[group]?.fields ?? []).map((f) => ({ ...f, prefixGroup: group, group })),
+      ),
+    };
+  return { id: stage, label: entry?.label ?? stage, fields: entry?.fields ?? [] };
+}
+
+// Réglages présentés par le portable pour une opération : nom du contrôle de la SynthDef, libellé, bornes,
+// échelle et unité, d'après les descripteurs publiés par l'API. Les contrôles internes (mxFirst, mxCount) sont omis.
+function describe(op, family, variant) {
+  const out = [];
+  const add = (control, field) => {
+    if (!(control in (op.args ?? {})) || field.type === 'string' || field.type === 'enum') return;
+    if (out.some((c) => c.control === control)) return;
+    const prefixed = family.prefix ?? field.prefixGroup;
+    out.push({
+      control,
+      label: field.label ?? field.key,
+      type: field.type === 'boolean' ? 'boolean' : 'number',
+      ...(field.type !== 'boolean' && { min: field.min, max: field.max }),
+      ...(field.scale === 'log' && { log: true }),
+      ...((field.unit || field.display?.unit) && { unit: field.unit ?? field.display.unit }),
+      ...(field.display?.kind && { display: field.display.kind }),
+      ...(field.display?.rangeField &&
+        prefixed && { rangeControl: controlName(true, prefixed, field.display.rangeField) }),
+      group: field.group ?? 'main',
+    });
+  };
+  if (variant) {
+    // Une variante ne lit que son état actif et ses propres contrôles (mxVar0…).
+    add('enabled', { key: 'enabled', type: 'boolean', label: 'Actif' });
+    (variant.controls ?? []).forEach((c, i) =>
+      add('mxVar' + i, { key: c.name, label: c.name, type: 'number', min: c.min, max: c.max }),
+    );
+    return out;
+  }
+  for (const field of family.fields) {
+    const prefixed = family.prefix ?? field.prefixGroup;
+    add(prefixed ? controlName(true, prefixed, field.key) : field.key, field);
+  }
+  return out;
+}
+
+const brickOf = (family, control) =>
+  control.type === 'boolean'
+    ? 'switch'
+    : family === 'mix' && control.control === 'volume'
+      ? 'fader'
+      : family === 'output.mix' && control.control === 'mixVolume'
+        ? 'fader'
+        : 'knob';
+
+/**
+ * Familles de traitements du graphe, pour l'éditeur de briques (étape 1 de la maquette) : un réglage par contrôle
+ * décrit, plus l'envoi Cue des sources (départ vers la sortie Cue, appliqué par l'exécuteur).
+ */
+export function graphCatalog(graph) {
+  const families = new Map();
+  for (const lane of graph.lanes)
+    for (const op of lane.ops) {
+      if (!op.family) continue;
+      const entry = families.get(op.family) ?? { id: op.family, name: op.familyName, params: new Map() };
+      for (const c of op.controls)
+        entry.params.set(c.control, { key: op.family + '.' + c.control, name: c.label, brick: brickOf(op.family, c) });
+      families.set(op.family, entry);
+    }
+  const mix = families.get('mix');
+  if (
+    mix &&
+    graph.lanes.some((l) => l.destinations.some((d) => graph.lanes.find((t) => t.id === d.lane)?.outputId === 'cue'))
+  )
+    mix.params.set('cue', { key: 'mix.cue', name: 'Cue', brick: 'switch' });
+  return [...families.values()].map((f) => ({
+    id: f.id,
+    name: f.name,
+    movable: !FIXED_FAMILIES.test(f.id),
+    params: [...f.params.values()],
+  }));
+}
+
+// Variante transportée par le JSON : formule et contrôles, jamais de code. Le générateur reconstruit le code
+// avec buildVariant, qui valide la formule avec la grammaire des éditions utilisateur.
+function portableVariant(variant, width) {
+  buildVariant(variant, width);
+  const { scope, stage, model, def, formula, controls, name } = variant;
+  return { scope, stage, model, def, formula, controls, name };
+}
+
+const fail = (message) => {
+  throw new ApiError('VALIDATION', 400, message);
+};
+
+function laneWidth(session, lane) {
+  if (lane.kind === 'output') return 2;
+  if (lane.kind === 'bus') return lane.width;
+  return session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
+}
+
+function synthDefName(op, width) {
+  if (op.definition) return op.definition.replace('{width}', width);
+  if (op.kind === 'mix') return `mx_mix_${width}`;
+  return `mx_${op.kind}_${width}`;
+}
+
+// Ordre de calcul : un couloir après tous ceux qui lui envoient du signal (bus, sorties), sidechains compris.
+function computeOrder(lanes) {
+  const byId = new Map(lanes.map((l) => [l.id, l]));
+  const after = new Map(lanes.map((l) => [l.id, new Set()]));
+  for (const lane of lanes) {
+    for (const d of lane.destinations) if (d.kind === 'lane' && byId.has(d.laneId)) after.get(d.laneId).add(lane.id);
+    const key = lane.sidechainSourceId && lanes.find((l) => l.sourceId === lane.sidechainSourceId);
+    if (key) after.get(lane.id).add(key.id);
+  }
+  const order = [];
+  const state = new Map();
+  const visit = (id) => {
+    if (state.get(id) === 'done') return;
+    if (state.get(id) === 'visiting')
+      fail('Le routage du modèle forme une boucle : le portable ne peut pas l’ordonner.');
+    state.set(id, 'visiting');
+    for (const before of after.get(id)) visit(before);
+    state.set(id, 'done');
+    order.push(id);
+  };
+  for (const lane of lanes) visit(lane.id);
+  return order;
+}
+
+/** Graphe portable d'un modèle enregistré. `problems` liste chaque étape refusée avec son couloir. */
+export function portableGraph(session) {
+  const problems = [];
+  const lanes = session.lanes.filter((l) => l.kind !== 'band');
+  const defs = [];
+  const defIndex = new Map();
+  const variants = new Map();
+  const collect = (steps) => {
+    for (const step of steps) {
+      if (step.variant) variants.set(step.variant.def, step.variant);
+      if (step.type === 'splitter')
+        for (const b of step.bands) collect(session.lanes.find((l) => l.id === b.laneId)?.steps ?? []);
+    }
+  };
+  for (const lane of session.lanes) collect(lane.steps);
+  const useDef = (name, fixed, width, variant) => {
+    const key = name + JSON.stringify(fixed);
+    if (!defIndex.has(key)) {
+      defIndex.set(key, defs.length);
+      defs.push({
+        name,
+        width,
+        ...(Object.keys(fixed).length && { fixed }),
+        ...(variant && { variant: portableVariant(variant, width) }),
+      });
+    }
+    return defIndex.get(key);
+  };
+  const result = [];
+  for (const lane of lanes) {
+    const label = lane.name || lane.id;
+    const width = laneWidth(session, lane);
+    if (lane.solo)
+      problems.push(`« ${label} » · Solo non pris en charge. Retirez le solo avant de sauvegarder le modèle.`);
+    let program;
+    try {
+      program = portableLaneProgram(lane, session);
+    } catch (error) {
+      problems.push(`« ${label} » · ${error.message}`);
+      continue;
+    }
+    const ops = program.ops.map((op) => {
+      if (EXECUTOR_OPS.has(op.kind)) return op;
+      // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
+      const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
+      const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
+      const name = synthDefName(op, width);
+      for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
+      const variant = op.definition && variants.get(op.definition);
+      const family = familyOf(op, variant);
+      return {
+        ...op,
+        args,
+        def: useDef(name, fixed, width, variant),
+        ...(family && {
+          family: family.id,
+          familyName: family.label,
+          controls: describe({ ...op, args }, family, variant),
+        }),
+      };
+    });
+    const entry = {
+      id: lane.id,
+      name: label,
+      kind: lane.kind,
+      width,
+      ...(lane.sourceId && { sourceId: lane.sourceId }),
+      ...(lane.outputId && { outputId: lane.outputId }),
+      ...(lane.mute && { mute: true }),
+      busCount: program.busCount,
+      ops,
+      destinations: lane.destinations.map((d) =>
+        d.kind === 'lane'
+          ? { lane: d.laneId, levelDb: d.levelDb, mute: d.mute, ...(d.channelMap && { channelMap: d.channelMap }) }
+          : { physical: d.firstChannel, width: d.width, levelDb: d.levelDb ?? 0, mute: !!d.mute },
+      ),
+    };
+    if (lane.kind === 'source') {
+      const source = session.sources.find((s) => s.id === lane.sourceId);
+      if (source?.file) problems.push(`« ${label} » · Source fichier non disponible dans le portable.`);
+      entry.inputs = source ? inputChannels(source) : [];
+      if (lane.sidechainSourceId)
+        entry.sidechain = session.lanes.find((l) => l.sourceId === lane.sidechainSourceId)?.id ?? null;
+    }
+    if (lane.kind === 'output') entry.physical = session.outputChannels?.[lane.outputId];
+    result.push(entry);
+  }
+  if (problems.length) return { problems };
+  return { format: 'scmixer.graph.v1', order: computeOrder(lanes), lanes: result, defs };
+}
+
+const NATIVE_DEF = /^mx_(?:[A-Za-z][A-Za-z0-9]*_(?:[1-9]|1[0-6])|output_[A-Za-z]+)$/;
+const sc = (value) => JSON.stringify(value);
+
+/**
+ * Script sclang qui construit les SynthDefs portables : graph.scd chargé tel quel, puis chaque SynthDef reconstruite
+ * avec les métadonnées mxPortable et mxOfflineResponse (télémétrie retirée). Les constantes de création passent par
+ * ~mxPortableValues. Écrit pour chaque SynthDef son .scsyndef et la liste de ses contrôles avec leur défaut.
+ */
+export function portableSynthDefScript(defs, outDir) {
+  if (!Array.isArray(defs) || defs.length > 512) fail('Liste de SynthDefs portables invalide.');
+  const engineDir = new URL('../../sc/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const lines = [
+    '(',
+    `var dir = ${sc(engineDir)}, out = ${sc(outDir)};`,
+    'var natives = IdentityDictionary.new, write;',
+    '~mxPortableValues = ();',
+    '(dir +/+ "graph.scd").load;',
+    'write = { |index, def, values|',
+    '  var portable;',
+    '  ~mxPortableValues = values;',
+    '  portable = SynthDef(("d" ++ index).asSymbol, def.func, metadata: (mxPortable: true, mxOfflineResponse: true));',
+    '  File.use(out +/+ "d" ++ index ++ ".scsyndef", "wb", { |f| f.write(portable.asBytes) });',
+    '  File.use(out +/+ "d" ++ index ++ ".controls", "w", { |f|',
+    '    portable.allControlNames.do { |c| f.write(c.name.asString ++ " " ++ c.defaultValue.asArray.first.asString ++ "\\n") } });',
+    '};',
+  ];
+  const widths = new Set();
+  defs.forEach((d) => {
+    if (!d || typeof d.name !== 'string' || !Number.isInteger(d.width) || d.width < 1 || d.width > 16)
+      fail('SynthDef portable invalide.');
+    if (!d.variant) widths.add(d.width);
+  });
+  for (const w of widths)
+    lines.push(
+      `(~mxBuildSourceDefs.(${w}) ++ ~mxLaneDefs.(${w}) ++ [~mxLaneClipDef.(${w}, false), ~mxLaneClipDef.(${w}, true)]).do { |def| natives[def.name.asSymbol] = def };`,
+    );
+  lines.push('~mxBuildOutputDefs.(false).do { |def| natives[def.name.asSymbol] = def };');
+  defs.forEach((d, index) => {
+    const values = toValues(d.fixed);
+    if (d.variant) {
+      const code = buildVariant(d.variant, d.width);
+      lines.push(`write.(${index}, ${code}, ${values});`);
+    } else {
+      if (!NATIVE_DEF.test(d.name)) fail('Nom de SynthDef portable inconnu : ' + d.name);
+      lines.push(
+        `if(natives[\\${d.name}].isNil) { Error(${sc('SynthDef inconnue : ' + d.name)}).throw };`,
+        `write.(${index}, natives[\\${d.name}], ${values});`,
+      );
+    }
+  });
+  lines.push('0.exit;', ')', '');
+  return lines.join('\n');
+}
+
+function toValues(fixed = {}) {
+  const pairs = Object.entries(fixed).map(([key, value]) => {
+    if (!CREATION_ARGS.includes(key) || typeof value !== 'number' || !Number.isFinite(value))
+      fail('Constante de création invalide : ' + key);
+    return `${key}: ${value}`;
+  });
+  return '(' + pairs.join(', ') + ')';
+}
