@@ -414,6 +414,79 @@ private slots:
         QVERIFY(hidden.equalizer(0) && hidden.equalizer(0)->parent() == &hidden);
     }
 
+    void bandsConversionsAndLockedEq()
+    {
+        auto graph = portableGraph();
+        const auto eq = familyOf("DJ EQ 4");
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        auto ops = lane["ops"].toArray();
+        // Two branches of a splitter: the EQ runs on the first, the sum carries the level of each.
+        const int eqOp = opOf(graph, 0, eq);
+        auto eqStep = ops.at(eqOp).toObject();
+        eqStep["bus"] = 1;
+        ops[eqOp] = eqStep;
+        ops.append(QJsonObject{{"kind", "laneSum"},
+                               {"bus", 0},
+                               {"left", 1},
+                               {"right", 2},
+                               {"args", QJsonObject{{"leftGain", 1}, {"rightGain", .5}}}});
+        const int sum = int(ops.size()) - 1;
+        // A filter whose cutoff (0..1) follows minHz and maxHz, as described by the engine.
+        ops.append(QJsonObject{{"kind", "hpHPF"},
+                               {"bus", 0},
+                               {"family", "hp"},
+                               {"familyName", "Passe-haut"},
+                               {"args", QJsonObject{{"freq", .5}, {"minHz", 20}, {"maxHz", 20000}}},
+                               {"controls",
+                                QJsonArray{QJsonObject{{"control", "freq"},
+                                                       {"label", "Fréquence"},
+                                                       {"type", "number"},
+                                                       {"min", 0},
+                                                       {"max", 1},
+                                                       {"unit", "Hz"},
+                                                       {"display", "linexp"},
+                                                       {"minControl", "minHz"},
+                                                       {"maxControl", "maxHz"}}}}});
+        const int hp = int(ops.size()) - 1;
+        lane["ops"] = ops;
+        lane["busCount"] = 2;
+        lane["bands"] = QJsonArray{QJsonObject{{"id", "b1"},
+                                               {"name", "Paire 1–2"},
+                                               {"bus", 1},
+                                               {"gain", QJsonObject{{"op", sum}, {"control", "leftGain"}}}},
+                                   QJsonObject{{"id", "b2"},
+                                               {"name", "Paire 3–4"},
+                                               {"bus", 2},
+                                               {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        Bench bench(graph, QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}}}}});
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto id = laneId(graph, 0);
+        const auto bandColumns = mixer.findChildren<QGroupBox *>("mixer-band");
+        QCOMPARE(bandColumns.size(), 2);
+        QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
+        QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);
+        auto level = control<Mixer::Fader>(bandColumns.at(1), 0, Mixer::valueKey(id, sum, "rightGain"));
+        QVERIFY(level);
+        QVERIFY(std::abs(level->value() + 6.0206) < .001);
+        level->setValueNotify(0);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), 1.f);
+        auto cutoff = control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, hp, "freq"));
+        QVERIFY(cutoff);
+        QVERIFY(std::abs(cutoff->value() - 632.456) < .01);
+        cutoff->setValueNotify(2000);
+        QVERIFY(std::abs(bench.store.bind(Mixer::valueKey(id, hp, "freq"))->load() - 2. / 3) < 1e-4);
+        // A frozen output EQ field has no active control and no gesture changes it.
+        auto *editor = mixer.equalizer(0);
+        auto lowSolo = static_cast<Mixer::Switch *>(editor->findChild<QWidget *>("eq-lowSolo"));
+        QVERIFY(lowSolo && !lowSolo->isEnabled());
+        const int master = 4, eqIndex = opOf(graph, master, "output.eq");
+        QCOMPARE(bench.store.bind(Mixer::valueKey(laneId(graph, master), eqIndex, "eqLowSolo"))->load(), 0.f);
+    }
+
     void brickGestures()
     {
         Mixer::Scale scale;

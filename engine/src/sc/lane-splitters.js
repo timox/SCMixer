@@ -5,6 +5,7 @@ import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
 import { rootLane } from '../contract/lanes.js';
+import { inputGroups } from '../session/source-inputs.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
@@ -83,6 +84,9 @@ function compiler(session, portable = false, laneKind = 'source') {
       if (portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops)) continue;
       const skipped = step.bypass && step.type !== 'selector';
       if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
+      // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
+      // leur état contourné, réactivable dans le portable.
+      if (skipped && step.type !== 'processing') continue;
       const target = portable && bus === 0 && laneKind === 'source' ? pendingSteps : ops;
       const before = target.length;
       compileStep(step, bus, target);
@@ -107,7 +111,8 @@ function compiler(session, portable = false, laneKind = 'source') {
         const definition =
           step.variant?.def ?? (step.stage === 'limiter' ? 'mx_output_limiter' : OUTPUT_COMPRESSORS[values.model]);
         if (!definition) throw Error('Modèle de compresseur inconnu : ' + values.model);
-        ops.push({ kind: step.stage, id: step.id, bus, definition, args: numeric(outputControls(step.stage, values)) });
+        const args = { ...numeric(outputControls(step.stage, values)), ...variantArgs(step.variant) };
+        ops.push({ kind: step.stage, id: step.id, bus, definition, args });
         return true;
       }
       ops.push({
@@ -347,6 +352,14 @@ export function portableLaneProgram(lane, session) {
       args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 },
     });
   }
+  // Côtés des voies au Mix : mêmes rôles que mixSides (commands.js), une paire déclarée gauche/droite, une
+  // entrée mono au centre ; le portable ne les déduit pas de la parité des canaux.
+  const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+  const mix = ops.find((op) => op.kind === 'mix');
+  if (source && mix)
+    inputGroups(source)
+      .flatMap((group) => (group.length === 2 ? [-1, 1] : [0]))
+      .forEach((side, i) => (mix.args['pairSide' + i] = side));
   return { ops, busCount: buses() };
 }
 

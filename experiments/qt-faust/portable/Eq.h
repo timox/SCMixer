@@ -15,6 +15,8 @@
 struct BusEqControls
 {
     std::function<std::atomic<float> *(const std::string &)> find;
+    // Fields kept as constants by the maquette: no widget and no curve gesture changes them.
+    std::function<bool(const std::string &)> locked;
 };
 
 namespace Mixer {
@@ -501,8 +503,18 @@ class EqEditor : public QWidget
     // Every control re-reads the model after a change made elsewhere (curve, menu, reset).
     QList<std::function<void()>> sync;
 
-    void store(const QJsonObject &change)
+    bool isLocked(const QString &key) const { return live && live->locked && live->locked(key.toStdString()); }
+    void store(QJsonObject change)
     {
+        for (const auto &key : change.keys())
+            if (isLocked(key))
+                change.remove(key);
+        if (change.isEmpty()) {
+            for (const auto &refresh : std::as_const(sync))
+                refresh();
+            curve->update();
+            return;
+        }
         // Same rule as the engine schema and the generator: the low/mid crossover stays under the mid/high one.
         auto at = [&](const char *key) {
             return change.contains(key) ? change[key].toDouble() : model.number(key);
@@ -557,6 +569,7 @@ class EqEditor : public QWidget
         auto control
             = new Knob(title.isEmpty() ? model.label(key) : title, scaleOf(key), model.number(key), colors, look);
         control->setObjectName("eq-" + key);
+        control->setEnabled(!isLocked(key));
         control->changed = [this, key](double v) {
             store({{key, v}});
         };
@@ -573,6 +586,7 @@ class EqEditor : public QWidget
         range.origin = (origin.value(band).toDouble(.5) * 2 - 1) * model.range();
         auto control = new Knob(model.label(band), range, model.gainDb(band), colors, look);
         control->setObjectName("eq-" + band);
+        control->setEnabled(!isLocked(band));
         control->changed = [this, band](double db) {
             store({{band, std::clamp((db / std::max(1e-6, model.range()) + 1) / 2, 0., 1.)}});
         };
@@ -590,6 +604,7 @@ class EqEditor : public QWidget
     {
         auto control = new Switch(title, on, off, model.flag(key) != inverted, colors);
         control->setObjectName("eq-" + key);
+        control->setEnabled(!isLocked(key));
         connect(control, &QAbstractButton::toggled, this,
                 [this, key, inverted](bool checked) { store({{key, checked != inverted}}); });
         sync.append([this, control, key, inverted] {

@@ -17,7 +17,7 @@ DEFAULT_MODEL = HERE / "default-model.json"
 KNOBS = {"classic", "drag", "stepper", "arc"}
 FADERS = {"classic", "wide", "bars"}
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
-FIXED_FAMILIES = re.compile(r"input|mix|output\..*")
+FIXED_FAMILIES = re.compile(r"input|mix|band|output\..*")
 EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter", "laneRecord"}
 LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=255)
 
@@ -89,6 +89,12 @@ def validate_graph(graph):
             if op["kind"] not in EXECUTOR_OPS:
                 if type(op.get("def")) is not int or not 0 <= op["def"] < len(defs) or defs[op["def"]]["width"] != width:
                     fail(f"{label} : SynthDef d’opération invalide")
+        for band in lane.get("bands", []):
+            gain = band.get("gain") if type(band) is dict else None
+            if (type(gain) is not dict or not printable(band.get("name"), 80) or type(band.get("bus")) is not int
+                    or not 0 < band["bus"] <= buses or type(gain.get("op")) is not int
+                    or not 0 <= gain["op"] < len(ops) or gain.get("control") not in ("leftGain", "rightGain")):
+                fail(f"{label} : bande invalide")
         for dest in lane.get("destinations", []):
             if type(dest) is not dict or not number(dest.get("levelDb", 0)) or type(dest.get("mute", False)) is not bool:
                 fail(f"{label} : destination invalide")
@@ -119,6 +125,8 @@ def families(graph):
         found["mix"].add("cue")
     if "output.mix" in found:
         found["output.mix"].add("mute")
+    if any(lane.get("bands") for lane in graph["lanes"]):
+        found["band"] = {"level"}
     return found
 
 

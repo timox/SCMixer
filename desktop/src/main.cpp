@@ -438,6 +438,10 @@ int main(int argc, char *argv[])
                     if (std::none_of(effects.cbegin(), effects.cend(),
                                      [&](const QVariant &entry) { return entry.toMap().value("id") == stage; }))
                         return false;
+                } else if (scope == "synthdef") {
+                    // Internal SynthDefs (dictionary section Moteur), keyed by their full name.
+                    if (parameters.value("internalSynthDefs").toMap().value(stage).toMap().isEmpty())
+                        return false;
                 } else {
                     auto descriptor = parameters.value(scope).toMap();
                     for (const auto &part : stage.split('/'))

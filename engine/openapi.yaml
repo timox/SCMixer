@@ -2438,6 +2438,10 @@ components:
               inputs: { type: array, items: { type: integer, minimum: 1 }, description: Canaux physiques lus par une source. }
               sidechain: { type: [string, 'null'], description: Couloir dont l’entrée du Mix commande le compresseur d’entrée. }
               physical: { type: integer, minimum: 1 }
+              bands:
+                type: array
+                description: Branches d’un répartiteur (bandes ou paires) : bus de la branche et gain de sommation qui porte son niveau (op, contrôle leftGain ou rightGain).
+                items: { type: object }
               ops:
                 type: array
                 items:
@@ -2451,7 +2455,8 @@ components:
                     args: { type: object, additionalProperties: { type: number } }
                     family: { type: string }
                     familyName: { type: string }
-                    controls: { type: array, items: { type: object } }
+                    controls: { type: array, items: { type: object }, description: 'Réglages décrits par GET /api/parameters, avec la conversion d’affichage (display, rangeControl, minControl, maxControl, range). Les arguments figés à la compilation (fenêtre et dispersions du PitchShift, durée du limiteur) en sont absents.' }
+                    sheet: { type: object, description: 'Fiche DSP de l’étape (scope, stage), ouverte depuis son panneau.' }
               destinations: { type: array, items: { type: object } }
         defs:
           type: array

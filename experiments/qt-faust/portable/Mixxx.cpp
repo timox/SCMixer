@@ -176,7 +176,8 @@ static bool testAudio(Window &w, Audio &audio)
         faders.append(static_cast<Mixer::ValueControl *>(widget));
     const int source = firstSource();
     const auto level = std::find_if(faders.cbegin(), faders.cend(), [source](const auto *fader) {
-        return fader->property("mixerStrip").toInt() == source;
+        return fader->property("mixerStrip").toInt() == source
+            && fader->property("mixerKey").toString().endsWith(":volume");
     });
     const int out = firstOutput(true);
     if (level == faders.cend() || out < 0)

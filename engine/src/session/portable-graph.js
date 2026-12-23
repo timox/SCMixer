@@ -18,6 +18,8 @@ import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
 const EXECUTOR_OPS = new Set(['input', 'laneTap', 'laneSum', 'laneSelect', 'laneMeter', 'laneRecord']);
 // Arguments lus à la création du UGen : constantes de la SynthDef portable (voir ~mxPortableValues).
 const CREATION_ARGS = ['windowSize', 'limiterDurMs'];
+// Arguments figés dans la SynthDef portable (FaustCollision) : ni commande ni valeur modifiable dans le portable.
+const COMPILED_CONSTANTS = new Set(['windowSize', 'pitchDispersion', 'timeDispersion', 'durMs', 'limiterDurMs']);
 
 const STRUCTURAL_FIELDS = {
   laneTone: [
@@ -33,7 +35,7 @@ const STRUCTURAL_FIELDS = {
 };
 const STRUCTURAL_LABELS = { laneTone: 'Générateur de test', laneClip: 'Écrêteur' };
 // Familles qui restent dans l'onglet Mixeur : entrée, placement et sorties.
-const FIXED_FAMILIES = /^(input|mix|output\..*)$/;
+const FIXED_FAMILIES = /^(input|mix|band|output\..*)$/;
 
 let catalog;
 // Famille d'une opération : clé stable des briques de la maquette (interface.dsp, constantes) et descripteurs
@@ -41,7 +43,7 @@ let catalog;
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
   if (variant) {
-    const hex = variant.def.match(/^mx_variant_([0-9a-f]+)_/)?.[1] ?? variant.def;
+    const hex = variant.def.match(/^mx_(?:output_)?variant_([0-9a-f]+)_/)?.[1] ?? variant.def;
     // Fiche d'une variante SC-DSP : son effet dans le catalogue (même uuid que l'identifiant de la variante).
     const effect = scDsp.effects.find((e) => e.uuid.replaceAll('-', '') === hex);
     return {
@@ -64,7 +66,13 @@ function familyOf(op, variant) {
   }
   const structural = op.kind.replace('2x', '');
   if (STRUCTURAL_FIELDS[structural])
-    return { id: structural, label: STRUCTURAL_LABELS[structural], fields: STRUCTURAL_FIELDS[structural] };
+    return {
+      id: structural,
+      label: STRUCTURAL_LABELS[structural],
+      fields: STRUCTURAL_FIELDS[structural],
+      // Fiche de la SynthDef interne (dictionnaire : section Moteur).
+      sheet: { scope: 'synthdef', stage: `mx_${op.kind}_{width}` },
+    };
   if (op.kind === 'laneSplit' || op.kind === 'lanePhase') return null;
   const stage =
     op.kind === 'inputGain'
@@ -95,8 +103,10 @@ function describe(op, family, variant) {
   const out = [];
   const add = (control, field) => {
     if (!(control in (op.args ?? {})) || field.type === 'string' || field.type === 'enum') return;
+    if (COMPILED_CONSTANTS.has(control)) return;
     if (out.some((c) => c.control === control)) return;
     const prefixed = family.prefix ?? field.prefixGroup;
+    const name = (key) => (prefixed ? controlName(true, prefixed, key) : key);
     out.push({
       control,
       label: field.label ?? field.key,
@@ -105,8 +115,11 @@ function describe(op, family, variant) {
       ...(field.scale === 'log' && { log: true }),
       ...((field.unit || field.display?.unit) && { unit: field.unit ?? field.display.unit }),
       ...(field.display?.kind && { display: field.display.kind }),
-      ...(field.display?.rangeField &&
-        prefixed && { rangeControl: controlName(true, prefixed, field.display.rangeField) }),
+      // Conversion d'affichage (descripteur de l'API) : contrôle donnant la plage ou bornes de la conversion.
+      ...(field.display?.rangeField && { rangeControl: name(field.display.rangeField) }),
+      ...(field.display?.minField && { minControl: name(field.display.minField) }),
+      ...(field.display?.maxField && { maxControl: name(field.display.maxField) }),
+      ...(field.display?.range && { range: field.display.range }),
       group: field.group ?? 'main',
     });
   };
@@ -160,6 +173,12 @@ export function graphCatalog(graph) {
   const cue = graph.lanes.find((l) => l.outputId === 'cue');
   if (mix && cue && graph.lanes.some((l) => l.destinations.some((d) => d.lane === cue.id)))
     mix.params.set('cue', { key: 'mix.cue', name: 'Cue', brick: 'switch' });
+  if (graph.lanes.some((l) => l.bands?.length))
+    families.set('band', {
+      id: 'band',
+      name: 'Bandes et paires',
+      params: new Map([['level', { key: 'band.level', name: 'Niveau', brick: 'fader' }]]),
+    });
   const outputMix = families.get('output.mix');
   if (outputMix) outputMix.params.set('mute', { key: 'output.mix.mute', name: 'Muet', brick: 'switch' });
   return [...families.values()].map((f) => ({
@@ -280,6 +299,22 @@ export function portableGraph(session) {
         }),
       };
     });
+    // Bandes et paires d'un répartiteur : bus de la branche et gain de sommation qui porte son niveau.
+    const bands = [];
+    ops.forEach((op, i) => {
+      if (op.kind !== 'laneSum' || !op.bands) return;
+      const prefix = op.id.replace(/#sum\d+$/, '');
+      op.bands.forEach(([bandId, bus], k) => {
+        const sum = k === 0 ? i : ops.findIndex((o) => o.id === `${prefix}#sum${k}`);
+        const band = session.lanes.find((l) => l.id === bandId);
+        bands.push({
+          id: bandId,
+          name: band?.name || bandId,
+          bus,
+          gain: { op: sum, control: k === 0 ? 'leftGain' : 'rightGain' },
+        });
+      });
+    });
     const entry = {
       id: lane.id,
       name: label,
@@ -290,6 +325,7 @@ export function portableGraph(session) {
       ...(lane.mute && { mute: true }),
       busCount: program.busCount,
       ops,
+      ...(bands.length && { bands }),
       destinations: lane.destinations.map((d) =>
         d.kind === 'lane'
           ? { lane: d.laneId, levelDb: d.levelDb, mute: d.mute, ...(d.channelMap && { channelMap: d.channelMap }) }

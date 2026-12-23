@@ -15,9 +15,9 @@ int main()
     for (int c = 0; c < graph::outputCount; ++c)
         outputs[c] = out[c];
     for (int j = 0; j < 64; ++j) {
-        in[0][j] = .5f;  // A gauche
+        in[0][j] = .5f; // A gauche
         in[1][j] = .25f; // A droite
-        in[2][j] = .1f;  // B (mono)
+        in[2][j] = .1f; // B (mono)
     }
     const float bus = std::pow(10.f, -6 / 20.f);
     int failures = 0;

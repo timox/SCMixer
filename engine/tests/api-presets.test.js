@@ -501,6 +501,16 @@ test('Maquette Mixer : compresseurs par platine, entrées groupées et paires s�
   );
   assert.ok(pairs.ops.some((op) => op.kind === 'dyn' && op.bus > 0));
   assert.equal(pairs.ops.filter((op) => op.kind === 'laneSum').length, 3);
+  // Une colonne par paire dans le portable : bus de la branche et gain de sommation qui porte son niveau.
+  assert.equal(pairs.bands.length, 4);
+  for (const band of pairs.bands) {
+    const sum = pairs.ops[band.gain.op];
+    assert.equal(sum.kind, 'laneSum');
+    assert.ok(band.gain.control in sum.args);
+    assert.ok(pairs.ops.some((op) => op.bus === band.bus));
+  }
+  const separatedModel = (await h.call('GET', '/api/presets/' + separated.body.id + '/portable')).body;
+  assert.ok(separatedModel.bricks.some((f) => f.id === 'band' && f.params[0].key === 'band.level'));
   const review = (await h.call('GET', '/api/presets/' + separated.body.id + '/mixer-preview')).body;
   assert.deepEqual(
     review.columns.map(({ first }) => first),
@@ -555,6 +565,48 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   assert.equal(ops[5].args.controlLag, 2);
   assert.ok(bricks.find((f) => f.id === 'mix').params.some((p) => p.key === 'mix.cue'));
   assert.equal(bricks.find((f) => f.id === 'input').movable, false);
+});
+
+test('Portable : répartiteur contourné, côtés des voies au Mix, réglages figés à la compilation', () => {
+  const snapshot = storedSession(fourStereoSession(emptySession()));
+  const source = snapshot.sources[0];
+  // Une entrée mono suivie d'une paire : mêmes côtés que mixSides dans le moteur.
+  source.inputs = [
+    { first: 1, width: 1 },
+    { first: 2, width: 2 },
+  ];
+  source.width = 3;
+  const lane = snapshot.lanes.find(({ sourceId }) => sourceId === source.id);
+  const pitch = lane.steps.find((step) => step.stage === 'pitch');
+  pitch.bypass = false;
+  pitch.settings = { ...pitch.settings, inserted: true };
+  lane.steps.splice(1, 0, {
+    id: 'copy-off',
+    type: 'splitter',
+    mode: 'copy',
+    bypass: true,
+    bands: [],
+  });
+  const outputs = snapshot.lanes.filter((l) => l.kind === 'output');
+  const content = { ...snapshot, sources: [source], lanes: [lane, ...outputs] };
+  const { graph } = portableModel({ content });
+  const ops = graph.lanes[0].ops;
+  const mix = ops.find((op) => op.kind === 'mix');
+  assert.deepEqual(
+    [0, 1, 2].map((i) => mix.args['pairSide' + i]),
+    [0, -1, 1],
+  );
+  // Un répartiteur contourné disparaît du programme, comme dans scsynth.
+  assert.ok(!ops.some((op) => op.kind === 'laneTap' || op.kind === 'laneSum'));
+  // Fenêtre et dispersions du PitchShift : constantes de la SynthDef portable, sans commande.
+  const shift = ops.find((op) => op.kind === 'pitch');
+  assert.ok(shift, JSON.stringify(ops.map((op) => op.kind)));
+  for (const fixed of ['windowSize', 'pitchDispersion', 'timeDispersion'])
+    assert.ok(!shift.controls.some((c) => c.control === fixed), fixed);
+  assert.ok(graph.defs[shift.def].fixed?.windowSize > 0);
+  // Conversion d'affichage : une fréquence 0..1 suit minHz et maxHz du même étage.
+  const filters = ops.flatMap((op) => op.controls ?? []).filter((c) => c.display === 'linexp');
+  for (const c of filters) assert.ok(c.minControl && c.maxControl);
 });
 
 test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {

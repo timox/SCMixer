@@ -174,59 +174,107 @@ class Surface : public QWidget
     }
     void expect(int strip, const QString &key) { expected.insert(QString("s%1.%2").arg(strip).arg(key)); }
 
-    // A control described by the engine. Gains shown in dB keep their linear value on the audio thread.
-    static Scale scaleOf(const QJsonObject &control)
+    // Display conversion of a control described by the engine (display kind of GET /api/parameters). The widget
+    // shows the physical unit; the audio thread keeps the SynthDef's own value. Ranges given by other settings of
+    // the step (minHz, maxHz, rangeDb) are read from the values saved in the model.
+    struct Conversion
     {
-        Scale s;
+        QString kind;
+        double lo = 0, hi = 1, range = 1;
+        bool infinite = false;
+        Scale scale;
+        float toAudio(double v) const
+        {
+            if (kind == "db")
+                return infinite && v <= -60 ? 0.f : float(std::pow(10., v / 20));
+            if (kind == "linexp")
+                return float(std::log(std::max(v, lo) / lo) / std::log(hi / lo));
+            if (kind == "bipolar")
+                return float((v / range + 1) / 2);
+            if (kind == "crossfade")
+                return float(v / 100);
+            return float(v);
+        }
+        double fromAudio(float v) const
+        {
+            if (kind == "db")
+                return v <= 0 ? -60. : 20 * std::log10(double(v));
+            if (kind == "linexp")
+                return lo * std::pow(hi / lo, std::clamp(double(v), 0., 1.));
+            if (kind == "bipolar")
+                return (double(v) * 2 - 1) * range;
+            if (kind == "crossfade")
+                return double(v) * 100;
+            return v;
+        }
+    };
+    static Conversion conversionOf(const QJsonObject &control, const QJsonObject &args)
+    {
+        Conversion c;
+        auto &s = c.scale;
         s.min = control["min"].toDouble(0);
         s.max = control["max"].toDouble(1);
         s.log = control["log"].toBool() && s.min > 0;
         s.unit = control["unit"].toString();
         const double span = std::abs(s.max - s.min);
         s.decimals = span >= 1000 ? 0 : span >= 10 ? 1 : 2;
-        if (control["display"] == "db") {
+        c.kind = control["display"].toString();
+        auto setting = [&](const char *field, double fallback) {
+            const auto key = control[field].toString();
+            return key.isEmpty() ? fallback : args[key].toDouble(fallback);
+        };
+        if (c.kind == "db") {
+            c.infinite = s.min <= 0;
             s.min = s.min > 0 ? 20 * std::log10(s.min) : -60;
             s.max = s.max > 0 ? 20 * std::log10(s.max) : 0;
             s.log = false;
             s.unit = "dB";
             s.decimals = 1;
-            s.infiniteAtMin = control["min"].toDouble(0) <= 0;
-        }
-        return s;
-    }
-    static float toAudio(const QJsonObject &control, double v)
-    {
-        if (control["display"] != "db")
-            return float(v);
-        return v <= -60 && control["min"].toDouble(0) <= 0 ? 0.f : float(std::pow(10., v / 20));
-    }
-    static double fromAudio(const QJsonObject &control, float v)
-    {
-        if (control["display"] != "db")
-            return v;
-        return v <= 0 ? -60. : 20 * std::log10(double(v));
+            s.infiniteAtMin = c.infinite;
+        } else if (c.kind == "linexp") {
+            c.lo = std::max(1e-6, setting("minControl", 20));
+            c.hi = std::max(c.lo * 1.0001, setting("maxControl", 20000));
+            s.min = c.lo;
+            s.max = c.hi;
+            s.log = true;
+            s.decimals = 0;
+        } else if (c.kind == "bipolar") {
+            c.range = std::max(1e-6, setting("rangeControl", control["range"].toDouble(1)));
+            s.min = -c.range;
+            s.max = c.range;
+            s.log = false;
+            s.decimals = 1;
+        } else if (c.kind == "crossfade") {
+            s.min = 0;
+            s.max = 100;
+            s.log = false;
+            s.decimals = 0;
+        } else
+            c.kind.clear();
+        return c;
     }
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
-                       std::atomic<float> *atomic, bool fader = false)
+                       const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
     {
         const float start = atomic ? atomic->load() : 0.f;
-        auto scale = scaleOf(control);
-        scale.origin = fromAudio(control, start);
+        const auto conversion = conversionOf(control, args);
+        auto scale = conversion.scale;
+        scale.origin = conversion.fromAudio(start);
         const auto title = control["label"].toString();
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
             : new Knob(title, scale, scale.origin, colors, knobOf(family));
         claim(widget, strip, key);
         widget->setProperty("portableFamily", family);
-        widget->changed = [this, atomic, control](double v) {
+        widget->changed = [this, atomic, conversion](double v) {
             if (atomic)
-                *atomic = toAudio(control, v);
+                *atomic = conversion.toAudio(v);
             edited();
         };
-        resets[strip].append([widget, atomic, start, control] {
+        resets[strip].append([widget, atomic, start, conversion] {
             if (atomic)
                 *atomic = start;
-            widget->setValue(fromAudio(control, start));
+            widget->setValue(conversion.fromAudio(start));
         });
         return widget;
     }
@@ -293,7 +341,7 @@ class Surface : public QWidget
                 widget = toggle(strip, key, control["label"].toString(), QObject::tr("Oui"), QObject::tr("Non"),
                                 value(key));
             else
-                widget = knob(strip, key, family, control, value(key));
+                widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             frame->grid->addWidget(widget, cell / 4, cell % 4);
             ++cell;
         }
@@ -339,8 +387,8 @@ class Surface : public QWidget
         return -1;
     }
     // Fader, meter, mute, Cue send and reset at the foot of the Mixeur column.
-    void mixSection(QVBoxLayout *stack, int strip, int faderOp, const QJsonObject &fader, const QString &family,
-                    const QString &muteKey, bool laneMute)
+    void mixSection(QVBoxLayout *stack, int strip, int faderOp, const QJsonObject &fader, const QJsonObject &faderArgs,
+                    const QString &family, const QString &muteKey, bool laneMute)
     {
         const auto id = laneId(strip);
         auto row = new QHBoxLayout;
@@ -348,7 +396,7 @@ class Surface : public QWidget
         if (faderOp >= 0 && shown(family + "." + faderControl)) {
             const auto key = valueKey(id, faderOp, faderControl);
             expect(strip, key);
-            auto control = static_cast<Fader *>(knob(strip, key, family, fader, value(key), true));
+            auto control = static_cast<Fader *>(knob(strip, key, family, fader, faderArgs, value(key), true));
             control->setObjectName("brick-fader");
             auto faderColumn = new QVBoxLayout;
             faderColumn->addWidget(control, 1);
@@ -422,6 +470,10 @@ class Surface : public QWidget
         }
         auto *binding = new BusEqControls;
         eqBindings.append(binding);
+        binding->locked = [this](const std::string &key) {
+            const auto field = QString::fromStdString(key);
+            return !shown("output.eq.eq" + field.left(1).toUpper() + field.mid(1));
+        };
         binding->find = [this, id, index](const std::string &key) -> std::atomic<float> * {
             const auto field = QString::fromStdString(key);
             return value(valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1)));
@@ -459,10 +511,30 @@ class Surface : public QWidget
             if (item.toObject().contains("family"))
                 ++totals[item.toObject()["family"].toString()];
         int faderOp = -1;
-        QJsonObject fader;
+        QJsonObject fader, faderArgs;
         QString faderFamily;
         QString muteKey = id + ":@mute";
         bool laneMute = true;
+        // Bands and pairs of a splitter: one column each, with its steps and the level of its sum.
+        const auto bands = row["bands"].toArray();
+        QHash<int, int> bandOf;
+        QVector<QVector<QGroupBox *>> bandBoxes(bands.size(), QVector<QGroupBox *>(tabNames.size() + 1, nullptr));
+        for (int b = 0; b < bands.size(); ++b)
+            bandOf.insert(bands.at(b).toObject()["bus"].toInt(), b);
+        auto bandColumn = [&](int b, int tab) {
+            auto &slot = bandBoxes[b][tab];
+            if (!slot) {
+                slot = new QGroupBox(bands.at(b).toObject()["name"].toString());
+                slot->setObjectName("mixer-band");
+                slot->setProperty("mixerStrip", strip);
+                auto layout = new QVBoxLayout(slot);
+                layout->setContentsMargins(4, 8, 4, 4);
+                layout->setSpacing(4);
+                // The band columns stand before their lane in the Mixeur page, in the other tabs with it.
+                pages[tab]->insertWidget(pages[tab]->count() - 1, slot, 0, Qt::AlignTop);
+            }
+            return slot;
+        };
         for (int index = 0; index < ops.size(); ++index) {
             const auto op = ops.at(index).toObject();
             if (!op.contains("family"))
@@ -477,6 +549,7 @@ class Surface : public QWidget
                 if ((family == "mix" && name == "volume") || (family == "output.mix" && name == "mixVolume")) {
                     faderOp = index;
                     fader = control;
+                    faderArgs = op["args"].toObject();
                     faderFamily = family;
                     skip << name;
                 }
@@ -491,12 +564,33 @@ class Surface : public QWidget
                     stack->addWidget(preview);
                 continue;
             }
-            addPanel(boxes, strip, movable(family) ? tabOf(family) : 0, stepPanel(strip, index, op, suffix, skip),
-                     output);
+            const int tab = movable(family) ? tabOf(family) : 0;
+            auto *frame = stepPanel(strip, index, op, suffix, skip);
+            if (frame && bandOf.contains(op["bus"].toInt()))
+                static_cast<QVBoxLayout *>(bandColumn(bandOf[op["bus"].toInt()], tab)->layout())->addWidget(frame);
+            else
+                addPanel(boxes, strip, tab, frame, output);
         }
+        for (int b = 0; b < bands.size(); ++b)
+            if (shown("band.level")) {
+                const auto band = bands.at(b).toObject();
+                const auto gain = band["gain"].toObject();
+                const auto key = valueKey(id, gain["op"].toInt(), gain["control"].toString());
+                const QJsonObject level{{"control", gain["control"]},
+                                        {"label", QObject::tr("Niveau de la branche")},
+                                        {"min", 0},
+                                        {"max", 4},
+                                        {"display", "db"}};
+                expect(strip, key);
+                auto fader = knob(strip, key, "band", level, {}, value(key), true);
+                fader->setObjectName("brick-fader");
+                auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
+                layout->addStretch();
+                layout->addWidget(fader, 1);
+            }
         stack->addStretch();
-        mixSection(stack, strip, faderOp, fader, faderFamily.isEmpty() ? QString("mix") : faderFamily, muteKey,
-                   laneMute);
+        mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
+                   muteKey, laneMute);
         pages[0]->insertWidget(pages[0]->count() - 1, box, 0, Qt::AlignTop);
     }
     void openEq(int which)

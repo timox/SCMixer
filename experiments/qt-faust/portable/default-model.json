@@ -32,7 +32,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-bdd14809-742c-4b41-80c5-f29ec4a9c2a2",
+            "id": "step-0e4c0bac-090b-43ca-941e-9ef232d0f31a",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -94,7 +94,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-df4c44b2-08b1-4298-80c7-e7e0e68a5bac",
+            "id": "step-1e9cba86-e13c-4506-8919-8ba8c213bdb4",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -241,7 +241,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -275,6 +277,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -380,7 +383,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-c4df5f64-d68f-4f80-81b8-b0e114efddbe",
+            "id": "step-00dbad80-08e0-4004-9001-158b010f03e7",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -442,7 +445,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-f393b204-4c4b-4faf-9dc2-313717ecf087",
+            "id": "step-76ca26d8-1369-4959-8e6e-80191b1120cd",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -589,7 +592,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -623,6 +628,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -728,7 +734,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-c7d369c2-63ca-46e8-b5e4-2fe8d7c6d8c7",
+            "id": "step-849506b6-11cd-4d84-a3d0-e8f0edd636ba",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -790,7 +796,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-7a1ef75e-aeea-4b8c-a7d9-19f0ddada073",
+            "id": "step-c0c05757-9c2f-4712-9f86-ff96bc1c9199",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -937,7 +943,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -971,6 +979,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
@@ -1076,7 +1085,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-fabacda3-b592-4764-9805-1f981ac76a78",
+            "id": "step-1f919b6b-be63-4760-b593-2b281d50beaf",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1138,7 +1147,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-ba024533-67d7-4c65-b60a-625c49a6ffe2",
+            "id": "step-e166c52e-1dbf-4b3c-b138-a9254cb2e97f",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1285,7 +1294,9 @@
               "splayLevel": 1,
               "center": 0,
               "levelComp": 0.5,
-              "controlLag": 0
+              "controlLag": 0,
+              "pairSide0": -1,
+              "pairSide1": 1
             },
             "def": 3,
             "family": "mix",
@@ -1319,6 +1330,7 @@
                 "max": 1,
                 "unit": "%",
                 "display": "bipolar",
+                "range": 100,
                 "group": "main"
               },
               {
