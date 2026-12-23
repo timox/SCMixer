@@ -23,8 +23,7 @@ LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=256)
 
 
 def printable(value, limit):
-    return (type(value) is str and value == value.strip() and 1 <= len(value) <= limit and value.isprintable()
-            and all(ord(char) <= 0xffff for char in value))
+    return (type(value) is str and value == value.strip() and 1 <= len(value) <= limit and value.isprintable())
 
 
 def number(value):

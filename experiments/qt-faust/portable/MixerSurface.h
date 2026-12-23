@@ -311,22 +311,29 @@ class Surface : public QWidget
         }
         return widget;
     }
+    // A switch bound to a value; "also" is a second value that follows it (the lane mute behind the Mix mute).
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
-                   std::atomic<float> *atomic, bool inverted = false)
+                   std::atomic<float> *atomic, bool inverted = false, std::atomic<float> *also = nullptr)
     {
         const float start = atomic ? atomic->load() : 0.f;
-        auto control = new Switch(title, on, off, (start != 0) != inverted, colors);
+        const float alsoStart = also ? also->load() : 0.f;
+        const bool checked = ((start != 0) || (alsoStart != 0)) != inverted;
+        auto control = new Switch(title, on, off, checked, colors);
         claim(control, strip, key);
-        connect(control, &QAbstractButton::toggled, this, [this, atomic, inverted](bool checked) {
+        connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted](bool checked) {
             if (atomic)
                 *atomic = checked != inverted;
+            if (also)
+                *also = checked != inverted;
             edited();
         });
-        resets[strip].append([control, atomic, start, inverted] {
+        resets[strip].append([control, atomic, start, also, alsoStart, checked] {
             const QSignalBlocker blocker(control);
-            control->setChecked((start != 0) != inverted);
+            control->setChecked(checked);
             if (atomic)
                 *atomic = start;
+            if (also)
+                *also = alsoStart;
         });
         return control;
     }
@@ -454,8 +461,10 @@ class Surface : public QWidget
         const auto muteName = muteKey.section(':', -1);
         if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
             expect(strip, muteKey);
-            switches->addWidget(
-                toggle(strip, muteKey, QObject::tr("Muet"), QObject::tr("Muet"), QObject::tr("Muet"), value(muteKey)));
+            // The Mix mute also carries the lane mute saved in the model: one switch, both states.
+            auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
+            switches->addWidget(toggle(strip, muteKey, QObject::tr("Muet"), QObject::tr("Muet"), QObject::tr("Muet"),
+                                       value(muteKey), false, lane));
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {

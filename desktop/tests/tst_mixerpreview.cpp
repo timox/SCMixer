@@ -561,6 +561,8 @@ private slots:
         mixOp["args"] = args;
         ops[mix] = mixOp;
         lane["ops"] = ops;
+        // Source saved muted: the lane mute and the Mix mute share the Muet switch.
+        lane["mute"] = true;
         lanes[0] = lane;
         graph["lanes"] = lanes;
         Bench bench(graph);
@@ -589,6 +591,14 @@ private slots:
         level->setValueNotify(-30);
         QTest::mouseDClick(level, Qt::LeftButton);
         QVERIFY(std::abs(bench.store.bind(volume)->load() - .5f) < 1e-6);
+        const auto mute = Mixer::valueKey(id, mix, "mute");
+        auto *muted = control<Mixer::Switch>(first, 0, mute);
+        QVERIFY(muted && muted->isChecked());
+        muted->click();
+        QCOMPARE(bench.store.bind(mute)->load(), 0.f);
+        QCOMPARE(bench.store.bind(id + ":@mute")->load(), 0.f);
+        muted->click();
+        QCOMPARE(bench.store.bind(id + ":@mute")->load(), 1.f);
     }
 
     void serverLayoutIsRequiredForEveryExport()

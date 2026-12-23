@@ -70,6 +70,8 @@ class ProfileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             data = default() | dict(model=REFERENCE, modelName="Mes « platines » \"4\"")
+            # Lane names accepted by SCMixer, including characters outside the BMP.
+            data["graph"]["lanes"][0]["name"] = "🎧 Platine 1"
             graph = generate(json.dumps(data), out, require_export=True)
             self.assertEqual(hex_field(out, "graphJsonHex"), graph)
             self.assertEqual(hex_field(out, "layoutJsonHex"), {})
