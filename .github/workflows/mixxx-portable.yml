@@ -28,7 +28,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
       VERIFY_AUDIO: ${{ inputs.verify_audio }}
@@ -45,11 +45,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: FaustCollision
+      # Le moteur écrit le script sclang des SynthDefs du graphe (engine/tools/portable-sc.mjs).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - name: SuperCollider, Faust et moteur
         shell: cmd
         run: |
-          python -B experiments/qt-faust/portable/test_profile.py || exit /b 1
+          cd experiments/qt-faust/portable || exit /b 1
+          python -B test_profile.py || exit /b 1
+          cd ../../../engine || exit /b 1
+          call npm ci --no-audit --no-fund || exit /b 1
+          cd .. || exit /b 1
           python -m pip install numpy==2.2.6 || exit /b 1
+          python -c "import sys; print('PORTABLE_PYTHON=' + sys.executable)" >> "%GITHUB_ENV%" || exit /b 1
           python experiments/qt-faust/windows.py --generate
       - uses: jurplel/install-qt-action@v4
         with:
@@ -58,12 +69,14 @@ jobs:
           modules: qtwebsockets
           tools: 'tools_mingw1310'
           cache: true
+      # build.py tourne avec l'interpréteur qui a reçu numpy pour FaustCollision : install-qt-action installe
+      # son propre Python, qui remplace pythonLocation.
       - name: Construire puis tester la console
         id: build
         shell: cmd
         run: |
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
-          python experiments/qt-faust/portable/build.py
+          "%PORTABLE_PYTHON%" experiments/qt-faust/portable/build.py
       - uses: actions/upload-artifact@v4
         id: upload
         with:

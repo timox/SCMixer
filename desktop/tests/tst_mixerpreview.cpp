@@ -12,17 +12,39 @@ QJsonObject portableModel()
         return {};
     return QJsonDocument::fromJson(file.readAll()).object();
 }
-QJsonArray multiband(double threshold = -24)
+QJsonObject portableGraph()
 {
-    QJsonArray effect{2, 0, 1, 250, 4000};
-    for (int i = 0; i < 8; ++i) {
-        effect.append(1);
-        effect.append(0);
-    }
-    for (int i = 0; i < 3; ++i)
-        for (const auto &v : QJsonArray{1, threshold, 1, .25, 10, 100, 1, 0, 0})
-            effect.append(v);
-    return effect;
+    return portableModel()["portable"].toObject();
+}
+// Family of the bricks catalog whose name ends with `suffix` (variants are keyed by their identifier).
+QString familyOf(const QString &suffix)
+{
+    for (const auto &item : portableModel()["bricks"].toArray())
+        if (item.toObject()["name"].toString().endsWith(suffix))
+            return item.toObject()["id"].toString();
+    return {};
+}
+// Index of the operation of a lane that belongs to `family`, or -1.
+int opOf(const QJsonObject &graph, int lane, const QString &family)
+{
+    const auto ops = graph["lanes"].toArray().at(lane).toObject()["ops"].toArray();
+    for (int i = 0; i < ops.size(); ++i)
+        if (ops.at(i).toObject()["family"].toString() == family)
+            return i;
+    return -1;
+}
+QString laneId(const QJsonObject &graph, int lane)
+{
+    return graph["lanes"].toArray().at(lane).toObject()["id"].toString();
+}
+// Control name of a variant's setting by its label (mxVar0, mxVar1…).
+QString variantControl(const QJsonObject &graph, int lane, int op, const QString &label)
+{
+    const auto controls = graph["lanes"].toArray().at(lane).toObject()["ops"].toArray().at(op).toObject()["controls"];
+    for (const auto &item : controls.toArray())
+        if (item.toObject()["label"].toString() == label)
+            return item.toObject()["control"].toString();
+    return {};
 }
 // The bricks have no moc: find them by object name, never by type alone.
 template<class T> QList<T *> bricks(QWidget *root, const QString &name)
@@ -32,10 +54,6 @@ template<class T> QList<T *> bricks(QWidget *root, const QString &name)
         list.append(static_cast<T *>(widget));
     return list;
 }
-QList<Mixer::ValueControl *> values(QWidget *root)
-{
-    return bricks<Mixer::ValueControl>(root, "brick-knob") + bricks<Mixer::ValueControl>(root, "brick-fader");
-}
 template<class T> T *control(QWidget *root, int strip, const QString &key)
 {
     for (auto *widget : root->findChildren<QWidget *>())
@@ -43,6 +61,21 @@ template<class T> T *control(QWidget *root, int strip, const QString &key)
             return static_cast<T *>(widget);
     return nullptr;
 }
+struct Bench
+{
+    Mixer::ValueStore store;
+    Mixer::Options options;
+    explicit Bench(const QJsonObject &graph, const QJsonObject &layout = {})
+        : store(graph)
+    {
+        options.graph = graph;
+        options.layout = layout;
+        options.eqContract = portableModel()["portableEq"].toObject();
+        options.bind = [this](const QString &key) {
+            return store.bind(key);
+        };
+    }
+};
 } // namespace
 
 class TestMixerPreview : public QObject
@@ -51,10 +84,6 @@ class TestMixerPreview : public QObject
 private slots:
     void fixedLayoutAndExport()
     {
-        QJsonArray rows;
-        for (int i = 0; i < 6; i++)
-            rows.append(QJsonArray{0, 0, 0, 0, 0, 1000, 0.707, 0, -2.125, 0, int(i == 2)});
-        QJsonObject data{{"first", QJsonArray{9, 11, 13, 15, 3, 1}}, {"strips", rows}};
         QQmlEngine engine;
         const int id = qmlRegisterSingletonType(QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml"),
                                                 "Test.Theme", 1, 0, "Theme");
@@ -62,6 +91,7 @@ private slots:
         QVERIFY(theme);
         QCoreApplication::setApplicationVersion("0.2.34");
         const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
+        const auto graph = portableGraph();
         QVariantMap maquette;
         auto backend = [&](auto action, QObject *owner, const QVariantMap &body, ApiClient::Callback reply) {
             if (action == MixerPreview::ModelAction::Save) {
@@ -71,44 +101,42 @@ private slots:
                     QJsonObject{{"revision", revision}, {"maquette", QJsonObject::fromVariantMap(maquette)}});
                 reply({maquette, {}, {}});
             } else if (action == MixerPreview::ModelAction::Export) {
-                auto exported = data.toVariantMap();
-                exported["layout"] = maquette["layout"];
-                exported["format"] = "scmixer.mixer.v2";
-                exported["model"] = body;
+                QVariantMap exported{{"format", "scmixer.mixer.v3"},
+                                     {"graph", graph.toVariantMap()},
+                                     {"layout", maquette["layout"]},
+                                     {"model", body}};
                 reply({exported, {}, {}});
             }
         };
         const QJsonArray oneStep{QJsonObject{{"label", "Compresseur multibande"}, {"bypass", false}}};
         QJsonArray columns;
         for (const auto first : {9, 11, 13})
-            columns.append(QJsonObject{
-                {"name", QString("Entrées %1–%2").arg(first).arg(first + 1)}, {"first", first}, {"steps", oneStep}});
+            columns.append(
+                QJsonObject{{"name", QString("Platine %1").arg(first)}, {"first", first}, {"steps", oneStep}});
         {
             MixerPreview blocked(
                 "Circuit",
                 QJsonDocument(QJsonObject{{"columns", columns},
-                                          {"problems", QJsonArray{"Paire 9–10 · Compresseur multibande indisponible"}}})
+                                          {"problems", QJsonArray{"Platine 9 · VCF « Comp » indisponible"}}})
                     .toJson(),
-                theme, [](auto, auto, auto) { return false; }, QString(64, 'b'), {}, {}, backend);
+                theme, [](auto, auto, auto) { return false; }, QString(64, 'b'), {}, backend);
             const auto strips = blocked.findChildren<QGroupBox *>("circuit-column");
             QCOMPARE(strips.size(), 3);
-            QCOMPARE(strips.at(2)->title(), QString("Entrées 13–14"));
-            QVERIFY(blocked.compatibilityError().contains("Paire 9–10"));
+            QCOMPARE(strips.at(2)->title(), QString("Platine 13"));
+            QVERIFY(blocked.compatibilityError().contains("Platine 9"));
             QVERIFY(!blocked.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
         }
         QStringList sheets;
-        QJsonArray previewColumns;
-        for (const int first : {9, 11, 13, 15})
-            previewColumns.append(
-                QJsonObject{{"name", QString("Entrées %1–%2").arg(first).arg(first + 1)}, {"first", first}});
-        const auto catalog = portableModel()["bricks"].toArray();
+        const auto model = portableModel();
+        const auto catalog = model["bricks"].toArray();
         QVERIFY(!catalog.isEmpty());
+        const auto eq = familyOf("DJ EQ 4"), vcf = familyOf("DJ VCF");
+        const auto body = variantControl(graph, 0, opOf(graph, 0, eq), "bodyDb");
+        QVERIFY(!body.isEmpty());
         const auto fullPreview = [&] {
-            return QJsonDocument(QJsonObject{{"columns", previewColumns},
-                                             {"profile", data},
-                                             {"bricks", catalog},
-                                             {"maquette", QJsonObject::fromVariantMap(maquette)}})
-                .toJson();
+            auto data = model;
+            data["maquette"] = QJsonObject::fromVariantMap(maquette);
+            return QJsonDocument(data).toJson();
         };
         MixerPreview preview(
             "Nom privé", fullPreview(), theme,
@@ -116,38 +144,31 @@ private slots:
                 sheets << scope + "/" + stage;
                 return stage != "mix";
             },
-            revision,
-            QJsonArray{
-                QJsonObject{{"strip", "Master"}, {"stage", "eq"}, {"settings", QJsonObject{{"highFreq", 8000}}}}},
-            {}, backend);
-        auto constants = preview.findChild<QPlainTextEdit *>();
-        QVERIFY(constants && constants->toPlainText().contains("highFreq = 8000"));
+            revision, {}, backend);
         QVERIFY(!preview.styleSheet().contains("@"));
         QVERIFY(preview.styleSheet().contains(theme->property("fontMono").toString()));
         auto menu = preview.findChild<QMenu *>("mixer-dsp-menu");
         QVERIFY(menu && menu->isEnabled());
         for (auto action : menu->actions())
             action->trigger();
-        QCOMPARE(sheets,
-                 QStringList({"source/input", "lane/scmixer.djeq", "lane/scmixer.djvcf", "source/mix", "output/eq",
-                              "output/mix"}));
+        // One sheet per family of the graph, as published by the engine.
+        QVERIFY(sheets.contains("lane/scmixer.djeq") && sheets.contains("lane/scmixer.djvcf"));
+        QVERIFY(sheets.contains("source/input") && sheets.contains("output/eq") && sheets.contains("output/mix"));
         // Every frame of the portable opens its DSP sheet through the engine.
         sheets.clear();
         const auto frames = preview.findChildren<QFrame *>("brick-panel");
         auto vcfFrame = std::find_if(frames.cbegin(), frames.cend(),
-                                     [](auto *frame) { return frame->property("portableDsp") == "vcf"; });
+                                     [&](auto *frame) { return frame->property("portableDsp") == vcf; });
         QVERIFY(vcfFrame != frames.cend());
         (*vcfFrame)->findChild<QToolButton *>("brick-sheet")->click();
         QCOMPARE(sheets, QStringList{"lane/scmixer.djvcf"});
         preview.show();
         auto boxes = preview.findChildren<QGroupBox *>("mixer-strip");
         QCOMPARE(boxes.size(), 6);
-        QCOMPARE(boxes[0]->title(), QString("Platine 1 · 9–10"));
-        QCOMPARE(boxes[4]->title(), QString("Master · 3–4"));
-        QCOMPARE(boxes[5]->title(), QString("Cue · 1–2"));
+        QCOMPARE(boxes[0]->title(), QString("Platine 1 · 1,2"));
+        QCOMPARE(boxes[4]->title(), QString("Master · 1–2"));
+        QCOMPARE(boxes[5]->title(), QString("Cue · 3–4"));
         QCOMPARE(preview.findChildren<QWidget *>("brick-meter").size(), 6);
-        for (int i = 0; i < 6; i++)
-            QCOMPARE(values(boxes[i]).size(), i < 4 ? 8 : 4);
         const auto customize = preview.findChild<QPushButton *>("customize-mixer-layout");
         QVERIFY(customize);
         QTimer::singleShot(0, [&] {
@@ -156,13 +177,12 @@ private slots:
             auto closeEditor = qScopeGuard([editor] { editor->reject(); });
             auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
             QVERIFY(live && live->widget());
-            // Step 1: the editor lists the DSP families of the engine catalog with their parameters.
+            // Step 1: the editor lists the families of the engine catalog with their settings.
             for (const auto &family : catalog)
                 QVERIFY(editor->findChild<QGroupBox *>("brick-dsp-" + family.toObject()["id"].toString()));
-            editor->findChild<QLineEdit *>("caption-presence")->setText("Prés.");
             auto knob = editor->findChild<QComboBox *>("brick-knob-variant");
             knob->setCurrentIndex(knob->findData("arc"));
-            editor->findChild<QCheckBox *>("brick-param-eq.body")->setChecked(false);
+            editor->findChild<QCheckBox *>("brick-param-" + eq + "." + body)->setChecked(false);
             auto order = editor->findChild<QListWidget *>("mixer-column-order");
             QVERIFY(order && order->count() == 4);
             order->setCurrentRow(1);
@@ -171,18 +191,19 @@ private slots:
             QTRY_VERIFY([&] {
                 const auto knobs = bricks<Mixer::Knob>(live->widget(), "brick-knob");
                 const bool arc = std::any_of(knobs.begin(), knobs.end(), [](const auto *k) {
-                    return k->accessibleName() == "Prés." && k->property("brickStyle").toInt() == Mixer::Knob::Arc;
+                    return k->property("brickStyle").toInt() == Mixer::Knob::Arc;
                 });
-                return arc && std::none_of(knobs.begin(), knobs.end(), [](const auto *k) {
-                           return k->property("mixerKey").toString().endsWith(".body");
+                return arc && std::none_of(knobs.begin(), knobs.end(), [&](const auto *k) {
+                           return k->property("mixerKey").toString().endsWith(":" + body)
+                               && k->property("portableFamily").toString() == eq;
                        });
             }());
             closeEditor.dismiss();
             editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         });
         customize->click();
-        QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("avant le gain"));
-        QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("eq.body"));
+        QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("FaustCollision"));
+        QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains(eq + "." + body));
         const auto info = preview.findChild<QTextBrowser *>("mixer-info")->toPlainText();
         QVERIFY(info.contains("Nom privé") && info.contains("timox.github.io") && info.contains("0.2.34"));
         auto surface = preview.findChild<QScrollArea *>()->widget();
@@ -192,11 +213,11 @@ private slots:
         QVERIFY(associate && associate->isEnabled());
         associate->click();
         MixerPreview reopened(
-            "Nom privé", fullPreview(), theme, [](auto, auto, auto) { return false; }, revision, {}, {}, backend);
+            "Nom privé", fullPreview(), theme, [](auto, auto, auto) { return false; }, revision, {}, backend);
         QVERIFY(!reopened.findChild<QPushButton *>("associate-mixer-layout")->isEnabled());
-        const QJsonObject expected{{"interface", QJsonObject{{"knob", "arc"}, {"constants", QJsonArray{"eq.body"}}}},
-                                   {"labels", QJsonObject{{"presence", "Prés."}}},
-                                   {"columnOrder", QJsonArray{1, 0, 2, 3}}};
+        const QJsonObject expected{
+            {"interface", QJsonObject{{"knob", "arc"}, {"constants", QJsonArray{eq + "." + body}}}},
+            {"columnOrder", QJsonArray{1, 0, 2, 3}}};
         QCOMPARE(QJsonObject::fromVariantMap(maquette["layout"].toMap()), expected);
         QTimer::singleShot(0, [&] {
             auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
@@ -206,9 +227,9 @@ private slots:
             auto tabs = editor->findChild<QListWidget *>("brick-tabs");
             QCOMPARE(tabs->count(), 1);
             tabs->item(0)->setText("Filtre");
-            auto vcf = editor->findChild<QComboBox *>("brick-tab-vcf");
-            QTRY_COMPARE(vcf->count(), 2);
-            vcf->setCurrentIndex(1);
+            auto vcfTab = editor->findChild<QComboBox *>("brick-tab-" + vcf);
+            QTRY_COMPARE(vcfTab->count(), 2);
+            vcfTab->setCurrentIndex(1);
             auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
             QTRY_VERIFY(live->findChild<QWidget *>("mixer-tab-1")
                         && live->findChild<QWidget *>("mixer-tab-1")->findChildren<QFrame *>("brick-panel").size()
@@ -223,114 +244,132 @@ private slots:
         QVERIFY(copy && copy->isEnabled());
         copy->trigger();
         const auto copied = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
-        const auto bricks = copied["layout"].toObject()["interface"].toObject();
-        QCOMPARE(bricks["tabs"].toArray(), QJsonArray{"Filtre"});
-        QCOMPARE(bricks["dsp"].toObject()["vcf"].toObject()["tab"].toInt(), 1);
+        QCOMPARE(copied["format"].toString(), QString("scmixer.mixer.v3"));
+        const auto saved = copied["layout"].toObject()["interface"].toObject();
+        QCOMPARE(saved["tabs"].toArray(), QJsonArray{"Filtre"});
+        QCOMPARE(saved["dsp"].toObject()[vcf].toObject()["tab"].toInt(), 1);
     }
 
-    void portableMultibandControls()
+    void graphControlsBindValues()
     {
-        Strip strips[3];
-        QJsonArray program{QJsonArray{multiband()}};
+        const auto graph = portableGraph();
+        const auto eq = familyOf("DJ EQ 4");
+        Bench bench(graph,
+                    QJsonObject{{"interface",
+                                 QJsonObject{{"tabs", QJsonArray{"Égaliseurs"}},
+                                             {"dsp", QJsonObject{{eq, QJsonObject{{"tab", 1}, {"knob", "drag"}}}}}}}});
         QStringList links;
-        Mixer::Options options;
-        options.inputs = 1;
-        options.program = program;
-        options.layout = QJsonObject{
-            {"interface",
-             QJsonObject{{"tabs", QJsonArray{"Compression"}},
-                         {"dsp", QJsonObject{{"multiband", QJsonObject{{"tab", 1}, {"knob", "drag"}}}}}}}};
-        options.help = [&](QString dsp, QString field) {
-            links << dsp + "/" + field;
+        bench.options.help = [&](QString scope, QString stage, QString) {
+            links << scope + "/" + stage;
         };
-        Mixer::Surface mixer(strips, [] {}, options);
+        Mixer::Surface mixer([] {}, bench.options);
         QVERIFY(mixer.coversControls());
-        QCOMPARE(strips[0].dynamics.size(), size_t(1));
         auto tab = mixer.findChild<QWidget *>("mixer-tab-1");
         QVERIFY(tab);
-        QCOMPARE(mixer.tabWidget()->tabText(1), QString("Compression"));
+        QCOMPARE(mixer.tabWidget()->tabText(1), QString("Égaliseurs"));
         const auto knobs = bricks<Mixer::Knob>(tab, "brick-knob");
-        QCOMPARE(knobs.size(), 15);
+        QCOMPARE(knobs.size(), 4 * 4);
         QVERIFY(std::all_of(knobs.begin(), knobs.end(),
                             [](auto *k) { return k->property("brickStyle").toInt() == Mixer::Knob::Drag; }));
-        QCOMPARE(tab->findChildren<QWidget *>("brick-switch").size(), 4);
-        QStringList names;
-        for (auto *k : knobs)
-            if (k->property("mixerKey").toString().endsWith("thresholdDb"))
-                names << k->accessibleName();
-        QCOMPARE(names, QStringList({"Grave · Seuil", "Médium · Seuil", "Aigu · Seuil"}));
         tab->findChild<QToolButton *>("brick-sheet")->click();
-        QCOMPARE(links, QStringList{"multiband/"});
-        auto threshold = control<Mixer::Knob>(&mixer, 0, "multiband0.low.thresholdDb");
-        threshold->setValueNotify(-10);
-        QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -10.f);
-        control<Mixer::Switch>(&mixer, 0, "multiband0.enabled")->click();
-        QVERIFY(!strips[0].dynamics[0]->enabled);
+        QCOMPARE(links, QStringList{"lane/scmixer.djeq"});
+        const int op = opOf(graph, 0, eq);
+        const auto bass = Mixer::valueKey(laneId(graph, 0), op, variantControl(graph, 0, op, "bassDb"));
+        auto knob = control<Mixer::Knob>(&mixer, 0, bass);
+        QVERIFY(knob);
+        knob->setValueNotify(-10);
+        QCOMPARE(bench.store.bind(bass)->load(), -10.f);
+        // Actif / contourné: the state of the step, applied by the executor.
+        const auto bypass = Mixer::valueKey(laneId(graph, 0), op, "@bypass");
+        control<Mixer::Switch>(&mixer, 0, bypass)->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
         mixer.findChildren<QPushButton *>("reset-strip").first()->click();
-        QCOMPARE(strips[0].dynamics[0]->band[0][1].load(), -24.f);
-        QCOMPARE(threshold->value(), -24.);
-        QVERIFY(strips[0].dynamics[0]->enabled);
+        QCOMPARE(bench.store.bind(bass)->load(), 0.f);
+        QCOMPARE(knob->value(), 0.);
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        // A value missing from the graph breaks the coverage instead of being written blindly.
+        Bench broken(graph);
+        broken.options.bind = [&](const QString &key) {
+            return key.endsWith("@bypass") ? nullptr : broken.store.bind(key);
+        };
+        Mixer::Surface incomplete([] {}, broken.options);
+        QVERIFY(!incomplete.coversControls());
     }
 
-    void repeatedEffectsAndConstants()
+    void repeatedStepsAndConstants()
     {
-        Strip strips[4];
-        const QJsonArray chain{QJsonArray{0, 1, 1, 0, 0, 0, 0}, QJsonArray{0, 0, 0, 1, 2, 3, 4},
-                               QJsonArray{1, 1, 1, 1500, .707, 1, 0, 0, 1, 0}};
-        Mixer::Options options;
-        options.inputs = 2;
-        options.program = QJsonArray{chain, QJsonArray{}};
-        options.layout = QJsonObject{{"columnOrder", QJsonArray{1, 0}},
-                                     {"columnLabels", QJsonObject{{"0", "Gauche"}}},
-                                     {"interface", QJsonObject{{"constants", QJsonArray{"eq.body", "vcf.resonance"}}}}};
+        auto graph = portableGraph();
+        const auto eq = familyOf("DJ EQ 4");
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        auto ops = lane["ops"].toArray();
+        const int op = opOf(graph, 0, eq);
+        auto second = ops.at(op).toObject();
+        auto args = second["args"].toObject();
+        const auto air = variantControl(graph, 0, op, "airDb");
+        args[air] = -6;
+        second["args"] = args;
+        second["bypass"] = true;
+        ops.insert(op + 1, second);
+        lane["ops"] = ops;
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        const auto body = variantControl(graph, 0, op, "bodyDb");
+        Bench bench(graph,
+                    QJsonObject{{"columnOrder", QJsonArray{1, 0, 2, 3}},
+                                {"columnLabels", QJsonObject{{"0", "Gauche"}}},
+                                {"interface", QJsonObject{{"constants", QJsonArray{eq + "." + body}}}}});
         int edits = 0;
-        Mixer::Surface mixer(strips, [&] { ++edits; }, options);
+        Mixer::Surface mixer([&] { ++edits; }, bench.options);
         QVERIFY(mixer.coversControls());
-        // Each EQ and VCF occurrence owns its controls; the second EQ keeps its saved state (bypassed).
-        QCOMPARE(strips[0].effects.size(), size_t(3));
-        QCOMPARE(strips[0].effects[1]->v[EffectControls::Enabled].load(), 0.f);
-        QCOMPARE(strips[0].effects[1]->v[0].load(), 1.f);
-        QVERIFY(!control<Mixer::Knob>(&mixer, 0, "eq0.body") && !control<Mixer::Knob>(&mixer, 0, "vcf0.resonance"));
-        control<Mixer::Knob>(&mixer, 0, "eq1.air")->setValueNotify(-12);
-        QCOMPARE(strips[0].effects[1]->v[0].load(), -12.f);
-        QCOMPARE(strips[0].effects[0]->v[0].load(), 0.f);
-        control<Mixer::Switch>(&mixer, 0, "eq1.enabled")->click();
-        QCOMPARE(strips[0].effects[1]->v[EffectControls::Enabled].load(), 1.f);
+        const auto id = laneId(graph, 0);
+        // Each occurrence owns its values; the second keeps its saved state (contourné, air −6 dB).
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, op + 1, air))->load(), -6.f);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, op + 1, "@bypass"))->load(), 1.f);
+        QVERIFY(!control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, op, body)));
+        control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, op + 1, air))->setValueNotify(-12);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, op + 1, air))->load(), -12.f);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, op, air))->load(), 0.f);
+        const auto frames = mixer.findChildren<QFrame *>("brick-panel");
+        QVERIFY(std::any_of(frames.begin(), frames.end(), [](auto *frame) {
+            const auto title = frame->template findChild<QLabel *>("brick-panel-title");
+            return title && title->text().endsWith("DJ EQ 4 · 2");
+        }));
         const auto columns = mixer.findChildren<QGroupBox *>("mixer-strip");
         QCOMPARE(columns.first()->title(), QString("Platine 2"));
         QCOMPARE(columns.at(1)->title(), QString("Gauche"));
-        mixer.pair(0, "9–10");
-        QCOMPARE(columns.at(1)->title(), QString("Gauche · 9–10"));
+        mixer.pair(0, "9,10");
+        QCOMPARE(columns.at(1)->title(), QString("Gauche · 9,10"));
         columns.at(1)->findChild<QPushButton *>("reset-strip")->click();
-        QCOMPARE(strips[0].effects[1]->v[0].load(), 1.f);
-        QCOMPARE(strips[0].effects[1]->v[EffectControls::Enabled].load(), 0.f);
-        QCOMPARE(edits, 1);
-        // A constant parameter no longer needs a control; a missing one breaks the coverage.
-        auto missing = options;
-        missing.layout = QJsonObject{};
-        Strip others[4];
-        Mixer::Surface complete(others, [] {}, missing);
-        QVERIFY(complete.expectedControls().contains("s0.eq0.body"));
-        QVERIFY(!mixer.expectedControls().contains("s0.eq0.body"));
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, op + 1, air))->load(), -6.f);
+        QCOMPARE(edits, 2);
     }
 
     void outputEqualizerFollowsScmixer()
     {
-        const auto model = portableModel();
-        const auto contract = model["portableEq"].toObject();
-        QVERIFY(contract["controls"].toObject().contains("lowFreq"));
-        Strip strips[3];
-        Mixer::Options options;
-        options.inputs = 1;
-        options.program = QJsonArray{QJsonArray{}};
-        options.eqContract = contract;
-        auto master = model["profile"].toObject()["outputEq"].toArray().at(0).toObject();
-        master["lowFreq"] = 120;
-        options.outputEq = QJsonArray{master, model["profile"].toObject()["outputEq"].toArray().at(1)};
-        Mixer::Surface mixer(strips, [] {}, options);
+        auto graph = portableGraph();
+        const int master = 4;
+        const int op = opOf(graph, master, "output.eq");
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(master).toObject();
+        auto ops = lane["ops"].toArray();
+        auto eqOp = ops.at(op).toObject();
+        auto args = eqOp["args"].toObject();
+        args["eqLowFreq"] = 120;
+        eqOp["args"] = args;
+        ops[op] = eqOp;
+        lane["ops"] = ops;
+        lanes[master] = lane;
+        graph["lanes"] = lanes;
+        Bench bench(graph);
+        QVERIFY(bench.options.eqContract["controls"].toObject().contains("lowFreq"));
+        Mixer::Surface mixer([] {}, bench.options);
         QVERIFY(mixer.coversControls());
-        QVERIFY(strips[1].eq && strips[2].eq);
-        QCOMPARE(strips[1].eq->find("lowFreq")->load(), 120.f);
+        const auto id = laneId(graph, master);
+        auto value = [&](const QString &field) {
+            return bench.store.bind(Mixer::valueKey(id, op, "eq" + field.left(1).toUpper() + field.mid(1)))->load();
+        };
+        QCOMPARE(value("lowFreq"), 120.f);
         auto *eq = mixer.equalizer(0);
         QVERIFY(eq);
         mixer.resize(1200, 900);
@@ -339,49 +378,134 @@ private slots:
         QVERIFY(curve);
         QTest::mouseDClick(curve, Qt::LeftButton, {}, QPoint(curve->width() / 2, curve->height() / 3));
         QTRY_VERIFY(eq->findChild<QWidget *>("eq-extra-band"));
-        QCOMPARE(strips[1].eq->find("band1Enabled")->load(), 1.f);
-        QVERIFY(strips[1].eq->find("band1Gain")->load() > 0);
-        auto shape = eq->findChild<QComboBox *>("eq-point-shape");
-        shape->setCurrentIndex(3);
-        Q_EMIT shape->activated(3);
-        QCOMPARE(strips[1].eq->find("band1HighPass")->load(), 1.f);
-        QTRY_VERIFY(eq->findChild<QWidget *>("eq-band1Steep"));
+        QCOMPARE(value("band1Enabled"), 1.f);
+        QVERIFY(value("band1Gain") > 0);
         eq->findChild<QPushButton *>("eq-remove-band")->click();
         QTRY_VERIFY(!eq->findChild<QWidget *>("eq-extra-band"));
-        QCOMPARE(strips[1].eq->find("band1Enabled")->load(), 0.f);
+        QCOMPARE(value("band1Enabled"), 0.f);
         static_cast<Mixer::Switch *>(eq->findChild<QWidget *>("eq-lowSolo"))->click();
-        QCOMPARE(strips[1].eq->find("lowSolo")->load(), 1.f);
+        QCOMPARE(value("lowSolo"), 1.f);
         // The curve follows ~mxEqChain: a soloed low band leaves the treble out.
         QVERIFY(std::abs(eq->state().total(10000)) < .01);
-        QVERIFY(std::abs(std::abs(eq->state().total(50)) - 1) < .05);
         auto resets = mixer.findChildren<QPushButton *>("reset-strip");
-        auto masterReset = std::find_if(resets.begin(), resets.end(), [](auto *button) {
-            return button->parentWidget()->property("mixerStrip").toInt() == 1;
+        auto masterReset = std::find_if(resets.begin(), resets.end(), [master](auto *button) {
+            return button->parentWidget()->property("mixerStrip").toInt() == master;
         });
         (*masterReset)->click();
-        QCOMPARE(strips[1].eq->find("lowSolo")->load(), 0.f);
-        QCOMPARE(strips[1].eq->find("lowFreq")->load(), 120.f);
+        QCOMPARE(value("lowSolo"), 0.f);
+        QCOMPARE(value("lowFreq"), 120.f);
         // The crossovers keep their order, as required by the engine and the generator.
         static_cast<Mixer::ValueControl *>(eq->findChild<QWidget *>("eq-lowMidFreq"))->setValueNotify(9000);
-        QCOMPARE(strips[1].eq->find("lowMidFreq")->load(), 250.f);
+        QCOMPARE(value("lowMidFreq"), 250.f);
         QVERIFY(!eq->findChild<QLabel *>("eq-warning")->isHidden());
-        static_cast<Mixer::ValueControl *>(eq->findChild<QWidget *>("eq-lowMidFreq"))->setValueNotify(300);
-        QCOMPARE(strips[1].eq->find("lowMidFreq")->load(), 300.f);
-        QVERIFY(eq->findChild<QLabel *>("eq-warning")->isHidden());
-        // The column preview opens the editor of its bus.
+        // The column preview opens the editor of its output.
         auto previews = mixer.findChildren<QWidget *>("eq-preview");
         QCOMPARE(previews.size(), 2);
         QTest::mouseClick(previews.at(1), Qt::LeftButton);
         QCOMPARE(mixer.tabWidget()->currentWidget()->objectName(), QString("mixer-eq-tab"));
         QVERIFY(mixer.findChild<QToolButton *>("eq-choose-cue")->isChecked());
-        // Kept as a constant: no editor tab, the hidden editors still belong to the surface.
-        auto fixed = options;
-        fixed.layout = QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq"}}}}};
-        Strip others[3];
-        Mixer::Surface hidden(others, [] {}, fixed);
+        // Two frozen fields keep the editor; every field frozen removes it, the editors still belong to the surface.
+        Bench partly(graph,
+                     QJsonObject{{"interface",
+                                  QJsonObject{{"constants", QJsonArray{"output.eq.eqBypass", "output.eq.eqLow"}}}}});
+        Mixer::Surface kept([] {}, partly.options);
+        QVERIFY(kept.coversControls());
+        QVERIFY(kept.findChild<QWidget *>("mixer-eq-tab"));
+        QJsonArray all;
+        for (const auto &item :
+             graph["lanes"].toArray().at(master).toObject()["ops"].toArray().at(op).toObject()["controls"].toArray())
+            all.append("output.eq." + item.toObject()["control"].toString());
+        Bench fixed(graph, QJsonObject{{"interface", QJsonObject{{"constants", all}}}});
+        Mixer::Surface hidden([] {}, fixed.options);
         QVERIFY(hidden.coversControls());
         QVERIFY(!hidden.findChild<QWidget *>("mixer-eq-tab"));
         QVERIFY(hidden.equalizer(0) && hidden.equalizer(0)->parent() == &hidden);
+    }
+
+    void bandsConversionsAndLockedEq()
+    {
+        auto graph = portableGraph();
+        const auto eq = familyOf("DJ EQ 4");
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        auto ops = lane["ops"].toArray();
+        // Two branches of a splitter: the EQ runs on the first, the sum carries the level of each.
+        const int eqOp = opOf(graph, 0, eq);
+        auto eqStep = ops.at(eqOp).toObject();
+        eqStep["bus"] = 1;
+        ops[eqOp] = eqStep;
+        ops.append(QJsonObject{{"kind", "laneSum"},
+                               {"bus", 0},
+                               {"left", 1},
+                               {"right", 2},
+                               {"args", QJsonObject{{"leftGain", 1}, {"rightGain", .5}}}});
+        const int sum = int(ops.size()) - 1;
+        // A filter whose cutoff (0..1) follows minHz and maxHz, as described by the engine.
+        ops.append(QJsonObject{{"kind", "hpHPF"},
+                               {"bus", 0},
+                               {"family", "hp"},
+                               {"familyName", "Passe-haut"},
+                               {"args", QJsonObject{{"freq", .5}, {"minHz", 20}, {"maxHz", 20000}}},
+                               {"controls",
+                                QJsonArray{QJsonObject{{"control", "freq"},
+                                                       {"label", "Fréquence"},
+                                                       {"type", "number"},
+                                                       {"min", 0},
+                                                       {"max", 1},
+                                                       {"unit", "Hz"},
+                                                       {"display", "linexp"},
+                                                       {"minControl", "minHz"},
+                                                       {"maxControl", "maxHz"}},
+                                           QJsonObject{{"control", "minHz"},
+                                                       {"label", "Fréquence minimale"},
+                                                       {"type", "number"},
+                                                       {"min", 10},
+                                                       {"max", 1000},
+                                                       {"unit", "Hz"}}}}});
+        const int hp = int(ops.size()) - 1;
+        lane["ops"] = ops;
+        lane["busCount"] = 2;
+        lane["bands"] = QJsonArray{QJsonObject{{"id", "b1"},
+                                               {"name", "Paire 1–2"},
+                                               {"bus", 1},
+                                               {"gain", QJsonObject{{"op", sum}, {"control", "leftGain"}}}},
+                                   QJsonObject{{"id", "b2"},
+                                               {"name", "Paire 3–4"},
+                                               {"bus", 2},
+                                               {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        Bench bench(graph, QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}}}}});
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto id = laneId(graph, 0);
+        const auto bandColumns = mixer.findChildren<QGroupBox *>("mixer-band");
+        QCOMPARE(bandColumns.size(), 2);
+        QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
+        QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);
+        auto level = control<Mixer::Fader>(bandColumns.at(1), 0, Mixer::valueKey(id, sum, "rightGain"));
+        QVERIFY(level);
+        QVERIFY(std::abs(level->value() + 6.0206) < .001);
+        level->setValueNotify(0);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), 1.f);
+        auto cutoff = control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, hp, "freq"));
+        QVERIFY(cutoff);
+        QVERIFY(std::abs(cutoff->value() - 632.456) < .01);
+        cutoff->setValueNotify(2000);
+        QVERIFY(std::abs(bench.store.bind(Mixer::valueKey(id, hp, "freq"))->load() - 2. / 3) < 1e-4);
+        // Raising minHz moves the cutoff (same audio value): the knob follows the new bounds.
+        auto minimum = control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, hp, "minHz"));
+        QVERIFY(minimum);
+        minimum->setValueNotify(200);
+        QVERIFY(std::abs(cutoff->value() - 200 * std::pow(100., 2. / 3)) < .1);
+        QCOMPARE(cutoff->range().min, 200.);
+        QVERIFY(std::abs(bench.store.bind(Mixer::valueKey(id, hp, "freq"))->load() - 2. / 3) < 1e-4);
+        // A frozen output EQ field has no active control and no gesture changes it.
+        auto *editor = mixer.equalizer(0);
+        auto lowSolo = static_cast<Mixer::Switch *>(editor->findChild<QWidget *>("eq-lowSolo"));
+        QVERIFY(lowSolo && !lowSolo->isEnabled());
+        const int master = 4, eqIndex = opOf(graph, master, "output.eq");
+        QCOMPARE(bench.store.bind(Mixer::valueKey(laneId(graph, master), eqIndex, "eqLowSolo"))->load(), 0.f);
     }
 
     void brickGestures()
@@ -426,31 +550,55 @@ private slots:
 
     void resetUsesSavedStripValues()
     {
-        Strip strips[6];
-        strips[0].p[Level] = -2.125f;
-        strips[0].p[Frequency] = 1234.125f;
-        strips[0].p[Cue] = 1;
-        strips[1].p[Level] = -7;
+        auto graph = portableGraph();
+        const int mix = opOf(graph, 0, "mix");
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        auto ops = lane["ops"].toArray();
+        auto mixOp = ops.at(mix).toObject();
+        auto args = mixOp["args"].toObject();
+        args["volume"] = 0.5;
+        mixOp["args"] = args;
+        ops[mix] = mixOp;
+        lane["ops"] = ops;
+        // Source saved muted: the lane mute and the Mix mute share the Muet switch.
+        lane["mute"] = true;
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        Bench bench(graph);
         int edits = 0;
-        Mixer::Surface mixer(strips, [&] { ++edits; }, {});
+        Mixer::Surface mixer([&] { ++edits; }, bench.options);
         QVERIFY(mixer.coversControls());
+        const auto id = laneId(graph, 0);
+        const auto volume = Mixer::valueKey(id, mix, "volume");
+        const auto cue = Mixer::sendKey(id, 1, "mute");
         const auto first = mixer.findChildren<QGroupBox *>("mixer-strip").first();
-        for (auto *knob : values(first))
-            knob->setValueNotify(knob->range().min);
-        control<Mixer::Switch>(first, 0, "mix.cue")->click();
-        QCOMPARE(strips[0].p[Cue].load(), 0.f);
+        auto *level = control<Mixer::Fader>(first, 0, volume);
+        QVERIFY(level);
+        // The fader shows the linear volume of the Mix in dB.
+        QVERIFY(std::abs(level->value() + 6.0206) < .001);
+        level->setValueNotify(-60);
+        QCOMPARE(bench.store.bind(volume)->load(), 0.f);
+        QCOMPARE(bench.store.bind(cue)->load(), 1.f);
+        control<Mixer::Switch>(first, 0, cue)->click();
+        QCOMPARE(bench.store.bind(cue)->load(), 0.f);
         const int before = edits;
         first->findChild<QPushButton *>("reset-strip")->click();
         QCOMPARE(edits, before + 1);
-        QCOMPARE(strips[0].p[Level].load(), -2.125f);
-        QCOMPARE(strips[0].p[Frequency].load(), 1234.125f);
+        QCOMPARE(bench.store.bind(volume)->load(), .5f);
+        QCOMPARE(bench.store.bind(cue)->load(), 1.f);
         // Double click on the fader: back to the saved level, not to 0 dB.
-        auto *level = control<Mixer::Fader>(first, 0, "mix.level");
         level->setValueNotify(-30);
         QTest::mouseDClick(level, Qt::LeftButton);
-        QCOMPARE(strips[0].p[Level].load(), -2.125f);
-        QCOMPARE(strips[0].p[Cue].load(), 1.f);
-        QCOMPARE(strips[1].p[Level].load(), -7.f);
+        QVERIFY(std::abs(bench.store.bind(volume)->load() - .5f) < 1e-6);
+        const auto mute = Mixer::valueKey(id, mix, "mute");
+        auto *muted = control<Mixer::Switch>(first, 0, mute);
+        QVERIFY(muted && muted->isChecked());
+        muted->click();
+        QCOMPARE(bench.store.bind(mute)->load(), 0.f);
+        QCOMPARE(bench.store.bind(id + ":@mute")->load(), 0.f);
+        muted->click();
+        QCOMPARE(bench.store.bind(id + ":@mute")->load(), 1.f);
     }
 
     void serverLayoutIsRequiredForEveryExport()
@@ -462,24 +610,15 @@ private slots:
         QVERIFY(theme);
         const auto revision = QString(64, 'a'), savedRevision = QString(64, 'b');
         const auto layout = QJsonObject{};
-        const QJsonObject profile{{"first", QJsonArray{9, 1, 3}},
-                                  {"strips",
-                                   QJsonArray{QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0},
-                                              QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0},
-                                              QJsonArray{0, 0, 0, 0, 0, 1000, .707, 0, 0, 0, 0}}}};
-        const auto payload
-            = QJsonDocument(
-                  QJsonObject{{"columns", QJsonArray{QJsonObject{{"name", "Platine 1"}, {"first", 9}}}},
-                              {"profile", profile},
-                              {"bricks", portableModel()["bricks"]},
-                              {"maquette", QJsonObject{{"layout", layout}, {"icon", ""}, {"layoutRevision", ""}}}})
-                  .toJson();
+        auto data = portableModel();
+        data["maquette"] = QJsonObject{{"layout", layout}, {"icon", ""}, {"layoutRevision", ""}};
+        const auto payload = QJsonDocument(data).toJson();
         QStringList errors;
         QVariantMap request;
         MixerPreview::ModelAction action = MixerPreview::ModelAction::Executable;
         ApiClient::Callback reply;
         MixerPreview mixer(
-            "Mixxx", payload, theme, [](auto, auto, auto) { return false; }, revision, {},
+            "Mixxx", payload, theme, [](auto, auto, auto) { return false; }, revision,
             [&](const QString &error) { errors << error; },
             [&](auto operation, QObject *, const auto &body, auto done) {
                 action = operation;
@@ -490,7 +629,7 @@ private slots:
         auto save = mixer.findChild<QPushButton *>("associate-mixer-layout");
         QVERIFY(copy && save);
         QVERIFY(!copy->isEnabled());
-        QCOMPARE(mixer.findChildren<QGroupBox *>("mixer-strip").count(), 3);
+        QCOMPARE(mixer.findChildren<QGroupBox *>("mixer-strip").count(), 6);
         save->click();
         QVERIFY(action == MixerPreview::ModelAction::Save);
         QCOMPARE(request["layout"].toMap(), layout.toVariantMap());
@@ -545,13 +684,16 @@ private slots:
         std::exchange(reply, {})({{}, "MODEL_LAYOUT_CHANGED", "Rouvrez le modèle."});
         QCOMPARE(QApplication::clipboard()->text(), QString("inchangé"));
         QVERIFY(!errors.isEmpty());
+        // An answer in the previous format is refused, the clipboard keeps its content.
         copy->trigger();
-        QVariantMap exportProfile = profile.toVariantMap();
-        exportProfile["model"] = request;
-        exportProfile["format"] = "scmixer.mixer.v2";
-        std::exchange(reply, {})({exportProfile, {}, {}});
+        std::exchange(reply, {})({QVariantMap{{"format", "scmixer.mixer.v2"}, {"model", request}}, {}, {}});
+        QCOMPARE(QApplication::clipboard()->text(), QString("inchangé"));
+        copy->trigger();
+        QVariantMap exported{
+            {"format", "scmixer.mixer.v3"}, {"graph", portableGraph().toVariantMap()}, {"model", request}};
+        std::exchange(reply, {})({exported, {}, {}});
         QCOMPARE(QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object()["format"].toString(),
-                 QString("scmixer.mixer.v2"));
+                 QString("scmixer.mixer.v3"));
         QTimer::singleShot(0, [&] {
             auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(editor);

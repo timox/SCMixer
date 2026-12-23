@@ -5,8 +5,21 @@ import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
 import { rootLane } from '../contract/lanes.js';
+import { inputGroups } from '../session/source-inputs.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
+const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
+const OUTPUT_COMPRESSORS = {
+  Compander: 'mx_output_compander',
+  CompanderD: 'mx_output_companderD',
+  FaustRMS: 'mx_output_faustRMS',
+};
+const numeric = (controls) =>
+  Object.fromEntries(
+    Object.entries(controls)
+      .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
+      .map(([k, v]) => [k, Number(v)]),
+  );
 // Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
 const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
 
@@ -40,12 +53,17 @@ export function laneBandBusCount(lanes, steps) {
   );
 }
 
-function plan(lane, session) {
+// Compilateur des étapes d'un couloir en opérations sur des bus numérotés (0 : bus du couloir).
+// `portable` : programme complet pour l'exécutable portable (experiments/qt-faust/portable), étages fixes compris ;
+// les étapes contournées y restent, marquées `bypass`, pour être réactivées dans le portable.
+function compiler(session, portable = false, laneKind = 'source') {
   const lanes = session.lanes;
   const sums = new Map(lanes.flatMap((l) => l.steps.filter((s) => s.type === 'sum').map((s) => [s.splitterId, s.id])));
-  const blocks = [];
   let busCount = 0;
   const memories = new Map();
+  let pendingGain = null;
+  // Étapes insérées en attente : placées avant l'étage fixe qui les suit, comme dans lane-plan.js.
+  let pendingSteps = [];
   function withTaps(chain, entry) {
     const taps = new Map();
     for (const step of chain.filter((s) => s.type === 'selector')) {
@@ -61,7 +79,90 @@ function plan(lane, session) {
   }
   function compile(chain, bus, ops) {
     for (const step of chain) {
-      if ((step.bypass && step.type !== 'selector') || step.type === 'sum' || step.type === 'vst3') continue;
+      if (portable && step.type === 'vst3')
+        throw Error('VST3 « ' + step.plugin.name + ' » non disponible dans le portable.');
+      if (portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops)) continue;
+      const skipped = step.bypass && step.type !== 'selector';
+      if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
+      // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
+      // leur état contourné, réactivable dans le portable.
+      if (skipped && step.type !== 'processing') continue;
+      const target = portable && bus === 0 && laneKind === 'source' ? pendingSteps : ops;
+      const before = target.length;
+      compileStep(step, bus, target);
+      // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
+      for (const op of target.slice(before)) {
+        if (portable && step.type === 'processing') op.inserted = true;
+        if (skipped) op.bypass = true;
+      }
+    }
+  }
+  // Étages fixes de source et de sortie (portable) : mêmes règles de présence et d'ordre que lane-plan.js.
+  function portableFixed(step, bus, ops) {
+    const values = step.settings;
+    const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
+    const flushGain = () => {
+      if (pendingGain) ops.push({ ...pendingGain, bus });
+      pendingGain = null;
+    };
+    const flushSteps = () => {
+      ops.push(...pendingSteps);
+      pendingSteps = [];
+    };
+    if (laneKind === 'output') {
+      if (step.stage === 'compressor' || step.stage === 'limiter') {
+        if (values.inserted !== true) return true;
+        const definition =
+          step.variant?.def ?? (step.stage === 'limiter' ? 'mx_output_limiter' : OUTPUT_COMPRESSORS[values.model]);
+        if (!definition) throw Error('Modèle de compresseur inconnu : ' + values.model);
+        // MixetteFaustRMS est un plugin serveur : FaustCollision ne traduit que les UGens du cœur.
+        if (definition === OUTPUT_COMPRESSORS.FaustRMS)
+          throw Error('Compresseur FaustRMS non disponible dans le portable.');
+        const args = { ...numeric(outputControls(step.stage, values)), ...variantArgs(step.variant) };
+        ops.push({ kind: step.stage, id: step.id, bus, definition, args });
+        return true;
+      }
+      ops.push({
+        kind: 'output' + step.stage[0].toUpperCase() + step.stage.slice(1),
+        id: step.id,
+        bus,
+        definition: 'mx_output_' + step.stage,
+        args: numeric(outputControls(step.stage, values)),
+      });
+      return true;
+    }
+    if (step.stage === 'input') {
+      flushSteps();
+      const { gain, dcBlock = false, controlLag, ...read } = sourceControls('input', values);
+      ops.push({ kind: 'input', id: step.id, bus, args: numeric({ ...read, controlLag }) });
+      pendingGain = { kind: 'inputGain', id: step.id + '/gain', args: numeric({ gain, dcBlock, controlLag }) };
+      return true;
+    }
+    if (!SOURCE_MOVABLE.has(step.stage)) flushGain();
+    flushSteps();
+    if (step.stage === 'mix') {
+      ops.push({ kind: 'mix', id: step.id, bus, args: numeric(sourceControls('mix', values)) });
+      return true;
+    }
+    if (!stages.has(step.stage)) return false;
+    if (values.inserted === false || (['hp', 'lp'].includes(step.stage) && values.inserted !== true)) return true;
+    compileStep(step, bus, ops);
+    if (Object.keys(range).length === 0) Object.assign(ops.at(-1).args, { mxFirst: 0, mxCount: 256 });
+    return true;
+  }
+  return {
+    compile,
+    withTaps,
+    buses: () => busCount,
+    finish: (bus, ops) => {
+      if (pendingGain) ops.push({ ...pendingGain, bus });
+      ops.push(...pendingSteps);
+      pendingGain = null;
+      pendingSteps = [];
+    },
+  };
+  function compileStep(step, bus, ops) {
+    {
       const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
       if (step.type === 'tap') {
         ops.push({ kind: 'laneTap', bus, left: step.left });
@@ -138,6 +239,7 @@ function plan(lane, session) {
       } else if (step.type === 'processing' && step.stage === 'laneFile') {
         // Sans fichier choisi, l'étape laisse passer le signal : aucun nœud.
         const { path, playing, loop, replace, levelDb } = step.settings;
+        if (portable && path) throw Error('Lecteur de fichier non disponible dans le portable.');
         if (path)
           ops.push({
             kind: 'laneFile',
@@ -190,6 +292,11 @@ function plan(lane, session) {
       } else throw Error('Étape non prise en charge dans le couloir : ' + (step.stage ?? step.type));
     }
   }
+}
+
+function plan(lane, session) {
+  const { compile, withTaps, buses } = compiler(session);
+  const blocks = [];
   const root = withTaps(
     lane.steps,
     lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null,
@@ -227,7 +334,40 @@ function plan(lane, session) {
     blocks.push({ anchors, ops });
   });
   if (lane.kind === 'bus') blocks.push({ anchors: [], ops: [{ kind: 'laneMeter', bus: 0, meter: lane.id }] });
-  return { blocks, busCount };
+  return { blocks, busCount: buses() };
+}
+
+/**
+ * Programme complet d'un couloir (source, bus ou sortie) pour l'exécutable portable : opérations dans l'ordre
+ * d'exécution sur le bus 0 du couloir et ses bus internes. Les VST3 et le lecteur de fichier sont refusés.
+ */
+export function portableLaneProgram(lane, session) {
+  const { compile, withTaps, buses, finish } = compiler(session, true, lane.kind);
+  const ops = [];
+  const fold = lane.steps[0]?.inputFold;
+  const entry = lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null;
+  compile(withTaps(lane.steps, entry), 0, ops);
+  finish(0, ops);
+  if (fold) {
+    const count = session.sources.find((s) => s.id === lane.sourceId).inputs.length;
+    const at = ops.findIndex((op) => op.kind === 'input') + 1;
+    ops.splice(at, 0, {
+      kind: 'laneTap',
+      id: lane.steps[0].id,
+      bus: 0,
+      left: 0,
+      args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 },
+    });
+  }
+  // Côtés des voies au Mix : mêmes rôles que mixSides (commands.js), une paire déclarée gauche/droite, une
+  // entrée mono au centre ; le portable ne les déduit pas de la parité des canaux.
+  const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+  const mix = ops.find((op) => op.kind === 'mix');
+  if (source && mix)
+    inputGroups(source)
+      .flatMap((group) => (group.length === 2 ? [-1, 1] : [0]))
+      .forEach((side, i) => (mix.args['pairSide' + i] = side));
+  return { ops, busCount: buses() };
 }
 
 /** « Revenir au début » d'un lecteur de fichier : nouveau nœud à la même place, tampon relu depuis le début. */

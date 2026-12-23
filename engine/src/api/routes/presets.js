@@ -6,9 +6,10 @@ import {
   ExecutableBuild,
   validatePortableLayout,
   currentLayout,
-  portableCatalog,
+  migrateLayout,
 } from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
+import { graphCatalog } from '../../session/portable-graph.js';
 import { portableEqContract } from '../../session/portable-eq.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
@@ -136,8 +137,11 @@ export function registerPresetRoutes(api, engine, presets) {
     if (!preset.content.outputDestinations)
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = revisionOf(preset);
-    const saved = layoutFor(preset.id, revision);
     const review = portableReview(preset.content);
+    const bricks = review.portable && graphCatalog(review.portable);
+    const stored = layoutFor(preset.id, revision);
+    // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
+    const saved = bricks ? { ...stored, layout: migrateLayout(stored.layout, bricks) } : stored;
     return {
       preset,
       saved,
@@ -146,13 +150,13 @@ export function registerPresetRoutes(api, engine, presets) {
         name: preset.name,
         graph: preset.content,
         ...review,
-        ...(review.profile && { bricks: portableCatalog(review.profile), portableEq: portableEqContract() }),
+        ...(bricks && { bricks, portableEq: portableEqContract() }),
       },
     };
   }
   function compiled(model) {
-    if (!model.profile) throw new ApiError('VALIDATION', codes.VALIDATION, model.problems.join('\n'));
-    return model.profile;
+    if (!model.portable) throw new ApiError('VALIDATION', codes.VALIDATION, model.problems.join('\n'));
+    return model.portable;
   }
   api.get(
     '/models/:id',
@@ -165,7 +169,7 @@ export function registerPresetRoutes(api, engine, presets) {
       const draft = parse(LayoutSave, req.body, 'Maquette');
       const { preset, saved, model } = modelFor(req.params.id);
       checkLayoutRevision(draft, saved);
-      validatePortableLayout(compiled(model), draft);
+      validatePortableLayout(compiled(model), model.bricks, draft);
       const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
       const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
       presets.saveMixerLayout(preset.id, updated);
@@ -180,13 +184,13 @@ export function registerPresetRoutes(api, engine, presets) {
     if (!saved.layoutRevision)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Enregistrez la maquette avant de demander son export.');
     const draft = parse(LayoutSave, model.maquette, 'Maquette enregistrée');
-    const profile = compiled(model);
-    validatePortableLayout(profile, draft);
+    const graph = compiled(model);
+    validatePortableLayout(graph, model.bricks, draft);
     return {
-      format: 'scmixer.mixer.v2',
+      format: 'scmixer.mixer.v3',
       modelName: preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
-      ...profile,
+      graph,
       layout: draft.layout,
       ...(draft.icon && { icon: draft.icon }),
       ...(request.scmixerVersion && { scmixerVersion: request.scmixerVersion }),

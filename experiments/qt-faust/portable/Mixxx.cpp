@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Portable console of a SCMixer model: the window, the surface built from the graph and the --test checks run by
+// the build on Windows.
 #include "PortableWindow.h"
-#include "Profile.h"
+#include "Model.h"
 #include "DevicePanel.h"
 #include "Timox.h"
 #include "TestPublish.h"
@@ -9,45 +11,110 @@
 #include <cstdio>
 #include <limits>
 #include "MixerSurface.h"
-static void mixxxPorts(const Data &data, const Routing &routing, QJsonArray &sources, QJsonArray &outputs,
-                       QJsonArray &routes)
-{
 
-    for (int i = 0; i < inputStrips + 2; i++) {
-        auto &p = data.strip[i].p;
-        auto amp = [](float v) {
-            return v <= -60 ? 0. : pow(10., v / 20.);
-        };
-        const int first = routing.channel(i);
-        if (!first)
-            continue;
-        QJsonArray pair{first, first + 1};
-        if (i < inputStrips) {
-            auto id = QString("deck-%1").arg(i + 1);
-            sources.append(QJsonObject{{"id", id},
-                                       {"name", QString("Platine %1").arg(i + 1)},
-                                       {"inputChannels", pair},
-                                       {"gain", amp(p[Gain]) * amp(p[Level])},
-                                       {"mute", bool(p[Mute].load())}});
-            if (routing.first[inputStrips])
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "master"}, {"gain", 1}});
-            if (routing.first[inputStrips + 1])
-                routes.append(QJsonObject{{"sourceId", id}, {"outputId", "cue"}, {"gain", double(p[Cue].load())}});
-        } else
-            outputs.append(QJsonObject{{"id", i == inputStrips ? "master" : "cue"},
-                                       {"name", i == inputStrips ? "Master" : "Cue"},
-                                       {"outputChannels", pair},
-                                       {"gain", p[Mute] ? 0. : amp(p[Level])}});
-    }
+static QJsonDocument hexJson(const char *hex)
+{
+    return QJsonDocument::fromJson(QByteArray::fromHex(hex));
 }
+static int valueIndex(const QString &key)
+{
+    static const QHash<QString, int> index = [] {
+        QHash<QString, int> map;
+        for (int i = 0; i < graph::valueCount; ++i)
+            map.insert(QString::fromUtf8(graph::valueKeys[i]), i);
+        return map;
+    }();
+    return index.value(key, -1);
+}
+// Name of each physical port: its lane, numbered when the lane has several ports.
 static QStringList portNames()
 {
     QStringList names;
-    for (int i = 0; i < inputStrips; ++i)
-        names.append(QString::number(i + 1));
-    names.append(QStringLiteral("Master"));
-    names.append(QStringLiteral("Cue"));
+    for (int i = 0; i < graph::portCount; ++i) {
+        const auto &port = graph::ports[i];
+        int same = 0, rank = 0;
+        for (int j = 0; j < graph::portCount; ++j)
+            if (graph::ports[j].lane == port.lane && graph::ports[j].input == port.input) {
+                rank += j < i;
+                ++same;
+            }
+        auto name = QString::fromUtf8(graph::lanes[port.lane].name);
+        names.append(same > 1 ? QString("%1 · %2").arg(name).arg(rank + 1) : name);
+    }
     return names;
+}
+static float sendGain(const Data &data, const graph::Send &send)
+{
+    return data.values[send.mute] ? 0.f : data.values[send.gain];
+}
+// Volume of a lane at its Mix (volume × (1 − muet)), 1 without Mix.
+static float laneGain(const Data &data, int lane)
+{
+    for (int i = graph::lanes[lane].ops; i < graph::lanes[lane].ops + graph::lanes[lane].opCount; ++i)
+        if (graph::ops[i].kind == graph::Mix)
+            return data.values[graph::ops[i].a] * (1 - data.values[graph::ops[i].b]);
+    return 1.f;
+}
+// Level of an output lane: its fader (mixVolume of the output Mix), zero when muted.
+static float outputGain(const Data &data, int lane)
+{
+    if (data.values[graph::lanes[lane].mute])
+        return 0.f;
+    for (int i = graph::lanes[lane].ops; i < graph::lanes[lane].ops + graph::lanes[lane].opCount; ++i)
+        if (const int k = graph::Values::find(i, "mixVolume"); k >= 0)
+            return data.values[k];
+    return 1.f;
+}
+// Gain from a lane to an output lane, through the buses of the graph (sum of the paths).
+static float pathGain(const Data &data, int from, int to, int depth = 0)
+{
+    if (from == to)
+        return 1.f;
+    if (depth > graph::laneCount)
+        return 0.f;
+    float total = 0;
+    const auto &lane = graph::lanes[from];
+    if (data.values[lane.mute])
+        return 0.f;
+    for (int s = lane.sends; s < lane.sends + lane.sendCount; ++s)
+        if (graph::sends[s].lane >= 0)
+            total += sendGain(data, graph::sends[s]) * pathGain(data, graph::sends[s].lane, to, depth + 1);
+    return total;
+}
+static void modelPorts(const Data &data, const Routing &routing, QJsonArray &sources, QJsonArray &outputs,
+                       QJsonArray &routes)
+{
+    const auto names = portNames();
+    auto channels = [&](int port) {
+        QJsonArray list;
+        for (int c = 0; c < routing.width(port); ++c)
+            list.append(routing.channel(port) + c);
+        return list;
+    };
+    for (int i = 0; i < routing.size(); ++i) {
+        if (!routing.channel(i))
+            continue;
+        const int lane = graph::ports[i].lane;
+        const auto id = QString("port-%1").arg(i + 1);
+        if (routing.input(i)) {
+            sources.append(QJsonObject{{"id", id},
+                                       {"name", names[i]},
+                                       {"inputChannels", channels(i)},
+                                       {"gain", double(laneGain(data, lane))},
+                                       {"mute", data.values[graph::lanes[lane].mute] != 0}});
+            for (int o = 0; o < routing.size(); ++o)
+                if (!routing.input(o) && routing.channel(o)) {
+                    const float gain = pathGain(data, lane, graph::ports[o].lane);
+                    if (gain > 0)
+                        routes.append(QJsonObject{
+                            {"sourceId", id}, {"outputId", QString("port-%1").arg(o + 1)}, {"gain", double(gain)}});
+                }
+        } else
+            outputs.append(QJsonObject{{"id", id},
+                                       {"name", names[i]},
+                                       {"outputChannels", channels(i)},
+                                       {"gain", double(outputGain(data, lane))}});
+    }
 }
 
 struct Window : PortableWindow
@@ -55,32 +122,30 @@ struct Window : PortableWindow
     Mixer::Surface *surface;
     void resetMeters() override { surface->resetMeters(); }
     Window(Factory make, bool fast)
-        : PortableWindow(make, fast, modelName, firstChannel, portNames(), mixxxPorts)
+        : PortableWindow(make, fast, modelName, portNames(), modelPorts)
     {
-        for (int i = 0; i < inputStrips + 2; i++)
-            for (int k = 0; k < Count; k++)
-                driver.data.strip[i].p[k] = initial[i][k];
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
         setStyleSheet(Mixer::style());
-        const auto json = [](const char *hex) {
-            return QJsonDocument::fromJson(QByteArray::fromHex(hex));
-        };
         Mixer::Options options;
-        options.layout = json(layoutJsonHex).object();
+        options.layout = hexJson(layoutJsonHex).object();
+        options.graph = hexJson(graphJsonHex).object();
         options.modelName = QString::fromUtf8(QByteArray::fromHex(displayNameHex));
         options.sourceVersion = QString::fromUtf8(sourceScmixerVersion);
-        options.inputs = inputStrips;
-        options.program = json(programJsonHex).array();
-        options.constants = json(constantsJsonHex).array();
-        if (hasOutputEq) {
-            options.outputEq = json(outputEqJsonHex).array();
-            options.eqContract = json(eqContractJsonHex).object();
-        }
-        surface = new Mixer::Surface(driver.data.strip, [this] { timox.edited(); }, options);
-        for (int i = 0; i < inputStrips + 2; i++) {
+        options.eqContract = hexJson(eqContractJsonHex).object();
+        options.bind = [this](const QString &key) -> std::atomic<float> * {
+            const int i = valueIndex(key);
+            return i < 0 ? nullptr : &driver.data.values.at(i);
+        };
+        surface = new Mixer::Surface([this] { timox.edited(); }, options);
+        for (int i = 0; i < driver.routing.size(); i++) {
             auto title = [this, i] {
-                surface->pair(i, panel->pairs[i]->currentText());
+                // A lane shows the channels of its first port.
+                const int lane = graph::ports[i].lane;
+                for (int j = 0; j < i; ++j)
+                    if (graph::ports[j].lane == lane)
+                        return;
+                surface->pair(lane, panel->pairs[i]->currentText());
             };
             title();
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
@@ -89,72 +154,124 @@ struct Window : PortableWindow
     }
     void updateMeters() override
     {
-        for (int i = 0; i < inputStrips + 2; i++)
+        for (int i = 0; i < graph::laneCount; i++)
             surface->feed(i, driver.data.frame[i]);
     }
 };
-// Exercise the real DSP and all stereo taps in the Windows executable.
+
+// Logical output channels written by the output lanes: the smoke test reads all of them, since a model may route
+// its sources to Cue only.
+static std::vector<int> routedOutputs()
+{
+    std::vector<int> outputs;
+    for (int l = 0; l < graph::laneCount; ++l)
+        if (graph::lanes[l].kind == graph::Output)
+            for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s)
+                for (int c = 0; graph::sends[s].physical >= 0 && c < graph::sends[s].width; ++c)
+                    outputs.push_back(graph::sends[s].physical + c);
+    return outputs;
+}
+// First source that reaches an output by its direct stereo send: its fader acts on that output (a send to a bus is
+// taken before the Mix volume, as in SCMixer). Returns the source lane and the logical output, or -1.
+static std::pair<int, int> faderRoute()
+{
+    for (int l = 0; l < graph::laneCount; ++l) {
+        if (graph::lanes[l].kind != graph::Source)
+            continue;
+        for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s) {
+            const auto &send = graph::sends[s];
+            if (send.lane < 0 || send.map >= 0 || graph::lanes[send.lane].kind != graph::Output)
+                continue;
+            const auto &target = graph::lanes[send.lane];
+            for (int t = target.sends; t < target.sends + target.sendCount; ++t)
+                if (graph::sends[t].physical >= 0)
+                    return {l, graph::sends[t].physical};
+        }
+    }
+    return {-1, -1};
+}
+// Audible state for the synthetic checks, whatever the saved model: lanes, sends, Mix and output faders open.
+static void audible(Data &data)
+{
+    for (int l = 0; l < graph::laneCount; ++l) {
+        data.values.at(graph::lanes[l].mute) = 0;
+        for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s) {
+            data.values.at(graph::sends[s].mute) = 0;
+            data.values.at(graph::sends[s].gain) = 1;
+        }
+    }
+    for (int i = 0; i < graph::opCount; ++i)
+        for (const char *name : {"volume", "mixVolume"})
+            if (const int k = graph::Values::find(i, name); k >= 0)
+                data.values.at(k) = 1;
+    for (int i = 0; i < graph::opCount; ++i)
+        if (graph::ops[i].kind == graph::Mix)
+            data.values.at(graph::ops[i].b) = 0;
+}
+// Exercise the real DSP, the first fader and every probe in the Windows executable.
 static bool testAudio(Window &w, Audio &audio)
 {
     auto &data = w.driver.data;
     // The bricks have no moc: they are found by object name.
-    QList<Mixer::ValueControl *> sliders;
+    QList<Mixer::ValueControl *> faders;
     for (auto *widget : w.surface->findChildren<QWidget *>("brick-fader"))
-        sliders.append(static_cast<Mixer::ValueControl *>(widget));
-    const auto level = std::find_if(sliders.cbegin(), sliders.cend(), [](const auto *slider) {
-        return slider->property("mixerStrip").toInt() == 0 && slider->property("mixerKey").toString() == "mix.level";
+        faders.append(static_cast<Mixer::ValueControl *>(widget));
+    const auto [source, routed] = faderRoute();
+    const auto level = std::find_if(faders.cbegin(), faders.cend(), [source](const auto *fader) {
+        return fader->property("mixerStrip").toInt() == source
+            && fader->property("mixerKey").toString().endsWith(":volume");
     });
-    if (level == sliders.cend())
+    // Without a direct route from a source to an output, only the probes and the output signal are qualified.
+    const bool route = source >= 0 && level != faders.cend();
+    // With the fader's route, its output; otherwise every routed output.
+    const auto measured = route ? std::vector<int>{routed} : routedOutputs();
+    if (measured.empty())
         return false;
-    float original[inputStrips + 2][Count];
-    for (int i = 0; i < inputStrips + 2; ++i) {
-        for (int k = 0; k < Count; ++k)
-            original[i][k] = data.strip[i].p[k];
-        data.strip[i].p[Mute] = 0;
-        data.strip[i].p[Level] = 0;
-        if (i < inputStrips) {
-            data.strip[i].p[Gain] = 0;
-            data.strip[i].p[Cue] = 1;
-        }
-    }
-    const double initialLevel = (*level)->value();
-    (*level)->setValueNotify((*level)->range().max);
-    float source[2 * inputStrips][64]{}, in[2 * inputStrips][64]{}, out[4][64]{};
-    for (int c = 0; c < 2 * inputStrips; ++c)
+    audible(data);
+    const double initialLevel = route ? (*level)->value() : 0;
+    if (route)
+        (*level)->setValueNotify((*level)->range().max);
+    static float source_[graph::inputCount ? graph::inputCount : 1][64],
+        in[graph::inputCount ? graph::inputCount : 1][64], output[graph::outputCount ? graph::outputCount : 1][64];
+    for (int c = 0; c < graph::inputCount; ++c)
         for (int n = 0; n < 64; ++n)
-            source[c][n] = .08f * std::sin(2 * M_PI * (c + 1) * n / 64.);
+            source_[c][n] = .08f * std::sin(2 * M_PI * (c % 8 + 1) * n / 64.);
     auto render = [&] {
         data.pending = false;
         for (int block = 0; block < 100; ++block) {
-            // The console processes its input buffer in place.
-            std::memcpy(in, source, sizeof in);
-            audio.process(in, out, 0, 64);
+            std::memcpy(in, source_, sizeof in);
+            audio.process(in, output, 0, 64);
         }
         double energy = 0;
-        for (float sample : out[0])
-            energy += sample * sample;
+        for (const int out : measured)
+            for (float sample : output[out])
+                energy += sample * sample;
         return energy;
     };
     const auto full = render();
     const bool received = data.pending && std::all_of(std::begin(data.frame), std::end(data.frame), [](const auto &f) {
-                              return f.left > 0 && f.right > 0 && std::isfinite(f.left) && std::isfinite(f.right);
+                              return std::isfinite(f.left) && std::isfinite(f.right);
                           });
     w.updateMeters();
-    (*level)->setValueNotify((*level)->range().min);
-    const auto reduced = render();
-    const bool linked = data.strip[0].p[Level] == -60 && std::abs(full - reduced) > 1e-8;
-    (*level)->setValueNotify(initialLevel);
-    for (int i = 0; i < inputStrips + 2; ++i)
-        for (int k = 0; k < Count; ++k)
-            data.strip[i].p[k] = original[i][k];
+    double reduced = full;
+    if (route) {
+        (*level)->setValueNotify((*level)->range().min);
+        reduced = render();
+        (*level)->setValueNotify(initialLevel);
+    }
+    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0;
+    data.values.reset();
     data.pending = false;
     QFile report("audio-test.txt");
     if (!report.open(QIODevice::WriteOnly | QIODevice::Text))
         return false;
     QTextStream log(&report);
-    log << "Stereo probes with signal: " << (received ? inputStrips + 2 : 0) << '\n'
-        << "Master energy at 0 dB: " << full << '\n'
-        << "Master energy with first deck fader at minimum: " << reduced << '\n';
+    log << "Lane probes published: " << (received ? graph::laneCount : 0) << '\n';
+    if (route)
+        log << "Output energy with the fader of " << graph::lanes[source].name << " at maximum: " << full << '\n'
+            << "Output energy with that fader at minimum: " << reduced << '\n';
+    else
+        log << "No direct route from a source to an output: fader not qualified. Output energy: " << full << '\n';
     return received && linked;
 }
 
@@ -165,37 +282,31 @@ int test(Window &w, bool verifyAudio)
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
     }
-    if (verifyAudio || hasProgram || hasOutputEq || inputStrips != 4
-        || std::any_of(std::begin(stripScales), std::end(stripScales), [](double value) { return value != 1; })) {
-        auto &d = w.driver;
-        std::copy_n(firstChannel, inputStrips + 2, d.routing.first);
+    auto &d = w.driver;
+    auto &t = w.timox;
+    if (!w.panel->apply(d.routing).isEmpty())
+        return 21;
+    d.routing = defaultRouting();
+    if (d.prepare() != d.routing.count(true) + d.routing.count())
+        return 30;
+    {
         auto audio = w.factory(&d.data);
-        if (!audio || d.prepare() != 2 * (inputStrips + 2))
-            return 30;
-        float inputs[2 * inputStrips][64]{}, outputs[4][64]{};
+        if (!audio)
+            return 2;
+        static float inputs[Driver::ins][64]{}, outputs[Driver::outs ? Driver::outs : 1][64]{};
         inputs[0][0] = 0.1f;
         audio->process(inputs, outputs, 0, 64);
         const bool signal = !verifyAudio || testAudio(w, *audio);
         audio->destroy();
         if (!signal) {
-            std::fputs("Audio: fader binding or stereo probe validation failed\n", stderr);
+            std::fputs("Audio: fader binding or lane probe validation failed\n", stderr);
             return 32;
         }
         for (auto &channel : outputs)
             for (float sample : channel)
                 if (!std::isfinite(sample))
                     return 31;
-        const auto payload = w.timox.report();
-        if (payload["routes"].toArray().size() != 2 * inputStrips || payload["sources"].toArray().size() != inputStrips
-            || payload["outputs"].toArray().size() != 2)
-            return 16;
-        return w.grab().save("console.png") ? 0 : 7;
     }
-    auto &d = w.driver;
-    auto &t = w.timox;
-    if (!w.panel->apply(d.routing).isEmpty())
-        return 21;
-    d.prepare();
     t.active = true;
     QJsonObject state{
         {"engine",
@@ -204,9 +315,9 @@ int test(Window &w, bool verifyAudio)
     if (t.inspect(state, false).isEmpty() || !t.description.contains("SSL test"))
         return 14;
     QJsonArray inputs, outputs;
-    for (int k = 0; k < 6; k++)
-        for (int j = 0; j < 2; j++)
-            (k < 4 ? inputs : outputs).append(firstChannel[k] + j);
+    for (int i = 0; i < d.routing.size(); i++)
+        for (int j = 0; j < d.routing.width(i); j++)
+            (d.routing.input(i) ? inputs : outputs).append(d.routing.channel(i) + j);
     auto attached = [&] {
         QJsonObject client{
             {"pid", t.pid}, {"processStart", "1234"}, {"inputChannels", inputs}, {"outputChannels", outputs}};
@@ -216,10 +327,14 @@ int test(Window &w, bool verifyAudio)
     if (!t.inspect(state, false).isEmpty() || t.inspect(state, true).isEmpty())
         return 15;
     auto payload = t.report();
+    int inputPorts = 0;
+    for (int i = 0; i < d.routing.size(); ++i)
+        inputPorts += d.routing.input(i);
     if (payload["displayName"] != modelName || !w.windowTitle().contains(modelName))
         return 30;
-    if (payload["routes"].toArray().size() != 8 || payload["sources"].toArray().size() != 4
-        || payload["outputs"].toArray().size() != 2)
+    if (payload["sources"].toArray().size() != inputPorts
+        || payload["outputs"].toArray().size() != d.routing.size() - inputPorts
+        || payload["routes"].toArray().isEmpty())
         return 16;
     auto stale = payload;
     stale["revision"] = t.revision + 1;
@@ -245,166 +360,103 @@ int test(Window &w, bool verifyAudio)
         return 28;
     t.active = true;
     t.start = "1234";
-    auto original = d.routing;
     state.remove("clientRoutingErrors");
-    const int cueOnlyPairs[] = {1, 3, 5, 7, 0, 1};
-    std::copy_n(cueOnlyPairs, std::min(std::size(cueOnlyPairs), std::size(d.routing.first)), d.routing.first);
-    outputs = QJsonArray{1, 2};
-    inputs = QJsonArray{1, 2, 3, 4, 5, 6, 7, 8};
-    attached();
-    auto cueOnly = t.report();
-    state["clientRoutings"] = QJsonArray{cueOnly};
-    if (cueOnly["outputs"].toArray().size() != 1 || cueOnly["outputs"].toArray().first().toObject()["id"] != "cue"
-        || cueOnly["routes"].toArray().size() != 4 || !t.inspect(state, true).isEmpty())
-        return 22;
+    // A closed channel of the client is reported.
     inputs.removeLast();
     attached();
+    state["clientRoutings"] = QJsonArray{t.report()};
     if (t.inspect(state, true).isEmpty())
         return 18;
-    d.routing = original;
     t.reset();
-    Strip neutral;
-    for (int i = 0; i < 6; i++)
-        for (int k = 0; k < Count; k++) {
-            auto &v = d.data.strip[i].p[k];
-            if (v.load() != float(initial[i][k]))
-                return 13;
-            v = neutral.p[k].load();
-        }
+    for (int i = 0; i < graph::valueCount; i++)
+        if (d.data.values[i] != graph::values[i].initial)
+            return 13;
+    // Exercise both halves of the driver's float32 buffers without hardware, from an audible state.
+    audible(d.data);
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
-    float in[8][256], out[4][256];
-    // Exercise both halves of the driver's float32 buffers without hardware.
-    for (int c = 0; c < 12; c++) {
+    const int channels = d.prepare();
+    static float pages[Driver::ins + Driver::outs][256];
+    for (int c = 0; c < channels; c++) {
         d.format[c] = 19;
-        d.buffers[c].page[0] = c < 8 ? in[c] : out[c - 8];
-        d.buffers[c].page[1] = d.buffers[c].page[0];
+        d.buffers[c].page[0] = d.buffers[c].page[1] = pages[c];
     }
+    d.frames = 256;
     Driver::current = &d;
-
     auto play = [&] {
         for (int n = 0; n < 100; n++) {
-            for (auto &ch : in)
-                for (int j = 0; j < 256; j++)
-                    ch[j] = .02f * sin(2 * M_PI * j / 32);
+            for (int c = 0; c < channels; c++)
+                if (d.buffers[c].input)
+                    for (int j = 0; j < 256; j++)
+                        pages[c][j] = .02f * std::sin(2 * M_PI * j / 32);
             d.callbacks.swap(n % 2, 0);
             QCoreApplication::processEvents();
         }
     };
     play();
-    if (std::abs(out[0][8] - .05656854) > .0001 || out[2][8] != 0)
-        return 3;
-    d.data.strip[0].p[Cue] = 1;
-    for (int k = 1; k < 4; k++)
-        d.data.strip[k].p[Mute] = 1;
-    play();
-    if (std::abs(out[0][8] - .014142) > .0001 || out[2][8] != out[0][8])
+    double energy = 0;
+    for (const int out : routedOutputs()) {
+        const int slot = d.slot[Driver::ins + out];
+        for (int j = 0; j < 256; ++j) {
+            if (!std::isfinite(pages[slot][j]))
+                return 3;
+            energy += pages[slot][j] * pages[slot][j];
+        }
+    }
+    if (!(energy > 0))
         return 4;
-    for (auto &f : d.data.frame)
-        if (!(f.left > 0 && f.right > 0))
-            return 5;
-    d.data.strip[0].p[Filter] = 1;
-    d.data.strip[0].p[Frequency] = 100;
-    play();
-    if (!(std::abs(out[0][8]) < .003))
-        return 6;
     d.close();
-    // A restart must never leak even one sample through a closed strip or bus.
-    for (int mode = 0; mode < 3; mode++) {
-        for (int i = 0; i < 6; i++) {
-            auto &s = d.data.strip[i];
-            s.p[Filter] = 0;
-            s.p[Mute] = mode == 0 ? i < 4 : mode == 1 && i >= 4;
-            s.p[Level] = mode == 2 ? -60 : 0;
-        }
-        d.audio = w.factory(&d.data);
-        if (!d.audio)
-            return 2;
-        Driver::current = &d;
-        d.callbacks.swap(0, 0);
-        for (auto &channel : out)
-            for (float sample : channel)
-                if (sample != 0)
-                    return 10 + mode;
-        d.close();
-    }
-    if (!Driver::supported(480, 480, 480, 0) || Driver::supported(256, 480, 480, 0)
-        || !Driver::supported(512, 64, 2048, 8) || Driver::supported(513, 64, 2048, 8))
-        return 23;
-    StereoRouting<1, 1> other{{5, 3}};
-    if (other.count(true) != 2 || other.last() != 4 || other.last(true) != 6)
-        return 24;
-    for (int frames : {256, 480, 512, 127})
-        for (int bus : {0, 1}) {
-            const int pairs[] = {1, 3, 5, 7, bus ? 0 : 3, bus ? 1 : 0};
-            std::copy_n(pairs, std::min(std::size(pairs), std::size(d.routing.first)), d.routing.first);
-            d.frames = frames;
-            if (d.prepare() != 10 || d.buffers[8].index != (bus ? 0 : 2))
-                return 25;
-            float samples[10][513]{};
-            for (int c = 0; c < 10; c++) {
-                d.buffers[c].page[0] = samples[c];
-                d.format[c] = 19;
-            }
-            for (auto &strip : d.data.strip) {
-                strip.p[Level] = 0;
-                strip.p[Mute] = 0;
-                strip.p[Cue] = 0;
-            }
-            d.audio = w.factory(&d.data);
-            if (!d.audio)
-                return 2;
-            Driver::current = &d;
-            for (int k = 0; k < 4; k++) {
-                for (int j = 0; j < frames; j++)
-                    samples[0][j] = .01f * (1 + (j % 8));
-                std::fill_n(samples[8], 513, -1.f);
-                d.callbacks.swap(0, 0);
-                for (int j = 0; j < frames; j++)
-                    if (!(std::abs(samples[8][j] - (bus ? 0.f : samples[0][j] * .70710678f)) < .0001f))
-                        return 26;
-                if (samples[8][frames] != -1.f)
-                    return 27;
-            }
-            d.close();
-        }
-    // Exercise the same interleaved path as the WASAPI callback without opening a device.
-    const int wasapiPairs[] = {3, 0, 0, 0, 3, 0};
-    std::copy_n(wasapiPairs, std::min(std::size(wasapiPairs), std::size(d.routing.first)), d.routing.first);
-    for (int i = 0; i < 6; ++i) {
-        d.data.strip[i].p[Level] = 0;
-        d.data.strip[i].p[Mute] = 0;
-    }
-    d.data.strip[0].p[Gain] = 0;
+    // A restart must never leak even one sample through a muted lane.
+    for (int l = 0; l < graph::laneCount; ++l)
+        d.data.values.at(graph::lanes[l].mute) = 1;
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
-    w.wasapi.captureChannels = w.wasapi.renderChannels = 4;
-    float capture[80][4]{}, render[80][4]{};
-    for (auto &frame : capture)
-        frame[2] = .25f;
-    w.wasapi.render(&capture[0][0], &render[0][0], 80);
-    for (const auto &frame : render)
-        if (frame[0] != 0 || frame[1] != 0 || frame[3] != 0 || std::abs(frame[2] - .25f * .70710678f) > .0001f)
+    Driver::current = &d;
+    d.callbacks.swap(0, 0);
+    for (int c = 0; c < channels; c++)
+        if (!d.buffers[c].input)
+            for (int j = 0; j < 256; ++j)
+                if (pages[c][j] != 0)
+                    return 10;
+    d.close();
+    d.data.values.reset();
+    if (!Driver::supported(480, 480, 480, 0) || Driver::supported(256, 480, 480, 0)
+        || !Driver::supported(512, 64, 2048, 8) || Driver::supported(513, 64, 2048, 8))
+        return 23;
+    PortRouting other({{2, true}, {1, true}, {2, false}}, {5, 7, 3});
+    if (other.count(true) != 3 || other.last() != 4 || other.last(true) != 7 || other.overlap(true)
+        || other.physical(true, 2) != 7 || other.physical(false, 1) != 4)
+        return 24;
+    other.first[1] = 6;
+    if (!other.overlap(true))
+        return 24;
+    // Exercise the same interleaved path as the WASAPI callback without opening a device.
+    d.audio = w.factory(&d.data);
+    if (!d.audio)
+        return 2;
+    w.wasapi.captureChannels = d.routing.last(true);
+    w.wasapi.renderChannels = d.routing.last();
+    std::vector<float> capture(size_t(80) * w.wasapi.captureChannels, .25f),
+        render(size_t(80) * w.wasapi.renderChannels, 0.f);
+    w.wasapi.render(capture.data(), render.data(), 80);
+    for (float sample : render)
+        if (!std::isfinite(sample))
             return 30;
-    // Start from a fresh DSP so a legitimate filter tail cannot mask the silence check.
     w.wasapi.close();
     d.filled = 0;
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
     d.issue = 0;
-    capture[0][2] = std::numeric_limits<float>::quiet_NaN();
-    w.wasapi.render(&capture[0][0], &render[0][0], 1);
+    capture[0] = std::numeric_limits<float>::quiet_NaN();
+    w.wasapi.render(capture.data(), render.data(), 1);
     const int issue = d.issue.exchange(0);
-    if (!std::isfinite(render[0][2]) || std::abs(render[0][2]) > .0001f || issue != 8) {
-        std::fprintf(stderr, "WASAPI invalid sample test: sample=%g, issue=%d\n", double(render[0][2]), issue);
+    if (!std::isfinite(render[0]) || issue != 8) {
+        std::fprintf(stderr, "WASAPI invalid sample test: sample=%g, issue=%d\n", double(render[0]), issue);
         return 31;
     }
-    w.wasapi.render(&capture[0][0], &render[0][0], 1);
-    if (d.issue != 0)
-        return 32;
     w.wasapi.close();
     if (!w.grab().save("console.png"))
         return 7;

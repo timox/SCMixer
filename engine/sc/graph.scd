@@ -173,7 +173,7 @@
 ~mxOutputDef = { |name, only|
   ~mxFinalizeTrace.(SynthDef(name, {
     var in = \in.kr(0), out = \out.kr(0);
-    var sig = In.ar(in, 2);
+    var sig = ~mxIn.(in, 2);
     var lg = { |group, field, default| ~mxLg.(group, field, default) };
     var mid, side, correction;
 
@@ -221,7 +221,7 @@
     // graph:end outputClip
     };
 
-    if(only.isNil) { Out.ar(out, sig) } { ReplaceOut.ar(out, sig) };
+    if(only.isNil and: { ~mxPortable.().not }) { Out.ar(out, sig) } { ~mxReplaceOut.(out, sig) };
   }))
 };
 // dsp:end mxOutputDef
@@ -242,7 +242,7 @@
   SynthDef(name, {
     var bus = \bus.kr(0);
     var lg = { |field, default| ~mxLg.(\compressor, field, default) };
-    var sig = In.ar(bus, 2);
+    var sig = ~mxIn.(bus, 2);
     var compressed = compress.(sig, lg.(\thresholdDb, -20), lg.(\slopeBelow, 1),
       lg.(\slopeAbove, 0.25), lg.(\attackMs, 10), lg.(\releaseMs, 100), lg.(\mul, 1), lg.(\add, 0));
     if([\mx_output_compander,\mx_output_companderD].includes(name)) {
@@ -254,7 +254,7 @@
       var core = UGen.buildSynthDef.children.detect { |u| u.class.name == \MixetteFaustRMS };
       ~mxMeasuredGain.(sig,core.channels,1 - ~mxCtl.(\compressor,\bypass,1))
     };
-    ReplaceOut.ar(bus, Select.ar(~mxCtl.(\compressor, \bypass, 1), [compressed, sig]));
+    ~mxReplaceOut.(bus, Select.ar(~mxCtl.(\compressor, \bypass, 1), [compressed, sig]));
   })
 };
 // dsp:end mxOutputCompressorDef
@@ -263,8 +263,10 @@
 ~mxOutputLimiterDef = SynthDef(\mx_output_limiter, {
   var bus = \bus.kr(0);
   var lg = { |field, default| ~mxLg.(\limiter, field, default) };
-  var sig = In.ar(bus, 2);
-  var dur = (~mxName.(\limiter, \durMs).ir(10) / 1000).min(~mxLimiterDurMaxSeconds);
+  var sig = ~mxIn.(bus, 2);
+  // Portable : la durée est une constante de la SynthDef, prise dans les réglages du modèle (~mxPortableValues).
+  var durMs = if(~mxPortable.()) { ~mxPortableValues[\limiterDurMs] ? 10 } { ~mxName.(\limiter, \durMs).ir(10) };
+  var dur = (durMs / 1000).min(~mxLimiterDurMaxSeconds);
   // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
   var limited =
     // formula:begin
@@ -275,7 +277,7 @@
     var delay = (dur * SampleRate.ir).ceil * 2 * SampleDur.ir;
     ~mxMeasuredGain.(DelayN.ar(sig,delay,delay),limited,lg.(\enabled,0))
   };
-  ReplaceOut.ar(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
+  ~mxReplaceOut.(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
 });
 // dsp:end mx_output_limiter
 

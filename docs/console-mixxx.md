@@ -131,25 +131,36 @@ Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa
 version sur le modèle d’origine, importez le `build.json` via **GitHub Actions →
 Associer un build…** dans SCMixer.
 
-Le JSON au format `scmixer.mixer.v2` contient `program` pour l’ordre des effets,
-`first` et `strips` pour les canaux et leurs valeurs initiales, `outputEq` pour
-l’égaliseur de Master et Cue, `constants` pour la Notice, `layout` pour la
-présentation (`layout.interface` : briques, onglets et constantes) et `model`
-pour l’identifiant et les deux révisions. Les options
-`stripScales` et `stripOptions` conservent le gain de sommation, le coupe-DC, les
-lissages et les réglages de lecture d’entrée.
+Le JSON au format `scmixer.mixer.v3` contient `graph` (`scmixer.graph.v1`) :
+les couloirs, le programme complet de chacun dans l’ordre d’exécution avec ses
+arguments, ses destinations et la liste des SynthDefs à construire. Il contient
+aussi `layout` pour la présentation (`layout.interface` : briques, onglets et
+constantes) et `model` pour l’identifiant et les deux révisions. Le workflow
+revalide le graphe et la maquette (`profile_data.py`), puis :
+
+1. le moteur écrit le script sclang des SynthDefs (`engine/tools/portable-sc.mjs`) ;
+   une variante est recompilée depuis sa formule, jamais depuis du code reçu ;
+2. sclang construit chaque SynthDef avec la métadonnée `mxPortable`
+   (`portable_defs.py`, surcharge `sc/SystemOverwrites/PortableTrigger.sc`) ;
+3. FaustCollision les traduit et Faust produit une classe par SynthDef (`Dsps.h`) ;
+4. `graph_data.py` écrit les tables de l’exécuteur (`GraphData.h`) et
+   `test_graph.py` vérifie le routage de l’exécuteur avant la compilation.
+
+Sans JSON, le workflow compile le modèle Mixxx quatre platines de
+`experiments/qt-faust/portable/default-model.json`, régénéré par
+`node engine/tools/export-portable-default.mjs` et vérifié par les tests du moteur.
 
 ### Versions portables Windows
 
-Le champ `version` de `experiments/qt-faust/portable/model.json` versionne le modèle DJ indépendamment de SCMixer. Chaque profil compilé est identifié par le SHA-256 de son fichier `model.json`. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
+Le champ `version` du `model.json` produit par `profile_data.py` versionne le format du portable indépendamment de SCMixer (2.0.0 pour le graphe généralisé). Chaque modèle compilé est identifié par le SHA-256 de son fichier `model.json`, qui contient le graphe et la maquette. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
 
-Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-1.0.0-build.42.exe`. Le numéro provient du workflow **Compilation modèle portable**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 1.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
+Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Compilation modèle portable**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Une exécution manuelle sur main, dépose le ZIP contrôlé dans une nouvelle release **draft**. Elle reste privée aux collaborateurs disposant des droits nécessaires. Les PR produisent uniquement un artefact de test. L’EXE a besoin des DLL de son dossier.
 
 ### Socle des exécutables portables
 
-Réutiliser `PortableWindow.h` pour le cycle de vie audio, `DevicePanel.h` et `Routing.h` pour la sélection des ports, `Driver.h` pour ASIO, `Timox.h` pour le transport et la vérification, `Journal.h` pour les traces. Le modèle fournit ses nombres de paires, les affectations de départ, ses noms de tranches, sa description des routes et ses traitements. Aucune copie du pilote par modèle. Les sondes lisent des fenêtres complètes de 64 échantillons, indépendamment du tampon choisi.
+Réutiliser `PortableWindow.h` pour le cycle de vie audio, `DevicePanel.h` et `Routing.h` pour la sélection des ports, `Driver.h` pour ASIO, `Timox.h` pour le transport et la vérification, `Journal.h` pour les traces. Le graphe fournit ses ports physiques (largeur et premier canal), ses couloirs, ses routes et ses traitements. Aucune copie du pilote par modèle. Les sondes lisent des fenêtres complètes de 64 échantillons, indépendamment du tampon choisi.
 
 Le test Windows utilise des ports locaux éphémères. Il doit recevoir une publication sans id puis une lecture de l’état sans envoyer de réponse WebSocket. Il contrôle aussi les affectations et les sorties partielles. Les traces synthétiques restent dans test.log. Un refus est visible et l’utilisateur peut relancer explicitement la publication.
 
@@ -157,4 +168,4 @@ Le test Windows utilise des ports locaux éphémères. Il doit recevoir une publ
 
 Dans la console portable, ouvrir **Configuration audio**, choisir **WASAPI**, puis sélectionner une sortie et une entrée de la même interface Windows. Choisir **Partagé** ou **Exclusif**. En partagé, Windows peut mélanger le flux avec d’autres applications. En exclusif, fermer les applications qui utilisent le périphérique et vérifier que Windows autorise le contrôle exclusif. Le portable ouvre à 48 kHz. Un format refusé ou un nombre de canaux insuffisant est signalé dans la fenêtre et le journal.
 
-Adapter les paires à la capacité annoncée par Windows. Sur une seule paire de sortie, régler Master ou Cue sur 1–2 et déclarer l’autre sortie **Non utilisée**. Procéder de même pour les platines qui dépassent les entrées disponibles. Le choix du pilote et ses paires se font à l’ouverture du portable. Le fichier du modèle reste utilisable avec ASIO et TimoxVasio.
+Adapter les ports à la capacité annoncée par Windows. Sur une seule paire de sortie, régler Master ou Cue sur 1–2 et déclarer l’autre sortie **Non utilisée**. Procéder de même pour les sources qui dépassent les entrées disponibles. Le choix du pilote et des ports se fait à l’ouverture du portable. Le fichier du modèle reste utilisable avec ASIO et TimoxVasio.

@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QtWidgets>
 
+// One selector per physical port of the model (graph::ports), in channels of the port's width.
 template<class Layout> struct DevicePanel : QWidget
 {
     QComboBox *devices = new QComboBox;
@@ -49,8 +50,10 @@ template<class Layout> struct DevicePanel : QWidget
     }
     QMetaObject::Connection inputFilter;
     QSpinBox *bufferSize = new QSpinBox;
-    QComboBox *pairs[Layout::inputs + Layout::outputs];
-    DevicePanel(const int *defaults, const QStringList &names)
+    QList<QComboBox *> pairs;
+    Layout layout;
+    DevicePanel(const Layout &defaults, const QStringList &names)
+        : layout(defaults)
     {
         auto grid = new QGridLayout(this);
         grid->setContentsMargins(0, 0, 0, 0);
@@ -69,7 +72,10 @@ template<class Layout> struct DevicePanel : QWidget
         endpoints->addWidget(wasapiInput, 1);
         endpoints->addWidget(wasapiMode);
         wasapiMode->addItems({"Choisir le mode…", "Partagé", "Exclusif"});
-        grid->addWidget(wasapiSettings, 1 + (Layout::inputs + 3) / 4 + (Layout::outputs + 3) / 4, 0, 1, 8);
+        int inputs = 0, outputs = 0;
+        for (int i = 0; i < defaults.size(); i++)
+            (defaults.input(i) ? inputs : outputs)++;
+        grid->addWidget(wasapiSettings, 1 + (inputs + 3) / 4 + (outputs + 3) / 4, 0, 1, 8);
         wasapiSettings->hide();
         grid->addWidget(devices, 0, 1, 1, 5);
         grid->addWidget(new QLabel("Tampon"), 0, 6);
@@ -78,31 +84,35 @@ template<class Layout> struct DevicePanel : QWidget
         bufferSize->setSpecialValueText("Taille du pilote");
         bufferSize->setSuffix(" éch.");
         bufferSize->setToolTip("Saisir une taille en échantillons. 0 reprend la taille proposée par le pilote.");
-        for (int i = 0; i < Layout::inputs + Layout::outputs; i++) {
-            bool input = i < Layout::inputs;
-            int k = input ? i : i - Layout::inputs;
-            int row = 1 + k / 4 + (input ? 0 : (Layout::inputs + 3) / 4), col = 2 * (k % 4);
-            auto box = pairs[i] = new QComboBox;
+        int counts[2]{};
+        for (int i = 0; i < defaults.size(); i++) {
+            const bool input = defaults.input(i);
+            const int k = counts[input ? 0 : 1]++;
+            const int width = defaults.width(i);
+            int row = 1 + k / 4 + (input ? 0 : (inputs + 3) / 4), col = 2 * (k % 4);
+            auto box = new QComboBox;
+            pairs.append(box);
             auto label = new QLabel((input ? QString("Entrée ") : QString("Sortie ")) + names.at(i));
             label->setBuddy(box);
             grid->addWidget(label, row, col);
             grid->addWidget(box, row, col + 1);
             box->addItem("Non utilisée", 0);
-            for (int n = 1; n <= 255; n++)
-                if (n % 2 || n == defaults[i])
-                    box->addItem(QString("%1–%2").arg(n).arg(n + 1), n);
-            box->setCurrentIndex(box->findData(defaults[i]));
+            // Ports of two channels keep the odd pairs of the console, plus the saved first channel.
+            for (int n = 1; n + width - 1 <= 256; n++)
+                if (width != 2 || n % 2 || n == defaults.channel(i))
+                    box->addItem(width == 1 ? QString::number(n) : QString("%1–%2").arg(n).arg(n + width - 1), n);
+            box->setCurrentIndex(box->findData(defaults.channel(i)));
         }
     }
     QString apply(Layout &route) const
     {
-        Layout next;
-        for (int i = 0; i < Layout::inputs + Layout::outputs; i++)
+        Layout next = layout;
+        for (int i = 0; i < next.size(); i++)
             next.first[i] = pairs[i]->currentData().toInt();
         if (!next.count(true) || !next.count())
             return "Choisissez au moins une entrée et une sortie.";
         if (next.overlap(true) || next.overlap())
-            return "Deux entrées ou deux sorties partagent un canal. Modifiez une paire ou choisissez « Non utilisée "
+            return "Deux entrées ou deux sorties partagent un canal. Modifiez un port ou choisissez « Non utilisée "
                    "».";
         route = next;
         return {};

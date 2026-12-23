@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['desktop/**', 'experiments/qt-faust/portable/MixerSurface.h', 'experiments/qt-faust/portable/Strip.h', 'experiments/qt-faust/portable/Bricks.h', 'experiments/qt-faust/portable/Eq.h', 'experiments/qt-faust/portable/Multiband.h', 'experiments/qt-faust/Probe.h', 'engine/openapi.yaml', 'engine/package-lock.json']
+    paths: ['desktop/**', 'experiments/qt-faust/portable/MixerSurface.h', 'experiments/qt-faust/portable/Bricks.h', 'experiments/qt-faust/portable/Eq.h', 'experiments/qt-faust/Probe.h', 'engine/openapi.yaml', 'engine/package-lock.json']
 
 concurrency:
   group: ci-${{ github.ref }}

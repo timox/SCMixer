@@ -1,5 +1,9 @@
 {
   "engine": {
+    "mixerCheck": {
+      "strips": 3,
+      "problems": []
+    },
     "status": "running",
     "panic": false,
     "error": null,

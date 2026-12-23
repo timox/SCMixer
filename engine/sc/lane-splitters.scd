@@ -3,14 +3,18 @@
   [
     // dsp:begin mx_laneSplit_{width}
     SynthDef(~mxDefName.(\laneSplit,width), { |bus,low,high,hz|
-      var input = In.ar(bus,width);
-      ReplaceOut.ar(low, LPF.ar(LPF.ar(input,hz),hz));
-      ReplaceOut.ar(high, HPF.ar(HPF.ar(input,hz),hz));
+      var input = ~mxIn.(bus,width);
+      var lowSig = LPF.ar(LPF.ar(input,hz),hz), highSig = HPF.ar(HPF.ar(input,hz),hz);
+      // Portable : une seule sortie, la bande basse puis la bande haute (l'exécuteur les répartit sur ses bus).
+      if(~mxPortable.()) { Out.ar(0, lowSig.asArray ++ highSig.asArray) } {
+        ReplaceOut.ar(low, lowSig);
+        ReplaceOut.ar(high, highSig);
+      };
     }),
     // dsp:end mx_laneSplit_{width}
     // dsp:begin mx_lanePhase_{width}
     SynthDef(~mxDefName.(\lanePhase,width), { |bus,hz|
-      ReplaceOut.ar(bus,BAllPass.ar(In.ar(bus,width),hz,2.sqrt))
+      ~mxReplaceOut.(bus,BAllPass.ar(~mxIn.(bus,width),hz,2.sqrt))
     }),
     // dsp:end mx_lanePhase_{width}
     // dsp:begin mx_laneSum_{width}
@@ -42,12 +46,12 @@
     // dsp:end mx_laneSelect_{width}
     // dsp:begin mx_laneTone_{width}
     SynthDef(~mxDefName.(\laneTone,width), { |bus,frequency=1000,replace=0,fade=0,emitting=0|
-      var input = In.ar(bus,width);
+      var input = ~mxIn.(bus,width);
       var gates = [emitting,emitting*replace];
       var smooth = VarLag.kr(gates,0.01,warp:\linear);
       var gains = gates + ((smooth-gates) * fade);
       var tone = SinOsc.ar(frequency,0,(-30).dbamp);
-      ReplaceOut.ar(bus,(input * (1-gains[1])) + (tone * gains[0]))
+      ~mxReplaceOut.(bus,(input * (1-gains[1])) + (tone * gains[0]))
     }),
     // dsp:end mx_laneTone_{width}
     // dsp:begin mx_laneRecord_{width}
@@ -69,7 +73,7 @@
 ~mxLaneClipDef = { |width, twice|
   var kind = if(twice) { \laneClip2x } { \laneClip };
   SynthDef(~mxDefName.(kind,width), { |bus, thresholdDb=0, soft=0, startPct=0|
-    var route = ~mxChannelRoute.(Sanitize.ar(In.ar(bus,width))), input = route[0], limit = thresholdDb.dbamp;
+    var route = ~mxChannelRoute.(Sanitize.ar(~mxIn.(bus,width))), input = route[0], limit = thresholdDb.dbamp;
     var start = limit * (startPct / 100), span = limit - start;
     // À 100 %, le terme en tanh est nul. Éviter la division par zéro dans les deux branches.
     var divisor = span + (span <= 0);
@@ -100,7 +104,7 @@
       var gain = Select.kr(soft, [peak.min(limit), smooth.(peak)]) / Select.kr(peak > 0,[1,peak]);
       SendReply.kr(tick,'/mx/gain-reduction',Select.kr(peak > 0,[1,gain]),-1);
     };
-    ReplaceOut.ar(bus,route[1].(processed));
+    ~mxReplaceOut.(bus,route[1].(processed));
   })
 };
 // dsp:end mxLaneClip

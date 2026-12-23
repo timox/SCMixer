@@ -424,7 +424,7 @@ int main(int argc, char *argv[])
     QObject::connect(
         &presets, &Presets::previewRequested, &engine,
         [&, mainWindow, theme](const QString &name, const QByteArray &profile, const QString &revision,
-                               const QJsonArray &constants, const QString &id) {
+                               const QString &id) {
             if (!theme || !mainWindow) {
                 QMessageBox::warning(nullptr, QStringLiteral("Aperçu Mixer"),
                                      QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
@@ -437,6 +437,10 @@ int main(int argc, char *argv[])
                     const auto effects = parameters.value("source").toMap().value("lp").toMap().value("scDsp").toMap();
                     if (std::none_of(effects.cbegin(), effects.cend(),
                                      [&](const QVariant &entry) { return entry.toMap().value("id") == stage; }))
+                        return false;
+                } else if (scope == "synthdef") {
+                    // Internal SynthDefs (dictionary section Moteur), keyed by their full name.
+                    if (parameters.value("internalSynthDefs").toMap().value(stage).toMap().isEmpty())
                         return false;
                 } else {
                     auto descriptor = parameters.value(scope).toMap();
@@ -452,7 +456,7 @@ int main(int argc, char *argv[])
                 return true;
             };
             auto preview = new MixerPreview(
-                name, profile, theme, openSheet, revision, constants,
+                name, profile, theme, openSheet, revision,
                 [&log](const QString &message) {
                     startupLog(message);
                     log.reportError(message);
