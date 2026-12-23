@@ -73,3 +73,10 @@ shutil.copy2(".github/workflows/portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")
+
+if inputs.get('request') == 'headless-vcf':
+    from bench import benchmark
+    run(sys.executable,src/'timed.py')
+    for target,opts in [('headless',[]),('profile',['-DPROFILE'])]:
+        run(*flags,*opts,'-march=x86-64','-I','.', '-I',out/'sources','-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+    benchmark(exe,tools,graph,out,env)
