@@ -122,12 +122,16 @@ function compiler(session, portable = false, laneKind = 'source') {
         ops.push({ kind: step.stage, id: step.id, bus, definition, args });
         return true;
       }
+      const args = numeric(outputControls(step.stage, values));
+      // Étage fixe contourné dans SCMixer (filtres, égaliseur, écrêteur) : absent du portable,
+      // donc de sa maquette ; seul le Mix de sortie reste toujours présent.
+      if (!outputStageActive(step.stage, args)) return true;
       ops.push({
         kind: 'output' + step.stage[0].toUpperCase() + step.stage.slice(1),
         id: step.id,
         bus,
         definition: 'mx_output_' + step.stage,
-        args: numeric(outputControls(step.stage, values)),
+        args,
       });
       return true;
     }
@@ -487,4 +491,13 @@ export function laneSplitterCode(session, previous, force = false, only) {
     );
   }
   return commands.join('; ');
+}
+
+// Étage fixe de sortie actif : son interrupteur <étage>Enabled ; l'égaliseur (trois bandes DJ et bandes
+// paramétriques) tant qu'il n'est pas contourné.
+export function outputStageActive(stage, args) {
+  if (stage === 'mix') return true;
+  if (stage === 'eq') return args.eqBypass !== 1;
+  const enabled = args[stage + 'Enabled'];
+  return enabled === undefined || enabled === 1;
 }

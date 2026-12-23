@@ -237,12 +237,26 @@ private slots:
             QTRY_VERIFY(live->findChild<QWidget *>("mixer-tab-1")
                         && live->findChild<QWidget *>("mixer-tab-1")->findChildren<QFrame *>("brick-panel").size()
                             == 4);
+            // Preview of one strip: the others are hidden, the maquette still applies to all of them.
+            auto focus = editor->findChild<QComboBox *>("live-strip-focus");
+            QVERIFY(focus && focus->count() > 2);
+            focus->setCurrentIndex(2);
+            const int kept = focus->currentData().toInt();
+            for (auto *box : live->widget()->findChildren<QGroupBox *>("mixer-strip"))
+                QCOMPARE(!box->isHidden(), box->property("mixerStrip").toInt() == kept);
+            focus->setCurrentIndex(0);
+            // Title of a processing step and Fiche buttons hidden.
+            editor->findChild<QLineEdit *>("brick-title-" + vcf)->setText("Filtre DJ");
+            editor->findChild<QCheckBox *>("brick-sheets")->setChecked(false);
             closeEditor.dismiss();
             editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         });
         customize->click();
         QVERIFY(associate->isEnabled());
         associate->click();
+        const auto chosen = QJsonObject::fromVariantMap(maquette["layout"].toMap())["interface"].toObject();
+        QCOMPARE(chosen["sheets"].toBool(true), false);
+        QCOMPARE(chosen["dsp"].toObject()[vcf].toObject()["label"].toString(), QString("Filtre DJ"));
         auto launch = preview.findChild<QAction *>("launch-portable-build");
         QVERIFY(launch && launch->isEnabled());
         preview.findChild<QAction *>("verify-portable-audio")->setChecked(true);
@@ -252,6 +266,80 @@ private slots:
         QCOMPARE(built["scmixerVersion"].toString(), QString("0.2.34"));
         QCOMPARE(built["verifyAudio"].toBool(), true);
         QTRY_VERIFY(preview.findChild<QLabel *>("mixer-preview-status")->text().contains("scmixer-0123abcd"));
+    }
+
+    void maquetteLabelsColorsShapesAndSheets()
+    {
+        const auto graph = portableGraph();
+        const auto eq = familyOf("DJ EQ 4");
+        const int op = opOf(graph, 0, eq);
+        const auto bassControl = variantControl(graph, 0, op, "bassDb");
+        Bench bench(
+            graph,
+            QJsonObject{
+                {"interface",
+                 QJsonObject{
+                     {"knob", "needle"},
+                     {"fader", "led"},
+                     {"sheets", false},
+                     {"labels",
+                      QJsonObject{{eq + "." + bassControl, "Basses"},
+                                  {"output.mix.mute", "Coupure"},
+                                  {"output.eq.eqLow", "Grave de sortie"},
+                                  {"mix.cue", "Pré-écoute"}}},
+                     {"dsp",
+                      QJsonObject{{eq, QJsonObject{{"knob", "dots"}, {"label", "EQ de platine"}, {"color", "#ff8800"}}},
+                                  {"mix", QJsonObject{{"color", "#22aa44"}}}}}}}});
+        QStringList links;
+        bench.options.help = [&](QString scope, QString stage, QString) {
+            links << scope + "/" + stage;
+        };
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        // No Fiche button when the maquette hides them.
+        QVERIFY(mixer.findChildren<QToolButton *>("brick-sheet").isEmpty());
+        const auto bass = Mixer::valueKey(laneId(graph, 0), op, bassControl);
+        auto knob = control<Mixer::Knob>(&mixer, 0, bass);
+        QVERIFY(knob);
+        QCOMPARE(knob->accessibleName(), QString("Basses"));
+        QCOMPARE(knob->property("brickStyle").toInt(), int(Mixer::Knob::Dots));
+        QCOMPARE(knob->property("brickAccent").toString(), QString("#ff8800"));
+        const auto titles = mixer.findChildren<QLabel *>("brick-panel-title");
+        QVERIFY(std::any_of(titles.begin(), titles.end(), [](auto *l) { return l->text() == "EQ de platine"; }));
+        // Other families keep the theme accent and the general shapes.
+        const auto knobs = bricks<Mixer::Knob>(&mixer, "brick-knob");
+        QVERIFY(std::any_of(knobs.begin(), knobs.end(), [&](auto *k) {
+            return k->property("portableFamily").toString() != eq
+                && k->property("brickStyle").toInt() == int(Mixer::Knob::Needle)
+                && k->property("brickAccent").toString() != "#ff8800";
+        }));
+        const auto faders = bricks<Mixer::Fader>(&mixer, "brick-fader");
+        QVERIFY(!faders.isEmpty());
+        // Mix color on the source faders, not on the output ones; output mute renamed, source mute unchanged.
+        QVERIFY(std::any_of(faders.begin(), faders.end(), [](auto *f) {
+            return f->property("portableFamily") == "mix" && f->property("brickAccent") == "#22aa44";
+        }));
+        QVERIFY(std::none_of(faders.begin(), faders.end(), [](auto *f) {
+            return f->property("portableFamily") == "output.mix" && f->property("brickAccent") == "#22aa44";
+        }));
+        const auto switches = mixer.findChildren<QAbstractButton *>();
+        QCOMPARE(
+            std::count_if(switches.begin(), switches.end(), [](auto *b) { return b->accessibleName() == "Coupure"; }),
+            2);
+        // Output equalizer: the label renamed in the maquette replaces the contract's.
+        const auto named = mixer.findChildren<QWidget *>();
+        QVERIFY(
+            std::any_of(named.begin(), named.end(), [](auto *w) { return w->accessibleName() == "Grave de sortie"; }));
+        QCOMPARE(std::count_if(switches.begin(), switches.end(),
+                               [](auto *b) { return b->accessibleName() == "Pré-écoute"; }),
+                 4);
+        QVERIFY(std::all_of(faders.begin(), faders.end(),
+                            [](auto *f) { return f->property("brickStyle").toInt() == int(Mixer::Fader::Led); }));
+        mixer.resize(1600, 900);
+        mixer.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&mixer));
+        if (const auto path = qEnvironmentVariable("MIXER_GRAB"); !path.isEmpty())
+            QVERIFY(mixer.grab().save(path));
     }
 
     void graphControlsBindValues()
@@ -479,11 +567,22 @@ private slots:
                                                {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
         lanes[0] = lane;
         graph["lanes"] = lanes;
-        Bench bench(graph, QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}}}}});
+        Bench bench(graph,
+                    QJsonObject{{"interface",
+                                 QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}},
+                                             {"labels", QJsonObject{{"band.level", "Branche"}}},
+                                             {"dsp", QJsonObject{{"band", QJsonObject{{"color", "#aa2266"}}}}}}}});
         Mixer::Surface mixer([] {}, bench.options);
         QVERIFY(mixer.coversControls());
         const auto id = laneId(graph, 0);
         const auto bandColumns = mixer.findChildren<QGroupBox *>("mixer-band");
+        // Branch level renamed by its catalogue key (band.level), not by its DSP control.
+        const auto branchFaders = bricks<Mixer::Fader>(&mixer, "brick-fader");
+        QVERIFY(std::any_of(branchFaders.begin(), branchFaders.end(), [](auto *f) {
+            return f->accessibleName() == "Branche" && f->property("brickAccent") == "#aa2266";
+        }));
+        const auto captions = mixer.findChildren<QLabel *>("brick-fader-caption");
+        QVERIFY(std::any_of(captions.begin(), captions.end(), [](auto *l) { return l->text() == "Branche"; }));
         QCOMPARE(bandColumns.size(), 2);
         QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
         QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);

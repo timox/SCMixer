@@ -15,8 +15,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
-KNOBS = {"classic", "drag", "stepper", "arc"}
-FADERS = {"classic", "wide", "bars"}
+KNOBS = {"classic", "drag", "stepper", "arc", "dots", "needle"}
+FADERS = {"classic", "wide", "bars", "slim", "led"}
+COLOR = re.compile(r"#[0-9a-f]{6}")
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
 FIXED_FAMILIES = re.compile(r"input|mix|band|output\..*")
 EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter", "laneRecord"}
@@ -151,7 +152,7 @@ def validate_layout(layout, graph, inputs):
                                         or not printable(label, 32) for key, label in columns.items()):
         fail("Libellés des tranches invalides")
     bricks = layout.get("interface", {})
-    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants"}:
+    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")
@@ -168,8 +169,13 @@ def validate_layout(layout, graph, inputs):
     for family, style in dsp.items():
         if family not in known:
             fail(f"Traitement absent du modèle : {family}")
-        if type(style) is not dict or set(style) - {"tab", "knob", "fader"}:
+        if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color"}:
             fail(f"Briques du traitement {family} invalides")
+        if ("label" in style and not printable(style["label"], 40)) or (
+                "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
+            fail(f"Titre ou couleur du traitement {family} invalide")
+        if "label" in style and family in ("band", "output.eq"):
+            fail(f"Le traitement {family} n’a pas de titre de panneau")
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):
@@ -179,6 +185,11 @@ def validate_layout(layout, graph, inputs):
     if (type(constants) is not list or any(type(key) is not str or not KEY.fullmatch(key) or key not in params
                                            for key in constants) or len(set(constants)) != len(constants)):
         fail("Constantes du portable invalides")
+    labels = bricks.get("labels", {})
+    if type(labels) is not dict or any(key not in params or not printable(label, 24) for key, label in labels.items()):
+        fail("Libellés des réglages invalides")
+    if type(bricks.get("sheets", True)) is not bool:
+        fail("Affichage des fiches invalide")
 
 
 EQ_CONTRACT = HERE.parents[2] / "engine/src/contract/portable-eq.json"

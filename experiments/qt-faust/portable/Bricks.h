@@ -191,6 +191,7 @@ public:
     {
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(title);
+        setProperty("brickAccent", palette.accent.name());
         setToolTip(title + " · " + scale.text(current));
         setCursor(Qt::SizeVerCursor);
     }
@@ -214,10 +215,15 @@ public:
 class Knob : public ValueControl
 {
 public:
-    enum Style { Classic, Drag, Stepper, Arc };
+    enum Style { Classic, Drag, Stepper, Arc, Dots, Needle };
     static Style styleOf(const QString &name)
     {
-        return name == "drag" ? Drag : name == "stepper" ? Stepper : name == "arc" ? Arc : Classic;
+        return name == "drag"   ? Drag
+            : name == "stepper" ? Stepper
+            : name == "arc"     ? Arc
+            : name == "dots"    ? Dots
+            : name == "needle"  ? Needle
+                                : Classic;
     }
 
 private:
@@ -253,6 +259,52 @@ private:
         const double size = std::min(area.width(), area.height() - 2 * textHeight) - 4;
         const QRectF dial(area.center().x() - size / 2, textHeight + 2, size, size);
         const double start = 225, sweep = -270;
+        auto caption = [&] {
+            p.setPen(colors.muted);
+            p.setFont(label);
+            p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
+            p.setPen(colors.text);
+            p.setFont(font());
+            p.drawText(QRectF(area.left(), dial.bottom(), area.width(), textHeight), Qt::AlignCenter, valueText());
+        };
+        if (style == Dots) {
+            // Ring of points lit from the origin of the scale to the value.
+            constexpr int count = 15;
+            const double radius = size / 2 - 3, dot = std::max(2.5, size / 18);
+            const double lo = std::min(zero, u), hi = std::max(zero, u);
+            p.setPen(Qt::NoPen);
+            for (int i = 0; i < count; ++i) {
+                const double at = double(i) / (count - 1);
+                const double angle = qDegreesToRadians(start + sweep * at);
+                const bool lit = at >= lo - 1e-9 && at <= hi + 1e-9;
+                p.setBrush(lit ? colors.accent : colors.track);
+                p.drawEllipse(dial.center() + QPointF(std::cos(angle), -std::sin(angle)) * radius, dot, dot);
+            }
+            p.setBrush(hasFocus() ? colors.accent : colors.surface);
+            p.drawEllipse(dial.center(), size * .12, size * .12);
+            caption();
+            return;
+        }
+        if (style == Needle) {
+            // Gauge: graduated half-circle and a needle, as on a VU meter.
+            const QRectF gauge = dial.adjusted(2, size * .15, -2, size * .15);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.setBrush(colors.inset);
+            p.drawChord(gauge, 0, 180 * 16);
+            p.setPen(QPen(colors.muted, 1));
+            for (int i = 0; i <= 10; ++i) {
+                const double angle = qDegreesToRadians(170. - 160. * i / 10);
+                const QPointF dir(std::cos(angle), -std::sin(angle));
+                const double r = gauge.width() / 2;
+                p.drawLine(gauge.center() + dir * r * (i % 5 ? .85 : .75), gauge.center() + dir * r * .95);
+            }
+            const double angle = qDegreesToRadians(170. - 160. * u);
+            p.setPen(QPen(colors.accent, 2, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(gauge.center(),
+                       gauge.center() + QPointF(std::cos(angle), -std::sin(angle)) * gauge.width() * .45);
+            caption();
+            return;
+        }
         const double thickness = style == Arc ? std::max(5., size / 8) : 3;
         p.setPen(QPen(colors.track, thickness, Qt::SolidLine, Qt::RoundCap));
         p.drawArc(dial.adjusted(thickness, thickness, -thickness, -thickness), int(start * 16), int(sweep * 16));
@@ -292,6 +344,8 @@ private:
             return {96, 2 * line + 8};
         if (style == Stepper)
             return {96 + 2 * (2 * line + 8), 2 * line + 8};
+        if (style == Needle)
+            return {88, 56 + 2 * line};
         return style == Arc ? QSize(96, 88 + line) : QSize(64, 44 + 2 * line);
     }
     QSize minimumSizeHint() const override { return sizeHint() * .8; }
@@ -329,8 +383,11 @@ public:
 class Fader : public ValueControl
 {
 public:
-    enum Style { Classic, Wide, Bars };
-    static Style styleOf(const QString &name) { return name == "wide" ? Wide : name == "bars" ? Bars : Classic; }
+    enum Style { Classic, Wide, Bars, Slim, Led };
+    static Style styleOf(const QString &name)
+    {
+        return name == "wide" ? Wide : name == "bars" ? Bars : name == "slim" ? Slim : name == "led" ? Led : Classic;
+    }
 
 private:
     Style style;
@@ -340,7 +397,7 @@ private:
         const auto r = QRectF(rect()).adjusted(2, 2, -2, -2);
         if (style == Bars)
             return r.adjusted(0, fontMetrics().height(), 0, 0);
-        const double w = style == Wide ? 10 : 5;
+        const double w = style == Wide ? 10 : style == Led ? 14 : style == Slim ? 2 : 5;
         return {r.center().x() - w / 2 + (style == Wide ? 8 : 0), r.top() + 8, w, r.height() - 16};
     }
     void pressed(QPointF at) override
@@ -370,6 +427,37 @@ private:
             QRectF fill = g.adjusted(2, 2, -2, -2);
             fill.setWidth(fill.width() * u);
             p.fillRect(fill, colors.accent);
+            return;
+        }
+        if (style == Led) {
+            // Column of segments lit up to the value, without handle.
+            constexpr int segments = 16;
+            const double step = g.height() / segments;
+            p.setPen(Qt::NoPen);
+            for (int i = 0; i < segments; ++i) {
+                const QRectF cell(g.left(), g.bottom() - (i + 1) * step + 1, g.width(), step - 2);
+                p.setBrush((i + .5) / segments <= u ? colors.accent : colors.track);
+                p.drawRoundedRect(cell, 1.5, 1.5);
+            }
+            if (hasFocus()) {
+                p.setPen(QPen(colors.accent, 1, Qt::DotLine));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(g.adjusted(-3, -3, 3, 3));
+            }
+            return;
+        }
+        if (style == Slim) {
+            // Thin line and round handle.
+            p.setPen(Qt::NoPen);
+            p.setBrush(colors.track);
+            p.drawRect(g);
+            QRectF lit = g;
+            lit.setTop(g.bottom() - g.height() * u);
+            p.setBrush(colors.accent);
+            p.drawRect(lit);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.setBrush(colors.text);
+            p.drawEllipse(QPointF(g.center().x(), lit.top()), 7, 7);
             return;
         }
         p.setPen(Qt::NoPen);
@@ -420,6 +508,7 @@ public:
         , style(look)
     {
         setObjectName("brick-fader");
+        setProperty("brickStyle", int(style));
         horizontal = style == Bars;
         setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
         setSizePolicy(horizontal ? QSizePolicy::Expanding : QSizePolicy::Fixed,
@@ -427,6 +516,7 @@ public:
     }
     // The fader shows its value under itself, except for the horizontal bar that already prints it.
     bool printsValue() const { return style == Bars; }
+    bool printsName() const { return style == Bars; }
     QString text() const { return valueText(); }
 };
 
