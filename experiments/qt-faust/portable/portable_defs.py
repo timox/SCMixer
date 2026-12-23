@@ -7,6 +7,7 @@ FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -110,7 +111,8 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc):
     names = write_metas(work)
     if names != [f"d{i}" for i in range(len(defs))]:
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs portables")
-    run("python", "-m", "translator.build", "--project", work, "--no-sclang", cwd=fc)
+    # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
+    run(sys.executable, "-m", "translator.build", "--project", work, "--no-sclang", cwd=fc)
     controls = compile_faust(work, names, faust, lib, out)
     write_header(names, controls, out)
     return controls

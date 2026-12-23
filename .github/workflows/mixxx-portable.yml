@@ -68,12 +68,14 @@ jobs:
           modules: qtwebsockets
           tools: 'tools_mingw1310'
           cache: true
+      # build.py tourne avec l'interpréteur de setup-python (numpy pour FaustCollision) : le PATH MinGW de Qt
+      # passe avant lui dans cette étape.
       - name: Construire puis tester la console
         id: build
         shell: cmd
         run: |
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
-          python experiments/qt-faust/portable/build.py
+          "%pythonLocation%\python.exe" experiments/qt-faust/portable/build.py
       - uses: actions/upload-artifact@v4
         id: upload
         with:
