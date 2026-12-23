@@ -410,7 +410,7 @@ ColumnLayout {
         next[laneId] = Object.assign({}, next[laneId], {[nodeId]: {x: Math.round(point.x), y: Math.round(point.y)}});
         mapSettings.placements = JSON.stringify(next);
     }
-    // « Ranger automatiquement » : positions recalculées à la largeur visible, enregistrées comme placements.
+    // « Ranger automatiquement » : rangement par blocs (LaneMap.arrangeLayout), enregistré comme placements.
     function arrangePlacements(laneId, positions) {
         const next = Object.assign({}, placements);
         const own = {};

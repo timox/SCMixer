@@ -238,6 +238,7 @@ function describeGroup(lanes, lane, opts) {
 // Disposition d'un groupe ouvert. m : métriques (jetons du thème), width : largeur disponible.
 // Rend {positions:{nodeId:{x,y,w,h}}, frames:{bandId:{x,y,w,h}}, width, height} relatifs au corps du groupe.
 function nodeSize(node, m) {
+    if (isBar(node)) return {w: barWidth(m), h: m.nodeHeaderHeight}
     if (node.kind === "bypassed") return {w: m.pillWidth, h: m.pillHeight}
     if (node.kind === "output") return {w: m.outputWidth, h: m.outputHeight}
     if (node.kind === "spectrum" && !m.compact) {
@@ -247,56 +248,91 @@ function nodeSize(node, m) {
     }
     return {w: m.nodeWidth, h: m.compact ? m.nodeHeaderHeight : m.nodeHeight}
 }
+// Répartiteur et somme : barres verticales qui couvrent leurs bandes, une poignée par bande à hauteur de sa rangée.
+function isBar(node) { return node?.kind === "splitter" || node?.kind === "sum" }
+function barWidth(m) { return m.barWidth || 22 }
+// Écart entre deux blocs d'une rangée : place pour un coude et quelques pistes de liens.
+function blockGap(m) { return 2 * m.nodeGap }
 
-function layoutGroup(group, width, m) {
-    const positions = {}, frames = {}
-    const byOwner = {}
-    for (const node of group.nodes) (byOwner[node.owner] = byOwner[node.owner] || []).push(node)
-    const bandsBySplitter = {}
-    for (const band of group.bands) (bandsBySplitter[band.splitter] = bandsBySplitter[band.splitter] || []).push(band)
-    // Les nœuds d'un couloir sont posés en flux ; un répartiteur ouvre une rangée de sous-groupes.
-    function flow(ownerId, available, originX, originY, withOutput) {
-        let x = 0, y = 0, rowHeight = 0, right = 0
-        const list = (byOwner[ownerId] || []).filter(n => n.kind !== "output" || withOutput)
-        const nodes = list.filter(n => n.band === (ownerId === group.id ? null : ownerId) || n.kind === "output")
-        function newline() { if (x > 0) { y += rowHeight + m.rowGap; x = 0; rowHeight = 0 } }
-        for (const node of nodes) {
-            const size = nodeSize(node, m)
-            if (x > 0 && x + size.w > available) newline()
-            const yOffset = node.kind === "bypassed" || node.kind === "output"
-                ? (m.compact ? 0 : (m.nodeHeaderHeight - size.h) / 2) : 0
-            positions[node.id] = {x: originX + x, y: originY + y + Math.max(0, yOffset), w: size.w, h: size.h}
-            x += size.w + m.nodeGap
-            right = Math.max(right, x - m.nodeGap)
-            rowHeight = Math.max(rowHeight, size.h + Math.max(0, yOffset))
-            if (node.kind !== "splitter") continue
-            const subs = bandsBySplitter[node.id] || []
-            if (!subs.length) continue
-            newline()
-            y += m.bandTabHeight / 2
-            // Sous-groupes côte à côte sous le répartiteur, passage à la ligne si la largeur manque.
-            const across = Math.max(1, Math.min(subs.length, Math.floor((available + m.bandGap) / (m.nodeWidth + 2 * m.bandPadding + m.bandGap))))
-            const boxWidth = Math.max(m.nodeWidth + 2 * m.bandPadding, (available - m.bandGap * (across - 1)) / across)
-            let bx = 0, tallest = 0
-            subs.forEach((band, i) => {
-                if (i && i % across === 0) { y += tallest + m.bandGap; bx = 0; tallest = 0 }
-                const inner = flow(band.id, boxWidth - 2 * m.bandPadding, originX + bx + m.bandPadding,
-                                   originY + y + m.bandTabHeight / 2 + m.bandPadding, false)
-                // Le cadre épouse son contenu (au moins une carte), comme dans la maquette CarteCouloirsDetail.
-                const w = Math.max(inner.width, m.nodeWidth) + 2 * m.bandPadding
-                const h = Math.max(inner.height, m.compact ? m.nodeHeaderHeight : m.pillHeight) + m.bandTabHeight / 2 + 2 * m.bandPadding
-                frames[band.id] = {x: originX + bx, y: originY + y, w, h}
-                tallest = Math.max(tallest, h)
-                right = Math.max(right, bx + w)
-                bx += w + m.bandGap
-            })
-            y += tallest + m.rowGap
-            x = 0; rowHeight = 0
-        }
-        return {width: right, height: y + rowHeight}
+// Rangement par blocs (carte d'un couloir) : la chaîne de gauche à droite sur une rangée ; un répartiteur ouvre
+// une rangée par bande (la bande 1 sur la ligne de la chaîne, les suivantes dessous), fermée par la somme ;
+// les bandes imbriquées se rangent de même dans leur bande. Aucune limite de taille. Rend, relatifs à l'origine
+// du corps : {positions:{id:{x,y,w,h}}, frames:{bandeId:{x,y,w,h}}, mids:{barreId:[y…]}, width, height, line}
+// où line est l'ordonnée de la ligne de la chaîne principale (milieu des en-têtes).
+function blockLayout(map, m) {
+    const H = m.nodeHeaderHeight, gap = blockGap(m)
+    const positions = {}, frames = {}, mids = {}
+    const owned = {}
+    for (const n of map.nodes) {
+        if (isIo(n)) continue
+        const key = n.band ?? map.id
+        ;(owned[key] = owned[key] || []).push(n)
     }
-    const size = flow(group.id, Math.max(m.nodeWidth, width), 0, 0, true)
-    return {positions, frames, width: Math.max(size.width, 0), height: size.height}
+    const bandsOf = {}
+    for (const b of map.bands) (bandsOf[b.splitter] = bandsOf[b.splitter] || []).push(b)
+    for (const id in bandsOf) bandsOf[id].sort((p, q) => p.number - q.number)
+    // Hauteur dont les cadres de bandes imbriquées dépassent au-dessus de la rangée d'un couloir (la première bande
+    // d'un répartiteur est sur la ligne du couloir, son cadre dépasse au-dessus).
+    function rise(owner) {
+        let r = 0
+        for (const node of owned[owner] || [])
+            if (node.kind === "splitter" && (bandsOf[node.id] || []).length)
+                r = Math.max(r, m.bandPadding + m.bandTabHeight / 2 + rise(bandsOf[node.id][0].id))
+        return r
+    }
+    // Chaîne d'un couloir posée à partir de (x, top) ; rend {right, bottom} (right : bord droit du dernier bloc).
+    function chain(owner, x, top) {
+        let right = x, bottom = top + H, cursor = x
+        const list = owned[owner] || []
+        for (const node of list) {
+            if (node.kind === "sum") continue
+            if (node.kind !== "splitter") {
+                const size = nodeSize(node, m)
+                const y = top + Math.max(0, (H - Math.min(size.h, H)) / 2)
+                positions[node.id] = {x: cursor, y, w: size.w, h: size.h}
+                right = cursor + size.w
+                bottom = Math.max(bottom, y + size.h)
+                cursor = right + gap
+                continue
+            }
+            const subs = bandsOf[node.id] || []
+            const inner = cursor + barWidth(m) + gap
+            let rowTop = top, end = inner + Math.max(m.pillWidth, m.nodeWidth / 2)
+            const rows = []
+            subs.forEach((band, i) => {
+                const above = rise(band.id)
+                if (i > 0) rowTop += above
+                const r = chain(band.id, inner + m.bandPadding, rowTop)
+                rows.push({band, top: rowTop, bottom: r.bottom, above})
+                end = Math.max(end, r.right + m.bandPadding)
+                rowTop = r.bottom + 2 * m.bandPadding + m.bandTabHeight / 2 + m.bandGap
+            })
+            for (const r of rows)
+                frames[r.band.id] = {x: inner, y: r.top - m.bandPadding - m.bandTabHeight / 2 - r.above, w: end - inner,
+                                     h: r.bottom - r.top + r.above + 2 * m.bandPadding + m.bandTabHeight / 2}
+            const ys = rows.length ? rows.map(r => r.top + H / 2) : [top + H / 2]
+            const barTop = ys[0] - H / 2, barH = ys[ys.length - 1] - ys[0] + H
+            positions[node.id] = {x: cursor, y: barTop, w: barWidth(m), h: barH}
+            mids[node.id] = ys
+            const sum = list.find(n => n.kind === "sum" && n.step?.splitterId === node.id)
+            const sumX = end + gap
+            if (sum) {
+                positions[sum.id] = {x: sumX, y: barTop, w: barWidth(m), h: barH}
+                mids[sum.id] = ys
+            }
+            for (const r of rows) bottom = Math.max(bottom, r.bottom + m.bandPadding)
+            right = (sum ? sumX : end) + (sum ? barWidth(m) : 0)
+            cursor = right + gap
+        }
+        return {right, bottom}
+    }
+    const body = chain(map.id, 0, 0)
+    let width = body.right, height = 0
+    for (const id in positions) { width = Math.max(width, positions[id].x + positions[id].w); height = Math.max(height, positions[id].y + positions[id].h) }
+    for (const id in frames) { width = Math.max(width, frames[id].x + frames[id].w); height = Math.max(height, frames[id].y + frames[id].h) }
+    let minY = 0
+    for (const id in frames) minY = Math.min(minY, frames[id].y)
+    return {positions, frames, mids, width, height, top: minY, line: H / 2}
 }
 
 // Poignées en coordonnées du corps de groupe.
@@ -305,6 +341,9 @@ function handlePoint(node, box, handle, m) {
     if (handle === "out") return {x: box.x + box.w, y: box.y + Math.min(box.h, m.nodeHeaderHeight) / 2, side: "right"}
     const n = Number(String(handle).replace("band-", ""))
     const count = node.bandHandles?.length || 1
+    // Barre : poignée de la bande à hauteur de sa rangée (bord droit du répartiteur, bord gauche de la somme).
+    if (Array.isArray(box.mids) && box.mids[n - 1] !== undefined)
+        return node.kind === "splitter" ? {x: box.x + box.w, y: box.mids[n - 1], side: "right"} : {x: box.x, y: box.mids[n - 1], side: "left"}
     if (node.kind === "splitter") {
         // Bord bas, de droite à gauche comme dans la maquette (la dernière bande sous l'angle droit).
         const step = Math.min(2 * m.handleSpacing, (box.w - 2 * m.handleInset) / Math.max(1, count - 1))
@@ -425,10 +464,15 @@ function laneMap(lanes, laneId, opts) {
     const edges = g.edges.filter(e => e !== outEdge && e.source !== lane.id)
     const byId = new Map(lanes.map(l => [l.id, l]))
     const inputs = []
+    // Arrivées et renvois dans l'ordre de la vue d'ensemble (couloir relié le plus haut en premier) : les liens
+    // entre couloirs ne se croisent pas à l'entrée des cadres.
+    const order = sessionOrder(lanes)
+    const senders = lanes.filter(l => l.kind !== "band").map((l, i) => ({l, i}))
+        .sort((p, q) => sessionRank(order, p.l.id) - sessionRank(order, q.l.id) || p.i - q.i).map(x => x.l)
     if (lane.kind === "source")
         inputs.push({id: lane.id + "#src", kind: "source", owner: lane.id, name: lane.name || lane.id})
     else
-        for (const sender of lanes.filter(l => l.kind !== "band"))
+        for (const sender of senders)
             for (const d of sender.destinations || [])
                 if (d.kind === "lane" && d.laneId === lane.id)
                     inputs.push({id: lane.id + "#from#" + sender.id, kind: "arrival", owner: lane.id, lane: sender.id, senderKind: sender.kind,
@@ -445,7 +489,10 @@ function laneMap(lanes, laneId, opts) {
                                                  kind: input.mute ? "mute" : "chain", skipped: i === 0 ? e.skipped : [], absent: i === 0 ? e.absent : []}))
         })
     const outputs = []
-    for (const d of lane.destinations || []) {
+    const sends = (lane.destinations || []).map((d, i) => ({d, i}))
+        .sort((p, q) => (p.d.kind === "lane" && q.d.kind === "lane" ? sessionRank(order, p.d.laneId) - sessionRank(order, q.d.laneId) : 0) || p.i - q.i)
+        .map(x => x.d)
+    for (const d of sends) {
         if (d.kind === "lane")
             outputs.push({id: lane.id + "#to#" + d.laneId, kind: "send", owner: lane.id, target: d.laneId,
                           channelMap: d.channelMap, name: byId.get(d.laneId)?.name || d.laneId, targetKind: byId.get(d.laneId)?.kind || "",
@@ -470,31 +517,36 @@ function laneMap(lanes, laneId, opts) {
             hiddenCount: g.hiddenCount, muted: g.muted, solo: g.solo}
 }
 
-// Disposition d'une carte : par défaut la chaîne de gauche à droite sans retour à la ligne (la carte n'a
-// pas de largeur imposée), les entrées en colonne à gauche, les renvois en colonne à droite ; puis les
-// positions enregistrées (saved : {idDuNœud: {x, y}}). Indépendante du zoom et de la fenêtre.
-// Rend {positions, frames, width, height}.
-// arrangeWidth : largeur de rangement (« Ranger automatiquement ») ; sans elle, une seule rangée.
-function mapLayout(map, m, saved, arrangeWidth) {
-    const chain = {id: map.id, nodes: map.nodes.filter(n => !isIo(n)), bands: map.bands}
+// Disposition d'une carte : par défaut le rangement par blocs (blockLayout), les entrées en colonne à gauche,
+// les renvois en colonne à droite ; puis les positions enregistrées (saved : {idDuNœud: {x, y}}). Les barres
+// (répartiteur, somme) gardent leur abscisse enregistrée et couvrent toujours les rangées de leurs bandes.
+// Indépendante du zoom et de la fenêtre. Rend {positions, frames, width, height, defaults, routing, ports}.
+function mapLayout(map, m, saved) {
     const io = {w: m.outputWidth, h: m.outputHeight}
-    const ioColumns = 2 * (io.w + 2 * m.nodeGap)
-    const body = layoutGroup(chain, arrangeWidth > 0 ? Math.max(m.nodeWidth, arrangeWidth - ioColumns) : Number.MAX_SAFE_INTEGER, m)
+    const gap = blockGap(m)
+    const body = blockLayout(map, m)
+    const dx = io.w + gap, dy = -body.top
     const positions = {}
-    // Les renvois sont centrés sur la poignée d'entrée de la première rangée (milieu de l'en-tête des cartes).
-    const top = m.nodeHeaderHeight / 2 - io.h / 2
-    const dx = io.w + 2 * m.nodeGap
     for (const id in body.positions) {
         const p = body.positions[id]
-        positions[id] = {x: p.x + dx, y: p.y, w: p.w, h: p.h}
+        positions[id] = {x: p.x + dx, y: p.y + dy, w: p.w, h: p.h}
     }
+    const baseFrames = {}
+    for (const id in body.frames) {
+        const f = body.frames[id]
+        baseFrames[id] = {x: f.x + dx, y: f.y + dy, w: f.w, h: f.h}
+    }
+    // Entrées et renvois centrés sur la ligne de la chaîne principale.
+    const line = body.line + dy, top = line - io.h / 2
     map.inputs.forEach((n, i) => { positions[n.id] = {x: 0, y: top + i * (io.h + m.ioGap), w: io.w, h: io.h} })
-    const right = body.width + dx + 2 * m.nodeGap
-    map.outputs.forEach((n, i) => { positions[n.id] = {x: right, y: top + i * (io.h + m.ioGap), w: io.w, h: io.h} })
-    // Rien au-dessus de l'origine : la colonne d'entrées peut déborder vers le haut.
+    const right = body.width + dx + gap
+    // Renvois groupés (bloc Routage) : la première ligne du bloc sur la ligne de la chaîne.
+    const outTop = map.outputs[0]?.kind === "send" ? top - m.nodeHeaderHeight : top
+    map.outputs.forEach((n, i) => { positions[n.id] = {x: right, y: outTop + i * (io.h + m.ioGap), w: io.w, h: io.h} })
     let minY = 0
     for (const id in positions) minY = Math.min(minY, positions[id].y)
     for (const id in positions) positions[id].y -= minY
+    for (const id in baseFrames) baseFrames[id].y -= minY
     const defaults = {}
     for (const id in positions) defaults[id] = Object.assign({}, positions[id])
     for (const id in saved || {}) {
@@ -508,35 +560,71 @@ function mapLayout(map, m, saved, arrangeWidth) {
         const first = positions[map.outputs[0].id]
         const anchor = saved?.["#routing"]
         const x = Number.isFinite(anchor?.x) ? Math.max(0, anchor.x) : first.x
-        const y = Number.isFinite(anchor?.y) ? Math.max(0, anchor.y) : first.y
+        const y = Number.isFinite(anchor?.y) ? Math.max(0, anchor.y) : Math.max(0, first.y)
         routing = {x, y, w: m.nodeWidth, h: m.nodeHeaderHeight + map.outputs.length * io.h}
         map.outputs.forEach((n, i) => {
             positions[n.id] = {x, y: y + m.nodeHeaderHeight + i * io.h, w: routing.w, h: io.h}
         })
     }
-    // Cadres de bande : ils épousent leurs nœuds et leurs sous-bandes, des plus profondes aux moins profondes.
-    // Une bande vide suit son répartiteur.
+    // Cadres de bande et barres, des plus profonds aux moins profonds : un cadre épouse ses nœuds, ses barres et
+    // ses sous-bandes ; une barre couvre les rangées de ses bandes. Une bande vide suit sa barre de répartition.
     const frames = {}
-    const bands = map.bands.slice().sort((a, b) => b.depth - a.depth)
-    for (const band of bands) {
-        const boxes = map.nodes.filter(n => n.band === band.id && positions[n.id]).map(n => positions[n.id])
-            .concat(map.bands.filter(b => b.parent === band.id && frames[b.id]).map(b => frames[b.id]))
-        const base = body.frames[band.id]
-        if (!boxes.length) {
-            const split = positions[band.splitter], origin = defaults[band.splitter]
-            frames[band.id] = base && split && origin ? {x: base.x + dx + split.x - origin.x, y: base.y - minY + split.y - origin.y, w: base.w, h: base.h}
-                                                      : {x: 0, y: 0, w: 0, h: 0}
-            continue
+    const bands = map.bands.slice()
+    const depthOf = band => band.depth
+    const maxDepth = Math.max(0, ...bands.map(depthOf))
+    function barsAt(depth) {
+        for (const n of map.nodes) {
+            if (n.kind !== "splitter" || (n.depth ?? 0) !== depth) continue
+            const subs = bands.filter(b => b.splitter === n.id).sort((p, q) => p.number - q.number)
+            const own = positions[n.id]
+            // Rangée d'une bande : en-tête de son bloc le plus haut (cadre pour une bande vide).
+            const ys = subs.map(b => {
+                const tops = map.nodes.filter(x => x.band === b.id && positions[x.id])
+                    .map(x => isBar(x) ? positions[x.id].y : positions[x.id].y - Math.max(0, (m.nodeHeaderHeight - Math.min(positions[x.id].h, m.nodeHeaderHeight)) / 2))
+                if (tops.length) return Math.min(...tops) + m.nodeHeaderHeight / 2
+                const f = frames[b.id]
+                return f ? f.y + m.bandTabHeight / 2 + m.bandPadding + m.nodeHeaderHeight / 2 : own.y + m.nodeHeaderHeight / 2
+            })
+            if (!ys.length) ys.push(own.y + m.nodeHeaderHeight / 2)
+            const barTop = ys[0] - m.nodeHeaderHeight / 2, barH = ys[ys.length - 1] - ys[0] + m.nodeHeaderHeight
+            positions[n.id] = Object.assign({}, own, {y: barTop, h: barH, mids: ys})
+            const sum = map.nodes.find(s => s.kind === "sum" && s.step?.splitterId === n.id)
+            if (sum && positions[sum.id]) positions[sum.id] = Object.assign({}, positions[sum.id], {y: barTop, h: barH, mids: ys})
         }
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-        for (const b of boxes) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h) }
-        const w = Math.max(x1 - x0, m.nodeWidth)
-        frames[band.id] = {x: x0 - m.bandPadding, y: y0 - m.bandPadding - m.bandTabHeight / 2, w: w + 2 * m.bandPadding,
-                           h: y1 - y0 + 2 * m.bandPadding + m.bandTabHeight / 2}
+    }
+    function framesAt(depth) {
+        for (const band of bands.filter(b => depthOf(b) === depth)) {
+            const boxes = map.nodes.filter(n => n.band === band.id && positions[n.id] && !isBar(n)).map(n => positions[n.id])
+                .concat(map.nodes.filter(n => n.band === band.id && isBar(n) && positions[n.id]).map(n => positions[n.id]))
+                .concat(bands.filter(b => b.parent === band.id && frames[b.id]).map(b => frames[b.id]))
+            const base = baseFrames[band.id]
+            if (!boxes.length) {
+                // Bande vide : son cadre suit la barre de répartition (décalage par rapport à la position par défaut).
+                const split = positions[band.splitter], origin = defaults[band.splitter]
+                frames[band.id] = base && split && origin ? {x: base.x + split.x - origin.x, y: base.y, w: base.w, h: base.h}
+                                                          : {x: 0, y: 0, w: 0, h: 0}
+                continue
+            }
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+            for (const b of boxes) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h) }
+            // Sans déplacement à la main, le cadre garde sa largeur par défaut (les bandes d'un répartiteur alignées).
+            const moved = map.nodes.some(n => n.band === band.id && !isBar(n) && defaults[n.id]
+                                         && (positions[n.id].x !== defaults[n.id].x || positions[n.id].y !== defaults[n.id].y))
+            const keep = base && !moved
+            const left = Math.min(x0 - m.bandPadding, keep ? base.x : Infinity)
+            const right = Math.max(x1 + m.bandPadding, keep ? base.x + base.w : -Infinity)
+            frames[band.id] = {x: left, y: y0 - m.bandPadding - m.bandTabHeight / 2, w: right - left,
+                               h: y1 - y0 + 2 * m.bandPadding + m.bandTabHeight / 2}
+        }
+    }
+    for (let d = maxDepth; d >= 0; d--) {
+        framesAt(d + 1)
+        barsAt(d)
     }
     let width = 0, height = 0
     for (const id in positions) { width = Math.max(width, positions[id].x + positions[id].w); height = Math.max(height, positions[id].y + positions[id].h) }
     for (const id in frames) { width = Math.max(width, frames[id].x + frames[id].w); height = Math.max(height, frames[id].y + frames[id].h) }
+    if (routing) { width = Math.max(width, routing.x + routing.w); height = Math.max(height, routing.y + routing.h) }
     return {positions, frames, width, height, defaults, routing, ports: (saved || {})["#ports"] || {}}
 }
 
@@ -546,64 +634,11 @@ function portPoint(node, box, handle, m) {
     return handlePoint(node, box, handle, m)
 }
 
-// « Ranger automatiquement » : disposition en colonnes et en lignes, sans limite de taille.
-// Colonne = plus long chemin depuis les entrées ; ligne = 0 pour la chaîne principale, une ligne par bande
-// (bandes imbriquées sous leur parent) ; blocs d'une même case empilés. Les écarts laissent la place aux
-// cadres de bande et aux liens : la chaîne reste droite, les bandes sont parallèles entre leur répartiteur
-// et leur somme, et aucun lien ne passe sous un bloc. Rend {nœud: {x, y}}.
+// « Ranger automatiquement » : le rangement par blocs, enregistré comme positions (remplace les déplacements).
 function arrangeLayout(map, m) {
-    const ids = map.nodes.map(n => n.id)
-    const preds = new Map(ids.map(id => [id, []]))
-    for (const e of map.edges) if (preds.has(e.target) && preds.has(e.source)) preds.get(e.target).push(e.source)
-    const layer = new Map()
-    const depthOf = (id, seen) => {
-        if (layer.has(id)) return layer.get(id)
-        if (seen.has(id)) return 0
-        seen.add(id)
-        const l = preds.get(id).reduce((a, p) => Math.max(a, depthOf(p, seen) + 1), 0)
-        layer.set(id, l)
-        return l
-    }
-    for (const id of ids) depthOf(id, new Set())
-    // Les sorties ferment la dernière colonne.
-    const last = Math.max(0, ...[...layer.values()])
-    for (const n of map.outputs) layer.set(n.id, Math.max(layer.get(n.id) ?? 0, last))
-    // Lignes : bandes dans l'ordre, chaque bande suivie de ses bandes imbriquées.
-    const children = {}
-    for (const b of map.bands) (children[b.parent ?? ""] = children[b.parent ?? ""] || []).push(b)
-    const rowOf = {"": 0}
-    let next = 1
-    const walk = parent => { for (const b of children[parent] || []) { rowOf[b.id] = next++; walk(b.id) } }
-    walk("")
-    for (const b of map.bands) if (rowOf[b.id] === undefined) rowOf[b.id] = next++
-    const cells = new Map()
-    for (const n of map.nodes) {
-        const key = layer.get(n.id) + "/" + (rowOf[n.band ?? ""] ?? 0)
-        if (!cells.has(key)) cells.set(key, [])
-        cells.get(key).push(n)
-    }
-    const colW = [], rowH = []
-    for (const [key, list] of cells) {
-        const [c, r] = key.split("/").map(Number)
-        const sizes = list.map(n => isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m))
-        colW[c] = Math.max(colW[c] || 0, ...sizes.map(s => s.w))
-        rowH[r] = Math.max(rowH[r] || 0, sizes.reduce((a, s) => a + s.h, 0) + (list.length - 1) * m.ioGap)
-    }
-    const colGap = 3 * m.nodeGap + 2 * m.bandPadding
-    const rowGap = 2 * m.rowGap + m.bandTabHeight + 2 * m.bandPadding
-    const colX = [], rowY = []
-    for (let c = 0, x = 0; c < colW.length; c++) { colX[c] = x; x += (colW[c] || 0) + (colW[c] ? colGap : 0) }
-    for (let r = 0, y = 0; r < rowH.length; r++) { rowY[r] = y; y += (rowH[r] || 0) + (rowH[r] ? rowGap : 0) }
+    const layout = mapLayout(map, m, {})
     const result = {}
-    for (const [key, list] of cells) {
-        const [c, r] = key.split("/").map(Number)
-        let y = rowY[r] + (r > 0 ? m.bandTabHeight / 2 + m.bandPadding : 0)
-        for (const n of list) {
-            const size = isIo(n) ? {w: m.outputWidth, h: m.outputHeight} : nodeSize(n, m)
-            result[n.id] = {x: colX[c], y}
-            y += size.h + m.ioGap
-        }
-    }
+    for (const id in layout.defaults) result[id] = {x: layout.defaults[id].x, y: layout.defaults[id].y}
     if (map.outputs[0]?.kind === "send") result["#routing"] = result[map.outputs[0].id]
     return result
 }
@@ -620,7 +655,7 @@ function linkSides(sb, tb, m) {
     return ["right", "left"]
 }
 // Poignée sur un côté donné : entrée/sortie au milieu du côté (en-tête pour les côtés gauche et droit),
-// poignées de bande réparties le long du côté dans l'ordre des bandes.
+// poignées de bande à hauteur de leur rangée sur une barre, sinon réparties le long du côté.
 function endPoint(node, box, handle, side, m, at) {
     // Position choisie à la main le long du côté (fraction 0..1, posée par glisser).
     if (Number.isFinite(at)) {
@@ -631,21 +666,19 @@ function endPoint(node, box, handle, side, m, at) {
     if (handle === "in" || handle === "out") return sidePoint(node, box, side, m)
     const n = Number(String(handle).replace("band-", ""))
     const count = node.bandHandles?.length || 1
+    if (Array.isArray(box.mids) && box.mids[n - 1] !== undefined && (side === "left" || side === "right"))
+        return {x: side === "left" ? box.x : box.x + box.w, y: box.mids[n - 1], side}
     if (side === "left" || side === "right")
         return {x: side === "left" ? box.x : box.x + box.w, y: box.y + m.handleInset + (n - 1) * m.handleSpacing, side}
     const step = Math.min(2 * m.handleSpacing, (box.w - 2 * m.handleInset) / Math.max(1, count - 1))
     return {x: box.x + box.w - m.handleInset - (count - n) * step, y: side === "top" ? box.y : box.y + box.h, side}
 }
 // Côtés automatiques d'un lien : entrée/sortie selon la position des blocs (linkSides) ; poignées de bande :
-// répartiteur par le bas (par le haut si la cible est au-dessus), somme par la gauche (par le haut si la bande
-// arrive d'au-dessus, par le bas si elle arrive d'en dessous).
+// bord droit du répartiteur, bord gauche de la somme (barres).
 function autoSides(edge, sb, tb, m) {
-    const clear = 2 * m.linkStub
     const plain = linkSides(sb, tb, m)
-    const from = edge.sourceHandle === "out" ? plain[0] : (tb.y + tb.h <= sb.y - clear ? "top" : "bottom")
-    let to = plain[1]
-    if (edge.targetHandle !== "in")
-        to = sb.y + sb.h <= tb.y - clear ? "top" : sb.y >= tb.y + tb.h + clear ? "bottom" : "left"
+    const from = edge.sourceHandle === "out" ? plain[0] : "right"
+    const to = edge.targetHandle === "in" ? plain[1] : "left"
     return [from, to]
 }
 // Point d'attache lâché en (x, y) dans un bloc de taille (w, h) : côté le plus proche et position calée
@@ -665,30 +698,107 @@ function sidePoint(node, box, side, m) {
     return {x: box.x + box.w / 2, y: side === "top" ? box.y : box.y + box.h, side}
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Pistes de liens. Deux liens ne partagent jamais la même verticale dans un écart, sauf s'ils portent le
+// même signal (même poignée de départ) : ils partagent alors un tronc. L'ordre des pistes d'un écart est
+// choisi pour limiter les croisements. tracks : [{key, group, a:{x,y}, b:{x,y}, lo, hi}] où lo..hi est la
+// plage d'abscisses libre pour la verticale ; rend {clé: abscisse}.
+function trackSpacing(m) { return m.trackSpacing || 8 }
+function verticalCrossings(order, xs, items) {
+    // Croisements entre la verticale de chaque groupe et les horizontales des autres groupes de l'écart.
+    let count = 0
+    for (const g of order) {
+        const x = xs[g]
+        for (const it of items) {
+            if (it.group === g) continue
+            const ix = xs[it.group]
+            // Horizontale d'arrivée (de x de sa verticale à b.x) et de départ (de a.x à sa verticale).
+            for (const seg of [[it.a.x, ix, it.a.y], [ix, it.b.x, it.b.y]]) {
+                const lo = Math.min(seg[0], seg[1]), hi = Math.max(seg[0], seg[1])
+                if (x <= lo + 0.5 || x >= hi - 0.5) continue
+                const mine = items.filter(o => o.group === g)
+                if (mine.some(o => seg[2] > Math.min(o.a.y, o.b.y) + 0.5 && seg[2] < Math.max(o.a.y, o.b.y) - 0.5)) count++
+            }
+        }
+    }
+    return count
+}
+function assignTracks(items, m) {
+    const result = {}
+    const byGap = {}
+    for (const it of items) (byGap[it.gap] = byGap[it.gap] || []).push(it)
+    for (const gapKey in byGap) {
+        const list = byGap[gapKey]
+        const groups = [...new Set(list.map(it => it.group))]
+        const lo = Math.max(...list.map(it => it.lo)), hi = Math.min(...list.map(it => it.hi))
+        const room = Math.max(0, hi - lo)
+        const spacing = Math.min(trackSpacing(m), room / Math.max(1, groups.length + 1))
+        const center = (lo + hi) / 2
+        const xsFor = order => {
+            const xs = {}
+            order.forEach((g, i) => { xs[g] = center + (i - (order.length - 1) / 2) * spacing })
+            return xs
+        }
+        // Ordre initial : liens qui descendent le plus loin à gauche (ils se croisent moins), puis échanges locaux.
+        const span = g => {
+            const own = list.filter(it => it.group === g)
+            return own.reduce((a, it) => a + (it.b.y - it.a.y), 0) / own.length
+        }
+        let order = groups.slice().sort((p, q) => span(q) - span(p))
+        let best = verticalCrossings(order, xsFor(order), list)
+        for (let pass = 0; pass < 4 && best > 0; pass++) {
+            let improved = false
+            for (let i = 0; i < order.length; i++)
+                for (let j = i + 1; j < order.length; j++) {
+                    const next = order.slice()
+                    const t = next[i]; next[i] = next[j]; next[j] = t
+                    const score = verticalCrossings(next, xsFor(next), list)
+                    if (score < best) { best = score; order = next; improved = true }
+                }
+            if (!improved) break
+        }
+        const xs = xsFor(order)
+        for (const it of list) result[it.key] = xs[it.group]
+    }
+    return result
+}
+
 // Liens d'une carte avec leur tracé et leur point milieu.
 function mapLinks(map, layout, m) {
     const nodes = new Map(map.nodes.map(n => [n.id, n]))
-    const result = []
+    const ends = []
     for (const edge of map.edges) {
         const sb = layout.positions[edge.source], tb = layout.positions[edge.target]
         if (!sb || !tb) continue
-        // Côtés choisis à la main (menu du lien), sinon automatiques.
+        // Côtés choisis à la main (menu du lien, point d'attache glissé), sinon automatiques.
         const chosen = layout.ports?.[linkKey(edge)] || {}
         const auto = autoSides(edge, sb, tb, m)
         const src = nodes.get(edge.source), tgt = nodes.get(edge.target)
         const a = endPoint(src, sb, edge.sourceHandle, chosen.from || auto[0], m, chosen.from ? chosen.fromAt : undefined)
         const b = endPoint(tgt, tb, edge.targetHandle, chosen.to || auto[1], m, chosen.to ? chosen.toAt : undefined)
-        let pts = routePoints(a, b, m)
-        let middle = midPoint(pts)
-        // Chaque bande vide traverse son propre cadre, même quand les câbles se superposent.
-        const frame = layout.frames?.[edge.owner]
-        if (frame && src?.kind === "splitter" && tgt?.kind === "sum") {
-            middle = {x: frame.x + frame.w / 2, y: frame.y + (frame.h + m.bandTabHeight / 2) / 2}
-            const first = routePoints(a, {x: middle.x, y: middle.y, side: "top"}, m)
-            const second = routePoints({x: middle.x, y: middle.y, side: "bottom"}, b, m)
-            pts = first.concat(second.slice(1))
-        }
-        result.push(Object.assign({}, edge, {key: linkKey(edge), path: svgRounded(pts, m.linkRadius), from: a, to: b, mid: middle}))
+        ends.push({edge, a, b, sb, tb})
+    }
+    // Liens « droite → gauche » vers l'avant avec un coude : une piste chacun dans l'écart devant la cible ;
+    // ceux d'une même poignée de départ partagent la leur (tronc).
+    const items = []
+    for (const e of ends) {
+        if (e.a.side !== "right" || e.b.side !== "left" || Math.abs(e.a.y - e.b.y) < 0.5) continue
+        if (e.b.x - m.linkStub < e.a.x + m.linkStub) continue
+        items.push({key: linkKey(e.edge), group: e.edge.source + ":" + e.edge.sourceHandle, gap: Math.round(e.b.x),
+                    a: e.a, b: e.b, lo: e.a.x + m.linkStub, hi: e.b.x - m.linkStub})
+    }
+    // Les liens d'un même tronc gardent l'écart de leur cible la plus proche.
+    const trunk = {}
+    for (const it of items) trunk[it.group] = Math.min(trunk[it.group] ?? Infinity, it.b.x)
+    for (const it of items) { it.gap = Math.round(trunk[it.group]); it.hi = trunk[it.group] - m.linkStub }
+    const xs = assignTracks(items, m)
+    const result = []
+    for (const e of ends) {
+        const key = linkKey(e.edge)
+        let pts
+        if (xs[key] !== undefined) pts = [[e.a.x, e.a.y], [xs[key], e.a.y], [xs[key], e.b.y], [e.b.x, e.b.y]]
+        else pts = routePoints(e.a, e.b, m)
+        result.push(Object.assign({}, e.edge, {key, path: svgRounded(pts, m.linkRadius), from: e.a, to: e.b, mid: midPoint(pts), points: pts}))
     }
     return result
 }
@@ -749,9 +859,10 @@ function stepCounts(lanes, laneId) {
     return {active, bypassed}
 }
 
-// Répartir les cadres par rôle. Les transits successifs occupent des colonnes distinctes.
-// Les positions manuelles restent locales et ne changent jamais les destinations.
-function sessionLayout(lanes, sizes, gap, saved) {
+// ---------------------------------------------------------------------------------------------------
+// Vue d'ensemble. Colonnes par rôle (sources, bus selon leur profondeur, sorties) ; dans une colonne, les couloirs
+// sont rangés près des couloirs auxquels ils sont reliés (barycentre), ce qui limite les croisements.
+function sessionColumns(lanes) {
     const columns = new Map(), upstream = new Map()
     for (const lane of lanes) {
         for (const d of lane.destinations || []) {
@@ -764,25 +875,153 @@ function sessionLayout(lanes, sizes, gap, saved) {
         if (columns.has(lane.id)) return columns.get(lane.id)
         columns.set(lane.id, 0)
         if (lane.kind === "bus") {
-            const parents = upstream.get(lane.id) || []
+            const parents = (upstream.get(lane.id) || []).filter(l => lanes.includes(l))
             columns.set(lane.id, 1 + Math.max(0, ...parents.map(depth)))
         }
         return columns.get(lane.id)
     }
     const last = 1 + Math.max(0, ...lanes.map(depth))
-    const widths = [], heights = [], result = {}
-    lanes.forEach((lane, i) => {
-        const c = lane.kind === "output" ? last : depth(lane)
-        columns.set(lane.id, c)
-        widths[c] = Math.max(widths[c] || 0, sizes[i]?.w || 0)
-    })
-    lanes.forEach((lane, i) => {
-        const c = columns.get(lane.id)
-        const x = widths.slice(0, c).reduce((a, w) => a + w + gap, 0)
-        result[lane.id] = saved[lane.id] || {x, y: heights[c] || 0}
-        heights[c] = (heights[c] || 0) + (sizes[i]?.h || 0) + gap
-    })
+    for (const lane of lanes) columns.set(lane.id, lane.kind === "output" ? last : depth(lane))
+    return columns
+}
+// Ordre de la vue d'ensemble : {id: {column, index}}. Stable : à égalité, l'ordre des couloirs est gardé.
+function sessionOrder(lanes) {
+    const roots = lanes.filter(l => l.kind !== "band")
+    const columns = sessionColumns(roots)
+    const ids = new Set(roots.map(l => l.id))
+    const links = new Map(roots.map(l => [l.id, []]))
+    for (const lane of roots)
+        for (const d of lane.destinations || [])
+            if (d.kind === "lane" && ids.has(d.laneId)) { links.get(lane.id).push(d.laneId); links.get(d.laneId).push(lane.id) }
+    const count = 1 + Math.max(0, ...roots.map(l => columns.get(l.id)))
+    // Colonnes construites sans fermeture sur un compteur de boucle (QV4-CLONEBLOCK).
+    const groups = Array.from({length: count}, (_, c) => roots.filter(l => columns.get(l.id) === c).map(l => l.id))
+    const index = new Map()
+    groups.forEach(list => list.forEach((id, i) => index.set(id, i)))
+    for (let pass = 0; pass < 4; pass++) {
+        const order = pass % 2 ? groups.slice().reverse() : groups
+        for (const list of order) {
+            const center = id => {
+                const n = links.get(id).filter(x => columns.get(x) !== columns.get(id))
+                return n.length ? n.reduce((a, x) => a + index.get(x), 0) / n.length : index.get(id)
+            }
+            const keyed = list.map((id, i) => ({id, i, c: center(id)}))
+            keyed.sort((p, q) => p.c - q.c || p.i - q.i)
+            keyed.forEach((k, i) => { list[i] = k.id; index.set(k.id, i) })
+        }
+    }
+    const result = {}
+    for (const lane of roots) result[lane.id] = {column: columns.get(lane.id), index: index.get(lane.id)}
     return result
+}
+function sessionRank(order, id) { const o = order[id]; return o ? o.column * 10000 + o.index : Infinity }
+
+// Disposition de la vue d'ensemble : colonnes par rôle, couloirs ordonnés (sessionOrder) et placés à hauteur
+// des couloirs auxquels ils sont reliés ; les écarts entre colonnes s'élargissent selon le nombre de liens qui
+// les traversent. Les positions manuelles restent locales et ne changent jamais les destinations.
+function sessionLayout(lanes, sizes, gap, saved, spacing) {
+    const order = sessionOrder(lanes)
+    const columns = new Map(lanes.map(l => [l.id, order[l.id]?.column ?? 0]))
+    const sizeOf = new Map(lanes.map((l, i) => [l.id, sizes[i] || {w: 0, h: 0}]))
+    const count = 1 + Math.max(0, ...lanes.map(l => columns.get(l.id)))
+    const widths = [], crossing = []
+    for (const lane of lanes) {
+        const c = columns.get(lane.id)
+        widths[c] = Math.max(widths[c] || 0, sizeOf.get(lane.id).w)
+        for (const d of lane.destinations || []) {
+            if (d.kind !== "lane" || !columns.has(d.laneId)) continue
+            const to = columns.get(d.laneId)
+            for (let g = Math.min(c, to); g < Math.max(c, to); g++) crossing[g] = (crossing[g] || 0) + 1
+        }
+    }
+    const track = spacing ?? 8
+    const colX = []
+    for (let c = 0, x = 0; c < count; c++) { colX[c] = x; x += (widths[c] || 0) + gap + (crossing[c] || 0) * track }
+    const lists = Array.from({length: count}, (_, c) =>
+        lanes.filter(l => columns.get(l.id) === c).sort((p, q) => order[p.id].index - order[q.id].index).map(l => l.id))
+    const y = new Map()
+    for (const list of lists) {
+        let top = 0
+        for (const id of list) { y.set(id, top); top += sizeOf.get(id).h + gap }
+    }
+    // Hauteur : chaque couloir se rapproche du milieu des couloirs auxquels il est relié, sans changer d'ordre
+    // ni chevaucher son voisin.
+    const neighbours = new Map(lanes.map(l => [l.id, []]))
+    for (const lane of lanes)
+        for (const d of lane.destinations || [])
+            if (d.kind === "lane" && neighbours.has(d.laneId)) { neighbours.get(lane.id).push(d.laneId); neighbours.get(d.laneId).push(lane.id) }
+    for (let pass = 0; pass < 6; pass++) {
+        const sweep = pass % 2 ? lists.slice().reverse() : lists
+        for (const list of sweep) {
+            let floor = 0
+            for (const id of list) {
+                const n = neighbours.get(id).filter(x => columns.get(x) !== columns.get(id))
+                const wanted = n.length ? n.reduce((a, x) => a + y.get(x) + sizeOf.get(x).h / 2, 0) / n.length - sizeOf.get(id).h / 2 : y.get(id)
+                y.set(id, Math.max(floor, wanted))
+                floor = y.get(id) + sizeOf.get(id).h + gap
+            }
+        }
+    }
+    let minY = Infinity
+    for (const v of y.values()) minY = Math.min(minY, v)
+    const result = {}
+    for (const lane of lanes)
+        result[lane.id] = saved?.[lane.id] || {x: colX[columns.get(lane.id)], y: y.get(lane.id) - (Number.isFinite(minY) ? minY : 0)}
+    return result
+}
+
+// Liens entre couloirs de la vue d'ensemble. links : [{id, from:{x,y}, to:{x,y}}] (sortie d'un renvoi, entrée
+// d'une arrivée) ; frames : rectangles des couloirs {x, y, w, h}. Un lien coude une fois dans l'écart devant sa
+// cible ; s'il traverserait un cadre, il passe par un couloir libre entre les cadres. Chaque lien a sa piste.
+// Rend [{id, points, path, mid}].
+function sessionLinks(links, frames, m) {
+    const eps = 0.5
+    const blocks = (x0, x1, y) => frames.some(f => f.x < Math.max(x0, x1) - eps && f.x + f.w > Math.min(x0, x1) + eps
+                                                    && y > f.y - eps && y < f.y + f.h + eps)
+    const columnBlocks = (x, y0, y1) => frames.some(f => x > f.x - eps && x < f.x + f.w + eps
+                                                         && f.y < Math.max(y0, y1) - eps && f.y + f.h > Math.min(y0, y1) + eps)
+    // Bornes libres autour d'une abscisse : du bord droit du cadre précédent au bord gauche du suivant.
+    const freeAfter = x => Math.min(Infinity, ...frames.filter(f => f.x >= x - eps).map(f => f.x))
+    const freeBefore = x => Math.max(-Infinity, ...frames.filter(f => f.x + f.w <= x + eps).map(f => f.x + f.w))
+    const plans = links.map(l => {
+        const a = l.from, b = l.to
+        const before = {lo: Math.max(a.x, freeBefore(b.x)), hi: b.x}
+        if (Math.abs(a.y - b.y) < eps && !blocks(a.x, b.x, a.y)) return {l, straight: true}
+        if (!blocks(a.x, before.lo + 1, a.y) && !columnBlocks((before.lo + before.hi) / 2, a.y, b.y))
+            return {l, gaps: [before]}
+        // Couloir : sortie dans l'écart après la source, horizontale libre, entrée dans l'écart devant la cible.
+        const after = {lo: a.x, hi: Math.min(freeAfter(a.x + 1), b.x)}
+        const span = frames.filter(f => f.x < before.lo - eps && f.x + f.w > after.hi + eps)
+        const candidates = [Math.min(...span.map(f => f.y)) - 2 * m.linkStub]
+            .concat(span.map(f => f.y + f.h + 2 * m.linkStub), span.map(f => f.y - 2 * m.linkStub))
+            .filter(c => Number.isFinite(c) && !blocks(after.hi, before.lo, c))
+        const mid = (a.y + b.y) / 2
+        const cy = candidates.length ? candidates.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))[0] : mid
+        return {l, gaps: [after, before], corridor: cy}
+    })
+    // Pistes : une verticale par lien et par écart ; horizontales de couloir décalées d'une piste chacune.
+    const items = [], spacing = trackSpacing(m)
+    plans.forEach((p, k) => (p.gaps || []).forEach((g, j) => {
+        const b = j === p.gaps.length - 1 ? p.l.to : {x: p.l.to.x, y: p.corridor}
+        const a = j === 0 ? p.l.from : {x: p.l.from.x, y: p.corridor}
+        items.push({key: k + ":" + j, group: k + ":" + j, gap: Math.round(g.lo) + "/" + Math.round(g.hi), a, b, lo: g.lo + m.linkStub, hi: g.hi - m.linkStub})
+    }))
+    const xs = assignTracks(items, m)
+    const corridors = {}
+    plans.forEach((p, k) => { if (p.corridor !== undefined) (corridors[Math.round(p.corridor)] = corridors[Math.round(p.corridor)] || []).push(k) })
+    const offset = {}
+    for (const key in corridors) corridors[key].forEach((k, i) => { offset[k] = (i - (corridors[key].length - 1) / 2) * spacing })
+    return plans.map((p, k) => {
+        const a = p.l.from, b = p.l.to
+        let pts
+        if (p.straight) pts = [[a.x, a.y], [b.x, b.y]]
+        else if (p.gaps.length === 1) pts = [[a.x, a.y], [xs[k + ":0"], a.y], [xs[k + ":0"], b.y], [b.x, b.y]]
+        else {
+            const cy = p.corridor + offset[k]
+            pts = [[a.x, a.y], [xs[k + ":0"], a.y], [xs[k + ":0"], cy], [xs[k + ":1"], cy], [xs[k + ":1"], b.y], [b.x, b.y]]
+        }
+        return Object.assign({}, p.l, {points: pts, path: svgRounded(pts, m.linkRadius), mid: midPoint(pts)})
+    })
 }
 
 // Liens qui portent un point d'insertion : la chaîne du couloir, plus le premier lien vers les envois (fin

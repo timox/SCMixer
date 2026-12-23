@@ -14,7 +14,7 @@ Item {
     required property var view
     property real zoom: 1
     readonly property alias menus: menus
-    // « Ranger automatiquement » : colonnes et lignes sans limite de taille (LaneMap.arrangeLayout).
+    // « Ranger automatiquement » : rangement par blocs, une rangée par bande (LaneMap.arrangeLayout).
     function arrange(laneId) {
         const m = LaneMap.laneMap(view.lanes, laneId, view.mapOptions(laneId))
         if (!m) return
@@ -28,7 +28,8 @@ Item {
         nodeGap: Theme.laneCardGap, rowGap: Theme.laneMapRowGap, bandGap: Theme.laneMapBandGap,
         bandPadding: Theme.laneMapBandPadding, bandTabHeight: Theme.laneMapBandTabHeight,
         handleSpacing: Theme.laneMapHandleSpacing, handleInset: Theme.laneMapHandleInset,
-        linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub, compact: map.view.compactCards
+        linkRadius: Theme.laneMapLinkRadius, linkStub: Theme.laneMapLinkStub, compact: map.view.compactCards,
+        barWidth: Theme.laneMapBarWidth, trackSpacing: Theme.laneMapTrackSpacing
     })
     // Une mise à jour des réglages ne doit pas recréer les délégués ni interrompre un glisser.
     readonly property string laneKey: JSON.stringify(view.displayedLanes)
@@ -40,7 +41,7 @@ Item {
                 h: l.height + Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding}
     })
     property var liveFrames: ({})
-    readonly property var layoutFrames: LaneMap.sessionLayout(view.listedLanes, sizes, Theme.laneMapSideGap, view.sessionFrames)
+    readonly property var layoutFrames: LaneMap.sessionLayout(view.listedLanes, sizes, Theme.laneMapSideGap, view.sessionFrames, Theme.laneMapTrackSpacing)
     readonly property var frames: Object.assign({}, layoutFrames, liveFrames)
     readonly property real worldWidth: laneIds.reduce((w, id, i) => Math.max(w, (frames[id]?.x ?? 0) + (sizes[i]?.w ?? 0)), 0)
     readonly property real worldHeight: laneIds.reduce((h, id, i) => Math.max(h, (frames[id]?.y ?? 0) + (sizes[i]?.h ?? 0)), 0)
@@ -51,6 +52,10 @@ Item {
     property Item hoveredEnd: null
     property Item focusedEnd: null
     readonly property string highlightedSend: (hoveredEnd || focusedEnd)?.sendId ?? ""
+    // Lien d'une carte mis en évidence : celui dont le menu est ouvert, sinon celui dont le point d'insertion est
+    // survolé. Les autres liens sont atténués.
+    property string hoveredLink: ""
+    readonly property string selectedLink: menus.linkMenu.visible ? (menus.link?.key ?? "") : hoveredLink
     function frameSpot(item) {
         if (zoom * item.width >= 24) return
         const center = item.mapToItem(world, item.width/2, item.height/2)
@@ -62,7 +67,7 @@ Item {
     }
     readonly property var chainLinks: {
         if (built < 0) return []
-        const result = []
+        const result = [], rects = []
         const index = new Map(laneIds.map((id, i) => [id, i]))
         for (const lane of view.listedLanes) {
             if (!index.has(lane.id)) continue
@@ -74,11 +79,12 @@ Item {
                 const to = b?.nodeBox(d.laneId + "#from#" + lane.id)
                 if (!from || !to) continue
                 result.push({id: lane.id + "→" + d.laneId, mute: !!lane.mute || !!d.mute,
-                    path: LaneMap.route({x: from.x + from.w, y: from.y + from.h / 2, side: "right"},
-                                       {x: to.x, y: to.y + to.h / 2, side: "left"}, metrics, Theme.laneMapSideGap / 2)})
+                    from: {x: from.x + from.w, y: from.y + from.h / 2}, to: {x: to.x, y: to.y + to.h / 2}})
             }
+            if (a) rects.push({x: a.x, y: a.y, w: a.width, h: a.height})
         }
-        return result
+        // Une piste par lien ; un lien qui traverserait un autre couloir passe entre les cadres.
+        return LaneMap.sessionLinks(result, rects, metrics)
     }
 
     readonly property real sessionZoom: pan.width > 0 && pan.height > 0
@@ -344,7 +350,8 @@ Item {
                         required property var modelData
                         objectName: "lane-chain-link-" + modelData.id
                         anchors.fill: parent
-                        z: -1
+                        z: map.highlightedSend === chainLink.modelData.id ? 0 : -1
+                        opacity: map.highlightedSend === "" || map.highlightedSend === chainLink.modelData.id ? 1 : Theme.laneMapLinkDimmedOpacity
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
                             strokeColor: map.highlightedSend === chainLink.modelData.id ? Theme.focusRing : chainLink.modelData.mute ? Theme.textMuted : Theme.accent
