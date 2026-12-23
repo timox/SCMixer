@@ -110,7 +110,7 @@ La distribution embarque aussi VSTPlugin 0.6.2, obtenu depuis l’archive offici
 
 Dans SCMixer, enregistrez le circuit sonore comme modèle, ouvrez **Préparer la maquette…**
 puis **Modifier la maquette…**. Le mode **Agencer** donne accès aux cases et aux propriétés
-des commandes de chaque platine. Enregistrez la maquette avant d’exporter ou de copier le JSON.
+des commandes de chaque platine. Enregistrez la maquette avant d’exporter le JSON ou de lancer la compilation.
 
 L’[OpenAPI SCMixer](../engine/openapi.yaml) décrit l’objet **Modèle** et ses opérations.
 Le circuit sauvegardé et sa présentation ont chacun leur révision.
