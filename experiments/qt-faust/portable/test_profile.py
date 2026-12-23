@@ -145,7 +145,7 @@ class ProfileTest(unittest.TestCase):
             self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
             for bad in [dict(dsp={"mix": dict(tab=1)}), dict(dsp={"multiband": {}}), dict(constants=["eq.body"]),
                         dict(tabs=["A", "A"]), dict(knob="dial"), dict(dsp={eq: dict(tab=2)}),
-                        dict(dsp={eq: dict(color="orange")}), dict(labels={"mix.missing": "X"}), dict(sheets="non")]:
+                        dict(dsp={eq: dict(color="orange")}), dict(dsp={"output.eq": dict(label="EQ")}), dict(labels={"mix.missing": "X"}), dict(sheets="non")]:
                 with self.assertRaises(ValueError):
                     generate(json.dumps(default() | dict(layout=dict(interface=bad))), out)
             for bad in [dict(columnOrder=[0, 1]), dict(columnLabels={"4": "X"}), dict(labels={"gain": "Trim"})]:

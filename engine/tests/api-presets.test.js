@@ -705,6 +705,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, labels: { [eqId + '.missing']: 'Basses' } },
     { ...layout.interface, dsp: { [vcfId]: { color: 'orange' } } },
     { ...layout.interface, knob: 'knob' },
+    { ...layout.interface, dsp: { 'output.eq': { label: 'EQ' } } },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));

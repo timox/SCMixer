@@ -308,11 +308,14 @@ private:
             box->setObjectName("brick-dsp-" + family.id);
             auto form = new QFormLayout(box);
             const auto style = dspSaved[family.id].toObject();
-            family.title = new QLineEdit(style["label"].toString());
-            family.title->setObjectName("brick-title-" + family.id);
-            family.title->setPlaceholderText(entry["name"].toString());
-            family.title->setMaxLength(40);
-            form->addRow(tr("Titre"), family.title);
+            // Branch columns keep the names of their bands and the output equalizer its curve: no panel title.
+            if (family.id != "band" && family.id != "output.eq") {
+                family.title = new QLineEdit(style["label"].toString());
+                family.title->setObjectName("brick-title-" + family.id);
+                family.title->setPlaceholderText(entry["name"].toString());
+                family.title->setMaxLength(40);
+                form->addRow(tr("Titre"), family.title);
+            }
             family.color = new QPushButton;
             family.color->setObjectName("brick-color-" + family.id);
             family.color->setProperty("chosen", style["color"].toString());
@@ -506,7 +509,8 @@ private:
                     family.knob->setCurrentIndex(0);
                 if (family.fader)
                     family.fader->setCurrentIndex(0);
-                family.title->clear();
+                if (family.title)
+                    family.title->clear();
                 family.color->setProperty("chosen", QString());
                 family.color->setText(tr("Couleur du thème"));
                 family.color->setStyleSheet({});
@@ -585,7 +589,7 @@ private:
                     style["knob"] = family.knob->currentData().toString();
                 if (family.fader && !family.fader->currentData().toString().isEmpty())
                     style["fader"] = family.fader->currentData().toString();
-                if (const auto title = family.title->text().trimmed(); !title.isEmpty())
+                if (const auto title = family.title ? family.title->text().trimmed() : QString(); !title.isEmpty())
                     style["label"] = title;
                 if (const auto chosen = family.color->property("chosen").toString(); !chosen.isEmpty())
                     style["color"] = chosen;
@@ -715,7 +719,8 @@ private:
                 connect(param.shown, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
                 connect(param.label, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
             }
-            connect(family.title, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
+            if (family.title)
+                connect(family.title, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
             connect(family.color, &QPushButton::clicked, &redraw, qOverload<>(&QTimer::start));
         }
         connect(tabList, &QListWidget::itemChanged, &dialog, [&] {

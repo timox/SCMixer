@@ -174,6 +174,8 @@ def validate_layout(layout, graph, inputs):
         if ("label" in style and not printable(style["label"], 40)) or (
                 "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
             fail(f"Titre ou couleur du traitement {family} invalide")
+        if "label" in style and family in ("band", "output.eq"):
+            fail(f"Le traitement {family} n’a pas de titre de panneau")
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):

@@ -2363,7 +2363,7 @@ components:
               tab: { type: integer, minimum: 0, maximum: 6 }
               knob: { enum: [classic, drag, stepper, arc, dots, needle] }
               fader: { enum: [classic, wide, bars, slim, led] }
-              label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement. }
+              label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement (sans objet pour band et output.eq). }
               color: { type: string, pattern: '^#[0-9a-f]{6}$', description: Couleur d’accent du traitement. }
         constants:
           type: array

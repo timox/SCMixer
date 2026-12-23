@@ -145,6 +145,9 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (!family) fail('Traitement absent du modèle : ' + dsp + '.');
     if (brick.tab > tabs.length) fail('Onglet inexistant pour ' + family.name + '.');
     if (brick.tab && !family.movable) fail('Le traitement ' + family.name + ' reste dans l’onglet Mixeur.');
+    // Les branches gardent le nom de leurs bandes et l'égaliseur de sortie sa courbe : pas de titre de panneau.
+    if (brick.label && (dsp === 'band' || dsp === 'output.eq'))
+      fail('Le traitement ' + family.name + ' n’a pas de titre de panneau.');
   }
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
   for (const key of style.constants ?? [])

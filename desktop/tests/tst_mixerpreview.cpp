@@ -570,15 +570,17 @@ private slots:
         Bench bench(graph,
                     QJsonObject{{"interface",
                                  QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}},
-                                             {"labels", QJsonObject{{"band.level", "Branche"}}}}}});
+                                             {"labels", QJsonObject{{"band.level", "Branche"}}},
+                                             {"dsp", QJsonObject{{"band", QJsonObject{{"color", "#aa2266"}}}}}}}});
         Mixer::Surface mixer([] {}, bench.options);
         QVERIFY(mixer.coversControls());
         const auto id = laneId(graph, 0);
         const auto bandColumns = mixer.findChildren<QGroupBox *>("mixer-band");
         // Branch level renamed by its catalogue key (band.level), not by its DSP control.
         const auto branchFaders = bricks<Mixer::Fader>(&mixer, "brick-fader");
-        QVERIFY(std::any_of(branchFaders.begin(), branchFaders.end(),
-                            [](auto *f) { return f->accessibleName() == "Branche"; }));
+        QVERIFY(std::any_of(branchFaders.begin(), branchFaders.end(), [](auto *f) {
+            return f->accessibleName() == "Branche" && f->property("brickAccent") == "#aa2266";
+        }));
         QCOMPARE(bandColumns.size(), 2);
         QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
         QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);

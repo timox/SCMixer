@@ -686,6 +686,7 @@ class Surface : public QWidget
                                         {"max", 4},
                                         {"display", "db"}};
                 expect(strip, key);
+                const auto tinted = tint("band");
                 auto fader = knob(strip, key, "band", level, {}, value(key), true);
                 fader->setObjectName("brick-fader");
                 auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
