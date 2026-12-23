@@ -269,6 +269,7 @@ export function portableGraph(session) {
   };
   const result = [];
   const usedInputs = new Map();
+  const usedOutputs = new Map();
   for (const lane of lanes) {
     const label = lane.name || lane.id;
     const width = laneWidth(session, lane);
@@ -353,6 +354,17 @@ export function portableGraph(session) {
         entry.sidechain = session.lanes.find((l) => l.sourceId === lane.sidechainSourceId)?.id ?? null;
     }
     if (lane.kind === 'output') entry.physical = session.outputChannels?.[lane.outputId];
+    // Chaque sortie physique est un port du portable (DevicePanel) : deux destinations n’écrivent pas les mêmes canaux.
+    for (const d of entry.destinations) {
+      if (d.physical === undefined) continue;
+      const channels = Array.from({ length: d.width }, (_, i) => d.physical + i);
+      const shared = channels.filter((c) => usedOutputs.has(c));
+      if (shared.length)
+        problems.push(
+          `« ${label} » · sorties ${shared.join(', ')} déjà prises par « ${usedOutputs.get(shared[0])} » : le portable n’accepte pas deux destinations sur les mêmes canaux.`,
+        );
+      for (const c of channels) if (!usedOutputs.has(c)) usedOutputs.set(c, label);
+    }
     result.push(entry);
   }
   if (problems.length) return { problems };

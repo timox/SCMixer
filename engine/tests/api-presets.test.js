@@ -789,3 +789,13 @@ test('Portable : deux sources sur les mêmes canaux physiques sont signalées à
   };
   assert.throws(() => portableModel({ content: shared }), /déjà prises par/);
 });
+
+test('Portable : deux destinations sur les mêmes sorties physiques sont signalées à la revue', () => {
+  const content = storedSession(fourStereoSession(emptySession()));
+  const physical = (id) => content.lanes.find((l) => l.outputId === id).destinations.find((d) => d.kind !== 'lane');
+  const shared = structuredClone(content);
+  const cue = shared.lanes.find((l) => l.outputId === 'cue').destinations.find((d) => d.kind !== 'lane');
+  cue.firstChannel = physical('master').firstChannel;
+  assert.throws(() => portableModel({ content: shared }), /sorties .* déjà prises par/);
+  assert.doesNotThrow(() => portableModel({ content }));
+});

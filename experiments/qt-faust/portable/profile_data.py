@@ -52,7 +52,7 @@ def validate_graph(graph):
     if type(order) is not list or sorted(order) != sorted(ids):
         fail("Ordre de calcul du graphe invalide")
     sources = 0
-    used = set()
+    used, written = set(), set()
     for lane in lanes:
         label = lane["id"]
         if lane.get("kind") not in ("source", "bus", "output"):
@@ -106,6 +106,10 @@ def validate_graph(graph):
                 if (type(dest["physical"]) is not int or type(dest.get("width")) is not int
                         or not 1 <= dest["physical"] <= LIMITS["channel"] or not 1 <= dest["width"] <= LIMITS["width"]):
                     fail(f"{label} : sortie physique invalide")
+                channels = set(range(dest["physical"], dest["physical"] + dest["width"]))
+                if written & channels:
+                    fail(f"{label} : sortie physique partagée avec une autre destination")
+                written |= channels
             elif dest.get("lane") not in ids:
                 fail(f"{label} : destination inconnue")
     if not sources:

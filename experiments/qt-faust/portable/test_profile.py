@@ -106,6 +106,9 @@ class ProfileTest(unittest.TestCase):
                 lambda g: g["lanes"][0].update(id="lane src"),
                 # Two sources on the same physical channels: DevicePanel would refuse their ports.
                 lambda g: g["lanes"][1].update(inputs=list(g["lanes"][0]["inputs"])),
+                # Master and Cue on the same physical pair: DevicePanel would refuse their output ports.
+                lambda g: next(l for l in g["lanes"] if l.get("outputId") == "cue")["destinations"][0].update(
+                    physical=next(l for l in g["lanes"] if l.get("outputId") == "master")["destinations"][0]["physical"]),
             ]
             for edit in edits:
                 data = default()
