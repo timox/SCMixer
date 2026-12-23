@@ -17,11 +17,11 @@ Pour chaque distribution vérifiée, la CI installe le paquet dans un conteneur 
 
 ## Installation
 
-Pour construire une version précise dans GitHub Actions, ouvrir **Installeurs Windows et Linux (manuel)**, choisir **Run workflow**, la branche et **Linux** ou **Windows et Linux**, puis saisir la version `X.Y.Z`. Le paquet `SCMixer-X.Y.Z-Linux-amd64.deb` est inclus dans **SCMixer-Linux-Debian13-amd64**. Laisser `draft_release` décoché pour obtenir uniquement les artefacts.
+Pour construire une version précise dans GitHub Actions, ouvrir **Versions Windows et Linux (manuel)**, choisir **Run workflow**, la branche et **Linux** ou **Windows et Linux**, puis saisir la version `X.Y.Z`. Chaque distribution a son paquet, construit et vérifié dans cette distribution : `SCMixer-X.Y.Z-debian13-amd64.deb` dans **SCMixer-X.Y.Z-Linux-Debian13-amd64**, `SCMixer-X.Y.Z-ubuntu26.04-amd64.deb` dans **SCMixer-X.Y.Z-Linux-Ubuntu26.04-amd64**. Installer celui de sa distribution. Laisser `draft_release` décoché pour obtenir uniquement les artefacts.
 
-Pour une compilation de test, ouvrir **SCMixer Linux**, choisir la compilation de la branche et télécharger **SCMixer-Linux-Debian13-amd64** avec un compte GitHub connecté. Extraire le ZIP puis vérifier le paquet avec `sha256sum -c SHA256SUMS`.
+Pour une compilation de test (version 0.0.0), ouvrir **Linux (Debian 13 et Ubuntu 26.04)**, choisir la compilation de la branche et télécharger **SCMixer-0.0.0-Linux-Debian13-amd64** ou **SCMixer-0.0.0-Linux-Ubuntu26.04-amd64** avec un compte GitHub connecté. Extraire le ZIP puis vérifier le paquet avec `sha256sum -c SHA256SUMS`.
 
-Depuis le dossier du paquet, exécuter `sudo apt install ./SCMixer-0.1.0~pipewire1-Linux-amd64.deb`. Lancer ensuite `scmixer` sans sudo : sclang refuse de démarrer sous root. Pour vérifier seulement le chargement de la fenêtre, utiliser `scmixer --check-qml`.
+Depuis le dossier du paquet, exécuter `sudo apt install ./SCMixer-X.Y.Z-debian13-amd64.deb` (ou `SCMixer-X.Y.Z-ubuntu26.04-amd64.deb`). Lancer ensuite `scmixer` sans sudo : sclang refuse de démarrer sous root. Pour vérifier seulement le chargement de la fenêtre, utiliser `scmixer --check-qml`.
 
 ## Premier signal
 

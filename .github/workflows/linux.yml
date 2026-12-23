@@ -1,78 +1,29 @@
-name: SCMixer Linux
+name: Linux (Debian 13 et Ubuntu 26.04)
+# Contrôle de chaque PR et de main : un paquet par distribution, version 0.0.0. Les paquets versionnés se construisent
+# depuis release.yml (Linux seul, ou avec Windows pour aligner les versions).
 on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.workflow }}-${{ github.ref }}
+  group: linux-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   debian:
-    name: Linux · Debian 13 · Paquet .deb et tests PipeWire
+    name: Debian 13
     if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'windows-only')
-    runs-on: ubuntu-latest
-    # Image officielle Debian via ECR Public pour éviter les quotas Docker Hub des runners partagés.
-    container: public.ecr.aws/docker/library/debian:13
-    timeout-minutes: 30
-    env:
-      DEBIAN_FRONTEND: noninteractive
-    steps:
-      - name: Installer les outils Debian 13
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev nodejs npm
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Construire le paquet et contrôler PipeWire
-        env:
-          DEB_VERSION: ${{ inputs.version }}
-        run: |
-          installer/linux/build-deb.sh build/linux dist "$DEB_VERSION"
-          node --test engine/tests/pipewire.test.js
-          cp installer/linux/README.md dist/
-          cd dist
-          sha256sum *.deb > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SCMixer-Linux-Debian13-amd64
-          path: dist/
-          if-no-files-found: error
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      distribution: debian-13
 
-  # Le conteneur de construction contient déjà Qt et ses paquets -dev : un essai d’installation n’y prouve rien.
-  # Chaque distribution part donc d’une image propre, où APT doit résoudre seul le champ Depends du paquet.
-  installation:
-    name: Linux · ${{ matrix.distribution }} · Installation du paquet et démarrage du moteur
-    needs: debian
-    runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/${{ matrix.image }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - distribution: Debian 13
-            image: debian:13
-          - distribution: Ubuntu 26.04
-            image: ubuntu:26.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: SCMixer-Linux-Debian13-amd64
-          path: dist
-      - name: Installer par APT, charger la fenêtre puis démarrer le moteur sous PipeWire
-        run: bash installer/linux/verifier-installation.sh dist/*.deb
+  ubuntu:
+    name: Ubuntu 26.04
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'windows-only')
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      distribution: ubuntu-26.04

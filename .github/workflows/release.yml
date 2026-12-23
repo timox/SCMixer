@@ -1,11 +1,10 @@
-name: Installeurs Windows et Linux (manuel)
-run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && format('SCMixer {0} - {1}', inputs.version, inputs.platform) || format('SCMixer - Windows (essai PR #{0})', github.event.number) }}
+name: Versions Windows et Linux (manuel)
+run-name: SCMixer ${{ inputs.version }} - ${{ inputs.platform }}
 
-# Lancement manuel : compile la branche choisie, dépose les paquets choisis avec leurs empreintes SHA-256.
-# Une release en brouillon est facultative ; aucune publication automatique. Les tests restent ceux de ci.yml.
-# Qt vient de MSYS2 (aqtinstall ne lit pas encore le dépôt Qt 6.12) ; ses DLL sont embarquées (-DependencyDir).
-# Une PR qui modifie l'installateur Windows ou ce fichier fait un essai à blanc : setup en artefact, ni étiquette ni release.
+# Lancement manuel : compile la branche choisie pour Windows, pour Linux (un paquet Debian 13 et un paquet Ubuntu 26.04)
+# ou pour les deux à la même version, et dépose les livrables avec leurs empreintes SHA-256.
+# Une release en brouillon est facultative ; aucune publication automatique.
+# Les constructions sont dans windows.yml et linux-package.yml ; les tests restent ceux de ci.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -29,11 +28,6 @@ on:
         description: Préversion (alpha)
         type: boolean
         default: false
-  pull_request:
-    paths:
-      - installer/**
-      - '!installer/linux/**'
-      - .github/workflows/release.yml
 
 permissions:
   contents: read
@@ -46,7 +40,6 @@ jobs:
   validate:
     name: Vérifier la branche et la version
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     # GitHub réserve la liste des brouillons aux comptes avec accès en écriture.
     # Ce job ne récupère ni n’exécute le code de la branche.
     permissions:
@@ -84,168 +77,39 @@ jobs:
             exit 1
           fi
 
-  linux:
-    name: Installateur Linux
+  windows:
+    name: Windows
     needs: validate
-    if: inputs.platform != 'Windows'
-    uses: ./.github/workflows/linux.yml
+    if: inputs.platform != 'Linux'
+    uses: ./.github/workflows/windows.yml
     with:
       version: ${{ inputs.version }}
 
-  release:
-    name: Installateur Windows
+  debian:
+    name: Linux · Debian 13
     needs: validate
-    if: >-
-      !cancelled() && (github.event_name == 'pull_request' ||
-      (needs.validate.result == 'success' && inputs.platform != 'Linux'))
-    # Match the Visual Studio 2022 toolchain used for SuperCollider 3.14.1.
-    runs-on: windows-2022
-    env:
-      SC_VERSION: 3.14.1
-      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: msys2/setup-msys2@v2
-        id: msys2
-        with:
-          msystem: UCRT64
-          path-type: inherit
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-qt6-declarative
-            mingw-w64-ucrt-x86_64-qt6-websockets
-            mingw-w64-ucrt-x86_64-qt6-shadertools
-      - name: Cache scsynth WASAPI exclusif
-        id: sc-exclusive
-        uses: actions/cache@v4
-        with:
-          path: wasapi-scsynth
-          key: scmixer-scsynth-exclusive-3.14.1-${{ runner.os }}-${{ hashFiles('installer/scsynth-wasapi/**') }}
-      - uses: actions/checkout@v4
-        if: steps.sc-exclusive.outputs.cache-hit != 'true'
-        with:
-          repository: supercollider/supercollider
-          ref: 426edf6d8742e1cc3bd85b51ca0c4e595d37a903
-          submodules: recursive
-          persist-credentials: false
-          path: sc-source
-      - name: Construire et vérifier scsynth WASAPI exclusif
-        if: steps.sc-exclusive.outputs.cache-hit != 'true'
-        shell: cmd
-        run: python installer/scsynth-wasapi/build.py sc-source wasapi-scsynth
-      - name: Cache SuperCollider
-        id: sc-cache
-        uses: actions/cache@v4
-        with:
-          path: C:\sc
-          key: supercollider-${{ env.SC_VERSION }}-win64
-      - name: Télécharger SuperCollider
-        if: steps.sc-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\sc.zip"
-          Invoke-WebRequest "https://github.com/supercollider/supercollider/releases/download/Version-$env:SC_VERSION/SuperCollider-$env:SC_VERSION-win64.zip" -OutFile $zip
-          Expand-Archive $zip -DestinationPath C:\sc
-      - name: Cache VSTPlugin qualifié
-        uses: actions/cache@v4
-        with:
-          path: C:\vstplugin
-          key: vstplugin-0.6.2-win64-778767c62f6d
-      - name: Vérifier et préparer VSTPlugin
-        shell: pwsh
-        run: |
-          $extension = ./installer/fetch-vst-extension.ps1 -Destination 'C:\vstplugin\VSTPlugin'
-          "VST_EXTENSION=$extension" | Out-File $env:GITHUB_ENV -Append
-      - name: Qt Installer Framework (aqtinstall)
-        shell: pwsh
-        run: |
-          python -m pip install --quiet aqtinstall
-          python -m aqt install-tool windows desktop tools_ifw -O C:\qt-tools
-      - name: Compiler l'interface (Release)
-        shell: msys2 {0}
-        run: |
-          cmake -S desktop -B desktop/build/release-ci -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build desktop/build/release-ci --target scmixer
-      - name: Outils attendus par build-installer.ps1
-        shell: pwsh
-        run: |
-          $ucrt = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64'
-          $deploy = Get-ChildItem $ucrt -Recurse -Include windeployqt.exe, windeployqt6.exe, windeployqt-qt6.exe -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if (-not $deploy) { throw 'windeployqt introuvable dans MSYS2.' }
-          $target = Join-Path $deploy.DirectoryName 'windeployqt.exe'
-          if ($deploy.FullName -ne $target) { Copy-Item $deploy.FullName $target }
-          # windeployqt cherche D3Dcompiler_47.dll d'abord dans le bin de Qt ; MSYS2 ne le fournit pas.
-          Copy-Item "$env:SystemRoot\System32\D3DCompiler_47.dll" (Join-Path $deploy.DirectoryName 'D3Dcompiler_47.dll')
-          "QT_DIR=$(Split-Path $deploy.DirectoryName -Parent)" | Out-File $env:GITHUB_ENV -Append
-          "UCRT_BIN=$ucrt\bin" | Out-File $env:GITHUB_ENV -Append
-          "$ucrt\bin" | Out-File $env:GITHUB_PATH -Append
-          # Le script lit le runtime MinGW dans <QtTools>\mingw1310_64\bin : on y met celui de MSYS2.
-          $runtime = New-Item -ItemType Directory -Force 'C:\qt-tools\Tools\mingw1310_64\bin'
-          foreach ($dll in 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
-            Copy-Item (Join-Path $ucrt "bin\$dll") $runtime.FullName
-          }
-          $sclang = Get-ChildItem C:\sc -Recurse -Filter sclang.exe | Select-Object -First 1
-          if (-not $sclang) { throw 'sclang.exe introuvable dans l''archive SuperCollider.' }
-          "SC_DIR=$($sclang.DirectoryName)" | Out-File $env:GITHUB_ENV -Append
-      - name: Assembler l'installateur
-        shell: pwsh
-        run: |
-          ./installer/build-installer.ps1 -Version $env:VERSION -SkipBuild -DependencyDir $env:UCRT_BIN `
-            -BuildDir "$env:GITHUB_WORKSPACE\desktop\build\release-ci" -DistDir "$env:GITHUB_WORKSPACE\installer\dist" `
-            -QtDir $env:QT_DIR -QtTools 'C:\qt-tools\Tools' -ScDir $env:SC_DIR -ExclusiveScsynthDir "$env:GITHUB_WORKSPACE\wasapi-scsynth" -VstExtension $env:VST_EXTENSION
-      - name: Empreintes des livrables
-        shell: pwsh
-        run: |
-          $setup = "installer/dist/SCMixer-$env:VERSION-Windows-Setup.exe"
-          if (-not (Test-Path $setup)) { throw "Installateur absent : $setup" }
-          $sum = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Join-Path $PWD 'installer/dist/SHA256SUMS.txt'), "$sum  SCMixer-$env:VERSION-Windows-Setup.exe`n")
-      # Le ZIP contient le Setup et son empreinte. Il reste dans Actions > Summary > Artifacts
-      # même si la création du brouillon échoue ensuite. Vérifier aussi le résultat du test ci-dessous.
-      - name: Livrables Windows
-        uses: actions/upload-artifact@v4
-        with:
-          name: SCMixer-${{ env.VERSION }}-Windows-${{ github.sha }}
-          path: |
-            installer/dist/*.exe
-            installer/dist/SHA256SUMS.txt
-          if-no-files-found: error
-      # Sur un dossier temporaire du runner, le vrai Setup installe, répare la même version
-      # et vérifie que la session de test est préservée. Le contrôleur externe saute la page
-      # des prérequis (TimoxVasio et Node.js). Il ne simule pas une mise à niveau depuis 0.2.19.
-      # Les choix de version, dont le refus de rétrograder, sont testés dans controlscript.test.cjs.
-      - name: Qualifier la réparation à version identique (installation isolée)
-        shell: pwsh
-        run: |
-          ./installer/tests/repair-smoke.ps1 -Setup "installer/dist/SCMixer-$env:VERSION-Windows-Setup.exe" `
-            -Version $env:VERSION -Report "$env:GITHUB_WORKSPACE/installer/dist/repair-report.json"
-      - name: Journaux de qualification de la réparation
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: SCMixer-repair-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/SCMixer-repair-*/*.log
-            installer/dist/repair-report.json
-          if-no-files-found: ignore
+    if: inputs.platform != 'Windows'
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      distribution: debian-13
+      version: ${{ inputs.version }}
+
+  ubuntu:
+    name: Linux · Ubuntu 26.04
+    needs: validate
+    if: inputs.platform != 'Windows'
+    uses: ./.github/workflows/linux-package.yml
+    with:
+      distribution: ubuntu-26.04
+      version: ${{ inputs.version }}
 
   draft:
     name: Créer le brouillon avec les livrables sélectionnés
-    needs: [validate, release, linux]
+    needs: [validate, windows, debian, ubuntu]
     if: >-
       !cancelled() && inputs.draft_release && needs.validate.result == 'success' &&
-      (inputs.platform == 'Linux' || needs.release.result == 'success') &&
-      (inputs.platform == 'Windows' || needs.linux.result == 'success')
+      (inputs.platform == 'Linux' || needs.windows.result == 'success') &&
+      (inputs.platform == 'Windows' || (needs.debian.result == 'success' && needs.ubuntu.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -257,13 +121,18 @@ jobs:
       - uses: actions/download-artifact@v4
         if: inputs.platform != 'Linux'
         with:
-          name: SCMixer-${{ inputs.version }}-Windows-${{ github.sha }}
+          name: ${{ needs.windows.outputs.artifact }}
           path: windows
       - uses: actions/download-artifact@v4
         if: inputs.platform != 'Windows'
         with:
-          name: SCMixer-Linux-Debian13-amd64
-          path: linux
+          name: ${{ needs.debian.outputs.artifact }}
+          path: debian
+      - uses: actions/download-artifact@v4
+        if: inputs.platform != 'Windows'
+        with:
+          name: ${{ needs.ubuntu.outputs.artifact }}
+          path: ubuntu
       - name: Assembler un seul brouillon
         env:
           GH_TOKEN: ${{ github.token }}
@@ -282,8 +151,10 @@ jobs:
             files+=("windows/SCMixer-$VERSION-Windows-Setup.exe" windows/SHA256SUMS.txt)
           fi
           if [[ "$PLATFORM" != Windows ]]; then
-            notes+=" Linux : paquet expérimental Debian 13 amd64 pour PipeWire. Vérifier SHA256SUMS."
-            files+=("linux/SCMixer-${VERSION}-Linux-amd64.deb" linux/SHA256SUMS linux/README.md)
+            notes+=" Linux : paquets expérimentaux pour PipeWire, un par distribution (Debian 13, Ubuntu 26.04), amd64. Vérifier SHA256SUMS."
+            # Empreintes des deux paquets dans un seul fichier ; le guide est le même pour les deux.
+            cat debian/SHA256SUMS ubuntu/SHA256SUMS > SHA256SUMS
+            files+=(debian/SCMixer-"$VERSION"-debian13-amd64.deb ubuntu/SCMixer-"$VERSION"-ubuntu26.04-amd64.deb SHA256SUMS debian/README.md)
           fi
           args=(--draft --target "$GITHUB_SHA" --title "SCMixer $VERSION - $PLATFORM" --notes "$notes")
           if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi

@@ -2,7 +2,7 @@
 # Vérifie le paquet dans un conteneur Debian ou Ubuntu propre, comme le ferait un utilisateur :
 # installation par APT (dépendances résolues par la distribution), chargement de la fenêtre sans écran,
 # puis lancement complet (interface + moteur) sous PipeWire, démarrage de scsynth par l’API et arrêt.
-# Usage (root, conteneur jetable) : installer/linux/verifier-installation.sh ./SCMixer-X.Y.Z-Linux-amd64.deb
+# Usage (root, conteneur jetable) : installer/linux/verifier-installation.sh ./SCMixer-X.Y.Z-debian13-amd64.deb
 set -euo pipefail
 deb=$(readlink -f "$1")
 export DEBIAN_FRONTEND=noninteractive

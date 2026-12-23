@@ -1,6 +1,7 @@
 #!/bin/bash
-# Paquet d’essai pour la session PipeWire de l’utilisateur, construit sous Debian 13 avec la Qt de la distribution.
-# Distributions vérifiées par la CI (installer/linux/verifier-installation.sh) : Debian 13 et Ubuntu 26.04.
+# Paquet d’essai pour la session PipeWire de l’utilisateur, construit avec la Qt de la distribution qui l’exécute.
+# La CI construit un paquet par distribution (Debian 13, Ubuntu 26.04) et le vérifie dans une image propre de la même
+# distribution (installer/linux/verifier-installation.sh). Le nom du fichier porte la version et la distribution cible.
 set -euo pipefail
 umask 022
 if [[ -n ${3:-} && ! $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -71,4 +72,6 @@ Description: SCMixer pour PipeWire (version expérimentale)
 CONTROL
 chmod -R u+rwX,go+rX "$stage"
 chmod 755 "$stage" "$stage/DEBIAN"
-dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$out/SCMixer-${version}-Linux-${arch}.deb"
+# Distribution cible lue dans os-release : debian13, ubuntu26.04…
+distribution=$(. /etc/os-release && echo "${ID}${VERSION_ID}")
+dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$out/SCMixer-${version}-${distribution}-${arch}.deb"
