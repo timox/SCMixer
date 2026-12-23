@@ -1,4 +1,17 @@
-# Du modèle sonore à l’exécutable Windows
+# Créer un module autonome pour Windows · expérimental
+
+Cette fonction de la branche de développement est absente de l’installeur 0.2.28. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+
+[Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
+
+## Exemple avec quatre platines Mixxx
+
+1. Créez quatre **couloirs de source** pour les paires 1–2, 3–4, 5–6 et 7–8. Un seul couloir à quatre branches donnerait une seule tranche. Assignez Master à 1–2 et Cue à 3–4 en sortie.
+2. Sur chaque platine, gardez DJ EQ 4 neutre et passez DJ VCF à **Actif** avant de sauvegarder. Essayez le passe-bas à 1 kHz avec un Q de 0,707. Le modèle de départ contourne ces filtres. Afficher leur carte ne change pas le son.
+3. Dans la maquette, laissez la fréquence et le Q accessibles. Figez **Actif** pour garder les filtres en service. Pour conserver un fader par platine, vérifiez que le volume du Mix reste coché. Un volume figé conserve sa valeur sans fader.
+4. Après compilation, choisissez le pilote et les ports à 48 kHz. Commencez à faible volume avec une seule paire. Balayez la fréquence, vérifiez le Master, puis ouvrez le départ Cue et contrôlez le casque. Répétez sur chaque paire avant de les sommer. Évitez les boucles de retour.
+
+**Avant de partager** — Sur un dépôt public, le modèle et les sources sont téléchargeables dans l’artefact. Retirez les données privées. Si vous modifiez le circuit, enregistrez le modèle et réexportez la maquette. Une retouche manuelle du JSON peut laisser des identifiants de révision qui ne correspondent plus au son.
 
 ## Vue d’ensemble
 
@@ -7,7 +20,7 @@ flowchart TD
     subgraph Studio["SCMixer · Construire et essayer"]
         Circuit["Construire le circuit dans Couloirs<br/>Entrées → tranches et DSP → somme → Master / Cue"]
         Modele["Écouter puis enregistrer comme modèle<br/>Graphe, ordre des DSP, réglages et sorties · révision audio"]
-        Designer["Préparer la maquette (étape 1)<br/>Briques, onglets et constantes par traitement · une tranche par entrée"]
+        Designer["Préparer la maquette<br/>Briques, onglets et constantes par traitement · une tranche par couloir de source"]
         Circuit --> Modele --> Designer
     end
 
@@ -55,7 +68,7 @@ tranches neutres à appliquer puis à modifier.
    l’application portable : une tranche par couloir de source, puis les bus et
    les sorties. Si une étape ne peut pas être compilée, le diagnostic indique
    le couloir et l’étape. Le circuit reste utilisable dans SCMixer.
-2. Ouvrez **Modifier la maquette…**. C’est l’étape 1 : la liste des traitements
+2. Ouvrez **Modifier la maquette…**. La liste des traitements
    et de leurs réglages vient du moteur (`GET /api/models/{id}`, champ `bricks`).
    - **Briques** : choisissez le potentiomètre (classique, valeur à glisser,
      valeur avec − et +, grand arc), le fader (classique, large gradué, barre
@@ -83,7 +96,7 @@ tranches neutres à appliquer puis à modifier.
    En cas de refus, le diagnostic indique le traitement et la tranche à
    vérifier, ou la maquette à rouvrir si elle a changé ailleurs.
 
-**Ouvrir la compilation Windows** mène au workflow. Collez le JSON exporté dans
+**Ouvrir la compilation Windows** mène au workflow. Copiez le JSON compact depuis le menu GitHub Actions et collez-le dans
 `model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
 Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
@@ -102,8 +115,7 @@ les étapes incompatibles avec le portable.
 
 Chaque SynthDef du graphe est reconstruite par le moteur avec la métadonnée
 `mxPortable` (lecture `SoundIn`, écriture `Out 0`, sans télémétrie), traduite
-par FaustCollision puis compilée par Faust : le son du portable est celui de
-SCMixer, étape par étape. Une variante n’est transportée que par sa formule ;
+par FaustCollision puis compilée par Faust. Comparez le rendu avec SCMixer, en particulier lors des transitions. Une variante n’est transportée que par sa formule ;
 le moteur la recompile avec la grammaire des éditions utilisateur. Ajouter une
 SynthDef ne demande rien de plus que ce qu’exige AGENTS.md : elle devient
 portable dès qu’elle passe par `~mxIn` et `~mxReplaceOut` et que FaustCollision

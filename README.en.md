@@ -33,45 +33,17 @@ Probes are placed on the map’s connections. Placed before and after an effect,
 
 SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. The development branch also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13 and Ubuntu 26.04. [Audio modes](docs/asio-direct.md)
 
-## Generate a standalone audio tool for Windows
+## Build a standalone Windows module · experimental
 
-*Development branch.* Compiling a model freezes it into a Windows executable, in principle faster, which runs without SuperCollider. Code generation relies on FaustCollision. VST3 plug-ins are not supported.
+On the development branch, design a control surface for a saved model. For example, expose the four Mixxx filter frequencies and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
 
-For the four decks, the executable receives the eight Mixxx channels, processes each pair and outputs Master and Cue.
+Choose **Session → Enregistrer comme modèle → Préparer la maquette…**. Save the layout, export the validated JSON and build it with GitHub Actions. Extract the entire archive. The Windows x64 application runs without SCMixer or SuperCollider. FaustCollision translation is experimental. Check audio and CPU load on your machine before a show.
 
-```mermaid
-flowchart TB
-    subgraph PREP["1 · Prepare in SCMixer"]
-        direction LR
-        CHAIN["Validated audio chain<br/>Inputs, routing and processing"] --> UI["Mixer template<br/>Qt window preview"] --> JSON["JSON file<br/>Model channels and settings"]
-    end
-
-    subgraph CI["2 · Compile on GitHub Actions"]
-        direction LR
-        CHECK["Check the profile"] --> BUILD["Compile the specialized C++ engine<br/>FaustCollision and Qt interface"] --> ZIP["Windows ZIP<br/>Versioned executable and dependencies"]
-    end
-
-    subgraph PLAY["3 · Use the portable version"]
-        direction LR
-        IN["4 stereo pairs"] --> EXE["Mixer console<br/>Processing and 6 probes"] --> OUT["Master and Cue<br/>2 stereo outputs"]
-    end
-
-    PREP -->|"JSON sent manually"| CI
-    CI -->|"Extract the ZIP and run the executable"| PLAY
-
-    classDef scmixer fill:#e0f2f1,stroke:#06766b,color:#14362f,stroke-width:2px
-    classDef build fill:#ece9fb,stroke:#6244a1,color:#32204c,stroke-width:2px
-    classDef audio fill:#e7effc,stroke:#325e9c,color:#1f375a,stroke-width:2px
-    class CHAIN,UI,JSON scmixer
-    class CHECK,BUILD,ZIP build
-    class IN,EXE,OUT audio
-```
-
-[Prepare a portable mock-up](docs/preparer-une-maquette-portable.md) · [Measurements and limits](experiments/qt-faust/README.md#mesures-du-banc-linux)
+[Build guide in French](docs/preparer-une-maquette-portable.md) · [Interactive example](https://timox.github.io/scmixer/module/) · [Linux measurements and limitations](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
 ## SC-DSP · shared dictionary (development branch)
 
-SCMixer bundles the 26 effects of [SC-DSP 1.2.0](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The public version 0.2.28 contains 22 of them. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
+SCMixer bundles the 36 effects of [SC-DSP 1.3.0](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The public version 0.2.28 contains 22 of them. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/a044d4805764e4e33ad0a3001c6af19fca29488e/catalog.json)
 
 ## Installation
 
