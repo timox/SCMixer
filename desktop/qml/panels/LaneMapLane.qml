@@ -312,10 +312,14 @@ Item {
             delegate: Shape {
                 id: link
                 required property var modelData
-                readonly property bool lit: (laneItem.view.selectedStep !== "" && (modelData.target === laneItem.view.selectedStep))
+                readonly property bool picked: laneItem.canvas.selectedLink !== "" && modelData.key === laneItem.canvas.selectedLink
+                readonly property bool lit: picked || (laneItem.view.selectedStep !== "" && (modelData.target === laneItem.view.selectedStep))
                                             || (laneItem.hoveredPortal !== "" && (modelData.target === laneItem.hoveredPortal || modelData.source === laneItem.hoveredPortal))
                 objectName: "lane-link-" + modelData.id
                 anchors.fill: parent
+                // Lien choisi (menu ouvert, point survolé) : au-dessus des autres, qui s'atténuent.
+                z: picked ? 1 : 0
+                opacity: laneItem.canvas.selectedLink === "" || picked ? 1 : Theme.laneMapLinkDimmedOpacity
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeColor: link.lit ? Theme.accent : Theme.textDisabled
@@ -350,7 +354,13 @@ Item {
                 Keys.onReturnPressed: open()
                 Keys.onSpacePressed: open()
                 Accessible.onPressAction: open()
-                HoverHandler { id: spotHover }
+                HoverHandler {
+                    id: spotHover
+                    onHoveredChanged: {
+                        if (hovered) laneItem.canvas.hoveredLink = spot.modelData.key
+                        else if (laneItem.canvas.hoveredLink === spot.modelData.key) laneItem.canvas.hoveredLink = ""
+                    }
+                }
                 TapHandler {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onTapped: spot.open()
@@ -454,7 +464,7 @@ Item {
                 z: 2
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: node.io ? portalNode : node.modelData.kind === "bypassed" ? pillNode
+                    sourceComponent: node.io ? portalNode : LaneMap.isBar(node.modelData) ? barNode : node.modelData.kind === "bypassed" ? pillNode
                                      : node.modelData.kind === "beat" ? beatNode : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode : cardNode
                 }
                 Component {
@@ -511,6 +521,17 @@ Item {
                         x: 0
                         y: 0
                         width: node.width
+                        onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
+                    }
+                }
+                Component {
+                    id: barNode
+                    LaneMapBar {
+                        view: laneItem.view
+                        node: node.modelData
+                        row: node.row
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
                         onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
                         onDragEnded: laneItem.releaseNode(node.modelData.id)
@@ -628,12 +649,13 @@ Item {
                         border.width: Theme.laneMapLinkWidth
                     }
                 }
-                // Poignées numérotées : bord bas du répartiteur, bord gauche de la somme, couleur de la bande.
+                // Poignées numérotées : bord droit du répartiteur, bord gauche de la somme, à hauteur de la rangée de la bande.
                 Repeater {
                     model: node.modelData.bandHandles || []
                     delegate: Rectangle {
                         required property var modelData
-                        readonly property var point: laneItem.portOffset(node.modelData.id, modelData.handle) ?? LaneMap.handlePoint(node.modelData, {x: 0, y: 0, w: node.width, h: node.height}, modelData.handle, laneItem.metrics)
+                        readonly property var point: laneItem.portOffset(node.modelData.id, modelData.handle) ?? LaneMap.handlePoint(node.modelData,
+                            {x: 0, y: 0, w: node.width, h: node.height, mids: node.place.mids?.map(v => v - node.place.y)}, modelData.handle, laneItem.metrics)
                         objectName: "lane-handle-" + node.modelData.id + "-" + modelData.number
                         HoverHandler { cursorShape: Qt.SizeAllCursor }
                         DragHandler {

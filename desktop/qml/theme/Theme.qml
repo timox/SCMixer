@@ -252,6 +252,11 @@ QtObject {
     readonly property int laneMapLinkStub: 12
     readonly property real laneMapLinkWidth: 1.5
     readonly property int laneMapLinkWidthSelected: 2
+    // Répartiteur et somme dessinés en barres verticales ; écart entre deux pistes de liens parallèles.
+    readonly property int laneMapBarWidth: 22
+    readonly property int laneMapTrackSpacing: 8
+    // Liens qui ne sont pas mis en évidence quand un lien l'est (sélection, survol).
+    readonly property real laneMapLinkDimmedOpacity: 0.3
     readonly property real laneMapZoomMin: 0.3
     readonly property int gridStep: 24
     readonly property real bypassedOpacity: 0.55

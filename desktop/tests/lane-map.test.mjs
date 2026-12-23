@@ -7,8 +7,8 @@ import {readFile} from 'node:fs/promises';
 
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
-    'describeGroup', 'layoutGroup', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'sessionLayout', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
+    'describeGroup', 'blockLayout', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
+    'stepCounts', 'sessionLayout', 'sessionLinks', 'sessionOrder', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -107,7 +107,7 @@ test('disposition : de gauche à droite, indépendante de la fenêtre, positions
     assert.deepEqual([clamped.positions['k-eq'].x, clamped.positions['k-eq'].y], [0, 0]);
 });
 
-test('points d’attache selon la position des blocs ; rangement automatique sur plusieurs rangées', () => {
+test('points d’attache selon la position des blocs ; rangement automatique sur une rangée', () => {
     const box = (x, y) => ({x, y, w: 200, h: 132});
     assert.deepEqual(Map_.linkSides(box(0, 0), box(300, 0), metrics), ['right', 'left']);
     assert.deepEqual(Map_.linkSides(box(0, 0), box(0, 300), metrics), ['bottom', 'top']);
@@ -125,13 +125,13 @@ test('points d’attache selon la position des blocs ; rangement automatique sur
     assert.equal(link.from.side, 'bottom');
     assert.equal(link.to.side, 'top');
     assert.equal(link.to.y, below.positions['k-eq'].y);
-    // Rangement à la largeur visible : plusieurs rangées, les liens entre rangées passent par le haut.
-    const narrow = Map_.mapLayout(map, metrics, {}, 2 * metrics.outputWidth + 4 * metrics.nodeGap + 2 * metrics.nodeWidth + metrics.nodeGap);
-    const ys = new Set(Object.entries(narrow.positions).filter(([id]) => !id.includes('#')).map(([, q]) => q.y));
-    assert.ok(ys.size > 1, 'plusieurs rangées');
-    assert.ok(narrow.width < layout.width);
-    const wrapped = Map_.mapLinks(map, narrow, metrics).filter((l) => l.to.side === 'top');
-    assert.ok(wrapped.length > 0 && wrapped.every((l) => l.path.startsWith('M ')));
+    // « Ranger automatiquement » : la disposition par défaut, la chaîne sur une seule rangée, liens droits.
+    const placed = Map_.arrangeLayout(map, metrics);
+    const arranged = Map_.mapLayout(map, metrics, placed);
+    for (const id in layout.positions) assert.deepEqual([arranged.positions[id].x, arranged.positions[id].y], [layout.positions[id].x, layout.positions[id].y], id);
+    const chain = map.nodes.filter((n) => !Map_.isIo(n)).map((n) => arranged.positions[n.id].y);
+    assert.equal(new Set(chain).size, 1);
+    assert.ok(Map_.mapLinks(map, arranged, metrics).every((l) => l.from.y === l.to.y && !l.path.includes('Q')));
 });
 
 test('points d’attache : poignées de bande automatiques et côtés choisis à la main', () => {
@@ -140,12 +140,14 @@ test('points d’attache : poignées de bande automatiques et côtés choisis à
     const map = Map_.laneMap(lanes, 'master', defaults);
     const layout = Map_.mapLayout(map, metrics);
     const links = Map_.mapLinks(map, layout, metrics);
-    // Bandes posées sous le répartiteur : sortie par le bas ; somme sous les bandes : arrivée par le haut.
+    // Barres : chaque bande quitte le répartiteur par sa droite et rejoint la somme par sa gauche, à hauteur de sa rangée.
     const fromSplit = links.find((l) => l.sourceHandle === 'band-1');
-    assert.equal(fromSplit.from.side, 'bottom');
+    assert.equal(fromSplit.from.side, 'right');
     const intoSum = links.find((l) => l.source === 'lo');
-    const sumBox = layout.positions[intoSum.target];
-    assert.equal(intoSum.to.side, layout.positions.lo.y + layout.positions.lo.h < sumBox.y ? 'top' : 'left');
+    assert.equal(intoSum.to.side, 'left');
+    assert.equal(intoSum.to.y, fromSplit.from.y, 'bande 1 : une ligne droite');
+    const third = links.filter((l) => l.sourceHandle === 'band-3' || l.targetHandle === 'band-3');
+    assert.ok(third.length && third.every((l) => l.from.y === l.to.y && l.from.y > fromSplit.from.y));
     // Côté choisi à la main : enregistré avec les positions, sous la clé du lien.
     const chosen = Map_.mapLayout(map, metrics, {'#ports': {[intoSum.key]: {to: 'right', from: 'bottom'}}});
     const manual = Map_.mapLinks(map, chosen, metrics).find((l) => l.key === intoSum.key);
@@ -171,21 +173,85 @@ test('rangement automatique : bandes parallèles entre répartiteur et somme, au
     const layout = Map_.mapLayout(map, metrics, placed);
     const p = layout.positions;
     const sum = map.nodes.find((n) => n.kind === 'sum').id;
-    assert.equal(p[sum].y, p['m-split'].y, 'somme sur la ligne de la chaîne');
-    assert.ok(p.lo.y > p['m-split'].y && p.mid.y > p.lo.y, 'une ligne par bande, dans l’ordre');
-    assert.ok(p.lo2.x > p.lo.x && p[sum].x > p.lo2.x && p['m-vol'].x > p[sum].x, 'de gauche à droite');
+    assert.equal(p[sum].y, p['m-split'].y, 'barres alignées');
+    assert.equal(p[sum].h, p['m-split'].h);
+    assert.equal(p.lo.y, p['m-eq'].y, 'bande 1 sur la ligne de la chaîne');
+    assert.ok(p.mid.y > p.lo.y, 'une rangée par bande, dans l’ordre');
+    assert.ok(p.lo.x > p['m-split'].x && p.lo2.x > p.lo.x && p[sum].x > p.lo2.x && p['m-vol'].x > p[sum].x, 'de gauche à droite');
     const boxes = Object.values(p);
     for (let i = 0; i < boxes.length; i++)
         for (let j = i + 1; j < boxes.length; j++) {
             const a = boxes[i], b = boxes[j];
             assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'blocs disjoints');
         }
-    // Les liens de bande arrivent à la somme par le bas, sans détour par la gauche.
-    const intoSum = Map_.mapLinks(map, layout, metrics).filter((l) => l.target === sum);
-    const fromBands = intoSum.filter((l) => l.source !== 'm-split');
-    assert.ok(fromBands.length === 2 && fromBands.every((l) => l.to.side === 'bottom'));
-    // Bande vide : le répartiteur rejoint la somme sur sa ligne.
-    assert.equal(intoSum.find((l) => l.source === 'm-split').to.side, 'left');
+    // Cadres de bande disjoints, empilés dans l’ordre des bandes.
+    const f = ['m-b1', 'm-b2', 'm-b3'].map((id) => layout.frames[id]);
+    assert.ok(f[0].y + f[0].h <= f[1].y && f[1].y + f[1].h <= f[2].y);
+    // Tous les liens de bande sont droits : aucun coude, aucun recouvrement.
+    const links = Map_.mapLinks(map, layout, metrics);
+    const bandLinks = links.filter((l) => l.sourceHandle !== 'out' || l.targetHandle !== 'in');
+    assert.equal(bandLinks.length, 5);
+    assert.ok(bandLinks.every((l) => l.from.y === l.to.y));
+    // Bande vide : du répartiteur à la somme sur sa rangée.
+    const empty = links.find((l) => l.source === 'm-split' && l.target === sum);
+    assert.deepEqual([empty.from.side, empty.to.side], ['right', 'left']);
+});
+
+test('pistes : une verticale par signal dans un écart, tronc commun pour un même départ', () => {
+    const a = source_('a', [step('a-in'), step('a-eq'), step('a-mix')]);
+    a.destinations = [{kind: 'lane', laneId: 'master'}, {kind: 'lane', laneId: 'cue'}, {kind: 'lane', laneId: 'bus'}];
+    const cue = {...master([]), id: 'cue', name: 'Cue', outputId: 'cue'};
+    const bus = {id: 'bus', kind: 'bus', name: 'Bus', revision: 1, steps: [], destinations: [{kind: 'lane', laneId: 'master'}]};
+    const lanes = [a, master(), cue, bus];
+    const map = Map_.laneMap(lanes, 'a', defaults);
+    const layout = Map_.mapLayout(map, metrics);
+    const links = Map_.mapLinks(map, layout, metrics);
+    // Les trois envois partent du Mix : une seule verticale (tronc).
+    const sends = links.filter((l) => l.source === 'a-mix');
+    assert.equal(sends.length, 3);
+    const vertical = (l) => l.points.find((q, i) => i > 0 && q[0] === l.points[i - 1][0] && q[1] !== l.points[i - 1][1]);
+    const xs = new Set(sends.filter((l) => l.from.y !== l.to.y).map((l) => vertical(l)[0]));
+    assert.equal(xs.size, 1, 'tronc commun');
+    // Deux bandes déplacées plus bas, dans la même colonne : leurs liens coudent dans le même écart, chacun sa verticale.
+    const s = split('m', 2, {'m-b1': [step('lo')], 'm-b2': [step('mid')]});
+    const banded = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
+    const bmap = Map_.laneMap(banded, 'master', defaults);
+    const base = Map_.mapLayout(bmap, metrics).positions;
+    const moved = Map_.mapLayout(bmap, metrics, {'m-split': {x: base['m-split'].x, y: base['m-split'].y},
+        lo: {x: base.lo.x + 120, y: base.lo.y + 40}, mid: {x: base.mid.x + 120, y: base.mid.y + 90}});
+    const bent = Map_.mapLinks(bmap, moved, metrics).filter((l) => l.from.y !== l.to.y && l.from.side === 'right' && l.to.side === 'left');
+    const bySignal = new Map();
+    for (const l of bent) bySignal.set(l.source + ':' + l.sourceHandle, vertical(l)[0]);
+    assert.ok(bySignal.size >= 2);
+    assert.equal(new Set(bySignal.values()).size, bySignal.size, 'aucune verticale partagée entre signaux différents');
+    assert.ok(bent.every((l) => l.path.includes('Q')), 'coudes arrondis');
+});
+
+test('barres : somme placée si son répartiteur contourné est masqué, bornes après une bande remontée', () => {
+    const s = split('m', 2, {'m-b1': [step('lo')], 'm-b2': [step('mid')]});
+    s.steps[0].bypass = true;
+    const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
+    const map = Map_.laneMap(lanes, 'master', {...defaults, hidden: {[Map_.hiddenKey('master', 'm-split')]: true}});
+    const sum = map.nodes.find((n) => n.kind === 'sum');
+    assert.ok(sum && !map.nodes.some((n) => n.id === 'm-split'), 'répartiteur masqué, somme active');
+    const layout = Map_.mapLayout(map, metrics);
+    const box = layout.positions[sum.id];
+    assert.ok(box && box.w > 0 && box.h > 0, 'la somme a une place');
+    assert.ok(box.x > layout.positions['m-eq'].x && layout.positions['m-vol'].x > box.x);
+    const links = Map_.mapLinks(map, layout, metrics);
+    assert.ok(links.some((l) => l.target === sum.id) && links.some((l) => l.source === sum.id), 'chaîne reliée');
+    // Bande 1 glissée sous la bande 2 : les barres couvrent toujours leurs poignées.
+    const t = split('n', 2, {'n-b1': [step('lo')], 'n-b2': [step('mid')]});
+    const nmap = Map_.laneMap([master([step('m-eq'), ...t.steps, step('m-vol')]), ...t.lanes], 'master', defaults);
+    const base = Map_.mapLayout(nmap, metrics).positions;
+    const moved = Map_.mapLayout(nmap, metrics, {lo: {x: base.lo.x, y: base.mid.y + 300}}).positions;
+    const nsum = nmap.nodes.find((n) => n.kind === 'sum').id;
+    for (const id of ['n-split', nsum]) {
+        const bar = moved[id];
+        assert.ok(bar.h > 0, id + ' de hauteur positive');
+        assert.ok(bar.mids.every((y) => y >= bar.y && y <= bar.y + bar.h), id + ' couvre ses poignées');
+        assert.ok(bar.mids[0] > bar.mids[1], 'les poignées gardent l’ordre des bandes');
+    }
 });
 
 test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées numérotées, liens arrondis', () => {
@@ -195,15 +261,23 @@ test('répartiteur à 3 bandes : cadres qui épousent leurs nœuds, poignées nu
     assert.equal(map.bands.length, 3);
     const layout = Map_.mapLayout(map, metrics);
     const f = layout.frames;
-    assert.ok(f['m-b1'].y > layout.positions['m-split'].y);
-    assert.ok(layout.positions.lo.x >= f['m-b1'].x && layout.positions.lo.y >= f['m-b1'].y);
+    const lo = layout.positions.lo;
+    assert.ok(lo.x >= f['m-b1'].x && lo.y >= f['m-b1'].y && lo.x + lo.w <= f['m-b1'].x + f['m-b1'].w);
+    // Barre : couvre les trois rangées, une poignée par rangée.
+    const bar = layout.positions['m-split'];
+    assert.equal(bar.mids.length, 3);
+    assert.ok(bar.y <= bar.mids[0] && bar.y + bar.h >= bar.mids[2]);
+    assert.ok(bar.mids[0] < bar.mids[1] && bar.mids[1] < bar.mids[2]);
     // Le nœud d'une bande déplacé : son cadre le suit ; une bande vide suit son répartiteur.
     const moved = Map_.mapLayout(map, metrics, {lo: {x: 1000, y: 600}, 'm-split': {x: 50, y: 300}});
     assert.ok(moved.frames['m-b1'].x <= 1000 && moved.frames['m-b1'].x + moved.frames['m-b1'].w >= 1000 + metrics.nodeWidth);
-    assert.notEqual(moved.frames['m-b2'].y, f['m-b2'].y);
+    assert.notEqual(moved.frames['m-b2'].x, f['m-b2'].x);
+    assert.equal(moved.positions['m-split'].x, 50);
+    assert.ok(moved.positions['m-split'].mids.includes(600 + metrics.nodeHeaderHeight / 2), 'la barre suit la rangée déplacée');
     const links = Map_.mapLinks(map, layout, metrics);
     assert.ok(links.every((l) => l.path.startsWith('M ') && Number.isFinite(l.mid.x)));
-    assert.ok(links.find((l) => l.sourceHandle === 'band-2').path.includes('Q'), 'coudes arrondis');
+    const toLo = Map_.mapLinks(map, moved, metrics).find((l) => l.target === 'lo');
+    assert.deepEqual([toLo.from.y, toLo.to.y], [600 + metrics.nodeHeaderHeight / 2, 600 + metrics.nodeHeaderHeight / 2], 'la rangée déplacée reste droite');
     // Le lien qui rejoint la somme appartient au couloir de la bande (insertion en fin de bande).
     assert.equal(links.find((l) => l.source === 'lo').owner, 'm-b1');
     assert.equal(links.find((l) => l.sourceHandle === 'band-2').owner, 'm-b2');
@@ -241,12 +315,75 @@ test('carte commune : transits successifs, entrées parallèles et cadre déplac
     const roots = [lanes[2], next, a, bus, b, cue];
     const sizes = roots.map(() => ({w:100, h:50}));
     const layout = Map_.sessionLayout(roots, sizes, 10, {cue: {x: 777, y: 42}});
-    assert.deepEqual(layout.a, {x:0, y:0});
-    assert.deepEqual(layout.b, {x:0, y:60});
-    assert.equal(layout.bus.x, 110);
-    assert.equal(layout.next.x, 220);
-    assert.equal(layout.master.x, 330);
+    // Colonnes par rôle, de gauche à droite ; l'écart grandit avec les liens qui le traversent.
+    assert.equal(layout.a.x, 0);
+    assert.equal(layout.b.x, 0);
+    assert.ok(layout.bus.x >= 110 && layout.next.x >= layout.bus.x + 110 && layout.master.x >= layout.next.x + 110);
+    assert.ok(layout.bus.x > 110, 'a → bus et a → master traversent le premier écart');
+    // Une colonne sans chevauchement ; rien au-dessus de l'origine.
+    assert.ok(Math.abs(layout.a.y - layout.b.y) >= 60);
+    assert.ok(Math.min(...Object.values(layout).map((q) => q.y)) >= 0);
     assert.deepEqual(layout.cue, {x:777, y:42});
+    // Ordre : a, relié à trois couloirs, et b, relié au seul Master, gardent un ordre stable d'un appel à l'autre.
+    assert.deepEqual(Map_.sessionOrder(roots), Map_.sessionOrder(roots));
+    // Liens : un par piste, aucun ne traverse un cadre qui n'est pas le sien.
+    const frames = roots.map((l) => Object.assign({id: l.id}, layout[l.id], {w: 100, h: 50}));
+    const at = (id) => frames.find((f) => f.id === id);
+    const pairs = [['a', 'cue'], ['a', 'master'], ['a', 'bus'], ['b', 'master'], ['bus', 'next'], ['next', 'master']];
+    const links = Map_.sessionLinks(pairs.map(([f, t]) => ({id: f + '→' + t, from: {x: at(f).x + 100, y: at(f).y + 25}, to: {x: at(t).x, y: at(t).y + 25}})), frames, metrics);
+    for (const l of links) {
+        assert.ok(l.path.startsWith('M '));
+        const [from, to] = l.id.split('→');
+        for (let i = 1; i < l.points.length; i++) {
+            const [x0, y0] = l.points[i - 1], [x1, y1] = l.points[i];
+            for (const f of frames) {
+                if (f.id === from || f.id === to) continue;
+                const inside = Math.max(x0, x1) > f.x + 0.5 && Math.min(x0, x1) < f.x + f.w - 0.5 && Math.max(y0, y1) > f.y + 0.5 && Math.min(y0, y1) < f.y + f.h - 0.5;
+                assert.ok(!inside, l.id + ' traverse ' + f.id);
+            }
+        }
+    }
+    const verticals = links.flatMap((l) => l.points.slice(1).filter((q, i) => q[0] === l.points[i][0] && q[1] !== l.points[i][1]).map((q) => q[0]));
+    assert.equal(new Set(verticals).size, verticals.length, 'une verticale par lien');
+});
+
+test('vue d’ensemble : lien vers une cible placée à gauche, temps de calcul borné', () => {
+    const frames = [{id: 'a', x: 0, y: 0, w: 100, h: 100}, {id: 'b', x: 0, y: 200, w: 100, h: 100}];
+    const [back] = Map_.sessionLinks([{id: 'a→b', from: {x: 90, y: 50}, to: {x: 10, y: 250}}], frames, metrics);
+    for (let i = 1; i < back.points.length; i++) {
+        const [x0, y0] = back.points[i - 1], [x1, y1] = back.points[i];
+        if (x0 !== x1) continue;
+        for (const f of frames)
+            assert.ok(!(x0 > f.x + 0.5 && x0 < f.x + f.w - 0.5 && Math.max(y0, y1) > f.y + 0.5 && Math.min(y0, y1) < f.y + f.h - 0.5),
+                'verticale hors des cadres : ' + JSON.stringify(back.points));
+    }
+    assert.ok(back.points[1][0] >= 90 && back.points.at(-2)[0] <= 10, 'sortie à droite, entrée par la gauche');
+    // Huit sources vers Master en contournant un bus intermédiaire : le faisceau du couloir reste hors du bus.
+    const passing = [{id: 'bus', x: 400, y: 0, w: 200, h: 1000}, {id: 'master', x: 800, y: 0, w: 200, h: 400},
+        ...Array.from({length: 8}, (_, i) => ({id: 'p' + i, x: 0, y: i * 50, w: 200, h: 40}))];
+    const detours = Map_.sessionLinks(Array.from({length: 8}, (_, i) => ({id: 'p' + i + '→master',
+        from: {x: 200, y: i * 50 + 20}, to: {x: 800, y: 40 + i * 40}})), passing, metrics);
+    const bus = passing[0];
+    for (const l of detours)
+        for (let i = 1; i < l.points.length; i++) {
+            const [x0, y0] = l.points[i - 1], [x1, y1] = l.points[i];
+            assert.ok(!(Math.max(x0, x1) > bus.x + 0.5 && Math.min(x0, x1) < bus.x + bus.w - 0.5
+                        && Math.max(y0, y1) > bus.y + 0.5 && Math.min(y0, y1) < bus.y + bus.h - 0.5),
+                l.id + ' traverse le bus : ' + JSON.stringify(l.points));
+        }
+    // 32 sources vers Master et Cue : le calcul reste rapide (recalculé pendant le déplacement d’un cadre).
+    const n = 32;
+    const roots = [...Array.from({length: n}, (_, i) => ({id: 's' + i, kind: 'source', destinations: [{kind: 'lane', laneId: 'master'}, {kind: 'lane', laneId: 'cue'}]})),
+        {id: 'master', kind: 'output', outputId: 'master', destinations: []}, {id: 'cue', kind: 'output', outputId: 'cue', destinations: []}];
+    const sizes = roots.map((l) => l.kind === 'source' ? {w: 300, h: 140} : {w: 300, h: 60 + 24 * n});
+    const layout = Map_.sessionLayout(roots, sizes, 10, {});
+    const boxes = roots.map((l, i) => Object.assign({id: l.id}, layout[l.id], sizes[i]));
+    const at = (id) => boxes.find((f) => f.id === id);
+    const links = roots.slice(0, n).flatMap((l, i) => ['master', 'cue'].map((t, k) => ({id: l.id + '→' + t,
+        from: {x: at(l.id).x + 300, y: at(l.id).y + 40 + 30 * k}, to: {x: at(t).x, y: at(t).y + 30 + 24 * i}})));
+    const start = performance.now();
+    assert.equal(Map_.sessionLinks(links, boxes, metrics).length, 2 * n);
+    assert.ok(performance.now() - start < 500, 'routage en moins de 500 ms');
 });
 
 test('mise à jour par couloir : révision connue ignorée, couloir retiré, destinations relues', () => {
