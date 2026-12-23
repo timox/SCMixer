@@ -41,6 +41,13 @@ sclang = next(sc.rglob("sclang.exe"))
 compiler = next(faust.rglob("faust.exe"))
 include = next(faust.rglob("faust/dsp/dsp.h")).parents[2]
 lib = next(faust.rglob("stdfaust.lib")).parent
+if sys.argv[1:] == ["--generate"]:
+    # The portable build (portable/build.py) generates its own SynthDefs from the exported graph.
+    import json
+    Path("tools.json").write_text(json.dumps(dict(sclang=str(sclang), faust=str(compiler), include=str(include),
+                                                  lib=str(lib))), encoding="utf-8")
+    Path("include.txt").write_text(str(include), encoding="utf-8")
+    sys.exit(0)
 run(sys.executable, src / "prepare.py")
 run(sclang, "-D", (work / "build/pair.scd").as_posix(), cwd=sclang.parent)
 run(sys.executable, "-m", "translator.build", "--project", work, "--no-sclang", cwd=root / "fc")
@@ -49,10 +56,6 @@ for effect in ["deckEq", "deckVcf", "busEq"]:
     run(compiler, "-I", lib, "-lang", "cpp", "-single", "-cn", effect, effect + ".dsp",
         "-o", effect + ".hpp", cwd=gen)
 
-
-if sys.argv[1:] == ["--generate"]:
-    Path("include.txt").write_text(str(include), encoding="utf-8")
-    sys.exit(0)
 
 i = np.arange(8)
 phase = np.arange(1024)[:, None] * (2 * np.pi / 1024)

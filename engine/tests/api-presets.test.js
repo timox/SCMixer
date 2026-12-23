@@ -601,7 +601,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     model.bricks.map(({ id }) => id),
     [eqId, vcfId, 'input', 'mix', 'output.infraHpf', 'output.sideHpf', 'output.eq', 'output.mix', 'output.clipper'],
   );
-  assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.enabled', name: 'Actif', brick: 'switch' });
+  assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.active', name: 'Actif', brick: 'switch' });
+  assert.ok(!model.bricks[1].params.some((p) => p.key === vcfId + '.enabled'));
   assert.equal(model.portableEq.controls.lowFreq.default, 200);
   assert.deepEqual(initial.layout, {});
   assert.equal(model.executable, null);

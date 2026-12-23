@@ -204,13 +204,13 @@ struct Timox : QObject
             return "Instance du client ASIO non confirmée.";
         start = stamp;
         QStringList missing;
-        for (int i = 0; i < Routing::inputs + Routing::outputs; i++)
-            for (int j = 0; j < 2; j++) {
+        for (int i = 0; i < routing.size(); i++)
+            for (int j = 0; j < routing.width(i); j++) {
                 if (!routing.channel(i))
                     continue;
                 int ch = routing.channel(i) + j;
-                if (!client[i < Routing::inputs ? "inputChannels" : "outputChannels"].toArray().contains(ch))
-                    missing << (i < Routing::inputs ? "In " : "Out ") + QString::number(ch);
+                if (!client[routing.input(i) ? "inputChannels" : "outputChannels"].toArray().contains(ch))
+                    missing << (routing.input(i) ? "In " : "Out ") + QString::number(ch);
             }
         if (!missing.isEmpty())
             return "Canaux fermés · " + missing.join(", ");

@@ -3,30 +3,35 @@ import subprocess as sp
 import shutil
 import os
 import json
+import sys
 from profile_data import generate
+from portable_defs import generate_dsps
+from graph_data import write_graph_data
 from version import stamp
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
-gen = Path("win-bench/build/faust")
+tools = json.loads(Path("win-bench/tools.json").read_text(encoding="utf-8"))
 out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
 profile = inputs.get("model", "")
-generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
+graph = generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
+# Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
+controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
+                         tools["faust"], tools["lib"], Path("fc").resolve())
+write_graph_data(graph, controls, out)
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
-    sp.run(args,check=True,timeout=240,**kwargs)
+    sp.run(args,check=True,timeout=600,**kwargs)
 
 flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
 for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
-    run(*flags,cpu,"-shared","-I",out,"-I",gen,"-I",Path("win-bench/include.txt").read_text(encoding="utf-8"),
-        src/"Audio.cpp","-o",out/f"mix-{target}.dll")
-multiband_test = Path("test-multiband.exe")
-run(*flags, src/"test_multiband.cpp", "-o", multiband_test)
-run(multiband_test.resolve())
+    run(*flags,cpu,"-shared","-I",out,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+# Routing of the executor (copies, sums, A/B selection, bus with channel map, mute) on a graph without SynthDef.
+run(sys.executable, src/"test_graph.py", tools["include"])
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
@@ -55,12 +60,14 @@ shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt
 info = json.loads((out/"build.json").read_bytes())
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")
-for file in gen.glob("*.hpp"):
-    shutil.copy2(file,out)
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
+shutil.copytree("engine/sc",out/"sources"/"engine-sc")
 shutil.copy2("engine/src/contract/portable-eq.json",out/"sources")
-shutil.move(out/"Profile.h",out/"sources"/"Profile.h")
+for name in ["Model.h", "GraphData.h", "Dsps.h"]:
+    shutil.move(out/name, out/"sources"/name)
+for file in out.glob("d*.hpp"):
+    shutil.move(file, out/"sources"/file.name)
 shutil.copy2("console.png",out)
 shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:

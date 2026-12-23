@@ -1,17 +1,32 @@
 #pragma once
 #include "../Probe.h"
 #include "Routing.h"
-#include "Profile.h"
-using Routing = StereoRouting<inputStrips, 2>;
+#include "GraphValues.h"
 #include <atomic>
 #include <windows.h>
-#include "Strip.h"
+using Routing = PortRouting;
+// Ports of the model with the channels saved in SCMixer.
+inline Routing defaultRouting()
+{
+    std::vector<Routing::Spec> specs;
+    std::vector<int> first;
+    for (const auto &port : graph::ports) {
+        if (!port.width)
+            continue;
+        specs.push_back({port.width, port.input});
+        first.push_back(port.first);
+    }
+    return {specs, first};
+}
 struct Data
 {
-    Strip strip[inputStrips + 2];
-    StereoProbe::Frame frame[inputStrips + 2]{};
+    graph::Values values;
+    // One probe per lane: the stereo after Mix for a source, the first two channels of a bus or an output.
+    StereoProbe::Frame frame[graph::laneCount]{};
     std::atomic<bool> pending{false};
     HANDLE event;
+    // Cause of the last DSP creation failure, written by the audio DLL (empty on success).
+    char error[256]{};
 };
 static_assert(std::atomic<float>::is_always_lock_free);
 struct Audio

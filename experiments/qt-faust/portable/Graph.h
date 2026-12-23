@@ -11,22 +11,10 @@
 #include <string>
 #include <vector>
 #include "Dsps.h"
-#include "GraphData.h"
+#include "GraphValues.h"
 
 namespace graph {
 inline constexpr int Frames = 64;
-
-// Every value a model exposes: Faust controls by name, bypass, volumes and sends. Written by the interface.
-struct Values
-{
-    std::unique_ptr<std::atomic<float>[]> v{new std::atomic<float>[valueCount ? valueCount : 1]};
-    Values()
-    {
-        for (int i = 0; i < valueCount; ++i)
-            v[i] = values[i].initial;
-    }
-    float operator[](int i) const { return i < 0 ? 0.f : v[i].load(std::memory_order_relaxed); }
-};
 
 using Block = std::vector<float>; // width * Frames, channel by channel
 
@@ -335,8 +323,10 @@ private:
             // A source sends its stereo after Mix to the outputs, its pre-Mix channels to a bus (channel map).
             const bool stereo = lane.kind == Source && send.map < 0;
             auto source = [&](int c) -> const float * {
-                if (stereo)
+                if (stereo && state.mixed)
                     return state.post.data() + c * Frames;
+                if (stereo)
+                    return channel(state.buses[0], std::min(c, lane.width - 1));
                 if (lane.kind == Source && state.mixed)
                     return state.pre.data() + size_t(c) * Frames;
                 return channel(state.buses[0], c);

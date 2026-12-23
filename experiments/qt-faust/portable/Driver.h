@@ -51,14 +51,14 @@ static_assert(sizeof(Info) == 52 && sizeof(Buffer) == 24);
 struct Driver
 {
     Asio *asio = nullptr;
-    static constexpr int ins = Routing::inputs * 2, outs = Routing::outputs * 2;
+    static constexpr int ins = graph::inputCount ? graph::inputCount : 1, outs = graph::outputCount;
     Buffer buffers[ins + outs]{};
     int slot[ins + outs]{};
     int prepare()
     {
         std::fill_n(slot, ins + outs, -1);
         routing.map([this](int index, int logical, int physical, bool inputChannel) {
-            slot[logical] = index;
+            slot[inputChannel ? logical : ins + logical] = index;
             buffers[index] = {inputChannel, physical, {}};
         });
         return routing.count(true) + routing.count();
@@ -71,7 +71,7 @@ struct Driver
     bool created = false, started = false;
     Audio *audio = nullptr;
     Data data;
-    Routing routing;
+    Routing routing = defaultRouting();
     std::atomic<int> issue{0};
     static inline Driver *current = nullptr;
     static void signal(int code)
@@ -207,7 +207,7 @@ struct Driver
         journal("Création DSP");
         audio = factory(&data);
         if (!audio)
-            return "Échec de création du DSP. Vérifiez les paramètres Faust.";
+            return QString("Échec de création du DSP · %1").arg(QString::fromUtf8(data.error));
         GUID guid = id;
         journal("ASIO CoCreateInstance " + id.toString());
         auto hr = CoCreateInstance(guid, nullptr, CLSCTX_INPROC_SERVER, guid, reinterpret_cast<void **>(&asio));

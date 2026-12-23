@@ -424,7 +424,7 @@ int main(int argc, char *argv[])
     QObject::connect(
         &presets, &Presets::previewRequested, &engine,
         [&, mainWindow, theme](const QString &name, const QByteArray &profile, const QString &revision,
-                               const QJsonArray &constants, const QString &id) {
+                               const QString &id) {
             if (!theme || !mainWindow) {
                 QMessageBox::warning(nullptr, QStringLiteral("Aperçu Mixer"),
                                      QStringLiteral("Aperçu indisponible · Vérifiez l’installation du thème SCMixer."));
@@ -452,7 +452,7 @@ int main(int argc, char *argv[])
                 return true;
             };
             auto preview = new MixerPreview(
-                name, profile, theme, openSheet, revision, constants,
+                name, profile, theme, openSheet, revision,
                 [&log](const QString &message) {
                     startupLog(message);
                     log.reportError(message);

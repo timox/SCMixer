@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Portable mixer surface built from prefabricated bricks. The exported JSON (layout.interface) chooses the
-// variants, the tab of each DSP and the parameters kept as constants. Strips repeat for every input.
+// Portable mixer surface built from prefabricated bricks and the exported graph (scmixer.graph.v1): one strip per
+// lane, one panel per processing step, with the controls described by the engine. The layout (layout.interface)
+// chooses the brick variants, the tab of each family and the settings kept as constants. Values are bound by key
+// (see valueKey), so the same surface drives the compiled console and SCMixer's preview.
 #pragma once
 #include "Bricks.h"
 #include "Eq.h"
-#include "Strip.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QtWidgets>
+#include <atomic>
+#include <cmath>
 #include <functional>
+#include <limits>
+#include <map>
+#include <memory>
 
 namespace Mixer {
 inline QString style()
@@ -28,89 +34,135 @@ inline QString style()
         "QTabBar::tab:selected{color:#8fd3dc}QLineEdit{background:#0e161b;border:1px solid #8fd3dc}");
 }
 
-// The keys describe presentation only. They name the labels that SCMixer lets the user rename.
-struct Caption
+// Key of one value of the graph, shared with graph_data.py: "<lane id>:<op index>:<control>", the bypass of a
+// step "<lane id>:<op index>:@bypass", a send "<lane id>:send<n>:gain|mute" and the lane mute "<lane id>:@mute".
+inline QString valueKey(const QString &lane, int op, const QString &control)
 {
-    const char *key;
-    const char *name;
-    const char *shortName;
+    return QString("%1:%2:%3").arg(lane).arg(op).arg(control);
+}
+inline QString sendKey(const QString &lane, int send, const char *field)
+{
+    return QString("%1:send%2:%3").arg(lane).arg(send).arg(QString::fromLatin1(field));
+}
+
+// Value saved in the graph for a key, or NaN when the graph has none. The compiled console reads the same values
+// from GraphData.h; SCMixer's preview binds its controls to a local copy (ValueStore).
+inline float graphValue(const QJsonObject &graph, const QString &key)
+{
+    const auto parts = key.split(':');
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    for (const auto &item : graph["lanes"].toArray()) {
+        const auto lane = item.toObject();
+        if (lane["id"].toString() != parts.value(0))
+            continue;
+        if (parts.size() == 2 && parts[1] == "@mute")
+            return lane["mute"].toBool() ? 1.f : 0.f;
+        if (parts.size() != 3)
+            return nan;
+        if (parts[1].startsWith("send")) {
+            const auto dest = lane["destinations"].toArray().at(parts[1].mid(4).toInt()).toObject();
+            if (dest.isEmpty())
+                return nan;
+            return parts[2] == "mute" ? float(dest["mute"].toBool())
+                                      : float(std::pow(10., dest["levelDb"].toDouble() / 20));
+        }
+        const auto op = lane["ops"].toArray().at(parts[1].toInt()).toObject();
+        if (parts[2] == "@bypass")
+            return op.isEmpty() ? nan : float(op["bypass"].toBool());
+        const auto args = op["args"].toObject();
+        return args.contains(parts[2]) ? float(args[parts[2]].toDouble()) : nan;
+    }
+    return nan;
+}
+// Local values of a preview: created on first use from the graph, kept for the life of the store.
+class ValueStore
+{
+    QJsonObject graph;
+    std::map<QString, std::unique_ptr<std::atomic<float>>> values;
+
+public:
+    explicit ValueStore(QJsonObject model = {})
+        : graph(std::move(model))
+    { }
+    std::atomic<float> *bind(const QString &key)
+    {
+        auto it = values.find(key);
+        if (it != values.end())
+            return it->second.get();
+        const float start = graphValue(graph, key);
+        if (std::isnan(start))
+            return nullptr;
+        return values.emplace(key, std::make_unique<std::atomic<float>>(start)).first->second.get();
+    }
 };
-inline constexpr Caption deckCaptions[Count]{{"gain", "Gain", "Gain"},
-                                             {"air", "Air", "Air"},
-                                             {"presence", "Présence", "Prés."},
-                                             {"body", "Corps", "Corps"},
-                                             {"bass", "Grave", "Grv."},
-                                             {"frequency", "Fréquence", "Fréq."},
-                                             {"resonance", "Résonance", "Rés."},
-                                             {"filter", "VCF", "VCF"},
-                                             {"level", "Volume", "Vol."},
-                                             {"mute", "Muet", "M"},
-                                             {"cue", "Cue", "Cue"}};
-inline constexpr Caption outputEqCaptions[]{
-    {"high", "Aigu", "Aig."}, {"mid", "Médium", "Méd."}, {"low", "Grave", "Grv."}};
-inline constexpr int captionLimit = 12;
 
 struct Options
 {
     QObject *theme = nullptr;
     QJsonObject layout;
+    QJsonObject graph;
     QString modelName, sourceVersion;
-    int inputs = 4;
-    QJsonArray program;
-    QJsonArray constants;
-    // Master then Cue settings of SCMixer's output equalizer, and the contract of its fields.
-    QJsonArray outputEq;
+    // Contract of the fields of SCMixer's output equalizer (engine/src/contract/portable-eq.json).
     QJsonObject eqContract;
-    // Opens the DSP sheet of a family (input, eq, vcf, multiband, mix, output) at a field, when available.
-    std::function<void(QString, QString)> help;
+    // Atomic value of a key, or nullptr: the surface never writes a value it cannot find.
+    std::function<std::atomic<float> *(const QString &)> bind;
+    // Opens the DSP sheet published by the engine (scope, stage of GET /api/parameters) at a field.
+    std::function<void(QString, QString, QString)> help;
 };
 
 class Surface : public QWidget
 {
-    Strip *strips;
     std::function<void()> edited;
     Options options;
     Colors colors;
-    int inputs;
-    QJsonObject bricks, captions, columnLabels;
+    QJsonObject bricks, columnLabels;
+    QJsonArray lanes;
     QSet<QString> constants;
     QStringList tabNames;
     QTabWidget *tabs;
     QList<QHBoxLayout *> pages;
     QList<QList<QGroupBox *>> titles;
-    QList<QString> channels;
     QList<QList<std::function<void()>>> resets;
-    QSet<QString> bound;
-    bool duplicate = false;
+    QSet<QString> bound, expected;
+    bool duplicate = false, missing = false;
     QList<EqEditor *> editors;
+    QList<int> editorLane;
+    QList<BusEqControls *> eqBindings;
     QStackedWidget *eqStack = nullptr;
     QWidget *eqPage = nullptr;
     QButtonGroup *eqChoice = nullptr;
 
-    static QJsonArray defaultChain() { return {QJsonArray{0, 1, 1}, QJsonArray{1, 1, 1}}; }
-    bool legacy() const { return options.program.isEmpty(); }
-    QJsonArray chain(int strip) const { return legacy() ? defaultChain() : options.program.at(strip).toArray(); }
-    QJsonObject dspStyle(const QString &dsp) const { return bricks["dsp"][dsp].toObject(); }
-    int tabOf(const QString &dsp) const { return dspStyle(dsp)["tab"].toInt(0); }
-    Knob::Style knobOf(const QString &dsp) const
+    QJsonObject lane(int i) const { return lanes.at(i).toObject(); }
+    QString laneId(int i) const { return lane(i)["id"].toString(); }
+    QJsonObject dspStyle(const QString &family) const { return bricks["dsp"][family].toObject(); }
+    int tabOf(const QString &family) const { return dspStyle(family)["tab"].toInt(0); }
+    Knob::Style knobOf(const QString &family) const
     {
-        return Knob::styleOf(dspStyle(dsp)["knob"].toString(bricks["knob"].toString("classic")));
+        return Knob::styleOf(dspStyle(family)["knob"].toString(bricks["knob"].toString("classic")));
     }
-    Fader::Style faderOf(const QString &dsp) const
+    Fader::Style faderOf(const QString &family) const
     {
-        return Fader::styleOf(dspStyle(dsp)["fader"].toString(bricks["fader"].toString("classic")));
+        return Fader::styleOf(dspStyle(family)["fader"].toString(bricks["fader"].toString("classic")));
     }
     bool shown(const QString &key) const { return !constants.contains(key); }
-    bool hasEq() const { return !options.outputEq.isEmpty(); }
+    static bool movable(const QString &family)
+    {
+        return family != "input" && family != "mix" && !family.startsWith("output.");
+    }
 
     QString stripName(int strip) const
     {
-        const auto name = strip < inputs ? QString("Platine %1").arg(strip + 1) : strip == inputs ? "Master" : "Cue";
-        return columnLabels.value(QString::number(strip)).toString(name);
+        const auto name = lane(strip)["name"].toString();
+        int source = 0;
+        for (int i = 0; i < strip; ++i)
+            source += lane(i)["kind"] == "source";
+        return lane(strip)["kind"] == "source" ? columnLabels.value(QString::number(source)).toString(name) : name;
     }
-    QString caption(int param) const
+    std::atomic<float> *value(const QString &key)
     {
-        return captions[deckCaptions[param].key].toString(QString::fromUtf8(deckCaptions[param].name));
+        auto *atomic = options.bind ? options.bind(key) : nullptr;
+        missing |= !atomic;
+        return atomic;
     }
     void claim(QWidget *widget, int strip, const QString &key)
     {
@@ -120,245 +172,138 @@ class Surface : public QWidget
         widget->setProperty("mixerStrip", strip);
         widget->setProperty("mixerKey", key);
     }
+    void expect(int strip, const QString &key) { expected.insert(QString("s%1.%2").arg(strip).arg(key)); }
 
-    // A knob bound to one float of the audio thread. The double click returns to the model value.
-    Knob *knob(int strip, const QString &key, const QString &dsp, const QString &title, Scale scale,
-               std::atomic<float> &value, bool notify = false)
+    // A control described by the engine. Gains shown in dB keep their linear value on the audio thread.
+    static Scale scaleOf(const QJsonObject &control)
     {
-        const float start = value.load();
-        scale.origin = start;
-        auto control = new Knob(title, scale, start, colors, knobOf(dsp));
-        claim(control, strip, key);
-        control->changed = [this, &value, notify](double v) {
-            value = v;
-            if (notify)
-                edited();
+        Scale s;
+        s.min = control["min"].toDouble(0);
+        s.max = control["max"].toDouble(1);
+        s.log = control["log"].toBool() && s.min > 0;
+        s.unit = control["unit"].toString();
+        const double span = std::abs(s.max - s.min);
+        s.decimals = span >= 1000 ? 0 : span >= 10 ? 1 : 2;
+        if (control["display"] == "db") {
+            s.min = s.min > 0 ? 20 * std::log10(s.min) : -60;
+            s.max = s.max > 0 ? 20 * std::log10(s.max) : 0;
+            s.log = false;
+            s.unit = "dB";
+            s.decimals = 1;
+            s.infiniteAtMin = control["min"].toDouble(0) <= 0;
+        }
+        return s;
+    }
+    static float toAudio(const QJsonObject &control, double v)
+    {
+        if (control["display"] != "db")
+            return float(v);
+        return v <= -60 && control["min"].toDouble(0) <= 0 ? 0.f : float(std::pow(10., v / 20));
+    }
+    static double fromAudio(const QJsonObject &control, float v)
+    {
+        if (control["display"] != "db")
+            return v;
+        return v <= 0 ? -60. : 20 * std::log10(double(v));
+    }
+    ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
+                       std::atomic<float> *atomic, bool fader = false)
+    {
+        const float start = atomic ? atomic->load() : 0.f;
+        auto scale = scaleOf(control);
+        scale.origin = fromAudio(control, start);
+        const auto title = control["label"].toString();
+        ValueControl *widget = fader
+            ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
+            : new Knob(title, scale, scale.origin, colors, knobOf(family));
+        claim(widget, strip, key);
+        widget->setProperty("portableFamily", family);
+        widget->changed = [this, atomic, control](double v) {
+            if (atomic)
+                *atomic = toAudio(control, v);
+            edited();
         };
-        resets[strip].append([control, &value, start] {
-            value = start;
-            control->setValue(start);
+        resets[strip].append([widget, atomic, start, control] {
+            if (atomic)
+                *atomic = start;
+            widget->setValue(fromAudio(control, start));
         });
-        return control;
+        return widget;
     }
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
-                   std::atomic<float> &value, bool notify = false)
+                   std::atomic<float> *atomic, bool inverted = false)
     {
-        const bool start = value.load() != 0;
-        auto control = new Switch(title, on, off, start, colors);
+        const float start = atomic ? atomic->load() : 0.f;
+        auto control = new Switch(title, on, off, (start != 0) != inverted, colors);
         claim(control, strip, key);
-        connect(control, &QAbstractButton::toggled, this, [this, &value, notify](bool checked) {
-            value = checked;
-            if (notify)
-                edited();
+        connect(control, &QAbstractButton::toggled, this, [this, atomic, inverted](bool checked) {
+            if (atomic)
+                *atomic = checked != inverted;
+            edited();
         });
-        resets[strip].append([control, &value, start] {
+        resets[strip].append([control, atomic, start, inverted] {
             const QSignalBlocker blocker(control);
-            control->setChecked(start);
-            value = start;
+            control->setChecked((start != 0) != inverted);
+            if (atomic)
+                *atomic = start;
         });
         return control;
     }
-    Switch *flag(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
-                 std::atomic<bool> &value, bool inverted = false)
-    {
-        const bool start = value.load();
-        auto control = new Switch(title, on, off, start != inverted, colors);
-        claim(control, strip, key);
-        connect(control, &QAbstractButton::toggled, this,
-                [&value, inverted](bool checked) { value = checked != inverted; });
-        resets[strip].append([control, &value, start, inverted] {
-            const QSignalBlocker blocker(control);
-            control->setChecked(start != inverted);
-            value = start;
-        });
-        return control;
-    }
-    Panel *panel(const QString &title, const QString &dsp)
+    Panel *panel(const QString &title, const QString &family, const QJsonObject &sheetRef)
     {
         auto frame = new Panel(title, colors);
-        frame->setProperty("portableDsp", dsp);
-        if (options.help) {
+        frame->setProperty("portableDsp", family);
+        if (options.help && !sheetRef.isEmpty()) {
             auto sheet = new QToolButton;
             sheet->setObjectName("brick-sheet");
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP"));
-            connect(sheet, &QToolButton::clicked, this, [this, dsp] { options.help(dsp, {}); });
+            const auto scope = sheetRef["scope"].toString(), stage = sheetRef["stage"].toString();
+            connect(sheet, &QToolButton::clicked, this, [this, scope, stage] { options.help(scope, stage, {}); });
             frame->addHeader(sheet);
         }
         return frame;
     }
-    static Scale db(double min, double max, bool infinite = false)
+
+    // One processing step: its Actif / Contourné switch for an inserted step, then its described controls.
+    Panel *stepPanel(int strip, int index, const QJsonObject &op, const QString &suffix, const QStringList &skip)
     {
-        Scale s;
-        s.min = min;
-        s.max = max;
-        s.unit = "dB";
-        s.infiniteAtMin = infinite;
-        return s;
+        const auto family = op["family"].toString();
+        const auto id = laneId(strip);
+        auto frame = panel(op["familyName"].toString(family) + suffix, family, op["sheet"].toObject());
+        bool any = false;
+        if (movable(family) && shown(family + ".active")) {
+            expect(strip, valueKey(id, index, "@bypass"));
+            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"), QObject::tr("État de l’étape"),
+                                    QObject::tr("Actif"), QObject::tr("Contourné"),
+                                    value(valueKey(id, index, "@bypass")), true));
+            any = true;
+        }
+        int cell = 0;
+        for (const auto &item : op["controls"].toArray()) {
+            const auto control = item.toObject();
+            const auto name = control["control"].toString();
+            if (skip.contains(name) || !shown(family + "." + name))
+                continue;
+            const auto key = valueKey(id, index, name);
+            expect(strip, key);
+            any = true;
+            QWidget *widget;
+            if (control["type"] == "boolean")
+                widget = toggle(strip, key, control["label"].toString(), QObject::tr("Oui"), QObject::tr("Non"),
+                                value(key));
+            else
+                widget = knob(strip, key, family, control, value(key));
+            frame->grid->addWidget(widget, cell / 4, cell % 4);
+            ++cell;
+        }
+        if (!any) {
+            delete frame;
+            return nullptr;
+        }
+        return frame;
     }
 
-    Panel *inputPanel(int strip)
-    {
-        if (!shown("input.gain"))
-            return nullptr;
-        auto frame = panel(QObject::tr("Entrée"), "input");
-        frame->grid->addWidget(
-            knob(strip, "input.gain", "input", caption(Gain), db(-60, 12, true), strips[strip].p[Gain], true), 0, 0);
-        return frame;
-    }
-    Panel *eqPanel(int strip, const QJsonArray &step, int occurrence, const QString &suffix)
-    {
-        const auto prefix = QString("eq%1.").arg(occurrence);
-        const bool live = !legacy();
-        std::atomic<float> *values[5]{};
-        if (live) {
-            auto controls = std::make_unique<EffectControls>();
-            for (int k = 0; k < 4; ++k)
-                controls->v[k] = step.at(3 + k).toDouble();
-            controls->v[EffectControls::Enabled] = step.at(2).toInt();
-            for (int k = 0; k < 5; ++k)
-                values[k] = &controls->v[k];
-            strips[strip].effects.push_back(std::move(controls));
-        } else {
-            for (int k = 0; k < 4; ++k)
-                values[k] = &strips[strip].p[Air + k];
-        }
-        const char *keys[] = {"air", "presence", "body", "bass"};
-        bool any = live && shown("eq.enabled");
-        for (const char *key : keys)
-            any |= shown(QString("eq.") + key);
-        if (!any)
-            return nullptr;
-        auto frame = panel("DJ EQ 4" + suffix, "eq");
-        if (live && shown("eq.enabled"))
-            frame->addHeader(toggle(strip, prefix + "enabled", QObject::tr("DJ EQ 4 actif"), QObject::tr("Actif"),
-                                    QObject::tr("Contourné"), *values[EffectControls::Enabled]));
-        int column = 0;
-        for (int k = 0; k < 4; ++k)
-            if (shown(QString("eq.") + keys[k]))
-                frame->grid->addWidget(knob(strip, prefix + keys[k], "eq", caption(Air + k), db(-30, 6), *values[k]),
-                                       column / 2, column % 2),
-                    ++column;
-        return frame;
-    }
-    Panel *vcfPanel(int strip, const QJsonArray &step, int occurrence, const QString &suffix)
-    {
-        const auto prefix = QString("vcf%1.").arg(occurrence);
-        std::atomic<float> *frequency, *resonance, *enabled;
-        if (!legacy()) {
-            auto controls = std::make_unique<EffectControls>();
-            controls->v[0] = step.at(3).toDouble();
-            controls->v[1] = step.at(4).toDouble();
-            controls->v[EffectControls::Enabled] = step.at(2).toInt();
-            frequency = &controls->v[0];
-            resonance = &controls->v[1];
-            enabled = &controls->v[EffectControls::Enabled];
-            strips[strip].effects.push_back(std::move(controls));
-        } else {
-            frequency = &strips[strip].p[Frequency];
-            resonance = &strips[strip].p[Resonance];
-            enabled = &strips[strip].p[Filter];
-        }
-        if (!shown("vcf.enabled") && !shown("vcf.frequency") && !shown("vcf.resonance"))
-            return nullptr;
-        auto frame = panel("DJ VCF" + suffix, "vcf");
-        if (shown("vcf.enabled"))
-            frame->addHeader(toggle(strip, prefix + "enabled", caption(Filter), QObject::tr("Actif"),
-                                    QObject::tr("Contourné"), *enabled));
-        int column = 0;
-        if (shown("vcf.frequency")) {
-            Scale hz;
-            hz.min = 30;
-            hz.max = 10000;
-            hz.log = true;
-            hz.decimals = 0;
-            hz.unit = "Hz";
-            frame->grid->addWidget(knob(strip, prefix + "frequency", "vcf", caption(Frequency), hz, *frequency), 0,
-                                   column++);
-        }
-        if (shown("vcf.resonance")) {
-            Scale q;
-            q.min = .5;
-            q.max = 6;
-            q.decimals = 3;
-            frame->grid->addWidget(knob(strip, prefix + "resonance", "vcf", caption(Resonance), q, *resonance), 0,
-                                   column++);
-        }
-        return frame;
-    }
-    Panel *multibandPanel(int strip, const QJsonArray &step, int occurrence, const QString &suffix)
-    {
-        auto settings = std::make_unique<MultibandControls>();
-        auto *controls = settings.get();
-        strips[strip].dynamics.push_back(std::move(settings));
-        controls->enabled = step.at(2).toInt() != 0;
-        const char *bands[] = {"low", "mid", "high"};
-        const char *names[] = {"Grave", "Médium", "Aigu"};
-        struct Field
-        {
-            const char *key, *name;
-            double min, max;
-            const char *unit;
-            int decimals;
-        };
-        const Field fields[] = {{"thresholdDb", "Seuil", -80, 0, "dB", 1},
-                                {"slopeBelow", "Pente sous", .05, 10, "", 2},
-                                {"slopeAbove", "Pente au-dessus", .05, 10, "", 2},
-                                {"attackMs", "Attaque", 1, 100, "ms", 1},
-                                {"releaseMs", "Relâchement", 10, 1000, "ms", 0}};
-        for (int band = 0; band < 3; ++band) {
-            const int start = 3 + 18 + 9 * band;
-            controls->band[band][0] = step.at(start).toDouble();
-            for (int i = 0; i < 5; ++i)
-                controls->band[band][i + 1] = step.at(start + i + 1).toDouble();
-        }
-        const auto prefix = QString("multiband%1.").arg(occurrence);
-        auto frame = panel(QObject::tr("Compresseur multibande") + suffix, "multiband");
-        if (shown("multiband.enabled"))
-            frame->addHeader(flag(strip, prefix + "enabled", QObject::tr("Compresseur actif"), QObject::tr("Actif"),
-                                  QObject::tr("Contourné"), controls->enabled));
-        bool any = shown("multiband.enabled");
-        for (int band = 0; band < 3; ++band) {
-            const QString group = bands[band];
-            frame->grid->addWidget(new QLabel(QString::fromUtf8(names[band])), band, 0);
-            if (shown("multiband." + group + ".bypass")) {
-                any = true;
-                auto *value = &controls->band[band][0];
-                const bool start = value->load() != 0;
-                auto bypass = new Switch(QObject::tr("Contourner ") + names[band], QObject::tr("Contournée"),
-                                         QObject::tr("Active"), start, colors);
-                claim(bypass, strip, prefix + group + ".bypass");
-                connect(bypass, &QAbstractButton::toggled, this, [value](bool on) { *value = on; });
-                resets[strip].append([bypass, value, start] {
-                    const QSignalBlocker blocker(bypass);
-                    bypass->setChecked(start);
-                    *value = start;
-                });
-                frame->grid->addWidget(bypass, band, 1);
-            }
-            for (int i = 0; i < 5; ++i) {
-                const auto &field = fields[i];
-                const auto key = "multiband." + group + "." + field.key;
-                if (!shown(key))
-                    continue;
-                any = true;
-                Scale scale;
-                scale.min = field.min;
-                scale.max = field.max;
-                scale.unit = QString::fromUtf8(field.unit);
-                scale.decimals = field.decimals;
-                scale.log = field.min > 0 && field.max / field.min >= 100;
-                auto control = knob(strip, prefix + group + "." + field.key, "multiband", QString::fromUtf8(field.name),
-                                    scale, controls->band[band][i + 1]);
-                control->setAccessibleName(QString("%1 · %2").arg(names[band], field.name));
-                frame->grid->addWidget(control, band, 2 + i);
-            }
-        }
-        frame->grid->setColumnStretch(7, 1);
-        return any ? frame : nullptr;
-    }
-
-    // Column of one strip in one tab. The Mixeur column also carries the probe and the fader section.
     QGroupBox *column(int strip, bool output)
     {
         auto box = new QGroupBox(stripName(strip));
@@ -371,61 +316,72 @@ class Surface : public QWidget
         stack->setSpacing(4);
         return box;
     }
-    void addPanel(QVector<QGroupBox *> &boxes, int strip, int tab, Panel *frame)
+    void addPanel(QVector<QGroupBox *> &boxes, int strip, int tab, Panel *frame, bool output)
     {
         if (!frame)
             return;
         if (!boxes[tab]) {
-            boxes[tab] = column(strip, false);
+            boxes[tab] = column(strip, output);
             if (tab)
                 pages[tab]->insertWidget(pages[tab]->count() - 1, boxes[tab], 0, Qt::AlignTop);
         }
         static_cast<QVBoxLayout *>(boxes[tab]->layout())->addWidget(frame);
     }
-    void mixSection(QVBoxLayout *stack, int strip, const QString &dsp)
+    int sendTo(int strip, const QString &output) const
     {
+        const auto destinations = lane(strip)["destinations"].toArray();
+        for (int d = 0; d < destinations.size(); ++d) {
+            const auto target = destinations.at(d).toObject()["lane"].toString();
+            for (const auto &other : lanes)
+                if (other.toObject()["id"] == target && other.toObject()["outputId"] == output)
+                    return d;
+        }
+        return -1;
+    }
+    // Fader, meter, mute, Cue send and reset at the foot of the Mixeur column.
+    void mixSection(QVBoxLayout *stack, int strip, int faderOp, const QJsonObject &fader, const QString &family,
+                    const QString &muteKey, bool laneMute)
+    {
+        const auto id = laneId(strip);
         auto row = new QHBoxLayout;
-        if (shown(dsp + ".level")) {
-            const float start = strips[strip].p[Level].load();
-            // The double click restores the level saved in the model.
-            auto scale = db(-60, 0, true);
-            scale.origin = start;
-            auto fader = new Fader(caption(Level), scale, start, colors, faderOf(dsp));
-            claim(fader, strip, dsp + ".level");
-            auto &value = strips[strip].p[Level];
-            QLabel *text = nullptr;
-            if (!fader->printsValue()) {
-                text = new QLabel(fader->text());
+        const auto faderControl = fader["control"].toString();
+        if (faderOp >= 0 && shown(family + "." + faderControl)) {
+            const auto key = valueKey(id, faderOp, faderControl);
+            expect(strip, key);
+            auto control = static_cast<Fader *>(knob(strip, key, family, fader, value(key), true));
+            control->setObjectName("brick-fader");
+            auto faderColumn = new QVBoxLayout;
+            faderColumn->addWidget(control, 1);
+            if (!control->printsValue()) {
+                auto text = new QLabel(control->text());
                 text->setObjectName("brick-fader-value");
                 text->setAlignment(Qt::AlignCenter);
-            }
-            fader->changed = [this, &value, fader, text](double v) {
-                value = v;
-                if (text)
-                    text->setText(fader->text());
-                edited();
-            };
-            resets[strip].append([fader, &value, start, text] {
-                value = start;
-                fader->setValue(start);
-                if (text)
-                    text->setText(fader->text());
-            });
-            auto faderColumn = new QVBoxLayout;
-            faderColumn->addWidget(fader, 1);
-            if (text)
+                const auto change = control->changed;
+                control->changed = [change, control, text](double v) {
+                    change(v);
+                    text->setText(control->text());
+                };
+                resets[strip].append([control, text] { text->setText(control->text()); });
                 faderColumn->addWidget(text);
+            }
             row->addLayout(faderColumn, 1);
         }
         row->addWidget(meter[strip]);
         stack->addLayout(row, 1);
         auto switches = new QHBoxLayout;
-        if (shown(dsp + ".mute"))
+        const auto muteName = muteKey.section(':', -1);
+        if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
+            expect(strip, muteKey);
             switches->addWidget(
-                toggle(strip, dsp + ".mute", caption(Mute), caption(Mute), caption(Mute), strips[strip].p[Mute], true));
-        if (strip < inputs && shown("mix.cue"))
-            switches->addWidget(toggle(strip, "mix.cue", QObject::tr("Départ ") + caption(Cue), caption(Cue),
-                                       caption(Cue), strips[strip].p[Cue], true));
+                toggle(strip, muteKey, QObject::tr("Muet"), QObject::tr("Muet"), QObject::tr("Muet"), value(muteKey)));
+        }
+        const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
+        if (cue >= 0 && shown("mix.cue")) {
+            const auto key = sendKey(id, cue, "mute");
+            expect(strip, key);
+            switches->addWidget(toggle(strip, key, QObject::tr("Départ Cue"), QObject::tr("Cue"), QObject::tr("Cue"),
+                                       value(key), true));
+        }
         stack->addLayout(switches);
         auto restore = new QPushButton(QObject::tr("Réinitialiser"));
         restore->setObjectName("reset-strip");
@@ -433,85 +389,122 @@ class Surface : public QWidget
         connect(restore, &QPushButton::clicked, this, [this, strip] {
             for (const auto &apply : std::as_const(resets[strip]))
                 apply();
-            if (strip >= inputs && editors.size() > strip - inputs)
-                editors[strip - inputs]->reset();
+            for (int i = 0; i < editors.size(); ++i)
+                if (editorLane[i] == strip)
+                    editors[i]->reset();
             edited();
         });
         stack->addWidget(restore);
     }
-    void probe(QVBoxLayout *stack, int strip, bool output)
+    void probe(QVBoxLayout *stack, int strip)
     {
         const bool instant = bricks["probe"].toString() == "spectrum";
         const int height = options.theme ? 4 * options.theme->property("compactHeight").toInt() : 104;
         scope[strip] = new Scope(colors, instant, height);
-        auto where = new QLabel(output ? QObject::tr("Après traitement · dBFS") : QObject::tr("Avant gain · dBFS"));
+        const auto kind = lane(strip)["kind"].toString();
+        auto where = new QLabel(kind == "source" ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"));
         where->setObjectName("probe-place");
         stack->addWidget(scope[strip]);
         stack->addWidget(where);
     }
-    void inputStrip(int strip, QVector<QGroupBox *> &boxes)
+    // EQ of an output lane: compact curve in the column, full editor in its own tab.
+    QWidget *eqPreview(int strip, int index, const QJsonObject &op)
     {
-        auto box = boxes[0] = column(strip, false);
-        auto stack = static_cast<QVBoxLayout *>(box->layout());
-        probe(stack, strip, false);
-        addPanel(boxes, strip, tabOf("input"), inputPanel(strip));
-        int counts[3]{};
-        const auto steps = chain(strip);
-        int totals[3]{};
-        for (const auto &item : steps)
-            ++totals[std::clamp(item.toArray().at(0).toInt(), 0, 2)];
-        for (const auto &item : steps) {
-            const auto step = item.toArray();
-            const int kind = step.at(0).toInt();
-            const int n = counts[kind]++;
-            const auto suffix = totals[kind] > 1 ? QString(" · %1").arg(n + 1) : QString();
-            if (kind == 0)
-                addPanel(boxes, strip, tabOf("eq"), eqPanel(strip, step, n, suffix));
-            else if (kind == 1)
-                addPanel(boxes, strip, tabOf("vcf"), vcfPanel(strip, step, n, suffix));
-            else if (step.size() == 48)
-                addPanel(boxes, strip, tabOf("multiband"), multibandPanel(strip, step, n, suffix));
+        const auto id = laneId(strip);
+        const auto contract = options.eqContract["controls"].toObject();
+        const auto args = op["args"].toObject();
+        QJsonObject settings;
+        for (auto it = contract.begin(); it != contract.end(); ++it) {
+            const auto name = "eq" + it.key().left(1).toUpper() + it.key().mid(1);
+            const auto spec = it.value().toObject();
+            const double v = args.contains(name) ? args[name].toDouble() : spec["default"].toDouble();
+            settings[it.key()] = spec["boolean"].toBool() ? QJsonValue(v != 0) : QJsonValue(v);
         }
-        stack->addStretch();
-        mixSection(stack, strip, "mix");
+        auto *binding = new BusEqControls;
+        eqBindings.append(binding);
+        binding->find = [this, id, index](const std::string &key) -> std::atomic<float> * {
+            const auto field = QString::fromStdString(key);
+            return value(valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1)));
+        };
+        auto editor = new EqEditor(options.eqContract, settings, binding, colors, knobOf("output.eq"));
+        editor->setParent(this);
+        editor->hide();
+        editors.append(editor);
+        editorLane.append(strip);
+        if (!shown("output.eq.eqBypass") && !shown("output.eq.eqLow"))
+            return nullptr;
+        expect(strip, "output.eq");
+        const int which = editors.size() - 1;
+        auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
+        claim(preview, strip, "output.eq");
+        editor->changed = [preview, this] {
+            preview->update();
+            edited();
+        };
+        return preview;
     }
-    void outputStrip(int strip)
+    void laneStrip(int strip)
     {
-        auto box = column(strip, true);
+        const auto row = lane(strip);
+        const auto id = row["id"].toString();
+        const auto kind = row["kind"].toString();
+        const bool output = kind != "source";
+        QVector<QGroupBox *> boxes(tabNames.size() + 1, nullptr);
+        auto box = boxes[0] = column(strip, output);
         auto stack = static_cast<QVBoxLayout *>(box->layout());
-        probe(stack, strip, true);
-        if (hasEq()) {
-            const int bus = strip - inputs;
-            if (shown("output.eq")) {
-                auto preview = new EqPreview(editors[bus]->state(), colors, [this, bus] { openEq(bus); });
-                claim(preview, strip, "output.eq");
-                editors[bus]->changed = [preview] {
-                    preview->update();
-                };
-                stack->addWidget(preview);
+        probe(stack, strip);
+        const auto ops = row["ops"].toArray();
+        QHash<QString, int> totals, counts;
+        for (const auto &item : ops)
+            if (item.toObject().contains("family"))
+                ++totals[item.toObject()["family"].toString()];
+        int faderOp = -1;
+        QJsonObject fader;
+        QString faderFamily;
+        QString muteKey = id + ":@mute";
+        bool laneMute = true;
+        for (int index = 0; index < ops.size(); ++index) {
+            const auto op = ops.at(index).toObject();
+            if (!op.contains("family"))
+                continue;
+            const auto family = op["family"].toString();
+            const int n = counts[family]++;
+            const auto suffix = totals[family] > 1 ? QString(" · %1").arg(n + 1) : QString();
+            QStringList skip;
+            for (const auto &item : op["controls"].toArray()) {
+                const auto control = item.toObject();
+                const auto name = control["control"].toString();
+                if ((family == "mix" && name == "volume") || (family == "output.mix" && name == "mixVolume")) {
+                    faderOp = index;
+                    fader = control;
+                    faderFamily = family;
+                    skip << name;
+                }
+                if (family == "mix" && name == "mute") {
+                    muteKey = valueKey(id, index, name);
+                    laneMute = false;
+                    skip << name;
+                }
             }
-        } else {
-            // Builds without a SCMixer model keep the three fixed bands of the default console.
-            auto frame = panel(QObject::tr("Égaliseur"), "output");
-            const int params[] = {Air, Presence, Bass};
-            for (int k = 0; k < 3; ++k)
-                frame->grid->addWidget(
-                    knob(strip, QString("output.") + outputEqCaptions[k].key, "output",
-                         captions[outputEqCaptions[k].key].toString(QString::fromUtf8(outputEqCaptions[k].name)),
-                         db(-12, 12), strips[strip].p[params[k]]),
-                    0, k);
-            stack->addWidget(frame);
+            if (family == "output.eq") {
+                if (auto *preview = eqPreview(strip, index, op))
+                    stack->addWidget(preview);
+                continue;
+            }
+            addPanel(boxes, strip, movable(family) ? tabOf(family) : 0, stepPanel(strip, index, op, suffix, skip),
+                     output);
         }
         stack->addStretch();
-        mixSection(stack, strip, "output");
+        mixSection(stack, strip, faderOp, fader, faderFamily.isEmpty() ? QString("mix") : faderFamily, muteKey,
+                   laneMute);
         pages[0]->insertWidget(pages[0]->count() - 1, box, 0, Qt::AlignTop);
     }
-    void openEq(int bus)
+    void openEq(int which)
     {
         if (!eqPage)
             return;
-        eqChoice->button(bus)->setChecked(true);
-        eqStack->setCurrentIndex(bus);
+        eqChoice->button(which)->setChecked(true);
+        eqStack->setCurrentIndex(which);
         tabs->setCurrentWidget(eqPage);
     }
     QWidget *scrolled(QHBoxLayout *&row)
@@ -527,37 +520,7 @@ class Surface : public QWidget
     }
     void buildEqTab()
     {
-        if (!hasEq())
-            return;
-        Strip *buses[] = {&strips[inputs], &strips[inputs + 1]};
-        for (int bus = 0; bus < 2; ++bus) {
-            const auto settings = options.outputEq.at(bus).toObject();
-            QStringList keys;
-            const auto controls = options.eqContract["controls"].toObject();
-            for (auto it = controls.begin(); it != controls.end(); ++it)
-                keys.append(it.key());
-            std::vector<std::string> names;
-            for (const auto &key : std::as_const(keys))
-                names.push_back(key.toStdString());
-            buses[bus]->eq = std::make_unique<BusEqControls>(names);
-            for (int i = 0; i < keys.size(); ++i) {
-                const auto v = settings.contains(keys[i]) ? settings[keys[i]] : controls[keys[i]].toObject()["default"];
-                buses[bus]->eq->values[i] = v.isBool() ? float(v.toBool()) : float(v.toDouble());
-            }
-            QJsonObject complete = settings;
-            for (auto it = controls.begin(); it != controls.end(); ++it) {
-                const auto spec = it.value().toObject();
-                if (!complete.contains(it.key()))
-                    complete[it.key()]
-                        = spec["boolean"].toBool() ? QJsonValue(spec["default"].toDouble() != 0) : spec["default"];
-            }
-            // Owned by the surface from the start, even when the editor stays hidden (output.eq constant).
-            auto editor = new EqEditor(options.eqContract, complete, buses[bus]->eq.get(), colors, knobOf("output"));
-            editor->setParent(this);
-            editor->hide();
-            editors.append(editor);
-        }
-        if (!shown("output.eq"))
+        if (editors.isEmpty() || (!shown("output.eq.eqBypass") && !shown("output.eq.eqLow")))
             return;
         eqPage = new QWidget;
         eqPage->setObjectName("mixer-eq-tab");
@@ -565,24 +528,25 @@ class Surface : public QWidget
         auto head = new QHBoxLayout;
         eqChoice = new QButtonGroup(eqPage);
         eqStack = new QStackedWidget;
-        for (int bus = 0; bus < 2; ++bus) {
+        for (int i = 0; i < editors.size(); ++i) {
             auto choice = new QToolButton;
-            choice->setObjectName(bus ? "eq-choose-cue" : "eq-choose-master");
-            choice->setText(stripName(inputs + bus));
+            const auto outputId = lane(editorLane[i])["outputId"].toString();
+            choice->setObjectName("eq-choose-" + (outputId.isEmpty() ? QString::number(i) : outputId));
+            choice->setText(stripName(editorLane[i]));
             choice->setCheckable(true);
-            choice->setChecked(!bus);
-            eqChoice->addButton(choice, bus);
+            choice->setChecked(!i);
+            eqChoice->addButton(choice, i);
             head->addWidget(choice);
             auto area = new QScrollArea;
             area->setWidgetResizable(true);
-            area->setWidget(editors[bus]);
+            area->setWidget(editors[i]);
             eqStack->addWidget(area);
         }
         if (options.help) {
             auto sheet = new QToolButton;
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP de l’égaliseur"));
-            connect(sheet, &QToolButton::clicked, this, [this] { options.help("output", {}); });
+            connect(sheet, &QToolButton::clicked, this, [this] { options.help("output", "eq", {}); });
             head->addWidget(sheet);
         }
         head->addStretch();
@@ -594,44 +558,29 @@ class Surface : public QWidget
     QString notice() const
     {
         QStringList text;
-        QSet<QString> present{"input", "mix", "output"};
-        for (int i = 0; i < inputs; ++i)
-            for (const auto &step : chain(i))
-                present.insert(QStringList{"eq", "vcf", "multiband"}.value(step.toArray().at(0).toInt()));
-        auto section = [&](const QString &dsp, const QString &title, const QString &body) {
-            if (present.contains(dsp))
-                text << title << body << QString();
-        };
-        section("input", QObject::tr("Entrée"),
-                QObject::tr("%1 règle le niveau de la paire stéréo avant les traitements, de −∞ à +12 dB.")
-                    .arg(caption(Gain)));
-        section("eq", "DJ EQ 4",
-                QObject::tr("Quatre bandes agissent sur l’air, la présence, le corps et le grave, de −30 à +6 dB. "
-                            "Chaque occurrence de la chaîne a ses propres réglages et peut être contournée."));
-        section("vcf", "DJ VCF",
-                QObject::tr("Filtre passe-bas. La fréquence fixe la coupure, de 30 Hz à 10 kHz. La résonance "
-                            "accentue le voisinage de cette coupure. Le filtre peut être contourné."));
-        section("multiband", QObject::tr("Compresseur multibande"),
-                QObject::tr("Le signal est réparti en trois bandes. Chaque bande suit le niveau crête stéréo lié et "
-                            "change de pente au seuil, avec ses temps d’attaque et de relâchement. Une bande "
-                            "contournée passe sans compression."));
-        section("mix", QObject::tr("Fader, Muet et Cue"),
-                QObject::tr("Le fader règle le niveau envoyé au Master. %1 coupe la tranche. %2 envoie la tranche "
-                            "vers Cue après le fader.")
-                    .arg(caption(Mute), caption(Cue)));
-        section("output", QObject::tr("Master et Cue"),
-                hasEq() ? QObject::tr("Chaque bus somme ses tranches puis applique l’égaliseur de SCMixer : plateau "
-                                      "grave, cloche et plateau aigu réglables, coupure et solo par bande, jusqu’à "
-                                      "huit points, puis son volume de sortie.")
-                        : QObject::tr("Chaque bus somme ses tranches puis applique son égaliseur trois bandes et "
-                                      "son volume de sortie."));
-        text << QObject::tr("Sondes stéréo")
-             << QObject::tr("Les sondes d’entrée mesurent avant le gain. Les sondes Master et Cue mesurent après les "
-                            "traitements. Elles affichent le spectre, les niveaux gauche et droit en dBFS et le "
-                            "nombre de clips.")
+        QMap<QString, QString> families;
+        for (const auto &row : lanes)
+            for (const auto &item : row.toObject()["ops"].toArray())
+                if (item.toObject().contains("family"))
+                    families[item.toObject()["family"].toString()] = item.toObject()["familyName"].toString();
+        text << QObject::tr("Traitements du modèle");
+        for (auto it = families.begin(); it != families.end(); ++it)
+            text << "  " + it.value();
+        text << QString() << QObject::tr("Routage")
+             << QObject::tr("Chaque tranche suit le routage du modèle SCMixer : répartitions en bandes, sommes, "
+                            "sélecteurs, bus et commande externe des compresseurs. Le fader règle le niveau envoyé "
+                            "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
+             << QString() << QObject::tr("Sondes stéréo")
+             << QObject::tr("Les sondes des tranches mesurent après le Mix. Les sondes des bus et des sorties "
+                            "mesurent après leurs traitements. Elles affichent le spectre, les niveaux gauche et "
+                            "droit en dBFS et le nombre de clips.")
              << QString() << QObject::tr("Réinitialiser")
              << QObject::tr("Chaque bouton rétablit les réglages enregistrés dans le modèle pour sa tranche ou son "
                             "bus.")
+             << QString() << QObject::tr("Contraintes du portable")
+             << QObject::tr("La dispersion de hauteur et de temps du décaleur de hauteur vaut 0, la taille de "
+                            "fenêtre du décaleur et la durée d’anticipation du limiteur gardent la valeur du "
+                            "modèle : FaustCollision ne traduit ces arguments que constants.")
              << QString();
         if (!constants.isEmpty()) {
             text << QObject::tr("Constantes choisies dans SCMixer")
@@ -640,19 +589,6 @@ class Surface : public QWidget
             sorted.sort();
             for (const auto &key : std::as_const(sorted))
                 text << "  " + key;
-            text << QString();
-        }
-        if (!options.constants.isEmpty()) {
-            text << QObject::tr("Constantes du circuit");
-            for (const auto &item : options.constants) {
-                const auto group = item.toObject();
-                text << group["strip"].toString() + " · " + group["stage"].toString();
-                const auto settings = group["settings"].toObject();
-                for (auto it = settings.begin(); it != settings.end(); ++it) {
-                    const auto json = QJsonDocument(QJsonArray{it.value()}).toJson(QJsonDocument::Compact);
-                    text << "  " + it.key() + " = " + QString::fromUtf8(json.mid(1, json.size() - 2));
-                }
-            }
         }
         return text.join('\n');
     }
@@ -661,15 +597,13 @@ public:
     QList<Scope *> scope;
     QList<Meter *> meter;
 
-    Surface(Strip *data, std::function<void()> onEdit, Options settings)
-        : strips(data)
-        , edited(std::move(onEdit))
+    Surface(std::function<void()> onEdit, Options settings)
+        : edited(std::move(onEdit))
         , options(std::move(settings))
         , colors(Colors::from(options.theme))
-        , inputs(options.inputs)
         , bricks(options.layout["interface"].toObject())
-        , captions(options.layout["labels"].toObject())
         , columnLabels(options.layout["columnLabels"].toObject())
+        , lanes(options.graph["lanes"].toArray())
     {
         for (const auto &key : bricks["constants"].toArray())
             constants.insert(key.toString());
@@ -680,11 +614,11 @@ public:
         tabs = new QTabWidget;
         tabs->setObjectName("mixer-tabs");
         root->addWidget(tabs);
-        titles.resize(inputs + 2);
-        channels.resize(inputs + 2);
-        resets.resize(inputs + 2);
-        scope.resize(inputs + 2);
-        for (int i = 0; i < inputs + 2; ++i)
+        const int count = lanes.size();
+        titles.resize(count);
+        resets.resize(count);
+        scope.resize(count);
+        for (int i = 0; i < count; ++i)
             meter.append(new Meter(colors));
         pages.resize(tabNames.size() + 1);
         for (int tab = 0; tab <= tabNames.size(); ++tab) {
@@ -692,30 +626,26 @@ public:
             page->setObjectName(tab ? QString("mixer-tab-%1").arg(tab) : QString("mixer-tab-mixer"));
             tabs->addTab(page, tab ? tabNames[tab - 1] : QObject::tr("Mixeur"));
         }
-        const auto order = options.layout["columnOrder"].toArray();
+        // Sources in the order chosen by the musician, then buses and outputs in the model's order.
+        QList<int> sources, others;
+        for (int i = 0; i < count; ++i)
+            (lane(i)["kind"] == "source" ? sources : others).append(i);
         QList<int> sequence;
-        for (const auto &index : order)
-            sequence.append(index.toInt(-1));
+        for (const auto &index : options.layout["columnOrder"].toArray())
+            if (index.toInt(-1) >= 0 && index.toInt() < sources.size())
+                sequence.append(sources[index.toInt()]);
         auto sorted = sequence;
         std::sort(sorted.begin(), sorted.end());
-        QList<int> identity;
-        for (int i = 0; i < inputs; ++i)
-            identity.append(i);
-        if (sorted != identity)
-            sequence = identity;
+        if (sorted != sources)
+            sequence = sources;
+        for (int strip : std::as_const(sequence) + others)
+            laneStrip(strip);
         buildEqTab();
-        for (int strip : std::as_const(sequence)) {
-            QVector<QGroupBox *> boxes(tabNames.size() + 1, nullptr);
-            inputStrip(strip, boxes);
-            pages[0]->insertWidget(pages[0]->count() - 1, boxes[0], 0, Qt::AlignTop);
-        }
-        for (int bus = 0; bus < 2; ++bus)
-            outputStrip(inputs + bus);
         for (int tab = 1; tab <= tabNames.size(); ++tab)
             if (pages[tab]->count() == 1)
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));
         if (eqPage)
-            tabs->addTab(eqPage, QObject::tr("Égaliseur Master et Cue"));
+            tabs->addTab(eqPage, QObject::tr("Égaliseur des sorties"));
         auto help = new QTextBrowser;
         help->setObjectName("mixer-notice");
         help->setPlainText(notice());
@@ -731,9 +661,10 @@ public:
                                                                : options.sourceVersion.toHtmlEscaped()));
         tabs->addTab(info, QObject::tr("Info"));
     }
+    ~Surface() override { qDeleteAll(eqBindings); }
+    int strips() const { return lanes.size(); }
     void pair(int strip, const QString &text)
     {
-        channels[strip] = text;
         for (auto *box : std::as_const(titles[strip]))
             box->setTitle(stripName(strip) + " · " + text);
     }
@@ -749,54 +680,9 @@ public:
         for (auto *s : std::as_const(scope))
             s->reset();
     }
-    // Every parameter that is not a constant has exactly one control, on every strip and every occurrence.
-    QSet<QString> expectedControls() const
-    {
-        QSet<QString> expected;
-        auto add = [&](int strip, const QString &dsp, const QString &key, const QString &occurrence = {}) {
-            if (shown(dsp + "." + key))
-                expected.insert(QString("s%1.%2%3.%4").arg(strip).arg(dsp, occurrence, key));
-        };
-        for (int strip = 0; strip < inputs; ++strip) {
-            add(strip, "input", "gain");
-            int counts[3]{};
-            const auto steps = chain(strip);
-            for (const auto &item : steps) {
-                const auto step = item.toArray();
-                const int kind = step.at(0).toInt();
-                const auto n = QString::number(counts[kind]++);
-                if (kind == 0) {
-                    if (!legacy())
-                        add(strip, "eq", "enabled", n);
-                    for (const char *key : {"air", "presence", "body", "bass"})
-                        add(strip, "eq", key, n);
-                } else if (kind == 1) {
-                    for (const char *key : {"enabled", "frequency", "resonance"})
-                        add(strip, "vcf", key, n);
-                } else if (step.size() == 48) {
-                    add(strip, "multiband", "enabled", n);
-                    for (const char *band : {"low", "mid", "high"})
-                        for (const char *key :
-                             {"bypass", "thresholdDb", "slopeBelow", "slopeAbove", "attackMs", "releaseMs"})
-                            add(strip, "multiband", QString(band) + "." + key, n);
-                }
-            }
-            for (const char *key : {"level", "mute", "cue"})
-                add(strip, "mix", key);
-        }
-        for (int strip = inputs; strip < inputs + 2; ++strip) {
-            if (hasEq())
-                add(strip, "output", "eq");
-            else
-                for (const char *key : {"high", "mid", "low"})
-                    expected.insert(QString("s%1.output.%2").arg(strip).arg(key));
-            for (const char *key : {"level", "mute"})
-                add(strip, "output", key);
-        }
-        return expected;
-    }
-    bool coversControls() const { return !duplicate && bound == expectedControls(); }
+    // Every setting that is not a constant has exactly one control, and every control found its value.
+    bool coversControls() const { return !duplicate && !missing && bound == expected; }
     QTabWidget *tabWidget() const { return tabs; }
-    EqEditor *equalizer(int bus) const { return editors.value(bus); }
+    EqEditor *equalizer(int index) const { return editors.value(index); }
 };
 } // namespace Mixer

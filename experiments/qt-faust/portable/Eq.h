@@ -4,10 +4,18 @@
 // by FaustCollision.
 #pragma once
 #include "Bricks.h"
-#include "Strip.h"
 #include <QJsonArray>
 #include <QJsonObject>
+#include <atomic>
 #include <complex>
+#include <functional>
+#include <string>
+
+// Master or Cue equalizer bound to the audio thread: the atomic value of a field of portable-eq.json, by name.
+struct BusEqControls
+{
+    std::function<std::atomic<float> *(const std::string &)> find;
+};
 
 namespace Mixer {
 namespace EqMath {

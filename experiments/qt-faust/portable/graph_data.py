@@ -40,8 +40,13 @@ def build_tables(graph, def_controls):
     values, ops, sends, maps, inputs, ports, controls, families, meters = [], [], [], [], [], [], [], [], []
     family_index = {}
 
-    def value(name, initial):
+    keys = []
+    prefix = [""]
+
+    # Key of a value, shared with MixerSurface.h (valueKey, sendKey): the interface binds its controls by key.
+    def value(name, initial, key=None):
         values.append((name, float(initial)))
+        keys.append(key or prefix[0] + name)
         return len(values) - 1
 
     logical_in = 0
@@ -68,7 +73,8 @@ def build_tables(graph, def_controls):
             inputs.extend(range(logical_in, logical_in + width))
             logical_in += width
         first_op = len(ops)
-        for op in lane["ops"]:
+        for op_index, op in enumerate(lane["ops"]):
+            prefix[0] = f"{lane['id']}:{op_index}:"
             kind = op["kind"]
             args = dict(op.get("args", {}))
             row = dict(kind=0, lane=i, deff=-1, bus=op["bus"], a=-1, b=-1, aux=-1, values=len(values), count=0,
@@ -136,8 +142,8 @@ def build_tables(graph, def_controls):
             ops.append(row)
         first_send = len(sends)
         for d, dest in enumerate(lane["destinations"]):
-            gain = value("@send", 10 ** (dest.get("levelDb", 0) / 20))
-            mute = value("@sendMute", 1 if dest.get("mute") else 0)
+            gain = value("@send", 10 ** (dest.get("levelDb", 0) / 20), f"{lane['id']}:send{d}:gain")
+            mute = value("@sendMute", 1 if dest.get("mute") else 0, f"{lane['id']}:send{d}:mute")
             if "physical" in dest:
                 sends.append((-1, port_base[(i, d)], dest["width"], gain, mute, -1, 0))
                 continue
@@ -153,10 +159,12 @@ def build_tables(graph, def_controls):
             if not cmap and (lane["kind"] != "source" or lanes[target]["kind"] != "output"):
                 raise ValueError(f"« {lane['name']} » : envoi sans affectation de canaux")
             sends.append((target, -1, 2, gain, mute, first_map, len(cmap)))
-        mute = value("@mute", 1 if lane.get("mute") else 0)
+        mute = value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
         lane_rows.append((LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
                           first_send, len(sends) - first_send, first_input, mute, lane["id"], lane["name"]))
-    return dict(values=values, ops=ops, sends=sends, maps=maps, inputs=inputs, ports=ports, controls=controls,
+    if len(set(keys)) != len(keys):
+        raise ValueError("Clé de valeur répétée dans le graphe")
+    return dict(keys=keys, values=values, ops=ops, sends=sends, maps=maps, inputs=inputs, ports=ports, controls=controls,
                 families=families, meters=meters, lanes=lane_rows, order=order, outputs=logical_out,
                 inputCount=logical_in)
 
@@ -186,6 +194,7 @@ def write_graph_data(graph, def_controls, out):
     lines.append(array("int", "channelMap", [f"{{{a},{b}}}" for a, b in t["maps"]], "{0,0}", "[2]"))
     lines.append(array("int", "inputChannels", [str(i) for i in t["inputs"]], "0"))
     lines.append(array("Value", "values", [f"{{{c_string(n)},{c_float(v)}}}" for n, v in t["values"]], '{"",0}'))
+    lines.append(array("const char *", "valueKeys", [c_string(k) for k in t["keys"]], '""'))
     lines.append(array("Family", "families", [f"{{{c_string(i)},{c_string(n)}}}" for i, n in t["families"]],
                        "{nullptr,nullptr}"))
     rows = []

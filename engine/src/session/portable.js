@@ -2,6 +2,9 @@ import { mixerStepLabel, mixerSteps } from './mixer-circuit.js';
 import { inputChannels } from './source-inputs.js';
 import { graphCatalog, portableGraph } from './portable-graph.js';
 import { ApiError } from '../contract/errors.js';
+import { fourStereoSession } from './dj-four.js';
+import { emptySession } from './session-model.js';
+import { storedSession } from './session-lanes.js';
 
 /*
  * Revue d'un modèle pour l'exécutable portable : le graphe complet (portable-graph.js) et l'aperçu des tranches
@@ -53,4 +56,11 @@ export function portableModel({ content }) {
   const review = portableReview(content);
   if (review.problems) throw new ApiError('VALIDATION', 400, review.problems.join('\n'));
   return { graph: review.portable, bricks: graphCatalog(review.portable) };
+}
+
+/** Export du modèle Mixxx quatre platines, compilé quand le workflow ne reçoit aucun modèle. */
+export function defaultPortableExport() {
+  const session = storedSession(fourStereoSession(emptySession()));
+  const { graph } = portableModel({ content: { ...session, outputDestinations: session.outputDestinations ?? {} } });
+  return { format: 'scmixer.mixer.v3', modelName: 'Mixxx · 4 platines', graph, layout: {} };
 }

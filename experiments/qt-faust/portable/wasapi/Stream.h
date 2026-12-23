@@ -43,9 +43,9 @@ struct Stream
         for (unsigned long offset = 0; offset < frames;) {
             const int count = int(std::min<unsigned long>(64 - d.filled, frames - offset));
             for (int c = 0; c < Driver::ins; ++c) {
-                const int pair = d.routing.channel(c / 2);
+                const int channel = d.routing.physical(true, c);
                 for (int j = 0; j < count; ++j) {
-                    float value = pair && in ? in[(offset + j) * captureChannels + pair - 1 + c % 2] : 0.f;
+                    float value = channel && in ? in[(offset + j) * captureChannels + channel - 1] : 0.f;
                     if (!std::isfinite(value)) {
                         invalidSample = true;
                         value = 0.f;
@@ -56,8 +56,8 @@ struct Stream
             d.audio->process(d.input, d.output, d.filled, count);
             std::fill_n(out + offset * renderChannels, count * renderChannels, 0.f);
             for (int c = 0; c < Driver::outs; ++c) {
-                const int pair = d.routing.channel(Routing::inputs + c / 2);
-                if (!pair)
+                const int channel = d.routing.physical(false, c);
+                if (!channel)
                     continue;
                 for (int j = 0; j < count; ++j) {
                     float value = d.output[c][j];
@@ -65,7 +65,7 @@ struct Stream
                         invalidSample = true;
                         value = 0.f;
                     }
-                    out[(offset + j) * renderChannels + pair - 1 + c % 2] = value;
+                    out[(offset + j) * renderChannels + channel - 1] = value;
                 }
             }
             d.filled = (d.filled + count) % 64;
@@ -126,7 +126,7 @@ struct Stream
         reportedXrun = reportedInvalidSample = false;
         d.audio = factory(&d.data);
         if (!d.audio)
-            return fail(QStringLiteral("WASAPI · DSP indisponible."));
+            return fail(QString("WASAPI · Échec de création du DSP · %1").arg(QString::fromUtf8(d.data.error)));
         if ((code = Pa_StartStream(stream)) != paNoError)
             return fail(error(code));
         return {};

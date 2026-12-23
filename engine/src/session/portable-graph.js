@@ -1,9 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
 import { inputChannels } from './source-inputs.js';
 import { ApiError } from '../contract/errors.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 import { controlName } from '../contract/controls.js';
+import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
 
 /*
  * Graphe de l'exécutable portable (experiments/qt-faust/portable) : les couloirs du modèle, leur programme
@@ -38,16 +40,27 @@ let catalog;
 // (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
-  if (variant)
+  if (variant) {
+    const hex = variant.def.match(/^mx_variant_([0-9a-f]+)_/)?.[1] ?? variant.def;
+    // Fiche d'une variante SC-DSP : son effet dans le catalogue (même uuid que l'identifiant de la variante).
+    const effect = scDsp.effects.find((e) => e.uuid.replaceAll('-', '') === hex);
     return {
-      id: 'variant.' + (variant.def.match(/^mx_variant_([0-9a-f]+)_/)?.[1] ?? variant.def),
+      id: 'variant.' + hex,
       label: variant.name ?? 'Variante',
       fields: [],
+      ...(effect && { sheet: { scope: 'lane', stage: effect.id } }),
     };
+  }
   if (op.kind.startsWith('output') || ['compressor', 'limiter'].includes(op.kind)) {
     const stage = op.kind.startsWith('output') ? op.kind[6].toLowerCase() + op.kind.slice(7) : op.kind;
     const entry = catalog.output[stage];
-    return { id: 'output.' + stage, label: entry?.label ?? stage, fields: entry?.fields ?? [], prefix: stage };
+    return {
+      id: 'output.' + stage,
+      label: entry?.label ?? stage,
+      fields: entry?.fields ?? [],
+      prefix: stage,
+      sheet: { scope: 'output', stage },
+    };
   }
   const structural = op.kind.replace('2x', '');
   if (STRUCTURAL_FIELDS[structural])
@@ -67,12 +80,13 @@ function familyOf(op, variant) {
   if (stage === 'bandCompressor')
     return {
       id: stage,
+      sheet: { scope: 'source', stage: 'bandCompressor/low' },
       label: entry?.label ?? stage,
       fields: ['low', 'mid', 'high', 'crossover'].flatMap((group) =>
         (catalog.source.bandCompressor[group]?.fields ?? []).map((f) => ({ ...f, prefixGroup: group, group })),
       ),
     };
-  return { id: stage, label: entry?.label ?? stage, fields: entry?.fields ?? [] };
+  return { id: stage, label: entry?.label ?? stage, fields: entry?.fields ?? [], sheet: { scope: 'source', stage } };
 }
 
 // Réglages présentés par le portable pour une opération : nom du contrôle de la SynthDef, libellé, bornes,
@@ -97,8 +111,8 @@ function describe(op, family, variant) {
     });
   };
   if (variant) {
-    // Une variante ne lit que son état actif et ses propres contrôles (mxVar0…).
-    add('enabled', { key: 'enabled', type: 'boolean', label: 'Actif' });
+    // Une variante ne présente que ses propres contrôles (mxVar0…) ; son état actif / contourné est celui de
+    // l'étape, appliqué par l'exécuteur (réglage « active » de la famille).
     (variant.controls ?? []).forEach((c, i) =>
       add('mxVar' + i, { key: c.name, label: c.name, type: 'number', min: c.min, max: c.max }),
     );
@@ -134,12 +148,20 @@ export function graphCatalog(graph) {
         entry.params.set(c.control, { key: op.family + '.' + c.control, name: c.label, brick: brickOf(op.family, c) });
       families.set(op.family, entry);
     }
+  // Réglages appliqués par l'exécuteur : état actif / contourné d'une étape insérée, départ Cue d'une source,
+  // sourdine d'une sortie.
+  for (const family of families.values())
+    if (!FIXED_FAMILIES.test(family.id))
+      family.params = new Map([
+        ['active', { key: family.id + '.active', name: 'Actif', brick: 'switch' }],
+        ...family.params,
+      ]);
   const mix = families.get('mix');
-  if (
-    mix &&
-    graph.lanes.some((l) => l.destinations.some((d) => graph.lanes.find((t) => t.id === d.lane)?.outputId === 'cue'))
-  )
+  const cue = graph.lanes.find((l) => l.outputId === 'cue');
+  if (mix && cue && graph.lanes.some((l) => l.destinations.some((d) => d.lane === cue.id)))
     mix.params.set('cue', { key: 'mix.cue', name: 'Cue', brick: 'switch' });
+  const outputMix = families.get('output.mix');
+  if (outputMix) outputMix.params.set('mute', { key: 'output.mix.mute', name: 'Muet', brick: 'switch' });
   return [...families.values()].map((f) => ({
     id: f.id,
     name: f.name,
@@ -253,6 +275,7 @@ export function portableGraph(session) {
         ...(family && {
           family: family.id,
           familyName: family.label,
+          ...(family.sheet && { sheet: family.sheet }),
           controls: describe({ ...op, args }, family, variant),
         }),
       };
@@ -297,7 +320,9 @@ const sc = (value) => JSON.stringify(value);
  */
 export function portableSynthDefScript(defs, outDir) {
   if (!Array.isArray(defs) || defs.length > 512) fail('Liste de SynthDefs portables invalide.');
-  const engineDir = new URL('../../sc/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  // Barres obliques : chemin identique sous Windows et Linux dans une chaîne sclang.
+  const engineDir = fileURLToPath(new URL('../../sc/', import.meta.url)).replaceAll('\\', '/');
+  outDir = String(outDir).replaceAll('\\', '/');
   const lines = [
     '(',
     `var dir = ${sc(engineDir)}, out = ${sc(outDir)};`,

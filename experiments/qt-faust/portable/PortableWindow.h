@@ -59,8 +59,8 @@ struct PortableWindow : QWidget
                 message(reason);
                 return;
             }
-            for (int i = 0; i < Routing::inputs + Routing::outputs; i++)
-                journal(QString("Paire %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
+            for (int i = 0; i < driver.routing.size(); i++)
+                journal(QString("Port %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
         auto id = devices->currentData().toUuid();
         const bool useWasapi = panel->wasapi();
@@ -152,10 +152,9 @@ struct PortableWindow : QWidget
         });
     }
     QVBoxLayout *root;
-    PortableWindow(Factory make, bool fast, const QString &name, const int *defaults, const QStringList &names,
-                   Timox::Describe describe)
+    PortableWindow(Factory make, bool fast, const QString &name, const QStringList &names, Timox::Describe describe)
         : timox(driver.data, driver.routing, name, describe)
-        , panel(new DevicePanel<Routing>(defaults, names))
+        , panel(new DevicePanel<Routing>(driver.routing, names))
         , factory(make)
     {
         auto layout = root = new QVBoxLayout(this);
