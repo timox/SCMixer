@@ -62,6 +62,8 @@ shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
 for header in ["Profile.h", "TouchOscProfile.h"]:
     shutil.move(out/header,out/"sources"/header)
 shutil.copy2("console.png",out)
+if Path("touchosc.png").is_file():
+    shutil.copy2("touchosc.png",out)
 shutil.copy2(".github/workflows/mixxx-portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():

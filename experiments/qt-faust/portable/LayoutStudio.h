@@ -22,6 +22,7 @@ struct TouchOscControl
     QRectF frame;
     QString shape;
     QColor color;
+    bool inverted = false;
 };
 
 struct TouchOscDecoration
@@ -53,7 +54,8 @@ inline TouchOscLayout previewTouchOsc(const QJsonObject &layout)
     for (auto it = items.begin(); it != items.end(); ++it) {
         const auto item = it.value().toObject();
         result.items.insert(it.key(),
-                            {rect(item["frame"]), item["shape"].toString(), QColor(item["color"].toString())});
+                            {rect(item["frame"]), item["shape"].toString(), QColor(item["color"].toString()),
+                             item["inverted"].toBool()});
     }
     for (const auto &entry : layout["decorations"].toArray()) {
         const auto item = entry.toObject();
@@ -94,18 +96,22 @@ inline QScrollArea *touchOscPage(QList<StudioItem> &items, const TouchOscLayout 
         auto slot = new QWidget(canvas);
         slot->setProperty("touchoscBinding", item.id);
         auto contents = new QVBoxLayout(slot);
+        contents->setSizeConstraint(QLayout::SetNoConstraint);
         contents->setContentsMargins(0, 0, 0, 0);
         contents->addWidget(item.widget);
         item.widget->show();
-        if (it->color.isValid()) {
-            const auto ink = it->color.name();
-            for (auto *slider : item.widget->findChildren<QAbstractSlider *>()) {
+        for (auto *slider : item.widget->findChildren<QAbstractSlider *>()) {
+            if (it->inverted) {
+                slider->setInvertedAppearance(true);
+                slider->setInvertedControls(true);
+            }
+            if (it->color.isValid()) {
                 auto palette = slider->palette();
                 palette.setColor(QPalette::Button, it->color);
                 palette.setColor(QPalette::Highlight, it->color);
                 slider->setPalette(palette);
                 if (qobject_cast<QSlider *>(slider))
-                    slider->setStyleSheet("QSlider::handle { background:" + ink + " }");
+                    slider->setStyleSheet("QSlider::handle { background:" + it->color.name() + " }");
             }
         }
         slot->setGeometry(it->frame.toRect());

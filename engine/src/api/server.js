@@ -30,12 +30,14 @@ export function createServer({ engine, presets, variants, scDir }) {
   const app = express();
   app.disable('x-powered-by');
   const api = express.Router();
+  // The compressed import can expand well beyond the default 100 KiB JSON body limit.
+  api.put('/models/:id/layout', express.json({ limit: '2mb' }));
   api.use(express.json());
   api.use((req, res, next) => {
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       engine.masterRenderLane &&
-      !/^\/models\/[^/]+\/(layout|export|executable)\/?$/.test(req.path) &&
+      !/^\/models\/[^/]+\/(layout(?:\/touchosc)?|export|executable)\/?$/.test(req.path) &&
       !(
         req.method === 'POST' &&
         /^\/(processing\/panic|lanes\/[^/]+\/(render|steps\/[^/]+\/record)\/stop|recording\/stop)\/?$/.test(req.path)

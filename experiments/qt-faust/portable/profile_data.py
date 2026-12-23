@@ -146,10 +146,15 @@ def validate_touchosc(layout, controls):
     if type(items) is not dict or not items or type(decorations) is not list or len(decorations) > 512:
         raise ValueError("Commandes ou décors TouchOSC invalides")
     for key, item in items.items():
-        if (key not in controls or type(item) is not dict or set(item) - {"frame", "shape", "color"}
+        if (key not in controls or type(item) is not dict or set(item) - {"frame", "shape", "color", "inverted"}
                 or type(item.get("shape")) is not str or item["shape"] not in controls[key]
                 or not frame(item.get("frame")) or ("color" in item and not color(item["color"]))):
             raise ValueError(f"Commande TouchOSC invalide : {key}")
+        min_width, min_height = (136, 60) if key.endswith(".probe") else (32, 30)
+        if item["frame"][2] < min_width or item["frame"][3] < min_height:
+            raise ValueError(f"Cadre TouchOSC trop petit pour {key}")
+        if "inverted" in item and (item["inverted"] is not True or item["shape"] not in ("horizontal", "vertical")):
+            raise ValueError(f"Inversion réservée à un fader TouchOSC : {key}")
     for item in decorations:
         if (type(item) is not dict or set(item) - {"frame", "text", "font", "color"} or not frame(item.get("frame"))
                 or ("text" in item and (type(item["text"]) is not str or not item["text"].isprintable()
@@ -251,7 +256,8 @@ def write_touchosc_header(folder, layout):
     body = "return {};"
     if layout:
         controls = [
-            f'{{"{key}", {{{rect(item["frame"])}, "{item["shape"]}", {color(item.get("color"))}}}}}'
+            f'{{"{key}", {{{rect(item["frame"])}, "{item["shape"]}", '
+            f'{color(item.get("color"))}, {str(item.get("inverted", False)).lower()}}}}}'
             for key, item in layout["items"].items()
         ]
         decorations = [

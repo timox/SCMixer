@@ -84,7 +84,7 @@ class ProfileTest(unittest.TestCase):
     def test_touchosc_generates_native_controls(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            items = {"s0.level": {"frame": [14, 35, 40, 100], "shape": "vertical"},
+            items = {"s0.level": {"frame": [14, 35, 40, 100], "shape": "vertical", "inverted": True},
                      "s1.probe": {"frame": [120, 35, 160, 122], "shape": ""}}
             layout = {"width": 320, "height": 210, "items": items, "decorations": [
                 {"frame": [10, 5, 300, 20], "text": 'Mixxx « Master »'}
@@ -92,13 +92,15 @@ class ProfileTest(unittest.TestCase):
             data = dict(first=[9, 1, 3], strips=[DEFAULT] * 3, layout={"touchosc": layout})
             generate(json.dumps(data), out)
             generated = (out / "TouchOscProfile.h").read_text()
-            self.assertIn('{"s0.level", {QRectF(14, 35, 40, 100), "vertical"', generated)
+            self.assertIn('{"s0.level", {QRectF(14, 35, 40, 100), "vertical", QColor(), true}', generated)
             self.assertIn('{"s1.probe", {QRectF(120, 35, 160, 122)', generated)
             self.assertNotIn("touchosc", bytes.fromhex((out / "Profile.h").read_text()
                                                      .split('layoutJsonHex[]="')[1].split('"')[0]).decode())
             for key, item in [
                 ("s3.probe", items["s1.probe"]),
                 ("s1.probe", items["s1.probe"] | {"shape": "dial"}),
+                ("s1.probe", items["s1.probe"] | {"inverted": True}),
+                ("s1.probe", items["s1.probe"] | {"frame": [120, 35, 160, 40]}),
                 ("s0.level", items["s0.level"] | {"frame": [300, 35, 40, 100]}),
             ]:
                 bad = layout | {"items": items | {key: item}}

@@ -2407,6 +2407,7 @@ components:
             properties:
               frame: { $ref: "#/components/schemas/TouchOscFrame" }
               shape: { enum: ['', dial, vertical, horizontal] }
+              inverted: { const: true, description: Sens inversé pour un fader horizontal ou vertical. }
               color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         decorations:
           type: array

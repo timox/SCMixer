@@ -99,13 +99,17 @@ export function importTouchOscLayout(encoded) {
     if (!/^s\d+\.[A-Za-z0-9.]+$/.test(name))
       fail('Nommez la commande TouchOSC « ' + name + ' » avec son identifiant SCMixer, par exemple s0.level.');
     if (Object.hasOwn(items, name)) fail('Commande TouchOSC dupliquée : ' + name + '.');
-    let shape;
-    if (type === 'FADER') shape = props.get('orientation')?.text.trim() === '1' ? 'horizontal' : 'vertical';
-    else if (type === 'RADIAL') shape = 'dial';
+    let shape, inverted;
+    if (type === 'FADER') {
+      const orientation = props.get('orientation')?.text.trim() ?? '0';
+      if (!/^[0-3]$/.test(orientation)) fail('Orientation de fader TouchOSC invalide : ' + name + '.');
+      shape = orientation === '1' || orientation === '3' ? 'horizontal' : 'vertical';
+      inverted = orientation === '2' || orientation === '3';
+    } else if (type === 'RADIAL') shape = 'dial';
     else if (type === 'BUTTON' && !/\.(probe|meters)$/.test(name)) shape = '';
     else if (type === 'BOX' && /\.(probe|meters)$/.test(name)) shape = '';
     else fail('Type TouchOSC non pris en charge pour ' + name + ' : ' + type + '.');
-    items[name] = { frame, shape, ...appearance };
+    items[name] = { frame, shape, ...(inverted && { inverted }), ...appearance };
   }
   if (properties.get('script')?.text.trim()) fail('Le document contient un script Lua TouchOSC.');
   messages ||= !!first(root, 'messages');

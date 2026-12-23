@@ -755,6 +755,11 @@ private:
             pairLabel->setProperty("stripIndex", i);
             pairLabel->setAlignment(Qt::AlignCenter);
             layout->addWidget(pairLabel);
+            if (touchOsc.items.contains(stripKey(i) + "probe")) {
+                scope[i]->setMinimumHeight(28);
+                scope[i]->setMaximumHeight(QWIDGETSIZE_MAX);
+                scope[i]->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+            }
             layout->addWidget(scope[i]);
             mixers.append({stripKey(i) + "probe", stripName(i) + " · Sonde", meter, {}});
             auto levels = new QWidget;

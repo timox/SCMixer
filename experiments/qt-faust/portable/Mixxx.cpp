@@ -111,8 +111,10 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
             original[i][k] = data.strip[i].p[k];
         data.strip[i].p[Mute] = 0;
         data.strip[i].p[Level] = 0;
-        if (i < inputStrips)
+        if (i < inputStrips) {
+            data.strip[i].p[Gain] = 0;
             data.strip[i].p[Cue] = 1;
+        }
     }
     const int initialLevel = (*level)->value();
     (*level)->setValue((*level)->maximum());
@@ -162,7 +164,8 @@ int test(Window &w, bool verifyTouchOscAudio)
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
     }
-    const bool imported = w.surface->findChild<QWidget *>("touchosc-canvas");
+    auto *canvas = w.surface->findChild<QWidget *>("touchosc-canvas");
+    const bool imported = canvas != nullptr;
     if (verifyTouchOscAudio && !imported) {
         std::fputs("TouchOSC: no compiled canvas for audio qualification\n", stderr);
         return 32;
@@ -191,6 +194,8 @@ int test(Window &w, bool verifyTouchOscAudio)
         if (payload["routes"].toArray().size() != 2 * inputStrips || payload["sources"].toArray().size() != inputStrips
             || payload["outputs"].toArray().size() != 2)
             return 16;
+        if (imported && !canvas->grab().save("touchosc.png"))
+            return 7;
         return w.grab().save("console.png") ? 0 : 7;
     }
     auto &d = w.driver;

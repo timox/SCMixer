@@ -139,7 +139,9 @@ modèle à quatre tranches, `s4` désigne Master et `s5` désigne Cue.
 | `s0.probe`, `s4.probe` | Box | Sonde stéréo de la première tranche ou de Master |
 | `s0.meters` | Box | Niveaux gauche et droit |
 
-Une Box portant le nom d’une sonde lui réserve son emplacement. Toutes les
+Une Box portant le nom d’une sonde lui réserve un emplacement d’au moins
+136 × 60 pixels. Les autres commandes prennent au moins 32 × 30 pixels.
+Le sens de déplacement des faders est repris. Toutes les
 commandes absentes de la maquette se retrouvent dans **Autres commandes**.
 SCMixer conserve les réglages, entrées et sorties du modèle sonore. Le
 générateur Windows produit une structure C++ pour la maquette et réutilise

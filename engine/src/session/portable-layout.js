@@ -49,6 +49,7 @@ const touchosc = z.strictObject({
     z.strictObject({
       frame,
       shape: z.enum(shapes),
+      inverted: z.literal(true).optional(),
       color: color.optional(),
     }),
   ),
@@ -173,9 +174,14 @@ export function validatePortableLayout(profile, { layout, icon }) {
     const { width, height, items, decorations } = layout.touchosc;
     const outside = ([x, y, w, h]) => x + w > width || y + h > height;
     if (!Object.keys(items).length) fail('La maquette TouchOSC doit contenir au moins une commande.');
-    for (const [key, { frame, shape }] of Object.entries(items)) {
+    for (const [key, { frame, shape, inverted }] of Object.entries(items)) {
       if (!known.has(key)) fail('Commande TouchOSC absente du modèle : ' + key + '.');
       if (!known.get(key).includes(shape)) fail('Forme TouchOSC incompatible avec la commande ' + key + '.');
+      if (inverted && !['vertical', 'horizontal'].includes(shape))
+        fail('Inversion réservée à un fader TouchOSC : ' + key + '.');
+      const [minWidth, minHeight] = key.endsWith('.probe') ? [136, 60] : [32, 30];
+      if (frame[2] < minWidth || frame[3] < minHeight)
+        fail(`Cadre TouchOSC trop petit pour ${key} : ${minWidth} × ${minHeight} pixels minimum.`);
       if (outside(frame)) fail('Commande TouchOSC hors de la page : ' + key + '.');
     }
     if (decorations.some(({ frame }) => outside(frame))) fail('Un décor TouchOSC dépasse les limites de la page.');
