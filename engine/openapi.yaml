@@ -2348,8 +2348,8 @@ components:
       additionalProperties: false
       description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
       properties:
-        knob: { enum: [classic, drag, stepper, arc], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et + ou grand arc. }
-        fader: { enum: [classic, wide, bars], description: Fader classique, large gradué ou barre horizontale. }
+        knob: { enum: [classic, drag, stepper, arc, dots, needle], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et +, grand arc, anneau de points ou aiguille. }
+        fader: { enum: [classic, wide, bars, slim, led], description: Fader classique, large gradué, barre horizontale, fin ou colonne LED. }
         probe: { enum: [spectrogram, spectrum], description: Spectrographe défilant ou spectre instantané des sondes. }
         tabs: { type: array, maxItems: 6, items: { type: string, minLength: 1, maxLength: 24 }, description: Onglets de traitements ajoutés après Mixeur. }
         dsp:
@@ -2361,12 +2361,20 @@ components:
             additionalProperties: false
             properties:
               tab: { type: integer, minimum: 0, maximum: 6 }
-              knob: { enum: [classic, drag, stepper, arc] }
-              fader: { enum: [classic, wide, bars] }
+              knob: { enum: [classic, drag, stepper, arc, dots, needle] }
+              fader: { enum: [classic, wide, bars, slim, led] }
+              label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement. }
+              color: { type: string, pattern: '^#[0-9a-f]{6}$', description: Couleur d’accent du traitement. }
         constants:
           type: array
           description: Réglages figés à la valeur du modèle et masqués, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+        labels:
+          type: object
+          description: Libellés des réglages affichés, par clé de PortableBricks.
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          additionalProperties: { type: string, minLength: 1, maxLength: 24 }
+        sheets: { type: boolean, description: Boutons Fiche des panneaux du portable (true par défaut). }
     ConsoleLayout:
       type: object
       additionalProperties: false
