@@ -14,7 +14,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51217685512
+          run-id: 51218824202
           path: ${{ runner.temp }}/render
           merge-multiple: true
       - name: Conserver la capture et la mesure du test
@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p captures
-          cp "$RUNNER_TEMP/render/console.png" captures/TouchOSC-Mixxx-eqcompv2.png
+          cp "$RUNNER_TEMP/render/touchosc.png" captures/TouchOSC-Mixxx-eqcompv2.png
           cp "$RUNNER_TEMP/render/"touchosc-audio-*.txt captures/
           git add captures/TouchOSC-Mixxx-eqcompv2.png captures/touchosc-audio-*.txt
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Joindre la capture et les mesures Windows du modèle Mixxx'
