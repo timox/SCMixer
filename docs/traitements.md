@@ -29,11 +29,27 @@ Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et
 
 ## Effets SC-DSP
 
-Les 26 effets se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
+Les 41 effets se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
 
 Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
 
 **Niveau d’écoute** — Commencez à faible volume. Les filtres GFX conservent leurs gains initiaux de +3 ou +6 dB, avec une borne basse de −120 dB au lieu de −∞. Le RQ initial des filtres résonants est de 0,1. Surveillez les crêtes et gardez la fréquence de coupure sous la moitié de la fréquence d’échantillonnage.
+
+### Égaliseurs Mix 3
+
+Cinq profils portés depuis les [sources Faust de SC-DSP](https://github.com/timox/SC-DSP/tree/main/Mix3), utilisables sur une tranche ou une sortie.
+
+| Profil | Séparations ou fréquences | Plage des bandes |
+| --- | --- | --- |
+| Mix 3 Warm Channel | Linkwitz-Riley d’ordre 2, 200 Hz et 6,8 kHz | −30 / −25 / −30 à +10 dB |
+| Mix 3 Warm Master | Linkwitz-Riley d’ordre 4, 300 Hz et 4 kHz | −60 (coupure) à +12 dB |
+| Mix 3 Orbit Manual | Linkwitz-Riley d’ordre 2, 200 Hz et 2 kHz | −60 (coupure) à +6 dB |
+| Mix 3 Orbit Web | Linkwitz-Riley d’ordre 2, 110 Hz et 3 kHz | −60 (coupure) à +6 dB |
+| Mix 3 CR1604 | Plateaux à 80 Hz et 12 kHz, cloche à 2,5 kHz | ±15 dB |
+
+`hpHz` à 15 et `lpHz` à 20 000 retirent le passe-haut et le passe-bas. Les réglages sont lissés sur 12 ms (`lag` de 83 ms à −60 dB). Les quatre isolateurs modifient la phase même à gain neutre : éviter de les mélanger en parallèle avec le signal direct. Aucun limiteur.
+
+**Maquette portable** — Les cinq profils sont traduits par FaustCollision. À 48 kHz, le rendu de SCMixer (scsynth) et celui de l’exécuteur portable s’écartent des sources Faust de moins de −100 dB en régime établi, hors signaux presque muets où seul l’arrondi reste (environ −178 dBFS). Compter le même ordre de coût que DJ EQ 4 par tranche stéréo.
 
 ## Variables de SynthDef
 

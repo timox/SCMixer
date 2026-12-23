@@ -196,7 +196,7 @@ test('start fixe les options de scsynth calculées : bus, interconnexions, nœud
   assert.match(src, /numInputBusChannels = 2;/);
   assert.match(src, /numOutputBusChannels = 8;/);
   assert.match(src, /numAudioBusChannels = 1024;/);
-  assert.match(src, /numWireBufs = 2048;/);
+  assert.match(src, /numWireBufs = 4096;/);
   assert.match(src, /maxNodes = 8192;/);
   assert.match(src, /memSize = 163840;/);
   assert.match(src, /~mxSynthDefTimeout = 5;/);
@@ -213,7 +213,7 @@ test('le dimensionnement choisi est journalisé dans sclang.log à chaque démar
   const log = fs.readFileSync(path.join(dataDir, 'logs', 'sclang.log'), 'utf8');
   const lines = log.split('\n').filter((l) => l.includes('MX-SIZING'));
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /"numWireBufs":2048/);
+  assert.match(lines[0], /"numWireBufs":4096/);
   assert.match(lines[0], /"maxNodes":8192/);
   assert.match(lines[0], /"memSize":163840/);
   assert.match(lines[0], /"maxSources":256/);

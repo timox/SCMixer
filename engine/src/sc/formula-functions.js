@@ -4,7 +4,7 @@ import { visitFormula } from './variant-formula.js';
 
 function methodName(method, receiver) {
   if (method.endsWith('.ar')) return method;
-  if (['linlin', 'linexp', 'lincurve', 'clip', 'madd'].includes(method)) return 'UGen.' + method;
+  if (['linlin', 'linexp', 'lincurve', 'clip', 'madd', 'lag'].includes(method)) return 'UGen.' + method;
   if (method === 'pow' && /^\d/.test(receiver[0])) return 'SimpleNumber.pow';
   if (method === 'series') return 'SimpleNumber.series';
   if (method === 'asArray') return 'Object.asArray';

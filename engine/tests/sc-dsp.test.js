@@ -4,11 +4,12 @@ import { startHarness } from './helpers/api-harness.js';
 import { laneEffects, laneEffect, scDspSheets } from '../src/contract/sc-dsp.js';
 import { buildVariant } from '../src/sc/variant-code.js';
 import { variantArgs } from '../src/contract/variant-controls.js';
+import { portableModel } from '../src/session/portable.js';
 import { Lanes, canRouteChannels, countsChannels } from '../src/contract/lanes.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 36);
+  assert.equal(entries.length, 41);
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
@@ -185,4 +186,61 @@ test('SC-DSP : un effet qui dépend du nombre de voies s’applique à tout le c
 test('SC-DSP : la détection des voies suit le découpage du validateur (espaces autour du point)', () => {
   assert.ok(countsChannels({ variant: { formula: 'input.asArray. mean + input' } }));
   assert.ok(countsChannels({ variant: { formula: 'input.asArray .size' } }));
+});
+
+test('Mix 3 : les cinq profils s’insèrent en tranche et sur le Master, et la maquette portable les accepte', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const profiles = Object.values(scDspSheets).filter((s) => s.id.startsWith('mix.'));
+  assert.deepEqual(
+    profiles.map((s) => s.id),
+    ['mix.warmchannel', 'mix.warmmaster', 'mix.orbitmanual', 'mix.orbitweb', 'mix.cr1604'],
+  );
+  const names = ['bassDb', 'midDb', 'trebleDb', 'hpHz', 'lpHz', 'outDb'];
+  const insert = async (find, sheet) => {
+    const lane = (await h.call('GET', '/api/lanes')).body.find(find);
+    const offer = lane.library.find((e) => e.variantId === sheet.variantId);
+    const placed = await h.call('POST', '/api/lanes/' + lane.id + '/steps', {
+      type: 'processing',
+      stage: offer.stage,
+      variantId: offer.variantId,
+      after: lane.steps[0].id,
+      revision: lane.revision,
+    });
+    assert.equal(placed.status, 200, JSON.stringify(placed.body.error));
+  };
+  for (const [i, sheet] of profiles.entries()) {
+    const created = await h.call('POST', '/api/sources', { firstChannel: 2 * i + 1, width: 2 });
+    const id = created.body.id ?? created.body.source?.id;
+    await insert((l) => l.sourceId === id, sheet);
+  }
+  await insert((l) => l.outputId === 'master', profiles[1]);
+  const session = h.engine.session();
+  const { graph, bricks } = portableModel({ content: { ...session, outputDestinations: {} } });
+  for (const sheet of profiles) {
+    const family = bricks.find((b) => b.name === sheet.label);
+    assert.deepEqual(
+      family.params.map((p) => p.name),
+      ['Actif', ...names],
+    );
+    const op = graph.lanes.flatMap((l) => l.ops).find((o) => o.family === family.id);
+    assert.deepEqual(
+      op.controls.map((c) => [c.label, c.min, c.max]),
+      sheet.parameters.map((p) => [p.name, p.min, p.max]),
+    );
+    assert.equal(graph.defs[op.def].variant.formula, sheet.code);
+  }
+  const master = graph.lanes.find((l) => l.outputId === 'master');
+  assert.ok(master.ops.some((o) => o.familyName === profiles[1].label));
+});
+
+test('formule : lag exige une durée et publie sa signature', () => {
+  const sheet = Object.values(scDspSheets).find((s) => s.id === 'mix.cr1604');
+  const entry = laneEffect(sheet.variantId);
+  const lag = sheet.functions.find((f) => f.name === 'UGen.lag');
+  assert.deepEqual(
+    lag.parameters.map((p) => p.name),
+    ['this', 't1', 't2'],
+  );
+  assert.throws(() => buildVariant({ ...entry, formula: entry.formula.replace('.lag(0.083)', '.lag') }, 2), /lag/);
 });

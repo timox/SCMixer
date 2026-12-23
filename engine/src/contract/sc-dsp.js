@@ -170,7 +170,7 @@ function effectFunctions(effect) {
 export const scDspSheets = Object.fromEntries(
   entries.map((entry, i) => {
     const effect = catalog.effects[i];
-    const functions = effect.id.startsWith('scmixer.') ? formulaFunctions(entry) : effectFunctions(effect);
+    const functions = /^(?:scmixer|mix)\./.test(effect.id) ? formulaFunctions(entry) : effectFunctions(effect);
     const calls = catalogCalls(functions);
     return [
       entry.def,

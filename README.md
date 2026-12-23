@@ -71,7 +71,7 @@ flowchart TB
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
-SCMixer embarque les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
+SCMixer embarque les 41 effets de [SC-DSP 1.4.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation, traitements DJ et égaliseurs Mix 3. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
 
 ## Installation
 

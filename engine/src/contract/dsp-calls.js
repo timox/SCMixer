@@ -29,6 +29,7 @@ const SIGNATURES = {
   'AbstractFunction.pow': 'function adverb',
   'UGen.clip': 'lo hi',
   'UGen.madd': 'mul add',
+  'UGen.lag': 't1 t2',
   'AbstractFunction.ring1': 'function adverb',
   'AbstractFunction.round': 'function adverb',
   'SimpleNumber.pow': 'aNumber adverb',

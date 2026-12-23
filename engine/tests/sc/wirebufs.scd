@@ -8,6 +8,7 @@
  * scsynth doit fournir (ServerOptions : numWireBufs « sets the limit of complexity of SynthDefs »).
  * Sortie : une ligne "MX-WIRE <largeur> <nom de def> <maximum>" par SynthDef (largeur 0 pour les
  * SynthDefs de sortie), puis "MX-TEST-OK".
+ * Argument : dossier des effets du catalogue SC-DSP, un fichier "<largeur> <identifiant>.scd" par SynthDef.
  */
 (
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
@@ -37,6 +38,9 @@ var live = { |def|
 };
 // Sorties : les trois modèles (mêmes graphes que dans ~mxInit, ~mxBuildOutputDefs) et écrivain matériel.
 (~mxBuildOutputDefs.(true) ++ [~mxOutputWriterDef, ~mxMatrixSendDef]).do { |def| ("MX-WIRE 0 " ++ def.name ++ " " ++ live.(def)).postln };
+(thisProcess.argv.last +/+ "*.scd").pathMatch.do { |file|
+  ("MX-WIRE " ++ file.basename.splitext[0] ++ " " ++ live.(file.load)).postln;
+};
 "MX-TEST-OK".postln;
 0.exit;
 )

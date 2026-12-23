@@ -13,31 +13,33 @@ import {
   DEFAULT_SIZING,
 } from '../src/runtime/server-options.js';
 import { emptySession, addSource } from '../src/session/session-model.js';
+import { laneEffects, laneEffect } from '../src/contract/sc-dsp.js';
+import { buildVariant } from '../src/sc/variant-code.js';
 
 test('dimensionnement par défaut (256 sources, largeur 256, 48 kHz) : valeurs épinglées', () => {
   assert.deepEqual(computeServerOptions({}), {
     numInputBusChannels: 256,
     numOutputBusChannels: 8,
     numAudioBusChannels: 1024, // besoin 784 (264 + 8 + 256 + 256), puissance de deux suivante
-    numWireBufs: 2048, // besoin mesuré 1540 (mx_dyn_256), marge 25 % = 1925, puissance de deux suivante
+    numWireBufs: 4096, // besoin 2564 (isolateurs Mix 3 à 256 voies), marge 25 % = 3205, puissance de deux suivante
     maxNodes: 8192, // besoin 11 x 256 + 24 = 2840, marge 50 % = 4260, puissance de deux suivante
     memSize: 163840, // Ko : 106 576 060 octets de besoin (dont une sonde transitoire de largeur 256 ; Synths mis à l'échelle des UGens de 8b-2) x 1,5, arrondi au multiple de 8192 Ko
     blockSize: 64,
   });
 });
 
-test("les besoins sont ceux de l'audit : bus 784, interconnexions 1540, nœuds 2840", () => {
+test("les besoins sont ceux de l'audit : bus 784, interconnexions 2564, nœuds 2840", () => {
   const needs = serverNeeds({ maxSourceWidth: 256, maxSources: 256 });
   assert.equal(needs.audioBuses, 784);
-  assert.equal(needs.wireBufs, 1540);
+  assert.equal(needs.wireBufs, 2564);
   assert.equal(needs.nodes, 2840);
   assert.equal(needs.firstPrivateBus, 264);
 });
 
-test('wireBufsNeeded : borne mesurée par sclang (6 w + 4, au moins 14 pour les SynthDefs de sortie)', () => {
-  assert.equal(wireBufsNeeded(256), 1540);
-  assert.equal(wireBufsNeeded(64), 388);
-  assert.equal(wireBufsNeeded(8), 52);
+test('wireBufsNeeded : borne mesurée par sclang (10 w + 4, au moins 14 pour les SynthDefs de sortie)', () => {
+  assert.equal(wireBufsNeeded(256), 2564);
+  assert.equal(wireBufsNeeded(64), 644);
+  assert.equal(wireBufsNeeded(8), 84);
   assert.equal(wireBufsNeeded(1), 14);
 });
 
@@ -114,11 +116,27 @@ test(
       conf,
       `includePaths:\n  - '${path.resolve(here, '..', 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
     );
+    // Effets du catalogue : une SynthDef par fichier, mesurée comme les natives.
+    const effects = path.join(dir, 'effets');
+    fs.mkdirSync(effects);
+    for (const { id } of laneEffects())
+      for (const width of [1, 2, 8])
+        fs.writeFileSync(path.join(effects, `${width} ${id}.scd`), buildVariant(laneEffect(id), width));
     const result = await new Promise((resolve) => {
       const library = path.join(path.dirname(sclang), 'SCClassLibrary');
       const child = spawn(
         sclang,
-        ['-a', '--include-path', library, '-u', WIRE_TEST_PORT, '-l', conf, path.resolve(here, 'sc', 'wirebufs.scd')],
+        [
+          '-a',
+          '--include-path',
+          library,
+          '-u',
+          WIRE_TEST_PORT,
+          '-l',
+          conf,
+          path.resolve(here, 'sc', 'wirebufs.scd'),
+          effects,
+        ],
         { windowsHide: true },
       );
       let output = '';
@@ -144,6 +162,7 @@ test(
       rows.some((r) => r.width === 256 && r.name === 'mx_dyn_256' && r.max === 1540),
       'mx_dyn_256 doit mesurer 1540',
     );
+    assert.equal(rows.filter((r) => r.name.startsWith('variant-')).length, 3 * laneEffects().length);
     for (const row of rows) {
       const bound = wireBufsNeeded(row.width);
       assert.ok(row.max <= bound, `${row.name} : mesure ${row.max} > borne ${bound}`);

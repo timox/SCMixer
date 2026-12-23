@@ -62,6 +62,7 @@ const methods = Object.freeze({
   madd: 2,
   log: 0,
   sign: 0,
+  lag: 1,
   series: 2,
   asArray: 0,
   size: 0,
