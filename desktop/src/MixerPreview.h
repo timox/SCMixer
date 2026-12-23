@@ -829,8 +829,7 @@ public:
         auto copy = actions->addAction(tr("Copier le JSON pour le workflow"));
         copy->setObjectName("copy-portable-json");
         actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
-            if (!QDesktopServices::openUrl(
-                    QUrl("https://github.com/timox/SCMixer/actions/workflows/mixxx-portable.yml")))
+            if (!QDesktopServices::openUrl(QUrl("https://github.com/timox/SCMixer/actions/workflows/portable.yml")))
                 status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
         auto associate = buttons->addButton(tr("Enregistrer la maquette"), QDialogButtonBox::ActionRole);

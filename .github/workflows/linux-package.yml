@@ -1,0 +1,85 @@
+name: Paquet Linux (une distribution)
+# Workflow appelé par linux.yml et release.yml : construit le .deb dans la distribution cible, avec sa Qt et son
+# Node.js, puis l’installe dans une image propre de la même distribution. Le fichier et l’artefact portent la
+# version et la distribution : SCMixer-X.Y.Z-debian13-amd64.deb dans SCMixer-X.Y.Z-Linux-Debian13-amd64.
+on:
+  workflow_call:
+    inputs:
+      distribution:
+        description: debian-13 ou ubuntu-26.04
+        type: string
+        required: true
+      version:
+        description: Version X.Y.Z (0.0.0 pour une compilation de contrôle)
+        type: string
+        default: 0.0.0
+    outputs:
+      artifact:
+        description: Nom de l’artefact qui contient le paquet, SHA256SUMS et le guide
+        value: ${{ jobs.package.outputs.artifact }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Paquet .deb et tests PipeWire
+    runs-on: ubuntu-latest
+    # Images officielles via ECR Public pour éviter les quotas Docker Hub des runners partagés.
+    container: public.ecr.aws/docker/library/${{ inputs.distribution == 'ubuntu-26.04' && 'ubuntu:26.04' || 'debian:13' }}
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      DEB_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Nommer l’artefact
+        id: name
+        env:
+          DISTRIBUTION: ${{ inputs.distribution }}
+        run: |
+          case "$DISTRIBUTION" in
+            debian-13) label=Debian13 ;;
+            ubuntu-26.04) label=Ubuntu26.04 ;;
+            *) echo "Distribution inconnue : $DISTRIBUTION" >&2; exit 1 ;;
+          esac
+          echo "artifact=SCMixer-$DEB_VERSION-Linux-$label-amd64" >> "$GITHUB_OUTPUT"
+      - name: Installer les outils de la distribution
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev nodejs npm
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Construire le paquet et contrôler PipeWire
+        run: |
+          installer/linux/build-deb.sh build/linux dist "$DEB_VERSION"
+          node --test engine/tests/pipewire.test.js
+          cp installer/linux/README.md dist/
+          cd dist
+          sha256sum *.deb > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: dist/
+          if-no-files-found: error
+
+  # Le conteneur de construction contient déjà Qt et ses paquets -dev : un essai d’installation n’y prouve rien.
+  # Le paquet est donc installé dans une image propre de sa distribution, où APT résout seul le champ Depends.
+  installation:
+    name: Installation du paquet et démarrage du moteur
+    needs: package
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/${{ inputs.distribution == 'ubuntu-26.04' && 'ubuntu:26.04' || 'debian:13' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.package.outputs.artifact }}
+          path: dist
+      - name: Installer par APT, charger la fenêtre puis démarrer le moteur sous PipeWire
+        run: bash installer/linux/verifier-installation.sh dist/*.deb

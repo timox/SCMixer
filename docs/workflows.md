@@ -1,20 +1,27 @@
 # Workflows GitHub Actions
 
-Trois workflows sont définis dans `.github/workflows/` :
+Les workflows de `.github/workflows/` se répartissent par cible :
 
-- `ci.yml` vérifie les PR ;
-- `linux.yml` construit le paquet sous Debian 13 puis vérifie son installation sous Debian 13 et Ubuntu 26.04 avec PipeWire.
-- `release.yml` construit les installeurs choisis et peut créer un brouillon commun.
+| Cible | Fichier | Nom dans Actions | Déclenchement |
+| --- | --- | --- | --- |
+| Contrôles | `ci.yml` | CI | PR, fusion dans `main`, manuel |
+| Linux | `linux.yml` | Linux (Debian 13 et Ubuntu 26.04) | PR et fusion dans `main`, version `0.0.0` |
+| Linux | `linux-package.yml` | Paquet Linux (une distribution) | appelé par `linux.yml` et `release.yml` |
+| Windows | `windows.yml` | Installateur Windows | appelé par `release.yml` ; essai à blanc `0.0.0` sur une PR qui touche l’installateur Windows |
+| Versions | `release.yml` | Versions Windows et Linux (manuel) | manuel : Windows, Linux ou les deux à la même version |
+| Modèles portables | `portable.yml` | Modèle portable SCMixer (JSON injecté) | manuel, avec le JSON exporté par SCMixer |
+
+Le client SDK de TimoxVasio se construit et se teste dans le dépôt TimoxVasio.
 
 ```mermaid
 flowchart LR
     PR["PR ouverte ou mise à jour"] --> CI["CI : style, moteur, interface Qt<br/>(selon les fichiers modifiés)"]
-    PR -- "touche installer/ hors linux/ ou release.yml" --> DRY["Release : essai à blanc<br/>(setup en artefact)"]
-    PR --> DEB["Linux · paquet Debian 13<br/>installé sous Debian 13 et Ubuntu 26.04"]
+    PR -- "touche installer/ hors linux/ ou windows.yml" --> DRY["Installateur Windows : essai à blanc<br/>(Setup 0.0.0 en artefact)"]
+    PR --> DEB["Linux · Debian 13 et Ubuntu 26.04<br/>un paquet 0.0.0 par distribution, installé dans sa distribution"]
     CI --> MERGE["fusion dans main"]
     MERGE -- "touche desktop/" --> WARM["CI : compilation Qt seule<br/>(remplit le cache)"]
-    MERGE --> DISPATCH["Actions › Release › Run workflow<br/>(version X.Y.Z)"]
-    DISPATCH --> CHECK["Windows, Linux ou les deux · SHA-256"]
+    MERGE --> DISPATCH["Actions › Versions Windows et Linux › Run workflow<br/>(version X.Y.Z)"]
+    DISPATCH --> CHECK["Windows, Linux (Debian 13 + Ubuntu 26.04) ou les deux · SHA-256"]
     CHECK -- "draft_release activé" --> REL["étiquette par plateforme<br/>+ release en brouillon"]
 ```
 
@@ -73,9 +80,9 @@ clang-format -i <fichiers C++ modifiés>
 
 Hors Windows, `npm test` échoue sur les tests qui appellent sclang ou `reg.exe` : ces échecs sont attendus.
 
-## Installeurs Windows et Linux (`release.yml`)
+## Versions Windows et Linux (`release.yml`)
 
-Dans **Actions > Installeurs Windows et Linux (manuel) > Run workflow**, choisir la branche, la plateforme (**Windows** par défaut, **Linux** ou **Windows et Linux**) et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
+Dans **Actions > Versions Windows et Linux (manuel) > Run workflow**, choisir la branche, la plateforme (**Windows** par défaut, **Linux** ou **Windows et Linux**) et une version `X.Y.Z` (obligatoire). `draft_release` crée une release en brouillon avec les mêmes fichiers ; `prerelease` la marque comme préversion. Sans `draft_release`, seuls les artefacts sont créés. Une version ou une release existante n’est jamais remplacée.
 
 Chaque choix possède sa propre étiquette. Les trois brouillons peuvent coexister pour une même version, y compris si une ancienne release utilise déjà `v0.2.18`.
 
@@ -87,11 +94,11 @@ Chaque choix possède sa propre étiquette. Les trois brouillons peuvent coexist
 
 Avant de compiler un brouillon, le workflow vérifie les étiquettes et les [releases, brouillons compris](https://github.com/timox/SCMixer/releases). Si le même choix existe déjà, changez de version ou décochez `draft_release` pour produire uniquement les fichiers.
 
-**Linux** produit `SCMixer-X.Y.Z-Linux-amd64.deb`, `SHA256SUMS` et le guide dans l’artefact `SCMixer-Linux-Debian13-amd64`. Le paquet est installé par APT dans des conteneurs Debian 13 et Ubuntu 26.04 propres. Son interface est chargée sans écran et son moteur démarré sous PipeWire. Les distributions et leurs limites figurent dans [installer/linux/README.md](../installer/linux/README.md). Le choix **Windows et Linux** exécute les deux constructions en parallèle et attend leur réussite avant de créer le brouillon commun.
+**Linux** construit un paquet par distribution, chacun dans sa distribution avec sa Qt et son Node.js : `SCMixer-X.Y.Z-debian13-amd64.deb` dans l’artefact `SCMixer-X.Y.Z-Linux-Debian13-amd64`, et `SCMixer-X.Y.Z-ubuntu26.04-amd64.deb` dans `SCMixer-X.Y.Z-Linux-Ubuntu26.04-amd64`. Chaque artefact contient aussi `SHA256SUMS` et le guide. Chaque paquet est installé par APT dans un conteneur propre de sa distribution. Son interface est chargée sans écran et son moteur démarré sous PipeWire. Les distributions et leurs limites figurent dans [installer/linux/README.md](../installer/linux/README.md). Le choix **Windows et Linux** exécute les constructions en parallèle, à la même version, et attend leur réussite avant de créer le brouillon commun.
 
 **Windows** conserve la compilation Qt/MSYS2 et l’assemblage Qt Installer Framework existants. Le Setup embarque SuperCollider 3.14.1 et produit `SCMixer-X.Y.Z-Windows-Setup.exe` et `SHA256SUMS.txt`. Télécharger l’archive `SCMixer-X.Y.Z-Windows-<sha>` dans **Summary > Artifacts** du run réussi. La publication d’un brouillon reste une action manuelle.
 
-Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche le workflow de release ou l’installateur Windows (`installer/**` hors `installer/linux/**`) lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
+Les tests complets restent dans `ci.yml` sur les PR. Une PR qui touche `windows.yml` ou l’installateur Windows (`installer/**` hors `installer/linux/**`) lance aussi un assemblage à blanc en version `0.0.0`, sans release. `installer/build-installer.ps1` et `installer/release.ps1` restent disponibles pour le travail local.
 
 ### Compatibilité TimoxVasio
 
@@ -121,7 +128,6 @@ de la maquette, **Associer un build…** charge ce manifeste et appelle
 `PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux
 révisions. Il enregistre le nom du fichier, la version Windows et l’identifiant du run.
 Un changement de disposition marque l’exécutable précédent comme issu d’une ancienne révision.
-Les workflows **Compilation modèle portable** et **Mixxx Windows** (banc DSP)
-sont lancés à la demande. Les PR exécutent les tests de contrat JSON et les
+Le workflow **Modèle portable SCMixer (JSON injecté)** est lancé à la demande. Les PR exécutent les tests de contrat JSON et les
 tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
 workflow portable est lancé.
