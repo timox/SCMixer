@@ -1,0 +1,60 @@
+name: Essai de rendu TouchOSC Windows
+on:
+  push:
+    branches: [test/touchosc-windows-render]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: windows-2022
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: experiments/touchosc-render
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: shakfu/py2tosc
+          ref: 8a35c8405e33550af3297328874030a4f8a33114
+          path: touchosc-fixture
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_mingw
+          tools: 'tools_mingw1310'
+          cache: true
+      - name: Compiler les maquettes et construire l’exécutable
+        shell: cmd
+        run: |
+          set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
+          python make_mixxx_fixture.py Mixxx.tosc || exit /b 1
+          python compile_layout.py Mixxx.tosc mixxx.json || exit /b 1
+          python compile_layout.py ..\..\touchosc-fixture\tests\data\controls.tosc sample.json || exit /b 1
+          qmake render.pro CONFIG+=release || exit /b 1
+          mingw32-make -j4 || exit /b 1
+          mkdir package
+          copy release\TouchOSC-Render.exe package\ || exit /b 1
+          copy Mixxx.tosc package\ || exit /b 1
+          copy ..\..\touchosc-fixture\tests\data\controls.tosc package\ || exit /b 1
+          copy ..\..\touchosc-fixture\LICENSE package\LICENSE-py2tosc.txt || exit /b 1
+          windeployqt --release --no-translations package\TouchOSC-Render.exe || exit /b 1
+      - name: Exécuter le paquet Windows avec son environnement autonome
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%AGENT_TOOLSDIRECTORY%\Python\3.10.11\x64"
+          cd package
+          start "" /wait TouchOSC-Render.exe --verify
+          if errorlevel 1 exit /b %errorlevel%
+          start "" /wait TouchOSC-Render.exe --sample --verify
+          if errorlevel 1 exit /b %errorlevel%
+          if not exist TouchOSC-Mixxx.png exit /b 1
+          if not exist TouchOSC-source.png exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TouchOSC-Render-Windows-x64
+          path: experiments/touchosc-render/package/
+          if-no-files-found: error
