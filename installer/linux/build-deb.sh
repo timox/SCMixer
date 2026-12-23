@@ -1,5 +1,6 @@
 #!/bin/bash
-# Paquet d’essai Debian 13 pour la session PipeWire de l’utilisateur.
+# Paquet d’essai pour la session PipeWire de l’utilisateur, construit sous Debian 13 avec la Qt de la distribution.
+# Distributions vérifiées par la CI (installer/linux/verifier-installation.sh) : Debian 13 et Ubuntu 26.04.
 set -euo pipefail
 umask 022
 if [[ -n ${3:-} && ! $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -15,7 +16,8 @@ cmake -S "$repo/desktop" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SKIP_RPATH=ON -DQT_QML_NO_CACHEGEN=ON
 cmake --build "$build" --target scmixer --parallel "${JOBS:-3}"
 stage=$(mktemp -d)
-trap 'rm -rf -- "$stage"' EXIT
+shlib=$(mktemp -d)
+trap 'rm -rf -- "$stage" "$shlib"' EXIT
 app="$stage/usr/lib/scmixer"
 mkdir -p "$app/engine" "$stage/DEBIAN" "$stage/usr/share/applications"
 install -m 755 -s "$build/scmixer" "$app/scmixer"
@@ -37,6 +39,23 @@ Categories=AudioVideo;Audio;Mixer;
 Terminal=false
 DESKTOP
 arch=$(dpkg --print-architecture)
+# Bibliothèques liées à l’exécutable : dpkg-shlibdeps lit ses NEEDED et les fichiers symbols de la distribution
+# (seuils de version exacts, aucun oubli). Il n’accepte de travailler que depuis un dossier qui contient debian/control.
+mkdir "$shlib/debian"
+printf 'Source: scmixer\n\nPackage: scmixer\nArchitecture: any\n' >"$shlib/debian/control"
+libs=$(cd "$shlib" && dpkg-shlibdeps -O -e"$app/scmixer")
+libs=${libs#shlibs:Depends=}
+if [[ $libs != *libqt6quick6* ]]; then
+    echo "dpkg-shlibdeps n’a pas trouvé les bibliothèques Qt : $libs" >&2
+    exit 1
+fi
+# Hors ELF, à déclarer à la main :
+# - modules QML importés par desktop/qml (QtCore, QtQml, QtQuick, Controls, Dialogs, Layouts, Shapes) et plugins de
+#   plateforme Qt, chargés à l’exécution ;
+# - nodejs >= 20.10 pour les attributs d’import « with { type: 'json' } » du moteur (Node 18 les refuse) ;
+# - SuperCollider et la couche JACK de PipeWire, lancés par le moteur et par usr/bin/scmixer (pw-jack).
+qml='qml6-module-qtcore, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window'
+size=$(du -sk --exclude=DEBIAN "$stage" | cut -f1)
 cat >"$stage/DEBIAN/control" <<CONTROL
 Package: scmixer
 Version: $version
@@ -44,7 +63,8 @@ Architecture: $arch
 Maintainer: SCMixer <noreply@users.noreply.github.com>
 Section: sound
 Priority: optional
-Depends: libc6 (>= 2.38), libstdc++6 (>= 14), libgcc-s1, nodejs (>= 20.19), supercollider-language (>= 3.13), supercollider-server, pipewire-bin, pipewire-jack, libqt6core6t64 (>= 6.8), libqt6gui6, libqt6widgets6, libqt6network6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6websockets6, qt6-qpa-plugins, qml6-module-qtcore, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window
+Installed-Size: $size
+Depends: $libs, qt6-qpa-plugins, $qml, nodejs (>= 20.10), supercollider-language (>= 3.13), supercollider-server, pipewire-bin, pipewire-jack
 Recommends: qt6-wayland, qpwgraph
 Description: SCMixer pour PipeWire (version expérimentale)
  Interface Qt et moteur SuperCollider avec ports JACK sous PipeWire.

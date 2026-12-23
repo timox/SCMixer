@@ -1,0 +1,94 @@
+#!/bin/bash
+# Vérifie le paquet dans un conteneur Debian ou Ubuntu propre, comme le ferait un utilisateur :
+# installation par APT (dépendances résolues par la distribution), chargement de la fenêtre sans écran,
+# puis lancement complet (interface + moteur) sous PipeWire, démarrage de scsynth par l’API et arrêt.
+# Usage (root, conteneur jetable) : installer/linux/verifier-installation.sh ./SCMixer-X.Y.Z-Linux-amd64.deb
+set -euo pipefail
+deb=$(readlink -f "$1")
+export DEBIAN_FRONTEND=noninteractive
+. /etc/os-release
+echo "== $PRETTY_NAME"
+apt-get update -q
+apt-get install -y --no-install-recommends "$deb"
+dpkg -s scmixer | grep -E '^(Version|Depends):'
+if ldd /usr/lib/scmixer/scmixer | grep 'not found'; then
+    echo "Bibliothèques introuvables après installation" >&2
+    exit 1
+fi
+# Session de test seulement : serveur PipeWire sans matériel (pilote factice), gestionnaire de session et bus D-Bus.
+apt-get install -y --no-install-recommends pipewire wireplumber dbus-daemon
+# sclang (QtWebEngine) refuse de démarrer en root : les essais tournent sous un compte ordinaire.
+id musicien >/dev/null 2>&1 || useradd -m musicien
+exec runuser -u musicien -- bash -euo pipefail -c '
+cd
+export XDG_RUNTIME_DIR=$HOME/run QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+logs() {
+    for f in scmixer.log pipewire.log wireplumber.log; do
+        echo "--- $f"
+        cat "$f" 2>/dev/null || true
+    done
+}
+fail() {
+    echo "ÉCHEC : $*" >&2
+    logs
+    exit 1
+}
+scmixer --check-qml || fail "chargement QML sans écran"
+
+dbus-daemon --session --fork --address="unix:path=$XDG_RUNTIME_DIR/bus"
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+pipewire >pipewire.log 2>&1 &
+for _ in $(seq 20); do pw-cli info 0 >/dev/null 2>&1 && break; sleep 0.5; done
+pw-cli info 0 >/dev/null 2>&1 || fail "PipeWire ne répond pas"
+wireplumber >wireplumber.log 2>&1 &
+
+scmixer >scmixer.log 2>&1 &
+app=$!
+# Requête locale à l’API du moteur : affiche le statut HTTP et le corps, échoue hors 2xx.
+api() {
+    node -e "
+const [method, path, body] = process.argv.slice(1);
+fetch(\"http://127.0.0.1:3100/api\" + path, {
+  method,
+  headers: { \"content-type\": \"application/json\" },
+  body: body || undefined,
+})
+  .then(async (r) => {
+    const text = await r.text();
+    console.log(text);
+    process.exit(r.ok ? 0 : 1);
+  })
+  .catch((e) => {
+    console.error(e.message);
+    process.exit(2);
+  });
+" "$@"
+}
+for _ in $(seq 60); do api GET /state >/dev/null 2>&1 && break; sleep 0.5; done
+api GET /state >/dev/null || fail "l’API du moteur ne répond pas sur 127.0.0.1:3100"
+echo "API du moteur joignable"
+api POST /sources "{\"name\":\"Essai\",\"firstChannel\":1,\"width\":2}" >/dev/null || fail "création d’une tranche stéréo"
+api POST /engine/start >start.json || fail "démarrage du moteur : $(cat start.json)"
+status=$(node -p "require(\"./start.json\").status")
+[ "$status" = running ] || fail "moteur dans l’état $status : $(cat start.json)"
+echo "Moteur démarré (scsynth $(node -p "require(\"./start.json\").scsynthPid"))"
+# Les ports du client JACK peuvent apparaître dans PipeWire un peu après la réponse de démarrage.
+ports() {
+    pw-link -o | grep -qx SCMixer:out_1 && pw-link -i | grep -qx SCMixer:in_1
+}
+for _ in $(seq 20); do ports && break; sleep 0.5; done
+ports || fail "ports JACK SCMixer:in_1 ou SCMixer:out_1 absents de PipeWire : $(pw-link -io | head -20)"
+echo "Ports JACK SCMixer présents dans PipeWire"
+
+# Fermer SCMixer arrête son moteur : plus aucun scsynth ne doit rester (procps absent des images minimales).
+scsynth_actif() {
+    grep -qx scsynth /proc/[0-9]*/comm 2>/dev/null
+}
+kill -TERM "$app"
+code=0
+wait "$app" || code=$?
+for _ in $(seq 20); do scsynth_actif || break; sleep 0.5; done
+scsynth_actif && fail "scsynth encore actif après la fermeture (code de sortie $code)"
+echo "SCMixer fermé (code $code), moteur arrêté"
+'

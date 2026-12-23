@@ -31,7 +31,7 @@ Un couloir peut se diviser en branches, puis les réunir.Sur ce principe on peut
 
 Des sondes se posent sur les liaisons de la carte. Placées avant et après un effet, elles montrent s’il sature.
 
-SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio), qui amène Mixxx et Renoise sur des entrées distinctes. La branche de développement fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13. [Modes audio](docs/asio-direct.md)
+SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio), qui amène Mixxx et Renoise sur des entrées distinctes. La branche de développement fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13 et Ubuntu 26.04. [Modes audio](docs/asio-direct.md)
 
 ## Générer un outil audio autonome pour Windows
 
