@@ -41,7 +41,15 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
 verify = ["--verify-touchosc-audio"] if os.environ.get("VERIFY_TOUCHOSC_AUDIO") == "true" else []
 for option in [[],["--generic"]]:
-    run(exe.resolve(),"--test",*verify,*option,env=env)
+    report = Path("touchosc-audio-test.txt")
+    if verify:
+        report.unlink(missing_ok=True)
+    try:
+        run(exe.resolve(),"--test",*verify,*option,env=env)
+    finally:
+        if verify and report.is_file():
+            print(report.read_text(encoding="utf-8"), flush=True)
+            shutil.copy2(report, out/("touchosc-audio-x64.txt" if option else "touchosc-audio-native.txt"))
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())

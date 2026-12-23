@@ -116,14 +116,17 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
     }
     const int initialLevel = (*level)->value();
     (*level)->setValue((*level)->maximum());
-    float in[2 * inputStrips][64]{}, out[4][64]{};
+    float source[2 * inputStrips][64]{}, in[2 * inputStrips][64]{}, out[4][64]{};
     for (int c = 0; c < 2 * inputStrips; ++c)
         for (int n = 0; n < 64; ++n)
-            in[c][n] = .08f * std::sin(2 * M_PI * (c + 1) * n / 64.);
+            source[c][n] = .08f * std::sin(2 * M_PI * (c + 1) * n / 64.);
     auto render = [&] {
         data.pending = false;
-        for (int block = 0; block < 100; ++block)
+        for (int block = 0; block < 100; ++block) {
+            // The console processes its input buffer in place.
+            std::memcpy(in, source, sizeof in);
             audio.process(in, out, 0, 64);
+        }
         double energy = 0;
         for (float sample : out[0])
             energy += sample * sample;
@@ -142,8 +145,13 @@ static bool testTouchOscSignal(Window &w, Audio &audio)
         for (int k = 0; k < Count; ++k)
             data.strip[i].p[k] = original[i][k];
     data.pending = false;
-    std::fprintf(stdout, "TouchOSC: %d stereo probes, signal energy %.9g -> %.9g via level control\n",
-                 received ? inputStrips + 2 : 0, full, reduced);
+    QFile report("touchosc-audio-test.txt");
+    if (!report.open(QIODevice::WriteOnly | QIODevice::Text))
+        return false;
+    QTextStream log(&report);
+    log << "Stereo probes with signal: " << (received ? inputStrips + 2 : 0) << '\n'
+        << "Master energy at 0 dB: " << full << '\n'
+        << "Master energy with first deck fader at minimum: " << reduced << '\n';
     return received && linked;
 }
 

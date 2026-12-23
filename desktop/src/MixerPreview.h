@@ -838,12 +838,17 @@ public:
                 errorMessage(tr("Choisissez un fichier .tosc lisible de 64 Kio maximum."));
                 return;
             }
+            const auto importedRevision = layoutRevision;
             auto body = revisions();
             body.insert("file", QString::fromLatin1(bytes.toBase64()));
             perform(ModelAction::ImportTouchOsc, body, tr("Vérification de la maquette TouchOSC…"),
                     [=](const QJsonObject &value) {
                         if (conflicted || !synchronization.isEmpty())
                             return;
+                        if (layoutRevision != importedRevision) {
+                            errorMessage(tr("La maquette a changé pendant l’import. Relancez l’import TouchOSC."));
+                            return;
+                        }
                         const auto layout = value["touchosc"].toObject();
                         if (!layout["items"].isObject()) {
                             errorMessage(tr("Le moteur n’a pas renvoyé la maquette TouchOSC validée."));
