@@ -159,14 +159,17 @@ struct Window : PortableWindow
     }
 };
 
-static int firstOutput(bool master)
+// Logical output channels written by the output lanes: the smoke test reads all of them, since a model may route
+// its sources to Cue only.
+static std::vector<int> routedOutputs()
 {
+    std::vector<int> outputs;
     for (int l = 0; l < graph::laneCount; ++l)
-        if (graph::lanes[l].kind == graph::Output && (!master || std::string(graph::lanes[l].id) == "lane-master"))
+        if (graph::lanes[l].kind == graph::Output)
             for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s)
-                if (graph::sends[s].physical >= 0)
-                    return graph::sends[s].physical;
-    return master ? firstOutput(false) : -1;
+                for (int c = 0; graph::sends[s].physical >= 0 && c < graph::sends[s].width; ++c)
+                    outputs.push_back(graph::sends[s].physical + c);
+    return outputs;
 }
 // First source that reaches an output by its direct stereo send: its fader acts on that output (a send to a bus is
 // taken before the Mix volume, as in SCMixer). Returns the source lane and the logical output, or -1.
@@ -220,8 +223,9 @@ static bool testAudio(Window &w, Audio &audio)
     });
     // Without a direct route from a source to an output, only the probes and the output signal are qualified.
     const bool route = source >= 0 && level != faders.cend();
-    const int out = route ? routed : firstOutput(true);
-    if (out < 0)
+    // With the fader's route, its output; otherwise every routed output.
+    const auto measured = route ? std::vector<int>{routed} : routedOutputs();
+    if (measured.empty())
         return false;
     audible(data);
     const double initialLevel = route ? (*level)->value() : 0;
@@ -239,8 +243,9 @@ static bool testAudio(Window &w, Audio &audio)
             audio.process(in, output, 0, 64);
         }
         double energy = 0;
-        for (float sample : output[out])
-            energy += sample * sample;
+        for (const int out : measured)
+            for (float sample : output[out])
+                energy += sample * sample;
         return energy;
     };
     const auto full = render();
@@ -379,7 +384,6 @@ int test(Window &w, bool verifyAudio)
     }
     d.frames = 256;
     Driver::current = &d;
-    const int out = firstOutput(true), outSlot = d.slot[Driver::ins + out];
     auto play = [&] {
         for (int n = 0; n < 100; n++) {
             for (int c = 0; c < channels; c++)
@@ -392,10 +396,13 @@ int test(Window &w, bool verifyAudio)
     };
     play();
     double energy = 0;
-    for (int j = 0; j < 256; ++j) {
-        if (!std::isfinite(pages[outSlot][j]))
-            return 3;
-        energy += pages[outSlot][j] * pages[outSlot][j];
+    for (const int out : routedOutputs()) {
+        const int slot = d.slot[Driver::ins + out];
+        for (int j = 0; j < 256; ++j) {
+            if (!std::isfinite(pages[slot][j]))
+                return 3;
+            energy += pages[slot][j] * pages[slot][j];
+        }
     }
     if (!(energy > 0))
         return 4;
