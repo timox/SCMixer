@@ -1,8 +1,8 @@
 {
   "id": "preset-1",
-  "revision": "0d2ed4bdd4a5ba2a732c20d924d6fda7dbd0c8293693f1a2078d3fde7e01fc87",
+  "revision": "fb2cd79f1a747fc2e52b994fb91d1632d727321bfcc502366089c7795dc4754f",
   "maquette": {
-    "revision": "0d2ed4bdd4a5ba2a732c20d924d6fda7dbd0c8293693f1a2078d3fde7e01fc87",
+    "revision": "fb2cd79f1a747fc2e52b994fb91d1632d727321bfcc502366089c7795dc4754f",
     "layoutRevision": "",
     "layout": {},
     "icon": ""
@@ -179,7 +179,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-922a7ae6-8483-4964-830b-7d8d3843deff",
+            "id": "step-daaf2a24-65d9-4176-ba04-5197098772b9",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -242,7 +242,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-6f0c65ac-40ec-4b6d-a8c5-faaf847ac942",
+            "id": "step-355ce314-7aa6-4d9b-865d-308504274563",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -532,7 +532,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-67ee625b-5195-4b8b-832b-59817f17aea3",
+            "id": "step-adb34ab3-231e-4d83-8b11-d052aa4f4b6c",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -595,7 +595,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-2b9000bc-2248-4666-9ecc-94e479c1b60b",
+            "id": "step-fa708dda-de91-4e7a-a47a-fd1d688fcd3f",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -885,7 +885,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-27472b0c-a4a0-4857-980c-50a619c01b43",
+            "id": "step-318e40cd-80c6-43f6-b441-f319496b4c1c",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -948,7 +948,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-195f8525-f98b-4d93-9e8d-0b4bb6fce9b5",
+            "id": "step-270d2380-c154-4570-a716-fa8a192c975e",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1238,7 +1238,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-4789012f-36b7-4cd4-b953-fe17170b9b7a",
+            "id": "step-bfdb2ec9-c413-4421-9c3d-5519a1f7def0",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1301,7 +1301,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-c7adf111-d317-470f-aa5b-d6dcb1c53b26",
+            "id": "step-08fa4cab-d7b8-4878-ba0e-d41328946f26",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1580,132 +1580,6 @@
         "busCount": 0,
         "ops": [
           {
-            "kind": "outputInfraHpf",
-            "id": "step-lane-master-infraHpf",
-            "bus": 0,
-            "definition": "mx_output_infraHpf",
-            "args": {
-              "infraHpfEnabled": 0,
-              "infraHpfHz": 25,
-              "infraHpfMul": 1,
-              "infraHpfAdd": 0,
-              "infraHpfControlLag": 0
-            },
-            "def": 4,
-            "family": "output.infraHpf",
-            "familyName": "Passe-haut infra",
-            "sheet": {
-              "scope": "output",
-              "stage": "infraHpf"
-            },
-            "controls": [
-              {
-                "control": "infraHpfEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "infraHpfHz",
-                "label": "Fréquence",
-                "type": "number",
-                "min": 20,
-                "max": 200,
-                "log": true,
-                "unit": "Hz",
-                "group": "main"
-              },
-              {
-                "control": "infraHpfMul",
-                "label": "Gain",
-                "type": "number",
-                "min": 0,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "infraHpfAdd",
-                "label": "Décalage",
-                "type": "number",
-                "min": -1,
-                "max": 1,
-                "group": "advanced"
-              },
-              {
-                "control": "infraHpfControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
-          {
-            "kind": "outputSideHpf",
-            "id": "step-lane-master-sideHpf",
-            "bus": 0,
-            "definition": "mx_output_sideHpf",
-            "args": {
-              "sideHpfEnabled": 0,
-              "sideHpfHz": 100,
-              "sideHpfMul": 1,
-              "sideHpfAdd": 0,
-              "sideHpfControlLag": 0
-            },
-            "def": 5,
-            "family": "output.sideHpf",
-            "familyName": "Passe-haut latéral",
-            "sheet": {
-              "scope": "output",
-              "stage": "sideHpf"
-            },
-            "controls": [
-              {
-                "control": "sideHpfEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "sideHpfHz",
-                "label": "Fréquence",
-                "type": "number",
-                "min": 20,
-                "max": 1000,
-                "log": true,
-                "unit": "Hz",
-                "group": "main"
-              },
-              {
-                "control": "sideHpfMul",
-                "label": "Gain",
-                "type": "number",
-                "min": 0,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "sideHpfAdd",
-                "label": "Décalage",
-                "type": "number",
-                "min": -1,
-                "max": 1,
-                "group": "advanced"
-              },
-              {
-                "control": "sideHpfControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
-          {
             "kind": "outputEq",
             "id": "step-lane-master-eq",
             "bus": 0,
@@ -1834,7 +1708,7 @@
               "eqBand8Q": 0.71,
               "eqBand8Gain": 0
             },
-            "def": 6,
+            "def": 4,
             "family": "output.eq",
             "familyName": "Égaliseur",
             "sheet": {
@@ -2740,7 +2614,7 @@
               "mixVolume": 1,
               "mixControlLag": 0
             },
-            "def": 7,
+            "def": 5,
             "family": "output.mix",
             "familyName": "Volume",
             "sheet": {
@@ -2760,58 +2634,6 @@
               },
               {
                 "control": "mixControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
-          {
-            "kind": "outputClipper",
-            "id": "step-lane-master-clipper",
-            "bus": 0,
-            "definition": "mx_output_clipper",
-            "args": {
-              "clipperEnabled": 0,
-              "clipperLo": -1,
-              "clipperHi": 1,
-              "clipperControlLag": 0
-            },
-            "def": 8,
-            "family": "output.clipper",
-            "familyName": "Écrêteur",
-            "sheet": {
-              "scope": "output",
-              "stage": "clipper"
-            },
-            "controls": [
-              {
-                "control": "clipperEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "clipperLo",
-                "label": "Seuil bas",
-                "type": "number",
-                "min": -4,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "clipperHi",
-                "label": "Seuil haut",
-                "type": "number",
-                "min": -4,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "clipperControlLag",
                 "label": "Lissage",
                 "type": "number",
                 "min": 0,
@@ -2840,132 +2662,6 @@
         "outputId": "cue",
         "busCount": 0,
         "ops": [
-          {
-            "kind": "outputInfraHpf",
-            "id": "step-lane-cue-infraHpf",
-            "bus": 0,
-            "definition": "mx_output_infraHpf",
-            "args": {
-              "infraHpfEnabled": 0,
-              "infraHpfHz": 25,
-              "infraHpfMul": 1,
-              "infraHpfAdd": 0,
-              "infraHpfControlLag": 0
-            },
-            "def": 4,
-            "family": "output.infraHpf",
-            "familyName": "Passe-haut infra",
-            "sheet": {
-              "scope": "output",
-              "stage": "infraHpf"
-            },
-            "controls": [
-              {
-                "control": "infraHpfEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "infraHpfHz",
-                "label": "Fréquence",
-                "type": "number",
-                "min": 20,
-                "max": 200,
-                "log": true,
-                "unit": "Hz",
-                "group": "main"
-              },
-              {
-                "control": "infraHpfMul",
-                "label": "Gain",
-                "type": "number",
-                "min": 0,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "infraHpfAdd",
-                "label": "Décalage",
-                "type": "number",
-                "min": -1,
-                "max": 1,
-                "group": "advanced"
-              },
-              {
-                "control": "infraHpfControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
-          {
-            "kind": "outputSideHpf",
-            "id": "step-lane-cue-sideHpf",
-            "bus": 0,
-            "definition": "mx_output_sideHpf",
-            "args": {
-              "sideHpfEnabled": 0,
-              "sideHpfHz": 100,
-              "sideHpfMul": 1,
-              "sideHpfAdd": 0,
-              "sideHpfControlLag": 0
-            },
-            "def": 5,
-            "family": "output.sideHpf",
-            "familyName": "Passe-haut latéral",
-            "sheet": {
-              "scope": "output",
-              "stage": "sideHpf"
-            },
-            "controls": [
-              {
-                "control": "sideHpfEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "sideHpfHz",
-                "label": "Fréquence",
-                "type": "number",
-                "min": 20,
-                "max": 1000,
-                "log": true,
-                "unit": "Hz",
-                "group": "main"
-              },
-              {
-                "control": "sideHpfMul",
-                "label": "Gain",
-                "type": "number",
-                "min": 0,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "sideHpfAdd",
-                "label": "Décalage",
-                "type": "number",
-                "min": -1,
-                "max": 1,
-                "group": "advanced"
-              },
-              {
-                "control": "sideHpfControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
           {
             "kind": "outputEq",
             "id": "step-lane-cue-eq",
@@ -3095,7 +2791,7 @@
               "eqBand8Q": 0.71,
               "eqBand8Gain": 0
             },
-            "def": 6,
+            "def": 4,
             "family": "output.eq",
             "familyName": "Égaliseur",
             "sheet": {
@@ -4001,7 +3697,7 @@
               "mixVolume": 1,
               "mixControlLag": 0
             },
-            "def": 7,
+            "def": 5,
             "family": "output.mix",
             "familyName": "Volume",
             "sheet": {
@@ -4021,58 +3717,6 @@
               },
               {
                 "control": "mixControlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
-              }
-            ]
-          },
-          {
-            "kind": "outputClipper",
-            "id": "step-lane-cue-clipper",
-            "bus": 0,
-            "definition": "mx_output_clipper",
-            "args": {
-              "clipperEnabled": 0,
-              "clipperLo": -1,
-              "clipperHi": 1,
-              "clipperControlLag": 0
-            },
-            "def": 8,
-            "family": "output.clipper",
-            "familyName": "Écrêteur",
-            "sheet": {
-              "scope": "output",
-              "stage": "clipper"
-            },
-            "controls": [
-              {
-                "control": "clipperEnabled",
-                "label": "Activé",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "clipperLo",
-                "label": "Seuil bas",
-                "type": "number",
-                "min": -4,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "clipperHi",
-                "label": "Seuil haut",
-                "type": "number",
-                "min": -4,
-                "max": 4,
-                "group": "main"
-              },
-              {
-                "control": "clipperControlLag",
                 "label": "Lissage",
                 "type": "number",
                 "min": 0,
@@ -4198,23 +3842,11 @@
         "width": 2
       },
       {
-        "name": "mx_output_infraHpf",
-        "width": 2
-      },
-      {
-        "name": "mx_output_sideHpf",
-        "width": 2
-      },
-      {
         "name": "mx_output_eq",
         "width": 2
       },
       {
         "name": "mx_output_mix",
-        "width": 2
-      },
-      {
-        "name": "mx_output_clipper",
         "width": 2
       }
     ]
@@ -4385,70 +4017,6 @@
           "key": "mix.cue",
           "name": "Cue",
           "brick": "switch"
-        }
-      ]
-    },
-    {
-      "id": "output.infraHpf",
-      "name": "Passe-haut infra",
-      "movable": false,
-      "params": [
-        {
-          "key": "output.infraHpf.infraHpfEnabled",
-          "name": "Activé",
-          "brick": "switch"
-        },
-        {
-          "key": "output.infraHpf.infraHpfHz",
-          "name": "Fréquence",
-          "brick": "knob"
-        },
-        {
-          "key": "output.infraHpf.infraHpfMul",
-          "name": "Gain",
-          "brick": "knob"
-        },
-        {
-          "key": "output.infraHpf.infraHpfAdd",
-          "name": "Décalage",
-          "brick": "knob"
-        },
-        {
-          "key": "output.infraHpf.infraHpfControlLag",
-          "name": "Lissage",
-          "brick": "knob"
-        }
-      ]
-    },
-    {
-      "id": "output.sideHpf",
-      "name": "Passe-haut latéral",
-      "movable": false,
-      "params": [
-        {
-          "key": "output.sideHpf.sideHpfEnabled",
-          "name": "Activé",
-          "brick": "switch"
-        },
-        {
-          "key": "output.sideHpf.sideHpfHz",
-          "name": "Fréquence",
-          "brick": "knob"
-        },
-        {
-          "key": "output.sideHpf.sideHpfMul",
-          "name": "Gain",
-          "brick": "knob"
-        },
-        {
-          "key": "output.sideHpf.sideHpfAdd",
-          "name": "Décalage",
-          "brick": "knob"
-        },
-        {
-          "key": "output.sideHpf.sideHpfControlLag",
-          "name": "Lissage",
-          "brick": "knob"
         }
       ]
     },
@@ -5088,33 +4656,6 @@
           "key": "output.mix.mute",
           "name": "Muet",
           "brick": "switch"
-        }
-      ]
-    },
-    {
-      "id": "output.clipper",
-      "name": "Écrêteur",
-      "movable": false,
-      "params": [
-        {
-          "key": "output.clipper.clipperEnabled",
-          "name": "Activé",
-          "brick": "switch"
-        },
-        {
-          "key": "output.clipper.clipperLo",
-          "name": "Seuil bas",
-          "brick": "knob"
-        },
-        {
-          "key": "output.clipper.clipperHi",
-          "name": "Seuil haut",
-          "brick": "knob"
-        },
-        {
-          "key": "output.clipper.clipperControlLag",
-          "name": "Lissage",
-          "brick": "knob"
         }
       ]
     }

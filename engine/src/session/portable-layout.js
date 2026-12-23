@@ -7,8 +7,9 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
-const knobs = ['classic', 'drag', 'stepper', 'arc'];
-const faders = ['classic', 'wide', 'bars'];
+const knobs = ['classic', 'drag', 'stepper', 'arc', 'dots', 'needle'];
+const faders = ['classic', 'wide', 'bars', 'slim', 'led'];
+const color = z.string().regex(/^#[0-9a-f]{6}$/);
 // Clé d'une famille de traitements du graphe portable (graphCatalog) ou d'un de ses réglages.
 const familyKey = z
   .string()
@@ -29,10 +30,17 @@ const brickSchema = z.strictObject({
         tab: z.int().min(0).max(6).optional(),
         knob: z.enum(knobs).optional(),
         fader: z.enum(faders).optional(),
+        // Titre du panneau et couleur d'accent du traitement dans le portable.
+        label: name(40).optional(),
+        color: color.optional(),
       }),
     )
     .optional(),
   constants: z.array(familyKey).max(512).optional(),
+  // Libellés des réglages affichés, par clé du catalogue (famille.réglage).
+  labels: z.record(familyKey, name(24)).optional(),
+  // Boutons « Fiche » des panneaux ; masqués avec false (la fiche reste dans le menu Fiches DSP de SCMixer).
+  sheets: z.boolean().optional(),
 });
 const layoutSchema = z.strictObject({
   interface: brickSchema.optional(),
@@ -137,11 +145,16 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (!family) fail('Traitement absent du modèle : ' + dsp + '.');
     if (brick.tab > tabs.length) fail('Onglet inexistant pour ' + family.name + '.');
     if (brick.tab && !family.movable) fail('Le traitement ' + family.name + ' reste dans l’onglet Mixeur.');
+    // Les branches gardent le nom de leurs bandes et l'égaliseur de sortie sa courbe : pas de titre de panneau.
+    if (brick.label && (dsp === 'band' || dsp === 'output.eq'))
+      fail('Le traitement ' + family.name + ' n’a pas de titre de panneau.');
   }
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
   for (const key of style.constants ?? [])
     if (!params.has(key)) fail('Constante d’un réglage absent du modèle : ' + key + '.');
   if (new Set(style.constants).size !== (style.constants ?? []).length) fail('Constante répétée.');
+  for (const key of Object.keys(style.labels ?? {}))
+    if (!params.has(key)) fail('Libellé d’un réglage absent du modèle : ' + key + '.');
   if (!icon) return;
   const bytes = Buffer.from(icon, 'base64');
   if (bytes.length < 6 || bytes.length > 40 * 1024 || bytes.readUInt16LE(0) || bytes.readUInt16LE(2) !== 1)

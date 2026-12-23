@@ -1,6 +1,9 @@
 #pragma once
 #include <memory>
 #include <QtEndian>
+#include <QColorDialog>
+#include <QLineEdit>
+#include <QScrollBar>
 #include "ApiClient.h"
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 
@@ -223,10 +226,11 @@ private:
                 box->addItem(labels[i], values[i]);
         };
         const QStringList knobLabels{tr("Classique"), tr("Valeur à glisser"), tr("Valeur avec − et +"),
-                                     tr("Grand arc")},
-            knobValues{"classic", "drag", "stepper", "arc"};
-        const QStringList faderLabels{tr("Classique"), tr("Large gradué"), tr("Barre horizontale")},
-            faderValues{"classic", "wide", "bars"};
+                                     tr("Grand arc"), tr("Anneau de points"), tr("Aiguille")},
+            knobValues{"classic", "drag", "stepper", "arc", "dots", "needle"};
+        const QStringList faderLabels{tr("Classique"), tr("Large gradué"), tr("Barre horizontale"), tr("Fin"),
+                                      tr("Colonne LED")},
+            faderValues{"classic", "wide", "bars", "slim", "led"};
         auto choose = [](QComboBox *box, const QString &value) {
             box->setCurrentIndex(qMax(0, box->findData(value)));
         };
@@ -249,6 +253,11 @@ private:
         bricksForm->addRow(tr("Potentiomètres"), knob);
         bricksForm->addRow(tr("Faders"), fader);
         bricksForm->addRow(tr("Sondes"), probe);
+        auto sheetsShown = new QCheckBox(tr("Boutons Fiche dans les panneaux"));
+        sheetsShown->setObjectName("brick-sheets");
+        sheetsShown->setToolTip(tr("Les fiches restent accessibles depuis le menu Fiches DSP de SCMixer."));
+        sheetsShown->setChecked(saved["sheets"].toBool(true));
+        bricksForm->addRow(sheetsShown);
         deck->addWidget(bricks);
 
         auto tabBox = new QGroupBox(tr("Onglets ajoutés après Mixeur (6 au plus)"));
@@ -274,12 +283,22 @@ private:
         {
             QString id;
             QComboBox *tab = nullptr, *knob = nullptr, *fader = nullptr;
-            QList<QPair<QString, QCheckBox *>> params;
+            QLineEdit *title = nullptr;
+            QPushButton *color = nullptr;
+            struct Param
+            {
+                QString key;
+                QCheckBox *shown;
+                QLineEdit *label;
+            };
+            QList<Param> params;
         };
         QList<Family> families;
         const auto dspSaved = saved["dsp"].toObject();
+        const auto labelsSaved = saved["labels"].toObject();
         auto constantsHelp = new QLabel(tr("Décochez un réglage pour le figer à la valeur du modèle. Il disparaît de "
-                                           "l’interface et figure dans la Notice."));
+                                           "l’interface et figure dans la Notice. Le champ à côté renomme le "
+                                           "réglage dans le portable."));
         constantsHelp->setWordWrap(true);
         deck->addWidget(constantsHelp);
         for (const auto &item : catalog) {
@@ -289,6 +308,38 @@ private:
             box->setObjectName("brick-dsp-" + family.id);
             auto form = new QFormLayout(box);
             const auto style = dspSaved[family.id].toObject();
+            // Branch columns keep the names of their bands and the output equalizer its curve: no panel title.
+            if (family.id != "band" && family.id != "output.eq") {
+                family.title = new QLineEdit(style["label"].toString());
+                family.title->setObjectName("brick-title-" + family.id);
+                family.title->setPlaceholderText(entry["name"].toString());
+                family.title->setMaxLength(40);
+                form->addRow(tr("Titre"), family.title);
+            }
+            family.color = new QPushButton;
+            family.color->setObjectName("brick-color-" + family.id);
+            family.color->setProperty("chosen", style["color"].toString());
+            auto showColor = [button = family.color] {
+                const auto chosen = button->property("chosen").toString();
+                button->setText(chosen.isEmpty() ? tr("Couleur du thème") : chosen);
+                button->setStyleSheet(chosen.isEmpty() ? QString() : "border-left:14px solid " + chosen);
+            };
+            showColor();
+            connect(family.color, &QPushButton::clicked, &dialog, [&dialog, button = family.color, showColor] {
+                const QColor initial(button->property("chosen").toString());
+                QColorDialog picker(initial.isValid() ? initial : QColor("#8fd3dc"), &dialog);
+                picker.setWindowTitle(tr("Couleur du traitement"));
+                auto reset = new QPushButton(tr("Couleur du thème"));
+                picker.layout()->addWidget(reset);
+                connect(reset, &QPushButton::clicked, &picker, [&picker, button] {
+                    button->setProperty("chosen", QString());
+                    picker.reject();
+                });
+                if (picker.exec() == QDialog::Accepted)
+                    button->setProperty("chosen", picker.selectedColor().name(QColor::HexRgb));
+                showColor();
+            });
+            form->addRow(tr("Couleur"), family.color);
             if (entry["movable"].toBool()) {
                 family.tab = new QComboBox;
                 family.tab->setObjectName("brick-tab-" + family.id);
@@ -323,9 +374,16 @@ private:
                 check->setObjectName("brick-param-" + key);
                 check->setChecked(!constants.contains(key));
                 check->setToolTip(key);
-                grid->addWidget(check, index / 2, index % 2);
+                auto label = new QLineEdit(labelsSaved[key].toString());
+                label->setObjectName("brick-label-" + key);
+                label->setPlaceholderText(object["name"].toString());
+                label->setMaxLength(24);
+                label->setEnabled(check->isChecked());
+                connect(check, &QCheckBox::toggled, label, &QWidget::setEnabled);
+                grid->addWidget(check, index, 0);
+                grid->addWidget(label, index, 1);
                 ++index;
-                family.params.append({key, check});
+                family.params.append({key, check, label});
             }
             form->addRow(shown);
             deck->addWidget(box);
@@ -444,14 +502,22 @@ private:
             choose(knob, "classic");
             choose(fader, "classic");
             choose(probe, "spectrogram");
+            sheetsShown->setChecked(true);
             tabList->clear();
             for (auto &family : families) {
                 if (family.knob)
                     family.knob->setCurrentIndex(0);
                 if (family.fader)
                     family.fader->setCurrentIndex(0);
-                for (const auto &param : std::as_const(family.params))
-                    param.second->setChecked(true);
+                if (family.title)
+                    family.title->clear();
+                family.color->setProperty("chosen", QString());
+                family.color->setText(tr("Couleur du thème"));
+                family.color->setStyleSheet({});
+                for (const auto &param : std::as_const(family.params)) {
+                    param.shown->setChecked(true);
+                    param.label->clear();
+                }
             }
             fillTabs();
             for (auto &family : families)
@@ -498,6 +564,8 @@ private:
                 interface["fader"] = fader->currentData().toString();
             if (probe->currentData().toString() != "spectrogram")
                 interface["probe"] = probe->currentData().toString();
+            if (!sheetsShown->isChecked())
+                interface["sheets"] = false;
             QJsonArray tabs;
             QSet<QString> names;
             for (int i = 0; i < tabList->count(); ++i) {
@@ -511,7 +579,7 @@ private:
             }
             if (!tabs.isEmpty())
                 interface["tabs"] = tabs;
-            QJsonObject dsp;
+            QJsonObject dsp, labels;
             QJsonArray fixed;
             for (const auto &family : std::as_const(families)) {
                 QJsonObject style;
@@ -521,16 +589,25 @@ private:
                     style["knob"] = family.knob->currentData().toString();
                 if (family.fader && !family.fader->currentData().toString().isEmpty())
                     style["fader"] = family.fader->currentData().toString();
+                if (const auto title = family.title ? family.title->text().trimmed() : QString(); !title.isEmpty())
+                    style["label"] = title;
+                if (const auto chosen = family.color->property("chosen").toString(); !chosen.isEmpty())
+                    style["color"] = chosen;
                 if (!style.isEmpty())
                     dsp[family.id] = style;
-                for (const auto &[key, check] : family.params)
-                    if (!check->isChecked())
-                        fixed.append(key);
+                for (const auto &param : family.params) {
+                    if (!param.shown->isChecked())
+                        fixed.append(param.key);
+                    else if (const auto label = param.label->text().trimmed(); !label.isEmpty())
+                        labels[param.key] = label;
+                }
             }
             if (!dsp.isEmpty())
                 interface["dsp"] = dsp;
             if (!fixed.isEmpty())
                 interface["constants"] = fixed;
+            if (!labels.isEmpty())
+                interface["labels"] = labels;
             QJsonObject options;
             if (!interface.isEmpty())
                 options["interface"] = interface;
@@ -560,13 +637,39 @@ private:
                 options.insert("columnLabels", namedColumns);
             return options;
         };
+        // One strip at a time keeps the attention on the panels being worked on; the maquette applies to every strip.
+        auto focusRow = new QHBoxLayout;
+        auto focus = new QComboBox;
+        focus->setObjectName("live-strip-focus");
+        focus->addItem(tr("Toutes les tranches"), -1);
+        focusRow->addWidget(new QLabel(tr("Aperçu")));
+        focusRow->addWidget(focus);
+        auto focusHint = new QLabel(tr("Les réglages de la maquette s’appliquent à toutes les tranches."));
+        focusHint->setWordWrap(true);
+        focusRow->addWidget(focusHint, 1);
+        panel->addLayout(focusRow);
         auto live = new QScrollArea;
         live->setObjectName("live-mixer-layout");
         live->setWidgetResizable(true);
         panel->addWidget(live, 1);
+        auto applyFocus = [live, focus] {
+            if (!live->widget())
+                return;
+            const int strip = focus->currentData().toInt();
+            for (auto *box : live->widget()->findChildren<QGroupBox *>())
+                if (box->objectName() == "mixer-strip" || box->objectName() == "mixer-band")
+                    box->setVisible(strip < 0 || box->property("mixerStrip").toInt() == strip);
+        };
         std::unique_ptr<Mixer::ValueStore> liveValues;
         auto refresh = [&] {
+            // The redrawn preview keeps its tab and scroll position: the panel being edited stays in view.
+            const int across = live->horizontalScrollBar()->value(), down = live->verticalScrollBar()->value();
             auto old = live->takeWidget();
+            // Each mixer page and each output equalizer scrolls on its own: their offsets are kept in order.
+            QList<QPoint> offsets;
+            if (old)
+                for (auto *area : old->findChildren<QScrollArea *>())
+                    offsets.append({area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
             auto previousTabs = old ? old->findChild<QTabWidget *>() : nullptr;
             const int tab = previousTabs ? previousTabs->currentIndex() : 0;
             delete old;
@@ -575,16 +678,50 @@ private:
             live->setWidget(widget);
             if (auto tabs = widget->findChild<QTabWidget *>())
                 tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
+            const int selected = focus->currentData().toInt();
+            const QSignalBlocker blocker(focus);
+            while (focus->count() > 1)
+                focus->removeItem(1);
+            QSet<int> listed;
+            for (auto *box : widget->findChildren<QGroupBox *>("mixer-strip")) {
+                const int strip = box->property("mixerStrip").toInt();
+                if (!listed.contains(strip)) {
+                    listed.insert(strip);
+                    focus->addItem(box->title(), strip);
+                }
+            }
+            focus->setCurrentIndex(qMax(0, focus->findData(selected)));
+            applyFocus();
+            QTimer::singleShot(0, live, [live, across, down, offsets] {
+                live->horizontalScrollBar()->setValue(across);
+                live->verticalScrollBar()->setValue(down);
+                if (!live->widget())
+                    return;
+                const auto areas = live->widget()->findChildren<QScrollArea *>();
+                if (areas.size() != offsets.size())
+                    return;
+                for (qsizetype i = 0; i < areas.size(); ++i) {
+                    areas[i]->horizontalScrollBar()->setValue(offsets[i].x());
+                    areas[i]->verticalScrollBar()->setValue(offsets[i].y());
+                }
+            });
         };
+        connect(focus, &QComboBox::currentIndexChanged, &dialog, applyFocus);
         connect(&redraw, &QTimer::timeout, &dialog, refresh);
         for (auto *box : {knob, fader, probe})
             connect(box, &QComboBox::currentIndexChanged, &redraw, qOverload<>(&QTimer::start));
+        connect(sheetsShown, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
         for (auto &family : families) {
             for (auto *box : {family.tab, family.knob, family.fader})
                 if (box)
                     connect(box, &QComboBox::currentIndexChanged, &redraw, qOverload<>(&QTimer::start));
-            for (const auto &param : std::as_const(family.params))
-                connect(param.second, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
+            for (const auto &param : std::as_const(family.params)) {
+                connect(param.shown, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
+                connect(param.label, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
+            }
+            if (family.title)
+                connect(family.title, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
+            connect(family.color, &QPushButton::clicked, &redraw, qOverload<>(&QTimer::start));
         }
         connect(tabList, &QListWidget::itemChanged, &dialog, [&] {
             fillTabs();
@@ -625,7 +762,10 @@ private:
             dialog.accept();
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        dialog.resize((screen()->availableGeometry().size() * 0.9).boundedTo(QSize(1500, 850)));
+        // Full screen area: the controls and the preview side by side without losing the panel in view.
+        dialog.resize(screen()->availableGeometry().size());
+        dialog.setWindowState(dialog.windowState() | Qt::WindowMaximized);
+        split->setSizes({420, std::max(600, screen()->availableGeometry().width() - 420)});
         const auto result = dialog.exec();
         delete live->takeWidget();
         return result == QDialog::Accepted;

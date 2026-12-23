@@ -150,6 +150,39 @@ class Surface : public QWidget
         return Fader::styleOf(dspStyle(family)["fader"].toString(bricks["fader"].toString("classic")));
     }
     bool shown(const QString &key) const { return !constants.contains(key); }
+    // Label chosen in the maquette for a setting (family.control), else the engine's.
+    QString labelOf(const QString &family, const QString &control, const QString &fallback) const
+    {
+        return bricks["labels"][family + "." + control].toString(fallback);
+    }
+    QString titleOf(const QString &family, const QString &fallback) const
+    {
+        return dspStyle(family)["label"].toString(fallback);
+    }
+    // Name above a vertical fader renamed in the maquette (a horizontal bar draws its own name).
+    QLabel *faderCaption(Fader *fader, const QString &labelKey) const
+    {
+        if (!bricks["labels"].toObject().contains(labelKey) || fader->printsName())
+            return nullptr;
+        auto caption = new QLabel(fader->accessibleName());
+        caption->setObjectName("brick-fader-caption");
+        caption->setAlignment(Qt::AlignCenter);
+        caption->setWordWrap(true);
+        return caption;
+    }
+    // Sheet buttons of the panels, unless the maquette hides them.
+    bool sheets() const { return options.help && bricks["sheets"].toBool(true); }
+    // Accent of a family chosen in the maquette: widgets copy the palette, so the surface palette is tinted while
+    // the family's panel is built.
+    std::shared_ptr<void> tint(const QString &family)
+    {
+        const auto chosen = dspStyle(family)["color"].toString();
+        if (!QColor::isValidColorName(chosen))
+            return {};
+        auto saved = std::make_shared<Colors>(colors);
+        colors.accent = QColor::fromString(chosen);
+        return std::shared_ptr<void>(nullptr, [this, saved](void *) { colors = *saved; });
+    }
     static bool movable(const QString &family)
     {
         return family != "input" && family != "mix" && !family.startsWith("output.");
@@ -278,7 +311,10 @@ class Surface : public QWidget
         auto conversion = std::make_shared<Conversion>(current());
         auto scale = conversion->scale;
         scale.origin = conversion->fromAudio(start);
-        const auto title = control["label"].toString();
+        // A control driven by the executor (branch level) names its catalogue key apart from its DSP control.
+        const auto title = control.contains("labelKey")
+            ? bricks["labels"][control["labelKey"].toString()].toString(control["label"].toString())
+            : labelOf(family, control["control"].toString(), control["label"].toString());
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
             : new Knob(title, scale, scale.origin, colors, knobOf(family));
@@ -341,7 +377,7 @@ class Surface : public QWidget
     {
         auto frame = new Panel(title, colors);
         frame->setProperty("portableDsp", family);
-        if (options.help && !sheetRef.isEmpty()) {
+        if (sheets() && !sheetRef.isEmpty()) {
             auto sheet = new QToolButton;
             sheet->setObjectName("brick-sheet");
             sheet->setText(QObject::tr("Fiche"));
@@ -358,14 +394,15 @@ class Surface : public QWidget
     {
         const auto family = op["family"].toString();
         const auto id = laneId(strip);
-        auto frame = panel(op["familyName"].toString(family) + suffix, family, op["sheet"].toObject());
+        const auto tinted = tint(family);
+        auto frame = panel(titleOf(family, op["familyName"].toString(family)) + suffix, family, op["sheet"].toObject());
         bool any = false;
         // Inserted step (not a fixed stage): its active / bypassed state is an executor control.
         if (op["inserted"].toBool() && shown(family + ".active")) {
             expect(strip, valueKey(id, index, "@bypass"));
-            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"), QObject::tr("État de l’étape"),
-                                    QObject::tr("Actif"), QObject::tr("Contourné"),
-                                    value(valueKey(id, index, "@bypass")), true));
+            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"),
+                                    labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
+                                    QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true));
             any = true;
         }
         int cell = 0;
@@ -378,10 +415,11 @@ class Surface : public QWidget
             expect(strip, key);
             any = true;
             QWidget *widget;
-            if (control["type"] == "boolean")
-                widget = toggle(strip, key, control["label"].toString(), QObject::tr("Oui"), QObject::tr("Non"),
-                                value(key));
-            else
+            if (control["type"] == "boolean") {
+                // The switch shows its setting's name next to it; its position gives the state.
+                const auto title = labelOf(family, name, control["label"].toString());
+                widget = toggle(strip, key, title, title, title, value(key));
+            } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             frame->grid->addWidget(widget, cell / 4, cell % 4);
             ++cell;
@@ -432,6 +470,7 @@ class Surface : public QWidget
                     const QString &family, const QString &muteKey, bool laneMute)
     {
         const auto id = laneId(strip);
+        const auto tinted = tint(family);
         auto row = new QHBoxLayout;
         const auto faderControl = fader["control"].toString();
         if (faderOp >= 0 && shown(family + "." + faderControl)) {
@@ -440,6 +479,8 @@ class Surface : public QWidget
             auto control = static_cast<Fader *>(knob(strip, key, family, fader, faderArgs, value(key), true));
             control->setObjectName("brick-fader");
             auto faderColumn = new QVBoxLayout;
+            if (auto caption = faderCaption(control, family + "." + faderControl))
+                faderColumn->addWidget(caption);
             faderColumn->addWidget(control, 1);
             if (!control->printsValue()) {
                 auto text = new QLabel(control->text());
@@ -463,15 +504,15 @@ class Surface : public QWidget
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
-            switches->addWidget(toggle(strip, muteKey, QObject::tr("Muet"), QObject::tr("Muet"), QObject::tr("Muet"),
-                                       value(muteKey), false, lane));
+            const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
+            switches->addWidget(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane));
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
-            switches->addWidget(toggle(strip, key, QObject::tr("Départ Cue"), QObject::tr("Cue"), QObject::tr("Cue"),
-                                       value(key), true));
+            const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
+            switches->addWidget(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true));
         }
         stack->addLayout(switches);
         auto restore = new QPushButton(QObject::tr("Réinitialiser"));
@@ -504,6 +545,7 @@ class Surface : public QWidget
     QWidget *eqPreview(int strip, int index, const QJsonObject &op)
     {
         const auto id = laneId(strip);
+        const auto tinted = tint(op["family"].toString());
         const auto contract = options.eqContract["controls"].toObject();
         const auto args = op["args"].toObject();
         QJsonObject settings;
@@ -523,7 +565,20 @@ class Surface : public QWidget
             const auto field = QString::fromStdString(key);
             return value(valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1)));
         };
-        auto editor = new EqEditor(options.eqContract, settings, binding, colors, knobOf("output.eq"));
+        // Labels renamed in the maquette (output.eq.eq<Field>) replace those of the contract.
+        auto eqContract = options.eqContract;
+        auto eqLabels = eqContract["labels"].toObject();
+        for (auto it = contract.begin(); it != contract.end(); ++it) {
+            const auto custom
+                = bricks["labels"]["output.eq.eq" + it.key().left(1).toUpper() + it.key().mid(1)].toString();
+            if (custom.isEmpty())
+                continue;
+            auto entry = eqLabels[it.key()].toObject();
+            entry["label"] = custom;
+            eqLabels[it.key()] = entry;
+        }
+        eqContract["labels"] = eqLabels;
+        auto editor = new EqEditor(eqContract, settings, binding, colors, knobOf("output.eq"));
         editor->setParent(this);
         editor->hide();
         editors.append(editor);
@@ -581,7 +636,7 @@ class Surface : public QWidget
                 auto layout = new QVBoxLayout(slot);
                 layout->setContentsMargins(4, 8, 4, 4);
                 layout->setSpacing(4);
-                if (options.help) {
+                if (sheets()) {
                     // The level of a branch is the gain of its sum (mx_laneSum): sheet of that SynthDef.
                     auto sheet = new QToolButton;
                     sheet->setObjectName("brick-sheet");
@@ -639,14 +694,18 @@ class Surface : public QWidget
                 const auto key = valueKey(id, gain["op"].toInt(), gain["control"].toString());
                 const QJsonObject level{{"control", gain["control"]},
                                         {"label", QObject::tr("Niveau de la branche")},
+                                        {"labelKey", "band.level"},
                                         {"min", 0},
                                         {"max", 4},
                                         {"display", "db"}};
                 expect(strip, key);
+                const auto tinted = tint("band");
                 auto fader = knob(strip, key, "band", level, {}, value(key), true);
                 fader->setObjectName("brick-fader");
                 auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
                 layout->addStretch();
+                if (auto caption = faderCaption(static_cast<Fader *>(fader), "band.level"))
+                    layout->addWidget(caption);
                 layout->addWidget(fader, 1);
             }
         stack->addStretch();
@@ -697,7 +756,7 @@ class Surface : public QWidget
             area->setWidget(editors[i]);
             eqStack->addWidget(area);
         }
-        if (options.help) {
+        if (sheets()) {
             auto sheet = new QToolButton;
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP de l’égaliseur"));
