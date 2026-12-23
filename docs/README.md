@@ -11,6 +11,8 @@
 
 - [Utiliser le modèle quatre platines et rappeler les sorties physiques](mixxx-timoxvasio-scmixer.md#mixage-externe-sur-quatre-platines)
 
+- [Créer un module Windows autonome à partir d’un modèle (expérimental)](preparer-une-maquette-portable.md)
+
 ## Comprendre et vérifier le fonctionnement
 
 - [Essai DJM-600 et limites des sources](essai-djm600.md)

@@ -29,7 +29,9 @@ Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et
 
 ## Effets SC-DSP
 
-Les 26 effets se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
+Sur la branche de développement, les 36 effets de [SC-DSP 1.3.0](https://timox.github.io/sc-dsp/) se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
+
+Les dix ajouts sont Delay, Reverb, Chorus, Phaser, Auto Pan, Gate, De-esser, Frequency Shifter, Resonz et Stereo Width. [Réglages et limites](https://github.com/timox/SC-DSP/blob/main/EFFETS.md). Les cinq égaliseurs Faust de [Mix 3](https://github.com/timox/SC-DSP/tree/main/Mix3) se testent séparément.
 
 Pour l’API, utilisez le `variantId` et le `stage` de la bibliothèque de couloir. L’enveloppe de variante `source.lp` fournit les entrées, la sortie et le contournement. L’expression remplace entièrement le filtre natif. Les fiches sont indexées par `variant.def` sous `source.lp.scDsp` dans `GET /api/parameters`. L’import de scripts libres reste exclu. Pour actualiser le catalogue depuis les sources, exécutez `python3 sync.py --mixer ../SCMixer` dans SC-DSP puis régénérez les fixtures Qt.
 

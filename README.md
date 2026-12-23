@@ -33,45 +33,17 @@ Des sondes se posent sur les liaisons de la carte. Placées avant et après un e
 
 SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio), qui amène Mixxx et Renoise sur des entrées distinctes. La branche de développement fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13 et Ubuntu 26.04. [Modes audio](docs/asio-direct.md)
 
-## Générer un outil audio autonome pour Windows
+## Créer un module autonome pour Windows · expérimental
 
-*Branche de développement.* La compilation d’un modèle le fige en un exécutable Windows, en principe plus performant, qui tourne sans SuperCollider. La génération du code s’appuie sur FaustCollision. Les plug-ins VST3 ne sont pas pris en charge.
+Sur la branche de développement, choisissez les commandes à garder sous la main et celles à figer. Par exemple, pour quatre platines Mixxx, laissez les fréquences des filtres accessibles et fixez les réglages techniques. Le nombre de tranches suit les couloirs de source du modèle.
 
-Pour les quatre platines, l’exécutable reçoit les huit canaux de Mixxx, traite chaque paire et sort le Master et le Cue.
+**Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…** Après validation, exportez le JSON et compilez-le avec GitHub Actions. L’archive contient une application Windows x64 et ses dépendances. Elle fonctionne sans SCMixer ni SuperCollider. La traduction par FaustCollision reste expérimentale. Vérifiez le son et la charge sur votre machine avant un concert.
 
-```mermaid
-flowchart TB
-    subgraph PREP["1 · Préparer dans SCMixer"]
-        direction LR
-        CHAIN["Chaîne audio validée<br/>Entrées, routage et traitements"] --> UI["Gabarit Mixer<br/>Aperçu de la fenêtre Qt"] --> JSON["Fichier JSON<br/>Canaux et réglages du modèle"]
-    end
-
-    subgraph CI["2 · Compiler sur GitHub Actions"]
-        direction LR
-        CHECK["Vérifier le profil"] --> BUILD["Compiler le moteur C++ spécialisé<br/>FaustCollision et interface Qt"] --> ZIP["ZIP Windows<br/>Exécutable versionné et dépendances"]
-    end
-
-    subgraph PLAY["3 · Utiliser le portable"]
-        direction LR
-        IN["4 paires stéréo"] --> EXE["Console Mixer<br/>Traitements et 6 sondes"] --> OUT["Master et Cue<br/>2 sorties stéréo"]
-    end
-
-    PREP -->|"Envoi manuel du JSON"| CI
-    CI -->|"Extraire le ZIP et lancer l’exécutable"| PLAY
-
-    classDef scmixer fill:#e0f2f1,stroke:#06766b,color:#14362f,stroke-width:2px
-    classDef build fill:#ece9fb,stroke:#6244a1,color:#32204c,stroke-width:2px
-    classDef audio fill:#e7effc,stroke:#325e9c,color:#1f375a,stroke-width:2px
-    class CHAIN,UI,JSON scmixer
-    class CHECK,BUILD,ZIP build
-    class IN,EXE,OUT audio
-```
-
-[Préparer une maquette portable](docs/preparer-une-maquette-portable.md) · [Mesures et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
+[Préparer une maquette et tester le module](docs/preparer-une-maquette-portable.md) · [Voir la démonstration interactive](https://timox.github.io/scmixer/module/) · [Banc Linux et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
-SCMixer embarque les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
+SCMixer embarque les 36 effets de [SC-DSP 1.3.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/a044d4805764e4e33ad0a3001c6af19fca29488e/catalog.json)
 
 ## Installation
 

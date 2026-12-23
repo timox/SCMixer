@@ -10,6 +10,16 @@ La galerie montre une source réelle Renoise, ses trois bandes, leur somme et le
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
 
+## Lire quatre paires sur la carte de développement
+
+Dans **Couloirs**, choisissez **Tout voir**, puis **Compactes** pour repérer les départs. Revenez à **Complètes** pour lire les valeurs des cartes. Les volets **Bibliothèque** et **Inspecteur** se replient sur les bords. Sur un lien, **+** insère une étape. Le clic droit propose les actions de l’élément visé.
+
+Prenez un couloir d’entrée à huit canaux. Le **Séparateur de voies** répartit 9–10, 11–12, 13–14 et 15–16 sur quatre branches stéréo. Suivez chaque paire de sa sonde à son DJ EQ 4 puis à son DJ VCF. **Somme** réunit les branches avant le Mix commun. Vérifiez ensuite les envois vers Master et Cue. Si le casque reste silencieux, contrôlez le départ Cue puis la sourdine du couloir Cue. Ce sont deux commandes distinctes.
+
+**Afficher les contournés** révèle les étapes masquées sans changer le son. Seule une étape contournée peut être masquée. Elle réapparaît quand elle redevient active. Pour entendre un filtre, passez sa carte de **Contourné** à **Actif**.
+
+Pour disposer de quatre départs Cue et de quatre Mix indépendants, créez quatre couloirs de source. Cette distinction détermine aussi le nombre de tranches de la [maquette expérimentale](preparer-une-maquette-portable.md).
+
 ## Une seule carte pour toute la session
 
 Imaginez la session comme une grande carte. **Centrez-la sur Renoise** pour régler une étape. **Dézoomez** pour suivre ses envois jusqu’à Master et voir où Mixxx rejoint le trajet. Seul le cadrage change. Le routage et les traitements restent identiques.
