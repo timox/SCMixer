@@ -31,7 +31,7 @@ A lane can split into branches, then bring them back together. On this principle
 
 Probes are placed on the map’s connections. Placed before and after an effect, they show whether it saturates.
 
-SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. The development branch also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13. [Audio modes](docs/asio-direct.md)
+SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. The development branch also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13 and Ubuntu 26.04. [Audio modes](docs/asio-direct.md)
 
 ## Generate a standalone audio tool for Windows
 
