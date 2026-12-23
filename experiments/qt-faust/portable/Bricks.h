@@ -516,6 +516,7 @@ public:
     }
     // The fader shows its value under itself, except for the horizontal bar that already prints it.
     bool printsValue() const { return style == Bars; }
+    bool printsName() const { return style == Bars; }
     QString text() const { return valueText(); }
 };
 

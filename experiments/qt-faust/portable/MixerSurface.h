@@ -159,6 +159,17 @@ class Surface : public QWidget
     {
         return dspStyle(family)["label"].toString(fallback);
     }
+    // Name above a vertical fader renamed in the maquette (a horizontal bar draws its own name).
+    QLabel *faderCaption(Fader *fader, const QString &labelKey) const
+    {
+        if (!bricks["labels"].toObject().contains(labelKey) || fader->printsName())
+            return nullptr;
+        auto caption = new QLabel(fader->accessibleName());
+        caption->setObjectName("brick-fader-caption");
+        caption->setAlignment(Qt::AlignCenter);
+        caption->setWordWrap(true);
+        return caption;
+    }
     // Sheet buttons of the panels, unless the maquette hides them.
     bool sheets() const { return options.help && bricks["sheets"].toBool(true); }
     // Accent of a family chosen in the maquette: widgets copy the palette, so the surface palette is tinted while
@@ -468,6 +479,8 @@ class Surface : public QWidget
             auto control = static_cast<Fader *>(knob(strip, key, family, fader, faderArgs, value(key), true));
             control->setObjectName("brick-fader");
             auto faderColumn = new QVBoxLayout;
+            if (auto caption = faderCaption(control, family + "." + faderControl))
+                faderColumn->addWidget(caption);
             faderColumn->addWidget(control, 1);
             if (!control->printsValue()) {
                 auto text = new QLabel(control->text());
@@ -691,6 +704,8 @@ class Surface : public QWidget
                 fader->setObjectName("brick-fader");
                 auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
                 layout->addStretch();
+                if (auto caption = faderCaption(static_cast<Fader *>(fader), "band.level"))
+                    layout->addWidget(caption);
                 layout->addWidget(fader, 1);
             }
         stack->addStretch();

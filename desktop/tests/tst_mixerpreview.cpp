@@ -581,6 +581,8 @@ private slots:
         QVERIFY(std::any_of(branchFaders.begin(), branchFaders.end(), [](auto *f) {
             return f->accessibleName() == "Branche" && f->property("brickAccent") == "#aa2266";
         }));
+        const auto captions = mixer.findChildren<QLabel *>("brick-fader-caption");
+        QVERIFY(std::any_of(captions.begin(), captions.end(), [](auto *l) { return l->text() == "Branche"; }));
         QCOMPARE(bandColumns.size(), 2);
         QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
         QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);
