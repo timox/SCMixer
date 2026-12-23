@@ -155,6 +155,8 @@ test('ApiError et codes', () => {
     RECORDING_OPEN_FAILED: 502,
     ANALYZER_STATE: 409,
     SC_COMMAND_FAILED: 502,
+    GITHUB_TOKEN_MISSING: 409,
+    GITHUB_DISPATCH_FAILED: 502,
   });
   const e = new ApiError('NOT_FOUND', 404, 'Source introuvable.');
   assert.ok(e instanceof Error);

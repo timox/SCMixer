@@ -834,8 +834,10 @@ public:
         auto verifyAudio = actions->addAction(tr("Qualifier l’audio pendant la compilation"));
         verifyAudio->setObjectName("verify-portable-audio");
         verifyAudio->setCheckable(true);
-        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status] {
-            if (!QDesktopServices::openUrl(QUrl("https://github.com/timox/SCMixer/actions/workflows/portable.yml")))
+        // Workflow page of the repository the engine dispatched to (SCMIXER_GITHUB_REPO), known after a launch.
+        auto runs = std::make_shared<QUrl>("https://github.com/timox/SCMixer/actions/workflows/portable.yml");
+        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status, runs] {
+            if (!QDesktopServices::openUrl(*runs))
                 status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
         auto associate = buttons->addButton(tr("Enregistrer la maquette"), QDialogButtonBox::ActionRole);
@@ -910,6 +912,9 @@ public:
             perform(ModelAction::Build, request, tr("Envoi du modèle à GitHub Actions…"),
                     [=](const QJsonObject &value) {
                         const auto id = value["request"].toString();
+                        if (const QUrl page(value["runs"].toString());
+                            page.scheme() == "https" && page.host() == "github.com")
+                            *runs = page;
                         if (id.isEmpty()) {
                             errorMessage(tr("Le moteur n’a pas confirmé la compilation."));
                             return;
