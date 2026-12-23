@@ -1,10 +1,9 @@
 from pathlib import Path
-import base64
 import subprocess as sp
 import shutil
 import os
 import json
-from profile_data import DEFAULT, generate
+from profile_data import generate
 from version import stamp
 
 src = Path(__file__).resolve().parent
@@ -12,28 +11,9 @@ qt = Path(os.environ["QT_ROOT_DIR"])
 gen = Path("win-bench/build/faust")
 out = Path("Mixxx")
 out.mkdir()
-event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")) if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else {}
+event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
 profile = inputs.get("model", "")
-if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
-    # Qualify the package with the same optional fields an exported maquette supplies.
-    fixture_icon = src.parents[2] / "desktop/resources/scmixer.ico"
-    compander = [2, 0, 1, 250, 4000] + [1, 0] * 8 + [0, -20, 1, .25, 10, 100, 1, 0, 0] * 3
-    profile = json.dumps(dict(
-        format="scmixer.mixer.v2", first=[9, 11, 13, 15, 1, 3], strips=[DEFAULT] * 6,
-        program=[
-            [[1, 1, 1, 1000, .707, 1, .5, .2, 2, 1], [0, 1, 1, 0, 0, 0, 0], compander],
-            [compander], [[0, 1, 1, 0, 0, 0, 0], compander], [compander],
-        ],
-        stripOptions=[[1, 0, 2, 2.24, 0]] * 4 + [[0, 0, 2, 1, 0], [0, 0, 0, 1, 0]],
-        stripScales=[1, .5, 1, 1],
-        layout={"console": True, "verticalEq": True, "labels": {"presence": "Prés."},
-                "studio": {"s0.gain": [0, 0, "vertical", {"size": "large", "color": "#a8d1ff", "font": 14}],
-                           "s1.gain": [0, 0, "vertical"], "s0.c0.low.thresholdDb": [1, 0, "dial"]}},
-        model={"id": "preset-1", "revision": "1" * 64, "layoutRevision": "2" * 64},
-        scmixerVersion="0.2.34", modelName="Mixxx · Qualification",
-        icon=base64.b64encode(fixture_icon.read_bytes()).decode("ascii"),
-    ))
 generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
 exe = stamp(out)
 def run(*args, **kwargs):

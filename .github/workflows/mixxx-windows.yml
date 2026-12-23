@@ -1,9 +1,5 @@
 name: Mixxx Windows
 on:
-  pull_request:
-    paths:
-      - 'experiments/qt-faust/**'
-      - '.github/workflows/mixxx-windows.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -121,4 +121,7 @@ de la maquette, **Associer un build…** charge ce manifeste et appelle
 `PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux
 révisions. Il enregistre le nom du fichier, la version Windows et l’identifiant du run.
 Un changement de disposition marque l’exécutable précédent comme issu d’une ancienne révision.
-L’association enregistre des métadonnées et le lancement du portable reste manuel.
+Les workflows **Compilation modèle portable** et **Mixxx Windows** (banc DSP)
+sont lancés à la demande. Les PR exécutent les tests de contrat JSON et les
+tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
+workflow portable est lancé.

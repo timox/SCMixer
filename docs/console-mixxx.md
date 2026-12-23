@@ -115,7 +115,9 @@ Vérifiez les entrées, Master et Cue, puis cliquez sur **Enregistrer la
 maquette**. **Exporter le JSON…** produit `Mixer.scmixer.json` après validation
 par le moteur SCMixer. Vous pouvez aussi copier le JSON depuis le menu **GitHub Actions**.
 
-Dans le workflow Windows, collez le JSON dans `model` et lancez la compilation.
+Ouvrez **Actions → Compilation modèle portable → Run workflow**, collez le JSON
+dans `model` et lancez la compilation. Chaque exécution produit le portable
+pour le modèle demandé. Le banc **Mixxx Windows** se lance lui aussi à la demande.
 Pour transmettre le fichier avec GitHub CLI, utilisez la commande ci-dessous
 depuis le dossier du fichier. Le compte GitHub doit pouvoir lancer les workflows
 du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa disposition.

@@ -1,9 +1,5 @@
 name: Compilation modèle portable
 on:
-  pull_request:
-    paths:
-      - 'experiments/qt-faust/**'
-      - '.github/workflows/mixxx-portable.yml'
   workflow_dispatch:
     inputs:
       model_name:
@@ -83,7 +79,7 @@ jobs:
         run: python sources/portable/version.py
 
   draft:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: [portable, verify-zip]
     runs-on: ubuntu-latest
     permissions:
