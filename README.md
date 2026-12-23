@@ -6,7 +6,7 @@
 
 [**Télécharger SCMixer 0.2.28 pour Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows)
 
-## À quoi ça sert
+## Usage
 
 - **Épaissir une batterie sans écraser ses attaques** : une branche intacte et une branche très compressée, mélangées en fin de couloir. [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
 - **Parler sur la musique** : le micro commande le compresseur de la musique, qui baisse pendant la voix.
@@ -14,8 +14,6 @@
 - **Trouver ce qui abîme le son** : des sondes avant et après chaque effet montrent lequel sature ou coupe.
 
 SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio). La branche de développement fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13. [Modes audio](docs/asio-direct.md)
-
-## Une seule carte pour tout le son
 
 **Une seule carte permet théoriquement de gérer tous les traitements sonores.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
 
@@ -32,7 +30,7 @@ flowchart LR
 
 *Session simulée sur le banc Qt.*
 
-## Figer un modèle en exécutable
+## Générer un outil audio autonome pour Windows
 
 *Branche de développement.* La compilation d’un modèle le fige en un exécutable Windows, en principe plus performant, qui tourne sans SuperCollider. La génération du code s’appuie sur FaustCollision. Les plug-ins VST3 ne sont pas pris en charge.
 
@@ -66,9 +64,9 @@ flowchart TB
 
 [Préparer une maquette portable](docs/preparer-une-maquette-portable.md) · [Mesures et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
-## Effets SC-DSP
+## SC-DSP · dictionnaire partagé (branche de développement)
 
-*Branche de développement.* SCMixer embarque les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
+SCMixer embarque les 26 effets de [SC-DSP 1.2.0](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. La version publique 0.2.28 en contient 22. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/6b90f2d451ba05dc8447a29c63b2f8fdec7ae1e1/catalog.json)
 
 ## Installation
 
