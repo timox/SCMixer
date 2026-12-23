@@ -100,7 +100,7 @@ function familyOf(op, variant) {
 
 // Réglages présentés par le portable pour une opération : nom du contrôle de la SynthDef, libellé, bornes,
 // échelle et unité, d'après les descripteurs publiés par l'API. Les contrôles internes (mxFirst, mxCount) sont omis.
-function describe(op, family, variant) {
+export function describe(op, family, variant) {
   const out = [];
   const add = (control, field) => {
     if (!(control in (op.args ?? {})) || field.type === 'string' || field.type === 'enum') return;
@@ -130,6 +130,17 @@ function describe(op, family, variant) {
     (variant.controls ?? []).forEach((c, i) =>
       add('mxVar' + i, { key: c.name, label: c.name, type: 'number', min: c.min, max: c.max }),
     );
+    // Variante d'un étage fixe (filtre de source, compresseur ou limiteur de sortie) : l'étage n'est pas une étape
+    // insérée, son état actif / contourné reste le réglage de l'enveloppe hôte (enabled, compressorBypass,
+    // limiterEnabled…), présenté avec les contrôles de la variante.
+    if (!op.inserted)
+      for (const control of Object.keys(op.args ?? {}).filter((k) => /^(?:enabled|[a-z]+(?:Enabled|Bypass))$/.test(k)))
+        add(control, {
+          key: control,
+          label: control.endsWith('Bypass') ? 'Contourné' : 'Actif',
+          type: 'boolean',
+          group: 'main',
+        });
     return out;
   }
   for (const field of family.fields) {

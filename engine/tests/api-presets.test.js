@@ -799,3 +799,29 @@ test('Portable : deux destinations sur les mêmes sorties physiques sont signal�
   assert.throws(() => portableModel({ content: shared }), /sorties .* déjà prises par/);
   assert.doesNotThrow(() => portableModel({ content }));
 });
+
+test('Portable : la variante d’un étage fixe garde le réglage actif / contourné de son enveloppe', async () => {
+  const { describe } = await import('../src/session/portable-graph.js');
+  const variant = { controls: [{ name: 'ceiling', min: 0, max: 1 }] };
+  const family = { id: 'variant.x', fields: [] };
+  const fixed = describe({ kind: 'limiter', args: { mxVar0: 0.5, limiterEnabled: 0, mxFirst: 0 } }, family, variant);
+  assert.deepEqual(
+    fixed.map((c) => [c.control, c.label, c.type]),
+    [
+      ['mxVar0', 'ceiling', 'number'],
+      ['limiterEnabled', 'Actif', 'boolean'],
+    ],
+  );
+  const bypass = describe({ kind: 'compressor', args: { mxVar0: 0.5, compressorBypass: 1 } }, family, variant);
+  assert.equal(bypass.at(-1).label, 'Contourné');
+  // Étape insérée : l'exécuteur porte son état (réglage « active » de la famille).
+  const inserted = describe(
+    { kind: 'limiter', inserted: true, args: { mxVar0: 0.5, limiterEnabled: 1 } },
+    family,
+    variant,
+  );
+  assert.deepEqual(
+    inserted.map((c) => c.control),
+    ['mxVar0'],
+  );
+});
