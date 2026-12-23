@@ -6,6 +6,7 @@ import {
   ExecutableBuild,
   validatePortableLayout,
   currentLayout,
+  migrateLayout,
 } from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
 import { graphCatalog } from '../../session/portable-graph.js';
@@ -136,8 +137,11 @@ export function registerPresetRoutes(api, engine, presets) {
     if (!preset.content.outputDestinations)
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = revisionOf(preset);
-    const saved = layoutFor(preset.id, revision);
     const review = portableReview(preset.content);
+    const bricks = review.portable && graphCatalog(review.portable);
+    const stored = layoutFor(preset.id, revision);
+    // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
+    const saved = bricks ? { ...stored, layout: migrateLayout(stored.layout, bricks) } : stored;
     return {
       preset,
       saved,
@@ -146,7 +150,7 @@ export function registerPresetRoutes(api, engine, presets) {
         name: preset.name,
         graph: preset.content,
         ...review,
-        ...(review.portable && { bricks: graphCatalog(review.portable), portableEq: portableEqContract() }),
+        ...(bricks && { bricks, portableEq: portableEqContract() }),
       },
     };
   }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
+import { migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
 import { emptySession } from '../src/session/session-model.js';
@@ -743,4 +744,48 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   await flushEvents();
   assert.deepEqual(events.at(-1).executable, { ...executable, current: false });
   assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 409);
+});
+
+test('Maquette enregistrée avec l’ancien catalogue : familles et constantes lues avec les clés du graphe', () => {
+  const model = portableModel({ content: storedSession(fourStereoSession(emptySession())) });
+  const { bricks } = model;
+  const id = (pattern) => bricks.find((f) => pattern.test(f.name)).id;
+  const eq = id(/ - DJ EQ 4$/);
+  const vcf = id(/ - DJ VCF$/);
+  const key = (family, name) => bricks.find((f) => f.id === family).params.find((p) => p.name === name).key;
+  const migrated = migrateLayout(
+    {
+      interface: {
+        tabs: ['Filtres'],
+        dsp: { eq: { tab: 1, knob: 'arc' }, vcf: { tab: 1 }, multiband: { tab: 1 }, input: { knob: 'drag' } },
+        constants: ['eq.air', 'eq.enabled', 'vcf.resonance', 'mix.level', 'output.eq', 'multiband.low.bypass'],
+      },
+      columnOrder: [0, 1, 2, 3],
+    },
+    bricks,
+  );
+  assert.deepEqual(migrated.interface.dsp, {
+    [eq]: { tab: 1, knob: 'arc' },
+    [vcf]: { tab: 1 },
+    input: { knob: 'drag' },
+  });
+  assert.deepEqual(migrated.interface.constants, [
+    key(eq, 'airDb'),
+    eq + '.active',
+    key(vcf, 'filterQ'),
+    'mix.volume',
+    'output.eq.eqBypass',
+  ]);
+  assert.deepEqual(migrated.columnOrder, [0, 1, 2, 3]);
+  assert.doesNotThrow(() => validatePortableLayout(model.graph, bricks, { layout: migrated, icon: '' }));
+});
+
+test('Portable : deux sources sur les mêmes canaux physiques sont signalées à la revue', () => {
+  const content = storedSession(fourStereoSession(emptySession()));
+  const [first, second] = content.sources;
+  const shared = {
+    ...content,
+    sources: [first, { ...structuredClone(first), id: second.id }, ...content.sources.slice(2)],
+  };
+  assert.throws(() => portableModel({ content: shared }), /déjà prises par/);
 });

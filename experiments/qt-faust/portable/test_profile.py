@@ -102,6 +102,8 @@ class ProfileTest(unittest.TestCase):
                 lambda g: g["lanes"][0]["destinations"][0].update(lane="lane-missing"),
                 lambda g: g.update(order=g["order"][:-1]),
                 lambda g: g["lanes"][0].update(id="lane src"),
+                # Two sources on the same physical channels: DevicePanel would refuse their ports.
+                lambda g: g["lanes"][1].update(inputs=list(g["lanes"][0]["inputs"])),
             ]
             for edit in edits:
                 data = default()

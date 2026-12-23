@@ -123,6 +123,10 @@ class Surface : public QWidget
     QList<QHBoxLayout *> pages;
     QList<QList<QGroupBox *>> titles;
     QList<QList<std::function<void()>>> resets;
+    // Controls whose display conversion reads other settings of their step (minHz, maxHz, rangeDb): refreshed when
+    // such a setting changes, and after a strip reset.
+    QHash<QString, QList<std::function<void()>>> dependents;
+    QList<QList<std::function<void()>>> refreshes;
     QSet<QString> bound, expected;
     bool duplicate = false, missing = false;
     QList<EqEditor *> editors;
@@ -258,25 +262,53 @@ class Surface : public QWidget
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
     {
         const float start = atomic ? atomic->load() : 0.f;
-        const auto conversion = conversionOf(control, args);
-        auto scale = conversion.scale;
-        scale.origin = conversion.fromAudio(start);
+        // Settings of the same step that bound the conversion, read from their current value when they are bound.
+        const auto prefix = key.left(key.lastIndexOf(':') + 1);
+        QList<std::pair<QString, std::atomic<float> *>> bounds;
+        for (const char *field : {"minControl", "maxControl", "rangeControl"})
+            if (const auto name = control[field].toString(); !name.isEmpty())
+                if (auto *bound = options.bind ? options.bind(prefix + name) : nullptr)
+                    bounds.append({name, bound});
+        auto current = [control, args, bounds] {
+            auto values = args;
+            for (const auto &[name, bound] : bounds)
+                values[name] = bound->load();
+            return conversionOf(control, values);
+        };
+        auto conversion = std::make_shared<Conversion>(current());
+        auto scale = conversion->scale;
+        scale.origin = conversion->fromAudio(start);
         const auto title = control["label"].toString();
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
             : new Knob(title, scale, scale.origin, colors, knobOf(family));
         claim(widget, strip, key);
         widget->setProperty("portableFamily", family);
-        widget->changed = [this, atomic, conversion](double v) {
+        widget->changed = [this, atomic, conversion, key](double v) {
             if (atomic)
-                *atomic = conversion.toAudio(v);
+                *atomic = conversion->toAudio(v);
+            for (const auto &refresh : std::as_const(dependents[key]))
+                refresh();
             edited();
         };
         resets[strip].append([widget, atomic, start, conversion] {
             if (atomic)
                 *atomic = start;
-            widget->setValue(conversion.fromAudio(start));
+            widget->setValue(conversion->fromAudio(start));
         });
+        if (!bounds.isEmpty()) {
+            // The audio value is kept; its display follows the new bounds.
+            auto refresh = [widget, atomic, start, conversion, current] {
+                *conversion = current();
+                auto next = conversion->scale;
+                next.origin = conversion->fromAudio(start);
+                widget->setScale(next);
+                widget->setValue(conversion->fromAudio(atomic ? atomic->load() : start));
+            };
+            for (const auto &[name, bound] : bounds)
+                dependents[prefix + name].append(refresh);
+            refreshes[strip].append(refresh);
+        }
         return widget;
     }
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
@@ -439,6 +471,8 @@ class Surface : public QWidget
         connect(restore, &QPushButton::clicked, this, [this, strip] {
             for (const auto &apply : std::as_const(resets[strip]))
                 apply();
+            for (const auto &refresh : std::as_const(refreshes[strip]))
+                refresh();
             for (int i = 0; i < editors.size(); ++i)
                 if (editorLane[i] == strip)
                     editors[i]->reset();
@@ -729,6 +763,7 @@ public:
         const int count = lanes.size();
         titles.resize(count);
         resets.resize(count);
+        refreshes.resize(count);
         scope.resize(count);
         for (int i = 0; i < count; ++i)
             meter.append(new Meter(colors));

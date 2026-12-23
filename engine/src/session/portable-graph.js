@@ -268,6 +268,7 @@ export function portableGraph(session) {
     return defIndex.get(key);
   };
   const result = [];
+  const usedInputs = new Map();
   for (const lane of lanes) {
     const label = lane.name || lane.id;
     const width = laneWidth(session, lane);
@@ -341,6 +342,13 @@ export function portableGraph(session) {
       const source = session.sources.find((s) => s.id === lane.sourceId);
       if (source?.file) problems.push(`« ${label} » · Source fichier non disponible dans le portable.`);
       entry.inputs = source ? inputChannels(source) : [];
+      // Chaque source du portable a son port d’entrée (DevicePanel) : deux sources ne partagent aucun canal physique.
+      const shared = entry.inputs.filter((c) => usedInputs.has(c));
+      if (shared.length)
+        problems.push(
+          `« ${label} » · entrées ${shared.join(', ')} déjà prises par « ${usedInputs.get(shared[0])} » : le portable n’accepte pas deux sources sur les mêmes canaux.`,
+        );
+      for (const c of entry.inputs) if (!usedInputs.has(c)) usedInputs.set(c, label);
       if (lane.sidechainSourceId)
         entry.sidechain = session.lanes.find((l) => l.sourceId === lane.sidechainSourceId)?.id ?? null;
     }

@@ -455,7 +455,13 @@ private slots:
                                                        {"unit", "Hz"},
                                                        {"display", "linexp"},
                                                        {"minControl", "minHz"},
-                                                       {"maxControl", "maxHz"}}}}});
+                                                       {"maxControl", "maxHz"}},
+                                           QJsonObject{{"control", "minHz"},
+                                                       {"label", "Fréquence minimale"},
+                                                       {"type", "number"},
+                                                       {"min", 10},
+                                                       {"max", 1000},
+                                                       {"unit", "Hz"}}}}});
         const int hp = int(ops.size()) - 1;
         lane["ops"] = ops;
         lane["busCount"] = 2;
@@ -486,6 +492,13 @@ private slots:
         QVERIFY(cutoff);
         QVERIFY(std::abs(cutoff->value() - 632.456) < .01);
         cutoff->setValueNotify(2000);
+        QVERIFY(std::abs(bench.store.bind(Mixer::valueKey(id, hp, "freq"))->load() - 2. / 3) < 1e-4);
+        // Raising minHz moves the cutoff (same audio value): the knob follows the new bounds.
+        auto minimum = control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, hp, "minHz"));
+        QVERIFY(minimum);
+        minimum->setValueNotify(200);
+        QVERIFY(std::abs(cutoff->value() - 200 * std::pow(100., 2. / 3)) < .1);
+        QCOMPARE(cutoff->range().min, 200.);
         QVERIFY(std::abs(bench.store.bind(Mixer::valueKey(id, hp, "freq"))->load() - 2. / 3) < 1e-4);
         // A frozen output EQ field has no active control and no gesture changes it.
         auto *editor = mixer.equalizer(0);

@@ -43,6 +43,59 @@ const layoutSchema = z.strictObject({
 export function currentLayout(layout = {}) {
   return Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
 }
+// Maquettes enregistrées avec l'ancien catalogue fixe (input, eq, vcf, multiband, mix, output) : chaque famille et
+// chaque réglage sont retrouvés dans le catalogue du graphe (graphCatalog) par leur traitement et leur contrôle.
+// Une entrée sans équivalent (compresseur multibande remplacé par les branches) est retirée.
+const LEGACY = {
+  input: { family: (f) => f.id === 'input', params: { gain: 'gain' } },
+  eq: {
+    family: (f) => / - DJ EQ 4$/.test(f.name),
+    params: { enabled: 'active', air: 'airDb', presence: 'presenceDb', body: 'bodyDb', bass: 'bassDb' },
+  },
+  vcf: {
+    family: (f) => / - DJ VCF$/.test(f.name),
+    params: { enabled: 'active', frequency: 'centerHz', resonance: 'filterQ' },
+  },
+  mix: { family: (f) => f.id === 'mix', params: { level: 'volume', mute: 'mute', cue: 'cue' } },
+  output: {
+    family: (f) => f.id === 'output.mix',
+    params: { level: 'mixVolume', mute: 'mute', eq: ['output.eq', 'eqBypass'] },
+  },
+};
+export function migrateLayout(layout, bricks) {
+  const style = layout?.interface;
+  if (!style) return layout;
+  const families = new Map(bricks.map((f) => [f.id, f]));
+  const legacy = (id) => {
+    const entry = LEGACY[id];
+    return entry ? { entry, family: bricks.find(entry.family) } : null;
+  };
+  const current = new Set(bricks.flatMap((f) => f.params.map((p) => p.key)));
+  const param = (key) => {
+    if (current.has(key)) return key;
+    const [id, ...rest] = key.split('.');
+    const found = legacy(id);
+    const target = found?.entry.params[rest.join('.')];
+    if (!target) return null;
+    const [familyId, control] = Array.isArray(target) ? target : [found.family?.id, target];
+    const family = families.get(familyId);
+    return family?.params.find((p) => p.key === familyId + '.' + control || p.name === control)?.key ?? null;
+  };
+  const dsp = {};
+  for (const [id, brick] of Object.entries(style.dsp ?? {})) {
+    const target = families.has(id) ? id : legacy(id)?.family?.id;
+    if (target) dsp[target] = brick;
+  }
+  const constants = [...new Set((style.constants ?? []).map(param).filter(Boolean))];
+  return {
+    ...layout,
+    interface: {
+      ...style,
+      ...(style.dsp && { dsp }),
+      ...(style.constants && { constants }),
+    },
+  };
+}
 const rev = z.string().regex(/^[a-f0-9]{64}$/);
 export const LayoutRevision = z.strictObject({ revision: rev, layoutRevision: z.union([z.literal(''), rev]) });
 export const LayoutSave = LayoutRevision.extend({ layout: layoutSchema, icon: z.base64().max(54616) });

@@ -53,6 +53,7 @@ def validate_graph(graph):
     if type(order) is not list or sorted(order) != sorted(ids):
         fail("Ordre de calcul du graphe invalide")
     sources = 0
+    used = set()
     for lane in lanes:
         label = lane["id"]
         if lane.get("kind") not in ("source", "bus", "output"):
@@ -71,6 +72,9 @@ def validate_graph(graph):
             if (type(inputs) is not list or len(inputs) != width
                     or any(type(c) is not int or not 1 <= c <= LIMITS["channel"] for c in inputs)):
                 fail(f"{label} : entrées physiques invalides")
+            if used & set(inputs) or len(set(inputs)) != len(inputs):
+                fail(f"{label} : entrées physiques partagées avec une autre source")
+            used |= set(inputs)
             if lane.get("sidechain") is not None and lane["sidechain"] not in ids:
                 fail(f"{label} : commande externe inconnue")
         ops = lane.get("ops")
