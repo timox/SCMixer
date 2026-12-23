@@ -47,7 +47,7 @@ Dans **Session**, choisissez **Enregistrer comme modèle** pour conserver le
 circuit et les sorties. **Créer le modèle de départ Mixxx** fournit quatre
 tranches neutres à appliquer puis à modifier.
 
-## Vérifier et associer la maquette
+## Régler, enregistrer et exporter la maquette
 
 1. Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. La maquette
    montre une colonne par trajet stéréo et les sorties. Si un traitement ne
@@ -67,9 +67,10 @@ tranches neutres à appliquer puis à modifier.
    Si l’une contient des modifications locales, elle les conserve et indique le
    conflit de révision. Après une coupure, la fenêtre relit le modèle une fois à la reconnexion.
 4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Copier le JSON pour
-   le workflow**. Dans les deux cas, le moteur vérifie les révisions audio et
-   graphique et produit le JSON validé. Le message d’erreur et le journal
-   indiquent les refus. Si une autre fenêtre a changé la maquette, rouvrez le modèle.
+   le workflow**. SCMixer vérifie que les traitements peuvent être compilés et
+   que le circuit et la maquette correspondent aux versions enregistrées.
+   En cas de refus, le diagnostic indique le traitement et la tranche à
+   vérifier, ou la maquette à rouvrir si elle a changé ailleurs.
 
 **Ouvrir la compilation Windows** mène au workflow. Collez le JSON exporté dans
 `model`, puis lancez **Run workflow**. Après compilation, choisissez **GitHub
