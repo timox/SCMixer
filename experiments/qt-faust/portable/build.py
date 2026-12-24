@@ -4,7 +4,7 @@ import shutil
 import os
 import json
 import sys
-from profile_data import generate
+from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
 from version import stamp
@@ -16,8 +16,8 @@ out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
-profile = inputs.get("model", "")
-graph = generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
+benchmark_requested = inputs.get("request") in ('stages', 'generic')
+graph = prepare_model(inputs, out, benchmark_requested)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve())
@@ -76,7 +76,7 @@ for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
         raise RuntimeError(f"Missing {name}")
 
 
-if inputs.get('request') in ('stages','generic'):
+if benchmark_requested:
     from bench import benchmark
     import portable_defs, native_biquads
     base = Path("baseline").resolve()
