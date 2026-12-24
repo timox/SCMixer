@@ -161,20 +161,20 @@ function validatedFormula(formula, template, controls, document) {
     take(')');
     return values;
   }
-  function call(name, target = name) {
+  function call(name, target = name, rate = 'ar') {
     const raw = document ? [] : null;
     const values = args(raw);
-    document?.(name + '.ar', raw);
-    const signature = dspCallArguments(`${name}.ar`);
+    document?.(`${name}.${rate}`, raw);
+    const signature = dspCallArguments(`${name}.${rate}`);
     if (values.length < ugens[name] || values.length > signature.length)
-      throw invalid(`Nombre d’arguments incorrect pour ${name}.ar.`);
+      throw invalid(`Nombre d’arguments incorrect pour ${name}.${rate}.`);
     if (name === 'DelayN' && values[1] !== '~mxCompanderDMaxDelay') {
       throw invalid('DelayN.ar doit conserver la taille de tampon définie par SCMixer pour CompanderD.');
     }
     if (name === 'Limiter' && values[2] !== 'dur') {
       throw invalid('Limiter.ar doit utiliser dur, la durée de tampon calculée pour son étage par SCMixer.');
     }
-    return `${target}.ar(${values.join(', ')})`;
+    return `${target}.${rate}(${values.join(', ')})`;
   }
   function primary() {
     const value = take();
@@ -191,6 +191,11 @@ function validatedFormula(formula, template, controls, document) {
     }
     if (Object.hasOwn(ugens, value) && value !== 'MixetteFaustRMS') {
       take('.');
+      // LagUD.kr lisse un réglage une fois par bloc : les filtres en aval gardent leurs coefficients de bloc.
+      if (value === 'LagUD' && peek() === 'kr') {
+        take('kr');
+        return call(value, value, 'kr');
+      }
       take('ar');
       return call(value);
     }
