@@ -74,3 +74,17 @@ shutil.copy2(".github/workflows/portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")
+
+
+if inputs.get('request') == 'paired':
+    from bench import benchmark
+    import portable_defs, stereo_eq
+    base = Path("baseline").resolve()
+    shutil.copytree(out/"sources", base)
+    assert "mxoutput::Equalizer" in (base/"d6.hpp").read_text()
+    stereo_eq.extract = lambda *args: None
+    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d6"], tools["faust"], tools["lib"], base)
+    assert (base/"d6.hpp").read_text().count("mxbiquad::Section") == 46
+    for target,folder,cpu in [('old',base,'-mfma'), ('new',out/'sources','-mfma'), ('old_x64',base,'-march=x86-64'), ('new_x64',out/'sources','-march=x86-64')]:
+        run(*flags,cpu,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+    benchmark(exe,tools,graph,out,env,12)
