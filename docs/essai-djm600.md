@@ -16,10 +16,10 @@ Avec SuperCollider à 48 kHz, envoyer un sinus à −20 dB crête dans cette fon
 
 | Bande isolée | Fréquence | Réglage +6 dB | Réglage −26 dB |
 | --- | ---: | ---: | ---: |
-| Grave | 30 Hz | +5,95 dB | −25,35 dB |
+| Grave | 30 Hz | +5.95 dB | −25.35 dB |
 | Grave | 100 Hz | +3 dB | −13 dB |
 | Médium | 1 kHz | +6 dB | −26 dB |
 | Aigu | 10 kHz | +3 dB | −13 dB |
-| Aigu | 18 kHz | +5,94 dB | −25,20 dB |
+| Aigu | 18 kHz | +5.94 dB | −25.20 dB |
 
 À 100 Hz et 10 kHz, ce montage atteint la moitié du gain en décibels. Il faudrait établir si les fréquences citées pour le matériel désignent le milieu des transitions ou des points de mesure. Pour le vérifier, relever la courbe réelle de chaque bande à plusieurs positions sur une DJM-600 identifiée, puis comparer amplitude, phase et interaction des bandes.

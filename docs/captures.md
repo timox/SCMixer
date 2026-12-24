@@ -34,7 +34,7 @@ La référence historique de cette galerie est **SCMixer 0.2.14**. Le manifeste 
 
 *L’inspecteur décrit l’objet sélectionné. Les trois branches rejoignent la somme ; aucun traitement supplémentaire n’a été ajouté pendant les captures.*
 
-[![Dialogue des coupures du répartiteur Renoise à 120 Hz et 2,50 kHz](images/scmixer-couloirs-coupures-renoise.png)](images/scmixer-couloirs-coupures-renoise.png)
+[![Dialogue des coupures du répartiteur Renoise à 120 Hz et 2.50 kHz](images/scmixer-couloirs-coupures-renoise.png)](images/scmixer-couloirs-coupures-renoise.png)
 
 *Ces fréquences délimitent les bandes de cette session. Le dialogue a été consulté sans changer les valeurs.*
 
@@ -68,14 +68,14 @@ La référence historique de cette galerie est **SCMixer 0.2.14**. Le manifeste 
 
 [![Compresseur multibande de la source Renoise et courbes des trois bandes](images/scmixer-compresseur-multibande.png)](images/scmixer-compresseur-multibande.png)
 
-*Ce traitement sépare à 250 Hz et 4 kHz. Il est distinct du répartiteur libre à 120 Hz et 2,50 kHz visible dans la carte du couloir. Les contributions affichées ici sont théoriques ; les vumètres sont alimentés par le signal réel.*
+*Ce traitement sépare à 250 Hz et 4 kHz. Il est distinct du répartiteur libre à 120 Hz et 2.50 kHz visible dans la carte du couloir. Les contributions affichées ici sont théoriques ; les vumètres sont alimentés par le signal réel.*
 
 <details>
 <summary>Voir les filtres et les courbes de dynamique du Master</summary>
 
 [![Passe-haut infra du Master et sa contribution théorique](images/scmixer-passe-haut-infra.png)](images/scmixer-passe-haut-infra.png)
 
-*Le filtre est actif, réglé à 21,9 Hz dans cette session. La courbe représente sa contribution théorique.*
+*Le filtre est actif, réglé à 21.9 Hz dans cette session. La courbe représente sa contribution théorique.*
 
 [![Passe-haut latéral du Master réglé à 423 Hz](images/scmixer-passe-haut-lateral.png)](images/scmixer-passe-haut-lateral.png)
 

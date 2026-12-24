@@ -39,7 +39,7 @@ ThemeCanvas {
 
     function xOf(v) { return padLeft + plotW * (v - lowIn) / (highIn - lowIn); }
     function yOf(v) { return 8 + plotH * (highOut - Math.max(lowOut, Math.min(highOut, v))) / (highOut - lowOut); }
-    function label(v) { return String(Math.abs(v) < 1e-9 ? 0 : Number(v.toFixed(2))).replace(".", ","); }
+    function label(v) { return String(Math.abs(v) < 1e-9 ? 0 : Number(v.toFixed(2))); }
 
     onPaint: {
         var ctx = getContext("2d");

@@ -35,7 +35,7 @@ Rectangle {
     function field(stage,key) {
         return Contract.field(controller.parameters,input ? "source" : "output",stage,key) || ({})
     }
-    function db(a) { return a > 0 ? (20*Math.log10(a)).toLocaleString(Qt.locale(),"f",1)+" dB" : "−∞ dB" }
+    function db(a) { return a > 0 ? Theme.decimal(20*Math.log10(a), 1)+" dB" : "−∞ dB" }
     component Caption: Label {
         color: Theme.textSecondary
         font.pixelSize: Theme.fontCaption

@@ -334,7 +334,7 @@ function dynamicsFunctions(model) {
 
   const slopes = [
     direct('slopeBelow', 'Pente de la courbe sous le seuil. Une valeur de 1 conserve le niveau.'),
-    direct('slopeAbove', 'Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.'),
+    direct('slopeAbove', 'Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.'),
   ];
   const gain = { name: 'Gain et décalage après compression', parameters: [mul, add] };
   if (model.ugen === 'MixetteFaustRMS')

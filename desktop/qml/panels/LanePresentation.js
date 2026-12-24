@@ -31,7 +31,7 @@ function rows(lanes) {
                 const childRole = role || bandRoles[bands.length]?.[i]
                 const number = (i+1) + " / " + bands.length
                 function frequency(hz) {
-                    return hz >= 1000 ? (hz / 1000).toLocaleString(Qt.locale(), "g", 4) + " kHz" : hz + " Hz"
+                    return hz >= 1000 ? Number((hz / 1000).toPrecision(4)) + " kHz" : hz + " Hz"
                 }
                 const range = band.fromHz != null && band.toHz != null ? frequency(band.fromHz) + " – " + frequency(band.toHz) : qsTr("Plage inconnue")
                 const bounds = band.fromHz != null && band.toHz != null ? {fromHz:band.fromHz, toHz:band.toHz} : null

@@ -24,7 +24,7 @@ flowchart LR
 
 [![Préférences audio Renoise avec ASIO TimoxVasio à 48 kHz et 512 échantillons](images/renoise/renoise-preferences-audio.png)](images/renoise/renoise-preferences-audio.png)
 
-*Ouvrez **Edit → Preferences → Audio**. Cette installation utilise ASIO, le périphérique TimoxVasio et un tampon de 512 échantillons. Les 10,7 ms affichées correspondent à la durée de ce tampon à 48 kHz, pas à une mesure de latence de bout en bout. Aucun réglage n’a été changé.*
+*Ouvrez **Edit → Preferences → Audio**. Cette installation utilise ASIO, le périphérique TimoxVasio et un tampon de 512 échantillons. Les 10.7 ms affichées correspondent à la durée de ce tampon à 48 kHz, pas à une mesure de latence de bout en bout. Aucun réglage n’a été changé.*
 
 [![Menu des sorties du Master Renoise avec les paires TimoxVasio 1 à 8](images/renoise/renoise-sorties-asio.png)](images/renoise/renoise-sorties-asio.png)
 
@@ -42,7 +42,7 @@ Ces quatre acquisitions JPEG du 15 décembre 2026 sont conservées en pleine ré
 
 [![Carte réelle de la source Renoise avec répartiteur trois bandes, somme et traitements en série](images/scmixer-couloirs-multibande.png)](images/scmixer-couloirs-multibande.png)
 
-*Le répartiteur sépare à 120 Hz et 2,50 kHz, puis les branches rejoignent Somme. Les branches sont ici vides : les traitements visibles après Somme s’appliquent au signal recombiné. kHs Clipper est un plug-in tiers, non fourni avec les projets Timox. Le signal de test présent sur la carte est arrêté.*
+*Le répartiteur sépare à 120 Hz et 2.50 kHz, puis les branches rejoignent Somme. Les branches sont ici vides : les traitements visibles après Somme s’appliquent au signal recombiné. kHs Clipper est un plug-in tiers, non fourni avec les projets Timox. Le signal de test présent sur la carte est arrêté.*
 
 ## Comparer avant et après
 

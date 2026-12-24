@@ -36,7 +36,7 @@ Ajouter `-ManualEject` pour contrôler l’éjection au clavier. L’invite appa
 
 | Mesure | Observation |
 |---|---|
-| Configuration | Windows x64, serveur de test MME, 44,1 kHz, blocs scsynth de 64 échantillons, éditeur natif fermé. Deux sinusoïdes distinctes alimentent un bus sec stéréo. Les deux instances écrivent chacune sur leur propre bus. |
+| Configuration | Windows x64, serveur de test MME, 44.1 kHz, blocs scsynth de 64 échantillons, éditeur natif fermé. Deux sinusoïdes distinctes alimentent un bus sec stéréo. Les deux instances écrivent chacune sur leur propre bus. |
 | Classe et état initial | kHs Gain `5116ABA77200CC4400E35A8D00748379`, deux entrées et deux sorties principales. Les deux contrôleurs annoncent zéro échantillon de latence. La latence de bout en bout reste à mesurer. |
 | Traitement | Avec `-Parameter Gain -Value 0.65`, sur un relevé représentatif, amplitudes sèches gauche/droite 0,081/0,096 et traitées 0,228/0,269. La seconde instance reste au niveau d’entrée. |
 | État opaque | Les callbacks de lecture et d’écriture réussissent (609 octets). Après avoir mémorisé Gain à 0,65 puis remis le réglage à 0,50, le rappel donne 0,50 et le gain mesuré retombe à l’unité. L’essai strict termine en échec après avoir testé la reprise. Le rappel effectif des paramètres et le comportement de l’éditeur natif doivent être qualifiés avant de promettre la fidélité des sessions. |

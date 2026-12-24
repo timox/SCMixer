@@ -1,7 +1,7 @@
 // Puissances K sommées selon BS.1770. Le silence n’a pas de valeur finie en LUFS.
 export const lufs = (power) => (power > 0 ? -0.691 + 10 * Math.log10(power) : null);
 
-// Historique borné par la résolution de 0,1 LU, sans conserver les trames audio.
+// Historique borné par la résolution de 0.1 LU, sans conserver les trames audio.
 // L’énergie des blocs est accumulée sans arrondi. Le seuil relatif est appliqué
 // aux classes après exclusion des blocs à −70 LUFS ou moins.
 class Blocks {

@@ -241,7 +241,7 @@ Flickable {
                                                         font.pixelSize: Theme.fontCaption; color: Theme.textSecondary
                                                     }
                                                     Label {
-                                                        text: Number.isFinite(parent.db) ? parent.db.toLocaleString(Qt.locale(),"f",1) : "—"
+                                                        text: Number.isFinite(parent.db) ? Theme.decimal(parent.db, 1) : "—"
                                                         font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
                                                         color: reading.modelData === "peakDb" && parent.db > -3 ? Theme.warn : Theme.textPrimary
                                                     }

@@ -217,7 +217,7 @@ Calculs originaux sous GPL-3.0. Référence fonctionnelle [Allen & Heath Xone:92
 
 ## Vérification
 
-Sur un catalogue relu, avec sclang et scsynth dans PATH, lancer `python3 tests/dj_render.py`. Le rendu NRT utilise des sinus à −20 dB crête, 48 kHz, WAV 24 bits. Les 14 points de contrôle acceptent 0,15 dB d’écart aux calculs, avec un plancher d’affichage de −120 dB. Ce seuil est une tolérance de test logiciel. La compilation mono, stéréo et trois canaux se vérifie séparément avec `python3 test_catalog.py --sclang sclang`.
+Sur un catalogue relu, avec sclang et scsynth dans PATH, lancer `python3 tests/dj_render.py`. Le rendu NRT utilise des sinus à −20 dB crête, 48 kHz, WAV 24 bits. Les 14 points de contrôle acceptent 0.15 dB d’écart aux calculs, avec un plancher d’affichage de −120 dB. Ce seuil est une tolérance de test logiciel. La compilation mono, stéréo et trois canaux se vérifie séparément avec `python3 test_catalog.py --sclang sclang`.
 
 Pour calibrer, relever sur un exemplaire identifié les réponses en amplitude et phase à plusieurs positions, les combinaisons de filtres et la résonance avec cavaliers documentés. Mesurer chaque côté du fondu et le niveau casque séparément. Répéter à plusieurs niveaux avant d’attribuer une coloration au matériel.
 
@@ -238,9 +238,9 @@ Le test de reconstruction à trois poids égaux masque le mouvement de la coupur
 
 | sweepOct | 125 ms | 375 ms | 625 ms | 875 ms |
 | --- | ---: | ---: | ---: | ---: |
-| 0 | −3,01 dB | −3,01 dB | −3,01 dB | −3,01 dB |
-| 1 | −0,26 dB | −12,31 dB | −0,26 dB | −12,31 dB |
-| 3 | 0,00 dB | −36,12 dB | 0,00 dB | −36,12 dB |
+| 0 | −3.01 dB | −3.01 dB | −3.01 dB | −3.01 dB |
+| 1 | −0.26 dB | −12.31 dB | −0.26 dB | −12.31 dB |
+| 3 | 0.00 dB | −36.12 dB | 0.00 dB | −36.12 dB |
 
 Les deux cycles montrent la répétition du balayage dans le calcul numérique. La correspondance avec le balayage analogique reste inconnue.
 
@@ -262,10 +262,10 @@ Avec SuperCollider à 48 kHz, envoyer un sinus à −20 dB crête dans cette fon
 
 | Bande isolée | Fréquence | Réglage +6 dB | Réglage −26 dB |
 | --- | ---: | ---: | ---: |
-| Grave | 30 Hz | +5,95 dB | −25,35 dB |
+| Grave | 30 Hz | +5.95 dB | −25.35 dB |
 | Grave | 100 Hz | +3 dB | −13 dB |
 | Médium | 1 kHz | +6 dB | −26 dB |
 | Aigu | 10 kHz | +3 dB | −13 dB |
-| Aigu | 18 kHz | +5,94 dB | −25,20 dB |
+| Aigu | 18 kHz | +5.94 dB | −25.20 dB |
 
 À 100 Hz et 10 kHz, ce montage atteint la moitié du gain en décibels. Il faudrait établir si les fréquences citées pour le matériel désignent le milieu des transitions ou des points de mesure. Pour le vérifier, relever la courbe réelle de chaque bande à plusieurs positions sur une DJM-600 identifiée, puis comparer amplitude, phase et interaction des bandes.

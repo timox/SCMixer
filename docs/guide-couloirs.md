@@ -113,7 +113,7 @@ Une seule horloge peut être active dans le moteur. Changer d’onglet la laisse
 1. Reliez la sortie MIDI choisie à une entrée libre. Désactivez toute retransmission MIDI Thru de cette entrée. Lancez une grille fixe et stable dans SCMixer.
 2. Depuis le dépôt et dans un terminal distinct, lancez `sclang -u 57809 engine/tools/beat-loopback.scd` pour lister les entrées. Le numéro identifie le retour physique.
 3. Pour l’entrée 0 à 120 BPM, lancez `sclang -u 57809 engine/tools/beat-loopback.scd 0 120`. Gardez le tempo et la lecture stables pendant 30 secondes. Le script écoute seulement les impulsions F8.
-4. À 120 BPM, comptez environ 1 440 impulsions en 30 secondes, espacées de 20,83 ms. Le script donne l’écart absolu moyen, le 95e percentile et le maximum. Cette mesure inclut les deux pilotes et la réception. Elle permet de repérer des irrégularités ou des impulsions manquantes. Pour régler un décalage constant, comparez le son de l’appareil au clic Cue.
+4. À 120 BPM, comptez environ 1 440 impulsions en 30 secondes, espacées de 20.83 ms. Le script donne l’écart absolu moyen, le 95e percentile et le maximum. Cette mesure inclut les deux pilotes et la réception. Elle permet de repérer des irrégularités ou des impulsions manquantes. Pour régler un décalage constant, comparez le son de l’appareil au clic Cue.
 
 ## Traiter deux paires d’entrée
 
@@ -129,7 +129,7 @@ La séparation de voies isole les paires d’entrée. Sur une branche stéréo, 
 
 Avant le séparateur, la sonde mesure tous les canaux par défaut. Dans une branche, **Entrées 11–12** désigne la paire d’origine. Les barres **11 G** et **12 D** indiquent ses niveaux RMS hors composante continue. Au survol, les canaux locaux sont 1 et 2. Après la sommation, **Sortie de somme** désigne le mélange stéréo interne, sans préjuger des sorties physiques.
 
-Dans les branches et après la somme, la sonde sélectionne par défaut les canaux locaux 1–2. Vous pouvez choisir une autre plage ou **Tous les canaux**, notamment pour vérifier si un effet produit du son sur les autres voies. Si six des huit canaux sont silencieux, mesurer les huit réduit le RMS global de 6,02 dB et le spectre moyen de 12,04 dB par rapport à la paire seule. La crête reste identique. Les LUFS et la crête vraie estimée nécessitent une sélection mono ou stéréo.
+Dans les branches et après la somme, la sonde sélectionne par défaut les canaux locaux 1–2. Vous pouvez choisir une autre plage ou **Tous les canaux**, notamment pour vérifier si un effet produit du son sur les autres voies. Si six des huit canaux sont silencieux, mesurer les huit réduit le RMS global de 6.02 dB et le spectre moyen de 12.04 dB par rapport à la paire seule. La crête reste identique. Les LUFS et la crête vraie estimée nécessitent une sélection mono ou stéréo.
 
 Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
 
@@ -243,7 +243,7 @@ Faites un clic droit sur la liaison du médium, puis choisissez **Spectre et mes
 
 [![Trois sondes affichent les spectres du grave, du médium et de l’aigu sur les entrées 1 et 2 de Renoise](images/scmixer-renoise.png)](images/scmixer-renoise.png)
 
-Dans cette autre session, les coupures sont à 120 Hz et 2,50 kHz. Les trois sondes sous le répartiteur montrent le contenu de chaque bande. Le plug-in **kHs Clipper** sélectionné à droite est un effet VST3 tiers. Les mesures de SCMixer fonctionnent aussi sans ce plug-in.
+Dans cette autre session, les coupures sont à 120 Hz et 2.50 kHz. Les trois sondes sous le répartiteur montrent le contenu de chaque bande. Le plug-in **kHs Clipper** sélectionné à droite est un effet VST3 tiers. Les mesures de SCMixer fonctionnent aussi sans ce plug-in.
 
 ### Suivre une paire dans un couloir à quatre canaux
 
@@ -267,7 +267,7 @@ Par exemple, une source à quatre canaux reçoit les entrées 3–4 puis 1–2. 
 
 ### Repères sur la session réelle du 15 décembre
 
-La [galerie des couloirs](captures.md#explorer-le-répartiteur-et-mesurer-le-médium) montre séparément la bibliothèque, l’inspecteur, les coupures et le menu de la liaison. Sur cette session, Renoise alimente une seule source stéréo ; le répartiteur sépare à **120 Hz et 2,50 kHz**.
+La [galerie des couloirs](captures.md#explorer-le-répartiteur-et-mesurer-le-médium) montre séparément la bibliothèque, l’inspecteur, les coupures et le menu de la liaison. Sur cette session, Renoise alimente une seule source stéréo ; le répartiteur sépare à **120 Hz et 2.50 kHz**.
 
 [![Sonde spectrale active sur la branche médium de la source Renoise](images/scmixer-couloirs-sonde-medium.png)](images/scmixer-couloirs-sonde-medium.png)
 
@@ -295,7 +295,7 @@ Une **source fichier** lit un fichier WAV, AIFF ou FLAC directement dans SuperCo
 2. Cliquez sur **Choisir un fichier…**, choisissez **Stéréo** ou **Mono**, cochez ou non **Boucle**, puis **Enregistrer**.
 3. La source apparaît avec sa tranche et son couloir, comme les autres. Elle naît en pause : **Lecture**, **Pause** et **Au début** sont sur sa tranche.
 
-Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44,1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
+Son étape **Entrée** lit le fichier, puis viennent les traitements habituels, le Mix et les envois. Le fichier est lu en continu depuis le disque. Un fichier en 44.1 kHz joué par un moteur en 48 kHz est rééchantillonné. Un fichier mono alimente les deux côtés. La lecture est en pause à l’ouverture de la session et au redémarrage du moteur. Choisir un autre fichier remet la lecture en pause ; ajouter ou régler un traitement ne l’interrompt pas.
 
 Pour utiliser un couloir existant, ouvrez **Couloirs → Bibliothèque** et insérez **Lecteur de fichier · WAV, AIFF, FLAC** avant vos effets. Dans l’inspecteur, choisissez le fichier et réglez son niveau. En direct, **Remplacer** coupe le signal entrant pendant la lecture. Décochez cette option pour mélanger les deux signaux.
 

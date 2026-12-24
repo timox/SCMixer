@@ -188,7 +188,7 @@ export class Recorder extends EventEmitter {
   }
 
   // V12 : la vérification de taille et d'espace disque reste périodique (ressource extérieure), mais
-  // recordingChanged ne part que si un champ affiché change (état, durée à la seconde, Mo à 0,1 près).
+  // recordingChanged ne part que si un champ affiché change (état, durée à la seconde, Mo à 0.1 près).
   #shown = '';
   #shownChanged() {
     const s = this.state();

@@ -29,7 +29,7 @@ Styled.Dialog {
         const step = lane?.steps.find(s => s.id === parts[1]?.split("#")[0])
         return (lane?.name || parts[0]) + " · " + (step ? view.title(lane,step) : qsTr("Entrée")) + " · " + key
     }
-    function value(n) { return Number.isFinite(n) ? n.toLocaleString(Qt.locale(),"f",2) : "—" }
+    function value(n) { return Number.isFinite(n) ? Theme.decimal(n, 2) : "—" }
     function delta(x,y) { return Number.isFinite(x) && Number.isFinite(y) ? value(y-x) : "—" }
     parent: Overlay.overlay
     anchors.centerIn: parent

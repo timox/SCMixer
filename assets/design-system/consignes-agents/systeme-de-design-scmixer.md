@@ -211,7 +211,7 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 
 - Français, phrases courtes, vocabulaire de studio : « Coupure », « Contournement », « Envoi Cue », « Copier Master → Cue ».
 - Boutons : verbe à l'infinitif (« Arrêter la prise », « Réinitialiser la source »).
-- Valeurs : unité toujours affichée, virgule décimale (« −3,2 dB », « 1,00 kHz »), signe moins typographique.
+- Valeurs : unité toujours affichée, point décimal quelle que soit la langue du système (décision du 24 décembre 2026) (« −3.2 dB », « 1.00 kHz »), signe moins typographique.
 - Identifiants techniques (`mx_eq_8`, numéros de nœud et de bus) : en `fontMono`, au niveau *Détail* ou dans l'inspecteur, jamais comme titre.
 - Le nom de l'application est **SCMixer**.
 

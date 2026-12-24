@@ -562,7 +562,8 @@ public:
                     });
         });
         saveMaquette = [=] {
-            if (!associate->isEnabled()) {
+            // Read again rather than on the button: a close may come before the button has followed the edit.
+            if (!editor || associated() || pending || conflicted || !synchronization.isEmpty()) {
                 closing = false;
                 return;
             }

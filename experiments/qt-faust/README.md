@@ -58,15 +58,15 @@ les fichiers diffèrent, même d’un bit. Aucun gain ni décalage ajusté.
 Qt 6.8.2, SC 3.13, Faust 2.79.3. Écarts absolus maximum sur quatre sorties,
 par rapport aux captures de scsynth avec la première écoute Cue ouverte.
 
-| Cas | Écart maximal | Durée de calcul pour 8,192 s |
+| Cas | Écart maximal | Durée de calcul pour 8.192 s |
 |---|---:|---:|
-| EQ neutres, VCF contournés | 7,45 × 10⁻⁹ | 1,58 s |
-| Grave à +6 dB sur la première tranche | 1,64 × 10⁻⁷ | 1,67 s |
-| Quatre VCF actifs aux valeurs initiales | 1,49 × 10⁻⁸ | 2,23 s |
+| EQ neutres, VCF contournés | 7,45 × 10⁻⁹ | 1.58 s |
+| Grave à +6 dB sur la première tranche | 1,64 × 10⁻⁷ | 1.67 s |
+| Quatre VCF actifs aux valeurs initiales | 1,49 × 10⁻⁸ | 2.23 s |
 
 Aucun des trois rendus n’est identique bit à bit à scsynth. Durées murales
 indicatives hors compilation, initialisation et écriture. La compilation générique
--O3 a pris 10,73 s au neutre contre 1,55 s en compilation locale optimisée sur
+-O3 a pris 10.73 s au neutre contre 1.55 s en compilation locale optimisée sur
 le premier essai. Les deux compilations ont donné les mêmes octets sur les trois
 stimuli. Ne pas diffuser le binaire -march=native sur un autre processeur.
 Mesurer les pires temps par bloc sur la cible avant tout usage temps réel.
@@ -159,7 +159,7 @@ comparaison audio stricte porte sur chaque échantillon des quatre sorties.
 
 AMD EPYC 9V74 virtualisé, PipeWire/JACK 48 kHz, périodes de 1 024, blocs
 internes de 64. Mesure des temps utilisateur + système du processus audio dans
-/proc après 4,13 s, sur 3,85 s, résolution 10 ms (~0,26 point). Trois passages
+/proc après 4.13 s, sur 3.85 s, résolution 10 ms (~0,26 point). Trois passages
 par mode et moteur, ordres variés, références SC puis C++. La charge de la
 machine partagée varie. Les chiffres sont des % d’un cœur, hors Qt, Node et
 générateur. Entre parenthèses figurent les trois valeurs brutes.
@@ -170,14 +170,14 @@ générateur. Entre parenthèses figurent les trois valeurs brutes.
 | Neutre avec six sondes | 23,64 (23,63 / 23,64 / 32,98) | 27,20 (25,63 / 35,44 / 27,20) | 5,94 (7,25 / 5,94 / 5,69) |
 | Quatre VCF avec six sondes | 28,83 (28,56 / 28,83 / 28,83) | 36,82 (46,88 / 34,49 / 36,82) | 6,47 (6,74 / 5,45 / 6,47) |
 
-La baisse médiane de 74,9 % et 77,5 % inclut la spécialisation du graphe,
+La baisse médiane de 74.9 % et 77.5 % inclut la spécialisation du graphe,
 des coefficients précalculés et la différence de télémétrie. scsynth est
 lui-même écrit en C++. Le test ne permet pas d’attribuer ce gain au langage.
 La traduction automatique de ces deux effets coûte davantage que la référence.
 
 Sur les 2 600 blocs chronométrés par passage en C++ spécialisé, les médianes
-des p99 sont 0,328 ms et 0,337 ms avec les six sondes. Les maxima atteignent
-8,65 ms et 17,19 ms, temps de désordonnancement inclus. Pas de garantie
+des p99 sont 0.328 ms et 0.337 ms avec les six sondes. Les maxima atteignent
+8.65 ms et 17.19 ms, temps de désordonnancement inclus. Pas de garantie
 à 64 échantillons de tampon matériel. Aucun bloc perdu observé sur les sorties
 spécialisées. La première capture traduite avec filtres a perdu 2 048
 échantillons par canal. Son temps CPU reste indiqué, sa sortie est invalide.
@@ -187,7 +187,7 @@ scsynth est de 7,45 × 10⁻⁹ aux réglages neutres, VCF actifs et lors d’un
 contrôle supplémentaire avec grave à +6 dB. Les trois captures par mode
 sont reproductibles sur ce signal périodique, sans identité bit à bit entre
 moteurs. Les mesures comparées aux premières références neutre et VCF donnent
-moins de 0,003 dB d’écart entre moyennes spectrales et 0,001 LU sur les
+moins de 0.003 dB d’écart entre moyennes spectrales et 0,001 LU sur les
 moyennes de sonie momentanée et courte. Vérifier séparément les transitoires,
 modulations et changements de paramètres avant toute intégration.
 
@@ -203,7 +203,7 @@ continuité à l’intérieur d’un moteur ou sur un autre système.
 Régler le graphe JACK isolé à 48 kHz avec une période de 256 avant le démarrage.
 Le banc lit la taille effective du serveur, accepte 256 ou 1 024 et affiche
 la taille observée. Il ne reconfigure aucun pilote. À 256, un rappel audio
-dispose de 5,33 ms pour traiter quatre blocs DSP de 64. La fréquence des sondes
+dispose de 5.33 ms pour traiter quatre blocs DSP de 64. La fréquence des sondes
 reste identique. Le générateur parcourt le motif de 1 024 échantillons sur
 quatre rappels consécutifs, en calant la capture sur la même origine de phase.
 Une interruption invalide le passage, même si les niveaux semblent corrects.
@@ -214,7 +214,7 @@ Ce troisième banc est hors ligne et reste entièrement sous `experiments/qt-fau
 Il ne modifie ni le moteur distribué, ni ses SynthDefs, ni le modèle de session.
 Il compare les mêmes classes Faust C++ à un score NRT scsynth construit depuis
 les expressions courantes de `engine/src/contract/sc-dsp.json`.
-Le gain CPU de 74,9 à 77,5 % mesuré plus haut reste celui du graphe spécialisé
+Le gain CPU de 74,9 à 77.5 % mesuré plus haut reste celui du graphe spécialisé
 à réglages fixes ; ce banc de transitions ne le prolonge ni ne l'extrapole.
 
 Le fichier `transitions.tsv` est l'unique chronologie partagée. Les événements
@@ -255,7 +255,7 @@ Il vérifie ensuite :
 
 Les seuils par défaut du comparateur sont des gardes expérimentales, pas une
 preuve d'inaudibilité : 2e-5 en crête et sur les dérivées, 2e-6 RMS, 0,05 degré
-et 0,005 dB. Le champ `ref_click_over_p99` décrit le saut de scsynth par rapport
+et 0.005 dB. Le champ `ref_click_over_p99` décrit le saut de scsynth par rapport
 au 99e centile de sa dérivée avant l'événement. Il est informatif : reproduire
 un saut de scsynth ne rend pas ce saut inaudible. Les seuils peuvent être
 resserrés en ligne de commande, mais ne doivent pas être ajustés après lecture
@@ -270,8 +270,8 @@ produit les mêmes octets entre passages.
 
 | Chronologie | Max absolu | RMS erreur | Phase max | Gain max | Verdict |
 |---|---:|---:|---:|---:|---|
-| `transitions-control.tsv` | 1,68e-7 | 7,41e-8 | 0,00225° | 0,000572 dB | tous les seuils passent |
-| `transitions.tsv` | 1,26e-2 | 7,00e-5 | 0,00225° | 0,000572 dB | échec transitoire à la coupure grave |
+| `transitions-control.tsv` | 1,68e-7 | 7,41e-8 | 0,00225° | 0.000572 dB | tous les seuils passent |
+| `transitions.tsv` | 1,26e-2 | 7,00e-5 | 0,00225° | 0.000572 dB | échec transitoire à la coupure grave |
 
 Le gain grave à +6 dB et les changements de fréquence et de Q du VCF restent
 équivalents aux seuils du banc. Le passage de +6 à -30 dB révèle en revanche

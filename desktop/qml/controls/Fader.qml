@@ -16,7 +16,7 @@ RangeControl {
     property alias trackHeight: track.height
     customPosition: display?.kind === "db" ? (v => 1-axis.position(toDisplayValue(v))) : null
     customValue: display?.kind === "db" ? (p => axis.amplitudeAt(1-p)) : null
-    formatter: v => display?.kind === "db" ? (v > 0 ? toDisplayValue(v).toLocaleString(Qt.locale(),"f",1) : "−∞") + " dB" : Theme.formatValue(v,unit,stepSize)
+    formatter: v => display?.kind === "db" ? (v > 0 ? Theme.decimal(toDisplayValue(v), 1) : "−∞") + " dB" : Theme.formatValue(v,unit,stepSize)
     implicitWidth: 70
     implicitHeight: 160
     dragRange: Math.max(40, track.height)

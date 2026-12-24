@@ -36,7 +36,7 @@ du banc. Aucune distribution des bibliothèques ou des exécutables générés.
   Le temps CPU du thread concerne la boucle de rendu avec les six sondes,
   hors initialisation et fichiers. Les options standard, fma et local changent
   la cible du compilateur en conservant la même précision et -ffp-contract=off.
-- Trois passages par routage sur 8,192 s de son, dans les deux ordres.
+- Trois passages par routage sur 8.192 s de son, dans les deux ordres.
   Le contrôle des quatre sorties porte sur la seconde moitié du rendu.
   Le banc vérifie aussi la stabilité des données des six sondes entre
   routages C++ à compilation identique. MAX_DELTA compare les quatre

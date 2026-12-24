@@ -630,7 +630,7 @@ Les commandes Démarrer / Arrêter / Redémarrer / Tout réinitialiser quittent 
    - fonction de position (fraction depuis le haut), linéaire par morceaux : 0 dB → 0 ; −6 → 0,18 ; −12 → 0,36 ; −24 → 0,60 ; −60 → 1. Le volume du schéma est borné à 1, soit 0 dB : rien au-dessus ;
    - fader 30 px : piste 4 px `line`, trait de repère 0 dB `controlBorder` sur toute la largeur, poignée 28 × 16 `surfaceRaised`, contour `accent`, rayon `radiusSm`, trait central 2 px `textPrimary` ;
    - vumètres de 8 px, un par canal (un en mono, deux en stéréo), écart 3, positionnés par la **même** fonction : le haut de la barre RMS et le trait de crête tombent sur la graduation.
-4. **Lecture** : volume « −3,2 dB » `fontMono` 15, éditable comme le `Knob` (Entrée valide, Échap annule, hors bornes en `stateDangerText`), conversion via `display.kind: "db"` ; à droite « pic −8,4 » `fontMono` 12 `textSecondary`, `stateDangerText` au-dessus de −1 dB, « — » sous −60.
+4. **Lecture** : volume « −3.2 dB » `fontMono` 15, éditable comme le `Knob` (Entrée valide, Échap annule, hors bornes en `stateDangerText`), conversion via `display.kind: "db"` ; à droite « pic −8,4 » `fontMono` 12 `textSecondary`, `stateDangerText` au-dessus de −1 dB, « — » sous −60.
 5. **Balance** : mini-curseur, libellés « G » et « D », piste 4 px `line`, index 2 × 12 `accent`, valeur en clair à droite (« Centre », « G 30 % »).
 6. **Envoi Cue** : même mini-curseur, valeur en pourcentage du champ `mix.cue` existant. Il remplace le knob du groupe replié.
 7. Deux boutons sur une grille 1fr/1fr, 24 px : **Coupure** (`Toggle`, plein `mute` texte `onAccent` quand actif) et **Traitements**.
@@ -2267,7 +2267,7 @@ Créer un composant commun dès qu'un motif sert **deux fois**, pas avant. Un co
 
 - Français, phrases courtes, vocabulaire de studio : « Coupure », « Contournement », « Envoi Cue », « Copier Master → Cue ».
 - Boutons : verbe à l'infinitif (« Arrêter la prise », « Réinitialiser la source »).
-- Valeurs : unité toujours affichée, virgule décimale (« −3,2 dB », « 1,00 kHz »), signe moins typographique.
+- Valeurs : unité toujours affichée, point décimal quelle que soit la langue du système (décision du 24 décembre 2026) (« −3.2 dB », « 1.00 kHz »), signe moins typographique.
 - Identifiants techniques (`mx_eq_8`, numéros de nœud et de bus) : en `fontMono`, au niveau *Détail* ou dans l'inspecteur, jamais comme titre.
 - Le nom de l'application est **SCMixer**.
 

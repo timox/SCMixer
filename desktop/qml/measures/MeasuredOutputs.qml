@@ -16,7 +16,7 @@ GridLayout {
             readonly property var meter: index > 2 && index % 3 !== 0 ? view.store?.meterModel(index < 6 ? "master" : "cue") : null
             function format(channel) {
                 const value = meter?.levels[channel]?.[modelData]
-                return view.running && Number.isFinite(value) ? Number(value).toLocaleString(Qt.locale(), "f", 1) : "—"
+                return view.running && Number.isFinite(value) ? Theme.decimal(value, 1) : "—"
             }
             Layout.fillWidth: true
             color: index < 3 ? Theme.textSecondary : Theme.textPrimary

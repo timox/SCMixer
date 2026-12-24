@@ -88,9 +88,9 @@ pour le processus de test Qt uniquement.
 
 | Vue | CPU |
 |---|---:|
-| Carte initiale | 55,77 % |
-| Carte avec historique C++ | 17,07 % |
-| Console fixe | 7,31 % |
+| Carte initiale | 55.77 % |
+| Carte avec historique C++ | 17.07 % |
+| Console fixe | 7.31 % |
 
 Mesures avant les ajustements clavier et fiches DSP. Elles ne prédisent ni la
 charge de Windows ni celle de toute l’application.
@@ -104,7 +104,7 @@ de 196 608 échantillons par canal après autant de chauffe, par stimulus.
 - Deux sinusoïdes, écart maximal 3,55 × 10⁻¹⁵, également entre répétitions
   de la même configuration. Cue identique. Pas de garantie générale bit à bit.
 - 6 674 UGens dans les deux cas. Médianes scsynth respectives de 27,20 et
-  26,20 %, puis de 27,89 et 27,83 % sur l’autre stimulus. Aucun gain moteur établi.
+  26.20 %, puis de 27,89 et 27.83 % sur l’autre stimulus. Aucun gain moteur établi.
 
 ## Compiler une console Windows depuis SCMixer
 

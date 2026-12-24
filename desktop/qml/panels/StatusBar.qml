@@ -53,7 +53,7 @@ Rectangle {
         Text {
             objectName: "status-cpu"
             visible: typeof statusBar.runtime?.cpuAvg === "number"
-            text: visible ? qsTr("CPU %1 %").arg(statusBar.runtime.cpuAvg.toLocaleString(Qt.locale("fr_FR"), "f", 1)) : ""
+            text: visible ? qsTr("CPU %1 %").arg(Theme.decimal(statusBar.runtime.cpuAvg, 1)) : ""
             color: Theme.textMuted; font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
         }
         Row {
@@ -75,7 +75,7 @@ Rectangle {
                 objectName: "status-scsynth"
                 tone: statusBar.status === "running" ? "ok" : statusBar.status === "failed" ? "mute" : "bypass"
                 text: "● scsynth " + (statusBar.status !== "running" ? EngineStatus.label(statusBar.status)
-                    : [statusBar.sampleRate > 0 ? (statusBar.sampleRate / 1000).toLocaleString(Qt.locale("fr_FR"), "g", 3) + " kHz" : "",
+                    : [statusBar.sampleRate > 0 ? Number((statusBar.sampleRate / 1000).toPrecision(3)) + " kHz" : "",
                        statusBar.runtime?.blockSize ? qsTr("bloc %1").arg(statusBar.runtime.blockSize) : ""].filter(Boolean).join(" · "))
             }
             Badge {
