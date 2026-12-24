@@ -4,7 +4,7 @@ import shutil
 import os
 import json
 import sys
-from profile_data import generate
+from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
 from version import stamp
@@ -16,8 +16,8 @@ out = Path("Mixxx")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
-profile = inputs.get("model", "")
-graph = generate(profile, out, inputs.get("model_name", ""), require_export=bool(profile))
+benchmark_requested = inputs.get("request") in ('stages', 'generic')
+graph = prepare_model(inputs, out, benchmark_requested)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve())
@@ -75,3 +75,21 @@ shutil.copy2(".github/workflows/portable.yml",out/"sources")
 for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
     if not (out/(name+".dll")).exists():
         raise RuntimeError(f"Missing {name}")
+
+
+if benchmark_requested:
+    from bench import benchmark
+    import portable_defs, native_biquads
+    base = Path("baseline").resolve()
+    shutil.copytree(out/"sources", base)
+    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 8
+    native_biquads.share_eq_branches = lambda source: source
+    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0"], tools["faust"], tools["lib"], base)
+    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 14
+    generic = inputs["request"] == "generic"
+    targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]
+    if not generic:
+        targets.append(('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256']))
+    for target,folder,opts in targets:
+        run(*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+    benchmark(exe,tools,graph,out,env,20 if generic else 12)
