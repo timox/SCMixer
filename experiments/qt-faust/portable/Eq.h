@@ -762,6 +762,8 @@ public:
         current.clear();
         store(origin);
     }
+    // Values tried in a preview before it was redrawn: the origin stays the model's.
+    void apply(const QJsonObject &change) { store(change); }
     std::function<void()> changed;
     const EqModel &state() const { return model; }
 };

@@ -33,10 +33,14 @@ const brickSchema = z.strictObject({
         // Titre du panneau et couleur d'accent du traitement dans le portable.
         label: name(40).optional(),
         color: color.optional(),
+        // Ordre des réglages dans le panneau, par clé du catalogue. Les absents suivent dans l'ordre du catalogue.
+        order: z.array(familyKey).max(512).optional(),
       }),
     )
     .optional(),
   constants: z.array(familyKey).max(512).optional(),
+  // Potentiomètres de grande taille (deux cases sur deux), par clé du catalogue.
+  large: z.array(familyKey).max(512).optional(),
   // Libellés des réglages affichés, par clé du catalogue (famille.réglage).
   labels: z.record(familyKey, name(24)).optional(),
   // Boutons « Fiche » des panneaux ; masqués avec false (la fiche reste dans le menu Fiches DSP de SCMixer).
@@ -70,6 +74,15 @@ const LEGACY = {
     params: { level: 'mixVolume', mute: 'mute', eq: ['output.eq', 'eqBypass'] },
   },
 };
+// Réglages rangés dans la grille d'un panneau. Restent à leur place : Actif / Contourné dans l'en-tête, fader, Muet et
+// Cue au pied de la tranche, niveau des branches et page de l'égaliseur des sorties. Même règle dans
+// experiments/qt-faust/portable/profile_data.py (grid_params) et MixerSurface.h (stepPanel).
+const FOOT = new Set(['mix.mute', 'mix.cue', 'output.mix.mute']);
+export const gridParams = (family) =>
+  family.id === 'band' || family.id === 'output.eq'
+    ? []
+    : family.params.filter((p) => p.brick !== 'fader' && p.key !== family.id + '.active' && !FOOT.has(p.key));
+const largeParams = (bricks) => bricks.flatMap(gridParams).filter((p) => p.brick === 'knob');
 export function migrateLayout(layout, bricks) {
   const style = layout?.interface;
   if (!style) return layout;
@@ -89,11 +102,15 @@ export function migrateLayout(layout, bricks) {
     const family = families.get(familyId);
     return family?.params.find((p) => p.key === familyId + '.' + control || p.name === control)?.key ?? null;
   };
+  const keys = (list) => [...new Set(list.map(param).filter(Boolean))];
   const dsp = {};
   for (const [id, brick] of Object.entries(style.dsp ?? {})) {
     const target = families.has(id) ? id : legacy(id)?.family?.id;
-    if (target) dsp[target] = brick;
+    if (!target) continue;
+    const placed = new Set(gridParams(families.get(target)).map((p) => p.key));
+    dsp[target] = brick.order ? { ...brick, order: keys(brick.order).filter((key) => placed.has(key)) } : brick;
   }
+  const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
   const constants = [...new Set((style.constants ?? []).map(param).filter(Boolean))];
   return {
     ...layout,
@@ -101,6 +118,7 @@ export function migrateLayout(layout, bricks) {
       ...style,
       ...(style.dsp && { dsp }),
       ...(style.constants && { constants }),
+      ...(style.large && { large: keys(style.large).filter((key) => knobKeys.has(key)) }),
     },
   };
 }
@@ -148,11 +166,20 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     // Les branches gardent le nom de leurs bandes et l'égaliseur de sortie sa courbe : pas de titre de panneau.
     if (brick.label && (dsp === 'band' || dsp === 'output.eq'))
       fail('Le traitement ' + family.name + ' n’a pas de titre de panneau.');
+    const placed = new Set(gridParams(family).map((p) => p.key));
+    if (brick.order?.some((key) => !placed.has(key)))
+      fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
+    if (new Set(brick.order).size !== (brick.order ?? []).length)
+      fail('Réglage répété dans l’ordre de ' + family.name + '.');
   }
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
   for (const key of style.constants ?? [])
     if (!params.has(key)) fail('Constante d’un réglage absent du modèle : ' + key + '.');
   if (new Set(style.constants).size !== (style.constants ?? []).length) fail('Constante répétée.');
+  const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
+  for (const key of style.large ?? [])
+    if (!knobKeys.has(key)) fail('La grande taille ne s’applique pas à ce réglage : ' + key + '.');
+  if (new Set(style.large).size !== (style.large ?? []).length) fail('Grande commande répétée.');
   for (const key of Object.keys(style.labels ?? {}))
     if (!params.has(key)) fail('Libellé d’un réglage absent du modèle : ' + key + '.');
   if (!icon) return;

@@ -228,6 +228,7 @@ public:
 
 private:
     Style style;
+    bool large;
     QToolButton *minus = nullptr, *plus = nullptr;
 
     void paintEvent(QPaintEvent *) override
@@ -251,11 +252,11 @@ private:
             p.setFont(label);
             p.drawText(box.adjusted(4, 1, -4, 0), Qt::AlignLeft | Qt::AlignTop, name);
             p.setPen(colors.text);
-            p.setFont(font());
+            p.setFont(valueFont());
             p.drawText(box.adjusted(4, 0, -4, -4), Qt::AlignRight | Qt::AlignBottom, valueText());
             return;
         }
-        const double textHeight = fontMetrics().height();
+        const double textHeight = QFontMetricsF(valueFont()).height();
         const double size = std::min(area.width(), area.height() - 2 * textHeight) - 4;
         const QRectF dial(area.center().x() - size / 2, textHeight + 2, size, size);
         const double start = 225, sweep = -270;
@@ -264,7 +265,7 @@ private:
             p.setFont(label);
             p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
             p.setPen(colors.text);
-            p.setFont(font());
+            p.setFont(valueFont());
             p.drawText(QRectF(area.left(), dial.bottom(), area.width(), textHeight), Qt::AlignCenter, valueText());
         };
         if (style == Dots) {
@@ -330,14 +331,32 @@ private:
         p.setFont(label);
         p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
         p.setPen(colors.text);
-        QFont value = font();
-        if (style == Arc)
+        QFont value = valueFont();
+        if (style == Arc && !large)
             value.setPointSizeF(std::max(7., value.pointSizeF() * std::min(1., size / 90.)));
         p.setFont(value);
         const QRectF valueBox = style == Arc ? dial : QRectF(area.left(), dial.bottom(), area.width(), textHeight);
         p.drawText(valueBox, Qt::AlignCenter, valueText());
     }
+    // A large control prints its value half as big again.
+    QFont valueFont() const
+    {
+        auto value = font();
+        // A style sheet sets the font in pixels: its point size is then negative.
+        if (large && value.pixelSize() > 0)
+            value.setPixelSize(value.pixelSize() * 3 / 2);
+        else if (large)
+            value.setPointSizeF(value.pointSizeF() * 1.5);
+        return value;
+    }
+    // A large control fills two cells by two: dials double, value boxes grow in height and take the width given.
     QSize sizeHint() const override
+    {
+        const auto normal = normalSize();
+        return !large ? normal : isBox() ? QSize(normal.width(), 2 * normal.height()) : normal * 2;
+    }
+    bool isBox() const { return style == Drag || style == Stepper; }
+    QSize normalSize() const
     {
         const int line = fontMetrics().height();
         if (style == Drag)
@@ -358,11 +377,13 @@ private:
     }
 
 public:
-    Knob(const QString &title, Scale range, double start, const Colors &palette, Style look)
+    Knob(const QString &title, Scale range, double start, const Colors &palette, Style look, bool big = false)
         : ValueControl(title, std::move(range), start, palette)
         , style(look)
+        , large(big)
     {
         setObjectName("brick-knob");
+        setProperty("brickLarge", large);
         setProperty("brickStyle", int(style));
         if (style != Stepper)
             return;

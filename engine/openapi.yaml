@@ -2400,9 +2400,19 @@ components:
               fader: { enum: [classic, wide, bars, slim, led] }
               label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement (sans objet pour band et output.eq). }
               color: { type: string, pattern: '^#[0-9a-f]{6}$', description: Couleur d’accent du traitement. }
+              order:
+                type: array
+                uniqueItems: true
+                description: Ordre des réglages du panneau, par clé de PortableBricks de ce traitement. Les réglages absents suivent dans l’ordre du catalogue. Actif, fader, Muet, Cue, niveau des branches et égaliseur des sorties ne se rangent pas.
+                items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
         constants:
           type: array
           description: Réglages figés à la valeur du modèle et masqués, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
+          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+        large:
+          type: array
+          uniqueItems: true
+          description: Potentiomètres de grande taille (deux cases sur deux), par clé de PortableBricks.
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
         labels:
           type: object

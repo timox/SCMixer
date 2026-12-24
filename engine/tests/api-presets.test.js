@@ -683,10 +683,11 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       probe: 'spectrum',
       tabs: ['Filtre'],
       dsp: {
-        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800' },
+        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800', order: [vcfId + '.mxVar1'] },
         'output.mix': { fader: 'led' },
       },
       constants: [eqId + '.mxVar1', 'input.dcBlock'],
+      large: [vcfId + '.mxVar0', 'mix.balance'],
       labels: { [eqId + '.mxVar0']: 'Basses', 'mix.volume': 'Volume' },
       sheets: false,
     },
@@ -706,6 +707,16 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, dsp: { [vcfId]: { color: 'orange' } } },
     { ...layout.interface, knob: 'knob' },
     { ...layout.interface, dsp: { 'output.eq': { label: 'EQ' } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [vcfId + '.active'] } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [eqId + '.mxVar0'] } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [vcfId + '.mxVar0', vcfId + '.mxVar0'] } } },
+    { ...layout.interface, dsp: { mix: { order: ['mix.volume'] } } },
+    { ...layout.interface, dsp: { mix: { order: ['mix.mute'] } } },
+    { ...layout.interface, dsp: { 'output.eq': { order: ['output.eq.eqLow'] } } },
+    { ...layout.interface, large: ['mix.useSplay'] },
+    { ...layout.interface, large: ['mix.volume'] },
+    { ...layout.interface, large: ['output.eq.eqLow'] },
+    { ...layout.interface, large: ['mix.balance', 'mix.balance'] },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));
@@ -808,7 +819,13 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     {
       interface: {
         tabs: ['Filtres'],
-        dsp: { eq: { tab: 1, knob: 'arc' }, vcf: { tab: 1 }, multiband: { tab: 1 }, input: { knob: 'drag' } },
+        dsp: {
+          eq: { tab: 1, knob: 'arc', order: ['eq.bass', 'eq.air', 'eq.enabled'] },
+          vcf: { tab: 1 },
+          multiband: { tab: 1 },
+          input: { knob: 'drag' },
+        },
+        large: ['eq.bass', 'mix.level', 'multiband.low.gain'],
         constants: ['eq.air', 'eq.enabled', 'vcf.resonance', 'mix.level', 'output.eq', 'multiband.low.bypass'],
       },
       columnOrder: [0, 1, 2, 3],
@@ -816,7 +833,7 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     bricks,
   );
   assert.deepEqual(migrated.interface.dsp, {
-    [eq]: { tab: 1, knob: 'arc' },
+    [eq]: { tab: 1, knob: 'arc', order: [key(eq, 'bassDb'), key(eq, 'airDb')] },
     [vcf]: { tab: 1 },
     input: { knob: 'drag' },
   });
@@ -827,6 +844,7 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     'mix.volume',
     'output.eq.eqBypass',
   ]);
+  assert.deepEqual(migrated.interface.large, [key(eq, 'bassDb')]);
   assert.deepEqual(migrated.columnOrder, [0, 1, 2, 3]);
   assert.doesNotThrow(() => validatePortableLayout(model.graph, bricks, { layout: migrated, icon: '' }));
 });

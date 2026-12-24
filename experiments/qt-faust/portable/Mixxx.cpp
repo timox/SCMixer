@@ -125,7 +125,7 @@ struct Window : PortableWindow
         : PortableWindow(make, variant, modelName, portNames(), modelPorts)
     {
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
-        resize(1330, 850);
+        resize(Mixer::portableWindow);
         setStyleSheet(Mixer::style());
         Mixer::Options options;
         options.layout = hexJson(layoutJsonHex).object();

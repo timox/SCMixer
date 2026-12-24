@@ -141,6 +141,27 @@ def families(graph):
     return found
 
 
+def grid_params(graph):
+    """Settings placed in the grid of each panel, True for a knob: gridParams of engine/src/session/portable-layout.js."""
+    foot = {"mix.mute", "mix.cue", "output.mix.mute", "mix.volume", "output.mix.mixVolume"}
+    found = {}
+    for lane in graph["lanes"]:
+        for op in lane["ops"]:
+            family = op.get("family")
+            if family is None or family == "output.eq":
+                continue
+            for control in op.get("controls", []):
+                key = f"{family}.{control['control']}"
+                if key not in foot and not (op.get("inserted") and control["control"] == "active"):
+                    found.setdefault(family, {})[key] = control.get("type") != "boolean"
+    return found
+
+
+def unique_keys(value, allowed):
+    return (type(value) is list and all(type(key) is str and key in allowed for key in value)
+            and len(set(value)) == len(value))
+
+
 def validate_layout(layout, graph, inputs):
     if type(layout) is not dict or set(layout) - {"interface", "columnLabels", "columnOrder"}:
         fail("Présentation Mixer invalide")
@@ -152,7 +173,7 @@ def validate_layout(layout, graph, inputs):
                                         or not printable(label, 32) for key, label in columns.items()):
         fail("Libellés des tranches invalides")
     bricks = layout.get("interface", {})
-    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets"}:
+    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")
@@ -163,19 +184,22 @@ def validate_layout(layout, graph, inputs):
             or any(not printable(tab, 24) for tab in tabs)):
         fail("Onglets du portable invalides")
     known = families(graph)
+    grid = grid_params(graph)
     dsp = bricks.get("dsp", {})
     if type(dsp) is not dict:
         fail("Briques des traitements invalides")
     for family, style in dsp.items():
         if family not in known:
             fail(f"Traitement absent du modèle : {family}")
-        if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color"}:
+        if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color", "order"}:
             fail(f"Briques du traitement {family} invalides")
         if ("label" in style and not printable(style["label"], 40)) or (
                 "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
             fail(f"Titre ou couleur du traitement {family} invalide")
         if "label" in style and family in ("band", "output.eq"):
             fail(f"Le traitement {family} n’a pas de titre de panneau")
+        if not unique_keys(style.get("order", []), grid.get(family, {})):
+            fail(f"Ordre des réglages de {family} invalide")
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):
@@ -185,6 +209,8 @@ def validate_layout(layout, graph, inputs):
     if (type(constants) is not list or any(type(key) is not str or not KEY.fullmatch(key) or key not in params
                                            for key in constants) or len(set(constants)) != len(constants)):
         fail("Constantes du portable invalides")
+    if not unique_keys(bricks.get("large", []), {key for keys in grid.values() for key, knob in keys.items() if knob}):
+        fail("Grandes commandes invalides")
     labels = bricks.get("labels", {})
     if type(labels) is not dict or any(key not in params or not printable(label, 24) for key, label in labels.items()):
         fail("Libellés des réglages invalides")
