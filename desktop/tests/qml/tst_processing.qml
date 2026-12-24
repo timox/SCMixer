@@ -20,6 +20,9 @@ Rectangle {
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
         signal eventReceived(string type, var data)
+        property var retainedEvents: ({})
+        onEventReceived: (type, data) => { if (type === "laneBeat") retainedEvents = Object.assign({}, retainedEvents, {[type]: data}) }
+        function retained(type) { return retainedEvents[type] || ({}) }
         function newInsertId() { return "2d0b7087-a5e2-4934-9485-176d894f341c"; }
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
         function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
@@ -140,6 +143,8 @@ Rectangle {
         function committing(done) { return (reply, error) => { done(reply, error); if (!error) announce() } }
         property var beatConfig: null
         function setBeat(config, owner, done) { beatConfig = config; done(config,"") }
+        property var beatWatches: []
+        function setBeatWatch(watch, owner, done) { beatWatches = beatWatches.concat([watch]); done({watch},"") }
         property var spectrumRequests: []
         property var spectrumUnplaced: []
         // Listes rendues comme des séquences Qt (QVariantList) : semblables à un tableau, pas des Array.
@@ -1505,8 +1510,15 @@ Rectangle {
                 compare(start.port,-1)
                 compare(start.mode,"audio")
                 verify(!view.beatActive)
+                targets.beatWatches = []
                 fakeApi.eventReceived("laneBeat",start)
                 verify(findChild(view,"beat-stop").visible)
+                // Inspecteur ouvert sur une horloge active : le détail est demandé au moteur ; replié, il est rendu.
+                compare(targets.beatWatches,[true])
+                view.inspectorOpen = false
+                compare(targets.beatWatches,[true,false])
+                view.inspectorOpen = true
+                compare(targets.beatWatches,[true,false,true])
                 tryVerify(() => hint.text.includes("Aucune mesure"),4000)
                 const frame = data => fakeApi.eventReceived("laneBeat", Object.assign({},start,{time:3000,mark:-1,bpm:0},data))
                 frame({wave:[3000,0]})
@@ -1531,6 +1543,9 @@ Rectangle {
                 compare(hint.text,"point de mesure indisponible")
                 compare(view.beatLabel,"Erreur")
                 verify(!view.beatActive)
+                // Horloge arrêtée : la demande de détail est retirée, aucune surveillance de délai.
+                compare(targets.beatWatches,[true,false,true,false])
+                verify(!view.beatDelayed)
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }
         function test_beatClock() {
@@ -1624,6 +1639,12 @@ Rectangle {
                 compare(targets.beatConfig.bpm,96)
                 compare(targets.beatConfig.port,undefined)
                 fakeApi.eventReceived("laneBeat",targets.beatConfig)
+                // Vue recréée sur la même connexion : elle part du dernier état retenu par le client.
+                view.beatFrame = null
+                verify(!view.beatActive)
+                view.restoreBeat()
+                verify(view.beatActive)
+                compare(view.beatFrame.mode,"metronome")
                 verify(!grid.visible)
                 verify(!findChild(view,"beat-toggle-click").visible)
                 findChild(view,"beat-stop").click()

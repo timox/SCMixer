@@ -110,7 +110,7 @@ export function createServer({ engine, presets, variants, scDir }) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return;
       }
-      target.handleUpgrade(request, socket, head, (ws) => target.emit('connection', ws));
+      target.handleUpgrade(request, socket, head, (ws) => target.emit('connection', ws, request));
     };
     httpServer.on('upgrade', upgrade);
     const onViz = ({ index, tap, phase, args }) => {
@@ -153,12 +153,18 @@ export function createServer({ engine, presets, variants, scDir }) {
     engine.recorder.on('changed', onRecording);
     const onAnalyzer = (state) => send('analyzerChanged', state);
     engine.analyzer.on('changed', onAnalyzer);
-    wss.on('connection', (ws) => {
+    wss.on('connection', (ws, request) => {
       ws.on('error', (e) => {
         console.error('Erreur client WebSocket :', e.message);
         ws.terminate();
       });
+      // Identité du client (ApiClient) : ses demandes de détail du tempo tombent avec sa connexion.
+      const client = new URL(request?.url ?? '/', 'http://localhost').searchParams.get('client');
+      if (client) ws.on('close', () => engine.releaseBeatWatch?.(client));
       ws.send(JSON.stringify({ type: 'stateChanged', data: statePayload(engine) }));
+      // Horloge active : son dernier état est rejoué, sans relance périodique.
+      const beat = engine.beatState?.();
+      if (beat) ws.send(JSON.stringify({ type: 'laneBeat', data: beat }));
     });
     wss.on('error', (e) => console.error('Erreur serveur WebSocket :', e.message));
     wss.on('close', () => {

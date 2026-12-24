@@ -537,6 +537,35 @@ ColumnLayout {
     property bool beatSelected: false
     property bool beatPending: false
     property var beatFrame: null
+    // Le détail du tempo (attaques, crêtes, temps) n'est demandé au moteur que pendant que l'inspecteur Tempo
+    // l'affiche (inspecteur ouvert, vue visible) ; sinon seuls les changements d'état arrivent.
+    readonly property bool beatWatched: beatSelected && inspectorOpen && visible && beatActive && connected && running
+    property bool beatWatchSent: false
+    onBeatWatchedChanged: {
+        // Détail demandé : il doit arriver dans les deux secondes ; rendu : plus rien à attendre.
+        if (beatWatched)
+            measurementDelay.restart()
+        else {
+            measurementDelay.stop()
+            beatDelayed = false
+        }
+        syncBeatWatch()
+    }
+    function syncBeatWatch() {
+        if (!connected || !running) {
+            beatWatchSent = false
+            return
+        }
+        if (beatWatchSent === beatWatched) return
+        const wanted = beatWatched
+        beatWatchSent = wanted
+        resources.setBeatWatch(wanted, view, (_, error) => {
+            if (error) {
+                beatWatchSent = !wanted
+                beatError = error
+            }
+        })
+    }
     property bool beatDelayed: false
     property bool commandDelayed: false
     Timer {
@@ -576,12 +605,19 @@ ColumnLayout {
         beatSelected = true
         inspectorOpen = true
     }
+    // Vue recréée (retour sur l'onglet) : l'état du tempo arrive seulement à ses changements, le dernier reçu
+    // par le client sert de départ.
+    function restoreBeat() {
+        const retained = client && client.retained ? client.retained("laneBeat") : null
+        if (retained && retained.mode && retained.mode !== "off" && connected && running) receiveBeat(retained)
+    }
     function receiveBeat(data) {
         if (data.mode === "off" || data.time === undefined) beatError = data.error || ""
         beatDelayed = false
         if (data.mode !== "off") beatPoint = data.point.split("#")[0]
         beatFrame = data.mode === "off" ? null : data
-        if (beatActive) measurementDelay.restart()
+        // Sans détail demandé, rien n'arrive entre deux changements d'état : pas de délai à surveiller.
+        if (beatWatched) measurementDelay.restart()
         else measurementDelay.stop()
     }
     function applyBeat(config, confirmed) {
@@ -1207,6 +1243,7 @@ ColumnLayout {
         completed = true;
         readLimits();
         refresh();
+        restoreBeat();
     }
     onConnectedChanged: {
         resetBeat()

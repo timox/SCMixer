@@ -74,10 +74,10 @@
 ~mxBeatStop = {
   var state = ~mxBeat;
   ~mxBeat = nil;
+  ~mxBeatStream !? { |task| task.stop; ~mxBeatStream = nil };
   OSCdef.all[\mxBeatPeak] !? { |def| def.free };
   OSCdef.all[\mxBeatAttack] !? { |def| def.free };
   state !? {
-    state[\routine] !? { |task| task.stop };
     state[\observer] !? { |observer| observer.remove };
     state[\clock] !? { |clock| clock.stop };
     state[\click] !? { |node| node.free };
@@ -149,9 +149,13 @@
           });
         };
         state[\peers] = peers;
+        ~mxBeatReport.(state);
       });
     };
   };
+  // Tempo et pairs Link changent sans attaque (suivi, réseau) : l'état part aussi à ces changements.
+  if(state[\observer].isNil) { state[\observer] = SimpleController(clock).put(\numPeers, { ~mxBeatReport.(state) }) };
+  state[\observer].put(\tempo, { ~mxBeatReport.(state) });
   clock.clear;
   if(anchor.notNil) {
     state[\fixedRate] = tempo;
@@ -213,6 +217,8 @@
     state[\anchor] = a;
     state[\last] = state[\lastAttack];
     state[\sending] = state[\hold] or: { Main.elapsedTime - state[\last] <= (2 / tempo) };
+    ~mxBeatExpect.(state);
+    ~mxBeatReport.(state);
     "ok"
   }
 };
@@ -235,12 +241,82 @@
   }
 };
 
+// Message /mx/beat. L'état part vers le moteur à chaque changement (démarrage, tempo estimé, grille, perte,
+// reprise, émission). Le détail (attaques, crêtes, temps, phase, dérive) ne part que vers un destinataire qui
+// l'a demandé (~mxBeatWatch), comme l'horloge MIDI vers ses destinataires.
+~mxBeatFrame = { |state, detail|
+  var clock = state[\clock], lost = state[\lost] == true;
+  var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
+  var batch = if(detail) { state[\batch].asArray } { [] }, wave = if(detail) { state[\wave].asArray } { [] };
+  [state[\entry][0], rate * 60,
+    if(state[\mode] == \audio or: { clock.isNil }) { 0 } { clock.numPeers },
+    (detail and: { state[\attack] }).asInteger, (detail and: { state[\tick] }).asInteger, lost.asInteger,
+    state[\sending].asInteger,
+    ((Main.elapsedTime - state[\origin]) * 1000).asInteger, state[\marks].last ? -1,
+    state[\anchor] ? -1, state[\manual].asInteger,
+    (state[\estimate] ? 0) * 60, state[\phase] ? "na", state[\drift] ? "na", state[\late] ? "na",
+    state[\jitter] ? "na", if(lost) { 0 } { state[\confidence] ? 0 },
+    clock.notNil.asInteger, batch.size] ++ batch ++ wave
+};
+~mxBeatReport = { |state|
+  var clock = state[\clock];
+  var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
+  // Changement d'état : perte, émission, grille, horloge, et tempo au dixième de BPM.
+  var key = [state[\lost] == true, state[\sending], state[\manual], clock.notNil, (rate * 600).round,
+    ((state[\estimate] ? 0) * 600).round, state[\anchor],
+    if(state[\mode] == \audio or: { clock.isNil }) { 0 } { clock.numPeers }];
+  // Sans point de mesure ni relais (horloge construite à part, tests de grille), rien à envoyer.
+  if((~mxBeat === state) and: { state[\entry].notNil } and: { ~mxRelayPort.notNil } and: { key != state[\reported] }) {
+    state[\reported] = key;
+    NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/beat', *~mxBeatFrame.(state, false));
+  };
+};
+// Perte du signal : une seule échéance, deux périodes après la dernière attaque, repoussée par chaque attaque.
+~mxBeatExpect = { |state|
+  var token = (state[\expect] ? 0) + 1;
+  var clock = state[\clock];
+  var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
+  state[\expect] = token;
+  // Sans tempo ni horloge, aucune échéance : les attaques reconstituent l'historique.
+  if(state[\last].notNil and: { rate > 0 }) {
+    SystemClock.sched(2 / rate, {
+      if((~mxBeat === state) and: { state[\expect] == token } and: { state[\lost] != true }) {
+        state[\lost] = true;
+        state[\times] = nil; state[\estimate] = nil; state[\errors] = nil;
+        state[\phase] = nil; state[\drift] = nil;
+        state[\sending] = state[\hold] and: { state[\clock].notNil };
+        ~mxBeatReport.(state);
+      };
+      nil
+    });
+  };
+};
+// Détail demandé par un destinataire (inspecteur Tempo ouvert) : envoyé tous les dixièmes de seconde tant
+// qu'il le demande, et seulement pendant une détection.
+~mxBeatWatch = { |on|
+  ~mxBeatWatching = on;
+  ~mxBeatStream !? { |task| task.stop; ~mxBeatStream = nil };
+  if(on and: { ~mxBeat.notNil }) {
+    var state = ~mxBeat, relay = NetAddr("127.0.0.1", ~mxRelayPort);
+    state[\wave].clear; state[\batch].clear;
+    ~mxBeatStream = Routine({
+      while { (~mxBeat === state) and: { ~mxBeatWatching == true } } {
+        relay.sendMsg('/mx/beat', *~mxBeatFrame.(state, true));
+        state[\late] = nil; state[\jitter] = nil;
+        state[\wave].clear; state[\batch].clear;
+        state[\attack] = false; state[\tick] = false;
+        0.1.wait;
+      };
+    }).play(SystemClock);
+  };
+  "ok"
+};
+
 ~mxBeatStart = { |entry, mode, port, hold, review=false, midiMs=0, linkMs=0, click=false, level= -24, meter=4, accent=0, lowHz=0, manualBpm=0|
-  var state = (mode: mode, sending: false, tick: false, attack: false, hold: hold,
+  var state = (entry: entry, mode: mode, sending: false, tick: false, attack: false, hold: hold, lost: false,
     midiDelay: midiMs / 1000, linkDelay: if(mode == \publish) { linkMs / 1000 } { 0 },
     lowHz: lowHz, wave: List.new, batch: List.new,
     level: level, meter: meter, accent: accent, origin: Main.elapsedTime, marks: List.new, manual: false);
-  var relay = NetAddr("127.0.0.1", ~mxRelayPort);
   ~mxBeatStop.();
   ~mxBeat = state;
   try {
@@ -280,6 +356,8 @@
           state[\lastAttack] = now;
           state[\attack] = true;
           if(tempo.notNil) { state[\estimate] = tempo };
+          // Après une perte sans horloge, l'historique se reconstitue : la reprise attend un nouveau tempo.
+          if(tempo.notNil or: { clock.notNil }) { state[\lost] = false };
           if(clock.notNil) {
             ~mxBeatDrift.(state, mark);
             // Tempo fixe pour le morceau. Une attaque rétablit l'envoi sans déplacer la grille.
@@ -295,36 +373,13 @@
               };
             };
           };
+          ~mxBeatExpect.(state);
+          ~mxBeatReport.(state);
         };
       }, '/mx/attack', ~mxServer.addr);
     };
-    state[\routine] = Routine({
-      while { ~mxBeat === state } {
-        var clock = state[\clock], lost = false;
-        var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
-        if(state[\last].notNil and: { rate <= 0 or: { Main.elapsedTime - state[\last] > (2 / rate) } }) {
-          lost = true;
-          if(state[\lost] != true) {
-            state[\times] = nil; state[\estimate] = nil; state[\errors] = nil;
-            state[\phase] = nil; state[\drift] = nil;
-          };
-          state[\sending] = hold and: { clock.notNil };
-        };
-        state[\lost] = lost;
-        relay.sendMsg('/mx/beat', entry[0], rate * 60,
-          if(mode == \audio or: { clock.isNil }) { 0 } { clock.numPeers },
-          state[\attack].asInteger, state[\tick].asInteger, lost.asInteger, state[\sending].asInteger,
-          ((Main.elapsedTime - state[\origin]) * 1000).asInteger, state[\marks].last ? -1,
-          state[\anchor] ? -1, state[\manual].asInteger,
-          (state[\estimate] ? 0) * 60, state[\phase] ? "na", state[\drift] ? "na", state[\late] ? "na",
-          state[\jitter] ? "na", if(lost) { 0 } { state[\confidence] ? 0 },
-          clock.notNil.asInteger, state[\batch].size, *(state[\batch].asArray ++ state[\wave].asArray));
-        state[\late] = nil; state[\jitter] = nil;
-        state[\wave].clear; state[\batch].clear;
-        state[\attack] = false; state[\tick] = false;
-        0.1.wait;
-      };
-    }).play(SystemClock);
+    ~mxBeatReport.(state);
+    if(~mxBeatWatching == true) { ~mxBeatWatch.(true) };
     "ok"
   } { |err| ~mxBeatStop.(); "failed|" ++ err.errorString }
 };

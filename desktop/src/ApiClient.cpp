@@ -29,6 +29,7 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
     connect(m_channel, &EventChannel::disconnected, this, [this]() {
         ++m_connectionEpoch;
         m_channelOpen = false;
+        m_retained.clear();
         const auto cancelled = std::exchange(m_requests, {});
         const auto queued = std::exchange(m_stageChanges, {});
         setConnected(false);
@@ -53,7 +54,15 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
             return;
         if (type == QStringLiteral("engineStateChanged"))
             readParameters();
-        emit eventReceived(type, event.value(QStringLiteral("data")).toObject());
+        const auto data = event.value(QStringLiteral("data")).toObject();
+        // The tempo state arrives only when it changes: kept for the views created after it.
+        if (type == QStringLiteral("laneBeat"))
+            m_retained.insert(type, data);
+        // Moteur arrêté ou redémarré : son horloge n'existe plus.
+        if (type == QStringLiteral("engineStateChanged")
+            && data.value(QStringLiteral("status")) != QStringLiteral("running"))
+            m_retained.remove(QStringLiteral("laneBeat"));
+        emit eventReceived(type, data);
         if (m_channelOpen && type == QStringLiteral("stateChanged"))
             setConnected(true);
     });
@@ -65,6 +74,7 @@ void ApiClient::start()
     QUrl ws = m_base;
     ws.setScheme(m_base.scheme() == QStringLiteral("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
     ws.setPath(QStringLiteral("/api/ws"));
+    ws.setQuery(QStringLiteral("client=") + m_clientId);
     m_channel->open(ws);
 }
 

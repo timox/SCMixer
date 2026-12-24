@@ -607,6 +607,24 @@ export function registerLaneRoutes(api, engine, variants) {
     '/lanes/beat',
     route(async (req, res) => res.json(await engine.beatPorts())),
   );
+  // Détail du tempo pour un destinataire qui l'affiche (inspecteur Tempo) ; l'état seul arrive sans demande.
+  api.put(
+    '/lanes/beat/watch',
+    route(async (req, res) => {
+      const { watch, client } = parse(
+        z.strictObject({
+          watch: z.boolean(),
+          client: z
+            .string()
+            .regex(/^[\w-]{1,64}$/)
+            .optional(),
+        }),
+        req.body,
+        'Détail du tempo',
+      );
+      res.json(await engine.setBeatWatch(watch, client ?? ''));
+    }),
+  );
   const beatPoint = z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/);
   const beatCue = BeatCue.refine((c) => c.level + c.accent <= 0);
   api.put(

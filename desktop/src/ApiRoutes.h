@@ -216,6 +216,11 @@ inline Operation putLanesBeat()
     return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/beat")};
 }
 
+inline Operation putLanesBeatWatch()
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/lanes/beat/watch")};
+}
+
 inline Operation getLanesSpectrum()
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/lanes/spectrum")};

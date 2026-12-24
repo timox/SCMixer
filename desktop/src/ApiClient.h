@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
+#include <QUuid>
 #include <QVariant>
 
 #include <functional>
@@ -47,6 +48,10 @@ public:
 
     bool isConnected() const { return m_connected; }
     QUrl baseUrl() const { return m_base; }
+    // Identity of this client for the engine: subscriptions it holds (tempo detail) are released with its socket.
+    QString clientId() const { return m_clientId; }
+    // Last state event of a kind sent only on change (laneBeat): a view created later starts from it.
+    Q_INVOKABLE QVariantMap retained(const QString &type) const { return m_retained.value(type).toVariantMap(); }
 
     // Ouvre le canal d'événements (la reconnexion est ensuite automatique).
     Q_INVOKABLE void start();
@@ -78,6 +83,8 @@ private:
     void setConnected(bool value);
 
     QUrl m_base;
+    QString m_clientId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QHash<QString, QJsonObject> m_retained;
     HttpTransport *m_transport;
     EventChannel *m_channel;
     bool m_connected = false;
