@@ -66,7 +66,7 @@ def defaults(project, name):
     return result
 
 
-def compile_faust(project, names, faust, lib, out):
+def compile_faust(project, names, faust, lib, out, *, vectorize=True):
     """Per SynthDef: the controls its Faust class really reads, with their SynthDef default."""
     gen = project / "build/faust"
     entries = []
@@ -93,7 +93,7 @@ def compile_faust(project, names, faust, lib, out):
                 candidate = gen / f"{name}_native.dsp"
                 candidate.write_text(optimized, encoding="utf-8")
                 run(*flags, "-sts", candidate.name, "-o", header, cwd=gen)
-                bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections)
+                bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections, vectorize=vectorize and not split)
                 if bound and split:
                     bound = eq_controls.bind(bound, name, ctrl.with_suffix(".hpp").read_text(encoding="utf-8"), count)
                     if bound and stereo:
@@ -133,7 +133,7 @@ def write_header(names, controls, out):
     (out / "Dsps.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def generate_dsps(defs, work, out, sclang, faust, lib, fc):
+def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True):
     """defs: list from the exported graph. Returns, per SynthDef, the controls read by its Faust class and their
     default."""
     work.mkdir(parents=True, exist_ok=True)
@@ -148,7 +148,7 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc):
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs portables")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
-    controls = compile_faust(work, names, faust, lib, out)
+    controls = compile_faust(work, names, faust, lib, out, vectorize=vectorize)
     for name, definition in zip(names, defs):
         if definition["name"] == "mx_mix_2":
             header = out / f"{name}.hpp"
