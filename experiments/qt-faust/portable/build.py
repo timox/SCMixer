@@ -10,7 +10,6 @@ from graph_data import write_graph_data
 from version import stamp
 
 src = Path(__file__).resolve().parent
-qt = Path(os.environ["QT_ROOT_DIR"])
 tools = json.loads(Path("win-bench/tools.json").read_text(encoding="utf-8"))
 out = Path("Mixxx")
 out.mkdir()
@@ -26,6 +25,8 @@ write_graph_data(graph, controls, out)
 if live:
     import live as realtime
     realtime.run(graph,tools,out)
+    sys.exit(0)
+qt = Path(os.environ["QT_ROOT_DIR"])
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

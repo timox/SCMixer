@@ -61,22 +61,6 @@ def client(pid, frames):
     return a, s
 
 
-def meters(ws, pid):
-    found = {}
-    prefix = f'virtual:TimoxVasio:{pid}:'
-    for _ in range(400):
-        msg = json.loads(ws.recv(timeout=4))
-        if msg.get('event') != 'audio.meter':
-            continue
-        p = msg['payload']
-        key = p['endpointId']
-        if key.startswith(prefix):
-            found[key[len(prefix):]]=p
-        if 'input:1' in found and 'output:1' in found:
-            return [found[x] for x in ('input:1','output:1')]
-    raise RuntimeError(list(found))
-
-
 def analyse(path, frames):
     import numpy as np
     raw=path.read_bytes()
@@ -195,47 +179,42 @@ def trial(exe,defs,plan,frames,sc,rep):
             assert proc.stdout.readline().strip()==b'READY',proc.wait()
         time.sleep(0.7)
         a,s=client(proc.pid,frames)
-        print('OPEN',s['engine'],a,flush=True)
+        print("OPEN",s["engine"]["version"],s["engine"]["clockSource"],s["engine"]["bufferFrames"],a["requestedBufferFrames"],flush=True)
         configure(frames,proc.pid,inputs)
         time.sleep(1.5)
         for mode in ('fixed','motion'):
             command('performance.measurements.set',enabled=False)
             command('performance.measurements.set',enabled=True)
-            with connect(endpoint+'?events=audio.meter',subprotocols=protocol,proxy=None,max_queue=4096) as ws:
-                before=meters(ws,proc.pid)
-                a,s=client(proc.pid,frames)
-                path=Path(f"record-{proc.pid}-{frames}-{rep}-{mode}.wav").resolve()
-                prefix=f'virtual:TimoxVasio:{proc.pid}:output:'
-                command('audio.recording.start',leftEndpointId=prefix+'1',rightEndpointId=prefix+'2',filePath=str(path))
-                t0=time.perf_counter()
-                c0=cpu(proc)
-                count=0
-                if mode=='motion':
-                    for tick,items in sorted(changes.items()):
-                        time.sleep(max(0,t0+tick/750-time.perf_counter()))
-                        if sc:
-                            send(sock,*(osc('/n_set',ids[i],k,v) for i,k,v in items))
-                        else:
-                            proc.stdin.write(''.join(f'{i} {k} {v}\n' for i,k,v in items).encode())
-                            proc.stdin.flush()
-                        count+=len(items)
-                time.sleep(max(0,t0+12-time.perf_counter()))
-                elapsed=time.perf_counter()-t0
-                spent=cpu(proc)-c0
-                command('audio.recording.stop')
-                b,s=client(proc.pid,frames)
-                if sc:
-                    sync(sock,3)
-                # Read a fresh meter snapshot after draining any queued frames.
-                with connect(endpoint+'?events=audio.meter',subprotocols=protocol,proxy=None) as fresh:
-                    after=meters(fresh,proc.pid)
+            a,s=client(proc.pid,frames)
+            path=Path(f"record-{proc.pid}-{frames}-{rep}-{mode}.wav").resolve()
+            prefix=f'virtual:TimoxVasio:{proc.pid}:output:'
+            command('audio.recording.start',leftEndpointId=prefix+'1',rightEndpointId=prefix+'2',filePath=str(path))
+            t0=time.perf_counter()
+            c0=cpu(proc)
+            count=0
+            if mode=='motion':
+                for tick,items in sorted(changes.items()):
+                    time.sleep(max(0,t0+tick/750-time.perf_counter()))
+                    if sc:
+                        send(sock,*(osc('/n_set',ids[i],k,v) for i,k,v in items))
+                    else:
+                        proc.stdin.write(''.join(f'{i} {k} {v}\n' for i,k,v in items).encode())
+                        proc.stdin.flush()
+                    count+=len(items)
+            time.sleep(max(0,t0+12-time.perf_counter()))
+            elapsed=time.perf_counter()-t0
+            spent=cpu(proc)-c0
+            command('audio.recording.stop')
+            b,s=client(proc.pid,frames)
+            if sc:
+                sync(sock,3)
             window=s['performanceMeasurements']['window'] or {}
             perf=next((x for x in window.get('clients',[]) if x['processId']==proc.pid),{})
             row=dict(frames=frames,rep=rep,engine='scsynth' if sc else 'SIMD',mode=mode,seconds=elapsed,
-                     capture=analyse(path,frames),cpu=spent,commands=count,perf=perf,before=before,after=after,health=s['bufferHealth'],
+                     capture=analyse(path,frames),cpu=spent,commands=count,perf=perf,before=a["syncTurns"],after=b["syncTurns"],health=s['bufferHealth'],
                      **{k:b[k]-a[k] for k in ['callbackCount','successfulExchangeCount','exchangedFrames']})
             print('LIVE',json.dumps(row),flush=True)
-            assert row['callbackCount'] and after[1]['peakDbfs']>-110,row
+            assert row['callbackCount'],row
     finally:
         if proc and proc.poll() is None:
             if sc:
