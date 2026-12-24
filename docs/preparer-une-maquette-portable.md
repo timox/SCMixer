@@ -71,6 +71,8 @@ Le circuit reste utilisable dans SCMixer.
 
 ### Choisir une partie
 
+![Le réglage Coupure est choisi : encadré dans la structure et sur la surface](images/editeur-maquette-selection.png)
+
 - Cliquez sur un traitement ou un réglage dans la structure : il est encadré sur la surface,
   avec l’étiquette **En modification**, et le reste s’atténue.
 - Cliquez sur un panneau, une commande ou une tranche de la surface : la structure et les
@@ -100,6 +102,8 @@ Le circuit reste utilisable dans SCMixer.
   SCMixer gardent les leurs.
 - Les étages fixes de sortie contournés dans SCMixer (filtres, égaliseur, écrêteur) ne sont pas
   compilés et n’apparaissent pas.
+
+![Vue Réglages filtrée sur « lissage »](images/editeur-maquette-reglages.png)
 
 La vue **Réglages** sert à trier en nombre. Filtrez, par exemple « lissage », puis cliquez sur
 **Figer les N résultats**. La case d’un groupe agit sur les réglages qu’il affiche. Les huit
