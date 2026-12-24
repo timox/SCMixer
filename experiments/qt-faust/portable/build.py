@@ -12,7 +12,7 @@ from version import stamp
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
 tools = json.loads(Path("win-bench/tools.json").read_text(encoding="utf-8"))
-out = Path("Mixxx")
+out = Path("Mix")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
@@ -41,7 +41,7 @@ pa_inc = wasapi/"_deps/portaudio-src/include"
 pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
 run(*flags,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mixxx.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe)
+    src/"Mix.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe)
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)

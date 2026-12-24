@@ -367,7 +367,7 @@ Pour comparer le signal d’une source dans le temps, passez à [Onde avant / ap
 
 ## Créer un mixeur à partir des entrées existantes
 
-Dans **Session**, ouvrez le sélecteur **Mixxx · 4 platines sur 1–8** et choisissez une source composée de plusieurs paires stéréo. Vérifiez la liste des entrées et cliquez sur **Séparer en 4 tranches DJ** pour quatre paires. La session active continue de jouer. Le modèle est un instantané de la session à cet instant.
+Dans **Session**, ouvrez le sélecteur **Mix · 4 platines sur 1–8** et choisissez une source composée de plusieurs paires stéréo. Vérifiez la liste des entrées et cliquez sur **Séparer en 4 tranches DJ** pour quatre paires. La session active continue de jouer. Le modèle est un instantané de la session à cet instant.
 
 Dans cette copie, quatre paires 9–10, 11–12, 13–14 et 15–16 donnent quatre colonnes dans **Mixage**. La chaîne et les envois de la source choisie sont remplacés. Les traitements et VST3 de cette source ne sont pas recopiés. Chaque paire garde son nom s’il est renseigné. Les autres sources et les sorties physiques restent celles de l’instantané. Si une autre tranche utilise cette source en sidechain, réaffectez cette écoute avant la création.
 

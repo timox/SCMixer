@@ -1,6 +1,6 @@
-# Console Mixxx et spectrogrammes
+# Console Mix et spectrogrammes
 
-Revue préalable sur main 18e0f60 et maquette validée avec le modèle Mixxx à quatre platines.
+Revue préalable sur main 18e0f60 et maquette validée avec le modèle Mix à quatre platines.
 Conserver les couleurs du thème, les contrôles clavier et les mesures de la carte.
 Les six points sont en lecture seule sur le signal. Aucun changement de synthèse
 ni de cadence de mesure. Le travail de dessin reste dans Qt, hors du moteur audio.
@@ -115,7 +115,7 @@ Vérifiez les entrées, Master et Cue, puis cliquez sur **Enregistrer la
 maquette**. **Exporter le JSON…** produit `Mixer.scmixer.json` après validation
 par le moteur SCMixer.
 
-**GitHub Actions → Lancer la compilation Windows** demande le build au moteur
+**Exporter → Lancer la compilation Windows** demande le build au moteur
 (`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
 compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
 formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
@@ -141,14 +141,14 @@ gh workflow run portable.yml --repo timox/SCMixer --ref main -f "model=$model" -
 ```
 
 Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa
-version sur le modèle d’origine, importez le `build.json` via **GitHub Actions →
+version sur le modèle d’origine, importez le `build.json` via **Exporter →
 Associer un build…** dans SCMixer.
 
 Le JSON au format `scmixer.mixer.v3` contient `graph` (`scmixer.graph.v1`) :
 les couloirs, le programme complet de chacun dans l’ordre d’exécution avec ses
 arguments, ses destinations et la liste des SynthDefs à construire. Il contient
-aussi `layout` pour la présentation (`layout.interface` : briques, onglets et
-constantes) et `model` pour l’identifiant et les deux révisions. Le workflow
+aussi `layout` pour la présentation (`layout.interface` : briques, onglets,
+constantes, ordre des réglages dans `dsp[id].order` et grandes commandes dans `large`) et `model` pour l’identifiant et les deux révisions. Le workflow
 revalide le graphe et la maquette (`profile_data.py`), puis :
 
 1. le moteur écrit le script sclang des SynthDefs (`engine/tools/portable-sc.mjs`) ;
@@ -159,7 +159,7 @@ revalide le graphe et la maquette (`profile_data.py`), puis :
 4. `graph_data.py` écrit les tables de l’exécuteur (`GraphData.h`) et
    `test_graph.py` vérifie le routage de l’exécuteur avant la compilation.
 
-Sans JSON, le workflow compile le modèle Mixxx quatre platines de
+Sans JSON, le workflow compile le modèle Mix quatre platines de
 `experiments/qt-faust/portable/default-model.json`, régénéré par
 `node engine/tools/export-portable-default.mjs` et vérifié par les tests du moteur.
 
@@ -167,7 +167,7 @@ Sans JSON, le workflow compile le modèle Mixxx quatre platines de
 
 Le champ `version` du `model.json` produit par `profile_data.py` versionne le format du portable indépendamment de SCMixer (2.0.0 pour le graphe généralisé). Chaque modèle compilé est identifié par le SHA-256 de son fichier `model.json`, qui contient le graphe et la maquette. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
 
-Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mixxx-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Modèle portable SCMixer (JSON injecté)**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
+Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Modèle portable SCMixer (JSON injecté)**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le brouillon. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Une exécution manuelle sur main, dépose le ZIP contrôlé dans une nouvelle release **draft**. Elle reste privée aux collaborateurs disposant des droits nécessaires. Les PR produisent uniquement un artefact de test. L’EXE a besoin des DLL de son dossier.
 

@@ -4,7 +4,7 @@
 #include <QQmlEngine>
 
 namespace {
-// Model served by GET /api/models/{id} for the Mixxx starting template (node engine/tools/export-fixtures.mjs).
+// Model served by GET /api/models/{id} for the Mix starting template (node engine/tools/export-fixtures.mjs).
 QJsonObject portableModel()
 {
     QFile file(DESKTOP_FIXTURES "/portable-model.json");
@@ -784,7 +784,7 @@ private slots:
         MixerPreview::ModelAction action = MixerPreview::ModelAction::Executable;
         ApiClient::Callback reply;
         MixerPreview mixer(
-            "Mixxx", payload, theme, [](auto, auto, auto) { return false; }, revision,
+            "Mix", payload, theme, [](auto, auto, auto) { return false; }, revision,
             [&](const QString &error) { errors << error; },
             [&](auto operation, QObject *, const auto &body, auto done) {
                 action = operation;
@@ -830,7 +830,7 @@ private slots:
         QVERIFY(!launch->isEnabled());
         const QJsonObject modelState{{"id", "preset-1"}, {"maquette", confirmed}};
         auto fresh = modelState;
-        fresh["executable"] = QJsonObject{{"version", "1.0.0-build.9"}, {"executable", "Mixxx.exe"}, {"current", true}};
+        fresh["executable"] = QJsonObject{{"version", "1.0.0-build.9"}, {"executable", "Mix.exe"}, {"current", true}};
         emit channel.textReceived(
             QString::fromUtf8(QJsonDocument(QJsonObject{{"type", "models.changed"}, {"data", fresh}}).toJson()));
         transport.reply(snapshot, 200, QJsonDocument(modelState).toJson());

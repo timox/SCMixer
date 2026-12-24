@@ -1,4 +1,4 @@
-# Banc Mixxx sous Windows
+# Banc Mix sous Windows
 
 Ce banc compare le coût du routage à traitements constants sur un cas figé.
 Il ne charge aucun VST et n’ouvre ni ASIO ni TimoxVasio. Les mesures portent
@@ -7,7 +7,7 @@ uniquement sur le rendu hors ligne. À 48 kHz, le banc groupe quatre blocs de
 
 ## Reproduction
 
-Le workflow Mixxx Windows installe les outils sur un runner Windows x64.
+Le workflow portable installe les outils sur un runner Windows x64.
 Il utilise Python 3.12 avec NumPy 2.2.6, g++, 7-Zip, SuperCollider 3.14.1,
 Faust 2.95.5 et le commit df1fc95e8ffc453b85e6a56276a56f494c8bd22e de
 [FaustCollision](https://github.com/vanderaalle/faustcollision). Les deux

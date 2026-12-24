@@ -4,7 +4,7 @@ Cette fonction de la branche de développement est absente de l’installeur 0.2
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
-## Exemple avec quatre platines Mixxx
+## Exemple avec quatre platines
 
 1. Créez quatre **couloirs de source** pour les paires 1–2, 3–4, 5–6 et 7–8. Un seul couloir à quatre branches donnerait une seule tranche. Assignez Master à 1–2 et Cue à 3–4 en sortie.
 2. Sur chaque platine, gardez DJ EQ 4 neutre et passez DJ VCF à **Actif** avant de sauvegarder. Essayez le passe-bas à 1 kHz avec un Q de 0,707. Le modèle de départ contourne ces filtres. Afficher leur carte ne change pas le son.
@@ -59,54 +59,75 @@ Les sorties Master et Cue sont requises. Le diagnostic de l’inspecteur se met
 à jour sur les modifications confirmées du graphe.
 
 Dans **Session**, choisissez **Enregistrer comme modèle** pour conserver le
-circuit et les sorties. **Créer le modèle de départ Mixxx** fournit quatre
+circuit et les sorties. **Créer le modèle de départ Mix** fournit quatre
 tranches neutres à appliquer puis à modifier.
 
 ## Régler, enregistrer et exporter la maquette
 
-1. Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. L’aperçu montre
-   l’application portable : une tranche par couloir de source, puis les bus et
-   les sorties. Si une étape ne peut pas être compilée, le diagnostic indique
-   le couloir et l’étape. Le circuit reste utilisable dans SCMixer.
-2. Ouvrez **Modifier la maquette…**. La liste des traitements
-   et de leurs réglages vient du moteur (`GET /api/models/{id}`, champ `bricks`).
-   - **Briques** : choisissez le potentiomètre (classique, valeur à glisser,
-     valeur avec − et +, grand arc, anneau de points, aiguille), le fader
-     (classique, large gradué, barre horizontale, fin, colonne LED) et la sonde
-     (spectrographe ou spectre instantané). **Boutons Fiche dans les panneaux**
-     décoché retire les boutons Fiche du portable ; les fiches restent dans le
-     menu **Fiches DSP** de SCMixer.
-   - **Onglets** : ajoutez jusqu’à six onglets après **Mixeur**. Chaque famille
-     de traitements insérés (une variante SC-DSP, un compresseur, un filtre…)
-     peut être placée dans un onglet. L’entrée, le Mix et les étages de sortie
-     restent dans **Mixeur**.
-   - **Par famille** : changez le titre du panneau, sa couleur d’accent, la
-     variante de potentiomètre ou de fader, et décochez les réglages à figer.
-     Le champ à côté de chaque réglage le renomme dans le portable (24
-     caractères au plus). Les réglages proposés sont les contrôles réels de la
-     SynthDef, décrits par `GET /api/parameters`, plus l’état **Actif** d’une
-     étape insérée, le départ **Cue** des sources et la sourdine des sorties.
-     Un réglage décoché garde la valeur du modèle, n’a plus de commande et
-     figure dans la **Notice**.
-   - Ordre et nom des colonnes, icône : comme auparavant.
-   L’éditeur s’ouvre en plein écran. L’aperçu se met à jour à chaque changement
-   sans perdre l’onglet ni la position affichés. **Aperçu** limite l’affichage à
-   une tranche : la maquette s’applique toujours à toutes les tranches, puisque
-   chaque réglage vaut pour sa famille de traitements.
-   Les étages fixes de sortie contournés dans SCMixer (filtres, égaliseur,
-   écrêteur) ne sont pas compilés et n’apparaissent pas dans la maquette.
-3. Cliquez sur **Appliquer**, puis **Enregistrer la maquette**. SCMixer enregistre la disposition dans le
-   moteur, avec la révision du modèle. La maquette se recharge à la prochaine
-   ouverture. L’événement `models.changed` met à jour les autres fenêtres.
-   Si l’une contient des modifications locales, elle les conserve et indique le
-   conflit de révision. Après une coupure, la fenêtre relit le modèle une fois à la reconnexion.
-4. Cliquez sur **Exporter le JSON…** ou **GitHub Actions → Lancer la compilation
-   Windows**. SCMixer vérifie que les traitements peuvent être compilés et
-   que le circuit et la maquette correspondent aux versions enregistrées.
-   En cas de refus, le diagnostic indique le traitement et la tranche à
-   vérifier, ou la maquette à rouvrir si elle a changé ailleurs.
+Sur le modèle sauvegardé, ouvrez **Préparer la maquette…**. La fenêtre montre l’application
+portable à droite, et à gauche la structure de la maquette puis les propriétés de la partie
+choisie. Si une étape ne peut pas être compilée, le diagnostic indique le couloir et l’étape.
+Le circuit reste utilisable dans SCMixer.
 
-**GitHub Actions → Lancer la compilation Windows** demande le build au moteur
+### Choisir une partie
+
+- Cliquez sur un traitement ou un réglage dans la structure : il est encadré sur la surface,
+  avec l’étiquette **En modification**, et le reste s’atténue.
+- Cliquez sur un panneau, une commande ou une tranche de la surface : la structure et les
+  propriétés suivent. Les tirets montrent la partie survolée, des deux côtés.
+- Une seule tranche est dépliée. Les tranches repliées qui portent le même traitement sont
+  encadrées aussi, puisque le choix vaut pour elles. **Déplier les tranches** les montre toutes.
+- **Modifier** sélectionne sans bouger les commandes. **Essayer** fait bouger les commandes
+  sans changer la maquette.
+
+### Régler
+
+| Partie choisie | Ce que vous pouvez changer |
+|---|---|
+| **Toute la maquette** | Formes par défaut, sondes, boutons Fiche, noms des onglets, icône, reprise d’une autre maquette |
+| **Traitement** | Nom affiché, onglet, couleur, forme des potentiomètres ou du fader |
+| **Réglage** | Visible ou figé, nom affiché, taille, place dans le panneau |
+| **Tranche** | Nom et place |
+
+- Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (six au
+  plus). L’entrée, le Mix et les étages de sortie restent dans **Mixeur**.
+- Une commande se glisse sur une autre commande de son panneau pour prendre sa place. L’ordre
+  des traitements du son ne change pas.
+- **Grande** donne à un potentiomètre deux cases sur deux.
+- Un réglage figé garde la valeur du modèle, n’a plus de commande et figure dans la **Notice**.
+  L’éditeur garde son nom sous le panneau pour le retrouver. Le portable ne l’affiche pas.
+- Les noms choisis ici n’existent que dans la maquette. Le traitement, sa fiche et le reste de
+  SCMixer gardent les leurs.
+- Les étages fixes de sortie contournés dans SCMixer (filtres, égaliseur, écrêteur) ne sont pas
+  compilés et n’apparaissent pas.
+
+La vue **Réglages** sert à trier en nombre. Filtrez, par exemple « lissage », puis cliquez sur
+**Figer les N résultats**. La case d’un groupe agit sur les réglages qu’il affiche. Les huit
+points de l’égaliseur ont chacun leur groupe.
+
+**Reprendre la maquette d’un modèle…** copie les noms, formes, couleurs, onglets, réglages
+figés, ordres et tailles des traitements communs aux deux modèles. Le son, les tranches et
+l’icône ne changent pas. C’est utile après avoir modifié un circuit : le nouveau modèle commence
+avec une maquette vierge.
+
+En bas, la fenêtre compare la place demandée par l’onglet à celle du portable (1330 × 850).
+C’est une information, elle ne bloque rien.
+
+### Enregistrer et exporter
+
+1. Cliquez sur **Enregistrer la maquette**. SCMixer enregistre la disposition dans le moteur,
+   avec la révision du modèle. **Annuler** et **Rétablir** restent disponibles après
+   l’enregistrement. Fermer avec des modifications en attente propose de les enregistrer.
+2. Dans **Exporter**, choisissez **Exporter le JSON…** ou **Lancer la compilation Windows**.
+   SCMixer vérifie que les traitements peuvent être compilés et que le circuit et la maquette
+   correspondent aux versions enregistrées. En cas de refus, le diagnostic indique le traitement
+   et la tranche à vérifier.
+
+L’événement `models.changed` met à jour les autres fenêtres. Si l’une contient des modifications
+locales, elle les conserve et indique le conflit de révision. Après une coupure, la fenêtre relit
+le modèle une fois à la reconnexion.
+
+**Exporter → Lancer la compilation Windows** demande le build au moteur
 (`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
 compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
 formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
@@ -119,8 +140,7 @@ la compilation** active `verify_audio`. Le message d’état donne l’identifia
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
 
-Après compilation, choisissez **GitHub
-Actions → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
+Après compilation, choisissez **Exporter → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
 Les anciennes recettes doivent être réexportées pour porter ces deux révisions.
 
@@ -206,4 +226,4 @@ version de SCMixer utilisée pour l’export et le lien vers timox.github.io.
 Le JSON inclut l’icône personnalisée lorsqu’elle est fournie (.ico, 40 Kio
 maximum).
 
-Voir la [commande de compilation et le format de l’export](console-mixxx.md#compiler-une-console-windows-depuis-scmixer).
+Voir la [commande de compilation et le format de l’export](console-mix.md#compiler-une-console-windows-depuis-scmixer).

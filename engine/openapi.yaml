@@ -2441,7 +2441,7 @@ components:
       properties:
         model: { $ref: "#/components/schemas/ModelReference" }
         version: { type: string, example: 1.0.0-build.42 }
-        executable: { type: string, example: SCMixer-Mixxx-1.0.0-build.42.exe }
+        executable: { type: string, example: SCMixer-Mix-1.0.0-build.42.exe }
         run: { type: string, description: Identifiant du run GitHub Actions. }
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     PortableModel:

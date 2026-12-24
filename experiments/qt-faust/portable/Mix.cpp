@@ -476,7 +476,7 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     bool check = app.arguments().contains("--test");
-    app.setApplicationName("Mixxx");
+    app.setApplicationName("Mix");
     syntheticTest = check;
     journal("Ouverture " + QString::fromUtf8(modelName));
     bool fast

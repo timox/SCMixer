@@ -40,11 +40,11 @@ Item {
         property string loaded: ""
         signal saved(double request, string name)
         property string modelName: ""
-        property bool mixxx: false
+        property bool decks: false
         property string mixerId: ""
         function saveMixer(name,id) { mixerId = id; modelName = name; return 9 }
         function save(name) { return 7 }
-        function saveModel(name, dj) { modelName = name; mixxx = dj; return 8 }
+        function saveModel(name, dj) { modelName = name; decks = dj; return 8 }
         function load(id) { loaded = id }
         function refresh() {}
     }
@@ -217,7 +217,7 @@ Item {
             try {
                 combo.currentIndex = 1
                 verify(combo.currentText.includes("15–16"))
-                child(presets,"create-mixxx").clicked()
+                child(presets,"create-mix").clicked()
                 compare(presetModel.mixerId,"src-8")
                 compare(presetModel.loaded,"")
             } finally { combo.currentIndex = 0; presets.mixers = [] }
@@ -227,12 +227,12 @@ Item {
             presetModel.loaded = "";
             var field = child(presets, "field-preset-name");
             field.text = "Soirée";
-            child(presets, "create-mixxx").clicked();
-            verify(presetModel.mixxx);
+            child(presets, "create-mix").clicked();
+            verify(presetModel.decks);
             compare(presetModel.modelName, "Soirée");
             compare(field.text, "Soirée");
             child(presets, "save-model").clicked();
-            verify(!presetModel.mixxx);
+            verify(!presetModel.decks);
             compare(presetModel.modelName, "Soirée");
             compare(presetModel.loaded, "");
         }

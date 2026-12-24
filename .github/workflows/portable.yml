@@ -18,7 +18,7 @@ on:
         description: Identifiant de suivi SCMixer
         type: string
         required: false
-run-name: Modèle portable SCMixer (JSON injecté) · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mixxx - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
+run-name: Modèle portable SCMixer (JSON injecté) · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mix - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
 permissions:
   contents: read
 jobs:
@@ -81,7 +81,7 @@ jobs:
         id: upload
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
-          path: Mixxx/
+          path: Mix/
           if-no-files-found: error
   verify-zip:
     needs: portable

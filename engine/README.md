@@ -158,7 +158,7 @@ Le catalogue embarqué [SC-DSP 1.2](https://github.com/timox/SC-DSP/pull/3) ajou
 
 ## Mixage externe sur quatre platines
 
-Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
+Le modèle **Mix · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
 
 1. Dans Mixxx, ouvrez **Préférences → Matériel sonore**. Affectez une sortie à chaque platine en mixage externe. Vérifiez que le pilote choisi expose huit canaux. Évitez de doubler le trajet en envoyant aussi le Master de Mixxx aux enceintes.
 2. Dans TimoxVasio, reliez chaque paire de Mixxx aux entrées correspondantes de SCMixer. Le modèle ne crée pas les connexions de Mixxx dans le pilote.
@@ -170,7 +170,7 @@ Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixe
 | Platine 3 | 5–6 | Platine 3 |
 | Platine 4 | 7–8 | Platine 4 |
 
-3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle de départ Mixxx**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
+3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle de départ Mix**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
 4. Baissez le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Le rappel remplace toute la session. Si une paire physique mémorisée manque, vérifiez le routage et choisissez à nouveau la sortie.
 5. Lancez une seule platine. Contrôlez ses canaux gauche et droit, puis le Master. Répétez pour les autres platines. Pour vérifier l’indépendance, ajustez le grave de la platine 2, puis activez son VCF dans **Couloirs**. Utilisez **Afficher** pour retrouver les traitements contournés. Les trois autres voies doivent rester inchangées.
 
@@ -187,7 +187,7 @@ Les DSP cherchent à se rapprocher de certaines commandes de la Xone:92. Ici, ch
 | Sauvegarder la session | `{"name":"Répétition"}` | Les destinations du poste restent en place |
 | Enregistrer comme modèle | `{"name":"Scène","template":"session"}` | Restaure les destinations enregistrées, même déconnectées |
 | [Une tranche par paire](../docs/guide-couloirs.md#créer-un-mixeur-à-partir-des-entrées-existantes) | `{"name":"DJ","template":"pairStrips","sourceId":"src-8"}` | Restaure les sorties de la session copiée |
-| Créer le modèle de départ Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
+| Créer le modèle de départ Mix | `{"name":"Mix · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
 
 Ces trois commandes enregistrent un nouvel élément. `GET /api/presets` indique les modèles par `withOutputs: true`. Pour appliquer un modèle avec le moteur démarré, utilisez `POST /api/presets/{id}/apply` avec son identifiant. Cet appel remplace la session directement. La confirmation en deux temps appartient à l’interface.
 
@@ -246,7 +246,7 @@ Les deux cycles montrent la répétition du balayage dans le calcul numérique. 
 
 ## DJM-600 • essai exploratoire hors catalogue
 
-Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mixxx livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
+Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mix livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
 
 L’[étude de DJ Mantra](https://github.com/markoboskoauroville/djmantra_app/blob/61744091a6652799814989fa6b897ccfc5347e2d/docs/EQ_FILTER_VS_DJM.md) mentionne 100 Hz, 1 kHz et 10 kHz pour la DJM-600. Les auteurs décrivent leurs mesures logicielles et indiquent les limites de leurs sources Pioneer. Le manuel constructeur de ce modèle reste à vérifier. Le [code trois bandes de Mixxx](https://github.com/mixxxdj/mixxx/blob/e3ea9ee3b4a8a623243be03712f42690ba9a2c73/src/effects/backends/builtin/threebandbiquadeqeffect.cpp) cite la Xone:23 et autorise +12 dB. Il illustre une autre conception de filtres numériques.
 

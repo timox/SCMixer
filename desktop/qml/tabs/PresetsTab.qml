@@ -100,19 +100,19 @@ Item {
                 objectName: "mixer-source"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Entrées du mixeur DJ")
-                model: [qsTr("Mixxx · 4 platines sur 1–8")].concat(tab.mixers.map(s => s.name + " · " + s.pairs))
+                model: [qsTr("Mix · 4 platines sur 1–8")].concat(tab.mixers.map(s => s.name + " · " + s.pairs))
                 readonly property var source: tab.mixers[currentIndex-1]
             }
             ActionButton {
-                objectName: "create-mixxx"
+                objectName: "create-mix"
                 enabled: mixer.currentIndex >= 0
-                text: mixer.source ? qsTr("Séparer en %1 tranches DJ").arg(mixer.source.count) : qsTr("Créer le modèle de départ Mixxx")
+                text: mixer.source ? qsTr("Séparer en %1 tranches DJ").arg(mixer.source.count) : qsTr("Créer le modèle de départ Mix")
                 onClicked: {
                     const name = nameField.text.trim()
                     if (mixer.source)
                         tab.resource.saveMixer(name || qsTr("DJ · %1 tranches · %2").arg(mixer.source.count).arg(mixer.source.name).slice(0,60), mixer.source.id)
                     else
-                        tab.resource.saveModel(name || qsTr("Mixxx · 4 platines"), true)
+                        tab.resource.saveModel(name || qsTr("Mix · 4 platines"), true)
                 }
             }
         }

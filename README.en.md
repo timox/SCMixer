@@ -35,7 +35,7 @@ SCMixer was first designed to route audio between applications with [TimoxVasio]
 
 ## Build a standalone Windows module · experimental
 
-On the development branch, design a control surface for a saved model. For example, expose the four Mixxx filter frequencies and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
+On the development branch, design a control surface for a saved model. For example, expose the filter frequency of the four decks and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
 
 Choose **Session → Enregistrer comme modèle → Préparer la maquette…**. Save the layout, export the validated JSON and build it with GitHub Actions. Extract the entire archive. The Windows x64 application runs without SCMixer or SuperCollider. FaustCollision translation is experimental. Check audio and CPU load on your machine before a show.
 

@@ -35,7 +35,7 @@ SCMixer a d’abord été conçu pour router le son entre applications avec [Tim
 
 ## Créer un module autonome pour Windows · expérimental
 
-Sur la branche de développement, choisissez les commandes à garder sous la main et celles à figer. Par exemple, pour quatre platines Mixxx, laissez les fréquences des filtres accessibles et fixez les réglages techniques. Le nombre de tranches suit les couloirs de source du modèle.
+Sur la branche de développement, choisissez les commandes à garder sous la main et celles à figer. Par exemple, pour quatre platines, laissez les fréquences des filtres accessibles et fixez les réglages techniques. Le nombre de tranches suit les couloirs de source du modèle.
 
 **Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…** Après validation, exportez le JSON et compilez-le avec GitHub Actions. L’archive contient une application Windows x64 et ses dépendances. Elle fonctionne sans SCMixer ni SuperCollider. La traduction par FaustCollision reste expérimentale. Vérifiez le son et la charge sur votre machine avant un concert.
 

@@ -4,6 +4,8 @@ Décisions de l'utilisateur du 24 décembre 2026. Cette consigne concerne la fen
 
 **Référence visuelle :** maquettes « SCMixer · Éditeur de maquette portable », https://claude.ai/artifact/8bFKc4zbdLzt5XpLLzjSrZ (lien privé, l'utilisateur fournit les captures si besoin). Elles montrent le comportement et la disposition attendus. Leur code HTML ne se copie pas.
 
+> **Réalisée** dans la PR « Éditeur de maquette : sélection liée ». Ce document garde les règles à respecter pour la suite.
+
 ## Ce qui a été décidé
 
 1. La partie en cours de modification est marquée sur la surface. La sélection fonctionne dans les deux sens : choisir à gauche marque à droite, cliquer à droite sélectionne à gauche.
@@ -11,6 +13,8 @@ Décisions de l'utilisateur du 24 décembre 2026. Cette consigne concerne la fen
 3. **Les noms bruts ne changent que dans la maquette.** `bassDb` ou `centerHz` restent tels quels dans SC-DSP, dans les SynthDefs, dans le catalogue du moteur, dans les fiches et dans le reste de SCMixer. Le seul moyen de les renommer est `interface.labels` pour un réglage et `interface.dsp[id].label` pour un traitement. Ne pas ajouter de table de traduction ni d'unité par défaut.
 
 4. **Point décimal partout, jamais de virgule** : dans SCMixer, dans l'éditeur et dans le portable. Cette décision remplace la règle « virgule décimale » du 8 décembre et la saisie à virgule du 13 décembre (voir § 8).
+
+5. **« Mix », pas « Mixxx »**, pour nommer nos modèles, nos consoles et nos fichiers : Mixxx est un logiciel. Son nom reste seulement là où l'on parle de lui (branchements, captures de ses canaux).
 
 ## Ce qui ne change pas
 
@@ -34,7 +38,7 @@ Reproduire chaque constat dans l'application Windows et noter le résultat dans 
 | Les essais dans l'aperçu sont perdus à chaque modification | `makePreview` recrée un `ValueStore` à chaque appel |
 | La molette change une liste déroulante qui n'a pas le focus | constaté avec Qt 6.4 sous Linux, à confirmer sous Windows |
 | **Annuler** abandonne tout sans prévenir, et il faut **Appliquer** puis **Enregistrer la maquette** | `editLayout`, puis bouton `associate-mixer-layout` |
-| L'onglet Mixeur demande plus de hauteur que la fenêtre du portable | 1 234 × 979 px au minimum, fenêtre ouverte en 1330 × 850 (`Mixxx.cpp`) |
+| L'onglet Mixeur demande plus de hauteur que la fenêtre du portable | 1 234 × 979 px au minimum, fenêtre ouverte en 1330 × 850 (`Mix.cpp`, `Mixer::portableWindow`) |
 
 ## 1 · Une seule fenêtre
 

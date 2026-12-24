@@ -1,7 +1,7 @@
 # Banc autonome Qt Core et FaustCollision
 
 Ce programme expérimental hors ligne teste la conversion de deux effets de la
-console Mixxx avec quatre tranches stéréo. Il ne fait partie ni de l’installation
+console Mix avec quatre tranches stéréo. Il ne fait partie ni de l’installation
 ni du moteur SCMixer. Aucun VST. Aucune ouverture du pilote audio.
 
 Le générateur lit uniquement les deux définitions connues du dictionnaire du dépôt.
@@ -93,7 +93,7 @@ choisi. Ne jamais le lancer sur la session de travail ou un système de diffusio
 - `translated` réutilise les classes C++ générées de la première expérience pour
   les EQ DJ et VCF. Les sorties et les sondes sont les mêmes qu’en natif.
 - `scsynth` exécute la session complète de SCMixer. Pour le test, une copie
-  du modèle Mixxx a uniquement l’envoi Cue de la première platine ouvert.
+  du modèle Mix a uniquement l’envoi Cue de la première platine ouvert.
   Les quatre paires alimentent Master. Niveaux unitaires, balances centrales.
   Aucune modification du modèle enregistré.
 

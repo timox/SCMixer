@@ -150,17 +150,17 @@ test('presets : suppression, inconnu, nom invalide, moteur arrêté', async (t) 
   assert.equal(r.body.error.code, 'ENGINE_NOT_RUNNING');
 });
 
-test('Mixxx crée un modèle indépendant, quatre paires et deux traitements par platine', async (t) => {
+test('Mix crée un modèle indépendant, quatre paires et deux traitements par platine', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const post = (path, body) => h.call('POST', '/api/presets' + path, body);
   const before = (await h.call('GET', '/api/state')).body;
-  const saved = await post('', { name: 'Mixxx', template: 'fourStereo' });
+  const saved = await post('', { name: 'Mix', template: 'fourStereo' });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   assert.equal(saved.body.withOutputs, true);
   const copies = await Promise.all([
-    post('', { name: 'Mixxx', template: 'fourStereo' }),
-    post('', { name: 'Mixxx', template: 'fourStereo' }),
+    post('', { name: 'Mix', template: 'fourStereo' }),
+    post('', { name: 'Mix', template: 'fourStereo' }),
   ]);
   for (const copy of copies) {
     assert.equal(copy.status, 200);
@@ -219,7 +219,7 @@ test('Mixeur par paires : entrée séparée par tranche vers le même Master, d�
   const { a, b } = await sessionWithAB(h);
   const pairs = [13, 9, 11, 15];
   const src = await h.call('POST', '/api/sources', {
-    name: 'Mixxx',
+    name: 'Mix',
     inputs: pairs.map((first) => ({ first, width: 2, name: 'DJ ' + first })),
   });
   assert.equal(src.status, 201, JSON.stringify(src.body).slice(0, 200));
@@ -443,7 +443,7 @@ test('Maquette Mixer : compresseurs par platine, entrées groupées et paires s�
     assert.equal(result.status, 200, JSON.stringify(result.body));
     return result.body.graph;
   };
-  const stock = await post({ name: 'Mixxx · 4 platines', template: 'fourStereo' });
+  const stock = await post({ name: 'Mix · 4 platines', template: 'fourStereo' });
   assert.equal(stock.status, 201);
   assert.equal((await h.call('POST', '/api/presets/' + stock.body.id + '/apply')).status, 200);
   const lanes = (await h.call('GET', '/api/lanes')).body.filter((lane) => lane.kind === 'source');
@@ -470,7 +470,7 @@ test('Maquette Mixer : compresseurs par platine, entrées groupées et paires s�
 
   for (const { id } of h.store.load().sources) assert.equal((await h.call('DELETE', '/api/sources/' + id)).status, 204);
   const source = await h.call('POST', '/api/sources', {
-    name: 'Mixxx groupé',
+    name: 'Mix groupé',
     inputs: [9, 11, 13, 15].map((first) => ({ first, width: 2 })),
   });
   assert.equal(source.status, 201);
@@ -627,7 +627,7 @@ test('Portable : répartiteur contourné, côtés des voies au Mix, réglages fi
 test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
+  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
   const events = [];
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
@@ -785,7 +785,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     model: exported.body.model,
     run: '12345',
     version: '1.0.0-build.12',
-    executable: 'SCMixer-Mixxx-1.0.0-build.12.exe',
+    executable: 'SCMixer-Mix-1.0.0-build.12.exe',
   };
   assert.equal(
     (await h.call('PUT', modelPath + '/executable', { ...executable, model: { ...executable.model, id: 'preset-99' } }))

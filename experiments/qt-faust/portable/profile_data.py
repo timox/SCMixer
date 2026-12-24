@@ -253,7 +253,7 @@ def hex_json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8").hex()
 
 
-DEFAULT_NAME = "4x2 input from Mixxx - 2EQ - output Master and Cue"
+DEFAULT_NAME = "4x2 input from Mix - 2EQ - output Master and Cue"
 
 
 # Compact form sent by SCMixer (POST /api/models/{id}/build): gzip of the minified export, in base64, so that the

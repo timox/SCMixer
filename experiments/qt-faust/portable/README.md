@@ -24,7 +24,7 @@ Le lancement de cet exécutable avec --test lance un essai synthétique sans mat
 
 ## Diagnostic de démarrage
 
-Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mixxx\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
+Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mix\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
 
 Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. Après publication sans identifiant de requête et sans acquittement, une lecture de l’état déclenchée après 100 ms vérifie le PID, la date de création, la révision et les canaux ouverts. Vérifier TimoxVasio relit uniquement l’état. Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
 

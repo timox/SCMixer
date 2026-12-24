@@ -1,6 +1,6 @@
 # Utiliser les traitements de SCMixer
 
-Cette page rassemble les manipulations : carte, effets SC-DSP, filtres, variables de SynthDef, mesures et modèle Mixxx. Pour savoir à quoi sert SCMixer, voir le [README](../README.md).
+Cette page rassemble les manipulations : carte, effets SC-DSP, filtres, variables de SynthDef, mesures et modèle Mix. Pour savoir à quoi sert SCMixer, voir le [README](../README.md).
 
 ## Carte des traitements
 
@@ -77,7 +77,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 ## Mixxx en mixage externe
 
 1. Dans Mixxx, choisir le mixage externe et affecter les platines 1 à 4 aux paires 1–2, 3–4, 5–6 et 7–8. Acheminer séparément ces huit canaux vers les entrées correspondantes de SCMixer. Éviter un second trajet direct au Master.
-2. Choisir les sorties Master et Cue dans SCMixer. Dans **Session**, cliquer sur **Créer le modèle de départ Mixxx**. Le modèle garde ces sorties. Cette création laisse le mix en cours intact.
+2. Choisir les sorties Master et Cue dans SCMixer. Dans **Session**, cliquer sur **Créer le modèle de départ Mix**. Le modèle garde ces sorties. Cette création laisse le mix en cours intact.
 3. Baisser le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Tester une platine à la fois, puis les quatre ensemble.
 4. Ajuster les cartes dans **Couloirs**. Pour conserver le résultat, donner un nom et choisir **Enregistrer comme modèle**. Le modèle conserve les sondes de la carte, le mode spectre ou spectrogramme, les canaux et les indicateurs affichés. Les mesures repartent à zéro au rappel. Les anciens modèles sans ces informations laissent les sondes locales en place. L’application remplace la session et rétablit aussi les destinations physiques, y compris les déconnexions. Si la paire manque, vérifier le routage TimoxVasio. **Sauvegarder la session** conserve le fonctionnement des presets classiques, qui laissent les destinations physiques actuelles en place au rappel.
 

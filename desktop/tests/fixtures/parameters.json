@@ -42,7 +42,7 @@
           "type": "number",
           "default": 0.5,
           "label": "Balance",
-          "description": "0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.",
+          "description": "0 = gauche, 0.5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.",
           "group": "main",
           "scale": "linear",
           "min": 0,
@@ -474,7 +474,7 @@
                 "impact": "Décroissance des crêtes.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 s."
+                  "project": "0.25 s."
                 }
               },
               {
@@ -961,7 +961,7 @@
           "type": "number",
           "default": 0.25,
           "label": "Pente au-dessus du seuil",
-          "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
+          "description": "Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -1156,7 +1156,7 @@
               {
                 "name": "slopeAbove",
                 "access": "direct",
-                "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                 "controls": [
                   "slopeAbove"
                 ]
@@ -2307,7 +2307,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -2426,7 +2426,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -2545,7 +2545,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -2664,7 +2664,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -2783,7 +2783,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -2902,7 +2902,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -3021,7 +3021,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -3140,7 +3140,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -3500,7 +3500,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band1Freq",
                   "band1Bandwidth",
@@ -3624,7 +3624,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band2Freq",
                   "band2Bandwidth",
@@ -3748,7 +3748,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band3Freq",
                   "band3Bandwidth",
@@ -3872,7 +3872,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band4Freq",
                   "band4Bandwidth",
@@ -3996,7 +3996,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band5Freq",
                   "band5Bandwidth",
@@ -4120,7 +4120,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band6Freq",
                   "band6Bandwidth",
@@ -4244,7 +4244,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band7Freq",
                   "band7Bandwidth",
@@ -4368,7 +4368,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band8Freq",
                   "band8Bandwidth",
@@ -8296,7 +8296,7 @@
                 {
                   "name": "function",
                   "access": "derived",
-                  "impact": "Pas de quantification obtenu par élévation de 0,5 à la puissance du nombre de bits moins un.",
+                  "impact": "Pas de quantification obtenu par élévation de 0.5 à la puissance du nombre de bits moins un.",
                   "controls": [
                     "crush"
                   ]
@@ -8315,7 +8315,7 @@
                 {
                   "name": "this",
                   "access": "fixed",
-                  "impact": "Base 0,5.",
+                  "impact": "Base 0.5.",
                   "controls": []
                 },
                 {
@@ -8443,7 +8443,7 @@
                 {
                   "name": "coef",
                   "access": "fixed",
-                  "impact": "Coefficient par défaut de LeakDC au débit audio (0,995).",
+                  "impact": "Coefficient par défaut de LeakDC au débit audio (0.995).",
                   "controls": []
                 },
                 {
@@ -19397,7 +19397,7 @@
                   "windowSize"
                 ],
                 "constraint": {
-                  "project": "Maximum choisi de 0,2 s.",
+                  "project": "Maximum choisi de 0.2 s.",
                   "supercollider": "Taille fixée à la création du PitchShift."
                 }
               },
@@ -19670,7 +19670,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
+            "description": "Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -19801,7 +19801,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -20139,7 +20139,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
+            "description": "Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -20270,7 +20270,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -20608,7 +20608,7 @@
             "type": "number",
             "default": 0.25,
             "label": "Pente au-dessus du seuil",
-            "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
+            "description": "Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.",
             "group": "main",
             "scale": "linear",
             "min": 0.05,
@@ -20739,7 +20739,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -22194,7 +22194,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22313,7 +22313,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22432,7 +22432,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22551,7 +22551,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22670,7 +22670,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22789,7 +22789,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -22908,7 +22908,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -23027,7 +23027,7 @@
           "type": "number",
           "default": 0.71,
           "label": "Q",
-          "description": "Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
+          "description": "Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).",
           "group": "main",
           "scale": "linear",
           "min": 0.1,
@@ -23377,7 +23377,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band1Freq",
                   "band1Bandwidth",
@@ -23501,7 +23501,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band2Freq",
                   "band2Bandwidth",
@@ -23625,7 +23625,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band3Freq",
                   "band3Bandwidth",
@@ -23749,7 +23749,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band4Freq",
                   "band4Bandwidth",
@@ -23873,7 +23873,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band5Freq",
                   "band5Bandwidth",
@@ -23997,7 +23997,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band6Freq",
                   "band6Bandwidth",
@@ -24121,7 +24121,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band7Freq",
                   "band7Bandwidth",
@@ -24245,7 +24245,7 @@
               {
                 "name": "a0, a1, a2, b1, b2",
                 "access": "derived",
-                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
+                "impact": "Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.",
                 "controls": [
                   "band8Freq",
                   "band8Bandwidth",
@@ -25313,7 +25313,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -25661,7 +25661,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -25993,7 +25993,7 @@
                 {
                   "name": "slopeAbove",
                   "access": "direct",
-                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0,25 donne une compression 4:1.",
+                  "impact": "Pente de la courbe au-dessus du seuil. Une valeur de 0.25 donne une compression 4:1.",
                   "controls": [
                     "slopeAbove"
                   ]
@@ -26364,7 +26364,7 @@
           "type": "number",
           "default": 0.25,
           "label": "Pente au-dessus du seuil",
-          "description": "Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.",
+          "description": "Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.",
           "group": "main",
           "scale": "linear",
           "min": 0.05,
@@ -28721,7 +28721,7 @@
                 "impact": "Décroissance de la crête.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 seconde comme les mètres de source."
+                  "project": "0.25 seconde comme les mètres de source."
                 }
               },
               {
@@ -29259,7 +29259,7 @@
                 "impact": "Décroissance des crêtes.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 s."
+                  "project": "0.25 s."
                 }
               }
             ]
@@ -29705,7 +29705,7 @@
                 "impact": "Décroissance des crêtes.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 s."
+                  "project": "0.25 s."
                 }
               },
               {
@@ -29971,7 +29971,7 @@
                 "impact": "Temps de décroissance de la crête.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 s."
+                  "project": "0.25 s."
                 }
               }
             ]
@@ -30152,7 +30152,7 @@
                 "impact": "Règle la largeur et le recouvrement des bandes.",
                 "controls": [],
                 "constraint": {
-                  "project": "Inverse de Q choisi de 0,2316."
+                  "project": "Inverse de Q choisi de 0.2316."
                 }
               }
             ]
@@ -30510,7 +30510,7 @@
                 "impact": "Taille de la FFT.",
                 "controls": [],
                 "constraint": {
-                  "project": "1024 à 44,1 et 48 kHz, 2048 à 88,2 et 96 kHz selon BeatTrack."
+                  "project": "1024 à 44.1 et 48 kHz, 2048 à 88.2 et 96 kHz selon BeatTrack."
                 }
               },
               {
@@ -30727,7 +30727,7 @@
                 "impact": "Règle la largeur et le recouvrement des bandes.",
                 "controls": [],
                 "constraint": {
-                  "project": "Inverse de Q choisi de 0,2316, comme l’analyseur Master."
+                  "project": "Inverse de Q choisi de 0.2316, comme l’analyseur Master."
                 }
               }
             ]
@@ -30812,7 +30812,7 @@
                 "impact": "Puissance moyenne pour le niveau momentané en LUFS.",
                 "controls": [],
                 "constraint": {
-                  "project": "Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0,691 + 10 log10(P)."
+                  "project": "Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0.691 + 10 log10(P)."
                 }
               }
             ]
@@ -31077,7 +31077,7 @@
                 "impact": "Règle l’amplitude de chaque sinusoïde.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25."
+                  "project": "0.25."
                 }
               }
             ]
@@ -31135,7 +31135,7 @@
                 "impact": "Temps de décroissance de la crête.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25 s."
+                  "project": "0.25 s."
                 }
               }
             ]
@@ -31172,7 +31172,7 @@
                 "impact": "Niveau du bruit d’excitation envoyé au banc.",
                 "controls": [],
                 "constraint": {
-                  "project": "Amplitude 0,2 par défaut, sans commande publique."
+                  "project": "Amplitude 0.2 par défaut, sans commande publique."
                 }
               }
             ]
@@ -31203,7 +31203,7 @@
               {
                 "name": "low",
                 "access": "derived",
-                "impact": "Convertit le réglage de 0 à 1 en gain entre 0,5 et 2. Le produit des trois gains est appliqué deux fois.",
+                "impact": "Convertit le réglage de 0 à 1 en gain entre 0.5 et 2. Le produit des trois gains est appliqué deux fois.",
                 "controls": [
                   "low"
                 ]
@@ -31211,7 +31211,7 @@
               {
                 "name": "mid",
                 "access": "derived",
-                "impact": "Convertit le réglage de 0 à 1 en gain entre 0,5 et 2. Le produit des trois gains est appliqué deux fois.",
+                "impact": "Convertit le réglage de 0 à 1 en gain entre 0.5 et 2. Le produit des trois gains est appliqué deux fois.",
                 "controls": [
                   "mid"
                 ]
@@ -31219,7 +31219,7 @@
               {
                 "name": "high",
                 "access": "derived",
-                "impact": "Convertit le réglage de 0 à 1 en gain entre 0,5 et 2. Le produit des trois gains est appliqué deux fois.",
+                "impact": "Convertit le réglage de 0 à 1 en gain entre 0.5 et 2. Le produit des trois gains est appliqué deux fois.",
                 "controls": [
                   "high"
                 ]
@@ -31272,7 +31272,7 @@
                 "impact": "Définit la forme de la bande du banc.",
                 "controls": [],
                 "constraint": {
-                  "project": "80 Hz, rs = 0,5"
+                  "project": "80 Hz, rs = 0.5"
                 }
               },
               {
@@ -31300,7 +31300,7 @@
                 "impact": "Définit la forme de la bande du banc.",
                 "controls": [],
                 "constraint": {
-                  "project": "1 000 Hz, rq = 0,7"
+                  "project": "1 000 Hz, rq = 0.7"
                 }
               },
               {
@@ -31328,7 +31328,7 @@
                 "impact": "Définit la forme de la bande du banc.",
                 "controls": [],
                 "constraint": {
-                  "project": "8 000 Hz, rs = 0,5"
+                  "project": "8 000 Hz, rs = 0.5"
                 }
               },
               {
@@ -31497,7 +31497,7 @@
                 "impact": "Pente au-dessus du seuil du nœud de test.",
                 "controls": [],
                 "constraint": {
-                  "project": "0,25."
+                  "project": "0.25."
                 }
               },
               {

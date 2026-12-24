@@ -1,6 +1,6 @@
 # DJM-600 • essai exploratoire hors catalogue
 
-Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mixxx livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
+Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mix livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
 
 L’[étude de DJ Mantra](https://github.com/markoboskoauroville/djmantra_app/blob/61744091a6652799814989fa6b897ccfc5347e2d/docs/EQ_FILTER_VS_DJM.md) mentionne 100 Hz, 1 kHz et 10 kHz pour la DJM-600. Les auteurs décrivent leurs mesures logicielles et indiquent les limites de leurs sources Pioneer. Le manuel constructeur de ce modèle reste à vérifier. Le [code trois bandes de Mixxx](https://github.com/mixxxdj/mixxx/blob/e3ea9ee3b4a8a623243be03712f42690ba9a2c73/src/effects/backends/builtin/threebandbiquadeqeffect.cpp) cite la Xone:23 et autorise +12 dB. Il illustre une autre conception de filtres numériques.
 
