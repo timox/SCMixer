@@ -61,6 +61,22 @@ template<class T> T *control(QWidget *root, int strip, const QString &key)
             return static_cast<T *>(widget);
     return nullptr;
 }
+MaquetteEditor *editorOf(MixerPreview &preview)
+{
+    return static_cast<MaquetteEditor *>(preview.findChild<QWidget *>("maquette-editor"));
+}
+// Row of a part in the structure (default) or in the settings table.
+QTreeWidgetItem *rowOf(QWidget *editor, const MaquettePick &part, const char *tree = "maquette-structure")
+{
+    for (QTreeWidgetItemIterator it(editor->findChild<QTreeWidget *>(tree)); *it; ++it)
+        if ((*it)->data(0, Qt::UserRole).toInt() == part.kind && (*it)->data(0, Qt::UserRole + 1).toString() == part.id)
+            return *it;
+    return nullptr;
+}
+QToolButton *shapeButton(QWidget &window, const QString &shape)
+{
+    return window.findChild<QToolButton *>("maquette-shape-" + shape);
+}
 struct Bench
 {
     Mixer::ValueStore store;
@@ -74,6 +90,67 @@ struct Bench
         options.bind = [this](const QString &key) {
             return store.bind(key);
         };
+    }
+};
+// Editor window over the Mix starting template, with the requests it sends to the engine.
+struct Window
+{
+    QQmlEngine engine;
+    std::unique_ptr<MixerPreview> preview;
+    MaquetteEditor *editor = nullptr;
+    MixerPreview::ModelAction action = MixerPreview::ModelAction::Executable;
+    QVariantMap body;
+    ApiClient::Callback reply;
+    Window()
+    {
+        static const int id = qmlRegisterSingletonType(QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml"),
+                                                       "Test.Editor.Theme", 1, 0, "Theme");
+        auto *theme = engine.singletonInstance<QObject *>(id);
+        preview = std::make_unique<MixerPreview>(
+            "Mix", QJsonDocument(portableModel()).toJson(), theme, [](auto, auto, auto) { return true; },
+            QString(64, 'a'), [](const QString &) {},
+            [this](auto operation, QObject *, const QVariantMap &sent, ApiClient::Callback done) {
+                action = operation;
+                body = sent;
+                reply = std::move(done);
+            });
+        editor = editorOf(*preview);
+        preview->resize(1600, 900);
+        preview->show();
+        QApplication::processEvents();
+    }
+    void answer(const ApiClient::Result &result) { std::exchange(reply, {})(result); }
+    // Widgets of the unfolded deck.
+    QFrame *panel(const QString &family) const
+    {
+        for (auto *frame : editor->surface()->findChildren<QFrame *>("brick-panel"))
+            if (frame->property("portableDsp") == family && frame->isVisibleTo(editor))
+                return frame;
+        return nullptr;
+    }
+    Mixer::Knob *control(const QString &family) const
+    {
+        for (auto *knob : bricks<Mixer::Knob>(panel(family), "brick-knob"))
+            return knob;
+        return nullptr;
+    }
+    Mixer::Knob *controlOf(const QString &key) const
+    {
+        for (auto *knob : bricks<Mixer::Knob>(editor->surface(), "brick-knob"))
+            if (knob->property("brickKey") == key && knob->isVisibleTo(editor))
+                return knob;
+        return nullptr;
+    }
+    QPoint centre(const QWidget *widget) const
+    {
+        return editor->marks()->mapFromGlobal(widget->mapToGlobal(widget->rect().center()));
+    }
+    // A press on the surface, then a drag that would turn a knob outside the edit mode.
+    void click(const QWidget *widget, int drag = 0) const
+    {
+        const auto at = centre(widget);
+        QTest::mousePress(editor->marks(), Qt::LeftButton, {}, at);
+        QTest::mouseRelease(editor->marks(), Qt::LeftButton, {}, at - QPoint(0, drag));
     }
 };
 } // namespace
@@ -168,49 +245,36 @@ private slots:
         preview.show();
         auto boxes = preview.findChildren<QGroupBox *>("mixer-strip");
         QCOMPARE(boxes.size(), 6);
-        QCOMPARE(boxes[0]->title(), QString("Platine 1 · 1,2"));
+        QCOMPARE(boxes[0]->title(), QString("Platine 1 · 1–2"));
         QCOMPARE(boxes[4]->title(), QString("Master · 1–2"));
         QCOMPARE(boxes[5]->title(), QString("Cue · 3–4"));
         QCOMPARE(preview.findChildren<QWidget *>("brick-meter").size(), 6);
-        const auto customize = preview.findChild<QPushButton *>("customize-mixer-layout");
-        QVERIFY(customize);
-        QTimer::singleShot(0, [&] {
-            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(editor);
-            auto closeEditor = qScopeGuard([editor] { editor->reject(); });
-            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
-            QVERIFY(live && live->widget());
-            // Step 1: the editor lists the families of the engine catalog with their settings.
-            for (const auto &family : catalog)
-                QVERIFY(editor->findChild<QGroupBox *>("brick-dsp-" + family.toObject()["id"].toString()));
-            auto knob = editor->findChild<QComboBox *>("brick-knob-variant");
-            knob->setCurrentIndex(knob->findData("arc"));
-            editor->findChild<QCheckBox *>("brick-param-" + eq + "." + body)->setChecked(false);
-            auto order = editor->findChild<QListWidget *>("mixer-column-order");
-            QVERIFY(order && order->count() == 4);
-            order->setCurrentRow(1);
-            editor->findChild<QPushButton *>("column-move-left")->click();
-            QCOMPARE(order->item(0)->data(Qt::UserRole).toInt(), 1);
-            QTRY_VERIFY([&] {
-                const auto knobs = bricks<Mixer::Knob>(live->widget(), "brick-knob");
-                const bool arc = std::any_of(knobs.begin(), knobs.end(), [](const auto *k) {
-                    return k->property("brickStyle").toInt() == Mixer::Knob::Arc;
-                });
-                return arc && std::none_of(knobs.begin(), knobs.end(), [&](const auto *k) {
-                           return k->property("mixerKey").toString().endsWith(":" + body)
-                               && k->property("portableFamily").toString() == eq;
-                       });
-            }());
-            closeEditor.dismiss();
-            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
-        customize->click();
+        auto *editor = editorOf(preview);
+        // The structure lists the families of the engine catalog with their settings.
+        for (const auto &family : catalog)
+            QVERIFY(rowOf(editor, {MaquettePick::Family, family.toObject()["id"].toString()}));
+        shapeButton(preview, "arc")->click();
+        auto *bodyRow = rowOf(editor, {MaquettePick::Setting, eq + "." + body});
+        QVERIFY(bodyRow);
+        bodyRow->setCheckState(0, Qt::Unchecked);
+        editor->choose({MaquettePick::Strip, "1"});
+        QTRY_VERIFY(preview.findChild<QPushButton *>("maquette-strip-left"));
+        preview.findChild<QPushButton *>("maquette-strip-left")->click();
+        QCOMPARE(editor->document.stripOrder(), (QList<int>{1, 0, 2, 3}));
+        QTRY_VERIFY([&] {
+            const auto knobs = bricks<Mixer::Knob>(editor->surface(), "brick-knob");
+            const bool arc = std::any_of(knobs.begin(), knobs.end(), [](const auto *k) {
+                return k->property("brickStyle").toInt() == Mixer::Knob::Arc;
+            });
+            return arc && std::none_of(knobs.begin(), knobs.end(), [&](const auto *k) {
+                       return k->property("brickKey") == eq + "." + body;
+                   });
+        }());
         QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("FaustCollision"));
         QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains(eq + "." + body));
         const auto info = preview.findChild<QTextBrowser *>("mixer-info")->toPlainText();
         QVERIFY(info.contains("Nom privé") && info.contains("timox.github.io") && info.contains("0.2.34"));
-        auto surface = preview.findChild<QScrollArea *>()->widget();
-        auto *mixer = static_cast<Mixer::Surface *>(surface);
+        auto *mixer = editor->surface();
         QVERIFY(mixer->coversControls());
         auto associate = preview.findChild<QPushButton *>("associate-mixer-layout");
         QVERIFY(associate && associate->isEnabled());
@@ -222,36 +286,35 @@ private slots:
             {"interface", QJsonObject{{"knob", "arc"}, {"constants", QJsonArray{eq + "." + body}}}},
             {"columnOrder", QJsonArray{1, 0, 2, 3}}};
         QCOMPARE(QJsonObject::fromVariantMap(maquette["layout"].toMap()), expected);
-        QTimer::singleShot(0, [&] {
-            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(editor);
-            auto closeEditor = qScopeGuard([editor] { editor->reject(); });
-            editor->findChild<QPushButton *>("brick-add-tab")->click();
-            auto tabs = editor->findChild<QListWidget *>("brick-tabs");
-            QCOMPARE(tabs->count(), 1);
-            tabs->item(0)->setText("Filtre");
-            auto vcfTab = editor->findChild<QComboBox *>("brick-tab-" + vcf);
-            QTRY_COMPARE(vcfTab->count(), 2);
-            vcfTab->setCurrentIndex(1);
-            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
-            QTRY_VERIFY(live->findChild<QWidget *>("mixer-tab-1")
-                        && live->findChild<QWidget *>("mixer-tab-1")->findChildren<QFrame *>("brick-panel").size()
-                            == 4);
-            // Preview of one strip: the others are hidden, the maquette still applies to all of them.
-            auto focus = editor->findChild<QComboBox *>("live-strip-focus");
-            QVERIFY(focus && focus->count() > 2);
-            focus->setCurrentIndex(2);
-            const int kept = focus->currentData().toInt();
-            for (auto *box : live->widget()->findChildren<QGroupBox *>("mixer-strip"))
-                QCOMPARE(!box->isHidden(), box->property("mixerStrip").toInt() == kept);
-            focus->setCurrentIndex(0);
-            // Title of a processing step and Fiche buttons hidden.
-            editor->findChild<QLineEdit *>("brick-title-" + vcf)->setText("Filtre DJ");
-            editor->findChild<QCheckBox *>("brick-sheets")->setChecked(false);
-            closeEditor.dismiss();
-            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
-        customize->click();
+        QVERIFY(!associate->isEnabled());
+        // A processing dropped on the new tab leaves Mixeur on the four decks.
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_VERIFY(preview.findChild<QPushButton *>("maquette-to-tab-1"));
+        preview.findChild<QPushButton *>("maquette-to-tab-1")->click();
+        QTRY_VERIFY(preview.findChild<QWidget *>("mixer-tab-1")
+                    && preview.findChild<QWidget *>("mixer-tab-1")->findChildren<QFrame *>("brick-panel").size() == 4);
+        editor->choose({MaquettePick::All, {}});
+        QTRY_VERIFY(preview.findChild<QLineEdit *>("maquette-tab-1"));
+        auto tabName = preview.findChild<QLineEdit *>("maquette-tab-1");
+        tabName->clear();
+        QTest::keyClicks(tabName, "Filtre");
+        QCOMPARE(editor->document.tabs(), QStringList{"Filtre"});
+        // One source strip is unfolded, the maquette still applies to all of them.
+        int open = 0;
+        for (auto *box : editor->surface()->findChildren<QGroupBox *>("mixer-strip"))
+            open += !box->isHidden() && box->property("mixerStrip").toInt() < 4;
+        QCOMPARE(open, 2); // Mixeur and Filtre, both on the first deck.
+        preview.findChild<QCheckBox *>("maquette-sheets")->setChecked(false);
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(preview.findChild<QLabel *>("maquette-title")->text(), QString("SC-DSP - DJ VCF"));
+        auto field = preview.findChild<QLineEdit *>("maquette-name");
+        field->setFocus();
+        QTest::keyClicks(field, "Filtre DJ");
+        // Typing a name is one step back.
+        editor->undo();
+        QCOMPARE(editor->document.titleOf(vcf), QString("SC-DSP - DJ VCF"));
+        editor->redo();
+        QCOMPARE(editor->document.titleOf(vcf), QString("Filtre DJ"));
         QVERIFY(associate->isEnabled());
         associate->click();
         const auto chosen = QJsonObject::fromVariantMap(maquette["layout"].toMap())["interface"].toObject();
@@ -771,7 +834,8 @@ private slots:
         emit channel.textReceived(
             QString::fromUtf8(QJsonDocument(QJsonObject{{"type", "models.changed"}, {"data", fresh}}).toJson()));
         transport.reply(snapshot, 200, QJsonDocument(modelState).toJson());
-        const auto labels = mixer.findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
+        const auto labels = mixer.findChildren<QLabel *>("maquette-build");
+        QCOMPARE(labels.size(), 1);
         QVERIFY(std::any_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
         QVERIFY(launch->isEnabled());
         emit channel.disconnected();
@@ -794,28 +858,25 @@ private slots:
         launch->trigger();
         std::exchange(reply, {})({QVariantMap{{"request", "scmixer-0123abcd"}, {"characters", 7109}}, {}, {}});
         QVERIFY(mixer.findChild<QLabel *>("mixer-preview-status")->text().contains("scmixer-0123abcd"));
-        QTimer::singleShot(0, [&] {
-            auto editor = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(editor);
-            auto close = qScopeGuard([editor] { editor->reject(); });
-            auto fader = editor->findChild<QComboBox *>("brick-fader-variant");
-            fader->setCurrentIndex(fader->findData("bars"));
-            auto live = editor->findChild<QScrollArea *>("live-mixer-layout");
-            QTRY_VERIFY(live->findChild<QWidget *>("brick-fader")
-                        && static_cast<Mixer::Fader *>(live->findChild<QWidget *>("brick-fader"))->printsValue());
-            // Two tabs with the same name are refused at the place of the action.
-            for (int i = 0; i < 2; ++i)
-                editor->findChild<QPushButton *>("brick-add-tab")->click();
-            auto tabs = editor->findChild<QListWidget *>("brick-tabs");
-            tabs->item(1)->setText(tabs->item(0)->text());
-            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-            auto error = editor->findChild<QLabel *>("layout-error");
-            QVERIFY(error->isVisible() && error->text().contains("onglet"));
-            delete tabs->takeItem(1);
-            close.dismiss();
-            editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        });
-        mixer.findChild<QPushButton *>("customize-mixer-layout")->click();
+        auto *editor = editorOf(mixer);
+        QTRY_VERIFY(shapeButton(mixer, "bars"));
+        shapeButton(mixer, "bars")->click();
+        QTRY_VERIFY(static_cast<Mixer::Fader *>(editor->surface()->findChild<QWidget *>("brick-fader"))->printsValue());
+        // Two tabs with the same name are refused at the place of the action.
+        for (int i = 0; i < 2; ++i) {
+            QVERIFY(editor->document.addTab());
+            editor->choose({MaquettePick::Family, "mix"});
+            editor->choose({MaquettePick::All, {}});
+        }
+        QTRY_VERIFY(mixer.findChild<QLineEdit *>("maquette-tab-2"));
+        auto second = mixer.findChild<QLineEdit *>("maquette-tab-2");
+        second->selectAll();
+        QTest::keyClicks(second, editor->document.tabs().first());
+        auto refusal = mixer.findChild<QLabel *>("maquette-tab-error");
+        QVERIFY(!refusal->isHidden() && refusal->text().contains("onglet"));
+        QVERIFY(editor->document.tabs().at(0) != editor->document.tabs().at(1));
+        mixer.findChild<QPushButton *>("maquette-remove-tab-2")->click();
+        QCOMPARE(editor->document.tabs().size(), 1);
         QVERIFY(!launch->isEnabled());
         save->click();
         const auto revised = request["layout"].toMap()["interface"].toMap();
@@ -831,6 +892,330 @@ private slots:
         const auto messages = mixer.findChildren<QLabel *>();
         QVERIFY(std::any_of(messages.begin(), messages.end(),
                             [](auto *label) { return label->text().contains("Rouvrez la maquette"); }));
+    }
+    // ---- Editor: one pick for the structure and the surface, one history, one document.
+    void pickIsSharedByBothSides()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto eq = familyOf("DJ EQ 4"), vcf = familyOf("DJ VCF");
+        // From the structure to the surface: the panel of the unfolded deck is marked.
+        editor->findChild<QTreeWidget *>("maquette-structure")
+            ->setCurrentItem(rowOf(editor, {MaquettePick::Family, vcf}));
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Family, vcf}));
+        auto marked = [&] {
+            return editor->marks()->marked();
+        };
+        QTRY_COMPARE(marked().size(), 1);
+        auto *panel = window.panel(vcf);
+        QVERIFY(panel);
+        QCOMPARE(marked().first().size(), panel->size());
+        // From the surface to the structure: a control picks its setting and does not move.
+        auto *knob = window.control(eq);
+        QVERIFY(knob);
+        const auto key = knob->property("brickKey").toString();
+        const double before = knob->value();
+        window.click(knob, 40);
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Setting, key}));
+        QCOMPARE(window.control(eq)->value(), before);
+        QTRY_COMPARE(editor->findChild<QTreeWidget *>("maquette-structure")->currentItem(),
+                     rowOf(editor, {MaquettePick::Setting, key}));
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), editor->document.nameOf(key));
+        QVERIFY(!editor->document.dirty());
+        // The title of the panel picks the whole processing.
+        window.click(window.panel(eq)->findChild<QLabel *>("brick-panel-title"));
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Family, eq}));
+        // The equalizer of the outputs has its own page: it opens with the pick.
+        editor->choose({MaquettePick::Setting, "output.eq.eqBand3Freq"});
+        QCOMPARE(editor->pageName(), QString("Égaliseur des sorties"));
+        QTRY_COMPARE(marked().size(), 1);
+        QCOMPARE(rowOf(editor, {MaquettePick::Setting, "output.eq.eqBand3Freq"})->parent()->text(0),
+                 QString("Point 3"));
+        // Foot of an output strip, outside any panel.
+        editor->choose({MaquettePick::Setting, "output.mix.mute"});
+        QTRY_COMPARE(marked().size(), 2);
+    }
+
+    void frozenSettingStaysReachable()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto vcf = familyOf("DJ VCF");
+        const auto &family = *editor->document.family(vcf);
+        QStringList keys;
+        for (const auto &param : family.params)
+            keys << param.key;
+        const auto last = keys.last();
+        rowOf(editor, {MaquettePick::Setting, last})->setCheckState(0, Qt::Unchecked);
+        QVERIFY(editor->document.frozen(last));
+        editor->choose({MaquettePick::Setting, last});
+        // No control any more, but its name in the list of the panel is marked and picks it.
+        QTRY_VERIFY(!window.controlOf(last));
+        QTRY_COMPARE(editor->marks()->marked().size(), 1);
+        // A processing whose settings are all frozen keeps its panel in the editor, not in the portable.
+        editor->document.freeze(keys, true);
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(window.panel(vcf) && window.panel(vcf)->findChild<QWidget *>("frozen-chips"));
+        Bench bench(portableGraph(), editor->document.layout());
+        Mixer::Surface portable([] {}, bench.options);
+        QVERIFY(portable.coversControls());
+        QVERIFY(portable.findChildren<QWidget *>("frozen-chips").isEmpty());
+        for (auto *frame : portable.findChildren<QFrame *>("brick-panel"))
+            QVERIFY(frame->property("portableDsp") != vcf);
+    }
+
+    void tryingMovesTheSoundNotTheMaquette()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto eq = familyOf("DJ EQ 4");
+        window.preview->findChild<QPushButton *>("maquette-mode-try")->click();
+        QVERIFY(!editor->marks()->isVisibleTo(editor));
+        auto *knob = window.control(eq);
+        const auto key = knob->property("brickKey").toString();
+        const double model = knob->value();
+        knob->setValueNotify(model - 6);
+        QVERIFY(!editor->document.dirty());
+        // The value being tried outlives a redrawn surface, and still returns to the model's.
+        editor->document.rename("mix.balance", "Panoramique");
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(window.controlOf("mix.balance")
+                    && window.controlOf("mix.balance")->accessibleName() == "Panoramique");
+        knob = window.controlOf(key);
+        QCOMPARE(knob->value(), model - 6);
+        QTest::mouseDClick(knob, Qt::LeftButton);
+        QCOMPARE(knob->value(), model);
+    }
+
+    void orderAndLargeControls()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF");
+        const int op = opOf(graph, 0, vcf);
+        const auto key = [&](const char *label) {
+            return vcf + "." + variantControl(graph, 0, op, label);
+        };
+        const auto cutoff = key("centerHz"), quality = key("filterQ"), low = key("lowMix");
+        Window window;
+        auto &document = window.editor->document;
+        const auto catalog = document.order(vcf);
+        QVERIFY(document.place(quality, cutoff));
+        QCOMPARE(document.order(vcf).mid(0, 3), (QStringList{quality, cutoff, low}));
+        QVERIFY(document.enlarge(quality, true));
+        Bench bench(graph, document.layout());
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        auto cell = [&](const QString &setting) {
+            for (auto *widget : mixer.findChildren<QWidget *>("brick-knob"))
+                if (widget->property("mixerStrip").toInt() == 0 && widget->property("brickKey") == setting) {
+                    auto *grid = static_cast<Mixer::Panel *>(widget->parentWidget())->grid;
+                    int row = 0, column = 0, rows = 0, columns = 0;
+                    grid->getItemPosition(grid->indexOf(widget), &row, &column, &rows, &columns);
+                    return QRect(column, row, columns, rows);
+                }
+            return QRect();
+        };
+        // Two cells by two, then the following ones in the free cells.
+        QCOMPARE(cell(quality), QRect(0, 0, 2, 2));
+        QCOMPARE(cell(cutoff), QRect(2, 0, 1, 1));
+        QCOMPARE(cell(low), QRect(3, 0, 1, 1));
+        QCOMPARE(cell(catalog.at(3)), QRect(2, 1, 1, 1));
+        // A frozen setting keeps its rank.
+        document.freeze({cutoff}, true);
+        document.freeze({cutoff}, false);
+        QCOMPARE(document.order(vcf).at(1), cutoff);
+        // Back to the order of the catalog: nothing is left in the maquette.
+        QVERIFY(document.place(cutoff, quality));
+        document.enlarge(quality, false);
+        QCOMPARE(document.layout(), QJsonObject{});
+        QVERIFY(!document.place("mix.volume", "mix.balance"));
+    }
+
+    void settingsTableFreezesWhatItLists()
+    {
+        Window window;
+        auto *editor = window.editor;
+        window.preview->findChild<QPushButton *>("maquette-view-settings")->click();
+        QVERIFY(editor->tableShown());
+        const int total = 153;
+        auto *freeze = window.preview->findChild<QPushButton *>("maquette-freeze-listed");
+        QVERIFY(freeze->text().contains(QString::number(total)));
+        window.preview->findChild<QLineEdit *>("maquette-filter")->setText("lissage");
+        QVERIFY(freeze->text().contains(" 4 "));
+        freeze->click();
+        QCOMPARE(editor->document.list("constants").size(), 4);
+        QVERIFY(editor->document.frozen("mix.controlLag"));
+        // A single step back, and the names of the catalog are untouched by a renaming.
+        editor->undo();
+        QVERIFY(editor->document.list("constants").isEmpty());
+        window.preview->findChild<QLineEdit *>("maquette-filter")->setText("Point 3");
+        QTRY_COMPARE(editor->findChild<QTreeWidget *>("maquette-table")->topLevelItemCount(), 1);
+        auto *group = editor->findChild<QTreeWidget *>("maquette-table")->topLevelItem(0);
+        QCOMPARE(group->childCount(), 12);
+        group->setCheckState(3, Qt::Unchecked);
+        QCOMPARE(editor->document.list("constants").size(), 12);
+        editor->document.rename("mix.balance", "Panoramique");
+        QCOMPARE(editor->document.param("mix.balance")->name, QString("Balance"));
+        QCOMPARE(editor->document.nameOf("mix.balance"), QString("Panoramique"));
+    }
+
+    void dropsFollowTheRulesOfTheMaquette()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto vcf = familyOf("DJ VCF");
+        auto drop = [&](QWidget *target, const QPoint &at, const MaquettePick &part) {
+            QMimeData data;
+            data.setData(maquetteMime, part.encode());
+            QDragEnterEvent enter(at, Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &enter);
+            QDropEvent event(at, Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &event);
+        };
+        // A processing on « + » opens a tab; the Mix stays in Mixeur.
+        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Family, "mix"});
+        QVERIFY(editor->document.tabs().isEmpty());
+        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Family, vcf});
+        QCOMPARE(editor->document.tab(vcf), 1);
+        QTRY_COMPARE(editor->pageName(), editor->document.tabs().first());
+        auto *bar = editor->surface()->tabWidget()->tabBar();
+        // The equalizer page takes nothing, Mixeur takes it back.
+        drop(bar, bar->tabRect(2).center(), {MaquettePick::Family, vcf});
+        QCOMPARE(editor->document.tab(vcf), 1);
+        drop(bar, bar->tabRect(0).center(), {MaquettePick::Family, vcf});
+        QCOMPARE(editor->document.tab(vcf), 0);
+        // A control dropped on another of its panel takes its place; on another panel, nothing happens.
+        QTRY_COMPARE(editor->pageName(), QString("Mixeur"));
+        const auto order = editor->document.order(vcf);
+        QTRY_VERIFY(window.controlOf(order.at(0)) && window.controlOf(order.at(0))->isVisibleTo(editor));
+        auto *overlay = editor->marks();
+        drop(overlay, window.centre(window.controlOf(order.at(0))), {MaquettePick::Setting, order.at(2)});
+        QCOMPARE(editor->document.order(vcf).at(0), order.at(2));
+        const auto kept = editor->document.layout();
+        QTRY_VERIFY(window.controlOf(order.at(0)));
+        drop(overlay, window.centre(window.controlOf(order.at(0))), {MaquettePick::Setting, "mix.balance"});
+        QCOMPARE(editor->document.layout(), kept);
+    }
+
+    void anotherMaquetteIsReusedForCommonFamilies()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        MaquetteDocument document(portableModel()["bricks"].toArray(), {"A", "B", "C", "D"});
+        document.renameStrip(0, "Micro");
+        document.freeze({"mix.balance"}, true);
+        const auto order = document.order(vcf);
+        QJsonObject other{
+            {"bricks",
+             QJsonArray{portableModel()["bricks"].toArray().at(1),
+                        QJsonObject{{"id", "variant.absent"}, {"name", "Absent"}, {"params", QJsonArray{}}}}},
+            {"maquette",
+             QJsonObject{{"layout",
+                          QJsonObject{{"columnLabels", QJsonObject{{"0", "Autre"}}},
+                                      {"interface",
+                                       QJsonObject{{"knob", "dots"},
+                                                   {"tabs", QJsonArray{"Filtres"}},
+                                                   {"constants", QJsonArray{order.at(3), "variant.absent.x"}},
+                                                   {"large", QJsonArray{order.at(0)}},
+                                                   {"labels", QJsonObject{{order.at(0), "Coupure"}}},
+                                                   {"dsp",
+                                                    QJsonObject{{vcf, QJsonObject{{"tab", 1}}},
+                                                                {"variant.absent", QJsonObject{{"tab", 1}}}}}}}}}}}};
+        const auto result = document.adopt(other);
+        QCOMPARE(result.taken, 1);
+        QCOMPARE(result.ignored, 1);
+        QCOMPARE(document.tabs(), QStringList{"Filtres"});
+        QCOMPARE(document.tab(vcf), 1);
+        // It followed the default shape of its maquette, which is not the default here.
+        QCOMPARE(document.style(vcf)["knob"].toString(), QString("dots"));
+        QCOMPARE(document.nameOf(order.at(0)), QString("Coupure"));
+        QVERIFY(document.large(order.at(0)) && document.frozen(order.at(3)));
+        // The rest of this maquette is untouched, and one step undoes everything.
+        QCOMPARE(document.stripName(0), QString("Micro"));
+        QVERIFY(document.frozen("mix.balance"));
+        QVERIFY(document.undo());
+        QVERIFY(document.tabs().isEmpty() && !document.frozen(order.at(3)));
+    }
+
+    void adoptReadsTheModelsOnceAndReportsFailures()
+    {
+        Window window;
+        auto *preview = window.preview.get();
+        auto *status = preview->findChild<QLabel *>("mixer-preview-status");
+        preview->findChild<QPushButton *>("maquette-adopt")->click();
+        QVERIFY(window.action == MixerPreview::ModelAction::Models);
+        window.answer({{}, "CONNECTION_LOST", "Le moteur est déconnecté."});
+        QVERIFY(status->text().contains("CONNECTION_LOST"));
+        const auto self = portableModel()["id"].toString();
+        const QVariantList models{QVariantMap{{"id", self}, {"name", "Ce modèle"}},
+                                  QVariantMap{{"id", "preset-77"}, {"name", "Deux platines"}}};
+        preview->findChild<QPushButton *>("maquette-adopt")->click();
+        window.answer({models, {}, {}});
+        auto *menu = preview->findChild<QMenu *>("maquette-models");
+        QVERIFY(menu);
+        QCOMPARE(menu->actions().size(), 1);
+        menu->actions().first()->trigger();
+        QVERIFY(window.action == MixerPreview::ModelAction::Model);
+        QCOMPARE(window.body["id"].toString(), QString("preset-77"));
+        auto model = portableModel().toVariantMap();
+        model["maquette"] = QVariantMap{{"layoutRevision", ""}};
+        window.answer({model, {}, {}});
+        QVERIFY(status->text().contains("n’a pas de maquette"));
+        QVERIFY(!window.editor->document.dirty());
+    }
+
+    void savingKeepsLaterEditsAndClosingAsks()
+    {
+        Window window;
+        auto *preview = window.preview.get();
+        auto &document = window.editor->document;
+        const auto revision = QString(64, 'a');
+        auto confirm = [&](const QJsonObject &layout, const QString &saved) {
+            preview->applyModelChange(QJsonObject{
+                {"revision", revision},
+                {"maquette", QJsonObject{{"revision", revision}, {"layoutRevision", saved}, {"layout", layout}}}});
+        };
+        document.rename("mix.balance", "Panoramique");
+        window.editor->undo();
+        window.editor->redo();
+        auto *save = preview->findChild<QPushButton *>("associate-mixer-layout");
+        save->click();
+        const auto sent = QJsonObject::fromVariantMap(window.body["layout"].toMap());
+        // Edited while the engine is answering: no conflict with our own save, the edit stays unsaved.
+        document.rename("mix.spread", "Largeur");
+        window.answer({QVariantMap{{"revision", revision}, {"layoutRevision", QString(64, 'b')}}, {}, {}});
+        confirm(sent, QString(64, 'b'));
+        QVERIFY(document.dirty());
+        QVERIFY(save->isEnabled());
+        QCOMPARE(document.nameOf("mix.spread"), QString("Largeur"));
+        // Closing over unsaved edits asks first.
+        int asked = 0;
+        auto choice = MixerPreview::Leave::Stay;
+        preview->confirmLeave = [&] {
+            ++asked;
+            return choice;
+        };
+        QVERIFY(!preview->close());
+        QVERIFY(preview->isVisible());
+        // Save, then the window closes when the engine has confirmed.
+        choice = MixerPreview::Leave::Save;
+        QVERIFY(!preview->close());
+        const auto last = QJsonObject::fromVariantMap(window.body["layout"].toMap());
+        window.answer({QVariantMap{{"revision", revision}, {"layoutRevision", QString(64, 'c')}}, {}, {}});
+        QVERIFY(preview->isVisible());
+        confirm(last, QString(64, 'c'));
+        QVERIFY(!preview->isVisible());
+        QCOMPARE(asked, 2);
+        // A refused save leaves the window open, with its edits.
+        preview->show();
+        document.rename("mix.spread", "Ouverture");
+        QVERIFY(!preview->close());
+        window.answer({{}, "VALIDATION", "Refus."});
+        QVERIFY(preview->isVisible());
+        QVERIFY(document.dirty());
+        choice = MixerPreview::Leave::Discard;
+        QVERIFY(preview->close());
     }
 };
 QTEST_MAIN(TestMixerPreview)
