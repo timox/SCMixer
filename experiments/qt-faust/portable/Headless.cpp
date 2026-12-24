@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <chrono>
+#include <cstdio>
+#include <xmmintrin.h>
+#ifdef PROFILE
+#include "../Probe.h"
+using Clock = std::chrono::steady_clock;
+static double stage[30];
+static int calls[30];
+#include "TimedGraph.h"
+#else
+#include "Graph.h"
+#endif
+int main(int argc, char **argv)
+{
+    static_assert(graph::inputCount == 8 && graph::outputCount == 4 && graph::opCount == 30);
+    _mm_setcsr(_mm_getcsr() | 0x8040);
+    graph::Values values;
+    std::string mode = argc > 1 ? argv[1] : "full";
+    if (mode == "noeq")
+        for (auto &op : graph::ops)
+            if (op.def == 6) {
+                if (op.bypass < 0)
+                    return 8;
+                values.at(op.bypass) = 1;
+            }
+    struct Event { int tick, index; float value; };
+    std::vector<Event> events;
+    if (mode == "motion") {
+        FILE *plan = fopen("changes.txt", "r");
+        if (!plan) return 7;
+        char key[64];
+        int tick, op;
+        float value;
+        while (fscanf(plan, "%d%d%63s%f", &tick,&op,key,&value) == 4) {
+            int index = graph::Values::find(op,key);
+            if (index < 0) return 9;
+            events.push_back({tick,index,value});
+        }
+        fclose(plan);
+    }
+    int tick=0;
+    size_t cursor=0;
+    graph::Executor executor(values);
+    float src[8][64], dst[4][64], *in[8], *out[4], raw[256][4];
+    short pcm[256][8];
+    for (int c = 0; c < 8; ++c)
+        in[c] = src[c];
+    for (int c = 0; c < 4; ++c)
+        out[c] = dst[c];
+    FILE *f = fopen("input.wav", "rb"), *g = fopen("portable.raw", "wb");
+    if (!f || !g || fseek(f, 44, SEEK_SET))
+        return 2;
+#ifdef PROFILE
+    static StereoProbe probes[6];
+    StereoProbe::Frame frame{};
+    double probe = 0, total = 0;
+    int blocks = 0;
+#endif
+    while (auto n = fread(pcm, sizeof(pcm[0]), 256, f)) {
+        if (n != 256)
+            return 3;
+        for (int b = 0; b < 256; b += 64) {
+            for (int j = 0; j < 64; ++j)
+                for (int c = 0; c < 8; ++c)
+                    src[c][j] = pcm[b+j][c] / 32768.f;
+#ifdef PROFILE
+            auto begin = Clock::now();
+#endif
+            while (cursor<events.size() && events[cursor].tick==tick) {
+                auto e = events[cursor++];
+                values.at(e.index) = e.value;
+            }
+            ++tick;
+            executor.process(in, out, 4, 64);
+#ifdef PROFILE
+            auto split = Clock::now();
+            total += std::chrono::duration<double>(split-begin).count();
+            ++blocks;
+            for (int l = 0; l < 6; ++l)
+                probes[l].process(executor.probe(l,0), executor.probe(l,1), blocks % 50 ? nullptr : &frame, nullptr);
+            probe += std::chrono::duration<double>(Clock::now()-split).count();
+#endif
+            for (int j = 0; j < 64; ++j)
+                for (int c = 0; c < 4; ++c)
+                    raw[b+j][c] = dst[c][j];
+        }
+        if (fwrite(raw, sizeof(raw), 1, g) != 1)
+            return 4;
+    }
+#ifdef PROFILE
+    printf("PROFILE blocks %d graph %.8f probes %.8f sample %g\n",blocks,total,probe,frame.peak);
+    for (int i=0;i<30;++i)
+        printf("DSP %d %d %d %.8f\n",i,graph::ops[i].def,calls[i],stage[i]);
+#endif
+    return ferror(f) || fclose(g);
+}
