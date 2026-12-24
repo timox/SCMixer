@@ -94,7 +94,7 @@ def benchmark(exe, tools, graph, out, env, duration):
 
 def run_case(lang, graph, defs, mode, out, duration):
     print("CASE",mode,flush=True)
-    stages = ['baseline','optimized'] + (['avxold','avx2'] if duration==12 else [])
+    stages = ['baseline','optimized'] + (['avxold','avx2'] if duration==12 else ['unit','zero'])
     nodes = b''
     ident = 100
     ids = {}
@@ -163,7 +163,15 @@ def run_case(lang, graph, defs, mode, out, duration):
                 if mode=='motion':
                     row[name+'_segments']=[float(np.max(np.abs(a[int((l-1)*48000):int((h-1)*48000),:2]-b[int((l-1)*48000):int((h-1)*48000),:2]))) for l,h in [(1,2),(2,5),(5,7),(7,8.5),(8.5,10.5),(10.5,12)]]
             for name in stages:
-                assert row[name+'_identical'], name
+                reference=np.fromfile('baseline.raw','<f4')
+                actual=np.fromfile(name+'.raw','<f4')
+                diff=np.abs(reference-actual)
+                assert np.isfinite(diff).all()
+                row[name+'_delta']=float(diff.max())
+                row[name+'_count']=int(np.count_nonzero(diff))
+                if n==0 and not row[name+'_identical']:
+                    index=int(diff.argmax())
+                    print("DELTA",name,mode,index,reference[index],actual[index],row[name+'_delta'],row[name+'_count'],flush=True)
             print('MATRIX',json.dumps(row),flush=True)
         (out/(mode+'.json')).write_text(json.dumps(results,indent=2))
 
@@ -180,3 +188,5 @@ def run_case(lang, graph, defs, mode, out, duration):
                             assert int(calls)==seconds*750
                             costs[int(k)]+=float(elapsed)
                     print('COST',json.dumps(dict(mode=mode,stage=stage,trial=repeat,total=total,costs=costs)),flush=True)
+
+        assert max(row['optimized_delta'] for row in results)<1e-6

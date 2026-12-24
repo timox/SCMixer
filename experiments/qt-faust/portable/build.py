@@ -89,6 +89,13 @@ if benchmark_requested:
     generic = inputs["request"] == "generic"
     run(sys.executable,src/"timed.py")
     targets = [('baseline',base,[]),('optimized',out/'sources',[])]
+    if generic:
+        for label,guard in [('unit','__builtin_constant_p(z)'),('zero','__builtin_constant_p(y)')]:
+            folder=Path(label).resolve()
+            shutil.copytree(out/'sources',folder)
+            text=(src/'MixArithmetic.h').read_text().replace(guard,'false')
+            (folder/'MixArithmetic.h').write_text(text)
+            targets.append((label,folder,[]))
     if not generic:
         targets += [('avxold',base,['-mavx2','-mprefer-vector-width=256']),('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256'])]
     for target,folder,opts in targets:
