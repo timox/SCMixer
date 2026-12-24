@@ -6,6 +6,7 @@ If the compiler does not emit a single unconditional call per node, retain
 the original translation for that SynthDef.
 """
 import re
+import channel_pairs
 
 KINDS = dict(blpc="Low", bhpc="High", ballc="AllPass", bpkc="Peak", blshc="LowShelf", bhshc="HighShelf")
 # Signal inputs are generally bound by a Faust lambda. Its arguments in the
@@ -31,7 +32,7 @@ def lower(source):
     return "\n".join(declarations + [code]), sections
 
 
-def bind(code, name, sections):
+def bind(code, name, sections, *, vectorize=True):
     marker = f"class {name} : public dsp {{"
     reset = "virtual void instanceClear() {"
     loop = code.partition("for (int i0 = 0; i0 < count;")[2]
@@ -42,7 +43,14 @@ def bind(code, name, sections):
         token = field + "("
         if code.count(token) != 1 or token not in loop or "?" in loop.split(token)[0].splitlines()[-1]:
             return None
-        members.append(f"    mxbiquad::Section<mxbiquad::Kind::{kind}> {field};")
+    paired = {}
+    if vectorize:
+        code, paired = channel_pairs.pair(code, sections)
+    for field, kind in sections.items():
+        if field in paired.values():
+            continue
+        state = ", mxbiquad::Stereo" if field in paired else ""
+        members.append(f"    mxbiquad::Section<mxbiquad::Kind::{kind}{state}> {field};")
         resets.append(f"        {field} = {{}};")
     code = code.replace(marker, "\n".join([marker, *members]))
     return '#include "NativeBiquad.h"\n' + code.replace(reset, "\n".join([reset, *resets]))

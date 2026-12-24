@@ -8,6 +8,19 @@ using namespace mxbiquad;
 
 int main()
 {
+    Section<Kind::Peak, Stereo> pair;
+    Section<Kind::Peak> scalarL, scalarR;
+    for (int t = 0; t < 65536; ++t) {
+        if (t == 32768) {
+            pair = {};
+            scalarL = scalarR = {};
+        }
+        float a = float(t % 27 - 13) / 16, b = t < 8192 ? 0.f : float(t % 19 - 9) / 16;
+        float f = 75.f + (t / 64 % 97) * 50, db = float((t / 256) % 25 - 12);
+        auto y = pair(a, b, f, .7f, db, t);
+        assert(y.left == scalarL(a, f, .7f, db, t));
+        assert(y.right == scalarR(b, f, .7f, db, t));
+    }
     // Check signed zeros, products that round to zero, and actual fused cancellation.
     auto same = [](float got, float ref) {
         assert(got == ref && std::signbit(got) == std::signbit(ref));
