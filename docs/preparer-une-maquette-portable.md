@@ -73,7 +73,7 @@ Le circuit reste utilisable dans SCMixer.
 
 ![Le réglage Coupure est choisi : encadré dans la structure et sur la surface](images/editeur-maquette-selection.png)
 
-- Cliquez sur un traitement ou un réglage dans la structure : il est encadré sur la surface,
+- Cliquez sur une tranche, un traitement ou un réglage dans la structure : il est encadré sur la surface,
   avec l’étiquette **En modification**, et le reste s’atténue.
 - Cliquez sur un panneau, une commande ou une tranche de la surface : la structure et les
   propriétés suivent. Les tirets montrent la partie survolée, des deux côtés.
@@ -114,8 +114,8 @@ figés, ordres et tailles des traitements communs aux deux modèles. Le son, les
 l’icône ne changent pas. C’est utile après avoir modifié un circuit : le nouveau modèle commence
 avec une maquette vierge.
 
-En bas, la fenêtre compare la place demandée par l’onglet à celle du portable (1330 × 850).
-C’est une information, elle ne bloque rien.
+En bas, la fenêtre compare la place demandée par l’onglet à celle qu’il trouve à l’ouverture du
+portable, configuration audio dépliée. C’est une information, elle ne bloque rien.
 
 ### Enregistrer et exporter
 

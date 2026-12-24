@@ -461,19 +461,20 @@ public:
             undo->setEnabled(editor && editor->document.canUndo());
             redo->setEnabled(editor && editor->document.canRedo());
             if (const auto size = editor ? editor->neededSize() : QSize(); size.isValid() && !size.isEmpty()) {
-                const bool fits
-                    = size.height() <= Mixer::portableWindow.height() && size.width() <= Mixer::portableWindow.width();
+                const auto place = editor->availableSize();
+                const bool fits = size.height() <= place.height() && size.width() <= place.width();
                 room->setStyleSheet(fits ? okColor : warnColor);
                 room->ensurePolished();
-                room->setText(tr("%1 · %2 × %3 px · fenêtre du portable %4 × %5%6")
+                room->setText(tr("%1 · %2 × %3 px · place dans le portable %4 × %5%6")
                                   .arg(editor->pageName())
                                   .arg(size.width())
                                   .arg(size.height())
-                                  .arg(Mixer::portableWindow.width())
-                                  .arg(Mixer::portableWindow.height())
+                                  .arg(place.width())
+                                  .arg(place.height())
                                   .arg(fits ? QString() : tr(" · il faudra défiler")));
-                room->setToolTip(tr("Place minimale de l’onglet affiché. La fenêtre du portable contient aussi les "
-                                    "onglets et la configuration audio."));
+                room->setToolTip(
+                    tr("Place minimale de l’onglet affiché, et place qu’il trouve à l’ouverture du portable, "
+                       "configuration audio dépliée."));
             } else
                 room->clear();
             const auto key = QString("%1|%2|%3|%4|%5")

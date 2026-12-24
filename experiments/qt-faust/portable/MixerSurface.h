@@ -815,8 +815,11 @@ class Surface : public QWidget
                 layout->addWidget(fader, 1);
             }
         if (options.frozen && !shown("band.level"))
-            for (int b = 0; b < bands.size(); ++b)
+            for (int b = 0; b < bands.size(); ++b) {
+                const auto gain = bands.at(b).toObject()["gain"].toObject();
+                restore(valueKey(id, gain["op"].toInt(), gain["control"].toString()));
                 bandColumn(b, 0)->layout()->addWidget(options.frozen("band", {"band.level"}));
+            }
         stack->addStretch();
         mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
                    muteKey, laneMute);
@@ -1053,8 +1056,10 @@ public:
                         continue;
                     const auto args = op["args"].toObject();
                     const auto conversion = conversionOf(control, args);
+                    // One switch for the mute of the Mix and the one of its lane.
+                    const bool also = key == "mix.mute" && row["mute"].toBool();
                     add(control["type"] == "boolean"
-                            ? state(args[name].toDouble() != 0)
+                            ? state(also || args[name].toDouble() != 0)
                             : conversion.scale.text(conversion.fromAudio(float(args[name].toDouble()))));
                 }
             }
@@ -1064,6 +1069,13 @@ public:
     // Every setting that is not a constant has exactly one control, and every control found its value.
     bool coversControls() const { return !duplicate && !missing && bound == expected; }
     QTabWidget *tabWidget() const { return tabs; }
+    // Scrolled content of a page: the page itself, or the equalizer of the chosen output.
+    static QScrollArea *scrollOf(QWidget *page)
+    {
+        if (page && page->objectName() == "mixer-eq-tab")
+            page = page->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly)->currentWidget();
+        return qobject_cast<QScrollArea *>(page);
+    }
     EqEditor *equalizer(int index) const { return editors.value(index); }
 };
 } // namespace Mixer

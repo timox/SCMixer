@@ -156,7 +156,8 @@ private:
     }
 
     QWidget *page() const { return surface ? surface->tabWidget()->currentWidget() : nullptr; }
-    QScrollArea *area() const { return qobject_cast<QScrollArea *>(page()); }
+    // Only the scrolled content is covered: scroll bars, sheet and choice of the equalizer stay usable.
+    QScrollArea *area() const { return Mixer::Surface::scrollOf(page()); }
     QWidget *canvas() const { return area() ? area()->viewport() : page(); }
     bool workable() const
     {
@@ -284,12 +285,17 @@ private:
             return;
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const auto marks = places(pick), others = echoes(pick), aims = hover == pick ? QList<QRect>{} : places(hover);
+        auto marks = places(pick);
+        // A part as wide as the page (the equalizer) keeps its frame inside.
+        for (auto &mark : marks)
+            if (mark.width() >= width())
+                mark.adjust(4, 4, -4, -4);
+        const auto others = echoes(pick), aims = hover == pick ? QList<QRect>{} : places(hover);
         // The rest of the page steps back; the panel around a picked setting stays halfway.
         if (!marks.isEmpty()) {
             QPainterPath rest;
             rest.addRect(rect());
-            for (const auto &rects : {marks, others, aims})
+            for (const auto &rects : {QList<QRect>(marks), others, aims})
                 for (const auto &mark : rects)
                     rest = rest.subtracted(rounded(mark, 3));
             auto veil = theme.canvas;
@@ -350,14 +356,6 @@ private:
             sheet->click();
             return;
         }
-        // So does the choice of the output whose equalizer is shown.
-        if (auto *view = workable() ? canvas() : nullptr)
-            if (auto *choice
-                = qobject_cast<QAbstractButton *>(view->childAt(view->mapFrom(parentWidget(), mapToParent(at))));
-                choice && choice->objectName().startsWith("eq-choose-")) {
-                choice->click();
-                return;
-            }
         anchor = at;
         pressed = partAt(at);
         if (pressed.kind == MaquettePick::None)
@@ -527,5 +525,6 @@ public:
         scroll->ensureVisible(spot.left(), spot.top(), 16, 28);
     }
     QList<QRect> marked() const { return places(pick); }
+    bool shows(const MaquettePick &part) const { return !places(part).isEmpty(); }
     MaquettePick at(const QPoint &point) const { return partAt(point); }
 };

@@ -666,6 +666,15 @@ private slots:
         QVERIFY(std::abs(level->value() + 6.0206) < .001);
         level->setValueNotify(0);
         QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), 1.f);
+        // Frozen in the editor while it was being tried: back to the level of the model.
+        auto edited = bench.options;
+        edited.keepValues = true;
+        edited.layout = QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"band.level"}}}}};
+        edited.frozen = [](const QString &, const QStringList &) {
+            return new QWidget;
+        };
+        Mixer::Surface frozenLevel([] {}, edited);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), .5f);
         auto cutoff = control<Mixer::Knob>(&mixer, 0, Mixer::valueKey(id, hp, "freq"));
         QVERIFY(cutoff);
         QVERIFY(std::abs(cutoff->value() - 632.456) < .01);
@@ -1050,8 +1059,83 @@ private slots:
         QCOMPARE(window.editor->pageName(), QString("Égaliseur des sorties"));
         QApplication::processEvents();
         window.sheets.clear();
-        window.click(window.editor->surface()->tabWidget()->currentWidget()->findChild<QToolButton *>("brick-sheet"));
+        // Whatever lies under the pointer there: the button itself, not covered by the marks.
+        auto *sheet = window.editor->surface()->tabWidget()->currentWidget()->findChild<QToolButton *>("brick-sheet");
+        auto *preview = window.preview.get();
+        QTest::mouseClick(preview->childAt(sheet->mapTo(preview, sheet->rect().center())), Qt::LeftButton);
         QCOMPARE(window.sheets, (QStringList{"output/eq"}));
+    }
+
+    void stripsArePickedOnBothSides()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto *tree = editor->findChild<QTreeWidget *>("maquette-structure");
+        editor->surface()->tabWidget()->setCurrentIndex(1);
+        tree->setCurrentItem(rowOf(editor, {MaquettePick::Strip, "2"}));
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Strip, "2"}));
+        QCOMPARE(editor->pageName(), QString("Mixeur"));
+        QTRY_COMPARE(editor->marks()->marked().size(), 1);
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-strip-left"));
+        // The title of the unfolded strip, back to its row.
+        for (auto *box : editor->surface()->findChildren<QGroupBox *>("mixer-strip"))
+            if (box->property("mixerStrip").toInt() == 0) {
+                const QPoint title(box->width() / 2, 6);
+                QTest::mouseClick(editor->marks(), Qt::LeftButton, {},
+                                  editor->marks()->mapFromGlobal(box->mapToGlobal(title)));
+            }
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Strip, "0"}));
+        QTRY_COMPARE(tree->currentItem(), rowOf(editor, {MaquettePick::Strip, "0"}));
+    }
+
+    void equalizerScrollsWhileEditing()
+    {
+        Window window;
+        window.preview->resize(1200, 700);
+        window.editor->choose({MaquettePick::Family, "output.eq"});
+        QApplication::processEvents();
+        auto *tabs = window.editor->surface()->tabWidget();
+        auto *area = Mixer::Surface::scrollOf(tabs->currentWidget());
+        QVERIFY(area);
+        area->widget()->setMinimumHeight(3000);
+        QTRY_VERIFY(area->verticalScrollBar()->maximum() > 0);
+        auto *marks = window.editor->marks();
+        QTRY_COMPARE(marks->size(), area->viewport()->size());
+        const QPointF at(marks->rect().center());
+        QWheelEvent wheel(at, marks->mapToGlobal(at), {}, {0, -240}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
+                          false);
+        QApplication::sendEvent(marks, &wheel);
+        QVERIFY(area->verticalScrollBar()->value() > 0);
+    }
+
+    void roomIsTheOneOfThePortablePage()
+    {
+        Window window;
+        QTRY_VERIFY(window.editor->availableSize().isValid());
+        const auto room = window.editor->availableSize();
+        // Audio configuration, tabs and margins stand around the page.
+        QVERIFY(room.height() < Mixer::portableWindow.height() - 150);
+        QVERIFY(room.height() > 400);
+        QVERIFY(room.width() < Mixer::portableWindow.width());
+    }
+
+    void savedMuteCountsTheLane()
+    {
+        auto graph = portableGraph();
+        auto lanes = graph["lanes"].toArray();
+        QCOMPARE(Mixer::Surface([] {}, Bench(graph).options).savedText("mix.mute"), QString("Non"));
+        auto mute = [&](int index) {
+            auto lane = lanes[index].toObject();
+            lane["mute"] = true;
+            lanes[index] = lane;
+            graph["lanes"] = lanes;
+        };
+        mute(0);
+        QCOMPARE(Mixer::Surface([] {}, Bench(graph).options).savedText("mix.mute"), QString("Selon la tranche"));
+        for (int i = 1; i < lanes.size(); ++i)
+            if (lanes[i].toObject()["kind"] == "source")
+                mute(i);
+        QCOMPARE(Mixer::Surface([] {}, Bench(graph).options).savedText("mix.mute"), QString("Oui"));
     }
 
     void removingATabKeepsTheOneShown()

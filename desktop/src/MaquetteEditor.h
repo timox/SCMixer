@@ -106,7 +106,7 @@ private:
     Pick pick{Pick::All, {}};
     bool editing = true, freshProperties = true, syncing = false, revealing = false;
     QSet<int> unfolded{0};
-    QSize needed;
+    QSize needed, room;
     QMap<QString, bool> openGroups;
 
     static const QList<std::pair<QString, QString>> &knobShapes()
@@ -336,6 +336,9 @@ private:
     {
         const auto id = familyIdOf(part);
         const auto *tabs = surface_->tabWidget();
+        // Every strip stands in Mixeur; another page keeps the pick when it shows the strip too.
+        if (part.kind == Pick::Strip)
+            return overlay->shows(part) ? -1 : 0;
         if (id == "output.eq") {
             for (int i = 0; i < tabs->count(); ++i)
                 if (tabs->widget(i)->objectName() == "mixer-eq-tab")
@@ -424,6 +427,17 @@ private:
         auto bold = structure->font();
         bold.setBold(true);
         all->setFont(0, bold);
+        if (document.strips()) {
+            auto *head = new QTreeWidgetItem(structure, {tr("Tranches")});
+            head->setFlags(Qt::ItemIsEnabled);
+            head->setForeground(0, colors.muted);
+            for (const int strip : document.stripOrder()) {
+                auto *row = new QTreeWidgetItem(head, {document.stripName(strip)});
+                Tree::setPart(row, {Pick::Strip, QString::number(strip)});
+                row->setToolTip(0, document.stripModelName(strip));
+            }
+            head->setExpanded(true);
+        }
         const auto pages = QStringList{tr("Mixeur")} + document.tabs() + QStringList{tr("Égaliseur des sorties")};
         for (int page = 0; page < pages.size(); ++page) {
             const bool equalizer = page == pages.size() - 1;
@@ -1069,7 +1083,8 @@ private:
         refresh();
     }
 
-    // Size the shown page asks for in the portable: a surface without any of the additions of the editor.
+    // Size the shown page asks for in the portable, and the room it finds there: a surface without any of the
+    // additions of the editor, in a window laid out as Mix.cpp and DevicePanel.h open it.
     void measurePage()
     {
         Mixer::ValueStore store(setup.graph);
@@ -1077,19 +1092,31 @@ private:
         options.bind = [&store](const QString &key) {
             return store.bind(key);
         };
-        Mixer::Surface clean([] {}, options);
-        clean.setAttribute(Qt::WA_DontShowOnScreen);
-        nameStrips(&clean);
-        const auto *shown = surface_->tabWidget()->currentWidget();
-        needed = {};
-        if (auto *area = shown ? clean.findChild<QScrollArea *>(shown->objectName()) : nullptr) {
-            area->setParent(host);
-            area->ensurePolished();
-            for (auto *widget : area->findChildren<QWidget *>())
-                widget->ensurePolished();
-            needed = area->widget()->minimumSizeHint();
-            delete area;
+        QWidget window;
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        window.setAttribute(Qt::WA_ShowWithoutActivating);
+        window.setStyleSheet(Mixer::style());
+        auto *column = new QVBoxLayout(&window);
+        column->addWidget(new QPushButton("Configuration audio"));
+        auto *ports = new QGridLayout;
+        int inputs = 0, outputs = 0;
+        for (const auto &lane : setup.graph["lanes"].toArray()) {
+            inputs += lane.toObject()["kind"] == "source";
+            outputs += lane.toObject()["kind"] == "output";
         }
+        for (int row = 0; row < 1 + (inputs + 3) / 4 + (outputs + 3) / 4; ++row)
+            ports->addWidget(new QComboBox, row, 0);
+        column->addLayout(ports);
+        auto *clean = new Mixer::Surface([] {}, options);
+        nameStrips(clean);
+        column->addWidget(clean);
+        column->addWidget(new QLabel("Choisissez un pilote."));
+        clean->tabWidget()->setCurrentIndex(surface_->tabWidget()->currentIndex());
+        window.resize(Mixer::portableWindow);
+        window.show();
+        const auto *area = Mixer::Surface::scrollOf(clean->tabWidget()->currentWidget());
+        needed = area ? area->widget()->minimumSizeHint() : QSize();
+        room = area ? area->maximumViewportSize() : QSize();
         if (changed)
             changed();
     }
@@ -1318,6 +1345,7 @@ public:
     const Pick &picked() const { return pick; }
     MaquetteOverlay *marks() const { return overlay; }
     QSize neededSize() const { return needed; }
+    QSize availableSize() const { return room; }
     QString pageName() const
     {
         const auto *tabs = surface_->tabWidget();
