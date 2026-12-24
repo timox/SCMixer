@@ -538,11 +538,14 @@ ColumnLayout {
     property bool beatPending: false
     property var beatFrame: null
     // Le détail du tempo (attaques, crêtes, temps) n'est demandé au moteur que pendant que l'inspecteur Tempo
-    // l'affiche ; sinon seuls les changements d'état arrivent.
-    readonly property bool beatWatched: beatSelected && beatActive && connected && running
+    // l'affiche (inspecteur ouvert, vue visible) ; sinon seuls les changements d'état arrivent.
+    readonly property bool beatWatched: beatSelected && inspectorOpen && visible && beatActive && connected && running
     property bool beatWatchSent: false
     onBeatWatchedChanged: {
-        if (!beatWatched) {
+        // Détail demandé : il doit arriver dans les deux secondes ; rendu : plus rien à attendre.
+        if (beatWatched)
+            measurementDelay.restart()
+        else {
             measurementDelay.stop()
             beatDelayed = false
         }

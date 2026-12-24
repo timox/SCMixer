@@ -65,6 +65,7 @@ void ApiClient::start()
     QUrl ws = m_base;
     ws.setScheme(m_base.scheme() == QStringLiteral("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
     ws.setPath(QStringLiteral("/api/ws"));
+    ws.setQuery(QStringLiteral("client=") + m_clientId);
     m_channel->open(ws);
 }
 

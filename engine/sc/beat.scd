@@ -153,6 +153,9 @@
       });
     };
   };
+  // Tempo et pairs Link changent sans attaque (suivi, réseau) : l'état part aussi à ces changements.
+  if(state[\observer].isNil) { state[\observer] = SimpleController(clock).put(\numPeers, { ~mxBeatReport.(state) }) };
+  state[\observer].put(\tempo, { ~mxBeatReport.(state) });
   clock.clear;
   if(anchor.notNil) {
     state[\fixedRate] = tempo;
@@ -273,8 +276,9 @@
   var clock = state[\clock];
   var rate = if(clock.isNil) { state[\estimate] ? 0 } { clock.tempo };
   state[\expect] = token;
-  if(state[\last].notNil) {
-    SystemClock.sched(if(rate > 0) { 2 / rate } { 0 }, {
+  // Sans tempo ni horloge, aucune échéance : les attaques reconstituent l'historique.
+  if(state[\last].notNil and: { rate > 0 }) {
+    SystemClock.sched(2 / rate, {
       if((~mxBeat === state) and: { state[\expect] == token } and: { state[\lost] != true }) {
         state[\lost] = true;
         state[\times] = nil; state[\estimate] = nil; state[\errors] = nil;
@@ -351,7 +355,8 @@
           state[\lastAttack] = now;
           state[\attack] = true;
           if(tempo.notNil) { state[\estimate] = tempo };
-          state[\lost] = false;
+          // Après une perte sans horloge, l'historique se reconstitue : la reprise attend un nouveau tempo.
+          if(tempo.notNil or: { clock.notNil }) { state[\lost] = false };
           if(clock.notNil) {
             ~mxBeatDrift.(state, mark);
             // Tempo fixe pour le morceau. Une attaque rétablit l'envoi sans déplacer la grille.

@@ -1005,31 +1005,29 @@ export class EngineProcess extends EventEmitter {
             }
           }
         }
-        this.emit('meter', {
-          type: 'laneBeat',
-          data: {
-            ...ctx.beat,
-            bpm,
-            peers,
-            time,
-            mark,
-            anchor,
-            manual: !!manual,
-            jitterMs: Number.isFinite(jitter) ? jitter : null,
-            confidence: confidence ?? 0,
-            locked: !!locked,
-            attacks: samples.slice(0, count),
-            wave: samples.slice(count),
-            detectedBpm: detected || null,
-            phaseMs: Number.isFinite(phase) ? phase : null,
-            driftMsMin: Number.isFinite(drift) ? drift : null,
-            midiLateMs: Number.isFinite(late) ? late : null,
-            attack: !!attack,
-            tick: !!tick,
-            lost: !!lost,
-            sending: !!sending,
-          },
-        });
+        ctx.beatLast = {
+          ...ctx.beat,
+          bpm,
+          peers,
+          time,
+          mark,
+          anchor,
+          manual: !!manual,
+          jitterMs: Number.isFinite(jitter) ? jitter : null,
+          confidence: confidence ?? 0,
+          locked: !!locked,
+          attacks: samples.slice(0, count),
+          wave: samples.slice(count),
+          detectedBpm: detected || null,
+          phaseMs: Number.isFinite(phase) ? phase : null,
+          driftMsMin: Number.isFinite(drift) ? drift : null,
+          midiLateMs: Number.isFinite(late) ? late : null,
+          attack: !!attack,
+          tick: !!tick,
+          lost: !!lost,
+          sending: !!sending,
+        };
+        this.emit('meter', { type: 'laneBeat', data: ctx.beatLast });
         return;
       }
       if (message.address === '/viz') {
@@ -1895,6 +1893,7 @@ export class EngineProcess extends EventEmitter {
     if (ctx.beat) ctx.tempoLog((reason || 'arrêt') + ' · ' + ctx.beat.point);
     ctx.beatTrace = null;
     ctx.beat = null;
+    ctx.beatLast = null;
     this.emit('meter', { type: 'laneBeat', data: reason ? { mode: 'off', error: reason } : { mode: 'off' } });
     return { mode: 'off' };
   }
@@ -1958,6 +1957,7 @@ export class EngineProcess extends EventEmitter {
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
       if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
       ctx.beat = config;
+      ctx.beatLast = config;
       this.emit('meter', { type: 'laneBeat', data: config });
       const trace = (ctx.beatTrace = { attacks: 0 });
       ctx.tempoLog(
@@ -1987,16 +1987,38 @@ export class EngineProcess extends EventEmitter {
    * Détail de la détection de tempo (attaques, crêtes, temps, phase, dérive), envoyé par SuperCollider
    * seulement tant qu'un destinataire le demande. Sans demande, seuls les changements d'état arrivent.
    */
-  setBeatWatch(watch) {
+  setBeatWatch(watch, client = '') {
     return this.#serializeMutation(async () => {
       const ctx = this.#status === 'running' ? this.#ctx : null;
       if (!ctx) return { watch: false };
-      const reply = await ctx.queue.run('~mxBeatWatch.(' + !!watch + ')', { result: true });
-      if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-      if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
-      ctx.beatWatch = !!watch;
-      return { watch: ctx.beatWatch };
+      // Un destinataire par client : le détail s'arrête quand le dernier le rend ou se déconnecte.
+      ctx.beatWatchers ??= new Set();
+      const before = ctx.beatWatchers.size > 0;
+      if (watch) ctx.beatWatchers.add(client);
+      else ctx.beatWatchers.delete(client);
+      const after = ctx.beatWatchers.size > 0;
+      if (before !== after) {
+        const reply = await ctx.queue.run('~mxBeatWatch.(' + after + ')', { result: true });
+        if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+        if (reply !== 'ok') {
+          if (watch) ctx.beatWatchers.delete(client);
+          else ctx.beatWatchers.add(client);
+          throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
+        }
+      }
+      return { watch: ctx.beatWatchers.has(client) };
     });
+  }
+
+  /** Client déconnecté : ses demandes de détail du tempo tombent avec lui. */
+  releaseBeatWatch(client) {
+    if (this.#ctx?.beatWatchers?.has(client)) return this.setBeatWatch(false, client).catch(() => {});
+  }
+
+  /** Dernier état du tempo, rejoué à la connexion d'un client (null sans horloge). */
+  beatState() {
+    const ctx = this.#status === 'running' ? this.#ctx : null;
+    return ctx?.beat ? (ctx.beatLast ?? ctx.beat) : null;
   }
 
   /** Points mesurés par le Spectre (« couloir » ou « couloir@étape ») ; vide tant que le moteur ne tourne pas. */

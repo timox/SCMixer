@@ -611,8 +611,18 @@ export function registerLaneRoutes(api, engine, variants) {
   api.put(
     '/lanes/beat/watch',
     route(async (req, res) => {
-      const { watch } = parse(z.strictObject({ watch: z.boolean() }), req.body, 'Détail du tempo');
-      res.json(await engine.setBeatWatch(watch));
+      const { watch, client } = parse(
+        z.strictObject({
+          watch: z.boolean(),
+          client: z
+            .string()
+            .regex(/^[\w-]{1,64}$/)
+            .optional(),
+        }),
+        req.body,
+        'Détail du tempo',
+      );
+      res.json(await engine.setBeatWatch(watch, client ?? ''));
     }),
   );
   const beatPoint = z.string().regex(/^[\w.-]+@[\w.-]+#[1-9]\d{0,2}:[12]$/);

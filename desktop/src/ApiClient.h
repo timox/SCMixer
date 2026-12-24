@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
+#include <QUuid>
 #include <QVariant>
 
 #include <functional>
@@ -47,6 +48,8 @@ public:
 
     bool isConnected() const { return m_connected; }
     QUrl baseUrl() const { return m_base; }
+    // Identity of this client for the engine: subscriptions it holds (tempo detail) are released with its socket.
+    QString clientId() const { return m_clientId; }
 
     // Ouvre le canal d'événements (la reconnexion est ensuite automatique).
     Q_INVOKABLE void start();
@@ -78,6 +81,7 @@ private:
     void setConnected(bool value);
 
     QUrl m_base;
+    QString m_clientId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     HttpTransport *m_transport;
     EventChannel *m_channel;
     bool m_connected = false;

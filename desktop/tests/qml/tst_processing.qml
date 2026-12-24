@@ -1510,8 +1510,12 @@ Rectangle {
                 targets.beatWatches = []
                 fakeApi.eventReceived("laneBeat",start)
                 verify(findChild(view,"beat-stop").visible)
-                // Inspecteur ouvert sur une horloge active : le détail est demandé au moteur.
+                // Inspecteur ouvert sur une horloge active : le détail est demandé au moteur ; replié, il est rendu.
                 compare(targets.beatWatches,[true])
+                view.inspectorOpen = false
+                compare(targets.beatWatches,[true,false])
+                view.inspectorOpen = true
+                compare(targets.beatWatches,[true,false,true])
                 tryVerify(() => hint.text.includes("Aucune mesure"),4000)
                 const frame = data => fakeApi.eventReceived("laneBeat", Object.assign({},start,{time:3000,mark:-1,bpm:0},data))
                 frame({wave:[3000,0]})
@@ -1537,7 +1541,7 @@ Rectangle {
                 compare(view.beatLabel,"Erreur")
                 verify(!view.beatActive)
                 // Horloge arrêtée : la demande de détail est retirée, aucune surveillance de délai.
-                compare(targets.beatWatches,[true,false])
+                compare(targets.beatWatches,[true,false,true,false])
                 verify(!view.beatDelayed)
             } finally { view.beatSelected=false; view.beatPoint=""; root.standalone=true }
         }

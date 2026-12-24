@@ -291,7 +291,8 @@ void ProcessingResources::setBeat(const QVariantMap &config, QObject *owner, QJS
 
 void ProcessingResources::setBeatWatch(bool watch, QObject *owner, QJSValue done)
 {
-    m_client->request(ApiRoutes::putLanesBeatWatch(), owner, laneReply(owner, std::move(done)), {{"watch", watch}});
+    m_client->request(ApiRoutes::putLanesBeatWatch(), owner, laneReply(owner, std::move(done)),
+                      {{"watch", watch}, {"client", m_client->clientId()}});
 }
 
 void ProcessingResources::setLaneSpectrum(const QStringList &points, QObject *owner, QJSValue done)
