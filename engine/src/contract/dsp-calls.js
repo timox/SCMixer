@@ -73,6 +73,7 @@ const SIGNATURES = {
   'FreeVerb.ar': 'in mix room damp mul add',
   'FreqShift.ar': 'in freq phase mul add',
   'LagUD.ar': 'in lagTimeU lagTimeD mul add',
+  'LagUD.kr': 'in lagTimeU lagTimeD mul add',
   'Resonz.ar': 'in freq bwr mul add',
   'DiskOut.ar': 'bufnum channelsArray',
   'HPF.ar': PASS_ARGS,

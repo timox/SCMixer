@@ -67,3 +67,27 @@ with {
 shared = share_eq_branches(chain)
 assert "u5 = u3;" in shared and "u2 = u1;" in shared
 assert "u4 = sc.beq_k" in shared and shared.count("sc.noise") == 2
+
+# Paired filters may use different inputs but must share controls and clock.
+sample = """class test : public dsp {
+virtual void instanceClear() {}
+void compute(int count) {
+        for (int i0 = 0; i0 < count; i0++) {
+            float l = mxNativeBQ0(input0[i0], f, rq, db, tick);
+            float x = input1[i0];
+            float r = mxNativeBQ1(x, f, rq, db, tick);
+		}
+}
+};"""
+kinds = {"mxNativeBQ0": "Peak", "mxNativeBQ1": "Peak"}
+def packed(text):
+    return "mxbiquad::Stereo" in bind(text, "test", kinds)
+
+assert packed(sample)
+assert not packed(sample.replace("input1[i0]", "l"))
+assert not packed(sample.replace("input1[i0]", "unknown(input1[i0])"))
+assert not packed(sample.replace("x, f", "x, g"))
+assert not packed(sample.replace("tick);", "otherTick);", 1))
+assert not packed(sample.replace("float x", "f = gain;\n            float x"))
+assert not packed(sample.replace("float x", "input0[i0] = gain;\n            float x").replace("input1", "input0"))
+assert "mxPair" not in bind(sample, "test", kinds, vectorize=False)

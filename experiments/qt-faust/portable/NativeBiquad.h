@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <emmintrin.h>
 
 // SuperCollider 3.14.1 FilterUGens.cpp: SOS_next_k and BPerformFilterLoop.
 // FaustCollision emits one node per channel. Each node owns its own history.
@@ -46,10 +47,20 @@ inline Coeff design(Kind kind, double frequency, double q, double db)
             -2. * (down - i) * r, (up - j - k) * -r};
 }
 
-template<Kind K> class Section
+struct Channels {
+    float left, right;
+};
+
+struct Scalar { using Sample = double; };
+struct Stereo { using Sample = __m128d; };
+
+// Only the sample history is vectorized. The generator proves that both
+// calls see the same coefficients, clock and unconditional update sequence.
+template<Kind K, class Layout = Scalar> class Section
 {
+    using State = typename Layout::Sample;
     Coeff current{}, target{}, slope{};
-    double z1 = 0, z2 = 0;
+    State z1{}, z2{};
     float frequency = 0, q = 0, db = 0;
     bool initial = true, moving = false;
 
@@ -67,7 +78,13 @@ template<Kind K> class Section
     {
         return std::abs(x) > 1e-15 && std::abs(x) < 1e15 ? x : 0.;
     }
-    float step(float x, unsigned pos)
+    static __m128d zap(__m128d x)
+    {
+        const auto magnitude = _mm_andnot_pd(_mm_set1_pd(-0.), x);
+        return _mm_and_pd(x, _mm_and_pd(_mm_cmpgt_pd(magnitude, _mm_set1_pd(1e-15)),
+                                        _mm_cmplt_pd(magnitude, _mm_set1_pd(1e15))));
+    }
+    State step(State x, unsigned pos)
     {
         // The constructor primes the filter with one sample from zero state.
         if (initial) {
@@ -75,8 +92,8 @@ template<Kind K> class Section
             initial = false;
         }
         const auto &[a0, a1, a2, b1, b2] = current;
-        const double z = x + b1 * z1 + b2 * z2;
-        const double y = a0 * z + a1 * z1 + a2 * z2;
+        const State z = x + b1 * z1 + b2 * z2;
+        const State y = a0 * z + a1 * z1 + a2 * z2;
         z2 = z1;
         z1 = z;
         if (pos == 63) {
@@ -89,11 +106,10 @@ template<Kind K> class Section
             for (int i = 0; i < 5; ++i)
                 current[i] += slope[i];
         }
-        return float(y);
+        return y;
     }
 
-public:
-    float operator()(float x, float f, float rq, float gain, int tick)
+    void prepare(float f, float rq, float gain, int tick)
     {
         const unsigned pos = unsigned(tick) & 63;
         if (!pos && (initial || f != frequency || rq != q || gain != db)) {
@@ -102,7 +118,19 @@ public:
             db = gain;
             update(design(K, f, rq, gain));
         }
-        return step(x, pos);
+    }
+
+public:
+    float operator()(float x, float f, float rq, float gain, int tick)
+    {
+        prepare(f, rq, gain, tick);
+        return float(step(x, unsigned(tick) & 63));
+    }
+    Channels operator()(float left, float right, float f, float rq, float gain, int tick)
+    {
+        prepare(f, rq, gain, tick);
+        auto y = _mm_cvtpd_ps(step(_mm_set_pd(right, left), unsigned(tick) & 63));
+        return {_mm_cvtss_f32(y), _mm_cvtss_f32(_mm_shuffle_ps(y, y, 1))};
     }
     float operator()(float x, float a0, float a1, float a2, float b1, float b2, int tick)
     {
