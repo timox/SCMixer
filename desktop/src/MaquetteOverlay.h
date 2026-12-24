@@ -424,6 +424,34 @@ private:
         event->acceptProposedAction();
         dropped(what, target);
     }
+    // The overlay stops the mouse only: while editing, the keyboard must not move a control either. Moving the focus,
+    // opening a sheet and choosing an output stay possible.
+    bool swallows(const QWidget *target, const QKeyEvent *key) const
+    {
+        const auto *shown = page();
+        if (!surface || !editing || !workable() || !shown->isAncestorOf(target) || key->key() == Qt::Key_Tab
+            || key->key() == Qt::Key_Backtab)
+            return false;
+        return target->objectName() != "brick-sheet" && !target->objectName().startsWith("eq-choose-")
+            && !qobject_cast<const QAbstractScrollArea *>(target);
+    }
+    struct KeyGuard : QObject
+    {
+        MaquetteOverlay *overlay;
+        explicit KeyGuard(MaquetteOverlay *owner)
+            : QObject(owner)
+            , overlay(owner)
+        {
+            qApp->installEventFilter(this);
+        }
+        bool eventFilter(QObject *target, QEvent *event) override
+        {
+            if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
+                return false;
+            const auto *widget = qobject_cast<QWidget *>(target);
+            return widget && overlay->swallows(widget, static_cast<QKeyEvent *>(event));
+        }
+    };
     bool eventFilter(QObject *, QEvent *event) override
     {
         if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show)
@@ -441,6 +469,7 @@ public:
         setMouseTracking(true);
         setAcceptDrops(true);
         setCursor(Qt::PointingHandCursor);
+        new KeyGuard(this);
     }
     // A redrawn surface replaces the previous one. Marks follow its scrolling, its tabs and its layout.
     void attach(Mixer::Surface *next, const QHash<int, int> &sourceByLane)

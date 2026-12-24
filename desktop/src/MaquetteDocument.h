@@ -227,8 +227,12 @@ public:
         future.clear();
         lastTag.clear();
     }
-    // Maquette the engine has just saved: later edits stay unsaved.
-    void saved(const QJsonObject &layout, const QByteArray &icon) { base = clean({layout, icon}); }
+    // Maquette the engine has just saved: later edits stay unsaved, and start a new undo step.
+    void saved(const QJsonObject &layout, const QByteArray &icon)
+    {
+        base = clean({layout, icon});
+        lastTag.clear();
+    }
     bool matches(const QJsonObject &layout, const QByteArray &icon) const { return now == clean({layout, icon}); }
 
     // One undo step. Successive edits with the same tag (typing a name) make a single step.

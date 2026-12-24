@@ -453,8 +453,10 @@ class Surface : public QWidget
                                         QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true),
                                  family + ".active"));
             any = true;
-        } else if (op["inserted"].toBool())
+        } else if (op["inserted"].toBool()) {
             frozen << family + ".active";
+            restore(valueKey(id, index, "@bypass"));
+        }
         // Cells of the four-column grid, filled in reading order. A large knob takes two cells by two.
         QSet<int> taken;
         int cell = 0;
@@ -586,6 +588,9 @@ class Surface : public QWidget
             switches->addWidget(
                 tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane, laneKey),
                     family + ".mute"));
+        } else {
+            restore(muteKey);
+            restore(id + ":@mute");
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
@@ -593,7 +598,8 @@ class Surface : public QWidget
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
             switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true), "mix.cue"));
-        }
+        } else if (cue >= 0)
+            restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
         auto restore = new QPushButton(QObject::tr("Réinitialiser"));
         restore->setObjectName("reset-strip");
@@ -861,6 +867,7 @@ class Surface : public QWidget
         }
         if (sheets()) {
             auto sheet = new QToolButton;
+            sheet->setObjectName("brick-sheet");
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP de l’égaliseur"));
             connect(sheet, &QToolButton::clicked, this, [this] { options.help("output", "eq", {}); });

@@ -101,13 +101,18 @@ struct Window
     MixerPreview::ModelAction action = MixerPreview::ModelAction::Executable;
     QVariantMap body;
     ApiClient::Callback reply;
+    QStringList sheets;
     Window()
     {
         static const int id = qmlRegisterSingletonType(QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml"),
                                                        "Test.Editor.Theme", 1, 0, "Theme");
         auto *theme = engine.singletonInstance<QObject *>(id);
         preview = std::make_unique<MixerPreview>(
-            "Mix", QJsonDocument(portableModel()).toJson(), theme, [](auto, auto, auto) { return true; },
+            "Mix", QJsonDocument(portableModel()).toJson(), theme,
+            [this](const QString &scope, const QString &stage, const QString &) {
+                sheets << scope + "/" + stage;
+                return true;
+            },
             QString(64, 'a'), [](const QString &) {},
             [this](auto operation, QObject *, const QVariantMap &sent, ApiClient::Callback done) {
                 action = operation;
@@ -132,6 +137,13 @@ struct Window
     {
         for (auto *knob : bricks<Mixer::Knob>(panel(family), "brick-knob"))
             return knob;
+        return nullptr;
+    }
+    QAbstractButton *switchOf(const QString &key) const
+    {
+        for (auto *button : editor->surface()->findChildren<QAbstractButton *>())
+            if (button->property("brickKey") == key && button->isVisibleTo(editor))
+                return button;
         return nullptr;
     }
     Mixer::Knob *controlOf(const QString &key) const
@@ -989,6 +1001,82 @@ private slots:
         QCOMPARE(knob->value(), model);
     }
 
+    void frozenSwitchesGoBackToTheModel()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto vcf = familyOf("DJ VCF");
+        window.preview->findChild<QPushButton *>("maquette-mode-try")->click();
+        for (const auto &key : {vcf + ".active", QString("mix.cue"), QString("output.mix.mute")}) {
+            QTRY_VERIFY(window.switchOf(key));
+            const bool model = window.switchOf(key)->isChecked();
+            window.switchOf(key)->click();
+            QCOMPARE(window.switchOf(key)->isChecked(), !model);
+            rowOf(editor, {MaquettePick::Setting, key})->setCheckState(0, Qt::Unchecked);
+            QTRY_VERIFY(!window.switchOf(key));
+            editor->undo();
+            QTRY_VERIFY(window.switchOf(key));
+            QCOMPARE(window.switchOf(key)->isChecked(), model);
+        }
+    }
+
+    void editingLeavesTheKeyboardOutOfTheControls()
+    {
+        Window window;
+        auto *editor = window.editor;
+        const auto eq = familyOf("DJ EQ 4");
+        auto *knob = window.control(eq);
+        const double model = knob->value();
+        QTest::keyClick(knob, Qt::Key_Up);
+        QCOMPARE(knob->value(), model);
+        auto *active = window.switchOf(eq + ".active");
+        const bool on = active->isChecked();
+        QTest::keyClick(active, Qt::Key_Space);
+        QCOMPARE(active->isChecked(), on);
+        window.sheets.clear();
+        QTest::keyClick(window.panel(eq)->findChild<QToolButton *>("brick-sheet"), Qt::Key_Space);
+        QCOMPARE(window.sheets.size(), 1);
+        window.preview->findChild<QPushButton *>("maquette-mode-try")->click();
+        QTest::keyClick(knob, Qt::Key_Up);
+        QVERIFY(knob->value() > model);
+        QTest::keyClick(active, Qt::Key_Space);
+        QCOMPARE(active->isChecked(), !on);
+    }
+
+    void equalizerSheetOpensWhileEditing()
+    {
+        Window window;
+        window.editor->choose({MaquettePick::Family, "output.eq"});
+        QCOMPARE(window.editor->pageName(), QString("Égaliseur des sorties"));
+        QApplication::processEvents();
+        window.sheets.clear();
+        window.click(window.editor->surface()->tabWidget()->currentWidget()->findChild<QToolButton *>("brick-sheet"));
+        QCOMPARE(window.sheets, (QStringList{"output/eq"}));
+    }
+
+    void removingATabKeepsTheOneShown()
+    {
+        Window window;
+        auto *editor = window.editor;
+        for (const char *name : {"A", "B", "C"}) {
+            QVERIFY(editor->document.addTab());
+            QCOMPARE(editor->document.renameTab(int(editor->document.tabs().size()) - 1, name), QString());
+        }
+        editor->document.freeze({"mix.balance"}, true);
+        editor->undo();
+        auto *preview = window.preview.get();
+        QTRY_COMPARE(editor->surface()->tabWidget()->tabText(2), QString("B"));
+        editor->choose({MaquettePick::All, {}});
+        editor->surface()->tabWidget()->setCurrentIndex(2);
+        QTRY_VERIFY(preview->findChild<QPushButton *>("maquette-remove-tab-1"));
+        preview->findChild<QPushButton *>("maquette-remove-tab-1")->click();
+        QTRY_COMPARE(editor->surface()->tabWidget()->tabText(1), QString("B"));
+        QCOMPARE(editor->pageName(), QString("B"));
+        editor->undo();
+        QTRY_COMPARE(editor->surface()->tabWidget()->tabText(1), QString("A"));
+        QCOMPARE(editor->pageName(), QString("B"));
+    }
+
     void orderAndLargeControls()
     {
         const auto graph = portableGraph();
@@ -1059,6 +1147,37 @@ private slots:
         editor->document.rename("mix.balance", "Panoramique");
         QCOMPARE(editor->document.param("mix.balance")->name, QString("Balance"));
         QCOMPARE(editor->document.nameOf("mix.balance"), QString("Panoramique"));
+    }
+
+    // A real click lets the event loop run between the press, which picks, and the release, which acts.
+    void aFirstClickActsOnItsRow()
+    {
+        Window window;
+        auto *editor = window.editor;
+        window.preview->findChild<QPushButton *>("maquette-view-settings")->click();
+        window.preview->findChild<QLineEdit *>("maquette-filter")->setText("lissage");
+        auto *table = editor->findChild<QTreeWidget *>("maquette-table");
+        auto click = [](QTreeWidget *tree, QTreeWidgetItem *item, int column, int x = -1) {
+            auto at = tree->visualRect(tree->indexFromItem(item, column));
+            const auto point = x < 0 ? at.center() : QPoint(at.left() + x, at.center().y());
+            QTest::mousePress(tree->viewport(), Qt::LeftButton, {}, point);
+            QTest::qWait(20);
+            QTest::mouseRelease(tree->viewport(), Qt::LeftButton, {}, point);
+            QTest::qWait(20);
+        };
+        QApplication::processEvents();
+        click(table, table->topLevelItem(1)->child(0), 2);
+        auto *name = table->viewport()->findChild<QLineEdit *>();
+        QVERIFY(name);
+        name->setText("Douceur");
+        QTest::keyClick(name, Qt::Key_Return);
+        QTRY_COMPARE(editor->document.nameOf("mix.controlLag"), QString("Douceur"));
+        // The box of a row that was not picked yet.
+        QTRY_COMPARE(table->topLevelItem(1)->child(0)->text(2), QString("Douceur"));
+        const auto input = editor->document.list("constants").size();
+        QTest::qWait(20);
+        click(table, table->topLevelItem(0)->child(0), 3, 10);
+        QTRY_COMPARE(editor->document.list("constants").size(), input + 1);
     }
 
     void dropsFollowTheRulesOfTheMaquette()
@@ -1188,6 +1307,10 @@ private slots:
         confirm(sent, QString(64, 'b'));
         QVERIFY(document.dirty());
         QVERIFY(save->isEnabled());
+        QCOMPARE(document.nameOf("mix.spread"), QString("Largeur"));
+        // The saved maquette is an undo step of its own, even when the same name is typed again.
+        document.rename("mix.spread", "Large");
+        window.editor->undo();
         QCOMPARE(document.nameOf("mix.spread"), QString("Largeur"));
         // Closing over unsaved edits asks first.
         int asked = 0;

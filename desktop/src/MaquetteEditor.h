@@ -191,11 +191,21 @@ private:
         const auto page = surface_ && surface_->tabWidget()->currentWidget()
             ? surface_->tabWidget()->currentWidget()->objectName()
             : QString();
+        // Custom pages are named by position: after a tab was added or removed, its name finds it again.
+        const auto drawn = std::exchange(drawnTabs, document.tabs());
+        auto renamed = [&](const QString &object) {
+            const int at = object.startsWith("mixer-tab-") ? object.mid(10).toInt() : 0;
+            if (!at || drawn.size() == drawnTabs.size())
+                return object;
+            const int next = int(drawnTabs.indexOf(drawn.value(at - 1)));
+            return next < 0 ? QString() : QString("mixer-tab-%1").arg(next + 1);
+        };
+        const auto wantedPage = renamed(page);
         QHash<QString, QPoint> offsets;
         if (surface_)
             for (auto *area : surface_->findChildren<QScrollArea *>())
                 if (!area->objectName().isEmpty())
-                    offsets.insert(area->objectName(),
+                    offsets.insert(renamed(area->objectName()),
                                    {area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
         delete surface_;
         auto options = surfaceOptions();
@@ -240,7 +250,7 @@ private:
         // The same page comes back, by name first: a tab added or removed shifts the fixed pages that follow.
         int again = std::min(tab, tabs->count() - 1);
         for (int i = 0; i < tabs->count(); ++i)
-            if (!page.isEmpty() && tabs->widget(i)->objectName() == page)
+            if (!wantedPage.isEmpty() && tabs->widget(i)->objectName() == wantedPage)
                 again = i;
         if (const int wanted = std::exchange(openAfterRedraw, -1); wanted >= 0 && wanted < tabs->count())
             again = wanted;
@@ -259,6 +269,7 @@ private:
         });
     }
     int openAfterRedraw = -1;
+    QStringList drawnTabs;
     // Physical channels after the name of each strip. Neighbouring channels read « 1–2 ».
     void nameStrips(Mixer::Surface *surface) const
     {
@@ -403,6 +414,10 @@ private:
     void fillStructure()
     {
         syncing = true;
+        QSet<QString> open;
+        for (QTreeWidgetItemIterator it(structure); *it; ++it)
+            if ((*it)->isExpanded() && Tree::partOf(*it).kind == Pick::Family)
+                open.insert(Tree::partOf(*it).id);
         structure->clear();
         auto *all = new QTreeWidgetItem(structure, {tr("Toute la maquette")});
         Tree::setPart(all, {Pick::All, {}});
@@ -425,16 +440,26 @@ private:
                 fillFamily(head, *family);
             head->setExpanded(true);
         }
-        structure->pick = pick;
-        if (auto *item = structure->find(pick)) {
-            for (auto *parent = item->parent(); parent; parent = parent->parent())
-                parent->setExpanded(true);
-            if (pick.kind == Pick::Family)
-                item->setExpanded(true);
-            structure->setCurrentItem(item);
-            structure->scrollToItem(item);
-        }
+        for (QTreeWidgetItemIterator it(structure); *it; ++it)
+            if (open.contains(Tree::partOf(*it).id) && Tree::partOf(*it).kind == Pick::Family)
+                (*it)->setExpanded(true);
+        showPick(structure);
         syncing = false;
+    }
+    void showPick(Tree *tree)
+    {
+        const bool before = std::exchange(syncing, true);
+        tree->pick = pick;
+        auto *item = tree->find(pick);
+        for (auto *parent = item ? item->parent() : nullptr; parent; parent = parent->parent())
+            parent->setExpanded(true);
+        if (item && pick.kind == Pick::Family)
+            item->setExpanded(true);
+        tree->setCurrentItem(item);
+        if (item)
+            tree->scrollToItem(item);
+        tree->viewport()->update();
+        syncing = before;
     }
     void fillFamily(QTreeWidgetItem *head, const MaquetteDocument::Family &family)
     {
@@ -501,7 +526,7 @@ private:
                         add(*known, key, wanted, state);
                         continue;
                     }
-                    list.append({name, {}, {}});
+                    list.append(Group{name, {}, {}});
                 }
                 add(list.last(), key, wanted, state);
             }
@@ -568,12 +593,8 @@ private:
             const bool open = filtering || holds || !group.keys.first().startsWith("output.eq.");
             head->setExpanded(openGroups.value(group.name, open) || filtering || holds);
         }
-        table->pick = pick;
-        if (auto *item = table->find(pick)) {
-            table->setCurrentItem(item);
-            table->scrollToItem(item);
-        } else
-            table->verticalScrollBar()->setValue(offset);
+        table->verticalScrollBar()->setValue(offset);
+        showPick(table);
         const auto shown = listed(false), frozen = listed(true);
         freezeAll->setText(tr("Figer les %1 résultats").arg(shown.size()));
         freezeAll->setEnabled(!shown.isEmpty());
@@ -1312,13 +1333,13 @@ public:
             surface_->tabWidget()->setCurrentIndex(page);
         overlay->follow();
         overlay->reveal(pick);
-        // The structure and the table keep their rows: only the mark moves.
+        // The structure and the table keep their rows, so that the click under way still finds its own.
         QMetaObject::invokeMethod(
             this,
             [this] {
-                fillStructure();
+                showPick(structure);
                 if (views->currentIndex() == 1)
-                    fillTable();
+                    showPick(table);
                 fillProperties();
             },
             Qt::QueuedConnection);
