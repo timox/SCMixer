@@ -3,7 +3,7 @@ import { SYNTHDEF_CATALOG, argument } from '../contract/synthdef-catalog.js';
 import { visitFormula } from './variant-formula.js';
 
 function methodName(method, receiver) {
-  if (method.endsWith('.ar')) return method;
+  if (/\.[ak]r$/.test(method)) return method;
   if (['linlin', 'linexp', 'lincurve', 'clip', 'madd'].includes(method)) return 'UGen.' + method;
   if (method === 'pow' && /^\d/.test(receiver[0])) return 'SimpleNumber.pow';
   if (method === 'series') return 'SimpleNumber.series';
@@ -34,7 +34,7 @@ export function formulaFunctions(entry) {
   visitFormula(entry, (method, values) => {
     const name = methodName(method, values[0]);
     const args = dspCallArguments(name);
-    const names = method.endsWith('.ar') ? args : ['this', ...args];
+    const names = /\.[ak]r$/.test(method) ? args : ['this', ...args];
     const parameters = names.map((key, i) => {
       const tokens = values[i];
       if (!tokens) return argument(key, 'fixed', 'Valeur par défaut de SuperCollider.');
