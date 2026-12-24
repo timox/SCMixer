@@ -9,7 +9,11 @@ static double stage[30];
 static int calls[30];
 #include "TimedGraph.h"
 #else
+#ifdef PREVIOUS_GRAPH
+#include "OriginalGraph.h"
+#else
 #include "Graph.h"
+#endif
 #endif
 int main(int argc, char **argv)
 {

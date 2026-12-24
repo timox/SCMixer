@@ -76,15 +76,19 @@ for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
         raise RuntimeError(f"Missing {name}")
 
 
-if inputs.get('request') == 'paired':
+if inputs.get('request') in ('stages','generic'):
     from bench import benchmark
-    import portable_defs, stereo_eq
+    import portable_defs, native_biquads
     base = Path("baseline").resolve()
     shutil.copytree(out/"sources", base)
-    assert "mxoutput::Equalizer" in (base/"d6.hpp").read_text()
-    stereo_eq.extract = lambda *args: None
-    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d6"], tools["faust"], tools["lib"], base)
-    assert (base/"d6.hpp").read_text().count("mxbiquad::Section") == 46
-    for target,folder,cpu in [('old',base,'-mfma'), ('new',out/'sources','-mfma'), ('old_x64',base,'-march=x86-64'), ('new_x64',out/'sources','-march=x86-64')]:
-        run(*flags,cpu,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
-    benchmark(exe,tools,graph,out,env,12)
+    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 8
+    native_biquads.share_eq_branches = lambda source: source
+    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0"], tools["faust"], tools["lib"], base)
+    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 14
+    generic = inputs["request"] == "generic"
+    targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]
+    if not generic:
+        targets.append(('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256']))
+    for target,folder,opts in targets:
+        run(*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+    benchmark(exe,tools,graph,out,env,20 if generic else 12)
