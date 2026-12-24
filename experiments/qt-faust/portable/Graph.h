@@ -11,6 +11,9 @@
 #include <string>
 #include <vector>
 #include <utility>
+#ifdef __AVX2__
+#include <immintrin.h>
+#endif
 #include "Dsps.h"
 #include "GraphValues.h"
 
@@ -243,7 +246,18 @@ private:
         for (int c = 0; c < width; ++c) {
             float *x = inputs[c];
             const float *y = outputs[c];
-            for (int j = 0; j < count; ++j) {
+            int j = 0;
+#ifdef __AVX2__
+            // Keep the scalar subtract/add rounding even for a fully wet insert.
+            if (from == target) {
+                for (; j + 8 <= count; j += 8) {
+                    const auto dry = _mm256_loadu_ps(x + j);
+                    const auto delta = _mm256_sub_ps(_mm256_loadu_ps(y + j), dry);
+                    _mm256_storeu_ps(x + j, _mm256_add_ps(dry, _mm256_mul_ps(delta, _mm256_set1_ps(target))));
+                }
+            }
+#endif
+            for (; j < count; ++j) {
                 const float g = from + (target - from) * ((j + 1.f) / count);
                 x[j] += (y[j] - x[j]) * g;
             }
@@ -293,7 +307,19 @@ private:
                 const int logical = inputChannels[lane.inputs + c];
                 float *x = channel(bus, c);
                 const float mul = v[op.a], add = v[op.b];
-                for (int j = 0; j < count; ++j) {
+                int j = 0;
+#ifdef __AVX2__
+                // Eight successive frames per physical channel, with the same
+                // finite-value check as the scalar tail (all exponent bits set).
+                const auto exp = _mm256_set1_epi32(0x7f800000);
+                for (; j + 8 <= count; j += 8) {
+                    const auto raw = _mm256_loadu_ps(in[logical] + j);
+                    const auto s = _mm256_add_ps(_mm256_mul_ps(raw, _mm256_set1_ps(mul)), _mm256_set1_ps(add));
+                    const auto invalid = _mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(s), exp), exp);
+                    _mm256_storeu_ps(x + j, _mm256_andnot_ps(_mm256_castsi256_ps(invalid), s));
+                }
+#endif
+                for (; j < count; ++j) {
                     const float s = in[logical][j] * mul + add;
                     x[j] = std::isfinite(s) ? s : 0.f;
                 }
