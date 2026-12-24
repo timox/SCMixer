@@ -208,3 +208,37 @@ test('tempo : détail par destinataire, rendu à la déconnexion, état rejoué 
   assert.deepEqual(c.messages.find((m) => m.type === 'laneBeat')?.data, config);
   c.ws.close();
 });
+
+test('tempo : premier état reçu avant l’acquittement du démarrage, puis échec de demande rattrapable', async (t) => {
+  let h;
+  let failWatch = true;
+  const point = 'lane-master@entry#1:2';
+  h = await startHarness({
+    lang: {
+      reply: (code) => {
+        if (code.includes('~mxBeatStart.')) {
+          // ~mxBeatStart envoie son premier état avant que la commande soit acquittée.
+          h.langs.at(-1).listener.emit('message', {
+            address: '/mx/beat',
+            args: [point, 98, 3, 0, 0, 0, 1, 10, -1, -1, 0, 0, 'na', 'na', 'na', 'na', 0, 1, 0],
+          });
+          return 'ok';
+        }
+        return code.includes('~mxBeatWatch.') ? 'ok' : undefined;
+      },
+      reject: (code) => (failWatch && code.includes('~mxBeatWatch.') ? 'scsynth indisponible' : undefined),
+    },
+  });
+  t.after(() => h.close());
+  const frames = [];
+  h.engine.on('meter', (e) => e.type === 'laneBeat' && frames.push(e.data));
+  const config = { mode: 'follow', point, port: -1, loss: 'pause' };
+  assert.equal((await h.call('PUT', '/api/lanes/beat', config)).status, 200);
+  assert.equal(frames.at(-1).bpm, 98);
+  assert.equal(frames.at(-1).peers, 3);
+  assert.equal(h.engine.beatState().bpm, 98);
+  // Demande refusée : rien n'est retenu, la suivante est réellement envoyée.
+  assert.notEqual((await h.call('PUT', '/api/lanes/beat/watch', { watch: true, client: 'a' })).status, 200);
+  failWatch = false;
+  assert.deepEqual((await h.call('PUT', '/api/lanes/beat/watch', { watch: true, client: 'a' })).body, { watch: true });
+});

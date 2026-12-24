@@ -605,6 +605,12 @@ ColumnLayout {
         beatSelected = true
         inspectorOpen = true
     }
+    // Vue recréée (retour sur l'onglet) : l'état du tempo arrive seulement à ses changements, le dernier reçu
+    // par le client sert de départ.
+    function restoreBeat() {
+        const retained = client && client.retained ? client.retained("laneBeat") : null
+        if (retained && retained.mode && retained.mode !== "off" && connected && running) receiveBeat(retained)
+    }
     function receiveBeat(data) {
         if (data.mode === "off" || data.time === undefined) beatError = data.error || ""
         beatDelayed = false
@@ -1237,6 +1243,7 @@ ColumnLayout {
         completed = true;
         readLimits();
         refresh();
+        restoreBeat();
     }
     onConnectedChanged: {
         resetBeat()

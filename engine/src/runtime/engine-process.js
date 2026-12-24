@@ -955,7 +955,9 @@ export class EngineProcess extends EventEmitter {
           count = 0,
           ...samples
         ] = message.args;
-        if (ctx.beat?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
+        // Premier état envoyé par ~mxBeatStart avant son acquittement : la configuration en cours fait foi.
+        const current = ctx.beat ?? ctx.beatStarting;
+        if (current?.point !== point || !Number.isFinite(bpm) || !Number.isInteger(peers)) return;
         if (bpm < 0) return this.#beatOff(ctx, 'point de mesure indisponible');
         const trace = ctx.beatTrace;
         if (trace) {
@@ -1006,7 +1008,7 @@ export class EngineProcess extends EventEmitter {
           }
         }
         ctx.beatLast = {
-          ...ctx.beat,
+          ...current,
           bpm,
           peers,
           time,
@@ -1948,17 +1950,24 @@ export class EngineProcess extends EventEmitter {
       const mode = { metronome: 'audio', audio: 'audio', publish: 'publish', follow: 'follow' }[config.mode];
       if (!entry || !mode || !Number.isInteger(port))
         throw new ApiError('VALIDATION', 400, 'Configuration du tempo invalide.');
+      ctx.beatStarting = config;
       const reply = await ctx.queue.run(
         `~mxBeatStart.(${entry},\\${mode},${port},${config.loss === 'hold'},${config.review === true},${config.midiMs ?? 0},${config.linkMs ?? 0},${cueArgs},${config.lowHz ?? 0},${standalone ? config.bpm : 0})`,
         {
           result: true,
         },
       );
+      const started = ctx.beatStarting === config && ctx.beatLast?.point === config.point ? ctx.beatLast : null;
+      if (ctx.beatStarting === config) ctx.beatStarting = null;
       if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-      if (reply !== 'ok') throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
+      if (reply !== 'ok') {
+        ctx.beatLast = null;
+        throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
+      }
       ctx.beat = config;
-      ctx.beatLast = config;
-      this.emit('meter', { type: 'laneBeat', data: config });
+      // L'état reçu pendant le démarrage (tempo, pairs) complète la configuration annoncée.
+      ctx.beatLast = started ? { ...started, ...config } : config;
+      this.emit('meter', { type: 'laneBeat', data: ctx.beatLast });
       const trace = (ctx.beatTrace = { attacks: 0 });
       ctx.tempoLog(
         [
@@ -1978,6 +1987,7 @@ export class EngineProcess extends EventEmitter {
       }, 2000).unref();
       return config;
     }).catch((error) => {
+      if (this.#ctx?.beatStarting === config) this.#ctx.beatStarting = null;
       this.#ctx?.tempoLog?.('Échec ' + config.mode + ' · ' + error.message);
       throw error;
     });
@@ -1998,11 +2008,21 @@ export class EngineProcess extends EventEmitter {
       else ctx.beatWatchers.delete(client);
       const after = ctx.beatWatchers.size > 0;
       if (before !== after) {
-        const reply = await ctx.queue.run('~mxBeatWatch.(' + after + ')', { result: true });
-        if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
-        if (reply !== 'ok') {
+        // Échec, refus ou délai dépassé : l'appartenance revient à l'état d'avant, la demande reste à refaire.
+        const restore = () => {
           if (watch) ctx.beatWatchers.delete(client);
           else ctx.beatWatchers.add(client);
+        };
+        let reply;
+        try {
+          reply = await ctx.queue.run('~mxBeatWatch.(' + after + ')', { result: true });
+        } catch (error) {
+          restore();
+          throw error;
+        }
+        if (this.#ctx !== ctx) throw this.#notRunning('arrêt pendant la commande');
+        if (reply !== 'ok') {
+          restore();
           throw new ApiError('SC_COMMAND_FAILED', 502, String(reply));
         }
       }

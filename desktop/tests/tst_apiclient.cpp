@@ -1,5 +1,6 @@
 #include <QJsonDocument>
 #include <QSignalSpy>
+#include <QUuid>
 #include <QtTest>
 
 #include "ApiClient.h"
@@ -122,7 +123,9 @@ private slots:
         QSignalSpy changed(&api, &ApiClient::connectedChanged);
         api.start();
         QCOMPARE(channel.opened.size(), 1);
-        QCOMPARE(channel.opened[0].toString(), QString("ws://127.0.0.1:3100/api/ws"));
+        // The socket carries the client identity: the engine releases its subscriptions when it closes.
+        QCOMPARE(channel.opened[0].toString(), QString("ws://127.0.0.1:3100/api/ws?client=") + api.clientId());
+        QVERIFY(!QUuid::fromString(api.clientId()).isNull());
         QVERIFY(!api.isConnected());
 
         emit channel.connected();
@@ -132,9 +135,13 @@ private slots:
         QCOMPARE(transport.requests.size(), 2);
         QCOMPARE(transport.requests[0].url.path(), QString("/api/state"));
         QCOMPARE(transport.requests[1].url.path(), QString("/api/parameters"));
+        // The tempo state, sent only on change, is kept for views created later on this connection.
+        emit channel.textReceived(R"({"type":"laneBeat","data":{"mode":"metronome","bpm":96}})");
+        QCOMPARE(api.retained("laneBeat").value("bpm").toInt(), 96);
 
         emit channel.disconnected();
         QVERIFY(!api.isConnected());
+        QVERIFY(api.retained("laneBeat").isEmpty());
         QCOMPARE(changed.size(), 2);
         // Nouvel essai après ReconnectMs.
         QTRY_COMPARE_WITH_TIMEOUT(channel.opened.size(), 2, ApiClient::ReconnectMs + 1000);

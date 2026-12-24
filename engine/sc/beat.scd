@@ -265,7 +265,8 @@
   var key = [state[\lost] == true, state[\sending], state[\manual], clock.notNil, (rate * 600).round,
     ((state[\estimate] ? 0) * 600).round, state[\anchor],
     if(state[\mode] == \audio or: { clock.isNil }) { 0 } { clock.numPeers }];
-  if((~mxBeat === state) and: { key != state[\reported] }) {
+  // Sans point de mesure ni relais (horloge construite à part, tests de grille), rien à envoyer.
+  if((~mxBeat === state) and: { state[\entry].notNil } and: { ~mxRelayPort.notNil } and: { key != state[\reported] }) {
     state[\reported] = key;
     NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/beat', *~mxBeatFrame.(state, false));
   };

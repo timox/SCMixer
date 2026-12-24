@@ -20,6 +20,9 @@ Rectangle {
         signal requestFailed(string method, string path, string code, string message)
         signal responseReceived(string method, string path, var body)
         signal eventReceived(string type, var data)
+        property var retainedEvents: ({})
+        onEventReceived: (type, data) => { if (type === "laneBeat") retainedEvents = Object.assign({}, retainedEvents, {[type]: data}) }
+        function retained(type) { return retainedEvents[type] || ({}) }
         function newInsertId() { return "2d0b7087-a5e2-4934-9485-176d894f341c"; }
         function put(path, body) { calls.push({ method: "PUT", path: path, body: body }); }
         function patchStage(path, body) { calls.push({ method: "PATCH", path: path, body: body }); }
@@ -1636,6 +1639,12 @@ Rectangle {
                 compare(targets.beatConfig.bpm,96)
                 compare(targets.beatConfig.port,undefined)
                 fakeApi.eventReceived("laneBeat",targets.beatConfig)
+                // Vue recréée sur la même connexion : elle part du dernier état retenu par le client.
+                view.beatFrame = null
+                verify(!view.beatActive)
+                view.restoreBeat()
+                verify(view.beatActive)
+                compare(view.beatFrame.mode,"metronome")
                 verify(!grid.visible)
                 verify(!findChild(view,"beat-toggle-click").visible)
                 findChild(view,"beat-stop").click()
