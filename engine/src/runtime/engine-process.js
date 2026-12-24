@@ -1968,7 +1968,8 @@ export class EngineProcess extends EventEmitter {
       // L'état reçu pendant le démarrage (tempo, pairs) complète la configuration annoncée.
       ctx.beatLast = started ? { ...started, ...config } : config;
       this.emit('meter', { type: 'laneBeat', data: ctx.beatLast });
-      const trace = (ctx.beatTrace = { attacks: 0 });
+      // Premier état reçu pendant le démarrage : la mesure est déjà arrivée.
+      const trace = (ctx.beatTrace = { attacks: 0, received: !!started });
       ctx.tempoLog(
         [
           config.point,
@@ -1981,6 +1982,7 @@ export class EngineProcess extends EventEmitter {
           .filter(Boolean)
           .join(' · '),
       );
+      if (started) ctx.tempoLog('Première mesure reçue · ' + config.point);
       setTimeout(() => {
         if (this.#ctx === ctx && ctx.beatTrace === trace && !trace.received)
           ctx.tempoLog('Aucune mesure reçue de SuperCollider après 2 s · ' + config.point);
@@ -2032,7 +2034,14 @@ export class EngineProcess extends EventEmitter {
 
   /** Client déconnecté : ses demandes de détail du tempo tombent avec lui. */
   releaseBeatWatch(client) {
-    if (this.#ctx?.beatWatchers?.has(client)) return this.setBeatWatch(false, client).catch(() => {});
+    const ctx = this.#ctx;
+    if (!ctx?.beatWatchers?.delete(client) || ctx.beatWatchers.size) return;
+    // Le client est parti : il ne reste pas inscrit, même si l'arrêt du détail échoue ; l'échec est journalisé.
+    return this.#serializeMutation(async () => {
+      if (this.#ctx !== ctx || ctx.beatWatchers.size) return;
+      const reply = await ctx.queue.run('~mxBeatWatch.(false)', { result: true });
+      if (reply !== 'ok') throw new Error(String(reply));
+    }).catch((error) => ctx.tempoLog?.('Arrêt du détail du tempo refusé après déconnexion · ' + error.message));
   }
 
   /** Dernier état du tempo, rejoué à la connexion d'un client (null sans horloge). */

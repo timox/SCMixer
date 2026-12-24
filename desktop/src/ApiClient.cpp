@@ -58,6 +58,10 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
         // The tempo state arrives only when it changes: kept for the views created after it.
         if (type == QStringLiteral("laneBeat"))
             m_retained.insert(type, data);
+        // Moteur arrêté ou redémarré : son horloge n'existe plus.
+        if (type == QStringLiteral("engineStateChanged")
+            && data.value(QStringLiteral("status")) != QStringLiteral("running"))
+            m_retained.remove(QStringLiteral("laneBeat"));
         emit eventReceived(type, data);
         if (m_channelOpen && type == QStringLiteral("stateChanged"))
             setConnected(true);

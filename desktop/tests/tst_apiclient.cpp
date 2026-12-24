@@ -150,6 +150,21 @@ private slots:
         QCOMPARE(transport.requests[2].url.path(), QString("/api/state"));
     }
 
+    void retainedTempoEndsWithTheEngine()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1:3100"), &transport, &channel);
+        api.start();
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        emit channel.textReceived(R"({"type":"laneBeat","data":{"mode":"metronome","bpm":96}})");
+        QCOMPARE(api.retained("laneBeat").value("bpm").toInt(), 96);
+        // Engine stopped while the socket stays open: its clock no longer exists.
+        emit channel.textReceived(R"({"type":"engineStateChanged","data":{"status":"stopped"}})");
+        QVERIFY(api.retained("laneBeat").isEmpty());
+    }
+
     void orderedSnapshotAndReconnectDiscardStaleReplies()
     {
         FakeTransport transport;

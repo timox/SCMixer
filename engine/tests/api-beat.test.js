@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
+import { once } from 'node:events';
 import { startHarness } from './helpers/api-harness.js';
 
 test('tempo : validation des canaux, horloge unique, relais et arrêt explicite ou PANIC', async (t) => {
@@ -241,4 +242,20 @@ test('tempo : premier état reçu avant l’acquittement du démarrage, puis éc
   assert.notEqual((await h.call('PUT', '/api/lanes/beat/watch', { watch: true, client: 'a' })).status, 200);
   failWatch = false;
   assert.deepEqual((await h.call('PUT', '/api/lanes/beat/watch', { watch: true, client: 'a' })).body, { watch: true });
+  // Départ de a pendant que scsynth refuse l'arrêt : a ne reste pas inscrit, b relance réellement le détail.
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws?client=a`);
+  await once(ws, 'open');
+  failWatch = true;
+  ws.close();
+  const sent = () =>
+    h.langs
+      .at(-1)
+      .commands()
+      .filter((c) => c.includes('~mxBeatWatch.')).length;
+  const before = sent();
+  for (let i = 0; i < 100 && sent() === before; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sent(), before + 1);
+  failWatch = false;
+  assert.deepEqual((await h.call('PUT', '/api/lanes/beat/watch', { watch: true, client: 'b' })).body, { watch: true });
+  assert.equal(sent(), before + 2);
 });
