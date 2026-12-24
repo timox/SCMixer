@@ -28,7 +28,7 @@ def osc(address, *args):
     return packet(string(address) + string(types) + payload)
 
 
-def controls(nodes):
+def controls(nodes, mix=False):
     # Identical messages for scsynth and portable, block aligned.
     changes = {}
     def change(block, op, key, value):
@@ -53,6 +53,16 @@ def controls(nodes):
     for j in range(101):
         change(6500+j*10,22,'eqBand1Freq',1000+j*20)
     change(7600,22,'eqBand1Enabled',0)
+    if mix:
+        for i in range(4):
+            op = 4+5*i
+            for j in range(100):
+                change(1550+45*j,op,'balance',((j+7*i)%21)/20)
+            change(2000,op,'useSplay',1)
+            change(2500,op,'spread',.5)
+            change(3100,op,'center',.25)
+            change(4000,op,'useSplay',0)
+            change(6300,op,'balance',.5)
     score = b''
     with open('changes.txt','w') as f:
         for tick, items in sorted(changes.items()):
@@ -78,13 +88,13 @@ def benchmark(exe, tools, graph, out, env, duration):
     subprocess.run([lang, '-D', sc], cwd=lang.parent, check=True, timeout=90)
     for dsp in (work/'build/faust').glob('d*.dsp'):
         (out/'sources'/dsp.name).write_bytes(dsp.read_bytes())
-    for mode in ('full','motion'):
+    for mode in ('full','motion','mix'):
         run_case(lang, graph, defs, mode, out, duration)
 
 
 def run_case(lang, graph, defs, mode, out, duration):
     print("CASE",mode,flush=True)
-    stages = ['baseline','dj','graph'] + (['avx2'] if duration==12 else [])
+    stages = ['baseline','optimized'] + (['avxold','avx2'] if duration==12 else [])
     nodes = b''
     ident = 100
     ids = {}
@@ -111,12 +121,12 @@ def run_case(lang, graph, defs, mode, out, duration):
         with wave.open('input.wav','wb') as f:
             f.setparams((8,2,48000,0,'NONE','NONE'))
             f.writeframes(pcm.tobytes())
-        Path('score.osc').write_bytes(packet(b'#bundle\0'+bytes(8)+nodes)+(controls(ids) if mode=="motion" else b"")+
+        Path('score.osc').write_bytes(packet(b'#bundle\0'+bytes(8)+nodes)+(controls(ids,mode=="mix") if mode!="full" else b"")+
             packet(b'#bundle\0'+struct.pack('>II',seconds,0)+osc('/c_set',0,0)))
         commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
                      'score.osc','input.wav','out.raw','48000','RAW','float'],
                     **{v:[Path(v+'.exe').resolve(),mode] for v in stages}}
-        for n in range(6):
+        for n in range(1 if mode=="mix" else 6):
             row = dict(mode=mode,seconds=seconds, trial=n)
             order = list(commands)
             for name in order[n%len(order):]+order[:n%len(order)]:
@@ -152,5 +162,21 @@ def run_case(lang, graph, defs, mode, out, duration):
                 row[name+'_identical']=Path('baseline.raw').read_bytes()==Path(name+'.raw').read_bytes()
                 if mode=='motion':
                     row[name+'_segments']=[float(np.max(np.abs(a[int((l-1)*48000):int((h-1)*48000),:2]-b[int((l-1)*48000):int((h-1)*48000),:2]))) for l,h in [(1,2),(2,5),(5,7),(7,8.5),(8.5,10.5),(10.5,12)]]
+            for name in stages:
+                assert row[name+'_identical'], name
             print('MATRIX',json.dumps(row),flush=True)
         (out/(mode+'.json')).write_text(json.dumps(results,indent=2))
+
+        if mode != 'mix':
+            for stage in stages:
+                for repeat in range(3):
+                    data=subprocess.check_output([Path(stage+'_profile.exe').resolve(),mode],text=True)
+                    info=data.splitlines()
+                    total=float(info[0].split()[4])
+                    costs=[0.0]*9
+                    for line in info[1:]:
+                        _,idx,k,calls,elapsed=line.split()
+                        if int(k)>=0:
+                            assert int(calls)==seconds*750
+                            costs[int(k)]+=float(elapsed)
+                    print('COST',json.dumps(dict(mode=mode,stage=stage,trial=repeat,total=total,costs=costs)),flush=True)
