@@ -1,5 +1,6 @@
 """Ephemeral Windows runner only. Compare one portable graph and its scsynth SynthDefs."""
 import ctypes as ct
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -103,7 +104,20 @@ def build(graph, tools, out):
     return lang.with_name('scsynth.exe'), defs
 
 
+# The reference score uses the exact bus layout, gains, channel pairs and
+# node order of these three exports. Reject any other wiring before playback.
+FIXTURES = {
+    "b37612dc5d760785811ee508d8b2551c133a2b0629526da83a217f180fab53f0": "DJ",
+    "259c9c94ed64b7888463517018e69a0c91c691369b04c37b9939d785e3436a98": "filters",
+    "389a7da50c31e7dd560cc9a6beeee55e5b2a8306df4ea68eb20f71bca899e498": "Mix3",
+}
+
+
 def score(graph):
+    digest = hashlib.sha256(json.dumps(graph,sort_keys=True).encode()).hexdigest()
+    if digest not in FIXTURES:
+        raise ValueError("ASIO benchmark requires the original DJ, filters or Mix3 fixture")
+
     lanes = graph['lanes']
     ns = len(lanes)-2
     nodes, changes, ids = [], {}, {}
@@ -227,13 +241,15 @@ def trial(exe,defs,plan,frames,sc,rep):
                 proc.kill()
                 proc.wait()
             print('EXIT',proc.returncode,flush=True)
+        if proc and proc.returncode:
+            raise RuntimeError(f'ASIO trial invalidated (exit {proc.returncode})')
         sock.close()
         time.sleep(.8)
 
 
 def run(graph,tools,out):
-    exe,defs=build(graph,tools,out)
     plan=score(graph)
+    exe,defs=build(graph,tools,out)
     print('PLAN',plan[0],len(plan[1]),sum(map(len,plan[3].values())),flush=True)
     for n in [64,32,128]:
         configure(n)
