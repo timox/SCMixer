@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "effects": [
     {
       "id": "gfx.lpf",
@@ -1218,6 +1218,311 @@
           "default": 1,
           "unit": "",
           "help": "À zéro, mono. À un, signal inchangé. À deux, côtés doublés."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.mixwarmchannel",
+      "uuid": "c7056da4-325b-4085-a2d0-66ac777278a9",
+      "name": "Mix3 Warm Channel",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#warmchannel",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Canal inspiré de l’Ecler WARM4. Séparations Linkwitz-Riley d’ordre 2 à 200 Hz et 6,8 kHz, phase du grave alignée. Égalisation linéaire seule.",
+      "expression": "(BLowPass.ar(((bassDb.dbamp) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)) - ((midDb.dbamp) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)), 6800, 2) + BHiPass.ar(((trebleDb.dbamp) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)) - ((bassDb.dbamp) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)), 6800, 2)) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -30,
+          "max": 10,
+          "default": 0,
+          "unit": "dB",
+          "help": "Grave sous 200 Hz. Minimum −30 dB, sans coupure totale."
+        },
+        {
+          "name": "midDb",
+          "min": -25,
+          "max": 10,
+          "default": 0,
+          "unit": "dB",
+          "help": "Médium de 200 Hz à 6,8 kHz. Minimum −25 dB."
+        },
+        {
+          "name": "trebleDb",
+          "min": -30,
+          "max": 10,
+          "default": 0,
+          "unit": "dB",
+          "help": "Aigu au-dessus de 6,8 kHz. Minimum −30 dB."
+        },
+        {
+          "name": "hpHz",
+          "min": 15,
+          "max": 16000,
+          "default": 15,
+          "unit": "Hz",
+          "help": "Passe-haut Butterworth 12 dB/oct, après l’égaliseur. 15 Hz le contourne."
+        },
+        {
+          "name": "lpHz",
+          "min": 30,
+          "max": 20000,
+          "default": 20000,
+          "unit": "Hz",
+          "help": "Passe-bas Butterworth 12 dB/oct, après l’égaliseur. 20 000 Hz le contourne."
+        },
+        {
+          "name": "levelDb",
+          "min": -36,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie, après les filtres."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.mixwarmmaster",
+      "uuid": "1088f9f1-456a-4e05-bda0-2410a2e7a75e",
+      "name": "Mix3 Warm Master",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#warmmaster",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Isolateurs master inspirés de l’Ecler WARM4. Séparations Linkwitz-Riley d’ordre 4 à 300 Hz et 4 kHz. −60 dB coupe la branche, coupure idéalisée.",
+      "expression": "((((bassDb.dbamp * ((bassDb + 60) * 10).clip(0, 1))) * BAllPass.ar(BLowPass.ar(BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 300, 1.4142135623731), 300, 1.4142135623731), 4000, 1.4142135623731)) + BLowPass.ar(BLowPass.ar((((midDb.dbamp * ((midDb + 60) * 10).clip(0, 1))) * BHiPass.ar(BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 300, 1.4142135623731), 300, 1.4142135623731)), 4000, 1.4142135623731), 4000, 1.4142135623731) + BHiPass.ar(BHiPass.ar((((trebleDb.dbamp * ((trebleDb + 60) * 10).clip(0, 1))) * BHiPass.ar(BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 300, 1.4142135623731), 300, 1.4142135623731)), 4000, 1.4142135623731), 4000, 1.4142135623731)) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -60,
+          "max": 12,
+          "default": 0,
+          "unit": "dB",
+          "help": "Grave sous 300 Hz. −60 dB coupe la branche."
+        },
+        {
+          "name": "midDb",
+          "min": -60,
+          "max": 12,
+          "default": 0,
+          "unit": "dB",
+          "help": "Médium de 300 Hz à 4 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "trebleDb",
+          "min": -60,
+          "max": 12,
+          "default": 0,
+          "unit": "dB",
+          "help": "Aigu au-dessus de 4 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "hpHz",
+          "min": 15,
+          "max": 16000,
+          "default": 15,
+          "unit": "Hz",
+          "help": "Passe-haut Butterworth 12 dB/oct, après l’égaliseur. 15 Hz le contourne."
+        },
+        {
+          "name": "lpHz",
+          "min": 30,
+          "max": 20000,
+          "default": 20000,
+          "unit": "Hz",
+          "help": "Passe-bas Butterworth 12 dB/oct, après l’égaliseur. 20 000 Hz le contourne."
+        },
+        {
+          "name": "levelDb",
+          "min": -36,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie, après les filtres."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.mixorbitmanual",
+      "uuid": "884f1f89-9fa5-4a35-ac08-ae23a8b1c964",
+      "name": "Mix3 Orbit Manual",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#orbitmanual-et-orbitweb",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Isolateur inspiré du manuel de l’Union Audio orbit.4 LE p. 14. Séparations LR2 à 200 Hz et 2 kHz, modèle simplifié.",
+      "expression": "(BLowPass.ar((((bassDb.dbamp * ((bassDb + 60) * 10).clip(0, 1))) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)) - (((midDb.dbamp * ((midDb + 60) * 10).clip(0, 1))) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)), 2000, 2) + BHiPass.ar((((trebleDb.dbamp * ((trebleDb + 60) * 10).clip(0, 1))) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)) - (((bassDb.dbamp * ((bassDb + 60) * 10).clip(0, 1))) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 200, 2)), 2000, 2)) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Grave sous 200 Hz. −60 dB coupe la branche."
+        },
+        {
+          "name": "midDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Médium de 200 Hz à 2 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "trebleDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Aigu au-dessus de 2 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "hpHz",
+          "min": 15,
+          "max": 16000,
+          "default": 15,
+          "unit": "Hz",
+          "help": "Passe-haut Butterworth 12 dB/oct, après l’égaliseur. 15 Hz le contourne."
+        },
+        {
+          "name": "lpHz",
+          "min": 30,
+          "max": 20000,
+          "default": 20000,
+          "unit": "Hz",
+          "help": "Passe-bas Butterworth 12 dB/oct, après l’égaliseur. 20 000 Hz le contourne."
+        },
+        {
+          "name": "levelDb",
+          "min": -36,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie, après les filtres."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.mixorbitweb",
+      "uuid": "a728a981-6ea9-4101-88db-ed3aba5e74aa",
+      "name": "Mix3 Orbit Web",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#orbitmanual-et-orbitweb",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Isolateur inspiré de la fiche produit de l’Union Audio orbit.4 LE. Séparations LR2 à 110 Hz et 3 kHz, modèle simplifié.",
+      "expression": "(BLowPass.ar((((bassDb.dbamp * ((bassDb + 60) * 10).clip(0, 1))) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 110, 2)) - (((midDb.dbamp * ((midDb + 60) * 10).clip(0, 1))) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 110, 2)), 3000, 2) + BHiPass.ar((((trebleDb.dbamp * ((trebleDb + 60) * 10).clip(0, 1))) * BHiPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 110, 2)) - (((bassDb.dbamp * ((bassDb + 60) * 10).clip(0, 1))) * BLowPass.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 110, 2)), 3000, 2)) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Grave sous 110 Hz. −60 dB coupe la branche."
+        },
+        {
+          "name": "midDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Médium de 110 Hz à 3 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "trebleDb",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Aigu au-dessus de 3 kHz. −60 dB coupe la branche."
+        },
+        {
+          "name": "hpHz",
+          "min": 15,
+          "max": 16000,
+          "default": 15,
+          "unit": "Hz",
+          "help": "Passe-haut Butterworth 12 dB/oct, après l’égaliseur. 15 Hz le contourne."
+        },
+        {
+          "name": "lpHz",
+          "min": 30,
+          "max": 20000,
+          "default": 20000,
+          "unit": "Hz",
+          "help": "Passe-bas Butterworth 12 dB/oct, après l’égaliseur. 20 000 Hz le contourne."
+        },
+        {
+          "name": "levelDb",
+          "min": -36,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie, après les filtres."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.mixcr1604",
+      "uuid": "b240a5be-677f-4428-b273-d0b2dfb3e0bc",
+      "name": "Mix3 CR1604",
+      "category": "Filters",
+      "source": "https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#cr1604",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Égaliseur studio libre inspiré de Mackie. Plateaux à 80 Hz et 12 kHz, cloche à 2,5 kHz de Q 1. Paramètres choisis sans vérification sur la console.",
+      "expression": "BHiShelf.ar(BPeakEQ.ar(BLowShelf.ar((((1 - (hpHz - 15).clip(0, 1)) * (input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input)))) + ((hpHz - 15).clip(0, 1) * BHiPass.ar((input + (((20000 - lpHz).clip(0, 1)) * (BLowPass.ar(input, lpHz, 1.4142135623731) - input))), hpHz, 1.4142135623731))), 80, 1, bassDb), 2500, 1, midDb), 12000, 1, trebleDb) * levelDb.dbamp",
+      "parameters": [
+        {
+          "name": "bassDb",
+          "min": -15,
+          "max": 15,
+          "default": 0,
+          "unit": "dB",
+          "help": "Plateau grave à 80 Hz."
+        },
+        {
+          "name": "midDb",
+          "min": -15,
+          "max": 15,
+          "default": 0,
+          "unit": "dB",
+          "help": "Cloche à 2,5 kHz, Q 1."
+        },
+        {
+          "name": "trebleDb",
+          "min": -15,
+          "max": 15,
+          "default": 0,
+          "unit": "dB",
+          "help": "Plateau aigu à 12 kHz."
+        },
+        {
+          "name": "hpHz",
+          "min": 15,
+          "max": 16000,
+          "default": 15,
+          "unit": "Hz",
+          "help": "Passe-haut Butterworth 12 dB/oct, après l’égaliseur. 15 Hz le contourne."
+        },
+        {
+          "name": "lpHz",
+          "min": 30,
+          "max": 20000,
+          "default": 20000,
+          "unit": "Hz",
+          "help": "Passe-bas Butterworth 12 dB/oct, après l’égaliseur. 20 000 Hz le contourne."
+        },
+        {
+          "name": "levelDb",
+          "min": -36,
+          "max": 6,
+          "default": 0,
+          "unit": "dB",
+          "help": "Gain de sortie, après les filtres."
         }
       ]
     }
