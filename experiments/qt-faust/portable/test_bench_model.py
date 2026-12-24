@@ -30,6 +30,16 @@ class BenchmarkModel(unittest.TestCase):
             vcf = data["graph"]["lanes"][0]["ops"][2]
             vcf["args"]["mxVar0"] = 900
             self.assertEqual(prepare_model({"model": json.dumps(data)}, out, True), data["graph"])
+            lane = data["graph"]["lanes"][0]
+            lane["inputs"].reverse()
+            with self.assertRaisesRegex(ValueError, "routage"):
+                prepare_model({"model": json.dumps(data)}, out, True)
+            lane["inputs"].reverse()
+            cue = lane["destinations"][1]
+            cue["mute"] = False
+            with self.assertRaisesRegex(ValueError, "routage"):
+                prepare_model({"model": json.dumps(data)}, out, True)
+            cue["mute"] = True
             vcf["bypass"] = True
             with self.assertRaisesRegex(ValueError, "DJ VCF"):
                 prepare_model({"model": json.dumps(data)}, out, True)
