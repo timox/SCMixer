@@ -96,3 +96,35 @@ if benchmark_requested:
         for profile in [False,True]:
             run(*flags,'-march=x86-64' if generic else '-mfma',*opts, *(['-DPROFILE'] if profile else []),'-I',folder,'-I',src,'-I','.', '-I',tools['include'],src/'Headless.cpp','-o',target+('_profile' if profile else '')+'.exe')
     benchmark(exe,tools,graph,out,env,20 if generic else 12)
+
+if inputs.get("request") == "channels":
+    import portable_defs, numpy as np, time
+    base = Path("scalar").resolve()
+    optimized = out/"sources"
+    shutil.copytree(optimized, base)
+    names = [p.stem for p in optimized.glob("d*.hpp") if "auto mxPair" in p.read_text(encoding="utf-8")]
+    print("SIMD pairs", {n:(optimized/(n+".hpp")).read_text(encoding="utf-8").count("auto mxPair") for n in names})
+    if names:
+        portable_defs.compile_faust(Path("win-bench/portable").resolve(), names,
+                                    tools["faust"], tools["lib"], base, vectorize=False)
+    shutil.copyfile(src/"ReferenceNativeBiquad.h", base/"NativeBiquad.h")
+    for tag, folder in (("before",base),("after",optimized)):
+        run(*flags,"-mfma","-I",folder,"-I",src,"-I",tools["include"],src/"Alternate.cpp","-o",tag+".exe")
+    for mode in ([], ["motion"]):
+        reference = None
+        for n in range(7):
+            for tag in ["before","after"][::(-1)**n]:
+                start = time.perf_counter()
+                commands = int(sp.check_output([Path(tag+".exe").resolve(),*mode],timeout=45))
+                elapsed = time.perf_counter()-start
+                data = Path("alt.raw").read_bytes()
+                x = np.frombuffer(data,"<f4")
+                assert np.isfinite(x).all() and np.abs(x).max() > .001
+                if reference is None:
+                    reference = data
+                assert reference == data
+                if mode:
+                    assert commands > 0 and data != fixed
+                else:
+                    fixed = data
+                print("ALTERNATE",tag,n,commands,elapsed,float(np.abs(x).max()),flush=True)
