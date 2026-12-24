@@ -232,7 +232,12 @@ def trial(exe,defs,plan,frames,sc,rep):
     finally:
         if proc and proc.poll() is None:
             if sc:
-                send(sock,osc('/quit'))
+                # Free nodes while the driver still delivers callbacks, then
+                # issue /quit as an immediate standalone message.
+                sock.send(osc('/g_freeAll',0)[4:])
+                sync(sock,4)
+                time.sleep(.25)
+                sock.send(osc('/quit')[4:])
             else:
                 proc.stdin.close()
             try:
@@ -247,10 +252,32 @@ def trial(exe,defs,plan,frames,sc,rep):
         time.sleep(.8)
 
 
+def idle(exe,defs,inputs):
+    # Control run without any active DSP, same ASIO device.
+    for opts in (['-D','0'],['-U',exe.parent/'plugins']):
+        proc=sp.Popen([exe,'-u','57119','-B','127.0.0.1','-H','ASIO : TimoxVasio','-i',str(inputs),
+                       '-o','4','-z','64','-Z','64','-S','48000',*opts],env=dict(os.environ,SC_SYNTHDEF_PATH=str(defs)))
+        try:
+            time.sleep(2)
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                sock.settimeout(4)
+                sock.connect(('127.0.0.1',57119))
+                sync(sock,1)
+                sock.send(osc('/quit')[4:])
+                print('IDLE',opts,proc.wait(timeout=6),flush=True)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        time.sleep(1)
+
+
 def run(graph,tools,out):
     plan=score(graph)
     exe,defs=build(graph,tools,out)
     print('PLAN',plan[0],len(plan[1]),sum(map(len,plan[3].values())),flush=True)
+    configure(64)
+    idle(exe,defs,plan[0])
     for n in [64,32,128]:
         configure(n)
         for rep in range(2):
