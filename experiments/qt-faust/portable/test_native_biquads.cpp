@@ -67,7 +67,14 @@ int main()
         float old = v[10];
         v[10] = float((block / 2) % 2);
         v[0] = 1.f + .01f * block;
-        v[8] = .2f - .01f * block;
+        // Warm the identity section, change to a real second stage,
+        // then return to identity before the next change of slope.
+        const bool steep = (block >= 4 && block < 7) || block >= 15;
+        v[5] = steep ? .8f : 1.f;
+        v[6] = steep ? .1f : 0.f;
+        v[7] = steep ? .2f : 0.f;
+        v[8] = steep ? .2f - .01f * block : 0.f;
+        v[9] = steep ? -.1f : 0.f;
         int pos = 0;
         for (int n : {1, 16, 5, 41, 1}) {
             __m128 bus[64];
@@ -91,6 +98,22 @@ int main()
             pos += n;
         }
     }
+
+    // Unity can skip arithmetic, but not the priming sample, delay
+    // history, or denormal cleanup on a split block.
+    mxoutput::StereoSection unity;
+    unity.coeff[0] = 1.;
+    __m128 sample = _mm_setr_ps(.25f, -.75f, 0, 0);
+    assert(unity.trackUnity(&sample, 1, 0));
+    assert(unity.z1[0] == .25 && unity.z2[1] == -.75);
+    sample = _mm_setr_ps(1.e-20f, .5f, 0, 0);
+    assert(unity.trackUnity(&sample, 1, 63));
+    assert(unity.z1[0] == 0 && unity.z1[1] == .5 && unity.z2[0] == .25);
+    for (float special : {-0.f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+        sample = _mm_setr_ps(special, 1, 0, 0);
+        assert(!unity.trackUnity(&sample, 1, 0));
+    }
+    assert(unity.z1[1] == .5 && unity.z2[0] == .25);
 
     // Compare the grouped equalizer with eight independent bands. Separate
     // adjacent histories, return to identical coefficients, then open a band
