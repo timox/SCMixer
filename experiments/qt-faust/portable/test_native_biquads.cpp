@@ -1,11 +1,27 @@
 #include "StereoEq.h"
 #include "NativeBiquad.h"
+#include "MixArithmetic.h"
 #include <cassert>
+#include <limits>
 
 using namespace mxbiquad;
 
 int main()
 {
+    // Check signed zeros, products that round to zero, and actual fused cancellation.
+    auto same = [](float got, float ref) {
+        assert(got == ref && std::signbit(got) == std::signbit(ref));
+    };
+    for (float x : {0.f, -0.f, .125f, -.75f, -std::numeric_limits<float>::min(), 1.00000011920928955078125f}) {
+        for (float y : {0.f, -0.f, .25f, -.5f, .99999988079071044921875f}) {
+            same(mxmix::madd(x, 1.f, y), std::fma(x, 1.f, y));
+            same(mxmix::madd(x, -1.f, y), std::fma(x, -1.f, y));
+            same(mxmix::madd(x, y, 0.f), std::fma(x, y, 0.f));
+            same(mxmix::madd(x, y, -0.f), std::fma(x, y, -0.f));
+            same(mxmix::madd(x, y, -1.f), std::fma(x, y, -1.f));
+        }
+    }
+
     Section<Kind::Sos> gain;
     for (int i = 0; i < 192; ++i) {
         float y = gain(1, i < 64 ? 0 : 1, 0, 0, 0, 0, i);

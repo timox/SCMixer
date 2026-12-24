@@ -149,5 +149,12 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc):
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
     controls = compile_faust(work, names, faust, lib, out)
+    for name, definition in zip(names, defs):
+        if definition["name"] == "mx_mix_2":
+            header = out / f"{name}.hpp"
+            original = header.read_text(encoding="utf-8")
+            optimized = re.sub(r"(?<![\w:.])fmaf\(", "mxmix::madd(", original)
+            if optimized != original:
+                header.write_text('#include "MixArithmetic.h"\n' + optimized, encoding="utf-8")
     write_header(names, controls, out)
     return controls
