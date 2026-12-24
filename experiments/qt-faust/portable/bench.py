@@ -78,7 +78,7 @@ def benchmark(exe, tools, graph, out, env, duration):
     subprocess.run([lang, '-D', sc], cwd=lang.parent, check=True, timeout=90)
     for dsp in (work/'build/faust').glob('d*.dsp'):
         (out/'sources'/dsp.name).write_bytes(dsp.read_bytes())
-    for mode in ('full', 'noeq', 'motion'):
+    for mode in ('motion',):
         run_case(lang, graph, defs, mode, out, duration)
 
 
@@ -114,10 +114,11 @@ def run_case(lang, graph, defs, mode, out, duration):
             packet(b'#bundle\0'+struct.pack('>II',seconds,0)+osc('/c_set',0,0)))
         commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
                      'score.osc','input.wav','out.raw','48000','RAW','float'],
-                    'exe':[Path('headless.exe').resolve(),mode]}
-        for n in range(2 if mode=="motion" else 6):
+                    **{v:[Path(v+'.exe').resolve(),mode] for v in ['generic','fma','o2','contract']}}
+        for n in range(6):
             row = dict(mode=mode,seconds=seconds, trial=n)
-            for name in (['exe','scsynth'] if n%2 else ['scsynth','exe']):
+            order = list(commands)
+            for name in order[n%5:]+order[:n%5]:
                 settings = dict(os.environ,SC_SYNTHDEF_PATH=str(defs)) if name=='scsynth' else os.environ.copy()
                 start = time.perf_counter()
                 import ctypes as ct
@@ -134,32 +135,18 @@ def run_case(lang, graph, defs, mode, out, duration):
                         raise RuntimeError("GetProcessTimes")
                     row[name+'_cpu'] = (times[2].value+times[3].value)/1e7
                 row[name] = time.perf_counter()-start
+                if name!="scsynth":
+                    Path(name+".raw").write_bytes(Path("portable.raw").read_bytes())
             print(row,flush=True)
             results.append(row)
             a = np.fromfile('out.raw','<f4').reshape(-1,4)
             assert seconds*48000 <= len(a) <= seconds*48000+256
             a = a[48000:48000*seconds]
-            b = np.fromfile('portable.raw','<f4').reshape(-1,4)[48000:]
-            assert a.shape==b.shape and np.isfinite(a).all() and np.isfinite(b).all()
-            assert np.abs(a[:,:2]).max(axis=0).min()>0.01 and not np.any(a[:,2:])
-            row.update(delta=float(np.max(np.abs(a-b))), rms=float(np.sqrt(np.mean((a[:,:2]-b[:,:2])**2))))
-            if mode=='motion':
-                errors=[]
-                for l,h in [(1,2),(2,5),(5,7),(7,8.5),(8.5,10.5),(10.5,12)]:
-                    sl=slice(int((l-1)*48000),int((h-1)*48000))
-                    y=a[sl,:2]
-                    diff=y-b[sl,:2]
-                    errors.append([l,h,float(np.max(abs(diff))),float(np.sqrt(np.mean(diff**2))),float(np.max(abs(y))),float(np.max(abs(b[sl,:2])))])
-                row['windows']=errors
-                print('MOTION',json.dumps(errors))
-                np.save(out/'motion-reference.npy',a[:11*48000,:2])
-            print('PAIR',json.dumps(row),flush=True)
-        if mode=='full':
-            np.save('full.npy',b)
-            with wave.open('input.wav','wb') as f:
-                f.setparams((8,2,48000,0,'NONE','NONE'))
-                f.writeframes(pcm[:48000*4].tobytes())
-            subprocess.run([Path('profile.exe').resolve()],check=True,timeout=100)
-        elif mode=="noeq":
-            print("EQDELTA",float(np.max(np.abs(b-np.load('full.npy')))),flush=True)
+            assert np.isfinite(a).all() and np.abs(a[:,:2]).max(axis=0).min()>0.01
+            for name in ['generic','fma','o2','contract']:
+                b=np.fromfile(name+'.raw','<f4').reshape(-1,4)[48000:]
+                assert a.shape==b.shape and np.isfinite(b).all()
+                row[name+'_peak']=float(np.max(np.abs(a-b)))
+                row[name+'_rms']=float(np.sqrt(np.mean((a[:,:2]-b[:,:2])**2)))
+            print('MATRIX',json.dumps(row),flush=True)
         (out/(mode+'.json')).write_text(json.dumps(results,indent=2))
