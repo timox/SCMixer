@@ -46,3 +46,33 @@ def bind(code, name, sections):
         resets.append(f"        {field} = {{}};")
     code = code.replace(marker, "\n".join([marker, *members]))
     return '#include "NativeBiquad.h"\n' + code.replace(reset, "\n".join([reset, *resets]))
+
+
+def share_eq_branches(source):
+    """Share identical filter chains feeding the DJ EQ treble kill and shelf.
+
+    Only alias deterministic expressions with identical inputs inside a
+    single straight-line SynthDef. Different channels still own separate
+    filter histories. Keep names so references in the process result work.
+    """
+    if "sc.beq_k(sc.blshc," not in source or "sc.beq_k(sc.bhshc," not in source:
+        return source
+    if source.count("with {") != 1 or source.count("process(") != 1:
+        return source
+    aliases, seen = {}, {}
+    allowed = {"a2k", "uclip_std", "hpf", "lpf", "beq_k", "blshc", "bhshc",
+               "bpkc", "kr2ar", "fadd", "fmul"}
+
+    def simplify(match):
+        key, expr = match.groups()
+        calls = set(re.findall(r"sc\.(\w+)", expr))
+        if not calls or not calls <= allowed:
+            return match[0]
+        if re.search(r"(?!max\()(?<![.\w])\w+\(", expr) or "~" in expr:
+            return match[0]
+        normalized = re.sub(r"\bu\d+\b", lambda m: aliases.get(m[0], m[0]), expr)
+        original = seen.setdefault(normalized, key)
+        aliases[key] = original
+        return match[0] if original == key else f"    {key} = {original};"
+
+    return re.sub(r"^    (u\d+) = (.+);$", simplify, source, flags=re.M)
