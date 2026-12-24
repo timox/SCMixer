@@ -2,6 +2,19 @@
 
 Version expérimentale pour Linux x86-64. La session graphique doit utiliser PipeWire. Le paquet installe le client Qt et le moteur Node. APT fournit Qt, Node.js, SuperCollider et la compatibilité JACK depuis les dépôts de la distribution.
 
+## Installer la version publiée
+
+Sur Debian 13 ou Ubuntu 26.04 amd64, [vérifiez la clé et ajoutez la source APT stable](https://timox.github.io/apt/). Le canal unstable est facultatif et donne accès aux brouillons.
+
+```sh
+sudo apt update
+apt policy scmixer
+sudo apt install scmixer
+scmixer --check-qml
+```
+
+Lancez ensuite `scmixer` dans votre session utilisateur. Pour une installation manuelle, prenez le paquet de votre distribution et `SHA256SUMS` sur la [release 0.2.44](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux).
+
 ## Distributions prises en charge
 
 Le paquet exige Qt 6.8 ou plus récent et Node.js 20.10 ou plus récent.

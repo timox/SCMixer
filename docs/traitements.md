@@ -29,7 +29,7 @@ Dans **Ajouter un insert**, sélectionnez un effet dans la bibliothèque VST3 et
 
 ## Effets SC-DSP
 
-Sur la branche de développement, les 36 effets de [SC-DSP 1.3.0](https://timox.github.io/sc-dsp/) se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
+Dans SCMixer 0.2.44, les 41 effets de [SC-DSP 1.4.1](https://timox.github.io/sc-dsp/) se trouvent dans **Couloirs → Bibliothèque**, sous `SC-DSP`. Le **Dictionnaire DSP** donne pour chacun la formule, les arguments, leurs bornes et la provenance, même sans signal. Chaque insertion conserve sa formule et ses réglages dans la session.
 
 Les dix ajouts sont Delay, Reverb, Chorus, Phaser, Auto Pan, Gate, De-esser, Frequency Shifter, Resonz et Stereo Width. [Réglages et limites](https://github.com/timox/SC-DSP/blob/main/EFFETS.md). Les cinq égaliseurs Faust de [Mix 3](https://github.com/timox/SC-DSP/tree/main/Mix3) se testent séparément.
 

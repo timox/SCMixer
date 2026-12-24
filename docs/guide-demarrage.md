@@ -2,9 +2,11 @@
 
 Le résultat recherché est simple : recevoir une application sur une source de la console, la traiter, puis envoyer le Master à la carte son. Renoise et Mixxx sont des applications tierces, installées séparément.
 
+Sous Linux, suivez le [guide PipeWire et APT](../installer/linux/README.md). La suite concerne Windows.
+
 ## Avant de commencer
 
-Pour brancher SCMixer sur une interface audio sans TimoxVasio, suivez le [guide ASIO direct](asio-direct.md). La suite décrit le routage entre applications avec TimoxVasio. Pour Windows, téléchargez [SCMixer 0.2.28 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
+Pour brancher SCMixer sur une interface audio sans TimoxVasio, suivez le [guide ASIO direct](asio-direct.md). La suite décrit le routage entre applications avec TimoxVasio. Pour Windows, téléchargez [SCMixer 0.2.44 et son empreinte](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux). Si une version plus récente est installée, gardez-la. Pour la carte, le tempo et le rendu hors ligne, consultez le [guide des couloirs](guide-couloirs.md). Les [captures de cette campagne](captures.md) proviennent d’une installation dont le manifeste déclare 0.2.13 ; aucune mise à jour n’a été effectuée pour les obtenir.
 
 L’installeur contient SuperCollider 3.14.1 et VSTPlugin 0.6.2. Si Node.js 22 ou plus récent manque, il propose Node.js 24 LTS : gardez **Add to PATH** coché. Hors connexion, installez [Node.js](https://nodejs.org/fr/download) d’abord.
 

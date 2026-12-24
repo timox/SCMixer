@@ -4,7 +4,9 @@
 
 **SCMixer is an audio mixing and processing console designed primarily for Windows.** You describe audio circuits channel by channel, building on SuperCollider buses and assigning DSP or VST3 processing to them. It is therefore a graphical layer for manipulating SuperCollider definitions that makes routing easier.
 
-[**Download SCMixer 0.2.28 for Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows)
+[**Download SCMixer 0.2.44 for Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux)
+
+**Linux · PipeWire** — On Debian 13 or Ubuntu 26.04 amd64, [enable stable APT](https://timox.github.io/apt/), then run `sudo apt update` and `sudo apt install scmixer`. [Dependencies and manual installation](installer/linux/README.md)
 
 ## Usage
 
@@ -31,23 +33,23 @@ A lane can split into branches, then bring them back together. On this principle
 
 Probes are placed on the map’s connections. Placed before and after an effect, they show whether it saturates.
 
-SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. The development branch also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13 and Ubuntu 26.04. [Audio modes](docs/asio-direct.md)
+SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. Version 0.2.44 also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13 and Ubuntu 26.04. [Audio modes](docs/asio-direct.md)
 
 ## Build a standalone Windows module · experimental
 
-On the development branch, design a control surface for a saved model. For example, expose the filter frequency of the four decks and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
+Design a control surface for a saved model. For example, expose the filter frequency of the four decks and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
 
 Choose **Session → Enregistrer comme modèle → Préparer la maquette…**. Save the layout, export the validated JSON and build it with GitHub Actions. Extract the entire archive. The Windows x64 application runs without SCMixer or SuperCollider. FaustCollision translation is experimental. Check audio and CPU load on your machine before a show.
 
 [Build guide in French](docs/preparer-une-maquette-portable.md) · [Interactive example](https://timox.github.io/scmixer/module/) · [Linux measurements and limitations](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
-## SC-DSP · shared dictionary (development branch)
+## SC-DSP · shared dictionary
 
-SCMixer bundles the 36 effects of [SC-DSP 1.3.0](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The public version 0.2.28 contains 22 of them. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/a044d4805764e4e33ad0a3001c6af19fca29488e/catalog.json)
+SCMixer bundles the 41 effects of [SC-DSP 1.4.1](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
 
 ## Installation
 
-The Windows installer contains SuperCollider and offers Node.js if it is missing. TimoxVasio is installed separately. [Installation guide](docs/guide-demarrage.md) · [Checksums](https://github.com/timox/SCMixer/releases/download/v0.2.28-windows/SHA256SUMS.txt)
+The Windows installer contains SuperCollider and offers Node.js if it is missing. TimoxVasio is installed separately. [Installation guide](docs/guide-demarrage.md) · [Checksums](https://github.com/timox/SCMixer/releases/download/v0.2.44-windows-linux/SHA256SUMS.txt)
 
 **Before upgrading, back up `%LOCALAPPDATA%\SCMixer`.** Sessions and presets in formats that are too old are deleted when read. [Affected formats](engine/README.md#données)
 

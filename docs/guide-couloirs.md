@@ -4,13 +4,13 @@
 
 [Parcours illustré de Renoise au Master et publication d’une variante DSP](renoise-carte-et-dsp.md)
 
-**Repère de version.** Ce guide accompagne [SCMixer 0.2.28 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows). Les captures Qt du routage, de l’inspecteur et du rendu ci-dessous utilisent des données de démonstration.
+**Repère de version.** Ce guide accompagne [SCMixer 0.2.44 pour Windows](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux). Les captures Qt du routage, de l’inspecteur et du rendu ci-dessous utilisent des données de démonstration.
 
 La galerie montre une source réelle Renoise, ses trois bandes, leur somme et les destinations Master/Cue. Les exemples ci-dessous conservent leurs sessions de démonstration et leurs propres valeurs de coupure ; ils ne décrivent pas tous le même montage.
 
 Une piste arrive au casque mais semble absente du mix principal ? Commencez par vérifier sa destination. Si elle rejoint bien le Master, suivez le signal dans la carte pour trouver où son niveau change.
 
-## Lire quatre paires sur la carte de développement
+## Lire quatre paires sur la carte des couloirs
 
 Dans **Couloirs**, choisissez **Tout voir**, puis **Compactes** pour repérer les départs. Revenez à **Complètes** pour lire les valeurs des cartes. Les volets **Bibliothèque** et **Inspecteur** se replient sur les bords. Sur un lien, **+** insère une étape. Le clic droit propose les actions de l’élément visé.
 

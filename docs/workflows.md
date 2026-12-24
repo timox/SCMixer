@@ -132,3 +132,9 @@ Un changement de disposition marque l’exécutable précédent comme issu d’u
 Le workflow **Modèle portable SCMixer (JSON injecté)** est lancé à la demande. Les PR exécutent les tests de contrat JSON et les
 tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
 workflow portable est lancé.
+
+## Publication APT
+
+Les paquets Linux d’un brouillon deviennent **publics** sur le [canal unstable](https://timox.github.io/apt/#unstable). Le workflow [apt-drafts.yml](../.github/workflows/apt-drafts.yml) exporte les fichiers vérifiés et leurs empreintes sur la branche `apt-drafts`. Leur historique demeure public. Incrémentez la version avant de modifier un paquet. Une release publiée hors préversion alimente le canal stable.
+
+Après la compilation, vérifiez l’export puis la [publication signée](https://github.com/timox/timox.github.io/actions/workflows/apt-repository.yml). La détection planifiée complète le déclenchement direct. [Configuration et délais](https://github.com/timox/timox.github.io#public-unstable-channel).
