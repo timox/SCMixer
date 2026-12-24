@@ -2,10 +2,11 @@
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import subprocess
 
 from bench_model import prepare_model
-from live import score, trial
+from live import score, trial, shutdown
 
 root=Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as work:
@@ -29,8 +30,26 @@ with tempfile.TemporaryDirectory() as work:
         proc.poll.return_value=None
         proc.returncode=5
         try:
-            trial(None,None,plan,64,False,0)
+            shutdown(proc,Mock(),False)
         except RuntimeError as err:
             assert 'exit 5' in str(err)
         else:
             raise AssertionError('reset ignored')
+        try:
+            trial(None,None,plan,64,False,0)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('original failure was lost')
+    with patch('live.sync',side_effect=TimeoutError):
+        proc=Mock()
+        proc.poll.return_value=None
+        proc.wait.side_effect=[subprocess.TimeoutExpired('scsynth',4),1]
+        try:
+            shutdown(proc,Mock(),True)
+        except TimeoutError:
+            pass
+        else:
+            raise AssertionError('shutdown error ignored')
+        proc.kill.assert_called_once()
+        assert proc.wait.call_count==2

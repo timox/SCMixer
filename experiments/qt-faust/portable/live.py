@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 import struct
 import subprocess as sp
 import time
@@ -230,7 +231,22 @@ def trial(exe,defs,plan,frames,sc,rep):
             print('LIVE',json.dumps(row),flush=True)
             assert row['callbackCount'],row
     finally:
-        if proc and proc.poll() is None:
+        failed = sys.exc_info()[0] is not None
+        try:
+            if proc:
+                shutdown(proc,sock,sc)
+        except Exception as error:
+            if not failed:
+                raise
+            print('Cleanup after failed trial:',repr(error),flush=True)
+        finally:
+            sock.close()
+            time.sleep(.8)
+
+
+def shutdown(proc,sock,sc):
+    if proc.poll() is None:
+        try:
             if sc:
                 # Free nodes while the driver still delivers callbacks, then
                 # issue /quit as an immediate standalone message.
@@ -240,16 +256,15 @@ def trial(exe,defs,plan,frames,sc,rep):
                 sock.send(osc('/quit')[4:])
             else:
                 proc.stdin.close()
+        finally:
             try:
                 proc.wait(timeout=4)
             except sp.TimeoutExpired:
                 proc.kill()
                 proc.wait()
-            print('EXIT',proc.returncode,flush=True)
-        if proc and proc.returncode:
-            raise RuntimeError(f'ASIO trial invalidated (exit {proc.returncode})')
-        sock.close()
-        time.sleep(.8)
+    print('EXIT',proc.returncode,flush=True)
+    if proc.returncode:
+        raise RuntimeError(f'ASIO trial invalidated (exit {proc.returncode})')
 
 
 def idle(exe,defs,inputs):
