@@ -48,3 +48,22 @@ audio, ctrl, count = eq_controls.split(eq)
 assert count == 1 and "mxRead(0, ba.time)" in audio and "process = u1" in ctrl
 assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(in0)"))
 assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(sc.unknown(0))"))
+
+from native_biquads import share_eq_branches
+
+chain = r"""
+process(in0,in1) = u3, u4
+with {
+    u1 = sc.a2k(gain);
+    u2 = sc.a2k(gain);
+    u3 = sc.beq_k(sc.blshc, in0, 250, 1, u1);
+    u4 = sc.beq_k(sc.blshc, in1, 250, 1, u2);
+    u5 = sc.beq_k(sc.blshc, in0, 250, 1, u2);
+    u6 = sc.beq_k(sc.bhshc, in0, 250, 1, u1);
+    u7 = sc.a2k(sc.noise(0));
+    u8 = sc.a2k(sc.noise(0));
+};
+"""
+shared = share_eq_branches(chain)
+assert "u5 = u3;" in shared and "u2 = u1;" in shared
+assert "u4 = sc.beq_k" in shared and shared.count("sc.noise") == 2

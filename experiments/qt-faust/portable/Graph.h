@@ -10,6 +10,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <utility>
+#ifdef __AVX2__
+#include <immintrin.h>
+#endif
 #include "Dsps.h"
 #include "GraphValues.h"
 
@@ -134,6 +138,11 @@ public:
             for (auto &block : state.buses)
                 std::fill(block.begin(), block.end(), 0.f);
         // Lanes are computed in graph order: every sender before its target, sidechain keys included.
+        // Bound template expansion for large exports.
+        if constexpr (specialized) {
+            processFixed(in, out, count, std::make_index_sequence<laneCount>{});
+            return;
+        }
         for (int o = 0; o < laneCount; ++o) {
             const int l = order[o];
             runLane(l, in, count);
@@ -169,6 +178,22 @@ private:
     std::vector<Instance> instances;
     Ramp selects[opCount ? opCount : 1];
 
+    static constexpr bool needsKey()
+    {
+        for (int i = 0; i < opCount; ++i)
+            if (ops[i].key >= 0)
+                return true;
+        return false;
+    }
+
+    static constexpr bool needsPreMix()
+    {
+        for (int i = 0; i < sendCount; ++i)
+            if (sends[i].map >= 0)
+                return true;
+        return false;
+    }
+
     void runDsp(int index, LaneState &state, int count)
     {
         const auto &op = ops[index];
@@ -196,15 +221,17 @@ private:
             return;
         }
         if (op.kind == Mix) {
-            std::copy(bus.begin(), bus.end(), state.pre.begin());
+            if constexpr (!specialized || needsPreMix())
+                std::copy(bus.begin(), bus.end(), state.pre.begin());
             // Sidechain key: linked detection of the Mix input (~mxLinkedControl).
-            for (int j = 0; j < count; ++j) {
-                float k = width > 1 ? 0.f : inputs[0][j];
-                if (width > 1)
-                    for (int c = 0; c < width; ++c)
-                        k = std::max(k, std::abs(inputs[c][j]));
-                state.key[j] = k;
-            }
+            if constexpr (!specialized || needsKey())
+                for (int j = 0; j < count; ++j) {
+                    float k = width > 1 ? 0.f : inputs[0][j];
+                    if (width > 1)
+                        for (int c = 0; c < width; ++c)
+                            k = std::max(k, std::abs(inputs[c][j]));
+                    state.key[j] = k;
+                }
             const float level = v[op.a] * (1 - v[op.b]);
             float *post[] = {state.post.data(), state.post.data() + Frames};
             state.volume.run(level, v[op.aux], count, [&](int j, float g) {
@@ -219,7 +246,18 @@ private:
         for (int c = 0; c < width; ++c) {
             float *x = inputs[c];
             const float *y = outputs[c];
-            for (int j = 0; j < count; ++j) {
+            int j = 0;
+#ifdef __AVX2__
+            // Keep the scalar subtract/add rounding even for a fully wet insert.
+            if (from == target) {
+                for (; j + 8 <= count; j += 8) {
+                    const auto dry = _mm256_loadu_ps(x + j);
+                    const auto delta = _mm256_sub_ps(_mm256_loadu_ps(y + j), dry);
+                    _mm256_storeu_ps(x + j, _mm256_add_ps(dry, _mm256_mul_ps(delta, _mm256_set1_ps(target))));
+                }
+            }
+#endif
+            for (; j < count; ++j) {
                 const float g = from + (target - from) * ((j + 1.f) / count);
                 x[j] += (y[j] - x[j]) * g;
             }
@@ -227,63 +265,101 @@ private:
         unit.wet = target;
     }
 
+#ifdef MX_GENERIC_GRAPH
+    static constexpr bool specialized = false;
+#else
+    static constexpr bool specialized = laneCount <= 32 && opCount <= 128;
+#endif
+
+    template<int L, size_t... I>
+    void fixedLane(float *const *in, float *const *out, int count, std::index_sequence<I...>)
+    {
+        lanesState[L].mixed = false;
+        (runOp(L, lanes[L].ops + int(I), in, count), ...);
+        sendLane(L, out, count);
+    }
+
+    template<size_t... I>
+    void processFixed(float *const *in, float *const *out, int count, std::index_sequence<I...>)
+    {
+        (fixedLane<order[I]>(in, out, count, std::make_index_sequence<lanes[order[I]].opCount>{}), ...);
+    }
+
     void runLane(int l, float *const *in, int count)
     {
         const auto &lane = lanes[l];
+        lanesState[l].mixed = false;
+        for (int i = lane.ops; i < lane.ops + lane.opCount; ++i)
+            runOp(l, i, in, count);
+    }
+
+    // Inline the dispatch so the generated constexpr table resolves the switch.
+    [[gnu::always_inline]] void runOp(int l, int i, float *const *in, int count)
+    {
+        const auto &lane = lanes[l];
         auto &state = lanesState[l];
-        state.mixed = false;
-        for (int i = lane.ops; i < lane.ops + lane.opCount; ++i) {
-            const auto &op = ops[i];
-            auto &bus = state.buses[op.bus];
-            const int width = lane.width;
-            switch (op.kind) {
-            case Input:
-                for (int c = 0; c < width; ++c) {
-                    const int logical = inputChannels[lane.inputs + c];
-                    float *x = channel(bus, c);
-                    const float mul = v[op.a], add = v[op.b];
-                    for (int j = 0; j < count; ++j) {
-                        const float s = in[logical][j] * mul + add;
-                        x[j] = std::isfinite(s) ? s : 0.f;
-                    }
+        const auto &op = ops[i];
+        auto &bus = state.buses[op.bus];
+        const int width = lane.width;
+        switch (op.kind) {
+        case Input:
+            for (int c = 0; c < width; ++c) {
+                const int logical = inputChannels[lane.inputs + c];
+                float *x = channel(bus, c);
+                const float mul = v[op.a], add = v[op.b];
+                int j = 0;
+#ifdef __AVX2__
+                // Eight successive frames per physical channel, with the same
+                // finite-value check as the scalar tail (all exponent bits set).
+                const auto exp = _mm256_set1_epi32(0x7f800000);
+                for (; j + 8 <= count; j += 8) {
+                    const auto raw = _mm256_loadu_ps(in[logical] + j);
+                    const auto s = _mm256_add_ps(_mm256_mul_ps(raw, _mm256_set1_ps(mul)), _mm256_set1_ps(add));
+                    const auto invalid = _mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(s), exp), exp);
+                    _mm256_storeu_ps(x + j, _mm256_andnot_ps(_mm256_castsi256_ps(invalid), s));
                 }
-                break;
-            case Tap:
-                tap(op, state, count, width);
-                break;
-            case Sum:
-                for (int c = 0; c < width; ++c) {
-                    const float *a = channel(state.buses[op.a], c), *b = channel(state.buses[op.b], c);
-                    float *x = channel(bus, c);
-                    const float ga = v[op.values], gb = v[op.values + 1];
-                    for (int j = 0; j < count; ++j)
-                        x[j] = a[j] * ga + b[j] * gb;
+#endif
+                for (; j < count; ++j) {
+                    const float s = in[logical][j] * mul + add;
+                    x[j] = std::isfinite(s) ? s : 0.f;
                 }
-                break;
-            case Select:
-                // VarLag de 20 ms sur selectedB : rampe linéaire par bloc (64 échantillons = 1,3 ms).
-                selects[i].run(v[op.values], count, [&](int j, float g) {
-                    for (int c = 0; c < width; ++c) {
-                        float *a = channel(bus, c);
-                        const float b = channel(state.buses[op.a], c)[j];
-                        a[j] += (b - a[j]) * g;
-                    }
-                });
-                break;
-            case Meter: {
-                float peak = 0;
-                for (int c = 0; c < width; ++c)
-                    for (int j = 0; j < count; ++j)
-                        peak = std::max(peak, std::abs(channel(bus, c)[j]));
-                meters[op.a].store(std::max(peak, meters[op.a].load(std::memory_order_relaxed)),
-                                   std::memory_order_relaxed);
-                break;
             }
-            case Skip:
-                break;
-            default:
-                runDsp(i, state, count);
+            break;
+        case Tap:
+            tap(op, state, count, width);
+            break;
+        case Sum:
+            for (int c = 0; c < width; ++c) {
+                const float *a = channel(state.buses[op.a], c), *b = channel(state.buses[op.b], c);
+                float *x = channel(bus, c);
+                const float ga = v[op.values], gb = v[op.values + 1];
+                for (int j = 0; j < count; ++j)
+                    x[j] = a[j] * ga + b[j] * gb;
             }
+            break;
+        case Select:
+            // VarLag de 20 ms sur selectedB : rampe linéaire par bloc (64 échantillons = 1,3 ms).
+            selects[i].run(v[op.values], count, [&](int j, float g) {
+                for (int c = 0; c < width; ++c) {
+                    float *a = channel(bus, c);
+                    const float b = channel(state.buses[op.a], c)[j];
+                    a[j] += (b - a[j]) * g;
+                }
+            });
+            break;
+        case Meter: {
+            float peak = 0;
+            for (int c = 0; c < width; ++c)
+                for (int j = 0; j < count; ++j)
+                    peak = std::max(peak, std::abs(channel(bus, c)[j]));
+            meters[op.a].store(std::max(peak, meters[op.a].load(std::memory_order_relaxed)),
+                               std::memory_order_relaxed);
+            break;
+        }
+        case Skip:
+            break;
+        default:
+            runDsp(i, state, count);
         }
     }
 
@@ -338,7 +414,17 @@ private:
             auto target = [&](int c) -> float * {
                 return send.lane >= 0 ? channel(lanesState[send.lane].buses[0], c) : out[send.physical + c];
             };
-            state.sends[s].gain.run(gain, count, [&](int j, float g) {
+            auto &ramp = state.sends[s].gain;
+            if (specialized && send.map < 0 && !ramp.first && gain == ramp.last) {
+                for (int c = 0; c < send.width; ++c) {
+                    const float *x = source(std::min(c, (stereo ? 2 : lane.width) - 1));
+                    float *y = target(c);
+                    for (int j = 0; j < count; ++j)
+                        y[j] += x[j] * gain;
+                }
+                continue;
+            }
+            ramp.run(gain, count, [&](int j, float g) {
                 if (send.map < 0) {
                     for (int c = 0; c < send.width; ++c)
                         target(c)[j] += source(std::min(c, (stereo ? 2 : lane.width) - 1))[j] * g;

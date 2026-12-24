@@ -92,7 +92,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.portable.outputs.artifact }}
           merge-multiple: true
-      - name: Vérifier la version Windows et tester les deux variantes sans Qt dans le PATH
+      - name: Vérifier la version Windows et tester les trois modes de lancement sans Qt dans le PATH
         env:
           VERIFY_AUDIO: ${{ inputs.verify_audio }}
         shell: cmd

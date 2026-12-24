@@ -121,8 +121,8 @@ struct Window : PortableWindow
 {
     Mixer::Surface *surface;
     void resetMeters() override { surface->resetMeters(); }
-    Window(Factory make, bool fast)
-        : PortableWindow(make, fast, modelName, portNames(), modelPorts)
+    Window(Factory make, const QString &variant)
+        : PortableWindow(make, variant, modelName, portNames(), modelPorts)
     {
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(1330, 850);
@@ -481,7 +481,9 @@ int main(int argc, char **argv)
     journal("Ouverture " + QString::fromUtf8(modelName));
     bool fast
         = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx") && !app.arguments().contains("--generic");
-    QLibrary lib(app.applicationDirPath() + (fast ? "/mix-fma.dll" : "/mix-x64.dll"));
+    const bool wide = fast && __builtin_cpu_supports("avx2") && app.arguments().contains("--avx2");
+    const QString variant = wide ? "AVX2" : fast ? "FMA" : "x64";
+    QLibrary lib(app.applicationDirPath() + "/mix-" + variant.toLower() + ".dll");
     journal("Chargement " + lib.fileName());
     auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFrames"));
     if (!factory) {
@@ -490,7 +492,7 @@ int main(int argc, char **argv)
             QMessageBox::critical(nullptr, "DSP", lib.errorString());
         return 1;
     }
-    Window w(factory, fast);
+    Window w(factory, variant);
     w.show();
     if (check)
         return test(w, app.arguments().contains("--verify-audio"));

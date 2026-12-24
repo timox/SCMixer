@@ -120,7 +120,7 @@ def verify():
     print(info, flush=True)
     env = dict(os.environ, PATH=r"C:\Windows\System32;C:\Windows")
     qualification = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
-    for options in [[], ["--generic"]]:
+    for options in [[], ["--generic"], ["--avx2"]]:
         subprocess.run([exe, "--test", *qualification, *options], env=env, check=True, timeout=120)
 
 

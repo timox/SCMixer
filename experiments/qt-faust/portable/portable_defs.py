@@ -88,7 +88,7 @@ def compile_faust(project, names, faust, lib, out):
                 ctrl = gen / f"{name}Controls.dsp"
                 ctrl.write_text(control, encoding="utf-8")
                 run(*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp"), cwd=gen)
-            optimized, sections = native_biquads.lower(source)
+            optimized, sections = native_biquads.lower(native_biquads.share_eq_branches(source))
             if sections:
                 candidate = gen / f"{name}_native.dsp"
                 candidate.write_text(optimized, encoding="utf-8")
