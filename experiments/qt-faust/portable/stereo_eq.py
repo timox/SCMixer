@@ -66,6 +66,12 @@ def bind(code, count, indices):
     ctrl, sep, code = code.partition("#undef FAUSTCLASS\n")
     if not sep or code.count(signature) != 1 or code.count("mxPos = 0; mxControls.instanceClear();") != 1:
         return None
+    # Unlike the smoothed parameters, Select reads the bypass slider on every
+    # compute call, even when a device callback cuts through a control block.
+    slider = re.findall(r'addHorizontalSlider\("eqBypass", &(fHslider\d+),', ctrl)
+    if len(slider) != 1 or ctrl.count(signature) != 1:
+        return None
+    ctrl = ctrl.replace(signature, "bool mxBypass() const { return " + slider[0] + " >= 1; }\n" + signature)
     table = ",\n".join("{" + ", ".join(row) + "}" for row in indices)
     wrapper = f"""
     mxoutput::Equalizer mxEq;
@@ -77,7 +83,7 @@ def bind(code, count, indices):
             float *src[] = {{inputs[0]+offset, inputs[1]+offset}};
             float *dst[] = {{outputs[0]+offset, outputs[1]+offset}};
             mxPrefix(n, src, dst);
-            mxEq.process(inputs, outputs, offset, n, pos, mxValues, bands, mxValues[{count-1}] >= 1);
+            mxEq.process(inputs, outputs, offset, n, pos, mxValues, bands, mxControls.mxBypass());
             offset += n;
         }}
     }}
