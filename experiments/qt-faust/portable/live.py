@@ -40,6 +40,11 @@ def configure(n, pid=None, channels=0):
     routes = [dict(id='feed'+str(k), sourceEndpointId='test-signal:source',
                    destinationEndpointId=f'virtual:TimoxVasio:{pid}:input:{k+1}', gainDb=-12-0.5*k, mute=False)
               for k in range(channels)]
+    # Timox exposes meters and the recording tap only on routed ports.
+    # A muted return makes each Master output observable with zero feedback.
+    for ch in (1,2) if pid else ():
+        routes.append(dict(id='observe'+str(ch),sourceEndpointId=f'virtual:TimoxVasio:{pid}:output:{ch}',
+                           destinationEndpointId=f'virtual:TimoxVasio:{pid}:input:{ch}',gainDb=-60,mute=True))
     command('configuration.apply', physicalDriverId=None, clockSource={'kind':'software'},
             sampleRate=48000, bufferFrames=n, defaultClientChannels=dict(inputs=16, outputs=16), routes=routes)
     if state()['engine']['state'] != 'running':
@@ -70,6 +75,22 @@ def meters(ws, pid):
         if 'input:1' in found and 'output:1' in found:
             return [found[x] for x in ('input:1','output:1')]
     raise RuntimeError(list(found))
+
+
+def analyse(path, frames):
+    import numpy as np
+    raw=path.read_bytes()
+    start=raw.index(b'data',32,128)+8
+    audio=np.frombuffer(raw[start:],'<f4').reshape(-1,2)
+    assert np.isfinite(audio).all() and len(audio)>48000*8 and np.abs(audio).max()>.0001
+    silent=np.all(audio==0,axis=1)
+    edges=np.diff(np.r_[0,silent,0].astype(int))
+    starts=np.where(edges==1)[0]
+    lengths=np.where(edges==-1)[0]-starts
+    gaps=[(int(i),int(n)) for i,n in zip(starts,lengths) if n>=frames]
+    return dict(samples=len(audio),peak=float(np.abs(audio).max()),gaps=len(gaps),
+                zeroFrames=sum(n for i,n in gaps),longest=max([n for i,n in gaps] or [0]),
+                firstGaps=gaps[:12],captureOverruns=state()['recording']['overrunCount'])
 
 
 def cpu(proc):
@@ -183,6 +204,9 @@ def trial(exe,defs,plan,frames,sc,rep):
             with connect(endpoint+'?events=audio.meter',subprotocols=protocol,proxy=None,max_queue=4096) as ws:
                 before=meters(ws,proc.pid)
                 a,s=client(proc.pid,frames)
+                path=Path(f"record-{proc.pid}-{frames}-{rep}-{mode}.wav").resolve()
+                prefix=f'virtual:TimoxVasio:{proc.pid}:output:'
+                command('audio.recording.start',leftEndpointId=prefix+'1',rightEndpointId=prefix+'2',filePath=str(path))
                 t0=time.perf_counter()
                 c0=cpu(proc)
                 count=0
@@ -198,6 +222,7 @@ def trial(exe,defs,plan,frames,sc,rep):
                 time.sleep(max(0,t0+12-time.perf_counter()))
                 elapsed=time.perf_counter()-t0
                 spent=cpu(proc)-c0
+                command('audio.recording.stop')
                 b,s=client(proc.pid,frames)
                 if sc:
                     sync(sock,3)
@@ -207,7 +232,7 @@ def trial(exe,defs,plan,frames,sc,rep):
             window=s['performanceMeasurements']['window'] or {}
             perf=next((x for x in window.get('clients',[]) if x['processId']==proc.pid),{})
             row=dict(frames=frames,rep=rep,engine='scsynth' if sc else 'SIMD',mode=mode,seconds=elapsed,
-                     cpu=spent,commands=count,perf=perf,before=before,after=after,health=s['bufferHealth'],
+                     capture=analyse(path,frames),cpu=spent,commands=count,perf=perf,before=before,after=after,health=s['bufferHealth'],
                      **{k:b[k]-a[k] for k in ['callbackCount','successfulExchangeCount','exchangedFrames']})
             print('LIVE',json.dumps(row),flush=True)
             assert row['callbackCount'] and after[1]['peakDbfs']>-110,row
