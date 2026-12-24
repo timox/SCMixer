@@ -154,7 +154,14 @@ contrôle sont interpolés dans le bloc. Si la forme générée ne permet pas
 cette spécialisation, la compilation conserve la traduction Faust standard.
 
 Le titre indique la variante choisie au lancement. Les processeurs compatibles
-AVX et FMA utilisent `mix-fma.dll`. L’option `--generic` force `mix-x64.dll`.
+AVX et FMA utilisent `mix-fma.dll`. L’option expérimentale `--avx2` charge
+`mix-avx2.dll` si le processeur accepte aussi AVX2. Elle traite huit trames
+à la fois sur les entrées et les inserts à gain stable. Le graphe conserve
+les mêmes rampes et l’ordre des opérations. Le générateur spécialise les
+graphes jusqu’à 32 couloirs et 128 opérations. Au-delà, il conserve la boucle
+générique. Les branches identiques du DJ EQ partagent leurs filtres dans
+chaque canal, sans coupler les platines.
+ L’option `--generic` force `mix-x64.dll`.
 Pour comparer, gardez le même modèle, le même signal et le même ordinateur.
 Testez aussi les mouvements des potentiomètres et le retour au neutre.
 Le [banc hors ligne à quatre VCF](https://timox.github.io/scmixer/module/#mesures)

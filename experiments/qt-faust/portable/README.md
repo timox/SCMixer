@@ -4,6 +4,10 @@ Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Choisir l
 
 Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni SuperCollider nécessaire.
 
+## Choisir la variante du moteur
+
+Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. Si le processeur ne les accepte pas, la console conserve le choix automatique. L’option `--generic` impose la version x64 et reste prioritaire. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
+
 ## Premier essai
 
 - Garder le niveau d’écoute bas. Éviter de renvoyer les sorties dans les entrées de la console. Laisser la sommation à 0 dB et surveiller les crêtes, aucun limiteur n’est ajouté.

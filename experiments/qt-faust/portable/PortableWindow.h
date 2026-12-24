@@ -152,14 +152,14 @@ struct PortableWindow : QWidget
         });
     }
     QVBoxLayout *root;
-    PortableWindow(Factory make, bool fast, const QString &name, const QStringList &names, Timox::Describe describe)
+    PortableWindow(Factory make, const QString &variant, const QString &name, const QStringList &names, Timox::Describe describe)
         : timox(driver.data, driver.routing, name, describe)
         , panel(new DevicePanel<Routing>(driver.routing, names))
         , factory(make)
     {
         auto layout = root = new QVBoxLayout(this);
         auto bar = new QHBoxLayout;
-        bar->addWidget(new QLabel(name + (fast ? " · FMA · 48 kHz" : " · x64 · 48 kHz")));
+        bar->addWidget(new QLabel(name + " · " + variant + " · 48 kHz"));
         state->setTextFormat(Qt::PlainText);
         auto logs = new QPushButton("Journal");
         connect(logs, &QPushButton::clicked, this, [this] {

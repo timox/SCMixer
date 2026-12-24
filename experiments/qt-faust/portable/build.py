@@ -28,8 +28,9 @@ def run(*args, **kwargs):
     sp.run(args,check=True,timeout=600,**kwargs)
 
 flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
-for target,cpu in [("fma","-mfma"),("x64","-march=x86-64")]:
-    run(*flags,cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+for target,cpu in [("fma",["-mfma"]), ("avx2",["-mfma","-mavx2","-mprefer-vector-width=256"]),
+                   ("x64",["-march=x86-64"])]:
+    run(*flags,*cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
 # Routing of the executor (copies, sums, A/B selection, bus with channel map, mute) on a graph without SynthDef.
 run(sys.executable, src/"test_graph.py", tools["include"])
 run(sys.executable, src/"test_native_biquads.py")
@@ -46,7 +47,7 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
 verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
-for option in [[],["--generic"]]:
+for option in [["--avx2"],["--generic"],[]]:
     report = Path("audio-test.txt")
     if verify:
         report.unlink(missing_ok=True)
@@ -55,7 +56,7 @@ for option in [[],["--generic"]]:
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
-            shutil.copy2(report, out/("audio-x64.txt" if option else "audio-native.txt"))
+            shutil.copy2(report, out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
