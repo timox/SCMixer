@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <emmintrin.h>
 
 namespace mxoutput {
@@ -22,6 +23,17 @@ struct StereoSection {
             slope[i] = (next - coeff[i]) * (1. / 21.);
             moving |= next != coeff[i];
         }
+    }
+
+    bool sameState(const StereoSection &other) const
+    {
+        // Compare the actual bits, including signed zeros. An inactive slope
+        // is overwritten by begin() before it can affect a later ramp.
+        return first == other.first && moving == other.moving
+            && std::memcmp(coeff, other.coeff, sizeof coeff) == 0
+            && std::memcmp(&z1, &other.z1, sizeof z1) == 0
+            && std::memcmp(&z2, &other.z2, sizeof z2) == 0
+            && (!moving || std::memcmp(slope, other.slope, sizeof slope) == 0);
     }
 
     static __m128d zap(__m128d x)
@@ -78,19 +90,23 @@ struct Band {
     StereoSection first, second;
     float previous = 0, target = 0;
 
-    void process(__m128 *bus, int size, int pos, const float *values, const int *index)
+    void begin(const float *values, const int *index)
     {
-        if (!pos) {
-            first.begin(values, index);
-            second.begin(values, index + 5);
-            previous = first.first ? values[index[10]] : target;
-            target = values[index[10]];
-        }
+        first.begin(values, index);
+        second.begin(values, index + 5);
+        previous = first.first ? values[index[10]] : target;
+        target = values[index[10]];
+    }
+
+    bool dry() const { return target == 0 && previous == 0; }
+
+    void process(__m128 *bus, int size, int pos)
+    {
         __m128 wet[64];
         std::copy_n(bus, size, wet);
         first.process(wet, size, pos);
         second.process(wet, size, pos);
-        if (target == 0 && previous == 0)
+        if (dry())
             return; // Both histories have advanced, including disabled bands.
         for (int j = 0; j < size; ++j) {
             float gain = previous + (target - previous) * float(pos + j) / 64.f;
@@ -108,8 +124,25 @@ struct Equalizer {
         __m128 bus[64];
         for (int i = 0; i < size; ++i)
             bus[i] = _mm_setr_ps(out[0][start+i], out[1][start+i], 0, 0);
-        for (int k = 0; k < 8; ++k)
-            bands[k].process(bus, size, pos, v, index[k]);
+        if (!pos)
+            for (int k = 0; k < 8; ++k)
+                bands[k].begin(v, index[k]);
+        for (int k = 0; k < 8;) {
+            // Adjacent dry bands see the same input. Advance equal histories
+            // once, then give each band its own state for the next callback.
+            int end = k + 1;
+            if (bands[k].dry())
+                while (end < 8 && bands[end].dry()
+                       && bands[k].first.sameState(bands[end].first)
+                       && bands[k].second.sameState(bands[end].second))
+                    ++end;
+            bands[k].process(bus, size, pos);
+            for (int j = k + 1; j < end; ++j) {
+                bands[j].first = bands[k].first;
+                bands[j].second = bands[k].second;
+            }
+            k = end;
+        }
         for (int i = 0; i < size; ++i) {
             out[0][start+i] = bypass ? in[0][start+i] : bus[i][0];
             out[1][start+i] = bypass ? in[1][start+i] : bus[i][1];

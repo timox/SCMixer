@@ -73,7 +73,9 @@ int main()
             __m128 bus[64];
             for (int i = 0; i < n; ++i)
                 bus[i] = _mm_setr_ps(.01f*(i+1), -.02f*(i+2), 0, 0);
-            band.process(bus, n, pos, v, index);
+            if (!pos)
+                band.begin(v, index);
+            band.process(bus, n, pos);
             for (int i = 0; i < n; ++i) {
                 for (int ch = 0; ch < 2; ++ch) {
                     const float x = ch ? -.02f*(i+2) : .01f*(i+1);
@@ -85,6 +87,55 @@ int main()
                     float wet = old + (v[10]-old)*(pos+i)/64.f;
                     assert(bus[i][ch] == x + (y-x)*wet);
                 }
+            }
+            pos += n;
+        }
+    }
+
+    // Compare the grouped equalizer with eight independent bands. Separate
+    // adjacent histories, return to identical coefficients, then open a band
+    // to expose any lost state. Interrupt ramps and bypass inside callbacks.
+    mxoutput::Equalizer grouped;
+    mxoutput::Band separate[8];
+    float params[8*11]{};
+    int ids[8][11];
+    for (int k = 0; k < 8; ++k)
+        for (int j = 0; j < 11; ++j)
+            ids[k][j] = 11*k+j;
+    for (int block = 0; block < 40; ++block) {
+        for (int k = 0; k < 8; ++k) {
+            float *p = params + 11*k;
+            p[0] = .9f;
+            p[3] = (block == 4 && k == 3) ? .7f : .45f;
+            p[4] = -.12f;
+            p[5] = .85f;
+            p[6] = .1f;
+            p[8] = (block == 10 && k == 6) ? -.2f : .3f;
+            p[9] = -.15f;
+            p[10] = (block == 2 && k == 2) || (block == 6 && k == 3)
+                || (block == 12 && k == 6) || (block >= 15 && (block+k)%4 == 0);
+            separate[k].begin(params, ids[k]);
+        }
+        float left[64], right[64], dry[64]{};
+        float *out[] = {left,right}, *in[] = {dry,dry};
+        int pos = 0;
+        for (int n : {1,2,17,40,4}) {
+            __m128 bus[64];
+            for (int j = 0; j < n; ++j) {
+                left[pos+j] = .003f*(j+block+1);
+                right[pos+j] = -.002f*(j+3);
+                bus[j] = _mm_setr_ps(left[pos+j],right[pos+j],0,0);
+            }
+            bool bypass = block == 6 && pos == 3;
+            grouped.process(in,out,pos,n,pos,params,ids,bypass);
+            for (auto &section : separate)
+                section.process(bus,n,pos);
+            for (int j = 0; j < n; ++j)
+                for (int ch = 0; ch < 2; ++ch)
+                    assert(out[ch][pos+j] == (bypass ? 0.f : bus[j][ch]));
+            for (int k = 0; k < 8; ++k) {
+                assert(grouped.bands[k].first.sameState(separate[k].first));
+                assert(grouped.bands[k].second.sameState(separate[k].second));
             }
             pos += n;
         }
