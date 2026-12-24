@@ -78,7 +78,7 @@ def benchmark(exe, tools, graph, out, env, duration):
     subprocess.run([lang, '-D', sc], cwd=lang.parent, check=True, timeout=90)
     for dsp in (work/'build/faust').glob('d*.dsp'):
         (out/'sources'/dsp.name).write_bytes(dsp.read_bytes())
-    for mode in ('motion',):
+    for mode in ('full','motion'):
         run_case(lang, graph, defs, mode, out, duration)
 
 
@@ -114,7 +114,7 @@ def run_case(lang, graph, defs, mode, out, duration):
             packet(b'#bundle\0'+struct.pack('>II',seconds,0)+osc('/c_set',0,0)))
         commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
                      'score.osc','input.wav','out.raw','48000','RAW','float'],
-                    **{v:[Path(v+'.exe').resolve(),mode] for v in ['generic','fma','o2','contract']}}
+                    **{v:[Path(v+'.exe').resolve(),mode] for v in ['old','new','old_x64','new_x64']}}
         for n in range(6):
             row = dict(mode=mode,seconds=seconds, trial=n)
             order = list(commands)
@@ -143,10 +143,12 @@ def run_case(lang, graph, defs, mode, out, duration):
             assert seconds*48000 <= len(a) <= seconds*48000+256
             a = a[48000:48000*seconds]
             assert np.isfinite(a).all() and np.abs(a[:,:2]).max(axis=0).min()>0.01
-            for name in ['generic','fma','o2','contract']:
+            for name in ['old','new','old_x64','new_x64']:
                 b=np.fromfile(name+'.raw','<f4').reshape(-1,4)[48000:]
                 assert a.shape==b.shape and np.isfinite(b).all()
                 row[name+'_peak']=float(np.max(np.abs(a-b)))
                 row[name+'_rms']=float(np.sqrt(np.mean((a[:,:2]-b[:,:2])**2)))
+            for suffix in ['', '_x64']:
+                row['identical'+suffix] = Path('old'+suffix+'.raw').read_bytes() == Path('new'+suffix+'.raw').read_bytes()
             print('MATRIX',json.dumps(row),flush=True)
         (out/(mode+'.json')).write_text(json.dumps(results,indent=2))
