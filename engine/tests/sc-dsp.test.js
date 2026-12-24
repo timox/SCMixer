@@ -8,7 +8,7 @@ import { Lanes, canRouteChannels, countsChannels } from '../src/contract/lanes.j
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 36);
+  assert.equal(entries.length, 41);
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
