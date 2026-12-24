@@ -20,7 +20,7 @@ benchmark_requested = inputs.get("request") in ('stages', 'generic')
 graph = prepare_model(inputs, out, benchmark_requested)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
-                         tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested)
+                         tools["faust"], tools["lib"], Path("fc").resolve())
 write_graph_data(graph, controls, out)
 exe = stamp(out)
 def run(*args, **kwargs):
@@ -79,17 +79,20 @@ for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
 
 if benchmark_requested:
     from bench import benchmark
-    import portable_defs, native_biquads
     base = Path("baseline").resolve()
     shutil.copytree(out/"sources", base)
-    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 8
-    native_biquads.share_eq_branches = lambda source: source
-    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0"], tools["faust"], tools["lib"], base, vectorize=False)
-    assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 14
+    import portable_defs
+    for name, count in (("d0", 4), ("d1", 2)):
+        assert (base/(name+".hpp")).read_text().count("auto mxPair") == count
+    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0", "d1"],
+                                tools["faust"], tools["lib"], base, vectorize=False)
+    shutil.copyfile(src/"ReferenceNativeBiquad.h", base/"NativeBiquad.h")
     generic = inputs["request"] == "generic"
-    targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]
+    run(sys.executable,src/"timed.py")
+    targets = [('baseline',base,[]),('optimized',out/'sources',[])]
     if not generic:
-        targets.append(('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256']))
+        targets += [('avxold',base,['-mavx2','-mprefer-vector-width=256']),('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256'])]
     for target,folder,opts in targets:
-        run(*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
+        for profile in [False,True]:
+            run(*flags,'-march=x86-64' if generic else '-mfma',*opts, *(['-DPROFILE'] if profile else []),'-I',folder,'-I',src,'-I','.', '-I',tools['include'],src/'Headless.cpp','-o',target+('_profile' if profile else '')+'.exe')
     benchmark(exe,tools,graph,out,env,20 if generic else 12)
