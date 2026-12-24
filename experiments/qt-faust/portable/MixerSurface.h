@@ -678,6 +678,14 @@ class Surface : public QWidget
                     tried[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(*atomic != 0)
                                                                               : QJsonValue(double(*atomic));
             }
+            // A restored crossover may cross the one being tried, which the editor refuses as a whole: both go back.
+            const auto *low = binding->find("lowMidFreq"), *high = binding->find("midHighFreq");
+            if (low && high && *low >= *high)
+                for (const char *name : {"lowMidFreq", "midHighFreq"}) {
+                    const QString parameter(name);
+                    restore(valueKey(id, index, "eq" + parameter.left(1).toUpper() + parameter.mid(1)));
+                    tried.remove(parameter);
+                }
             editor->apply(tried);
         }
         editors.append(editor);
@@ -829,8 +837,7 @@ class Surface : public QWidget
     {
         if (!eqPage)
             return;
-        eqChoice->button(which)->setChecked(true);
-        eqStack->setCurrentIndex(which);
+        showEqualizer(which);
         tabs->setCurrentWidget(eqPage);
     }
     QWidget *scrolled(QHBoxLayout *&row)
@@ -864,6 +871,7 @@ class Surface : public QWidget
             eqChoice->addButton(choice, i);
             head->addWidget(choice);
             auto area = new QScrollArea;
+            area->setObjectName(QString("eq-scroll-%1").arg(i));
             area->setWidgetResizable(true);
             area->setWidget(editors[i]);
             eqStack->addWidget(area);
@@ -1069,6 +1077,14 @@ public:
     // Every setting that is not a constant has exactly one control, and every control found its value.
     bool coversControls() const { return !duplicate && !missing && bound == expected; }
     QTabWidget *tabWidget() const { return tabs; }
+    int shownEqualizer() const { return eqPage ? eqStack->currentIndex() : -1; }
+    void showEqualizer(int which)
+    {
+        if (!eqPage || which < 0 || which >= eqStack->count())
+            return;
+        eqChoice->button(which)->setChecked(true);
+        eqStack->setCurrentIndex(which);
+    }
     // Scrolled content of a page: the page itself, or the equalizer of the chosen output.
     static QScrollArea *scrollOf(QWidget *page)
     {

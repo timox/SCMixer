@@ -192,9 +192,9 @@ private:
         return panel || foot || (chips && part.id == "band" && !inPanel(widget)) ? widget->rect() : QRect();
     }
     // Folded strips that hold the part too: the choice applies to them as well.
-    QList<QRect> echoes(const MaquettePick &part) const
+    QList<const QWidget *> holders(const MaquettePick &part) const
     {
-        QList<QRect> list;
+        QList<const QWidget *> list;
         if (!workable() || (part.kind != MaquettePick::Family && part.kind != MaquettePick::Setting))
             return list;
         const auto *view = canvas();
@@ -207,9 +207,16 @@ private:
                 if (std::none_of(inside.begin(), inside.end(),
                                  [&](const QWidget *widget) { return !spot(widget, part).isNull(); }))
                     continue;
-                list << QRect(folded->mapTo(view, QPoint()), folded->size());
+                list << folded;
                 break;
             }
+        return list;
+    }
+    QList<QRect> echoes(const MaquettePick &part) const
+    {
+        QList<QRect> list;
+        for (const auto *folded : holders(part))
+            list << QRect(folded->mapTo(canvas(), QPoint()), folded->size());
         return list;
     }
     // Where a part stands on the visible page. A strip-wide choice shows on every unfolded strip.
@@ -525,6 +532,12 @@ public:
         scroll->ensureVisible(spot.left(), spot.top(), 16, 28);
     }
     QList<QRect> marked() const { return places(pick); }
+    // First folded strip of the page that holds a part no unfolded one shows, or -1.
+    int foldedHolder(const MaquettePick &part) const
+    {
+        const auto folded = shows(part) ? QList<const QWidget *>{} : holders(part);
+        return folded.isEmpty() ? -1 : sourceOf(folded.first(), "foldedStrip");
+    }
     bool shows(const MaquettePick &part) const { return !places(part).isEmpty(); }
     MaquettePick at(const QPoint &point) const { return partAt(point); }
 };

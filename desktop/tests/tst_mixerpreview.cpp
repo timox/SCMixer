@@ -102,13 +102,16 @@ struct Window
     QVariantMap body;
     ApiClient::Callback reply;
     QStringList sheets;
-    Window()
+    explicit Window(const std::function<void(QJsonObject &)> &change = {})
     {
+        auto model = portableModel();
+        if (change)
+            change(model);
         static const int id = qmlRegisterSingletonType(QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml"),
                                                        "Test.Editor.Theme", 1, 0, "Theme");
         auto *theme = engine.singletonInstance<QObject *>(id);
         preview = std::make_unique<MixerPreview>(
-            "Mix", QJsonDocument(portableModel()).toJson(), theme,
+            "Mix", QJsonDocument(model).toJson(), theme,
             [this](const QString &scope, const QString &stage, const QString &) {
                 sheets << scope + "/" + stage;
                 return true;
@@ -1136,6 +1139,92 @@ private slots:
             if (lanes[i].toObject()["kind"] == "source")
                 mute(i);
         QCOMPARE(Mixer::Surface([] {}, Bench(graph).options).savedText("mix.mute"), QString("Oui"));
+    }
+
+    void frozenCrossoverNeverLeavesTheEqualizerApart()
+    {
+        Bench bench(portableGraph());
+        const auto graph = portableGraph();
+        const int master = [&] {
+            for (int i = 0; i < graph["lanes"].toArray().size(); ++i)
+                if (graph["lanes"].toArray()[i].toObject()["kind"] == "output")
+                    return i;
+            return -1;
+        }();
+        const int op = opOf(graph, master, "output.eq");
+        const auto low = Mixer::valueKey(laneId(graph, master), op, "eqLowMidFreq");
+        const auto high = Mixer::valueKey(laneId(graph, master), op, "eqMidHighFreq");
+        const float lowModel = *bench.store.bind(low), highModel = *bench.store.bind(high);
+        *bench.store.bind(low) = highModel + 1000;
+        *bench.store.bind(high) = highModel + 4000;
+        bench.options.keepValues = true;
+        bench.options.layout
+            = QJsonObject{{"interface", QJsonObject{{"constants", QJsonArray{"output.eq.eqMidHighFreq"}}}}};
+        Mixer::Surface surface([] {}, bench.options);
+        QCOMPARE(bench.store.bind(high)->load(), highModel);
+        QCOMPARE(bench.store.bind(low)->load(), lowModel);
+    }
+
+    void aProcessingOfAFoldedStripOpensIt()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        // The filter only stands on the third deck.
+        Window window([&](QJsonObject &model) {
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            for (int i = 0; i < lanes.size(); ++i) {
+                auto lane = lanes[i].toObject();
+                auto ops = lane["ops"].toArray();
+                for (int o = 0; o < ops.size(); ++o)
+                    if (auto step = ops[o].toObject(); i != 2 && step["family"] == vcf) {
+                        step.remove("family");
+                        ops[o] = step;
+                    }
+                lane["ops"] = ops;
+                lanes[i] = lane;
+            }
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        QVERIFY(!window.panel(vcf));
+        window.editor->choose({MaquettePick::Family, vcf});
+        QTRY_VERIFY(window.panel(vcf));
+        QTRY_COMPARE(window.editor->marks()->marked().size(), 1);
+    }
+
+    void redrawingKeepsTheEqualizerShown()
+    {
+        Window window;
+        auto *editor = window.editor;
+        editor->choose({MaquettePick::Family, "output.eq"});
+        QTRY_VERIFY(editor->neededSize().isValid());
+        const auto page = editor->neededSize();
+        editor->surface()->showEqualizer(1);
+        auto *before = editor->surface();
+        editor->document.rename("mix.balance", "Panoramique");
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(editor->surface() != before);
+        QCOMPARE(editor->surface()->shownEqualizer(), 1);
+        // The announced size follows the page, even without a new pick.
+        QTRY_COMPARE(editor->neededSize(), page);
+        editor->surface()->tabWidget()->setCurrentIndex(0);
+        QTRY_VERIFY(editor->neededSize() != page);
+    }
+
+    void sameDisplayedNameKeepsTwoGroups()
+    {
+        Window window;
+        auto &document = window.editor->document;
+        const auto eq = familyOf("DJ EQ 4"), vcf = familyOf("DJ VCF");
+        document.editStyle(eq, "label", "Effets");
+        document.editStyle(vcf, "label", "Effets");
+        window.preview->findChild<QPushButton *>("maquette-view-settings")->click();
+        const auto heads
+            = window.editor->findChild<QTreeWidget *>("maquette-table")->findItems("Effets", Qt::MatchExactly);
+        QCOMPARE(heads.size(), 2);
+        heads.first()->setCheckState(3, Qt::Unchecked);
+        QCOMPARE(document.list("constants").size(), document.family(eq)->params.size());
     }
 
     void removingATabKeepsTheOneShown()

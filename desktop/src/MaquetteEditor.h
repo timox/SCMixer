@@ -207,6 +207,7 @@ private:
                 if (!area->objectName().isEmpty())
                     offsets.insert(renamed(area->objectName()),
                                    {area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
+        const int equalizer = surface_ ? surface_->shownEqualizer() : -1;
         delete surface_;
         auto options = surfaceOptions();
         // The values being tried live in the editor: a redrawn surface finds them again.
@@ -255,6 +256,8 @@ private:
         if (const int wanted = std::exchange(openAfterRedraw, -1); wanted >= 0 && wanted < tabs->count())
             again = wanted;
         tabs->setCurrentIndex(again);
+        surface_->showEqualizer(equalizer);
+        connect(tabs, &QTabWidget::currentChanged, this, [this] { measure.start(); });
         overlay->attach(surface_, sourceByLane());
         overlay->mark(pick);
         QTimer::singleShot(0, surface_, [this, offsets] {
@@ -521,7 +524,8 @@ private:
     // ---- Settings table
     struct Group
     {
-        QString name;
+        // Two processings may carry the same displayed name.
+        QString id, name;
         QStringList keys, shown;
     };
     QList<Group> groups() const
@@ -534,13 +538,14 @@ private:
                 const auto part = document.group(key);
                 const auto name
                     = part.isEmpty() ? document.titleOf(family.id) : document.titleOf(family.id) + " · " + part;
-                if (list.isEmpty() || list.last().name != name) {
-                    auto known = std::find_if(list.begin(), list.end(), [&](const Group &g) { return g.name == name; });
+                const auto id = family.id + "|" + part;
+                if (list.isEmpty() || list.last().id != id) {
+                    auto known = std::find_if(list.begin(), list.end(), [&](const Group &g) { return g.id == id; });
                     if (known != list.end()) {
                         add(*known, key, wanted, state);
                         continue;
                     }
-                    list.append(Group{name, {}, {}});
+                    list.append(Group{id, name, {}, {}});
                 }
                 add(list.last(), key, wanted, state);
             }
@@ -579,6 +584,7 @@ private:
             head->setText(3, tr("%1 / %2 visibles").arg(visible).arg(group.keys.size()));
             head->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
             head->setData(0, Qt::UserRole + 2, group.shown);
+            head->setData(0, Qt::UserRole + 3, group.id);
             int on = 0;
             for (const auto &key : group.shown)
                 on += !document.frozen(key);
@@ -605,7 +611,7 @@ private:
             }
             // The eight points of the equalizer start closed: they repeat the same settings.
             const bool open = filtering || holds || !group.keys.first().startsWith("output.eq.");
-            head->setExpanded(openGroups.value(group.name, open) || filtering || holds);
+            head->setExpanded(openGroups.value(group.id, open) || filtering || holds);
         }
         table->verticalScrollBar()->setValue(offset);
         showPick(table);
@@ -1236,7 +1242,7 @@ private:
     void rememberGroup(QTreeWidgetItem *item, bool open)
     {
         if (!syncing && !item->parent())
-            openGroups[item->text(0)] = open;
+            openGroups[item->data(0, Qt::UserRole + 3).toString()] = open;
     }
 
 public:
@@ -1360,7 +1366,12 @@ public:
         if (const int page = pageOf(pick); page >= 0 && page < surface_->tabWidget()->count())
             surface_->tabWidget()->setCurrentIndex(page);
         overlay->follow();
-        overlay->reveal(pick);
+        // A processing present only on folded strips opens the first of them.
+        if (const int strip = overlay->foldedHolder(pick); strip >= 0) {
+            revealing = true;
+            unfold(strip);
+        } else
+            overlay->reveal(pick);
         // The structure and the table keep their rows, so that the click under way still finds its own.
         QMetaObject::invokeMethod(
             this,
