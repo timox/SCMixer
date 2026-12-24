@@ -17,11 +17,15 @@ out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 inputs = event.get("inputs", {})
 benchmark_requested = inputs.get("request") in ('stages', 'generic')
-graph = prepare_model(inputs, out, benchmark_requested)
+live = inputs.get("request") == "asio-live"
+graph = prepare_model(inputs, out, benchmark_requested or (live and not inputs.get("model")))
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested)
 write_graph_data(graph, controls, out)
+if live:
+    import live as realtime
+    realtime.run(graph,tools,out)
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
