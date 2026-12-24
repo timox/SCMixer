@@ -5,6 +5,7 @@ SynthDef and rebuilds variants from their formula), sclang builds each SynthDef 
 FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d1...).
 """
 import eq_controls
+import stereo_eq
 import native_biquads
 import json
 import re
@@ -81,6 +82,9 @@ def compile_faust(project, names, faust, lib, out):
             split = eq_controls.split(source)
             if split:
                 source, control, count = split
+                stereo = stereo_eq.extract(source, control, count)
+                if stereo:
+                    source, control, count, indices = stereo
                 ctrl = gen / f"{name}Controls.dsp"
                 ctrl.write_text(control, encoding="utf-8")
                 run(*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp"), cwd=gen)
@@ -92,6 +96,8 @@ def compile_faust(project, names, faust, lib, out):
                 bound = native_biquads.bind(header.read_text(encoding="utf-8"), name, sections)
                 if bound and split:
                     bound = eq_controls.bind(bound, name, ctrl.with_suffix(".hpp").read_text(encoding="utf-8"), count)
+                    if bound and stereo:
+                        bound = stereo_eq.bind(bound, count, indices)
                 if bound:
                     header.write_text(bound, encoding="utf-8")
                     print(f"{name}: {len(sections)} native double biquads, {count if split else 0} block controls", flush=True)
