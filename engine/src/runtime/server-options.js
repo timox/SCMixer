@@ -50,10 +50,10 @@ const MEMORY_STEP_KB = 8192; // arrondi de memSize au multiple de 8 Mo (défaut 
 // Mémoire temps réel mesurée (octets) à 48 kHz sur scsynth 3.14.1 par saturation de memSize.
 // Les mesures ci-dessous précèdent l'exposition complète des paramètres (task 8b-2), qui ajoute des UGens (lissages,
 // mul/add, contrôles) à chaque SynthDef. Les valeurs sont mises à l'échelle du nombre de UGens construits par sclang
-// (tests/sc/wirebufs.scd, def.children.size) : chaîne de largeur 256 (pire modèles) 14 374 -> 16 613 UGens (x1,16) ;
-// chaîne de largeur 1 : 191 -> 362 UGens (x1,9).
-const SYNTH_BYTES_PER_CHANNEL = 19 * 1024; // 7 Synths d'une source de largeur 256 : mesuré 15,4 Ko par canal avant 8b-2, x1,16 arrondi à 19 Ko
-const SYNTH_BYTES_PER_SOURCE = 64 * 1024; // 8 Synths de petite largeur : moins de 4 Ko chacun avant 8b-2, x1,9 arrondi à 8 Ko chacun
+// (tests/sc/wirebufs.scd, def.children.size) : chaîne de largeur 256 (pire modèles) 14 374 -> 16 613 UGens (x1.16) ;
+// chaîne de largeur 1 : 191 -> 362 UGens (x1.9).
+const SYNTH_BYTES_PER_CHANNEL = 19 * 1024; // 7 Synths d'une source de largeur 256 : mesuré 15.4 Ko par canal avant 8b-2, x1.16 arrondi à 19 Ko
+const SYNTH_BYTES_PER_SOURCE = 64 * 1024; // 8 Synths de petite largeur : moins de 4 Ko chacun avant 8b-2, x1.9 arrondi à 8 Ko chacun
 /** windowSize maximal de PitchShift (s) : borne du contrat (schemas.js), égale à ~mxPitchWindowMaxSeconds de source-defs.scd (test d'égalité). */
 export { PITCH_WINDOW_MAX_SECONDS };
 const PITCH_OVERHEAD = 1.15; // ajustement mesuré : 48 kHz 136..139 Ko, 96 kHz 273..282 Ko, 192 kHz 546..585 Ko par canal
@@ -62,7 +62,7 @@ export const DELAYN_MAX_SECONDS = ATTACK_MS_MAX / 1000;
 /** Délai (s) d'attente de la réponse de scsynth pour la vérification du chargement d'un SynthDef (jeton __MX_SYNTHDEF_TIMEOUT__). */
 export const SYNTHDEF_TIMEOUT_SECONDS = 5;
 const DELAYN_OVERHEAD = 1.28; // mesuré : 82 Ko pour 2 x 32 Ko de tampon
-const LIMITER_BYTES_PER_48K = 24 * 1024; // mesuré : 19,3 Ko pour deux canaux, dur = 0,01 s
+const LIMITER_BYTES_PER_48K = 24 * 1024; // mesuré : 19.3 Ko pour deux canaux, dur = 0.01 s
 const LIMITER_MEASURED_DUR_MS = 10; // le tampon est proportionnel à dur (Limiter.schelp : tampon de retard de dur secondes)
 const OUTPUT_SYNTH_BYTES = 64 * 1024; // estimation par Synth de sortie (traitement ou routage)
 const FIXED_BYTES = 1024 * 1024;

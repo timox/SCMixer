@@ -60,7 +60,7 @@ const COMP = {
   slopeAbove: [
     'Pente au-dessus du seuil',
     undefined,
-    'Pente appliquée au-dessus du seuil : 0,25 correspond à une compression 4:1 ; 1 ne compresse pas.',
+    'Pente appliquée au-dessus du seuil : 0.25 correspond à une compression 4:1 ; 1 ne compresse pas.',
   ],
   attackMs: [
     'Attaque',
@@ -146,7 +146,7 @@ for (const band of EQ_EXTRA_BANDS) {
     [band + 'Q']: [
       'Q',
       undefined,
-      'Passe-haut et passe-bas : résonance à la coupure (0,71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).',
+      'Passe-haut et passe-bas : résonance à la coupure (0.71 sans bosse). Plateaux : pente S (1 = la plus raide sans dépassement).',
     ],
     [band + 'Gain']: ['Gain', 'dB', 'Cloche et plateaux : hauteur du point en dB.'],
   });
@@ -179,7 +179,7 @@ const SOURCE_META = {
     balance: [
       'Balance',
       undefined,
-      '0 = gauche, 0,5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.',
+      '0 = gauche, 0.5 = centre, 1 = droite. En mono, le signal se déplace. En stéréo, la balance atténue le canal opposé sans déplacer son contenu.',
     ],
     panLevel: ['Niveau de panoramique'],
     balanceLevel: ['Niveau de balance'],

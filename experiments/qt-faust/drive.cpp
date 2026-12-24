@@ -69,8 +69,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", why);
         return 1;
     };
-    auto c = jack_client_open("mixxxQA", JackNoStartServer, nullptr);
-    auto g = jack_client_open("mixxxQAplay", JackNoStartServer, nullptr);
+    auto c = jack_client_open("mixQA", JackNoStartServer, nullptr);
+    auto g = jack_client_open("mixQAplay", JackNoStartServer, nullptr);
     if (!g || !c || ((period = jack_get_buffer_size(c)) != 256 && period != 1024) || jack_get_sample_rate(c) != 48000)
         return fail("need JACK 48000 / 256 or 1024");
     fprintf(stderr, "JACK 48000 Hz / %u frames\n", period);

@@ -158,7 +158,7 @@ Le catalogue embarqué [SC-DSP 1.2](https://github.com/timox/SC-DSP/pull/3) ajou
 
 ## Mixage externe sur quatre platines
 
-Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
+Le modèle **Mix · 4 platines** prépare quatre entrées stéréo dans SCMixer. Il conserve les paires de sortie choisies et crée des traitements Master et Cue avec leurs réglages initiaux. Pour garder votre mix précédent avec ses réglages et ses sorties physiques, donnez-lui un nom dans **Session** et choisissez **Enregistrer comme modèle** avant de continuer.
 
 1. Dans Mixxx, ouvrez **Préférences → Matériel sonore**. Affectez une sortie à chaque platine en mixage externe. Vérifiez que le pilote choisi expose huit canaux. Évitez de doubler le trajet en envoyant aussi le Master de Mixxx aux enceintes.
 2. Dans TimoxVasio, reliez chaque paire de Mixxx aux entrées correspondantes de SCMixer. Le modèle ne crée pas les connexions de Mixxx dans le pilote.
@@ -170,7 +170,7 @@ Le modèle **Mixxx · 4 platines** prépare quatre entrées stéréo dans SCMixe
 | Platine 3 | 5–6 | Platine 3 |
 | Platine 4 | 7–8 | Platine 4 |
 
-3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle de départ Mixxx**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
+3. Choisissez les sorties physiques Master et Cue dans SCMixer. Dans **Session**, cliquez sur **Créer le modèle de départ Mix**. Le nouveau modèle apparaît dans la liste. La session active continue de jouer.
 4. Baissez le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Le rappel remplace toute la session. Si une paire physique mémorisée manque, vérifiez le routage et choisissez à nouveau la sortie.
 5. Lancez une seule platine. Contrôlez ses canaux gauche et droit, puis le Master. Répétez pour les autres platines. Pour vérifier l’indépendance, ajustez le grave de la platine 2, puis activez son VCF dans **Couloirs**. Utilisez **Afficher** pour retrouver les traitements contournés. Les trois autres voies doivent rester inchangées.
 
@@ -187,7 +187,7 @@ Les DSP cherchent à se rapprocher de certaines commandes de la Xone:92. Ici, ch
 | Sauvegarder la session | `{"name":"Répétition"}` | Les destinations du poste restent en place |
 | Enregistrer comme modèle | `{"name":"Scène","template":"session"}` | Restaure les destinations enregistrées, même déconnectées |
 | [Une tranche par paire](../docs/guide-couloirs.md#créer-un-mixeur-à-partir-des-entrées-existantes) | `{"name":"DJ","template":"pairStrips","sourceId":"src-8"}` | Restaure les sorties de la session copiée |
-| Créer le modèle de départ Mixxx | `{"name":"Mixxx · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
+| Créer le modèle de départ Mix | `{"name":"Mix · 4 platines","template":"fourStereo"}` | Restaure celles choisies à la création du modèle |
 
 Ces trois commandes enregistrent un nouvel élément. `GET /api/presets` indique les modèles par `withOutputs: true`. Pour appliquer un modèle avec le moteur démarré, utilisez `POST /api/presets/{id}/apply` avec son identifiant. Cet appel remplace la session directement. La confirmation en deux temps appartient à l’interface.
 
@@ -217,7 +217,7 @@ Calculs originaux sous GPL-3.0. Référence fonctionnelle [Allen & Heath Xone:92
 
 ## Vérification
 
-Sur un catalogue relu, avec sclang et scsynth dans PATH, lancer `python3 tests/dj_render.py`. Le rendu NRT utilise des sinus à −20 dB crête, 48 kHz, WAV 24 bits. Les 14 points de contrôle acceptent 0,15 dB d’écart aux calculs, avec un plancher d’affichage de −120 dB. Ce seuil est une tolérance de test logiciel. La compilation mono, stéréo et trois canaux se vérifie séparément avec `python3 test_catalog.py --sclang sclang`.
+Sur un catalogue relu, avec sclang et scsynth dans PATH, lancer `python3 tests/dj_render.py`. Le rendu NRT utilise des sinus à −20 dB crête, 48 kHz, WAV 24 bits. Les 14 points de contrôle acceptent 0.15 dB d’écart aux calculs, avec un plancher d’affichage de −120 dB. Ce seuil est une tolérance de test logiciel. La compilation mono, stéréo et trois canaux se vérifie séparément avec `python3 test_catalog.py --sclang sclang`.
 
 Pour calibrer, relever sur un exemplaire identifié les réponses en amplitude et phase à plusieurs positions, les combinaisons de filtres et la résonance avec cavaliers documentés. Mesurer chaque côté du fondu et le niveau casque séparément. Répéter à plusieurs niveaux avant d’attribuer une coloration au matériel.
 
@@ -238,15 +238,15 @@ Le test de reconstruction à trois poids égaux masque le mouvement de la coupur
 
 | sweepOct | 125 ms | 375 ms | 625 ms | 875 ms |
 | --- | ---: | ---: | ---: | ---: |
-| 0 | −3,01 dB | −3,01 dB | −3,01 dB | −3,01 dB |
-| 1 | −0,26 dB | −12,31 dB | −0,26 dB | −12,31 dB |
-| 3 | 0,00 dB | −36,12 dB | 0,00 dB | −36,12 dB |
+| 0 | −3.01 dB | −3.01 dB | −3.01 dB | −3.01 dB |
+| 1 | −0.26 dB | −12.31 dB | −0.26 dB | −12.31 dB |
+| 3 | 0.00 dB | −36.12 dB | 0.00 dB | −36.12 dB |
 
 Les deux cycles montrent la répétition du balayage dans le calcul numérique. La correspondance avec le balayage analogique reste inconnue.
 
 ## DJM-600 • essai exploratoire hors catalogue
 
-Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mixxx livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
+Cet essai compare une autre approche de l’égalisation pour quatre platines. Le modèle Mix livré utilise DJ EQ 4. Aucune commande DJM-600 n’est disponible dans cette version.
 
 L’[étude de DJ Mantra](https://github.com/markoboskoauroville/djmantra_app/blob/61744091a6652799814989fa6b897ccfc5347e2d/docs/EQ_FILTER_VS_DJM.md) mentionne 100 Hz, 1 kHz et 10 kHz pour la DJM-600. Les auteurs décrivent leurs mesures logicielles et indiquent les limites de leurs sources Pioneer. Le manuel constructeur de ce modèle reste à vérifier. Le [code trois bandes de Mixxx](https://github.com/mixxxdj/mixxx/blob/e3ea9ee3b4a8a623243be03712f42690ba9a2c73/src/effects/backends/builtin/threebandbiquadeqeffect.cpp) cite la Xone:23 et autorise +12 dB. Il illustre une autre conception de filtres numériques.
 
@@ -262,10 +262,10 @@ Avec SuperCollider à 48 kHz, envoyer un sinus à −20 dB crête dans cette fon
 
 | Bande isolée | Fréquence | Réglage +6 dB | Réglage −26 dB |
 | --- | ---: | ---: | ---: |
-| Grave | 30 Hz | +5,95 dB | −25,35 dB |
+| Grave | 30 Hz | +5.95 dB | −25.35 dB |
 | Grave | 100 Hz | +3 dB | −13 dB |
 | Médium | 1 kHz | +6 dB | −26 dB |
 | Aigu | 10 kHz | +3 dB | −13 dB |
-| Aigu | 18 kHz | +5,94 dB | −25,20 dB |
+| Aigu | 18 kHz | +5.94 dB | −25.20 dB |
 
 À 100 Hz et 10 kHz, ce montage atteint la moitié du gain en décibels. Il faudrait établir si les fréquences citées pour le matériel désignent le milieu des transitions ou des points de mesure. Pour le vérifier, relever la courbe réelle de chaque bande à plusieurs positions sur une DJM-600 identifiée, puis comparer amplitude, phase et interaction des bandes.

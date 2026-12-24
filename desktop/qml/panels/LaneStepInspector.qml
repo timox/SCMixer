@@ -573,7 +573,7 @@ Column {
                 HoverHandler {
                     onHoveredChanged: cutSheet.highlightControl("hz", hovered)
                 }
-                placeholderText: qsTr("Fréquence en Hz (1,5k accepté)")
+                placeholderText: qsTr("Fréquence en Hz (1.5k accepté)")
                 Accessible.name: placeholderText
             }
             ActionButton {

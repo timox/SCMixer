@@ -1,6 +1,6 @@
 # Utiliser les traitements de SCMixer
 
-Cette page rassemble les manipulations : carte, effets SC-DSP, filtres, variables de SynthDef, mesures et modèle Mixxx. Pour savoir à quoi sert SCMixer, voir le [README](../README.md).
+Cette page rassemble les manipulations : carte, effets SC-DSP, filtres, variables de SynthDef, mesures et modèle Mix. Pour savoir à quoi sert SCMixer, voir le [README](../README.md).
 
 ## Carte des traitements
 
@@ -8,7 +8,7 @@ Ouvrez **Couloirs**. La bibliothèque et l’inspecteur utilisent les panneaux c
 
 Sur la carte d’un couloir, faites un clic droit sur une liaison pour choisir une action.
 
-- **Ajouter depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1,94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
+- **Ajouter depuis la bibliothèque… → Écrêteur · franc / doux** insère une étape contournée. Réglez son seuil dans l’inspecteur puis cliquez sur **Réactiver**. En mode **Doux**, **Début de saturation** indique la part du plafond en amplitude jusqu’à laquelle la courbe reste linéaire. Les nouvelles insertions proposent 80 % (environ 1.94 dB sous le plafond). Les anciennes sessions conservent 0 % (tanh dès les faibles niveaux). À 100 %, l’écrêtage est franc. Le retard du ×2 n’est pas compensé sur les chemins parallèles.
 - **Spectre et mesures ici** place une sonde. Cliquez dessus pour lire les mesures détaillées. Pour localiser une coupure, placez une sonde de chaque côté du traitement suspect.
 
 Une **source fichier** lit un WAV, un AIFF ou un FLAC comme n’importe quelle source, sans application externe : **+ Ajouter une source** → **Fichier audio**. [Lire un fichier audio](guide-couloirs.md#5-lire-un-fichier-audio)
@@ -77,7 +77,7 @@ Le journal montre l’inventaire audio détecté par SuperCollider pendant le d�
 ## Mixxx en mixage externe
 
 1. Dans Mixxx, choisir le mixage externe et affecter les platines 1 à 4 aux paires 1–2, 3–4, 5–6 et 7–8. Acheminer séparément ces huit canaux vers les entrées correspondantes de SCMixer. Éviter un second trajet direct au Master.
-2. Choisir les sorties Master et Cue dans SCMixer. Dans **Session**, cliquer sur **Créer le modèle de départ Mixxx**. Le modèle garde ces sorties. Cette création laisse le mix en cours intact.
+2. Choisir les sorties Master et Cue dans SCMixer. Dans **Session**, cliquer sur **Créer le modèle de départ Mix**. Le modèle garde ces sorties. Cette création laisse le mix en cours intact.
 3. Baisser le niveau d’écoute avant de confirmer **Appliquer**. Les quatre faders démarrent à 0 dB et la somme peut saturer. Tester une platine à la fois, puis les quatre ensemble.
 4. Ajuster les cartes dans **Couloirs**. Pour conserver le résultat, donner un nom et choisir **Enregistrer comme modèle**. Le modèle conserve les sondes de la carte, le mode spectre ou spectrogramme, les canaux et les indicateurs affichés. Les mesures repartent à zéro au rappel. Les anciens modèles sans ces informations laissent les sondes locales en place. L’application remplace la session et rétablit aussi les destinations physiques, y compris les déconnexions. Si la paire manque, vérifier le routage TimoxVasio. **Sauvegarder la session** conserve le fonctionnement des presets classiques, qui laissent les destinations physiques actuelles en place au rappel.
 

@@ -111,9 +111,9 @@ ColumnLayout {
         readonly property var rise: probe.frame?.rise
         text: !rise ? qsTr("Aucune hausse spectrale localisée sur ce relevé.")
             : qsTr("%1 Hz · %2 · %3 dBFS après")
-                .arg(Number(rise.hz).toLocaleString(Qt.locale(), "f", 0))
-                .arg(rise.deltaDb === null ? qsTr("sous le plancher avant") : qsTr("+%1 dB").arg(Number(rise.deltaDb).toLocaleString(Qt.locale(), "f", 1)))
-                .arg(Number(rise.afterDb).toLocaleString(Qt.locale(), "f", 1))
+                .arg(Theme.decimal(rise.hz, 0))
+                .arg(rise.deltaDb === null ? qsTr("sous le plancher avant") : qsTr("+%1 dB").arg(Theme.decimal(rise.deltaDb, 1)))
+                .arg(Theme.decimal(rise.afterDb, 1))
     }
     Caption { visible: !!probe.frame; text: qsTr("Avant en pointillé · après en trait plein") }
     SpectrumGraph {

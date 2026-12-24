@@ -1,0 +1,498 @@
+#pragma once
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStringList>
+#include <functional>
+
+// Presentation of a portable model as the engine stores it (layout and icon), with its undo history. The catalog
+// published by GET /api/models/{id} (bricks) says which families and settings exist; nothing here renames it.
+class MaquetteDocument
+{
+public:
+    struct Param
+    {
+        QString key, name, brick;
+    };
+    struct Family
+    {
+        QString id, name;
+        bool movable = false;
+        QList<Param> params;
+        bool has(const char *brick) const
+        {
+            return std::any_of(params.begin(), params.end(), [&](const Param &p) { return p.brick == brick; });
+        }
+    };
+    static constexpr int maxTabs = 6;
+
+private:
+    struct State
+    {
+        QJsonObject layout;
+        QByteArray icon;
+        bool operator==(const State &other) const { return layout == other.layout && icon == other.icon; }
+    };
+    State now, base;
+    QList<State> past, future;
+    QString lastTag;
+    QList<Family> families_;
+    QStringList stripNames;
+
+    static void drop(QJsonObject &object, const char *key, const QJsonValue &standard)
+    {
+        // value() and not []: reading a missing key of a mutable object would add it.
+        const auto value = object.value(QLatin1String(key));
+        if (value == standard || value.isNull() || (value.isArray() && value.toArray().isEmpty())
+            || (value.isObject() && value.toObject().isEmpty()) || (value.isString() && value.toString().isEmpty()))
+            object.remove(key);
+    }
+    // The engine keeps only what differs from the default presentation: two equal maquettes compare equal.
+    State clean(State state) const
+    {
+        auto ui = state.layout["interface"].toObject();
+        auto dsp = ui["dsp"].toObject();
+        for (const auto &id : dsp.keys()) {
+            auto style = dsp[id].toObject();
+            drop(style, "tab", 0);
+            for (const char *key : {"knob", "fader", "label", "color", "order"})
+                drop(style, key, {});
+            if (style.isEmpty())
+                dsp.remove(id);
+            else
+                dsp[id] = style;
+        }
+        ui["dsp"] = dsp;
+        drop(ui, "knob", "classic");
+        drop(ui, "fader", "classic");
+        drop(ui, "probe", "spectrogram");
+        drop(ui, "sheets", true);
+        for (const char *key : {"dsp", "tabs", "constants", "labels", "large"})
+            drop(ui, key, {});
+        state.layout["interface"] = ui;
+        auto names = state.layout["columnLabels"].toObject();
+        for (const auto &key : names.keys())
+            if (names[key].toString().isEmpty() || names[key].toString() == stripNames.value(key.toInt()))
+                names.remove(key);
+        state.layout["columnLabels"] = names;
+        QJsonArray identity;
+        for (int i = 0; i < stripNames.size(); ++i)
+            identity.append(i);
+        drop(state.layout, "columnOrder", identity);
+        drop(state.layout, "columnLabels", {});
+        drop(state.layout, "interface", {});
+        return state;
+    }
+
+public:
+    MaquetteDocument() = default;
+    MaquetteDocument(const QJsonArray &catalog, QStringList strips)
+        : families_(read(catalog))
+        , stripNames(std::move(strips))
+    { }
+    static QList<Family> read(const QJsonArray &catalog)
+    {
+        QList<Family> list;
+        for (const auto &item : catalog) {
+            const auto entry = item.toObject();
+            Family family{entry["id"].toString(), entry["name"].toString(), entry["movable"].toBool(), {}};
+            for (const auto &value : entry["params"].toArray()) {
+                const auto param = value.toObject();
+                family.params.append({param["key"].toString(), param["name"].toString(), param["brick"].toString()});
+            }
+            list.append(family);
+        }
+        return list;
+    }
+
+    const QList<Family> &families() const { return families_; }
+    const Family *family(const QString &id) const
+    {
+        for (const auto &family : families_)
+            if (family.id == id)
+                return &family;
+        return nullptr;
+    }
+    const Family *familyOf(const QString &key) const
+    {
+        for (const auto &family : families_)
+            for (const auto &param : family.params)
+                if (param.key == key)
+                    return &family;
+        return nullptr;
+    }
+    const Param *param(const QString &key) const
+    {
+        if (const auto *family = familyOf(key))
+            for (const auto &param : family->params)
+                if (param.key == key)
+                    return &param;
+        return nullptr;
+    }
+    // Settings laid out in the grid of a panel: gridParams of engine/src/session/portable-layout.js.
+    static QStringList grid(const Family &family)
+    {
+        static const QSet<QString> foot{"mix.mute", "mix.cue", "output.mix.mute"};
+        QStringList keys;
+        if (family.id == "band" || family.id == "output.eq")
+            return keys;
+        for (const auto &param : family.params)
+            if (param.brick != "fader" && param.key != family.id + ".active" && !foot.contains(param.key))
+                keys << param.key;
+        return keys;
+    }
+    // Groups of the output equalizer, read in the keys: its eight points repeat the same twelve names.
+    static QString group(const QString &key)
+    {
+        static const QRegularExpression point("^output\\.eq\\.eqBand(\\d+)"),
+            cut("^output\\.eq\\.eq(Low|Mid|High)(Mute|Solo)$"),
+            band("^output\\.eq\\.eq(Low|Mid|High)(Freq|Rs|Rq|Mul|Add)$");
+        if (!key.startsWith("output.eq."))
+            return {};
+        if (const auto match = point.match(key); match.hasMatch())
+            return QObject::tr("Point %1").arg(match.captured(1));
+        return cut.match(key).hasMatch() ? QObject::tr("Coupures et solos")
+            : band.match(key).hasMatch() ? QObject::tr("Bandes G, M et A")
+                                         : QObject::tr("Général");
+    }
+
+    const QJsonObject &layout() const { return now.layout; }
+    const QByteArray &icon() const { return now.icon; }
+    QJsonObject ui() const { return now.layout["interface"].toObject(); }
+    QJsonObject style(const QString &family) const { return ui()["dsp"][family].toObject(); }
+    QStringList list(const char *key) const { return strings(ui()[key]); }
+    static QStringList strings(const QJsonValue &value)
+    {
+        QStringList out;
+        for (const auto &item : value.toArray())
+            out << item.toString();
+        return out;
+    }
+    QStringList tabs() const { return list("tabs"); }
+    int tab(const QString &family) const { return style(family)["tab"].toInt(); }
+    bool frozen(const QString &key) const { return list("constants").contains(key); }
+    bool large(const QString &key) const { return list("large").contains(key); }
+    QString label(const QString &key) const { return ui()["labels"][key].toString(); }
+    QString nameOf(const QString &key) const
+    {
+        const auto custom = label(key);
+        const auto *known = param(key);
+        return !custom.isEmpty() ? custom : known ? known->name : key;
+    }
+    QString titleOf(const QString &id) const
+    {
+        const auto *known = family(id);
+        return style(id)["label"].toString(known ? known->name : id);
+    }
+    int strips() const { return stripNames.size(); }
+    QString stripModelName(int index) const { return stripNames.value(index); }
+    QString stripName(int index) const
+    {
+        return now.layout["columnLabels"][QString::number(index)].toString(stripNames.value(index));
+    }
+    QList<int> stripOrder() const
+    {
+        QList<int> order;
+        for (const auto &index : now.layout["columnOrder"].toArray())
+            order << index.toInt();
+        if (order.isEmpty())
+            for (int i = 0; i < stripNames.size(); ++i)
+                order << i;
+        return order;
+    }
+    QStringList order(const QString &id) const
+    {
+        const auto *known = family(id);
+        if (!known)
+            return {};
+        auto rest = grid(*known);
+        QStringList keys;
+        for (const auto &key : strings(style(id)["order"]))
+            if (rest.removeOne(key))
+                keys << key;
+        return keys + rest;
+    }
+
+    bool dirty() const { return !(now == base); }
+    bool canUndo() const { return !past.isEmpty(); }
+    bool canRedo() const { return !future.isEmpty(); }
+    // Maquette read from the engine: a new starting point, without history.
+    void load(const QJsonObject &layout, const QByteArray &icon)
+    {
+        now = base = clean({layout, icon});
+        past.clear();
+        future.clear();
+        lastTag.clear();
+    }
+    // Maquette the engine has just saved: later edits stay unsaved, and start a new undo step.
+    void saved(const QJsonObject &layout, const QByteArray &icon)
+    {
+        base = clean({layout, icon});
+        lastTag.clear();
+    }
+    bool matches(const QJsonObject &layout, const QByteArray &icon) const { return now == clean({layout, icon}); }
+
+    // One undo step. Successive edits with the same tag (typing a name) make a single step.
+    bool edit(const std::function<void(QJsonObject &layout, QByteArray &icon)> &change, const QString &tag = {})
+    {
+        auto next = now;
+        change(next.layout, next.icon);
+        next = clean(next);
+        if (next == now)
+            return false;
+        if (tag.isEmpty() || tag != lastTag)
+            past.append(now);
+        lastTag = tag;
+        future.clear();
+        now = next;
+        return true;
+    }
+    bool editUi(const std::function<void(QJsonObject &)> &change, const QString &tag = {})
+    {
+        return edit(
+            [&](QJsonObject &layout, QByteArray &) {
+                auto ui = layout["interface"].toObject();
+                change(ui);
+                layout["interface"] = ui;
+            },
+            tag);
+    }
+    bool editStyle(const QString &family, const char *key, const QJsonValue &value, const QString &tag = {})
+    {
+        return editUi(
+            [&](QJsonObject &ui) {
+                auto dsp = ui["dsp"].toObject();
+                auto style = dsp[family].toObject();
+                style[key] = value;
+                dsp[family] = style;
+                ui["dsp"] = dsp;
+            },
+            tag);
+    }
+    bool undo()
+    {
+        if (past.isEmpty())
+            return false;
+        future.append(now);
+        now = past.takeLast();
+        lastTag.clear();
+        return true;
+    }
+    bool redo()
+    {
+        if (future.isEmpty())
+            return false;
+        past.append(now);
+        now = future.takeLast();
+        lastTag.clear();
+        return true;
+    }
+
+    bool freeze(const QStringList &keys, bool on) { return member("constants", keys, on); }
+    bool enlarge(const QString &key, bool on) { return member("large", {key}, on); }
+    bool rename(const QString &key, const QString &name)
+    {
+        return editUi(
+            [&](QJsonObject &ui) {
+                auto labels = ui["labels"].toObject();
+                const auto text = name.trimmed();
+                const auto *known = param(key);
+                if (text.isEmpty() || (known && known->name == text))
+                    labels.remove(key);
+                else
+                    labels[key] = text;
+                ui["labels"] = labels;
+            },
+            "label:" + key);
+    }
+    bool renameStrip(int index, const QString &name)
+    {
+        return edit(
+            [&](QJsonObject &layout, QByteArray &) {
+                auto names = layout["columnLabels"].toObject();
+                names[QString::number(index)] = name.trimmed();
+                layout["columnLabels"] = names;
+            },
+            QString("strip:%1").arg(index));
+    }
+    // Puts `key` where `target` stands in the panel of their family.
+    bool place(const QString &key, const QString &target)
+    {
+        const auto *known = familyOf(key);
+        if (!known)
+            return false;
+        auto keys = order(known->id);
+        const int from = keys.indexOf(key), to = keys.indexOf(target);
+        if (from < 0 || to < 0 || from == to)
+            return false;
+        keys.move(from, to);
+        return editStyle(known->id, "order",
+                         keys == grid(*known) ? QJsonValue() : QJsonValue(QJsonArray::fromStringList(keys)));
+    }
+    bool moveStrip(int strip, int target)
+    {
+        auto order = stripOrder();
+        const int from = order.indexOf(strip), to = order.indexOf(target);
+        if (from < 0 || to < 0 || from == to)
+            return false;
+        order.move(from, to);
+        return edit([&](QJsonObject &layout, QByteArray &) {
+            QJsonArray next;
+            for (const int index : order)
+                next.append(index);
+            layout["columnOrder"] = next;
+        });
+    }
+    // Moves a family to a tab, or to a new one when `tab` follows the last.
+    bool moveTo(const QString &id, int tab)
+    {
+        const auto *known = family(id);
+        auto names = tabs();
+        if (!known || !known->movable || tab < 0 || tab > names.size() + 1 || tab > maxTabs)
+            return false;
+        return editUi([&](QJsonObject &ui) {
+            if (tab > names.size())
+                ui["tabs"] = QJsonArray::fromStringList(names << freeTabName());
+            auto dsp = ui["dsp"].toObject();
+            auto style = dsp[id].toObject();
+            style["tab"] = tab;
+            dsp[id] = style;
+            ui["dsp"] = dsp;
+        });
+    }
+    bool addTab()
+    {
+        auto names = tabs();
+        return names.size() < maxTabs
+            && editUi([&](QJsonObject &ui) { ui["tabs"] = QJsonArray::fromStringList(names << freeTabName()); });
+    }
+    // Families of the removed tab go back to Mixeur; the following tabs move up by one.
+    bool removeTab(int index)
+    {
+        auto names = tabs();
+        if (index < 0 || index >= names.size())
+            return false;
+        names.removeAt(index);
+        return editUi([&](QJsonObject &ui) {
+            ui["tabs"] = QJsonArray::fromStringList(names);
+            auto dsp = ui["dsp"].toObject();
+            for (const auto &id : dsp.keys()) {
+                auto style = dsp[id].toObject();
+                const int tab = style["tab"].toInt();
+                style["tab"] = tab == index + 1 ? 0 : tab > index + 1 ? tab - 1 : tab;
+                dsp[id] = style;
+            }
+            ui["dsp"] = dsp;
+        });
+    }
+    // Reason of the refusal, or an empty text.
+    QString renameTab(int index, const QString &name)
+    {
+        auto names = tabs();
+        const auto text = name.trimmed();
+        if (index < 0 || index >= names.size() || names[index] == text)
+            return {};
+        if (text.isEmpty() || text.size() > 24 || names.contains(text))
+            return QObject::tr("Chaque onglet doit avoir un nom unique de 1 à 24 caractères.");
+        names[index] = text;
+        editUi([&](QJsonObject &ui) { ui["tabs"] = QJsonArray::fromStringList(names); }, QString("tab:%1").arg(index));
+        return {};
+    }
+
+    struct Adopted
+    {
+        int taken = 0, ignored = 0, overflow = 0;
+    };
+    // Takes the presentation another model gives to the families both share. Sound, strips and icon are untouched.
+    Adopted adopt(const QJsonObject &model)
+    {
+        Adopted result;
+        const auto theirs = model["maquette"]["layout"]["interface"].toObject();
+        const auto source = read(model["bricks"].toArray());
+        const auto theirTabs = strings(theirs["tabs"]);
+        editUi([&](QJsonObject &ui) {
+            auto names = strings(ui["tabs"]);
+            auto dsp = ui["dsp"].toObject();
+            auto labels = ui["labels"].toObject();
+            auto constants = strings(ui["constants"]), large = strings(ui["large"]);
+            for (const auto &from : source) {
+                const auto *mine = family(from.id);
+                if (!mine) {
+                    ++result.ignored;
+                    continue;
+                }
+                ++result.taken;
+                auto style = theirs["dsp"][from.id].toObject();
+                // A family that followed the default shapes of its maquette keeps them here.
+                for (const char *shape : {"knob", "fader"}) {
+                    const auto shared = theirs[shape].toString("classic");
+                    if (!style.contains(shape) && mine->has(shape) && shared != ui[shape].toString("classic"))
+                        style[shape] = shared;
+                }
+                if (const int tab = style["tab"].toInt(); tab > 0) {
+                    const auto name = theirTabs.value(tab - 1);
+                    if (!names.contains(name) && names.size() < maxTabs)
+                        names << name;
+                    const int found = names.indexOf(name) + 1;
+                    result.overflow += !found;
+                    style["tab"] = mine->movable ? found : 0;
+                }
+                const auto placed = grid(*mine);
+                QStringList order;
+                for (const auto &key : strings(style["order"]))
+                    if (placed.contains(key))
+                        order << key;
+                style["order"] = QJsonArray::fromStringList(order);
+                dsp[from.id] = style;
+                for (const auto &param : mine->params) {
+                    labels.remove(param.key);
+                    if (const auto label = theirs["labels"][param.key].toString(); !label.isEmpty())
+                        labels[param.key] = label;
+                    constants.removeAll(param.key);
+                    large.removeAll(param.key);
+                    if (strings(theirs["constants"]).contains(param.key))
+                        constants << param.key;
+                    if (param.brick == "knob" && placed.contains(param.key)
+                        && strings(theirs["large"]).contains(param.key))
+                        large << param.key;
+                }
+            }
+            ui["tabs"] = QJsonArray::fromStringList(names);
+            ui["dsp"] = dsp;
+            ui["labels"] = labels;
+            ui["constants"] = QJsonArray::fromStringList(constants);
+            ui["large"] = QJsonArray::fromStringList(large);
+        });
+        return result;
+    }
+
+private:
+    bool member(const char *list, const QStringList &keys, bool on)
+    {
+        return editUi([&](QJsonObject &ui) {
+            auto all = strings(ui[list]);
+            for (const auto &key : keys) {
+                all.removeAll(key);
+                if (on)
+                    all << key;
+            }
+            // Catalog order: freezing then showing a setting again leaves no trace.
+            QStringList sorted;
+            for (const auto &family : families_)
+                for (const auto &param : family.params)
+                    if (all.contains(param.key))
+                        sorted << param.key;
+            ui[list] = QJsonArray::fromStringList(sorted);
+        });
+    }
+    QString freeTabName() const
+    {
+        const auto names = tabs();
+        for (int n = names.size() + 1;; ++n)
+            if (const auto name = QObject::tr("Onglet %1").arg(n); !names.contains(name))
+                return name;
+    }
+};

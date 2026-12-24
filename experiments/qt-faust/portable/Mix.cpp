@@ -125,7 +125,7 @@ struct Window : PortableWindow
         : PortableWindow(make, variant, modelName, portNames(), modelPorts)
     {
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
-        resize(1330, 850);
+        resize(Mixer::portableWindow);
         setStyleSheet(Mixer::style());
         Mixer::Options options;
         options.layout = hexJson(layoutJsonHex).object();
@@ -476,7 +476,7 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     bool check = app.arguments().contains("--test");
-    app.setApplicationName("Mixxx");
+    app.setApplicationName("Mix");
     syntheticTest = check;
     journal("Ouverture " + QString::fromUtf8(modelName));
     bool fast

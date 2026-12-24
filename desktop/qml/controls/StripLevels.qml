@@ -122,7 +122,7 @@ ColumnLayout {
             readOnly: true
             activeFocusOnTab: false
             Accessible.name: qsTr("Crête en dB")
-            text: known ? levels.peakDb.toLocaleString(Qt.locale(),"f",1) : "—"
+            text: known ? Theme.decimal(levels.peakDb, 1) : "—"
             color: known && levels.peakDb > -1 ? Theme.stateDangerText : Theme.textStrong
             Caption { id: peakCaption; text: qsTr("crête") }
         }

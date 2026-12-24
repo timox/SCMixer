@@ -113,7 +113,7 @@ Item {
                                 file: "C:/x/2026-11-06_21-04-33_master.wav", sampleFormat: "int24", sampleRate: 48000 }));
             var text = child(rec, "rec-status").text;
             verify(text.indexOf("0:01:05") >= 0, text);
-            verify(text.indexOf("12,5 Mo") >= 0, text);
+            verify(text.indexOf("12.5 Mo") >= 0, text);
             verify(text.indexOf("2026-11-06_21-04-33_master.wav") >= 0, text);
             verify(text.indexOf("C:/x") < 0, "nom seul : " + text);
         }

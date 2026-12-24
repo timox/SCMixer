@@ -1,4 +1,4 @@
-// Nombres à la française (desktop/qml/theme/ValueFormat.js) : virgule décimale à l'affichage et à la saisie,
+// Nombres (desktop/qml/theme/ValueFormat.js) : point décimal à l'affichage, point ou virgule compris à la saisie,
 // coupures du répartiteur séparées par « ; » ou des espaces. Le module QML est chargé sans Qt.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,8 +7,11 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/theme/ValueFormat.js', import.meta.url), 'utf8');
 const F = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {formatValue, parseHz, parseCuts}')();
 
-test('fréquence saisie : virgule décimale, suffixe k ou kHz, Hz facultatif', () => {
+test('fréquence saisie : point ou virgule, suffixe k ou kHz, Hz facultatif', () => {
     assert.equal(F.parseHz('180'), 180);
+    assert.equal(F.parseHz('1.5'), 1.5);
+    assert.equal(F.parseHz('1.5k'), 1500);
+    // Pavé numérique français : une virgule tapée est comprise.
     assert.equal(F.parseHz('1,5'), 1.5);
     assert.equal(F.parseHz('1,5k'), 1500);
     assert.equal(F.parseHz('2 kHz'), 2000);
@@ -18,7 +21,7 @@ test('fréquence saisie : virgule décimale, suffixe k ou kHz, Hz facultatif', (
     assert.ok(Number.isNaN(F.parseHz('1,5,6')));
 });
 
-test('coupures : « ; » ou espaces entre valeurs, la virgule reste décimale', () => {
+test('coupures : « ; » ou espaces entre valeurs, une virgule tapée reste décimale', () => {
     assert.deepEqual(F.parseCuts('180 ; 3200'), [180, 3200]);
     assert.deepEqual(F.parseCuts('180 3200'), [180, 3200]);
     assert.deepEqual(F.parseCuts('1,5k'), [1500]);
@@ -31,7 +34,7 @@ test('coupures : « ; » ou espaces entre valeurs, la virgule reste décimale', 
     assert.ok(F.parseCuts('180, 3200').some(Number.isNaN));
 });
 
-test('affichage : virgule décimale et kHz', () => {
-    assert.equal(F.formatValue(1500, 'Hz', 1), '1,50 kHz');
-    assert.equal(F.formatValue(-3.5, 'dB', 0.1), '-3,50 dB');
+test('affichage : point décimal et kHz', () => {
+    assert.equal(F.formatValue(1500, 'Hz', 1), '1.50 kHz');
+    assert.equal(F.formatValue(-3.5, 'dB', 0.1), '-3.50 dB');
 });

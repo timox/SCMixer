@@ -96,6 +96,9 @@ public:
     }
 };
 
+// Size of the window opened by the compiled console.
+constexpr QSize portableWindow{1330, 850};
+
 struct Options
 {
     QObject *theme = nullptr;
@@ -108,6 +111,10 @@ struct Options
     std::function<std::atomic<float> *(const QString &)> bind;
     // Opens the DSP sheet published by the engine (scope, stage of GET /api/parameters) at a field.
     std::function<void(QString, QString, QString)> help;
+    // Preview only. The values bound above outlive a redrawn surface: the origin of a control is read in the graph.
+    bool keepValues = false;
+    // Preview only. Widget listing the frozen settings of a family (catalog keys), added to its panel.
+    std::function<QWidget *(const QString &, const QStringList &)> frozen;
 };
 
 class Surface : public QWidget
@@ -117,7 +124,7 @@ class Surface : public QWidget
     Colors colors;
     QJsonObject bricks, columnLabels;
     QJsonArray lanes;
-    QSet<QString> constants;
+    QSet<QString> constants, large;
     QStringList tabNames;
     QTabWidget *tabs;
     QList<QHBoxLayout *> pages;
@@ -210,6 +217,26 @@ class Surface : public QWidget
         widget->setProperty("mixerStrip", strip);
         widget->setProperty("mixerKey", key);
     }
+    // Catalog key (family.setting) of a control, shared by every strip.
+    template<class T> static T *tag(T *widget, const QString &key)
+    {
+        widget->setProperty("brickKey", key);
+        return widget;
+    }
+    // Value a control returns to: the model's, even when the surface is redrawn over values being tried.
+    float startOf(const QString &key, std::atomic<float> *atomic) const
+    {
+        const float saved
+            = options.keepValues ? graphValue(options.graph, key) : std::numeric_limits<float>::quiet_NaN();
+        return std::isnan(saved) ? (atomic ? atomic->load() : 0.f) : saved;
+    }
+    // A setting frozen while its value was being tried goes back to the model's.
+    void restore(const QString &key)
+    {
+        const float saved = options.keepValues ? graphValue(options.graph, key) : std::numeric_limits<float>::quiet_NaN();
+        if (auto *atomic = std::isnan(saved) ? nullptr : options.bind(key))
+            *atomic = saved;
+    }
     void expect(int strip, const QString &key) { expected.insert(QString("s%1.%2").arg(strip).arg(key)); }
 
     // Display conversion of a control described by the engine (display kind of GET /api/parameters). The widget
@@ -294,7 +321,8 @@ class Surface : public QWidget
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
     {
-        const float start = atomic ? atomic->load() : 0.f;
+        const float start = startOf(key, atomic);
+        const float now = atomic ? atomic->load() : start;
         // Settings of the same step that bound the conversion, read from their current value when they are bound.
         const auto prefix = key.left(key.lastIndexOf(':') + 1);
         QList<std::pair<QString, std::atomic<float> *>> bounds;
@@ -315,10 +343,11 @@ class Surface : public QWidget
         const auto title = control.contains("labelKey")
             ? bricks["labels"][control["labelKey"].toString()].toString(control["label"].toString())
             : labelOf(family, control["control"].toString(), control["label"].toString());
+        const auto brick = control["labelKey"].toString(family + "." + control["control"].toString());
         ValueControl *widget = fader
-            ? static_cast<ValueControl *>(new Fader(title, scale, scale.origin, colors, faderOf(family)))
-            : new Knob(title, scale, scale.origin, colors, knobOf(family));
-        claim(widget, strip, key);
+            ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors, faderOf(family)))
+            : new Knob(title, scale, conversion->fromAudio(now), colors, knobOf(family), large.contains(brick));
+        claim(tag(widget, brick), strip, key);
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
             if (atomic)
@@ -349,12 +378,14 @@ class Surface : public QWidget
     }
     // A switch bound to a value; "also" is a second value that follows it (the lane mute behind the Mix mute).
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
-                   std::atomic<float> *atomic, bool inverted = false, std::atomic<float> *also = nullptr)
+                   std::atomic<float> *atomic, bool inverted = false, std::atomic<float> *also = nullptr,
+                   const QString &alsoKey = {})
     {
-        const float start = atomic ? atomic->load() : 0.f;
-        const float alsoStart = also ? also->load() : 0.f;
+        const float start = startOf(key, atomic);
+        const float alsoStart = startOf(alsoKey, also);
         const bool checked = ((start != 0) || (alsoStart != 0)) != inverted;
-        auto control = new Switch(title, on, off, checked, colors);
+        const bool now = ((atomic && *atomic != 0) || (also && *also != 0)) != inverted;
+        auto control = new Switch(title, on, off, now, colors);
         claim(control, strip, key);
         connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted](bool checked) {
             if (atomic)
@@ -389,6 +420,22 @@ class Surface : public QWidget
         return frame;
     }
 
+    // Controls of a family in the order chosen in the maquette, then in the order of the catalog.
+    QList<QJsonObject> ordered(const QString &family, const QJsonArray &controls) const
+    {
+        QList<QJsonObject> first, rest;
+        for (const auto &control : controls)
+            rest.append(control.toObject());
+        for (const auto &key : dspStyle(family)["order"].toArray()) {
+            const auto at = std::find_if(rest.begin(), rest.end(), [&](const QJsonObject &control) {
+                return family + "." + control["control"].toString() == key.toString();
+            });
+            if (at != rest.end())
+                first.append(rest.takeAt(at - rest.begin()));
+        }
+        return first + rest;
+    }
+
     // One processing step: its Actif / Contourné switch for an inserted step, then its described controls.
     Panel *stepPanel(int strip, int index, const QJsonObject &op, const QString &suffix, const QStringList &skip)
     {
@@ -397,19 +444,45 @@ class Surface : public QWidget
         const auto tinted = tint(family);
         auto frame = panel(titleOf(family, op["familyName"].toString(family)) + suffix, family, op["sheet"].toObject());
         bool any = false;
+        QStringList frozen;
         // Inserted step (not a fixed stage): its active / bypassed state is an executor control.
         if (op["inserted"].toBool() && shown(family + ".active")) {
             expect(strip, valueKey(id, index, "@bypass"));
-            frame->addHeader(toggle(strip, valueKey(id, index, "@bypass"),
-                                    labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
-                                    QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true));
+            frame->addHeader(tag(toggle(strip, valueKey(id, index, "@bypass"),
+                                        labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
+                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true),
+                                 family + ".active"));
             any = true;
+        } else if (op["inserted"].toBool()) {
+            frozen << family + ".active";
+            restore(valueKey(id, index, "@bypass"));
         }
+        // Cells of the four-column grid, filled in reading order. A large knob takes two cells by two.
+        QSet<int> taken;
         int cell = 0;
-        for (const auto &item : op["controls"].toArray()) {
-            const auto control = item.toObject();
+        auto place = [&](QWidget *widget, int span) {
+            auto fits = [&] {
+                for (int r = 0; r < span; ++r)
+                    for (int c = 0; c < span; ++c)
+                        if (cell % 4 + span > 4 || taken.contains(cell + 4 * r + c))
+                            return false;
+                return true;
+            };
+            while (!fits())
+                ++cell;
+            for (int r = 0; r < span; ++r)
+                for (int c = 0; c < span; ++c)
+                    taken.insert(cell + 4 * r + c);
+            frame->grid->addWidget(widget, cell / 4, cell % 4, span, span);
+        };
+        for (const auto &control : ordered(family, op["controls"].toArray())) {
             const auto name = control["control"].toString();
-            if (skip.contains(name) || !shown(family + "." + name))
+            if (!shown(family + "." + name)) {
+                frozen << family + "." + name;
+                restore(valueKey(id, index, name));
+                continue;
+            }
+            if (skip.contains(name))
                 continue;
             const auto key = valueKey(id, index, name);
             expect(strip, key);
@@ -418,11 +491,17 @@ class Surface : public QWidget
             if (control["type"] == "boolean") {
                 // The switch shows its setting's name next to it; its position gives the state.
                 const auto title = labelOf(family, name, control["label"].toString());
-                widget = toggle(strip, key, title, title, title, value(key));
+                widget = tag(toggle(strip, key, title, title, title, value(key)), family + "." + name);
             } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
-            frame->grid->addWidget(widget, cell / 4, cell % 4);
-            ++cell;
+            place(widget, widget->property("brickLarge").toBool() ? 2 : 1);
+        }
+        for (const char *key : {"mix.cue", "output.mix.mute"})
+            if (QString(key).startsWith(family + ".") && !shown(key) && !frozen.contains(key))
+                frozen << key;
+        if (options.frozen && !frozen.isEmpty()) {
+            frame->addRow(options.frozen(family, frozen));
+            any = true;
         }
         if (!any) {
             delete frame;
@@ -503,17 +582,24 @@ class Surface : public QWidget
         if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
-            auto *lane = laneMute || !options.bind ? nullptr : options.bind(id + ":@mute");
+            const auto laneKey = id + ":@mute";
+            auto *lane = laneMute || !options.bind ? nullptr : options.bind(laneKey);
             const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
-            switches->addWidget(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane));
+            switches->addWidget(
+                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane, laneKey),
+                    family + ".mute"));
+        } else {
+            restore(muteKey);
+            restore(id + ":@mute");
         }
         const int cue = lane(strip)["kind"] == "source" ? sendTo(strip, "cue") : -1;
         if (cue >= 0 && shown("mix.cue")) {
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
-            switches->addWidget(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true));
-        }
+            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true), "mix.cue"));
+        } else if (cue >= 0)
+            restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
         auto restore = new QPushButton(QObject::tr("Réinitialiser"));
         restore->setObjectName("reset-strip");
@@ -581,6 +667,27 @@ class Surface : public QWidget
         auto editor = new EqEditor(eqContract, settings, binding, colors, knobOf("output.eq"));
         editor->setParent(this);
         editor->hide();
+        editor->setProperty("portableDsp", "output.eq");
+        if (options.keepValues) {
+            QJsonObject tried;
+            for (auto it = contract.begin(); it != contract.end(); ++it) {
+                const auto name = "eq" + it.key().left(1).toUpper() + it.key().mid(1);
+                if (!shown("output.eq." + name))
+                    restore(valueKey(id, index, name));
+                else if (auto *atomic = binding->find(it.key().toStdString()))
+                    tried[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(*atomic != 0)
+                                                                              : QJsonValue(double(*atomic));
+            }
+            // A restored crossover may cross the one being tried, which the editor refuses as a whole: both go back.
+            const auto *low = binding->find("lowMidFreq"), *high = binding->find("midHighFreq");
+            if (low && high && *low >= *high)
+                for (const char *name : {"lowMidFreq", "midHighFreq"}) {
+                    const QString parameter(name);
+                    restore(valueKey(id, index, "eq" + parameter.left(1).toUpper() + parameter.mid(1)));
+                    tried.remove(parameter);
+                }
+            editor->apply(tried);
+        }
         editors.append(editor);
         editorLane.append(strip);
         // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
@@ -589,11 +696,18 @@ class Surface : public QWidget
             return shown("output.eq." + c.toObject()["control"].toString());
         });
         eqEditable |= editable;
-        if (!editable)
-            return nullptr;
+        if (!editable) {
+            if (!options.frozen)
+                return nullptr;
+            // The settings are too many for a list: the panel only says that the equalizer is frozen.
+            auto frame = panel(op["familyName"].toString(), "output.eq", {});
+            frame->addRow(new QLabel(QObject::tr("Tous les réglages sont figés.")));
+            return frame;
+        }
         expect(strip, "output.eq");
         const int which = editors.size() - 1;
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
+        preview->setProperty("portableDsp", "output.eq");
         claim(preview, strip, "output.eq");
         editor->changed = [preview, this] {
             preview->update();
@@ -708,6 +822,12 @@ class Surface : public QWidget
                     layout->addWidget(caption);
                 layout->addWidget(fader, 1);
             }
+        if (options.frozen && !shown("band.level"))
+            for (int b = 0; b < bands.size(); ++b) {
+                const auto gain = bands.at(b).toObject()["gain"].toObject();
+                restore(valueKey(id, gain["op"].toInt(), gain["control"].toString()));
+                bandColumn(b, 0)->layout()->addWidget(options.frozen("band", {"band.level"}));
+            }
         stack->addStretch();
         mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
                    muteKey, laneMute);
@@ -717,8 +837,7 @@ class Surface : public QWidget
     {
         if (!eqPage)
             return;
-        eqChoice->button(which)->setChecked(true);
-        eqStack->setCurrentIndex(which);
+        showEqualizer(which);
         tabs->setCurrentWidget(eqPage);
     }
     QWidget *scrolled(QHBoxLayout *&row)
@@ -752,12 +871,14 @@ class Surface : public QWidget
             eqChoice->addButton(choice, i);
             head->addWidget(choice);
             auto area = new QScrollArea;
+            area->setObjectName(QString("eq-scroll-%1").arg(i));
             area->setWidgetResizable(true);
             area->setWidget(editors[i]);
             eqStack->addWidget(area);
         }
         if (sheets()) {
             auto sheet = new QToolButton;
+            sheet->setObjectName("brick-sheet");
             sheet->setText(QObject::tr("Fiche"));
             sheet->setToolTip(QObject::tr("Ouvrir la fiche DSP de l’égaliseur"));
             connect(sheet, &QToolButton::clicked, this, [this] { options.help("output", "eq", {}); });
@@ -821,6 +942,8 @@ public:
     {
         for (const auto &key : bricks["constants"].toArray())
             constants.insert(key.toString());
+        for (const auto &key : bricks["large"].toArray())
+            large.insert(key.toString());
         for (const auto &name : bricks["tabs"].toArray())
             tabNames.append(name.toString());
         auto root = new QVBoxLayout(this);
@@ -895,9 +1018,80 @@ public:
         for (auto *s : std::as_const(scope))
             s->reset();
     }
+    // Value saved in the model for a catalog key, in the unit of its control. A setting is common to the strips but
+    // its value is not: the text says so when they differ.
+    QString savedText(const QString &key) const
+    {
+        QStringList texts;
+        auto add = [&](const QString &text) {
+            if (!texts.contains(text))
+                texts << text;
+        };
+        auto state = [](bool on) {
+            return on ? QObject::tr("Oui") : QObject::tr("Non");
+        };
+        for (int strip = 0; strip < lanes.size(); ++strip) {
+            const auto row = lane(strip);
+            const auto ops = row["ops"].toArray();
+            if (key == "mix.cue") {
+                if (const int cue = row["kind"] == "source" ? sendTo(strip, "cue") : -1; cue >= 0)
+                    add(state(!row["destinations"][cue]["mute"].toBool()));
+                continue;
+            }
+            if (key == "band.level") {
+                for (const auto &band : row["bands"].toArray()) {
+                    const auto gain = band.toObject()["gain"].toObject();
+                    const auto args = ops.at(gain["op"].toInt())["args"].toObject();
+                    const QJsonObject level{{"min", 0}, {"max", 4}, {"display", "db"}};
+                    const auto conversion = conversionOf(level, args);
+                    add(conversion.scale.text(conversion.fromAudio(args[gain["control"].toString()].toDouble())));
+                }
+                continue;
+            }
+            for (const auto &item : ops) {
+                const auto op = item.toObject();
+                const auto family = op["family"].toString();
+                if (family.isEmpty() || !key.startsWith(family + "."))
+                    continue;
+                if (key == family + ".active" && op["inserted"].toBool())
+                    add(op["bypass"].toBool() ? QObject::tr("Contourné") : QObject::tr("Actif"));
+                if (key == "output.mix.mute")
+                    add(state(row["mute"].toBool()));
+                for (const auto &entry : op["controls"].toArray()) {
+                    const auto control = entry.toObject();
+                    const auto name = control["control"].toString();
+                    if (key != family + "." + name)
+                        continue;
+                    const auto args = op["args"].toObject();
+                    const auto conversion = conversionOf(control, args);
+                    // One switch for the mute of the Mix and the one of its lane.
+                    const bool also = key == "mix.mute" && row["mute"].toBool();
+                    add(control["type"] == "boolean"
+                            ? state(also || args[name].toDouble() != 0)
+                            : conversion.scale.text(conversion.fromAudio(float(args[name].toDouble()))));
+                }
+            }
+        }
+        return texts.size() > 1 ? QObject::tr("Selon la tranche") : texts.value(0, QStringLiteral("—"));
+    }
     // Every setting that is not a constant has exactly one control, and every control found its value.
     bool coversControls() const { return !duplicate && !missing && bound == expected; }
     QTabWidget *tabWidget() const { return tabs; }
+    int shownEqualizer() const { return eqPage ? eqStack->currentIndex() : -1; }
+    void showEqualizer(int which)
+    {
+        if (!eqPage || which < 0 || which >= eqStack->count())
+            return;
+        eqChoice->button(which)->setChecked(true);
+        eqStack->setCurrentIndex(which);
+    }
+    // Scrolled content of a page: the page itself, or the equalizer of the chosen output.
+    static QScrollArea *scrollOf(QWidget *page)
+    {
+        if (page && page->objectName() == "mixer-eq-tab")
+            page = page->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly)->currentWidget();
+        return qobject_cast<QScrollArea *>(page);
+    }
     EqEditor *equalizer(int index) const { return editors.value(index); }
 };
 } // namespace Mixer

@@ -1,14 +1,14 @@
 {
   "id": "preset-1",
-  "revision": "fb2cd79f1a747fc2e52b994fb91d1632d727321bfcc502366089c7795dc4754f",
+  "revision": "2d4299eabfddb73f90d1be4f12cfda4ecf1741ce14ade7529acc7c37cd6ae9a8",
   "maquette": {
-    "revision": "fb2cd79f1a747fc2e52b994fb91d1632d727321bfcc502366089c7795dc4754f",
+    "revision": "2d4299eabfddb73f90d1be4f12cfda4ecf1741ce14ade7529acc7c37cd6ae9a8",
     "layoutRevision": "",
     "layout": {},
     "icon": ""
   },
   "executable": null,
-  "name": "Mixxx",
+  "name": "Mix",
   "columns": [
     {
       "name": "Platine 1",
@@ -179,7 +179,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-daaf2a24-65d9-4176-ba04-5197098772b9",
+            "id": "step-eed49632-d80e-4d39-9725-8b29978904d9",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -242,7 +242,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-355ce314-7aa6-4d9b-865d-308504274563",
+            "id": "step-97e01723-df5b-425b-9b95-e395889f8697",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -532,7 +532,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-adb34ab3-231e-4d83-8b11-d052aa4f4b6c",
+            "id": "step-c942bc26-ae02-42f9-8655-298e58bdea13",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -595,7 +595,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-fa708dda-de91-4e7a-a47a-fd1d688fcd3f",
+            "id": "step-8548d76a-c914-42fc-912a-5eb0102b26ab",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -885,7 +885,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-318e40cd-80c6-43f6-b441-f319496b4c1c",
+            "id": "step-e4b5187f-4004-4270-9685-27bd664e154b",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -948,7 +948,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-270d2380-c154-4570-a716-fa8a192c975e",
+            "id": "step-8a2aa7bb-934b-4396-8f14-e45251d5a30c",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1238,7 +1238,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-bfdb2ec9-c413-4421-9c3d-5519a1f7def0",
+            "id": "step-68fe1aed-16b7-4d19-bc83-fb5a7b792561",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1301,7 +1301,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-08fa4cab-d7b8-4878-ba0e-d41328946f26",
+            "id": "step-b2aa1e7f-1cca-4f54-b437-9e2aa918a894",
             "bus": 0,
             "args": {
               "enabled": 1,

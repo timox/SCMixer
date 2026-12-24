@@ -40,7 +40,7 @@ Ces constats ont été vérifiés dans le dépôt, notamment dans `qml/Theme.qml
 - **L'identité de ZestBay** : logo, accent citron `#c9e265`, nom. SCMixer garde son accent sarcelle, légèrement plus saturé (`#8fd3dc` proposé contre `#99c3cb` actuel) pour gagner en contraste sur `bgCanvas`. **Retenu par l'utilisateur le 8 décembre 2026.**
 - **L'édition des liaisons.** ZestBay est une baie de brassage où l'on tire des fils. Dans SCMixer, le routage reste **en lecture seule** (TimoxVasio). Les fils des Couloirs montrent l'ordre de traitement, pas des routes.
 - **Les menus contextuels de ports** (« Rename port », « Disconnect ») : sans objet.
-- **L'anglais** : tout est en français, virgule décimale.
+- **L'anglais** : tout est en français. Les nombres s’écrivent avec un point décimal (décision du 24 décembre 2026, qui remplace la virgule).
 - **Les paramètres bruts sans unité** (« 1.250 », « 0.800 ») : ZestBay affiche ce que donne le plugin. SCMixer, lui, connaît ses DSP et affiche des dB, des Hz et des ms (G-04).
 
 ---
@@ -78,7 +78,7 @@ Les fonds teintés (`*Faint`) se **dérivent** de la couleur de base et d'un coe
 - Barre unique de 52 px : marque, sélecteur d'espace, onglets en contrôle segmenté, **une** action principale (« + Ajouter une source »), PANIC en style destructif. → résout G-01, G-02.
 - Tranches en cartes, largeur fluide (150–200 px) ; en-tête avec pastille de catégorie, nom et badge « 2 ch » ; méta-ligne mono « Entrées 15–16 ». → V-01, V-03.
 - **Mini-chaîne libellée** : vert = active, ambre = contournée, violet = VST3. → V-02.
-- Valeurs en mono, dans des champs en creux, virgule décimale, « — » si inconnue. → G-03, V-04.
+- Valeurs en mono, dans des champs en creux, point décimal, « — » si inconnue. → G-03, V-04.
 - Sorties Master/Cue : paire affichée **en lecture seule avec un cadenas**. → V-05.
 - Barre d'état : compteurs, légende, CPU, état réel de scsynth et de TimoxVasio. → G-09.
 

@@ -80,9 +80,9 @@ Cliquez sur **Créer le transit**, puis envoyez Renoise vers *Musique*. Si vous 
 
 ## 8. Lire la réponse du Master
 
-Sur cette capture, le point 1 est un **coupe-bande** centré sur **3,03 kHz** avec une largeur de **1,02 octave**. Le creux du trait épais montre la réponse mesurée de la chaîne. Les traits fins représentent les contributions théoriques des bandes.
+Sur cette capture, le point 1 est un **coupe-bande** centré sur **3.03 kHz** avec une largeur de **1.02 octave**. Le creux du trait épais montre la réponse mesurée de la chaîne. Les traits fins représentent les contributions théoriques des bandes.
 
-[![Égaliseur du Master avec le point coupe-bande ouvert à 3,03 kHz](images/renoise-decembre/egaliseur.png)](images/renoise-decembre/egaliseur.png)
+[![Égaliseur du Master avec le point coupe-bande ouvert à 3.03 kHz](images/renoise-decembre/egaliseur.png)](images/renoise-decembre/egaliseur.png)
 
 Cette capture montre l’ancien écran **Retour à la carte**. Dans la vue unifiée, sélectionnez l’égaliseur du Master sur la carte et utilisez l’Inspecteur.
 

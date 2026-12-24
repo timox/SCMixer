@@ -87,7 +87,7 @@ Elles s'ajoutent aux règles de `refonte-graphique-agent.md`.
 - **Une seule action principale par écran**, en `accent` plein. Toutes les autres sont neutres ou discrètes. PANIC garde son style destructif propre.
 - **Police mono pour toute valeur** : dB, Hz, ms, %, compteurs, identifiants, badges. La police Sans pour le texte.
 - **Valeur inconnue = « — »**, jamais une valeur par défaut.
-- **Virgule décimale française** partout (audit G-03).
+- **Point décimal** partout, quelle que soit la langue du système (décision du 24 décembre 2026, qui remplace la virgule de l’audit G-03). Formatage par `Theme.decimal` et `Theme.formatValue`, jamais par `Qt.locale()`.
 - **Le routage reste en lecture seule.** Les fils des Couloirs montrent l'ordre de traitement, pas des routes. Aucune édition de route n'est ajoutée.
 - **Chaque réglage affiché mène à sa fiche DSP** (`AGENTS.md`). Le bouton « Fiche » des cartes et l'onglet « Fiche DSP » des pages d'étape en sont le point d'entrée.
 - **Rien n'est repris de l'identité de ZestBay** : ni logo, ni accent citron, ni nom.

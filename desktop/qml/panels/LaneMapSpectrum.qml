@@ -36,7 +36,7 @@ Rectangle {
         const key = field[1], value = frame?.[key];
         const unit = compact ? field[4] : field[2];
         const number = key === "dcOffset" ? value * 100 : value;
-        const text = Number.isFinite(value) ? number.toLocaleString(Qt.locale(), "f", field[3])
+        const text = Number.isFinite(value) ? Theme.decimal(number, field[3])
                    : key === "momentaryLufs" && value === null ? "−∞" : "—";
         return unit ? text + " " + unit : text;
     }

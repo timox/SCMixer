@@ -65,7 +65,7 @@ Vérifie chaque constat ci-dessous dans le code de `main` et dans l'application 
 | C4 | Les bandes sont des boîtes imbriquées côte à côte, avec des liens qui repartent en arrière. La Somme se trouve en bas, sous la barre d'aide. | `LaneRow.qml` l. 329–366 |
 | C5 | Deux styles de lien coexistent : rails de couleur et traits pointillés. | `LaneCanvasLinks.qml`, `LaneRow.qml` |
 | C6 | Le lien « Mix » aboutit sur « Cue » barré. | capture, `LaneDestinations.qml` |
-| C7 | Les gains s'affichent en linéaire (« 1.00 », « Mélange −1.00 ») avec un point décimal au lieu d'une virgule et du dB. | `Theme.formatValue`, `LanePresentation.js` |
+| C7 | Les gains s'affichent en linéaire (« 1.00 », « Mélange −1.00 ») au lieu du dB. Le point décimal est la règle depuis le 24 décembre 2026. | `Theme.formatValue`, `LanePresentation.js` |
 | C8 | Le répartiteur affiche une coupure à 10 Hz (bande Grave 0–10 Hz). Le moteur a pourtant 1 000 Hz par défaut pour 2 bandes (`engine/src/session/lane-steps.js`, l. 131–137). **À établir** : valeur saisie dans le champ « coupures » de `LaneLibrary.qml` (l. 213–221), erreur d'unité (kHz lu comme Hz) ou défaut côté client. | `LaneLibrary.qml`, `LaneView.qml` `insert()` l. 324–350, session enregistrée |
 | C9 | Environ 60 boutons sont visibles pour deux couloirs, et le badge « SC » se répète sur chaque carte. | capture |
 | C10 | La barre de la vue occupe deux rangées en plus du titre. | `LaneView.qml` |
@@ -123,7 +123,7 @@ Refais la mesure de l'étape 0 avec 30 sources et compare les deux. Retire le co
   **Ne choisis pas.** Le lot 0 compare les deux sur : licence, compatibilité Qt 6 et style Basic, dépendance de build Windows, capacité à respecter les jetons sans style en dur, coût de 30 groupes. Il présente ensuite la comparaison à l'utilisateur, qui décide.
 - **Disposition automatique** des groupes et des nœuds : algorithme simple maison, ou bibliothèque de mise en page. À proposer, pas à trancher.
 - **C8** : si la coupure à 10 Hz vient d'un défaut ou d'une unité mal lue, la correction touche le client ou le moteur. Signale-la, avec la preuve, avant de corriger.
-- **C7** (dB et virgule) touche le formatage commun (`Theme.formatValue`), utilisé ailleurs que dans la carte. Signale l'étendue avant de le changer.
+- **C7** (dB) touche le formatage commun (`Theme.formatValue`), utilisé ailleurs que dans la carte. Signale l'étendue avant de le changer.
 - **Où garder l'état « masqué »** : dans les réglages locaux de la vue (propre à ce poste) ou dans la session (suit les presets et les autres postes, mais demande un champ côté moteur qui n'a aucun effet audio). Présente les deux à l'utilisateur ; ne choisis pas.
 - **Étendue hors de la carte** (C11) : la même distinction vaut partout où une étape est montrée (Console, mini-chaînes, carte des signaux). Liste ces endroits dans le rapport du lot 0 ; ce chantier ne corrige que la carte.
 - **Lecture d'un seul couloir.** Si l'API n'offre pas de lecture d'un seul couloir, la mise à jour ciblée demande une route moteur. Signale-le ; en attendant, relis tout mais n'applique que le couloir désigné.

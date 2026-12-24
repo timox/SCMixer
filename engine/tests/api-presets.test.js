@@ -150,17 +150,17 @@ test('presets : suppression, inconnu, nom invalide, moteur arrêté', async (t) 
   assert.equal(r.body.error.code, 'ENGINE_NOT_RUNNING');
 });
 
-test('Mixxx crée un modèle indépendant, quatre paires et deux traitements par platine', async (t) => {
+test('Mix crée un modèle indépendant, quatre paires et deux traitements par platine', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const post = (path, body) => h.call('POST', '/api/presets' + path, body);
   const before = (await h.call('GET', '/api/state')).body;
-  const saved = await post('', { name: 'Mixxx', template: 'fourStereo' });
+  const saved = await post('', { name: 'Mix', template: 'fourStereo' });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   assert.equal(saved.body.withOutputs, true);
   const copies = await Promise.all([
-    post('', { name: 'Mixxx', template: 'fourStereo' }),
-    post('', { name: 'Mixxx', template: 'fourStereo' }),
+    post('', { name: 'Mix', template: 'fourStereo' }),
+    post('', { name: 'Mix', template: 'fourStereo' }),
   ]);
   for (const copy of copies) {
     assert.equal(copy.status, 200);
@@ -219,7 +219,7 @@ test('Mixeur par paires : entrée séparée par tranche vers le même Master, d�
   const { a, b } = await sessionWithAB(h);
   const pairs = [13, 9, 11, 15];
   const src = await h.call('POST', '/api/sources', {
-    name: 'Mixxx',
+    name: 'Mix',
     inputs: pairs.map((first) => ({ first, width: 2, name: 'DJ ' + first })),
   });
   assert.equal(src.status, 201, JSON.stringify(src.body).slice(0, 200));
@@ -443,7 +443,7 @@ test('Maquette Mixer : compresseurs par platine, entrées groupées et paires s�
     assert.equal(result.status, 200, JSON.stringify(result.body));
     return result.body.graph;
   };
-  const stock = await post({ name: 'Mixxx · 4 platines', template: 'fourStereo' });
+  const stock = await post({ name: 'Mix · 4 platines', template: 'fourStereo' });
   assert.equal(stock.status, 201);
   assert.equal((await h.call('POST', '/api/presets/' + stock.body.id + '/apply')).status, 200);
   const lanes = (await h.call('GET', '/api/lanes')).body.filter((lane) => lane.kind === 'source');
@@ -470,7 +470,7 @@ test('Maquette Mixer : compresseurs par platine, entrées groupées et paires s�
 
   for (const { id } of h.store.load().sources) assert.equal((await h.call('DELETE', '/api/sources/' + id)).status, 204);
   const source = await h.call('POST', '/api/sources', {
-    name: 'Mixxx groupé',
+    name: 'Mix groupé',
     inputs: [9, 11, 13, 15].map((first) => ({ first, width: 2 })),
   });
   assert.equal(source.status, 201);
@@ -627,7 +627,7 @@ test('Portable : répartiteur contourné, côtés des voies au Mix, réglages fi
 test('Modèle JSON : maquette révisée, export validé et exécutable rattaché à la bonne révision', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
-  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mixxx', template: 'fourStereo' });
+  const { body: created } = await h.call('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
   const events = [];
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
@@ -683,10 +683,11 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       probe: 'spectrum',
       tabs: ['Filtre'],
       dsp: {
-        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800' },
+        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800', order: [vcfId + '.mxVar1'] },
         'output.mix': { fader: 'led' },
       },
       constants: [eqId + '.mxVar1', 'input.dcBlock'],
+      large: [vcfId + '.mxVar0', 'mix.balance'],
       labels: { [eqId + '.mxVar0']: 'Basses', 'mix.volume': 'Volume' },
       sheets: false,
     },
@@ -706,6 +707,16 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, dsp: { [vcfId]: { color: 'orange' } } },
     { ...layout.interface, knob: 'knob' },
     { ...layout.interface, dsp: { 'output.eq': { label: 'EQ' } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [vcfId + '.active'] } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [eqId + '.mxVar0'] } } },
+    { ...layout.interface, dsp: { [vcfId]: { order: [vcfId + '.mxVar0', vcfId + '.mxVar0'] } } },
+    { ...layout.interface, dsp: { mix: { order: ['mix.volume'] } } },
+    { ...layout.interface, dsp: { mix: { order: ['mix.mute'] } } },
+    { ...layout.interface, dsp: { 'output.eq': { order: ['output.eq.eqLow'] } } },
+    { ...layout.interface, large: ['mix.useSplay'] },
+    { ...layout.interface, large: ['mix.volume'] },
+    { ...layout.interface, large: ['output.eq.eqLow'] },
+    { ...layout.interface, large: ['mix.balance', 'mix.balance'] },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));
@@ -774,7 +785,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     model: exported.body.model,
     run: '12345',
     version: '1.0.0-build.12',
-    executable: 'SCMixer-Mixxx-1.0.0-build.12.exe',
+    executable: 'SCMixer-Mix-1.0.0-build.12.exe',
   };
   assert.equal(
     (await h.call('PUT', modelPath + '/executable', { ...executable, model: { ...executable.model, id: 'preset-99' } }))
@@ -808,7 +819,13 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     {
       interface: {
         tabs: ['Filtres'],
-        dsp: { eq: { tab: 1, knob: 'arc' }, vcf: { tab: 1 }, multiband: { tab: 1 }, input: { knob: 'drag' } },
+        dsp: {
+          eq: { tab: 1, knob: 'arc', order: ['eq.bass', 'eq.air', 'eq.enabled'] },
+          vcf: { tab: 1 },
+          multiband: { tab: 1 },
+          input: { knob: 'drag' },
+        },
+        large: ['eq.bass', 'mix.level', 'multiband.low.gain'],
         constants: ['eq.air', 'eq.enabled', 'vcf.resonance', 'mix.level', 'output.eq', 'multiband.low.bypass'],
       },
       columnOrder: [0, 1, 2, 3],
@@ -816,7 +833,7 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     bricks,
   );
   assert.deepEqual(migrated.interface.dsp, {
-    [eq]: { tab: 1, knob: 'arc' },
+    [eq]: { tab: 1, knob: 'arc', order: [key(eq, 'bassDb'), key(eq, 'airDb')] },
     [vcf]: { tab: 1 },
     input: { knob: 'drag' },
   });
@@ -827,6 +844,7 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
     'mix.volume',
     'output.eq.eqBypass',
   ]);
+  assert.deepEqual(migrated.interface.large, [key(eq, 'bassDb')]);
   assert.deepEqual(migrated.columnOrder, [0, 1, 2, 3]);
   assert.doesNotThrow(() => validatePortableLayout(model.graph, bricks, { layout: migrated, icon: '' }));
 });

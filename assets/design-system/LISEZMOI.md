@@ -3,12 +3,14 @@
 Référence : dépôt timox/SCMixer, `main@b8114b4`. Thème Ardoise. Cette archive remplace intégralement `assets/design-system/`.
 
 - `design-system/` : copie exacte du design system publié (tokens.json, sections .md, composants et maquettes avec preview.html, assets : logos, captures, graphe audio).
-- `consignes-agents/` : 19 fichiers : 17 consignes pour les agents, la référence d'utilisation `systeme-de-design-scmixer.md`, et `scmixer-instructions-consolidees.md`, qui réunit le tout dans l'ordre d'exécution (18 parties).
+- `consignes-agents/` : 24 fichiers : 22 consignes pour les agents, la référence d'utilisation `systeme-de-design-scmixer.md`, et `scmixer-instructions-consolidees.md`, qui réunit le tout dans l'ordre d'exécution (18 parties).
 - `maquettes/` : maquettes autonomes 1 à 10, toutes (HTML avec tokens intégrés + PNG) et planche GraphBadge v2.
 - `rendus/` : rendus PNG de chaque composant et maquette du design system.
 - `references/` : images de référence déjà présentes dans le dépôt (inchangées).
 
 Point d'entrée humain : `consignes-agents/systeme-de-design-scmixer.md`. Point d'entrée agent : `consignes-agents/scmixer-instructions-consolidees.md`.
+
+**24 décembre 2026 · éditeur de maquette portable, point décimal.** Sélection liée entre la structure et la surface, ordre et taille des commandes, reprise d'une autre maquette ; point décimal dans toute l'application, qui remplace la virgule. Consigne : `consignes-agents/editeur-maquette-agent.md`.
 
 **12 décembre 2026, après essai · une carte par couloir.** Proposition B retenue : règles dans `design-system/couloirs.md` § 10, maquettes dans `docs/design/couloirs-carte-2026-12-12/proposition-b/`, consigne `consignes-agents/carte-couloirs-b-agent.md`.
 

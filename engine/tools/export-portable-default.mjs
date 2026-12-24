@@ -1,4 +1,4 @@
-// Modèle portable par défaut (experiments/qt-faust/portable/default-model.json) : le modèle Mixxx quatre platines,
+// Modèle portable par défaut (experiments/qt-faust/portable/default-model.json) : le modèle Mix quatre platines,
 // exporté comme POST /api/models/{id}/export, sans maquette ni référence. Le test portable-default.test.js vérifie
 // que le fichier du dépôt suit le moteur.
 import { writeFileSync } from 'node:fs';

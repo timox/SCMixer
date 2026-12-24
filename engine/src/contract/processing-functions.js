@@ -123,7 +123,7 @@ function eqFunctions(extraBands) {
           derived(
             'a0, a1, a2, b1, b2',
             [`${band}Freq`, `${band}Bandwidth`, `${band}Q`, `${band}Gain`, ...shapes, `${band}Steep`],
-            'Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1,96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.',
+            'Coefficients de la première section, calculés à chaque bloc de contrôle par ~mxEqPointCoefs avec les formules de R. Bristow-Johnson, celles de BPeakEQ (cloche), BBandStop (coupe-bande), BHiPass et BLowPass (passe-haut et passe-bas), BLowShelf et BHiShelf (plateaux). Pour la cloche, la largeur en octaves devient rq = 2 sinh(ln(2)/2 × largeur × w/sin(w)). Le passe-bande prend α = sin(w) × rq/2 : ses limites à −3 dB coïncident avec celles du coupe-bande. Le Q règle la résonance des passe-haut et passe-bas et la pente S des plateaux (rs = 1/Q, borné à 1 − 1.96/(A + 1/A) au moins pour que le filtre reste stable aux pentes extrêmes). Select.kr retient le jeu de la forme choisie.',
             {
               project:
                 'Fréquence limitée à 45 % de la fréquence d’échantillonnage (marge choisie par rapport à Nyquist). Un SOS.ar unique remplace les filtres en parallèle des trois anciennes bandes : un seul filtre calcule le signal quelle que soit la forme.',
@@ -245,7 +245,7 @@ function sourceMixFunctions() {
       'SendPeakRMS.kr',
       signal('sig', 'Chaque canal stéréo après le gain et le muet de sa destination Master ou Cue.'),
       fixed('replyRate', 'Cadence des vu-mètres SCMixer.', '10 Hz.'),
-      fixed('peakLag', 'Décroissance des crêtes.', '0,25 s.'),
+      fixed('peakLag', 'Décroissance des crêtes.', '0.25 s.'),
       fixed('cmdName', 'Adresse OSC de ces niveaux.', '/mx/lane-meter'),
       signal('replyID', 'Indice du canal mesuré dans la destination.'),
     ),
@@ -361,7 +361,7 @@ export function fixedStageImplementations(extraBands, cascades) {
           'PitchShift.ar',
           audio,
           direct('windowSize', 'windowSize', 'Change la durée des grains. Modifier cette fenêtre recrée le nœud.', {
-            project: 'Maximum choisi de 0,2 s.',
+            project: 'Maximum choisi de 0.2 s.',
             supercollider: 'Taille fixée à la création du PitchShift.',
           }),
           derived('pitchRatio', ['semitones'], 'Décale la hauteur selon 2^(demi-tons / 12).'),
@@ -673,7 +673,7 @@ export const INTERNAL_SYNTH_DEFS = {
       'SendPeakRMS.kr',
       signal('sig', 'Signal multicanal mesuré sur le bus de bande ou de couloir.'),
       fixed('replyRate', 'Cadence des mètres du moteur.', '10 messages par seconde.'),
-      fixed('peakLag', 'Décroissance de la crête.', '0,25 seconde comme les mètres de source.'),
+      fixed('peakLag', 'Décroissance de la crête.', '0.25 seconde comme les mètres de source.'),
       fixed('cmdName', 'Adresse OSC du relais de couloir.', '/mx/lane-meter'),
       fixed('replyID', 'Le relais associe le nœud à la cible et regroupe les canaux.', '−1 pour un relevé multicanal.'),
     ),
@@ -759,7 +759,7 @@ export const INTERNAL_SYNTH_DEFS = {
       'SendPeakRMS.kr',
       signal('in', 'Signal après gain.'),
       fixed('replyRate', 'Cadence du vumètre.', '10 Hz.'),
-      fixed('peakLag', 'Décroissance des crêtes.', '0,25 s.'),
+      fixed('peakLag', 'Décroissance des crêtes.', '0.25 s.'),
     ),
     LAG_FUNCTION,
   ],
@@ -827,7 +827,7 @@ export const INTERNAL_SYNTH_DEFS = {
       'SendPeakRMS.kr',
       derived('sig', ['levelDb', 'mute'], 'Canal de la destination après sommation, gain et sourdine.'),
       fixed('replyRate', 'Cadence SCMixer.', '10 Hz.'),
-      fixed('peakLag', 'Décroissance des crêtes.', '0,25 s.'),
+      fixed('peakLag', 'Décroissance des crêtes.', '0.25 s.'),
       fixed('cmdName', 'Adresse OSC de ces niveaux.', '/mx/lane-meter'),
       derived('replyID', ['channelMap'], 'Indice du canal mesuré dans la destination.'),
     ),
@@ -885,7 +885,7 @@ export const INTERNAL_SYNTH_DEFS = {
         'Une cadence plus élevée donne un vumètre plus réactif et augmente les messages.',
         '10 mesures par seconde.',
       ),
-      fixed('peakLag', 'Temps de décroissance de la crête.', '0,25 s.'),
+      fixed('peakLag', 'Temps de décroissance de la crête.', '0.25 s.'),
     ),
   ],
   'mx_viz_{width}': [
@@ -915,7 +915,7 @@ export const INTERNAL_SYNTH_DEFS = {
       ['BPF.ar'],
       audio,
       fixed('freq', 'Centre de chacune des bandes mesurées.', '31 fréquences espacées d’un tiers d’octave.'),
-      fixed('rq', 'Règle la largeur et le recouvrement des bandes.', 'Inverse de Q choisi de 0,2316.'),
+      fixed('rq', 'Règle la largeur et le recouvrement des bandes.', 'Inverse de Q choisi de 0.2316.'),
     ),
     group(
       'LPF.ar / SendReply.kr',
@@ -977,7 +977,7 @@ export const INTERNAL_SYNTH_DEFS = {
     group(
       'Analyse spectrale',
       ['LocalBuf.new', 'FFT.new'],
-      fixed('numFrames', 'Taille de la FFT.', '1024 à 44,1 et 48 kHz, 2048 à 88,2 et 96 kHz selon BeatTrack.'),
+      fixed('numFrames', 'Taille de la FFT.', '1024 à 44.1 et 48 kHz, 2048 à 88.2 et 96 kHz selon BeatTrack.'),
       audio,
     ),
     group(
@@ -1013,7 +1013,7 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed(
         'rq',
         'Règle la largeur et le recouvrement des bandes.',
-        'Inverse de Q choisi de 0,2316, comme l’analyseur Master.',
+        'Inverse de Q choisi de 0.2316, comme l’analyseur Master.',
       ),
     ),
     group(
@@ -1058,7 +1058,7 @@ export const INTERNAL_SYNTH_DEFS = {
       fixed(
         'numsamp',
         'Puissance moyenne pour le niveau momentané en LUFS.',
-        'Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0,691 + 10 log10(P).',
+        'Fenêtre glissante de 400 ms en échantillons, selon EBU Mode. Conversion par le relais : −0.691 + 10 log10(P).',
       ),
     ),
     group(
@@ -1085,7 +1085,7 @@ export const INTERNAL_SYNTH_DEFS = {
       ['SinOsc.ar', 'Mix.new'],
       fixed('freq', 'Fréquences du signal d’essai, distinctes pour les trois bandes.', '100, 1 000 et 8 000 Hz.'),
       fixed('phase', 'Fixe la phase de départ des sinusoïdes.', '0 radian.'),
-      fixed('mul', 'Règle l’amplitude de chaque sinusoïde.', '0,25.'),
+      fixed('mul', 'Règle l’amplitude de chaque sinusoïde.', '0.25.'),
     ),
   ],
   mx_bench_dynamics_meter: [
@@ -1093,13 +1093,13 @@ export const INTERNAL_SYNTH_DEFS = {
       'SendPeakRMS.kr',
       signal('in', 'RMS stéréo calculé comme racine de la moyenne des deux puissances.'),
       fixed('replyRate', 'Cadence de la mesure d’essai.', '1 Hz.'),
-      fixed('peakLag', 'Temps de décroissance de la crête.', '0,25 s.'),
+      fixed('peakLag', 'Temps de décroissance de la crête.', '0.25 s.'),
     ),
   ],
   mx_eqlab_noise: [
     fn(
       'PinkNoise.ar',
-      fixed('mul', 'Niveau du bruit d’excitation envoyé au banc.', 'Amplitude 0,2 par défaut, sans commande publique.'),
+      fixed('mul', 'Niveau du bruit d’excitation envoyé au banc.', 'Amplitude 0.2 par défaut, sans commande publique.'),
     ),
   ],
   mx_eqlab_legacy: [
@@ -1110,7 +1110,7 @@ export const INTERNAL_SYNTH_DEFS = {
         derived(
           key,
           [key],
-          'Convertit le réglage de 0 à 1 en gain entre 0,5 et 2. Le produit des trois gains est appliqué deux fois.',
+          'Convertit le réglage de 0 à 1 en gain entre 0.5 et 2. Le produit des trois gains est appliqué deux fois.',
         ),
       ),
       fixed('lagTime', 'Lisse les mouvements des réglages d’essai.', '50 ms.'),
@@ -1118,9 +1118,9 @@ export const INTERNAL_SYNTH_DEFS = {
   ],
   mx_eqlab_threeband: [
     ...[
-      ['BLowShelf.ar', 'low', '80 Hz, rs = 0,5'],
-      ['BPeakEQ.ar', 'mid', '1 000 Hz, rq = 0,7'],
-      ['BHiShelf.ar', 'high', '8 000 Hz, rs = 0,5'],
+      ['BLowShelf.ar', 'low', '80 Hz, rs = 0.5'],
+      ['BPeakEQ.ar', 'mid', '1 000 Hz, rq = 0.7'],
+      ['BHiShelf.ar', 'high', '8 000 Hz, rs = 0.5'],
     ].map(([name, key, values]) =>
       fn(
         name,
@@ -1150,7 +1150,7 @@ export const INTERNAL_SYNTH_DEFS = {
       signal('right', 'Canal droit silencieux produit par DC.ar(0).'),
       fixed('thresholdDb', 'Seuil de compression du nœud de test.', '−20 dB.'),
       fixed('slopeBelow', 'Pente sous le seuil du nœud de test.', '1.'),
-      fixed('slopeAbove', 'Pente au-dessus du seuil du nœud de test.', '0,25.'),
+      fixed('slopeAbove', 'Pente au-dessus du seuil du nœud de test.', '0.25.'),
       fixed('attackMs', 'Attaque du nœud de test.', '10 ms.'),
       fixed('releaseMs', 'Relâchement du nœud de test.', '100 ms.'),
     ),

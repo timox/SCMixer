@@ -48,7 +48,7 @@ class ProfileTest(unittest.TestCase):
             folder = Path(".")
             generate("", folder)
             first = stamp(folder)
-            self.assertIn("4x2-input-from-Mixxx-2EQ-output-Master-and-Cue", first.name)
+            self.assertIn("4x2-input-from-Mix-2EQ-output-Master-and-Cue", first.name)
             self.assertTrue(first.name.endswith("-build.42.exe"))
             os.environ["GITHUB_RUN_ATTEMPT"] = "2"
             retry = stamp(folder)
@@ -137,7 +137,9 @@ class ProfileTest(unittest.TestCase):
             known = families(graph)
             eq = next(f for f in known if f.startswith("variant."))
             layout = dict(interface=dict(knob="needle", fader="led", tabs=["Effets"], sheets=False,
-                                         dsp={eq: dict(tab=1, knob="dots", label="EQ de platine", color="#ff8800")},
+                                         dsp={eq: dict(tab=1, knob="dots", label="EQ de platine", color="#ff8800",
+                                                       order=[eq + ".mxVar2", eq + ".mxVar0"])},
+                                         large=[eq + ".mxVar1", "mix.balance"],
                                          labels={"mix.volume": "Volume"},
                                          constants=[eq + ".active", "input.dcBlock"]),
                           columnOrder=[3, 2, 1, 0], columnLabels={"0": "A"})
@@ -145,7 +147,12 @@ class ProfileTest(unittest.TestCase):
             self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
             for bad in [dict(dsp={"mix": dict(tab=1)}), dict(dsp={"multiband": {}}), dict(constants=["eq.body"]),
                         dict(tabs=["A", "A"]), dict(knob="dial"), dict(dsp={eq: dict(tab=2)}),
-                        dict(dsp={eq: dict(color="orange")}), dict(dsp={"output.eq": dict(label="EQ")}), dict(labels={"mix.missing": "X"}), dict(sheets="non")]:
+                        dict(dsp={eq: dict(color="orange")}), dict(dsp={"output.eq": dict(label="EQ")}), dict(labels={"mix.missing": "X"}), dict(sheets="non"),
+                        dict(dsp={eq: dict(order=[eq + ".active"])}), dict(dsp={eq: dict(order=["mix.balance"])}),
+                        dict(dsp={eq: dict(order=[eq + ".mxVar0"] * 2)}), dict(dsp={"mix": dict(order=["mix.volume"])}),
+                        dict(dsp={"mix": dict(order=["mix.mute"])}), dict(dsp={"output.eq": dict(order=["output.eq.eqLow"])}),
+                        dict(large=["mix.useSplay"]), dict(large=["mix.volume"]), dict(large=["output.eq.eqLow"]),
+                        dict(large=["mix.balance"] * 2), dict(large="mix.balance")]:
                 with self.assertRaises(ValueError):
                     generate(json.dumps(default() | dict(layout=dict(interface=bad))), out)
             for bad in [dict(columnOrder=[0, 1]), dict(columnLabels={"4": "X"}), dict(labels={"gain": "Trim"})]:

@@ -60,12 +60,12 @@ quint64 Presets::save(const QString &name)
     return request;
 }
 
-quint64 Presets::saveModel(const QString &name, bool mixxx, const QVariantList &probes)
+quint64 Presets::saveModel(const QString &name, bool decks, const QVariantList &probes)
 {
     const quint64 request = ++m_save;
-    const auto kind = mixxx ? QStringLiteral("fourStereo") : QStringLiteral("session");
+    const auto kind = decks ? QStringLiteral("fourStereo") : QStringLiteral("session");
     QVariantMap fields{{"name", name}, {"template", kind}};
-    if (!mixxx)
+    if (!decks)
         fields.insert("probes", probes);
     mutate(ApiRoutes::postPresets(), fields, request);
     return request;

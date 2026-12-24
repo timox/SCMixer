@@ -466,8 +466,13 @@ int main(int argc, char *argv[])
                     const auto route = action == MixerPreview::ModelAction::Save ? ApiRoutes::putModelsByIdLayout(id)
                         : action == MixerPreview::ModelAction::Export            ? ApiRoutes::postModelsByIdExport(id)
                         : action == MixerPreview::ModelAction::Build             ? ApiRoutes::postModelsByIdBuild(id)
-                                                                     : ApiRoutes::putModelsByIdExecutable(id);
-                    api.request(route, owner, std::move(done), body);
+                        : action == MixerPreview::ModelAction::Models            ? ApiRoutes::getModels()
+                        : action == MixerPreview::ModelAction::Model
+                        ? ApiRoutes::getModelsById(body.value("id").toString())
+                        : ApiRoutes::putModelsByIdExecutable(id);
+                    const bool reads
+                        = action == MixerPreview::ModelAction::Models || action == MixerPreview::ModelAction::Model;
+                    api.request(route, owner, std::move(done), reads ? QVariantMap{} : body);
                 });
             preview->observeModel(api, id);
             preview->setAttribute(Qt::WA_DeleteOnClose);

@@ -1,68 +1,41 @@
 #pragma once
-#include <memory>
 #include <QtEndian>
-#include <QColorDialog>
-#include <QLineEdit>
-#include <QScrollBar>
 #include "ApiClient.h"
-#include "../../experiments/qt-faust/portable/MixerSurface.h"
+#include "MaquetteEditor.h"
 
-// Preview uses a local copy of the sound parameters. The API owns model metadata and exports.
+// Window of a portable model: its maquette, saved in the engine, then its export and its build. The API owns the
+// model, its revisions and its exports; the preview plays on a local copy of the sound parameters.
 class MixerPreview : public QDialog
 {
 public:
-    enum class ModelAction { Save, Export, Executable, Build };
+    // Models lists them, Model reads the one named by "id" in the body: both serve the reuse of another maquette.
+    enum class ModelAction { Save, Export, Executable, Build, Models, Model };
     using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
+    enum class Leave { Save, Discard, Stay };
 
 private:
     ModelRequest requestModel;
     QString modelRevision, layoutRevision;
-    QJsonObject executable;
+    QJsonObject executable, circuit;
     bool pending = false;
-    bool dirty = false;
     bool conflicted = false;
+    bool closing = false;
+    // Maquette sent to the engine, until its event comes back: edits made meanwhile are not a conflict.
+    std::optional<QJsonObject> sent;
+    QByteArray sentIcon;
     QString synchronization;
     quint64 snapshotTicket = 0;
-    std::function<void()> modelDisplayed;
-
-    QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
-
-    std::unique_ptr<Mixer::ValueStore> values;
-    // Portable graph (GET /api/models/{id}, field portable), with the preview of the strips (columns).
-    QJsonObject graph, circuit, eqContract;
-    // Catalog of the portable DSP families and of their parameters, published by GET /api/models/{id}.
-    QJsonArray catalog;
+    std::function<void()> modelDisplayed, saveMaquette;
+    MaquetteEditor *editor = nullptr;
     QStringList problems;
-    QString modelName;
+    QString modelName, modelId;
     QString sourceVersion;
-    QJsonObject layoutOptions;
-    QByteArray icon;
-    QObject *theme;
-    std::function<bool(QString, QString, QString)> openSheet;
-    QScrollArea *scroll;
     std::function<void(const QString &)> reportError;
 
-    static constexpr int iconLimit = 40 * 1024;
-
-    static bool validIcon(const QByteArray &bytes)
-    {
-        if (bytes.size() < 6 || bytes.size() > iconLimit)
-            return false;
-        const auto data = bytes.constData();
-        const int count = qFromLittleEndian<quint16>(data + 4);
-        const auto tableEnd = 6 + 16 * count;
-        if (qFromLittleEndian<quint16>(data) || qFromLittleEndian<quint16>(data + 2) != 1 || count == 0
-            || tableEnd > bytes.size())
-            return false;
-        for (int i = 0; i < count; ++i) {
-            const auto entry = data + 6 + 16 * i;
-            const auto length = qFromLittleEndian<quint32>(entry + 8);
-            const auto offset = qFromLittleEndian<quint32>(entry + 12);
-            if (!length || offset < quint32(tableEnd) || quint64(offset) + length > quint64(bytes.size()))
-                return false;
-        }
-        return true;
-    }
+    QVariantMap revisions() const { return {{"revision", modelRevision}, {"layoutRevision", layoutRevision}}; }
+    bool unsaved() const { return editor && editor->document.dirty(); }
+    // The maquette on screen is the one the engine holds for this revision.
+    bool associated() const { return editor && !layoutRevision.isEmpty() && !unsaved(); }
 
     static QString installedVersion()
     {
@@ -75,23 +48,12 @@ private:
         return QCoreApplication::applicationVersion();
     }
 
-    static QJsonArray displayOrder(const QJsonObject &presentation, qsizetype count)
+    static QByteArray iconOf(const QJsonObject &maquette)
     {
-        const auto order = presentation["columnOrder"].toArray();
-        QSet<int> indices;
-        for (const auto &entry : order) {
-            const int index = entry.toInt(-1);
-            if (index >= 0 && index < count)
-                indices.insert(index);
-        }
-        if (order.size() == count && indices.size() == count)
-            return order;
-        QJsonArray initial;
-        for (qsizetype i = 0; i < count; ++i)
-            initial.append(int(i));
-        return initial;
+        return QByteArray::fromBase64(maquette["icon"].toString().toLatin1());
     }
 
+    // Circuit that cannot be compiled: its strips and their steps, without controls.
     QWidget *buildCircuit(const QJsonObject &presentation) const
     {
         auto body = new QWidget;
@@ -109,9 +71,7 @@ private:
             }
         };
         auto inputs = circuit["columns"].toArray();
-        const auto order = displayOrder(presentation, inputs.size());
-        for (const auto &index : order) {
-            const auto i = index.toInt();
+        for (qsizetype i = 0; i < inputs.size(); ++i) {
             const auto strip = inputs.at(i).toObject();
             auto box = new QGroupBox(columnLabels[QString::number(i)].toString(strip["name"].toString()));
             box->setObjectName("circuit-column");
@@ -140,638 +100,6 @@ private:
         return body;
     }
 
-    QWidget *makePreview(const QJsonObject &presentation, std::unique_ptr<Mixer::ValueStore> &data,
-                         Mixer::Surface *&mixer)
-    {
-        mixer = nullptr;
-        if (graph["lanes"].toArray().isEmpty())
-            return buildCircuit(presentation);
-        // Each preview works on its own copy of the model's values: the API owns the model.
-        data = std::make_unique<Mixer::ValueStore>(graph);
-        Mixer::Options options;
-        options.theme = theme;
-        options.layout = presentation;
-        options.graph = graph;
-        options.modelName = modelName;
-        options.sourceVersion = sourceVersion;
-        options.eqContract = eqContract;
-        options.bind = [store = data.get()](const QString &key) {
-            return store->bind(key);
-        };
-        // Each frame opens the DSP sheet served by the engine for its step.
-        options.help = [this](const QString &scope, const QString &stage, const QString &field) {
-            if (!openSheet(scope, stage, field))
-                QMessageBox::warning(this, tr("Fiche DSP"),
-                                     tr("Fiche « %1 » indisponible. Vérifiez la connexion au moteur.").arg(stage));
-        };
-        mixer = new Mixer::Surface([] {}, options);
-        const auto lanes = graph["lanes"].toArray();
-        for (qsizetype i = 0; i < lanes.size(); ++i) {
-            mixer->scope[i]->setProperty("numeric", true);
-            const auto lane = lanes.at(i).toObject();
-            QStringList channels;
-            for (const auto &channel : lane["inputs"].toArray())
-                channels << QString::number(channel.toInt());
-            for (const auto &item : lane["destinations"].toArray()) {
-                const auto dest = item.toObject();
-                if (dest.contains("physical"))
-                    channels << QString("%1–%2")
-                                    .arg(dest["physical"].toInt())
-                                    .arg(dest["physical"].toInt() + dest["width"].toInt() - 1);
-            }
-            if (!channels.isEmpty())
-                mixer->pair(int(i), channels.join(lane["kind"] == "source" ? "," : " · "));
-        }
-        return mixer;
-    }
-
-    void rebuildSurface()
-    {
-        delete scroll->takeWidget();
-        scroll->setWidget(makePreview(layoutOptions, values, surface));
-    }
-
-    // Step 1 of the portable: variants of the bricks, tabs, tab of each DSP and parameters kept as constants.
-    // The DSP families and their parameters come from the engine catalog (GET /api/models/{id}).
-    bool editLayout()
-    {
-        QDialog dialog(this);
-        const auto openedRevision = layoutRevision;
-        dialog.setWindowTitle(tr("Modifier la maquette"));
-        auto content = new QVBoxLayout(&dialog);
-        auto split = new QSplitter(Qt::Horizontal);
-        split->setChildrenCollapsible(false);
-        content->addWidget(split, 1);
-        auto controlsScroll = new QScrollArea;
-        controlsScroll->setWidgetResizable(true);
-        controlsScroll->setMinimumWidth(340);
-        auto controls = new QWidget;
-        auto deck = new QVBoxLayout(controls);
-        controlsScroll->setWidget(controls);
-        split->addWidget(controlsScroll);
-        auto presentation = new QWidget;
-        auto panel = new QVBoxLayout(presentation);
-        panel->setContentsMargins(0, 0, 0, 0);
-        split->addWidget(presentation);
-        split->setStretchFactor(1, 1);
-
-        const auto saved = layoutOptions["interface"].toObject();
-        QSet<QString> constants;
-        for (const auto &key : saved["constants"].toArray())
-            constants.insert(key.toString());
-        auto variants = [](QComboBox *box, const QStringList &labels, const QStringList &values, bool inherit) {
-            if (inherit)
-                box->addItem(tr("Comme le reste"), QString());
-            for (int i = 0; i < labels.size(); ++i)
-                box->addItem(labels[i], values[i]);
-        };
-        const QStringList knobLabels{tr("Classique"), tr("Valeur à glisser"), tr("Valeur avec − et +"),
-                                     tr("Grand arc"), tr("Anneau de points"), tr("Aiguille")},
-            knobValues{"classic", "drag", "stepper", "arc", "dots", "needle"};
-        const QStringList faderLabels{tr("Classique"), tr("Large gradué"), tr("Barre horizontale"), tr("Fin"),
-                                      tr("Colonne LED")},
-            faderValues{"classic", "wide", "bars", "slim", "led"};
-        auto choose = [](QComboBox *box, const QString &value) {
-            box->setCurrentIndex(qMax(0, box->findData(value)));
-        };
-
-        auto bricks = new QGroupBox(tr("Briques"));
-        auto bricksForm = new QFormLayout(bricks);
-        auto knob = new QComboBox;
-        knob->setObjectName("brick-knob-variant");
-        variants(knob, knobLabels, knobValues, false);
-        choose(knob, saved["knob"].toString("classic"));
-        auto fader = new QComboBox;
-        fader->setObjectName("brick-fader-variant");
-        variants(fader, faderLabels, faderValues, false);
-        choose(fader, saved["fader"].toString("classic"));
-        auto probe = new QComboBox;
-        probe->setObjectName("brick-probe-variant");
-        probe->addItem(tr("Spectrographe"), "spectrogram");
-        probe->addItem(tr("Spectre instantané"), "spectrum");
-        choose(probe, saved["probe"].toString("spectrogram"));
-        bricksForm->addRow(tr("Potentiomètres"), knob);
-        bricksForm->addRow(tr("Faders"), fader);
-        bricksForm->addRow(tr("Sondes"), probe);
-        auto sheetsShown = new QCheckBox(tr("Boutons Fiche dans les panneaux"));
-        sheetsShown->setObjectName("brick-sheets");
-        sheetsShown->setToolTip(tr("Les fiches restent accessibles depuis le menu Fiches DSP de SCMixer."));
-        sheetsShown->setChecked(saved["sheets"].toBool(true));
-        bricksForm->addRow(sheetsShown);
-        deck->addWidget(bricks);
-
-        auto tabBox = new QGroupBox(tr("Onglets ajoutés après Mixeur (6 au plus)"));
-        auto tabLayout = new QVBoxLayout(tabBox);
-        auto tabList = new QListWidget;
-        tabList->setObjectName("brick-tabs");
-        tabList->setFixedHeight(96);
-        for (const auto &name : saved["tabs"].toArray()) {
-            auto item = new QListWidgetItem(name.toString(), tabList);
-            item->setFlags(item->flags() | Qt::ItemIsEditable);
-        }
-        auto tabButtons = new QHBoxLayout;
-        auto addTab = new QPushButton(tr("Ajouter un onglet"));
-        addTab->setObjectName("brick-add-tab");
-        auto removeTab = new QPushButton(tr("Retirer"));
-        tabButtons->addWidget(addTab);
-        tabButtons->addWidget(removeTab);
-        tabLayout->addWidget(tabList);
-        tabLayout->addLayout(tabButtons);
-        deck->addWidget(tabBox);
-
-        struct Family
-        {
-            QString id;
-            QComboBox *tab = nullptr, *knob = nullptr, *fader = nullptr;
-            QLineEdit *title = nullptr;
-            QPushButton *color = nullptr;
-            struct Param
-            {
-                QString key;
-                QCheckBox *shown;
-                QLineEdit *label;
-            };
-            QList<Param> params;
-        };
-        QList<Family> families;
-        const auto dspSaved = saved["dsp"].toObject();
-        const auto labelsSaved = saved["labels"].toObject();
-        auto constantsHelp = new QLabel(tr("Décochez un réglage pour le figer à la valeur du modèle. Il disparaît de "
-                                           "l’interface et figure dans la Notice. Le champ à côté renomme le "
-                                           "réglage dans le portable."));
-        constantsHelp->setWordWrap(true);
-        deck->addWidget(constantsHelp);
-        for (const auto &item : catalog) {
-            const auto entry = item.toObject();
-            Family family{entry["id"].toString()};
-            auto box = new QGroupBox(entry["name"].toString());
-            box->setObjectName("brick-dsp-" + family.id);
-            auto form = new QFormLayout(box);
-            const auto style = dspSaved[family.id].toObject();
-            // Branch columns keep the names of their bands and the output equalizer its curve: no panel title.
-            if (family.id != "band" && family.id != "output.eq") {
-                family.title = new QLineEdit(style["label"].toString());
-                family.title->setObjectName("brick-title-" + family.id);
-                family.title->setPlaceholderText(entry["name"].toString());
-                family.title->setMaxLength(40);
-                form->addRow(tr("Titre"), family.title);
-            }
-            family.color = new QPushButton;
-            family.color->setObjectName("brick-color-" + family.id);
-            family.color->setProperty("chosen", style["color"].toString());
-            auto showColor = [button = family.color] {
-                const auto chosen = button->property("chosen").toString();
-                button->setText(chosen.isEmpty() ? tr("Couleur du thème") : chosen);
-                button->setStyleSheet(chosen.isEmpty() ? QString() : "border-left:14px solid " + chosen);
-            };
-            showColor();
-            connect(family.color, &QPushButton::clicked, &dialog, [&dialog, button = family.color, showColor] {
-                const QColor initial(button->property("chosen").toString());
-                QColorDialog picker(initial.isValid() ? initial : QColor("#8fd3dc"), &dialog);
-                picker.setWindowTitle(tr("Couleur du traitement"));
-                auto reset = new QPushButton(tr("Couleur du thème"));
-                picker.layout()->addWidget(reset);
-                connect(reset, &QPushButton::clicked, &picker, [&picker, button] {
-                    button->setProperty("chosen", QString());
-                    picker.reject();
-                });
-                if (picker.exec() == QDialog::Accepted)
-                    button->setProperty("chosen", picker.selectedColor().name(QColor::HexRgb));
-                showColor();
-            });
-            form->addRow(tr("Couleur"), family.color);
-            if (entry["movable"].toBool()) {
-                family.tab = new QComboBox;
-                family.tab->setObjectName("brick-tab-" + family.id);
-                form->addRow(tr("Onglet"), family.tab);
-            }
-            bool slider = false, level = false;
-            for (const auto &param : entry["params"].toArray()) {
-                const auto brick = param.toObject()["brick"].toString();
-                slider |= brick == "knob" || brick == "equalizer";
-                level |= brick == "fader";
-            }
-            if (slider) {
-                family.knob = new QComboBox;
-                variants(family.knob, knobLabels, knobValues, true);
-                choose(family.knob, style["knob"].toString());
-                form->addRow(tr("Potentiomètres"), family.knob);
-            }
-            if (level) {
-                family.fader = new QComboBox;
-                variants(family.fader, faderLabels, faderValues, true);
-                choose(family.fader, style["fader"].toString());
-                form->addRow(tr("Fader"), family.fader);
-            }
-            auto shown = new QWidget;
-            auto grid = new QGridLayout(shown);
-            grid->setContentsMargins(0, 0, 0, 0);
-            int index = 0;
-            for (const auto &param : entry["params"].toArray()) {
-                const auto object = param.toObject();
-                const auto key = object["key"].toString();
-                auto check = new QCheckBox(object["name"].toString());
-                check->setObjectName("brick-param-" + key);
-                check->setChecked(!constants.contains(key));
-                check->setToolTip(key);
-                auto label = new QLineEdit(labelsSaved[key].toString());
-                label->setObjectName("brick-label-" + key);
-                label->setPlaceholderText(object["name"].toString());
-                label->setMaxLength(24);
-                label->setEnabled(check->isChecked());
-                connect(check, &QCheckBox::toggled, label, &QWidget::setEnabled);
-                grid->addWidget(check, index, 0);
-                grid->addWidget(label, index, 1);
-                ++index;
-                family.params.append({key, check, label});
-            }
-            form->addRow(shown);
-            deck->addWidget(box);
-            families.append(family);
-        }
-        auto fillTabs = [&] {
-            for (auto &family : families) {
-                if (!family.tab)
-                    continue;
-                const int current = family.tab->currentIndex() >= 0 ? family.tab->currentIndex()
-                                                                    : dspSaved[family.id].toObject()["tab"].toInt();
-                const QSignalBlocker blocker(family.tab);
-                family.tab->clear();
-                family.tab->addItem(tr("Mixeur"), 0);
-                for (int i = 0; i < tabList->count(); ++i)
-                    family.tab->addItem(tabList->item(i)->text(), i + 1);
-                family.tab->setCurrentIndex(qMin(current, family.tab->count() - 1));
-            }
-            addTab->setEnabled(tabList->count() < 6);
-        };
-        fillTabs();
-
-        deck->addStretch();
-
-        QListWidget *stripList = nullptr;
-        const auto inputs = circuit["columns"].toArray();
-        if (!inputs.isEmpty()) {
-            auto hint = new QLabel(
-                tr("Glissez les en-têtes pour réordonner les tranches. Double-cliquez pour les renommer."));
-            hint->setWordWrap(true);
-            panel->addWidget(hint);
-            stripList = new QListWidget;
-            stripList->setDragDropMode(QAbstractItemView::InternalMove);
-            stripList->setFlow(QListView::LeftToRight);
-            stripList->setWrapping(false);
-            stripList->setSpacing(4);
-            stripList->setFixedHeight(58);
-            stripList->setObjectName("mixer-column-order");
-            stripList->setProperty("mixerHeaders", true);
-            stripList->setAccessibleName(tr("Ordre et libellés des colonnes"));
-            auto reorder = new QHBoxLayout;
-            panel->addLayout(reorder);
-            reorder->addWidget(stripList, 1);
-            for (const int offset : {-1, 1}) {
-                auto button = new QPushButton(offset < 0 ? "←" : "→");
-                button->setAccessibleName(offset < 0 ? tr("Déplacer à gauche") : tr("Déplacer à droite"));
-                button->setObjectName(offset < 0 ? "column-move-left" : "column-move-right");
-                reorder->addWidget(button);
-                auto list = stripList;
-                connect(button, &QPushButton::clicked, list, [list, offset] {
-                    const int current = list->currentRow();
-                    const int target = current + offset;
-                    if (current >= 0 && target >= 0 && target < list->count()) {
-                        auto item = list->takeItem(current);
-                        list->insertItem(target, item);
-                        list->setCurrentRow(target);
-                    }
-                });
-            }
-            const auto order = displayOrder(layoutOptions, inputs.size());
-            const auto names = layoutOptions["columnLabels"].toObject();
-            for (const auto &index : order) {
-                const int i = index.toInt();
-                auto item = new QListWidgetItem(
-                    names[QString::number(i)].toString(inputs.at(i).toObject()["name"].toString()), stripList);
-                item->setData(Qt::UserRole, i);
-                item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
-            }
-        }
-        auto draftIcon = icon;
-        auto iconRow = new QHBoxLayout;
-        auto iconName = new QLabel;
-        iconName->setTextFormat(Qt::PlainText);
-        auto chooseIcon = new QPushButton(tr("Choisir une icône .ico…"));
-        auto removeIcon = new QPushButton(tr("Retirer l’icône"));
-        iconRow->addWidget(chooseIcon);
-        iconRow->addWidget(removeIcon);
-        iconRow->addWidget(iconName);
-        content->addLayout(iconRow);
-        auto showIcon = [&] {
-            iconName->setText(draftIcon.isEmpty() ? tr("Aucune icône personnalisée") : tr("Icône intégrée"));
-            removeIcon->setEnabled(!draftIcon.isEmpty());
-        };
-        showIcon();
-        connect(chooseIcon, &QPushButton::clicked, &dialog, [&] {
-            const auto path
-                = QFileDialog::getOpenFileName(&dialog, tr("Icône de l’exécutable"), {}, tr("Icône Windows (*.ico)"));
-            if (path.isEmpty())
-                return;
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly) || file.size() > iconLimit) {
-                QMessageBox::warning(&dialog, tr("Icône"), tr("Choisissez un fichier .ico lisible de 40 Kio maximum."));
-                return;
-            }
-            const auto bytes = file.read(iconLimit + 1);
-            if (!validIcon(bytes)) {
-                QMessageBox::warning(&dialog, tr("Icône"), tr("Le fichier ne contient pas une icône Windows valide."));
-                return;
-            }
-            draftIcon = bytes;
-            showIcon();
-        });
-        connect(removeIcon, &QPushButton::clicked, &dialog, [&] {
-            draftIcon.clear();
-            showIcon();
-        });
-        auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        buttons->button(QDialogButtonBox::Ok)->setText(tr("Appliquer"));
-        buttons->button(QDialogButtonBox::Cancel)->setText(tr("Annuler"));
-        auto clear = buttons->addButton(tr("Réinitialiser la maquette"), QDialogButtonBox::ResetRole);
-        content->addWidget(buttons);
-        QTimer redraw;
-        redraw.setSingleShot(true);
-        redraw.setInterval(0);
-        connect(clear, &QPushButton::clicked, &dialog, [&] {
-            choose(knob, "classic");
-            choose(fader, "classic");
-            choose(probe, "spectrogram");
-            sheetsShown->setChecked(true);
-            tabList->clear();
-            for (auto &family : families) {
-                if (family.knob)
-                    family.knob->setCurrentIndex(0);
-                if (family.fader)
-                    family.fader->setCurrentIndex(0);
-                if (family.title)
-                    family.title->clear();
-                family.color->setProperty("chosen", QString());
-                family.color->setText(tr("Couleur du thème"));
-                family.color->setStyleSheet({});
-                for (const auto &param : std::as_const(family.params)) {
-                    param.shown->setChecked(true);
-                    param.label->clear();
-                }
-            }
-            fillTabs();
-            for (auto &family : families)
-                if (family.tab)
-                    family.tab->setCurrentIndex(0);
-            if (stripList) {
-                stripList->clear();
-                for (qsizetype i = 0; i < inputs.size(); ++i) {
-                    auto item = new QListWidgetItem(inputs.at(i).toObject()["name"].toString(), stripList);
-                    item->setData(Qt::UserRole, int(i));
-                    item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled);
-                }
-            }
-            draftIcon.clear();
-            showIcon();
-            redraw.start();
-        });
-        connect(addTab, &QPushButton::clicked, &dialog, [&] {
-            auto item = new QListWidgetItem(tr("Onglet %1").arg(tabList->count() + 1), tabList);
-            item->setFlags(item->flags() | Qt::ItemIsEditable);
-            tabList->editItem(item);
-            fillTabs();
-            redraw.start();
-        });
-        connect(removeTab, &QPushButton::clicked, &dialog, [&] {
-            const int row = tabList->currentRow();
-            if (row < 0)
-                return;
-            delete tabList->takeItem(row);
-            // DSP placed in the removed tab go back to Mixeur; the following tabs move up by one.
-            for (auto &family : families)
-                if (family.tab) {
-                    const int tab = family.tab->currentIndex();
-                    family.tab->setCurrentIndex(tab == row + 1 ? 0 : tab > row + 1 ? tab - 1 : tab);
-                }
-            fillTabs();
-            redraw.start();
-        });
-        auto collect = [&](QString *error) {
-            QJsonObject interface;
-            if (knob->currentData().toString() != "classic")
-                interface["knob"] = knob->currentData().toString();
-            if (fader->currentData().toString() != "classic")
-                interface["fader"] = fader->currentData().toString();
-            if (probe->currentData().toString() != "spectrogram")
-                interface["probe"] = probe->currentData().toString();
-            if (!sheetsShown->isChecked())
-                interface["sheets"] = false;
-            QJsonArray tabs;
-            QSet<QString> names;
-            for (int i = 0; i < tabList->count(); ++i) {
-                const auto name = tabList->item(i)->text().trimmed();
-                if (error && (name.isEmpty() || name.size() > 24 || names.contains(name))) {
-                    *error = tr("Chaque onglet doit avoir un nom unique de 1 à 24 caractères.");
-                    return QJsonObject{};
-                }
-                names.insert(name);
-                tabs.append(name);
-            }
-            if (!tabs.isEmpty())
-                interface["tabs"] = tabs;
-            QJsonObject dsp, labels;
-            QJsonArray fixed;
-            for (const auto &family : std::as_const(families)) {
-                QJsonObject style;
-                if (family.tab && family.tab->currentIndex() > 0)
-                    style["tab"] = family.tab->currentIndex();
-                if (family.knob && !family.knob->currentData().toString().isEmpty())
-                    style["knob"] = family.knob->currentData().toString();
-                if (family.fader && !family.fader->currentData().toString().isEmpty())
-                    style["fader"] = family.fader->currentData().toString();
-                if (const auto title = family.title ? family.title->text().trimmed() : QString(); !title.isEmpty())
-                    style["label"] = title;
-                if (const auto chosen = family.color->property("chosen").toString(); !chosen.isEmpty())
-                    style["color"] = chosen;
-                if (!style.isEmpty())
-                    dsp[family.id] = style;
-                for (const auto &param : family.params) {
-                    if (!param.shown->isChecked())
-                        fixed.append(param.key);
-                    else if (const auto label = param.label->text().trimmed(); !label.isEmpty())
-                        labels[param.key] = label;
-                }
-            }
-            if (!dsp.isEmpty())
-                interface["dsp"] = dsp;
-            if (!fixed.isEmpty())
-                interface["constants"] = fixed;
-            if (!labels.isEmpty())
-                interface["labels"] = labels;
-            QJsonObject options;
-            if (!interface.isEmpty())
-                options["interface"] = interface;
-            QJsonObject namedColumns;
-            QJsonArray order;
-            if (stripList) {
-                bool reordered = false;
-                for (int position = 0; position < stripList->count(); ++position) {
-                    const auto *item = stripList->item(position);
-                    const int index = item->data(Qt::UserRole).toInt();
-                    const auto label = item->text().trimmed();
-                    if (error && (label.size() > 32 || std::any_of(label.begin(), label.end(), [](QChar c) {
-                                      return !c.isPrint();
-                                  }))) {
-                        *error = tr("Un nom de colonne doit tenir en 32 caractères imprimables.");
-                        return QJsonObject{};
-                    }
-                    if (!label.isEmpty() && label != inputs.at(index).toObject()["name"].toString())
-                        namedColumns[QString::number(index)] = label;
-                    order.append(index);
-                    reordered |= index != position;
-                }
-                if (reordered)
-                    options.insert("columnOrder", order);
-            }
-            if (!namedColumns.isEmpty())
-                options.insert("columnLabels", namedColumns);
-            return options;
-        };
-        // One strip at a time keeps the attention on the panels being worked on; the maquette applies to every strip.
-        auto focusRow = new QHBoxLayout;
-        auto focus = new QComboBox;
-        focus->setObjectName("live-strip-focus");
-        focus->addItem(tr("Toutes les tranches"), -1);
-        focusRow->addWidget(new QLabel(tr("Aperçu")));
-        focusRow->addWidget(focus);
-        auto focusHint = new QLabel(tr("Les réglages de la maquette s’appliquent à toutes les tranches."));
-        focusHint->setWordWrap(true);
-        focusRow->addWidget(focusHint, 1);
-        panel->addLayout(focusRow);
-        auto live = new QScrollArea;
-        live->setObjectName("live-mixer-layout");
-        live->setWidgetResizable(true);
-        panel->addWidget(live, 1);
-        auto applyFocus = [live, focus] {
-            if (!live->widget())
-                return;
-            const int strip = focus->currentData().toInt();
-            for (auto *box : live->widget()->findChildren<QGroupBox *>())
-                if (box->objectName() == "mixer-strip" || box->objectName() == "mixer-band")
-                    box->setVisible(strip < 0 || box->property("mixerStrip").toInt() == strip);
-        };
-        std::unique_ptr<Mixer::ValueStore> liveValues;
-        auto refresh = [&] {
-            // The redrawn preview keeps its tab and scroll position: the panel being edited stays in view.
-            const int across = live->horizontalScrollBar()->value(), down = live->verticalScrollBar()->value();
-            auto old = live->takeWidget();
-            // Each mixer page and each output equalizer scrolls on its own: their offsets are kept in order.
-            QList<QPoint> offsets;
-            if (old)
-                for (auto *area : old->findChildren<QScrollArea *>())
-                    offsets.append({area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
-            auto previousTabs = old ? old->findChild<QTabWidget *>() : nullptr;
-            const int tab = previousTabs ? previousTabs->currentIndex() : 0;
-            delete old;
-            Mixer::Surface *draftSurface = nullptr;
-            auto widget = makePreview(collect(nullptr), liveValues, draftSurface);
-            live->setWidget(widget);
-            if (auto tabs = widget->findChild<QTabWidget *>())
-                tabs->setCurrentIndex(qMin(tab, tabs->count() - 1));
-            const int selected = focus->currentData().toInt();
-            const QSignalBlocker blocker(focus);
-            while (focus->count() > 1)
-                focus->removeItem(1);
-            QSet<int> listed;
-            for (auto *box : widget->findChildren<QGroupBox *>("mixer-strip")) {
-                const int strip = box->property("mixerStrip").toInt();
-                if (!listed.contains(strip)) {
-                    listed.insert(strip);
-                    focus->addItem(box->title(), strip);
-                }
-            }
-            focus->setCurrentIndex(qMax(0, focus->findData(selected)));
-            applyFocus();
-            QTimer::singleShot(0, live, [live, across, down, offsets] {
-                live->horizontalScrollBar()->setValue(across);
-                live->verticalScrollBar()->setValue(down);
-                if (!live->widget())
-                    return;
-                const auto areas = live->widget()->findChildren<QScrollArea *>();
-                if (areas.size() != offsets.size())
-                    return;
-                for (qsizetype i = 0; i < areas.size(); ++i) {
-                    areas[i]->horizontalScrollBar()->setValue(offsets[i].x());
-                    areas[i]->verticalScrollBar()->setValue(offsets[i].y());
-                }
-            });
-        };
-        connect(focus, &QComboBox::currentIndexChanged, &dialog, applyFocus);
-        connect(&redraw, &QTimer::timeout, &dialog, refresh);
-        for (auto *box : {knob, fader, probe})
-            connect(box, &QComboBox::currentIndexChanged, &redraw, qOverload<>(&QTimer::start));
-        connect(sheetsShown, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
-        for (auto &family : families) {
-            for (auto *box : {family.tab, family.knob, family.fader})
-                if (box)
-                    connect(box, &QComboBox::currentIndexChanged, &redraw, qOverload<>(&QTimer::start));
-            for (const auto &param : std::as_const(family.params)) {
-                connect(param.shown, &QCheckBox::toggled, &redraw, qOverload<>(&QTimer::start));
-                connect(param.label, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
-            }
-            if (family.title)
-                connect(family.title, &QLineEdit::editingFinished, &redraw, qOverload<>(&QTimer::start));
-            connect(family.color, &QPushButton::clicked, &redraw, qOverload<>(&QTimer::start));
-        }
-        connect(tabList, &QListWidget::itemChanged, &dialog, [&] {
-            fillTabs();
-            redraw.start();
-        });
-        if (stripList) {
-            connect(stripList, &QListWidget::itemChanged, &redraw, qOverload<>(&QTimer::start));
-            connect(stripList->model(), &QAbstractItemModel::rowsMoved, &redraw, qOverload<>(&QTimer::start));
-            connect(stripList->model(), &QAbstractItemModel::rowsInserted, &redraw, qOverload<>(&QTimer::start));
-        }
-        refresh();
-        auto errorLabel = new QLabel;
-        errorLabel->setObjectName("layout-error");
-        errorLabel->setWordWrap(true);
-        errorLabel->setStyleSheet("color:" + theme->property("stateDangerText").toString());
-        errorLabel->hide();
-        content->insertWidget(content->count() - 1, errorLabel);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-            if (conflicted || layoutRevision != openedRevision) {
-                errorLabel->setText(tr("Le modèle ou sa maquette a changé. Fermez puis rouvrez la maquette."));
-                errorLabel->show();
-                return;
-            }
-            QString error;
-            const auto options = collect(&error);
-            if (!error.isEmpty()) {
-                errorLabel->setText(error);
-                errorLabel->show();
-                return;
-            }
-            const bool changed = options != layoutOptions || draftIcon != icon;
-            if (changed) {
-                associated = false;
-                dirty = true;
-            }
-            layoutOptions = options;
-            icon = draftIcon;
-            dialog.accept();
-        });
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        // Full screen area: the controls and the preview side by side without losing the panel in view.
-        dialog.resize(screen()->availableGeometry().size());
-        dialog.setWindowState(dialog.windowState() | Qt::WindowMaximized);
-        split->setSizes({420, std::max(600, screen()->availableGeometry().width() - 420)});
-        const auto result = dialog.exec();
-        delete live->takeWidget();
-        return result == QDialog::Accepted;
-    }
-    Mixer::Surface *surface = nullptr;
-    bool associated = false;
     static QString skin(QObject *theme)
     {
         QString css = QStringLiteral(
@@ -806,17 +134,77 @@ private:
             "0;background:@accent;border-radius:@labelGappx}"
             "QSlider::handle:vertical{height:@sliderHandleSizepx;margin:0 "
             "-@space2px;background:@accent;border-radius:@labelGappx}"
-            "QSlider:vertical{min-width:@controlHeightpx}");
+            "QSlider:vertical{min-width:@controlHeightpx}"
+            "QPushButton:disabled,QToolButton:disabled{color:@textDisabled}"
+            "QToolButton{border:1px solid @controlBorder;border-radius:@radiusSmallpx;padding:@space1px}"
+            "QToolButton:checked{border:2px solid @accent}"
+            "QToolButton:hover,QToolButton:focus{border-color:@focusRing}"
+            "QPushButton[primary=true]:enabled{background:@accent;color:@onAccent;font-weight:bold}"
+            "QTreeWidget{border:1px solid @borderStrong;background:@bgPanel}"
+            "QTreeWidget::item:selected{background:@bgHover;color:@textPrimary}"
+            "QHeaderView::section{background:@bgRaised;border:0;padding:@space1px}"
+            "#maquette-properties{background:@bgPanel}"
+            "#maquette-up{border:0;background:transparent;color:@accent}"
+            "#maquette-title{color:@textStrong;font:bold @fontPanelTitlepx '@fontSans'}"
+            "#maquette-state,QLabel[strong=true]{font-weight:bold}"
+            "QLabel[muted=true]{color:@textSecondary}"
+            "#maquette-tab-error{color:@stateDangerText}"
+            "QLineEdit{border-radius:@radiusSmallpx;padding:@space1px;background:@bgInset}"
+            "QTreeWidget QLineEdit{padding:0}"
+            "QTreeWidget::indicator,QCheckBox::indicator{width:@space3px;height:@space3px;border:1px solid "
+            "@controlBorder;border-radius:@radiusTagpx;background:@bgInset}"
+            "QTreeWidget::indicator:checked,QCheckBox::indicator:checked{background:@accent;border-color:@accent}"
+            "QTreeWidget::indicator:indeterminate{background:@bgHover;border-color:@accent}");
         for (const char *role :
-             {"bgCanvas",   "textPrimary",       "fontSmall",        "fontSans", "borderStrong",   "accent",
-              "space2",     "compactHeight",     "bgSurface",        "ok",       "fontMonoNormal", "fontMono",
-              "bgRaised",   "controlBorder",     "radiusSmall",      "space1",   "onAccent",       "focusRing",
-              "meterTrack", "sliderTrackHeight", "sliderHandleSize", "labelGap", "controlHeight"})
+             {"bgCanvas",         "textPrimary", "fontSmall",      "fontSans",      "borderStrong",
+              "accent",           "space2",      "compactHeight",  "bgSurface",     "ok",
+              "fontMonoNormal",   "fontMono",    "bgRaised",       "controlBorder", "radiusSmall",
+              "space1",           "onAccent",    "focusRing",      "meterTrack",    "sliderTrackHeight",
+              "sliderHandleSize", "labelGap",    "controlHeight",  "textDisabled",  "bgPanel",
+              "bgHover",          "textStrong",  "fontPanelTitle", "textSecondary", "stateDangerText",
+              "space3",           "radiusTag",   "bgInset"})
             css.replace(QString("@") + role, theme->property(role).toString());
         return css;
     }
 
+    void closeEvent(QCloseEvent *event) override
+    {
+        if (unsaved()) {
+            // While the save asked by a first close is on its way, a second one waits for its answer.
+            const auto choice = closing ? Leave::Stay : confirmLeave();
+            if (choice == Leave::Save) {
+                closing = true;
+                saveMaquette();
+            }
+            if (choice != Leave::Discard) {
+                event->ignore();
+                return;
+            }
+        }
+        event->accept();
+    }
+
 public:
+    // Question asked when the window closes over unsaved edits. Replaced in the tests.
+    std::function<Leave()> confirmLeave = [this] {
+        QMessageBox box(QMessageBox::Question, tr("Maquette non enregistrée"),
+                        conflicted ? tr("La maquette a changé ailleurs : vos modifications ne peuvent pas être "
+                                        "enregistrées ici.")
+                                   : tr("Enregistrer les modifications de la maquette avant de fermer ?"),
+                        QMessageBox::NoButton, this);
+        auto *keep = conflicted ? nullptr : box.addButton(tr("Enregistrer"), QMessageBox::AcceptRole);
+        auto *discard = box.addButton(tr("Abandonner"), QMessageBox::DestructiveRole);
+        auto *stay = box.addButton(tr("Continuer"), QMessageBox::RejectRole);
+        box.setDefaultButton(keep ? keep : stay);
+        box.setEscapeButton(stay);
+        box.exec();
+        return keep && box.clickedButton() == keep ? Leave::Save
+            : box.clickedButton() == discard       ? Leave::Discard
+                                                   : Leave::Stay;
+    };
+    // Escape closes like the window button: the question above protects the edits.
+    void reject() override { close(); }
+
     void observeModel(ApiClient &api, const QString &id)
     {
         connect(&api, &ApiClient::eventReceived, this, [this, id](const QString &type, const QJsonObject &data) {
@@ -858,27 +246,33 @@ public:
     {
         synchronization.clear();
         const auto saved = change["maquette"].toObject();
+        const auto next = saved["layoutRevision"].toString();
+        const auto layout = saved["layout"].toObject();
+        const auto icon = iconOf(saved);
         if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
             conflicted = true;
         } else {
-            const auto next = saved["layoutRevision"].toString();
-            const auto options = saved["layout"].toObject();
-            const auto image = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
-            const bool differs = options != layoutOptions || image != icon;
-            if (next != layoutRevision && dirty && differs) {
-                conflicted = true;
-            } else if (next != layoutRevision || !differs) {
+            if (editor && sent && *sent == layout && sentIcon == icon) {
+                // Our own save: edits made since it was sent stay unsaved.
+                editor->document.saved(layout, icon);
                 layoutRevision = next;
-                layoutOptions = options;
-                icon = image;
-                dirty = false;
-                associated = !next.isEmpty();
-                if (differs)
-                    rebuildSurface();
+                sent.reset();
+            } else if (editor && next != layoutRevision) {
+                if (editor->document.matches(layout, icon)) {
+                    editor->document.saved(layout, icon);
+                    layoutRevision = next;
+                } else if (unsaved())
+                    conflicted = true;
+                else {
+                    layoutRevision = next;
+                    editor->load(layout, icon);
+                }
             }
             executable = change["executable"].toObject();
         }
         modelDisplayed();
+        if (std::exchange(closing, closing && sent.has_value()) && associated())
+            close();
     }
 
     MixerPreview(const QString &name, const QByteArray &profile, QObject *theme,
@@ -888,69 +282,102 @@ public:
         , modelRevision(revision)
         , modelName(name)
         , sourceVersion(installedVersion())
-        , theme(theme)
-        , openSheet(openSheet)
         , reportError(std::move(reportError))
     {
         setWindowTitle(tr("Préparer la maquette · %1").arg(name));
-        const auto data = QJsonDocument::fromJson(profile).object();
-        const auto saved = data["maquette"].toObject();
-        layoutOptions = saved["layout"].toObject();
+        setWindowFlag(Qt::WindowMinMaxButtonsHint);
+        circuit = QJsonDocument::fromJson(profile).object();
+        modelId = circuit["id"].toString();
+        const auto saved = circuit["maquette"].toObject();
         layoutRevision = saved["layoutRevision"].toString();
-        associated = !layoutRevision.isEmpty();
-        icon = QByteArray::fromBase64(saved["icon"].toString().toLatin1());
-        executable = data["executable"].toObject();
-        setStyleSheet(skin(theme));
-        auto layout = new QVBoxLayout(this);
-        circuit = data;
-        graph = data["portable"].toObject();
-        catalog = data["bricks"].toArray();
-        eqContract = data["portableEq"].toObject();
-        for (const auto &problem : data["problems"].toArray())
+        executable = circuit["executable"].toObject();
+        for (const auto &problem : circuit["problems"].toArray())
             problems.append(problem.toString());
-        auto description = new QLabel(tr("Maquette du modèle · %1 tranche(s) · %2 bus · %3 sortie(s)")
-                                          .arg(circuit["columns"].toArray().size())
-                                          .arg(circuit["buses"].toArray().size())
-                                          .arg(circuit["outputs"].toArray().size()));
-        description->setWordWrap(true);
-        layout->addWidget(description);
-        auto build = new QLabel;
-        build->setWordWrap(true);
-        layout->addWidget(build);
-        const auto showBuild = [this, build] {
-            build->setText(executable.isEmpty()
-                               ? tr("Exécutable · aucun build associé")
-                               : tr("Exécutable · %1 · %2%3")
-                                     .arg(executable["executable"].toString(), executable["version"].toString(),
-                                          executable["current"].toBool() ? QString() : tr(" · révision précédente")));
+        setStyleSheet(skin(theme));
+        const auto graph = circuit["portable"].toObject();
+        auto layout = new QVBoxLayout(this);
+
+        // Top bar: what is edited, how it is shown, history, export, and one main action.
+        auto bar = new QHBoxLayout;
+        layout->addLayout(bar);
+        auto title = new QLabel(name);
+        title->setTextFormat(Qt::PlainText);
+        title->setProperty("strong", true);
+        bar->addWidget(title);
+        auto state = new QLabel;
+        state->setObjectName("maquette-state");
+        bar->addWidget(state);
+        bar->addStretch(1);
+        auto pair = [bar](const QString &first, const char *firstName, const QString &second, const char *secondName) {
+            auto group = new QButtonGroup(bar);
+            for (const auto &[text, name] : {std::pair{first, firstName}, std::pair{second, secondName}}) {
+                auto button = new QPushButton(text);
+                button->setObjectName(name);
+                button->setCheckable(true);
+                button->setChecked(text == first);
+                group->addButton(button, text == first ? 0 : 1);
+                bar->addWidget(button);
+            }
+            return group;
         };
-        showBuild();
-        scroll = new QScrollArea;
-        scroll->setWidgetResizable(true);
-        rebuildSurface();
-        layout->addWidget(scroll, 1);
+        auto view = pair(tr("Surface"), "maquette-view-surface", tr("Réglages"), "maquette-view-settings");
+        bar->addSpacing(theme->property("space3").toInt());
+        auto mode = pair(tr("Modifier"), "maquette-mode-edit", tr("Essayer"), "maquette-mode-try");
+        bar->addStretch(1);
+        auto undo = new QPushButton(tr("Annuler"));
+        undo->setObjectName("maquette-undo");
+        undo->setToolTip(tr("Annuler la dernière modification (%1)")
+                             .arg(QKeySequence(QKeySequence::Undo).toString(QKeySequence::NativeText)));
+        auto redo = new QPushButton(tr("Rétablir"));
+        redo->setObjectName("maquette-redo");
+        redo->setToolTip(tr("Rétablir la modification annulée (%1)")
+                             .arg(QKeySequence(QKeySequence::Redo).toString(QKeySequence::NativeText)));
+        bar->addWidget(undo);
+        bar->addWidget(redo);
+        auto docs = new QPushButton(tr("Fiches DSP"));
+        bar->addWidget(docs);
+        auto exports = new QPushButton(tr("Exporter"));
+        exports->setObjectName("maquette-export");
+        bar->addWidget(exports);
+        auto associate = new QPushButton(tr("Enregistrer la maquette"));
+        associate->setObjectName("associate-mixer-layout");
+        associate->setProperty("primary", true);
+        bar->addWidget(associate);
+        for (auto *button : findChildren<QPushButton *>())
+            button->setAutoDefault(false);
+
         auto status = new QLabel;
         status->setObjectName("mixer-preview-status");
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        layout->addWidget(status);
-        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-        buttons->button(QDialogButtonBox::Close)->setText(tr("Fermer"));
-        auto customize = buttons->addButton(tr("Modifier la maquette…"), QDialogButtonBox::ActionRole);
-        customize->setObjectName("customize-mixer-layout");
-        auto docs = buttons->addButton(tr("Fiches DSP"), QDialogButtonBox::ActionRole);
+        const auto errorStyle = "color:" + theme->property("stateDangerText").toString();
+        auto errorMessage = [=](const QString &message) {
+            status->setStyleSheet(errorStyle);
+            status->setText(message);
+            if (this->reportError)
+                this->reportError(message);
+        };
+
+        if (graph["lanes"].toArray().isEmpty()) {
+            auto area = new QScrollArea;
+            area->setWidgetResizable(true);
+            area->setWidget(buildCircuit(saved["layout"].toObject()));
+            layout->addWidget(area, 1);
+        } else {
+            QStringList strips;
+            for (const auto &column : circuit["columns"].toArray())
+                strips << column.toObject()["name"].toString();
+            editor = new MaquetteEditor(
+                {theme, graph, circuit["portableEq"].toObject(), modelName, sourceVersion, openSheet},
+                circuit["bricks"].toArray(), strips);
+            editor->message = errorMessage;
+            layout->addWidget(editor, 1);
+        }
+
         auto menu = new QMenu(docs);
         menu->setObjectName("mixer-dsp-menu");
         docs->setMenu(menu);
-        auto sheet = [menu, openSheet, status](QString label, QString scope, QString stage) {
-            menu->addAction(label, [=] {
-                if (!openSheet(scope, stage, {}))
-                    status->setText(
-                        tr("Fiche %1 indisponible · Vérifiez la connexion au moteur et le dictionnaire DSP.")
-                            .arg(label));
-            });
-        };
         // One entry per processing family of the graph, with the sheet reference published by the engine.
         QSet<QString> listed;
         for (const auto &lane : graph["lanes"].toArray())
@@ -960,13 +387,21 @@ public:
                 if (ref.isEmpty() || listed.contains(op["family"].toString()))
                     continue;
                 listed.insert(op["family"].toString());
-                sheet(op["familyName"].toString(), ref["scope"].toString(), ref["stage"].toString());
+                menu->addAction(op["familyName"].toString(),
+                                [=, label = op["familyName"].toString(), scope = ref["scope"].toString(),
+                                 stage = ref["stage"].toString()] {
+                                    if (!openSheet(scope, stage, {}))
+                                        errorMessage(tr("Fiche %1 indisponible · Vérifiez la connexion au moteur et le "
+                                                        "dictionnaire DSP.")
+                                                         .arg(label));
+                                });
             }
-        const auto errorStyle = "color:" + theme->property("stateDangerText").toString();
-        auto save = buttons->addButton(tr("Exporter le JSON…"), QDialogButtonBox::ActionRole);
-        auto github = buttons->addButton(tr("GitHub Actions"), QDialogButtonBox::ActionRole);
-        auto actions = new QMenu(github);
-        github->setMenu(actions);
+
+        auto actions = new QMenu(exports);
+        exports->setMenu(actions);
+        auto save = actions->addAction(tr("Exporter le JSON…"));
+        save->setObjectName("export-portable-json");
+        actions->addSection(tr("GitHub Actions"));
         // The engine launches the build through the GitHub API with a compact model: the workflow form accepts at
         // most 65,535 characters, less than an indented export.
         auto launch = actions->addAction(tr("Lancer la compilation Windows"));
@@ -976,56 +411,118 @@ public:
         verifyAudio->setCheckable(true);
         // Workflow page of the repository the engine dispatched to (SCMIXER_GITHUB_REPO), known after a launch.
         auto runs = std::make_shared<QUrl>("https://github.com/timox/SCMixer/actions/workflows/portable.yml");
-        actions->addAction(tr("Ouvrir la compilation Windows"), this, [status, runs] {
+        actions->addAction(tr("Ouvrir la compilation Windows"), this, [=] {
             if (!QDesktopServices::openUrl(*runs))
-                status->setText(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
+                errorMessage(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
-        auto associate = buttons->addButton(tr("Enregistrer la maquette"), QDialogButtonBox::ActionRole);
-        associate->setObjectName("associate-mixer-layout");
         auto import = actions->addAction(tr("Associer un build…"));
+
+        auto foot = new QHBoxLayout;
+        layout->addLayout(foot);
+        foot->addWidget(status, 1);
+        auto room = new QLabel;
+        room->setObjectName("maquette-room");
+        room->setProperty("numeric", true);
+        foot->addWidget(room);
+        auto build = new QLabel;
+        build->setObjectName("maquette-build");
+        foot->addWidget(build);
+        const auto showBuild = [this, build] {
+            build->setText(executable.isEmpty()
+                               ? tr("Exécutable · aucun build associé")
+                               : tr("Exécutable · %1 · %2%3")
+                                     .arg(executable["executable"].toString(), executable["version"].toString(),
+                                          executable["current"].toBool() ? QString() : tr(" · révision précédente")));
+        };
+        const auto warnColor = "color:" + theme->property("warn").toString();
+        const auto okColor = "color:" + theme->property("ok").toString();
+        // Buttons and texts that follow the document. The status line keeps the last answer until the state changes.
+        auto stateKey = std::make_shared<QString>();
         auto updateStatus = [=] {
             const auto error = compatibilityError();
-            customize->setEnabled(!pending && !conflicted);
-            associate->setEnabled(!pending && synchronization.isEmpty() && !conflicted && surface && !associated);
-            save->setEnabled(!pending && synchronization.isEmpty() && !conflicted && error.isEmpty() && associated);
+            const bool ready = !pending && synchronization.isEmpty() && !conflicted;
+            associate->setEnabled(ready && editor && !associated());
+            save->setEnabled(ready && error.isEmpty() && associated());
             launch->setEnabled(save->isEnabled());
             import->setEnabled(save->isEnabled());
-            auto message = conflicted
-                ? tr("Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.")
-                : !synchronization.isEmpty() ? synchronization
-                : !error.isEmpty()           ? error
-                : associated                 ? tr("Maquette associée à cette révision. Export disponible.")
-                             : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette.");
+            exports->setToolTip(save->isEnabled() ? QString() : tr("Disponible une fois la maquette enregistrée"));
+            state->setText(!editor            ? tr("Circuit non compilable")
+                               : conflicted   ? tr("Conflit")
+                               : associated() ? tr("Enregistrée")
+                               : unsaved()    ? tr("Modifications non enregistrées")
+                                              : tr("Jamais enregistrée"));
+            state->setStyleSheet(associated() && !conflicted ? okColor : warnColor);
+            const bool table = editor && editor->tableShown();
+            view->button(table ? 1 : 0)->setChecked(true);
+            mode->button(editor && !editor->isEditing() ? 1 : 0)->setChecked(true);
+            for (auto *group : {view, mode})
+                for (auto *button : group->buttons())
+                    button->setEnabled(editor);
+            undo->setEnabled(editor && editor->document.canUndo());
+            redo->setEnabled(editor && editor->document.canRedo());
+            if (const auto size = editor ? editor->neededSize() : QSize(); size.isValid() && !size.isEmpty()) {
+                const auto place = editor->availableSize();
+                const bool fits = size.height() <= place.height() && size.width() <= place.width();
+                room->setStyleSheet(fits ? okColor : warnColor);
+                room->ensurePolished();
+                room->setText(tr("%1 · %2 × %3 px · place dans le portable %4 × %5%6")
+                                  .arg(editor->pageName())
+                                  .arg(size.width())
+                                  .arg(size.height())
+                                  .arg(place.width())
+                                  .arg(place.height())
+                                  .arg(fits ? QString() : tr(" · il faudra défiler")));
+                room->setToolTip(
+                    tr("Place minimale de l’onglet affiché, et place qu’il trouve à l’ouverture du portable, "
+                       "configuration audio dépliée."));
+            } else
+                room->clear();
+            const auto key = QString("%1|%2|%3|%4|%5")
+                                 .arg(conflicted)
+                                 .arg(synchronization, error)
+                                 .arg(associated())
+                                 .arg(unsaved());
+            if (key == *stateKey)
+                return;
+            *stateKey = key;
             status->setStyleSheet({});
-            status->setText(message);
+            status->setText(
+                conflicted
+                    ? tr("Le modèle ou sa maquette a changé. Vos modifications restent affichées ici, sans pouvoir "
+                         "être enregistrées. Rouvrez la maquette depuis la liste des modèles.")
+                    : !synchronization.isEmpty() ? synchronization
+                    : !error.isEmpty()           ? error
+                    : associated()               ? tr("Maquette associée à cette révision. Export disponible.")
+                    : unsaved()                  ? tr("Enregistrez la maquette pour l’exporter.")
+                                : tr("Vérifiez les commandes et les constantes, puis enregistrez la maquette."));
         };
         modelDisplayed = [=] {
             showBuild();
             updateStatus();
         };
-        auto errorMessage = [=](const QString &message) {
-            status->setStyleSheet(errorStyle);
-            status->setText(message);
-            if (this->reportError)
-                this->reportError(message);
-        };
         auto perform = [=](ModelAction action, const QVariantMap &body, const QString &progress,
                            std::function<void(QJsonObject)> done) {
             pending = true;
             updateStatus();
+            status->setStyleSheet({});
             status->setText(progress);
             requestModel(action, this, body, [=](const ApiClient::Result &result) {
                 pending = false;
                 updateStatus();
                 if (!result.code.isEmpty()) {
+                    closing = false;
+                    sent.reset();
                     errorMessage(tr("%1 · %2").arg(result.code, result.message));
                     return;
                 }
-                done(QJsonObject::fromVariantMap(result.body.toMap()));
+                // The list of models is an array: it travels under one key.
+                done(action == ModelAction::Models
+                         ? QJsonObject{{"models", QJsonArray::fromVariantList(result.body.toList())}}
+                         : QJsonObject::fromVariantMap(result.body.toMap()));
             });
         };
         auto validated = [=](std::function<void(QByteArray)> use) {
-            if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
+            if (!associated() || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;
             auto check = revisions();
             if (!sourceVersion.isEmpty())
@@ -1043,7 +540,7 @@ public:
                     });
         };
         connect(launch, &QAction::triggered, this, [=] {
-            if (!associated || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
+            if (!associated() || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;
             auto request = revisions();
             if (!sourceVersion.isEmpty())
@@ -1065,28 +562,29 @@ public:
                                             .arg(value["characters"].toInt()));
                     });
         });
-        connect(customize, &QPushButton::clicked, this, [=] {
-            if (editLayout()) {
-                rebuildSurface();
-                updateStatus();
-            }
-        });
-        connect(associate, &QPushButton::clicked, this, [=] {
-            if (pending || conflicted || !synchronization.isEmpty() || !surface)
+        saveMaquette = [=] {
+            // Read again rather than on the button: a close may come before the button has followed the edit.
+            if (!editor || associated() || pending || conflicted || !synchronization.isEmpty()) {
+                closing = false;
                 return;
+            }
             auto draft = revisions();
-            draft.insert("layout", layoutOptions.toVariantMap());
-            draft.insert("icon", QString::fromLatin1(icon.toBase64()));
+            sent = editor->document.layout();
+            sentIcon = editor->document.icon();
+            draft.insert("layout", sent->toVariantMap());
+            draft.insert("icon", QString::fromLatin1(sentIcon.toBase64()));
             perform(ModelAction::Save, draft, tr("Enregistrement de la maquette…"), [=](const QJsonObject &value) {
                 const auto revision = value["layoutRevision"].toString();
                 if (value["revision"].toString() != modelRevision || revision.isEmpty()) {
+                    closing = false;
                     errorMessage(tr("Le moteur n’a pas confirmé la révision enregistrée."));
                     return;
                 }
                 if (layoutRevision != revision && !conflicted)
                     status->setText(tr("Maquette enregistrée. En attente de l’événement du moteur."));
             });
-        });
+        };
+        connect(associate, &QPushButton::clicked, this, [this] { saveMaquette(); });
         connect(import, &QAction::triggered, this, [=] {
             const auto path = QFileDialog::getOpenFileName(this, tr("Choisir le build.json du portable"), {},
                                                            tr("Métadonnées du build (*.json)"));
@@ -1112,8 +610,7 @@ public:
                             status->setText(tr("Build enregistré. En attente de l’événement du moteur."));
                     });
         });
-        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        connect(save, &QPushButton::clicked, this, [=] {
+        connect(save, &QAction::triggered, this, [=] {
             auto dialog = new QFileDialog(this, tr("Exporter le modèle portable"));
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->setAcceptMode(QFileDialog::AcceptSave);
@@ -1131,23 +628,75 @@ public:
             });
             dialog->open();
         });
-        layout->addWidget(buttons);
+        if (editor) {
+            editor->changed = updateStatus;
+            connect(view, &QButtonGroup::idClicked, this, [this](int id) {
+                if (id && !editor->isEditing())
+                    editor->setEditing(true);
+                editor->showTable(id == 1);
+            });
+            connect(mode, &QButtonGroup::idClicked, this, [this](int id) { editor->setEditing(id == 0); });
+            connect(undo, &QPushButton::clicked, this, [this] { editor->undo(); });
+            connect(redo, &QPushButton::clicked, this, [this] { editor->redo(); });
+            connect(new QShortcut(QKeySequence::Undo, this), &QShortcut::activated, this, [this] { editor->undo(); });
+            connect(new QShortcut(QKeySequence::Redo, this), &QShortcut::activated, this, [this] { editor->redo(); });
+            // Another maquette is read once, when it is chosen: the list is not kept.
+            auto adopt = [=](const QString &id, const QString &from) {
+                perform(ModelAction::Model, {{"id", id}}, tr("Lecture de la maquette de « %1 »…").arg(from),
+                        [=](const QJsonObject &model) {
+                            if (model["maquette"]["layoutRevision"].toString().isEmpty()) {
+                                errorMessage(tr("Le modèle « %1 » n’a pas de maquette enregistrée.").arg(from));
+                                return;
+                            }
+                            const auto result = editor->adopt(model);
+                            status->setText(
+                                tr("Maquette de « %1 » · %2 traitement(s) repris, %3 absent(s) de ce modèle%4")
+                                    .arg(from)
+                                    .arg(result.taken)
+                                    .arg(result.ignored)
+                                    .arg(result.overflow
+                                             ? tr(" · %1 placé(s) dans Mixeur, faute d’onglet").arg(result.overflow)
+                                             : QString()));
+                        });
+            };
+            editor->adoptRequested = [=] {
+                if (pending)
+                    return;
+                perform(ModelAction::Models, {}, tr("Lecture des modèles…"), [=](const QJsonObject &answer) {
+                    auto choices = new QMenu(this);
+                    choices->setObjectName("maquette-models");
+                    choices->setAttribute(Qt::WA_DeleteOnClose);
+                    for (const auto &item : answer["models"].toArray()) {
+                        const auto id = item.toObject()["id"].toString(), other = item.toObject()["name"].toString();
+                        if (id != modelId)
+                            choices->addAction(other, this, [=] { adopt(id, other); });
+                    }
+                    if (choices->isEmpty()) {
+                        delete choices;
+                        errorMessage(tr("Aucun autre modèle enregistré."));
+                        return;
+                    }
+                    status->setText(tr("Choisissez le modèle dont reprendre la maquette."));
+                    choices->popup(QCursor::pos());
+                });
+            };
+            editor->load(saved["layout"].toObject(), iconOf(saved));
+        }
+        showBuild();
         // A different monitor may change the result, even if the preset is already associated.
         winId();
         connect(windowHandle(), &QWindow::screenChanged, this, updateStatus);
         updateStatus();
-        resize(QSize(6 * (theme->property("sourceStripMaxWidth").toInt() + theme->property("space6").toInt()),
-                     theme->property("dialogWidthLarge").toInt())
-                   .boundedTo(screen()->availableGeometry().size() * 0.94));
+        resize(QSize(1600, 940).boundedTo(screen()->availableGeometry().size() * 0.94));
     }
     QString compatibilityError() const
     {
-        if (!surface)
+        if (!editor)
             return problems.isEmpty() ? tr("Compilation audio indisponible pour ce circuit.") : problems.join("\n");
-        if (!surface->coversControls())
+        if (!editor->surface()->coversControls())
             return tr("Couverture incomplète · Un contrôle du gabarit Mixer est manquant ou dupliqué.");
         const auto available = screen()->availableGeometry().size();
-        const auto needed = surface->minimumSizeHint();
+        const auto needed = editor->surface()->minimumSizeHint();
         if (needed.width() > available.width() || needed.height() > available.height())
             return tr("La surface Mixer nécessite %1 × %2 pixels logiques. Écran disponible · %3 × %4.")
                 .arg(needed.width())
