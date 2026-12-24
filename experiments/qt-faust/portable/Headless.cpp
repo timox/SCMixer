@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <xmmintrin.h>
 #ifdef PROFILE
-#include "../Probe.h"
 using Clock = std::chrono::steady_clock;
 static double stage[30];
 static int calls[30];
@@ -30,7 +29,12 @@ int main(int argc, char **argv)
             }
     struct Event { int tick, index; float value; };
     std::vector<Event> events;
-    if (mode == "motion") {
+    if (mode == "cue") {
+        for (const auto &send : graph::sends)
+            if (send.lane == 5)
+                values.at(send.mute) = 0;
+    }
+    if (mode == "motion" || mode == "mix" || mode == "cue") {
         FILE *plan = fopen("changes.txt", "r");
         if (!plan) return 7;
         char key[64];
@@ -56,8 +60,6 @@ int main(int argc, char **argv)
     if (!f || !g || fseek(f, 44, SEEK_SET))
         return 2;
 #ifdef PROFILE
-    static StereoProbe probes[6];
-    StereoProbe::Frame frame{};
     double probe = 0, total = 0;
     int blocks = 0;
 #endif
@@ -81,9 +83,6 @@ int main(int argc, char **argv)
             auto split = Clock::now();
             total += std::chrono::duration<double>(split-begin).count();
             ++blocks;
-            for (int l = 0; l < 6; ++l)
-                probes[l].process(executor.probe(l,0), executor.probe(l,1), blocks % 50 ? nullptr : &frame, nullptr);
-            probe += std::chrono::duration<double>(Clock::now()-split).count();
 #endif
             for (int j = 0; j < 64; ++j)
                 for (int c = 0; c < 4; ++c)
@@ -93,7 +92,7 @@ int main(int argc, char **argv)
             return 4;
     }
 #ifdef PROFILE
-    printf("PROFILE blocks %d graph %.8f probes %.8f sample %g\n",blocks,total,probe,frame.peak);
+    printf("PROFILE blocks %d graph %.8f probes %.8f sample %g\n",blocks,total,probe,0.0);
     for (int i=0;i<30;++i)
         printf("DSP %d %d %d %.8f\n",i,graph::ops[i].def,calls[i],stage[i]);
 #endif
