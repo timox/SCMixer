@@ -4,6 +4,7 @@
 // by FaustCollision.
 #pragma once
 #include "Bricks.h"
+#include "NativeBiquad.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <atomic>
@@ -40,7 +41,7 @@ inline double omega(double hz)
 {
     return 2 * M_PI * std::min(hz, rate * .45) / rate;
 }
-// BLowShelf and BHiShelf (rs = 1/S), BPeakEQ (rq read as a width in octaves), as in BEQSuite.
+// BLowShelf and BHiShelf (rs = 1/S), as in BEQSuite.
 inline Section shelf(double hz, double rs, double db, bool high)
 {
     const double w = omega(hz), c = std::cos(w), s = std::sin(w), a = std::pow(10., db / 40);
@@ -52,9 +53,10 @@ inline Section shelf(double hz, double rs, double db, bool high)
 }
 inline Section peak(double hz, double rq, double db)
 {
-    const double w = omega(hz), c = std::cos(w), s = std::sin(w), a = std::pow(10., db / 40);
-    const double alpha = s * std::sinh(.34657359028 * rq * w / s);
-    return normalize(1 + alpha * a, -2 * c, 1 - alpha * a, 1 + alpha / a, -2 * c, 1 - alpha / a);
+    // BPeakEQ uses reciprocal Q. Only the separate SOS points use octave bandwidth.
+    // The audio recurrence adds feedback whereas Section::at uses a denominator.
+    const auto b = mxbiquad::design(mxbiquad::Kind::Peak, hz, rq, db);
+    return {b[0], b[1], b[2], -b[3], -b[4]};
 }
 // LPF and HPF of SuperCollider: second-order Butterworth by bilinear transform.
 inline Section butterworth(double hz, bool high)

@@ -13,6 +13,19 @@ int main()
         assert(std::abs(y - expected) < 1e-7);
     }
 
+    // SuperCollider 3.14.1 FilterUGens.cpp, BPeakEQ_Ctor and BPeakEQ_next_kkk.
+    // At nonzero gain, treating rq as an octave width changes the response.
+    for (double db : {-9., 6.}) {
+        const double w = 2. * std::acos(-1.) * 1000. / 48000.;
+        const double alpha = std::sin(w) * .5 * .7, a = std::pow(10., db / 40.);
+        const double d = 1. + alpha / a;
+        const Coeff expected = {(1. + alpha * a) / d, -2. * std::cos(w) / d, (1. - alpha * a) / d,
+                                2. * std::cos(w) / d, (alpha / a - 1.) / d};
+        const auto actual = design(Kind::Peak, 1000., .7, db);
+        for (int i = 0; i < 5; ++i)
+            assert(std::abs(actual[i] - expected[i]) < 1e-14);
+    }
+
     Section<Kind::Peak> left, right;
     for (int i = 0; i < 256; ++i) {
         const float input = i == 63 ? 1.f : 0.f;
