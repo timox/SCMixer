@@ -73,8 +73,13 @@ for option in [["--avx2"],["--generic"],[]]:
             print(report.read_text(encoding="utf-8"), flush=True)
             shutil.copy2(report, out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
 if controlled:
-    run(exe.resolve(),"--test","--engine",env=env)
-    print(Path("engine-test.txt").read_text(encoding="utf-8"), flush=True)
+    # The embedded SuperCollider reads the player and the plan without a driver. Its messages explain a failure.
+    try:
+        run(exe.resolve(),"--test","--engine",env=env)
+    finally:
+        for file in (Path("engine-test.txt"), Path(os.environ["LOCALAPPDATA"])/"SCMixer/Mix/test.log"):
+            if file.is_file():
+                print("\n".join(file.read_text(encoding="utf-8").splitlines()[-120:]), flush=True)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
