@@ -233,12 +233,17 @@ midiReceived = { |type, channel, number, amount, source|
 };
 // Nom d'un port, seul repère d'un lancement à l'autre. Deux ports du même nom sont numérotés.
 portNames = { |ports|
-  var seen = Dictionary.new;
-  ports.asArray.collect { |port|
-    var name = if(port.device.asString == port.name.asString) { port.name.asString } { port.device.asString ++ " " ++ port.name };
-    var rank = (seen[name.asSymbol] ? 0) + 1;
-    seen[name.asSymbol] = rank;
-    if(rank > 1) { name ++ " (" ++ rank ++ ")" } { name } }
+  var names = ports.asArray.collect { |port|
+    if(port.device.asString == port.name.asString) { port.name.asString } { port.device.asString ++ " " ++ port.name } };
+  var taken = List.new;
+  names.collect { |name|
+    var shown = name, rank = 1;
+    // Un numéro ne reprend jamais le nom écrit d'un autre port.
+    while { taken.any(_ == shown) or: { (rank > 1) and: { names.any(_ == shown) } } } {
+      rank = rank + 1;
+      shown = name ++ " (" ++ rank ++ ")" };
+    taken.add(shown);
+    shown }
 };
 // Appareil d'un port, commun à son entrée et à sa sortie. Windows ne donne que le nom du port.
 portDevice = { |port, name| if(port.device.asString == port.name.asString) { name } { port.device.asString } };
