@@ -46,9 +46,8 @@ public:
         connect(&socket, &QUdpSocket::readyRead, this, [this] { receive(); });
         process.setProcessChannelMode(QProcess::MergedChannels);
         connect(&process, &QProcess::readyRead, this, [this] {
-            for (const auto &line : process.readAll().split('\n'))
-                if (!line.trimmed().isEmpty() && log)
-                    log(QString::fromUtf8(line.trimmed()));
+            while (process.canReadLine())
+                hear(QString::fromUtf8(process.readLine().trimmed()));
         });
         connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart)
@@ -59,8 +58,8 @@ public:
         });
         deadline.setSingleShot(true);
         connect(&deadline, &QTimer::timeout, this, [this] {
-            if (!stopping)
-                failure = tr("SuperCollider ne répond pas après %1 s.").arg(deadline.interval() / 1000);
+            if (!stopping && failure.isEmpty())
+                return abandon(tr("SuperCollider ne répond pas après %1 s.").arg(deadline.interval() / 1000));
             process.kill();
         });
     }
@@ -85,6 +84,7 @@ public:
         if (active())
             return;
         failure.clear();
+        wanted = setup.device;
         stopping = live = false;
         queue.clear();
         waiting = false;
@@ -139,9 +139,7 @@ public:
         queue.clear();
         if (language)
             send("/mx/quit");
-        else
-            process.kill();
-        deadline.start(5000);
+        deadline.start(language ? 5000 : 1);
     }
     // A move of a control, at once.
     void set(int index, float value) { set({{index, value}}); }
@@ -230,7 +228,7 @@ private:
     QProcess process;
     QUdpSocket socket;
     QTimer deadline;
-    QString failure;
+    QString failure, wanted;
     QList<QByteArray> queue;
     // Port of the language, 0 until it answered.
     quint16 language = 0;
@@ -246,6 +244,30 @@ private:
         socket.close();
         if (ended)
             ended(error);
+    }
+    // The language closes the server, then leaves: killed first, it would leave the driver open.
+    void abandon(const QString &why)
+    {
+        failure = why;
+        live = false;
+        if (language)
+            send("/mx/quit");
+        deadline.start(language ? 5000 : 1);
+    }
+    // The server says some things to its output only.
+    void hear(const QString &line)
+    {
+        if (line.isEmpty())
+            return;
+        if (log)
+            log(line);
+        if (stopping || !failure.isEmpty())
+            return;
+        // Without the device asked for, the server would open the default one: another output, another level.
+        if (line.contains("matching device NOT found"))
+            abandon(tr("Périphérique audio introuvable pour SuperCollider · %1").arg(wanted));
+        else if (line.contains("exited with exit code"))
+            abandon(live ? tr("Le serveur audio s’est arrêté.") : tr("SuperCollider n’a pas ouvert le périphérique audio."));
     }
     void flush()
     {
@@ -267,26 +289,27 @@ private:
             QVariantList a;
             if (!decode(bytes, path, a))
                 continue;
-            if (path == "/mx/ready" && !a.isEmpty()) {
+            // The first message gives the port of the language; it is the only one read from it then on.
+            if (path == "/mx/hello" && !language) {
                 language = port;
-                if (stopping) {
-                    send("/mx/quit");
+                continue;
+            }
+            if (path == "/mx/ready" && port == language) {
+                if (stopping || !failure.isEmpty())
                     continue;
-                }
                 live = true;
                 deadline.stop();
                 if (ready)
                     ready(a.value(2).toInt());
                 continue;
             }
-            // Nothing else is read before the language gave its port, nor from another program.
-            if (path == "/mx/fail" && (!language || port == language)) {
+            if (port != language)
+                continue;
+            if (path == "/mx/fail" && failure.isEmpty()) {
                 failure = a.value(0).toString();
                 live = false;
                 deadline.start(5000);
             }
-            if (port != language)
-                continue;
             if (path == "/mx/changed" && changed)
                 changed(a.value(0).toInt(), a.value(1).toFloat());
             else if (path == "/mx/frame" && measured && a.size() > 1) {

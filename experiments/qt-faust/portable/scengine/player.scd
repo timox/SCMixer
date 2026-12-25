@@ -13,7 +13,7 @@
  *   SCMIXER_PORT        port UDP de scsynth
  *
  * Console vers script : /mx/set indice valeur …, /mx/midi/list, /mx/midi/open, /mx/midi/learn, /mx/map/…, /mx/osc/open,
- * /mx/sync, /mx/quit. Script vers console : /mx/ready, /mx/fail, /mx/changed indice valeur, /mx/frame rang mesures,
+ * /mx/sync, /mx/quit. Script vers console : /mx/hello, /mx/ready, /mx/fail, /mx/changed indice valeur, /mx/frame rang mesures,
  * /mx/midi/devices, /mx/midi/seen, /mx/synced, /mx/notice.
  * Un réglage est une valeur du graphe (graph::values) : même indice et même unité des deux côtés.
  */
@@ -297,9 +297,12 @@ quit = {
     SystemClock.sched(3, { 0.exit });
   } };
 
+// Port de ce script, avant l'ouverture du pilote : la console peut arrêter une ouverture qui tourne mal.
+ui.sendMsg('/mx/hello');
 server.waitForBoot({
   try {
-    build.value;
+    // Un arrêt demandé pendant l’ouverture : aucun son.
+    if(silent.not) { build.value };
     if((server.sampleRate - 48000).abs > 1) {
       fail.("Fréquence " ++ server.sampleRate ++ " Hz. Réglez le pilote sur 48 kHz.");
       quit.value;

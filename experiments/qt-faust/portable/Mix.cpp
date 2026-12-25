@@ -448,7 +448,7 @@ static bool testEngine(Window &w)
     if (report.open(QIODevice::WriteOnly | QIODevice::Text))
         report.write(QString("SuperCollider: %1 in %2 ms · %3\n").arg(played ? "played" : "no device")
                          .arg(clock.elapsed()).arg(failure).toUtf8());
-    return over && (played ? failure.isEmpty() : failure.contains("périphérique audio"));
+    return over && (played ? failure.isEmpty() : failure.contains("ériphérique audio") && clock.elapsed() < 40000);
 }
 int test(Window &w, bool verifyAudio)
 {
