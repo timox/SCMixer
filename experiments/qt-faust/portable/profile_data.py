@@ -205,7 +205,7 @@ def check_blocks(bricks, graph, tabs):
         spans = table.get("spans", {})
         if type(spans) is not dict or any(key not in keys or type(span) is not list or len(span) != 2
                                           or not all(between(side, 1, 4) for side in span)
-                                          or span[0] > table.get("columns", len(keys)) for key, span in spans.items()):
+                                          or span[0] > table.get("columns", min(24, len(keys))) for key, span in spans.items()):
             fail(f"Cases occupées de l’onglet {page} invalides")
 
 

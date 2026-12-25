@@ -1571,6 +1571,14 @@ private slots:
         QTest::mouseRelease(map(), Qt::LeftButton, {}, to);
         QCOMPARE(document.cell(keys[0]), 6);
         QCOMPARE(document.cell(keys[1]), 1);
+        // Controls of different sizes: an exchange that would cover a third one is refused, and nothing moves.
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A"});
+        const MaquetteDocument::Rects cells{
+            {keys[0], QRect(0, 0, 2, 1)}, {keys[1], QRect(2, 0, 1, 1)}, {keys[2], QRect(3, 0, 1, 1)}};
+        QVERIFY(!plain.put(vcf, cells, 4, keys[0], 2));
+        QVERIFY(plain.layout().isEmpty());
+        QVERIFY(plain.put(vcf, cells, 4, keys[0], 5));
+        QCOMPARE(plain.cell(keys[2]), 3);
         // A row lower than its controls draws them smaller.
         QVERIFY(document.sizeLine(vcf, true, 0, 50));
         Bench bench(portableGraph(), document.layout());
@@ -1677,6 +1685,19 @@ private slots:
         for (auto *knob : band(1)->findChildren<QWidget *>("brick-knob"))
             if (knob->property("brickKey") == eq + ".mxVar0")
                 QCOMPARE(knob->accessibleName(), QString("G Bande 2 {inconnu}"));
+        // The equalizer of an output, drawn outside a panel, names itself too.
+        document.rename("output.eq.eqLow", "{traitement} G");
+        document.rename("band.level", "{traitement} {n}");
+        editor->undo();
+        editor->redo();
+        QTest::qWait(50);
+        for (auto *fader : band(1)->findChildren<QWidget *>("brick-fader"))
+            QCOMPARE(fader->accessibleName(), QString("Bandes et paires 2"));
+        QStringList named;
+        for (auto *widget : editor->surface()->findChildren<QWidget *>())
+            if (widget->accessibleName().endsWith(" G"))
+                named << widget->accessibleName();
+        QVERIFY(named.contains("Égaliseur G"));
         // A name that contains a brace is not read as a variable.
         QCOMPARE((Mixer::Naming{"{bande}", "x", {}, 1, 1}.expand("{tranche}", {})), QString("{bande}"));
         QVERIFY(editor->surface()->coversControls());
@@ -1727,6 +1748,29 @@ private slots:
         QCOMPARE(document.table("page:1")["rowHeights"].toObject()["0"].toInt(), 90);
         QVERIFY(document.flow("page:0"));
         QVERIFY(!document.ui()["pages"].toObject().contains("0"));
+    }
+
+    // More blocks than a table has columns: they wrap, and can be moved.
+    void crowdedPage()
+    {
+        Window window([](QJsonObject &model) {
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            for (int i = 0; i < 26; ++i) {
+                auto lane = lanes.at(0).toObject();
+                lane["id"] = QString("lane-more-%1").arg(i);
+                lanes.insert(0, lane);
+            }
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        QVERIFY(window.editor->surface()->blocksOf(0).size() > 24);
+        auto *map = static_cast<MaquettePalettes::CellMap *>(
+            window.preview->findChild<QWidget *>("maquette-properties-area")->findChild<QWidget *>("maquette-cells"));
+        QCOMPARE(map->rowCount(), 3);
+        map->moved("s0", 2 * 24);
+        QCOMPARE(window.editor->document.table("page:0")["columns"].toInt(), 24);
+        QTRY_VERIFY(window.editor->surface()->findChild<QWidget *>("mixer-table"));
     }
 
     // Homonyms are told apart in the lists, and may be named by their identifier in the portable.

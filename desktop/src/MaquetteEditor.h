@@ -1109,6 +1109,15 @@ private:
         if (message)
             message(tr("Ce tableau ne peut pas s’agrandir davantage (%1 colonnes au plus).").arg(grid.most));
     }
+    bool sendTo(const Grid &grid, const QString &key, int cell)
+    {
+        const bool done = document.put(grid.id, grid.rects, grid.columns, key, cell);
+        if (done)
+            refresh();
+        else if (message)
+            message(tr("Pas assez de cases libres à cet endroit. Insérez une ligne vide, ou réduisez l’élément."));
+        return done;
+    }
     Grid gridOf(const MaquetteDocument::Family &family) const
     {
         Grid grid;
@@ -1143,7 +1152,7 @@ private:
         grid.id = MaquetteDocument::pageTable(page);
         const auto table = document.table(grid.id);
         const auto boxes = surface_->blocksOf(page);
-        grid.columns = table["columns"].toInt(std::max(1, int(boxes.size())));
+        grid.columns = table["columns"].toInt(std::clamp(int(boxes.size()), 1, Mixer::mostPageColumns));
         grid.most = document.maxPageColumns;
         grid.accent = colors.accent;
         for (const auto *box : boxes) {
@@ -1197,14 +1206,10 @@ private:
         map->chosen = [this, grid, picked, pickItem](int cell, const QString &occupant) {
             if (!occupant.isEmpty())
                 return pickItem(occupant);
-            if (document.put(grid.id, grid.rects, grid.columns, picked, cell))
-                refresh();
+            sendTo(grid, picked, cell);
         };
         map->moved = [this, grid](const QString &key, int cell) {
-            if (document.put(grid.id, grid.rects, grid.columns, key, cell))
-                refresh();
-            else
-                refused(grid);
+            sendTo(grid, key, cell);
         };
         auto insert = [this, grid](Line which) {
             if (!document.insertLine(grid.id, grid.rects, grid.columns, which.row, which.at))

@@ -133,6 +133,8 @@ inline QList<QRect> gridCells(const QList<QSize> &spans, const QList<int> &pins,
     return cells;
 }
 
+// Most columns of a page. A page without a table yet is laid out on as many columns as blocks, within this limit.
+constexpr int mostPageColumns = 24;
 // Cells of a table given by its layout: a panel and its settings, a page and its strips.
 struct Table
 {
@@ -618,7 +620,6 @@ private:
         const auto family = op["family"].toString();
         const auto id = laneId(strip);
         const auto tinted = tint(family);
-        naming.step = titleOf(family, op["familyName"].toString(family));
         auto frame = panel(naming.step, family, op["sheet"].toObject());
         bool any = false;
         QStringList frozen;
@@ -912,7 +913,7 @@ private:
                 ++totals[item.toObject()["family"].toString()];
         int faderOp = -1;
         QJsonObject fader, faderArgs;
-        QString faderFamily;
+        QString faderFamily, faderStep;
         QString muteKey = id + ":@mute";
         bool laneMute = true;
         // Bands and pairs of a splitter: one column each, with its steps and the level of its sum.
@@ -975,6 +976,10 @@ private:
                     skip << name;
                 }
             }
+            // Every label of the step may name it, the ones drawn outside a panel too.
+            naming.step = titleOf(family, op["familyName"].toString(family));
+            if (faderOp == index)
+                faderStep = naming.step;
             if (family == "output.eq") {
                 if (auto *preview = eqPreview(strip, index, op))
                     stack->addWidget(preview);
@@ -1002,6 +1007,7 @@ private:
                 naming.rank = b + 1;
                 naming.total = int(bands.size());
                 naming.band = band["name"].toString();
+                naming.step = QObject::tr("Bandes et paires");
                 const auto tinted = tint("band");
                 auto fader = knob(strip, key, "band", level, {}, value(key), true);
                 fader->setObjectName("brick-fader");
@@ -1019,6 +1025,7 @@ private:
             }
         naming.rank = naming.total = 1;
         naming.band.clear();
+        naming.step = faderStep;
         stack->addStretch();
         mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
                    muteKey, laneMute);
@@ -1031,7 +1038,7 @@ private:
         const auto boxes = blocksOf(tab);
         if (chosen.isEmpty() || boxes.isEmpty())
             return;
-        const auto table = Table::read(chosen, int(boxes.size()));
+        const auto table = Table::read(chosen, std::min(mostPageColumns, int(boxes.size())));
         const auto spanOf = chosen["spans"].toObject();
         QList<QSize> spans;
         QList<int> pins;

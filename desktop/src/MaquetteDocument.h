@@ -32,7 +32,7 @@ public:
     };
     static constexpr int maxTabs = 6;
     // Tables of the maquette: the settings of a processing (its id) or the blocks of a page (« page:0 »).
-    static constexpr int maxFamilyColumns = 8, maxPageColumns = 24;
+    static constexpr int maxFamilyColumns = 8, maxPageColumns = 24; // mostPageColumns of MixerSurface.h
     static QString pageTable(int tab) { return QString("page:%1").arg(tab); }
 
 private:
@@ -432,7 +432,20 @@ public:
     using Rects = QMap<QString, QRect>;
     static bool isPage(const QString &table) { return table.startsWith("page:"); }
     QJsonObject table(const QString &id) const { return isPage(id) ? ui()["pages"][id.mid(5)].toObject() : style(id); }
-    // Moves an element to a cell. The one that stands there takes its place.
+    // Elements that stand on each other, or outside the columns: the table would push them elsewhere.
+    static bool clash(const Rects &rects, int columns)
+    {
+        for (auto a = rects.begin(); a != rects.end(); ++a) {
+            if (a->left() < 0 || a->right() >= columns)
+                return true;
+            for (auto b = std::next(a); b != rects.end(); ++b)
+                if (a->intersects(*b))
+                    return true;
+        }
+        return false;
+    }
+    // Moves an element to a cell. The one that stands there takes its place. False when one of them has no room, so
+    // that nothing else is ever moved.
     bool put(const QString &id, Rects rects, int columns, const QString &key, int cell)
     {
         if (!rects.contains(key) || cell < 0)
@@ -444,10 +457,10 @@ public:
                 const auto theirs = it->topLeft();
                 it->moveTopLeft(from);
                 rects[key].moveTopLeft(theirs);
-                return settle(id, rects, columns);
+                return !clash(rects, columns) && settle(id, rects, columns);
             }
         rects[key].moveTopLeft(to);
-        return from != to && settle(id, rects, columns);
+        return from != to && !clash(rects, columns) && settle(id, rects, columns);
     }
     static bool freeLine(const Rects &rects, bool row, int at)
     {

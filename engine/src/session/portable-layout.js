@@ -240,7 +240,9 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (!blocks.has(key)) fail('Titre ou couleur d’une tranche ou d’une bande absente du modèle : ' + key + '.');
     if (block.label && /^s\d+$/.test(key)) fail('Le titre d’une tranche se donne dans columnLabels : ' + key + '.');
   }
-  for (const [page, { cells = {}, spans = {}, columns = blocks.size }] of Object.entries(style.pages ?? {})) {
+  for (const [page, { cells = {}, spans = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
+    style.pages ?? {},
+  )) {
     if (Number(page) > (style.tabs ?? []).length) fail('Tableau d’un onglet inexistant : ' + page + '.');
     for (const key of [...Object.keys(cells), ...Object.keys(spans)])
       if (!blocks.has(key)) fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
