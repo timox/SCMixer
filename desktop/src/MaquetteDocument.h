@@ -314,6 +314,14 @@ public:
         });
     }
     // ---- Lanes and tabs
+    // Name of a lane cut for its tab like laneLayout does: no half character, no space at the end.
+    static QString tabName(const QString &name)
+    {
+        auto cut = name.trimmed().left(24);
+        if (cut.size() < name.trimmed().size() && !cut.isEmpty() && cut.back().isHighSurrogate())
+            cut.chop(1);
+        return cut.trimmed();
+    }
     int blockTab(const QString &key) const
     {
         const int tab = block(key.section('.', 0, 0))["tab"].toInt();
@@ -789,9 +797,9 @@ public:
                 // The tab of the strip follows while it carries its name.
                 auto ui = layout["interface"].toObject();
                 auto tabs = strings(ui["tabs"]);
-                const auto next = (name.trimmed().isEmpty() ? stripNames.value(index) : name.trimmed()).left(24);
+                const auto next = tabName(name.trimmed().isEmpty() ? stripNames.value(index) : name);
                 const int tab = blockTab(QString("s%1").arg(index)) - 1;
-                if (tab < 0 || tabs.value(tab) != stripName(index).left(24) || tabs.contains(next)
+                if (tab < 0 || tabs.value(tab) != tabName(stripName(index)) || tabs.contains(next)
                     || next.contains('{'))
                     return;
                 tabs[tab] = next;

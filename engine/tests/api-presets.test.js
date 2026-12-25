@@ -1109,5 +1109,9 @@ test('Onglets par couloir : noms coupés sans espace final, uniques, et une seul
   const long = 'A'.repeat(23);
   const { tabs } = laneLayout(graph([long + ' gauche', long + ' droite', '  ']), []).interface;
   assert.deepEqual(tabs, [long, 'A'.repeat(22) + ' 2', 'Couloir', 'Sortie']);
+  const headphones = '\u{1F3A7}';
+  const cut = laneLayout(graph([headphones + long, headphones + long]), []).interface.tabs;
+  assert.deepEqual(cut.slice(0, 2), [headphones + 'A'.repeat(22), headphones + 'A'.repeat(20) + ' 2']);
+  assert.ok(cut.every((tab) => tab.length <= 24));
   assert.deepEqual(laneLayout(graph(Array.from({ length: 23 }, (_, i) => 'Voie ' + i)), []), {});
 });
