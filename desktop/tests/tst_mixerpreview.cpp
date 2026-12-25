@@ -1475,24 +1475,6 @@ private slots:
         QCOMPARE(document.cell(keys[4]), -1);
     }
 
-    // The − and + buttons leave the name and the value their room, however tall the control is.
-    void tallStepperKeepsItsValue()
-    {
-        Mixer::Look look;
-        look.columns = look.rows = 3;
-        Mixer::Knob knob("Coupure", {}, .5, {}, Mixer::Knob::Stepper, look);
-        const QSize size = static_cast<QWidget &>(knob).sizeHint();
-        for (const int width : {size.width(), 2 * size.width(), 5 * size.width()}) {
-            knob.resize(width, size.height());
-            knob.show();
-            QApplication::processEvents();
-            const auto buttons = knob.findChildren<QToolButton *>();
-            QCOMPARE(buttons.size(), 2);
-            QVERIFY(buttons[1]->x() - buttons[0]->geometry().right() - 1 >= 96);
-            QVERIFY(buttons[0]->width() >= size.height() / 3 && buttons[0]->width() <= size.height());
-        }
-    }
-
     void palettesPaintTheWholeMaquette()
     {
         Window window;

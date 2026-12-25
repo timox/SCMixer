@@ -2438,7 +2438,7 @@ components:
       additionalProperties: false
       description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
       properties:
-        knob: { enum: [classic, drag, stepper, arc, dots, needle], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et +, grand arc, anneau de points ou aiguille. }
+        knob: { enum: [classic, drag, arc, dots, needle], description: Potentiomètre classique, valeur à glisser, grand arc, anneau de points ou aiguille. }
         fader: { enum: [classic, wide, bars, slim, led], description: Fader classique, large gradué, barre horizontale, fin ou colonne LED. }
         scale: { enum: [small, normal, medium, large], description: Taille des commandes de tous les traitements, normal par défaut. }
         labelSize: { type: integer, minimum: 9, maximum: 24, description: Corps des libellés en pixels. Sans valeur, le corps d’origine. }
@@ -2454,7 +2454,7 @@ components:
             additionalProperties: false
             properties:
               tab: { type: integer, minimum: 0, maximum: 6 }
-              knob: { enum: [classic, drag, stepper, arc, dots, needle] }
+              knob: { enum: [classic, drag, arc, dots, needle] }
               fader: { enum: [classic, wide, bars, slim, led] }
               label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement (sans objet pour band et output.eq). }
               color: { type: string, pattern: '^#[0-9a-f]{6}$', description: Couleur d’accent du traitement. }

@@ -8,7 +8,7 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
-const knobs = ['classic', 'drag', 'stepper', 'arc', 'dots', 'needle'];
+const knobs = ['classic', 'drag', 'arc', 'dots', 'needle'];
 const faders = ['classic', 'wide', 'bars', 'slim', 'led'];
 // Échelle des commandes d'un traitement, taille d'une commande dans la grille, corps et place des libellés.
 const scales = ['small', 'normal', 'medium', 'large'];
@@ -72,7 +72,15 @@ const layoutSchema = z.strictObject({
 });
 // Layouts saved before the brick interface keep their labels, order and column names.
 export function currentLayout(layout = {}) {
-  return Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
+  const kept = Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
+  // Forme « − et + », retirée le 25 décembre 2026 : « À glisser » montre aussi le nom et la valeur dans un cadre.
+  const shaped = (style) => (style?.knob === 'stepper' ? { ...style, knob: 'drag' } : style);
+  if (kept.interface) {
+    const { dsp, ...style } = shaped(kept.interface);
+    const families = dsp && Object.fromEntries(Object.entries(dsp).map(([id, brick]) => [id, shaped(brick)]));
+    kept.interface = { ...style, ...(families && { dsp: families }) };
+  }
+  return kept;
 }
 // Maquettes enregistrées avec l'ancien catalogue fixe (input, eq, vcf, multiband, mix, output) : chaque famille et
 // chaque réglage sont retrouvés dans le catalogue du graphe (graphCatalog) par leur traitement et leur contrôle.

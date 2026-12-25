@@ -246,22 +246,20 @@ public:
 class Knob : public ValueControl
 {
 public:
-    enum Style { Classic, Drag, Stepper, Arc, Dots, Needle };
+    enum Style { Classic, Drag, Arc, Dots, Needle };
     static Style styleOf(const QString &name)
     {
-        return name == "drag"   ? Drag
-            : name == "stepper" ? Stepper
-            : name == "arc"     ? Arc
-            : name == "dots"    ? Dots
-            : name == "needle"  ? Needle
-                                : Classic;
+        return name == "drag"  ? Drag
+            : name == "arc"    ? Arc
+            : name == "dots"   ? Dots
+            : name == "needle" ? Needle
+                               : Classic;
     }
 
 private:
     Style style;
     bool large;
     Look look;
-    QToolButton *minus = nullptr, *plus = nullptr;
 
     void paintEvent(QPaintEvent *) override
     {
@@ -273,9 +271,8 @@ private:
         // A name wider than its control was cut on both sides; with a chosen size it is shortened at its end.
         const auto title
             = look.labelSize ? QFontMetrics(label).elidedText(name, Qt::ElideRight, int(area.width()) - 8) : name;
-        if (style == Drag || style == Stepper) {
-            const QRectF box
-                = style == Stepper ? area.adjusted(buttonWidth(), 0, -buttonWidth(), 0) : area.adjusted(1, 1, -1, -1);
+        if (style == Drag) {
+            const QRectF box = area.adjusted(1, 1, -1, -1);
             p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
             p.setBrush(colors.inset);
             p.drawRoundedRect(box, 4, 4);
@@ -397,10 +394,9 @@ private:
     QSize sizeHint() const override
     {
         const auto normal = normalSize();
-        return isBox() ? QSize(normal.width(), look.rows * normal.height())
-                       : QSize(look.columns * normal.width(), look.rows * normal.height());
+        return style == Drag ? QSize(normal.width(), look.rows * normal.height())
+                             : QSize(look.columns * normal.width(), look.rows * normal.height());
     }
-    bool isBox() const { return style == Drag || style == Stepper; }
     QSize normalSize() const
     {
         const int line = fontMetrics().height();
@@ -412,8 +408,6 @@ private:
         const int box = label + value + sized(8), text = labelWidth();
         if (style == Drag)
             return {std::max(sized(96), text), box};
-        if (style == Stepper)
-            return {std::max(sized(96), text) + 2 * box, box};
         if (style == Needle)
             return {std::max(sized(88), text), sized(56) + label + value};
         return style == Arc ? QSize(std::max(sized(96), text), sized(88) + label)
@@ -427,19 +421,6 @@ private:
                               : 0;
     }
     QSize minimumSizeHint() const override { return look.labelSize ? sizeHint() : sizeHint() * .8; }
-    void resizeEvent(QResizeEvent *) override
-    {
-        if (!minus)
-            return;
-        minus->setGeometry(0, 0, buttonWidth(), height());
-        plus->setGeometry(width() - buttonWidth(), 0, buttonWidth(), height());
-    }
-    // Square as long as the name and the value keep their room, then narrower, down to the buttons of a single cell.
-    int buttonWidth() const
-    {
-        const int free = (width() - std::max(qRound(96 * look.scale), labelWidth())) / 2;
-        return std::min(height(), std::max(height() / look.rows, free));
-    }
 
 public:
     Knob(const QString &title, Scale range, double start, const Colors &palette, Style shape, Look chosen = {})
@@ -451,19 +432,6 @@ public:
         setObjectName("brick-knob");
         setProperty("brickSpan", QSize(look.columns, look.rows));
         setProperty("brickStyle", int(style));
-        if (style != Stepper)
-            return;
-        setCursor(Qt::IBeamCursor);
-        for (auto *button : {minus = new QToolButton(this), plus = new QToolButton(this)}) {
-            const bool up = button == plus;
-            button->setText(up ? "+" : QString(QChar(0x2212)));
-            button->setAccessibleName((up ? QObject::tr("Augmenter ") : QObject::tr("Diminuer ")) + title);
-            button->setAutoRepeat(true);
-            button->setFocusPolicy(Qt::NoFocus);
-            connect(button, &QToolButton::clicked, this, [this, up] {
-                nudge((QApplication::keyboardModifiers() & Qt::ShiftModifier ? .001 : .01) * (up ? 1 : -1));
-            });
-        }
     }
 };
 

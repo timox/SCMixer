@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
-KNOBS = {"classic", "drag", "stepper", "arc", "dots", "needle"}
+KNOBS = {"classic", "drag", "arc", "dots", "needle"}
 FADERS = {"classic", "wide", "bars", "slim", "led"}
 SCALES = {"small", "normal", "medium", "large"}
 SIZES = {"small", "wide", "huge"}

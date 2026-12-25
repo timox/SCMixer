@@ -129,9 +129,11 @@ private:
 
     static const QList<std::pair<QString, QString>> &knobShapes()
     {
-        static const QList<std::pair<QString, QString>> shapes{
-            {"classic", tr("Classique")}, {"drag", tr("À glisser")}, {"stepper", tr("− et +")},
-            {"arc", tr("Grand arc")},     {"dots", tr("Points")},    {"needle", tr("Aiguille")}};
+        static const QList<std::pair<QString, QString>> shapes{{"classic", tr("Classique")},
+                                                               {"drag", tr("À glisser")},
+                                                               {"arc", tr("Grand arc")},
+                                                               {"dots", tr("Points")},
+                                                               {"needle", tr("Aiguille")}};
         return shapes;
     }
     static const QList<std::pair<QString, QString>> &faderShapes()
@@ -731,8 +733,8 @@ private:
                 brick = std::make_unique<Mixer::Knob>(QString(), scale, .6, tinted, Mixer::Knob::styleOf(shape));
             brick->setAttribute(Qt::WA_TranslucentBackground);
             brick->setParent(properties);
-            const bool flat = shape == "drag" || shape == "stepper" || shape == "bars";
-            brick->resize(flat ? QSize(shape == "stepper" ? 120 : 76, 34) : QSize(64, 64));
+            const bool flat = shape == "drag" || shape == "bars";
+            brick->resize(flat ? QSize(76, 34) : QSize(64, 64));
             auto *button = new QToolButton;
             button->setObjectName(QString("maquette-shape-%1").arg(value.isEmpty() ? "inherit" : value));
             button->setCheckable(true);

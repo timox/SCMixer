@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
-import { migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import { currentLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
 import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
@@ -871,7 +871,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const changed = await h.call('PUT', modelPath + '/layout', {
     ...draft,
     ...latest,
-    layout: { ...layout, interface: { ...layout.interface, knob: 'stepper' } },
+    layout: { ...layout, interface: { ...layout.interface, knob: 'needle' } },
   });
   assert.equal(changed.status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });
@@ -983,6 +983,17 @@ test('Valeurs figées : les règles entre réglages valent aussi avec ceux du mo
   assert.match(conflict({ lowMidFreq: 5000, midHighFreq: 4000 }), /lowMidFreq/);
   assert.match(conflict({ eqBand2Notch: 1, eqBand2LowShelf: 1 }), /eqBand2 a deux formes/);
   assert.equal(conflict({ eqBand1Notch: 1, eqBand2BandPass: 1 }), null);
+});
+
+test('Maquette enregistrée avec la forme « − et + » : lue comme « À glisser »', () => {
+  const saved = {
+    interface: { knob: 'stepper', fader: 'led', dsp: { mix: { knob: 'stepper' }, input: { knob: 'arc' } } },
+  };
+  assert.deepEqual(currentLayout(saved), {
+    interface: { knob: 'drag', fader: 'led', dsp: { mix: { knob: 'drag' }, input: { knob: 'arc' } } },
+  });
+  assert.equal(saved.interface.knob, 'stepper');
+  assert.deepEqual(currentLayout({ columnOrder: [0], console: true }), { columnOrder: [0] });
 });
 
 test('Portable : deux sources sur les mêmes canaux physiques sont signalées à la revue', () => {
