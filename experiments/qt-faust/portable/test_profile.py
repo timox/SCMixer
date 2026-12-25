@@ -297,6 +297,11 @@ class ProfileTest(unittest.TestCase):
             graph = lane(step(1), step(2), formula=formula)
             before = copy.deepcopy(graph)
             self.assertEqual(narrow(graph), before)
+        # A channel-wise step, then a mean of the channels it leaves: both keep their width. The other band does not wait.
+        mixed = lane(step(1), step(1, 2), step(2))
+        mixed["defs"].append(dict(name="mx_variant_w_8", width=8, variant=dict(formula="dry.asArray.mean")))
+        self.assertEqual([(op["bus"], mixed["defs"][op["def"]]["width"]) for op in narrow(mixed)["lanes"][0]["ops"] if "def" in op],
+                         [(1, 8), (1, 8), (2, 2), (0, 8)])
         whole = lane(step(1))
         whole["lanes"][0]["ops"][1]["args"]["pairIndex"] = 0
         before = copy.deepcopy(whole)

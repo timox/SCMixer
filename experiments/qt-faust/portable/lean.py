@@ -25,8 +25,8 @@ def by_channel(definition):
 
 def narrow(graph):
     """Steps of the bands of a splitter in pairs, on two channels instead of the whole width of their lane. Only bands
-    whose sum is then read by its first pair alone: nothing of the other channels can be heard. A step that is not known to treat
-    each channel alone keeps its width."""
+    whose sum is then read by its first pair alone: nothing of the other channels can be heard. A band with
+    a step that is not known to treat each channel alone keeps the width of its lane."""
     defs, known = graph["defs"], {}
 
     def stereo(index):
@@ -49,7 +49,9 @@ def narrow(graph):
             if (first["kind"] != "laneTap" or first["left"] != bus or first.get("args", {}).get("pairIndex", 0) == 0
                     or last["kind"] != "laneSum" or last["bus"] == bus
                     or any(op["bus"] != bus or ("def" not in op and op["kind"] != "laneMeter") for op in steps)
-                    or any(op["kind"] in ("laneSplit", "mix", "inputCompressor") for op in steps)):
+                    or any(op["kind"] in ("laneSplit", "mix", "inputCompressor") for op in steps)
+                    # One step that reads the other channels hears what every step before it leaves there.
+                    or not all(by_channel(defs[op["def"]]) for op in steps if "def" in op)):
                 continue
             # The sum of the bands goes through a tap of its first pair before any other step reads it.
             after = next((op for op in ops[touching[-1] + 1:] if op["kind"] != "laneSum" and last["bus"] in (op["bus"], op.get("left"))),
@@ -58,7 +60,7 @@ def narrow(graph):
                     or after.get("args", {}).get("pairIndex", 0) < 1):
                 continue
             for op in steps:
-                if "def" in op and defs[op["def"]]["width"] > 2 and by_channel(defs[op["def"]]):
+                if "def" in op and defs[op["def"]]["width"] > 2:
                     op["def"] = stereo(op["def"])
                     narrowed += 1
     if narrowed:
