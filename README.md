@@ -2,13 +2,19 @@
 
 [Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Traitements](docs/traitements.md) · [Captures](docs/captures.md) · [Toute la documentation](docs/README.md)
 
-**SCMixer est une console de mixage et de traitement audio conçue d’abord pour Windows.** On y décrit les circuits sonores canal par canal, en s’appuyant sur les bus SuperCollider et en y affectant des traitements DSP ou VST3. Il s’agit donc d’une surcouche graphique qui permet de manipuler des définitions SuperCollider en facilitant le routage.
+**SCMixer est une interface graphique dédiée aux traitement audio qui s'appuie sur Super Collider.** 
+SCmixer permet d'alaborer des schémas complexes de traitements soniore en tirant partie de l'architecture Super Collider.
+Ce système modulaire modelise les unités de traitement synthdef pour industrialiser lees traitements.
+LE code des synthdef est dirtecement modifiable et des définitions DSP peuvent être ajoutées.
+SCMiwer est doté d'un atelier de design intégré qui permet de transformer un circuit compexe en application portable
 
 [**Télécharger SCMixer 0.2.44 pour Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux)
 
 **Linux · PipeWire** — Sous Debian 13 ou Ubuntu 26.04 amd64, [activez le dépôt APT stable](https://timox.github.io/apt/), puis lancez `sudo apt update` et `sudo apt install scmixer`. [Dépendances et installation manuelle](installer/linux/README.md)
 
 ## Usage
+
+LE cheminement du sin est reproduit sous forme de graphe, depuis les entrées en passant par des couloirs intermédiaires jusqu'à la sortie. LEs "bus" super Collider sont générés automatiquement, le code des synthdef est modifiable et documenté
 
 **Une seule carte permet théoriquement de gérer tous les traitements sonores.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
 
