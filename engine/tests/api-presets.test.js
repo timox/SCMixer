@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
-import { currentLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import { currentLayout, laneLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
 import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
@@ -568,7 +568,8 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   assert.equal(ops[1].args.dcBlock, 1);
   assert.equal(ops[5].args.controlLag, 2);
   assert.ok(bricks.find((f) => f.id === 'mix').params.some((p) => p.key === 'mix.cue'));
-  assert.equal(bricks.find((f) => f.id === 'input').movable, false);
+  assert.equal(bricks.find((f) => f.id === 'input').movable, true);
+  assert.equal(bricks.find((f) => f.id === 'mix').movable, false);
 });
 
 test('Portable : répartiteur contourné, côtés des voies au Mix, réglages figés à la compilation', () => {
@@ -676,7 +677,21 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.active', name: 'Actif', brick: 'switch' });
   assert.ok(!model.bricks[1].params.some((p) => p.key === vcfId + '.enabled'));
   assert.equal(model.portableEq.controls.lowFreq.default, 200);
-  assert.deepEqual(initial.layout, {});
+  // Un modèle sans maquette enregistrée : Entrée, un onglet par couloir, Sortie.
+  const { interface: organized } = initial.layout;
+  assert.equal(organized.tabs[0], 'Entrée');
+  assert.equal(organized.tabs.at(-1), 'Sortie');
+  assert.equal(organized.tabs.length, 6);
+  assert.deepEqual(organized.dsp, { input: { tab: 1 } });
+  assert.deepEqual(organized.blocks, {
+    s0: { tab: 2 },
+    s1: { tab: 3 },
+    s2: { tab: 4 },
+    s3: { tab: 5 },
+    o0: { tab: 6 },
+    o1: { tab: 6 },
+  });
+  assert.deepEqual(model.proposal, initial.layout);
   assert.equal(model.executable, null);
   const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
@@ -697,7 +712,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
           labelSize: 16,
           labelPlace: 'below',
           columns: 3,
-          cells: { [vcfId + '.mxVar2']: 5 },
+          cells: { [vcfId + '.mxVar2']: 5, '#1': 6 },
+          elements: { '#1': { text: 'Coupure · {tranche}', span: [2, 1], align: 'center' } },
         },
         'output.mix': { fader: 'led' },
       },
@@ -705,6 +721,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       values: { [eqId + '.mxVar1']: -4.5, 'input.dcBlock': 1 },
       large: [vcfId + '.mxVar0', 'mix.balance'],
       sizes: { [vcfId + '.mxVar1']: 'wide' },
+      shapes: { [vcfId + '.mxVar0']: 'needle', 'mix.volume': 'led', [eqId + '.active']: 'power' },
+      probes: { s0: [0, -1], s1: [] },
+      blocks: { s1: { tab: 1 } },
+      pages: { 1: { columns: 2, cells: { '#1': 1 }, elements: { '#1': { text: 'Platine B' } } } },
       labelSize: 14,
       labels: { [eqId + '.mxVar0']: 'Basses', 'mix.volume': 'Volume' },
       sheets: false,
@@ -765,6 +785,17 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, pages: { 0: { cells: { o2: 1 } } } },
     { ...layout.interface, pages: { 0: { columns: 1, spans: { s0: [2, 1] } } } },
     { ...layout.interface, dsp: { 'output.eq': { labelSize: 14 } } },
+    { ...layout.interface, shapes: { [vcfId + '.mxVar0']: 'led' } },
+    { ...layout.interface, shapes: { 'output.eq.eqLow': 'needle' } },
+    { ...layout.interface, shapes: { [vcfId + '.missing']: 'needle' } },
+    { ...layout.interface, probes: { s9: [0] } },
+    { ...layout.interface, probes: { s0: [400] } },
+    { ...layout.interface, probes: { s0: [0, 0] } },
+    { ...layout.interface, blocks: { s0: { tab: 2 } } },
+    { ...layout.interface, pages: { 1: { columns: 1, elements: { '#1': { text: 'Large', span: [2, 1] } } } } },
+    { ...layout.interface, pages: { 1: { elements: { '#1': { text: ' ' } } } } },
+    { ...layout.interface, pages: { 1: { cells: { '#2': 1 } } } },
+    { ...layout.interface, dsp: { 'output.eq': { elements: { '#1': { text: 'Titre' } } } } },
     { ...layout.interface, dsp: { 'output.eq': { columns: 2 } } },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
@@ -1115,4 +1146,16 @@ test('Portable : un étage fixe de sortie contourné n’arrive ni dans le graph
   master.steps.find((s) => s.stage === 'eq').settings.bypass = true;
   assert.deepEqual(kinds(enabled), ['outputInfraHpf', 'outputMix', 'outputClipper']);
   assert.ok(portableModel({ content: enabled }).bricks.some((f) => f.id === 'output.clipper'));
+});
+
+test('Onglets par couloir : noms coupés sans espace final, uniques, et une seule page au-delà de 24', () => {
+  const graph = (names) => ({ lanes: names.map((name) => ({ kind: 'source', name, ops: [] })) });
+  const long = 'A'.repeat(23);
+  const { tabs } = laneLayout(graph([long + ' gauche', long + ' droite', '  ']), []).interface;
+  assert.deepEqual(tabs, [long, 'A'.repeat(22) + ' 2', 'Couloir', 'Sortie']);
+  const headphones = '\u{1F3A7}';
+  const cut = laneLayout(graph([headphones + long, headphones + long]), []).interface.tabs;
+  assert.deepEqual(cut.slice(0, 2), [headphones + 'A'.repeat(22), headphones + 'A'.repeat(20) + ' 2']);
+  assert.ok(cut.every((tab) => tab.length <= 24));
+  assert.deepEqual(laneLayout(graph(Array.from({ length: 23 }, (_, i) => 'Voie ' + i)), []), {});
 });

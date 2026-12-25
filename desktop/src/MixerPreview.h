@@ -395,9 +395,9 @@ public:
             QStringList strips;
             for (const auto &column : circuit["columns"].toArray())
                 strips << column.toObject()["name"].toString();
-            editor = new MaquetteEditor(
-                {theme, graph, circuit["portableEq"].toObject(), modelName, sourceVersion, openSheet},
-                circuit["bricks"].toArray(), strips);
+            editor = new MaquetteEditor({theme, graph, circuit["portableEq"].toObject(), modelName, sourceVersion,
+                                         circuit["proposal"].toObject(), openSheet},
+                                        circuit["bricks"].toArray(), strips);
             editor->message = errorMessage;
             layout->addWidget(editor, 1);
         }

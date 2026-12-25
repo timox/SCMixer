@@ -7,6 +7,7 @@ import sys
 from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
+from profile_data import probe_points
 from version import stamp
 
 src = Path(__file__).resolve().parent
@@ -23,7 +24,8 @@ graph = prepare_model(inputs, out, benchmark_requested)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested)
-write_graph_data(graph, controls, out)
+layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
+write_graph_data(graph, controls, out, probe_points(graph, layout))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

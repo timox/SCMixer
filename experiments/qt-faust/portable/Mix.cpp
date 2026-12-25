@@ -137,7 +137,10 @@ struct Window : PortableWindow
             const int i = valueIndex(key);
             return i < 0 ? nullptr : &driver.data.values.at(i);
         };
+        options.device = panel;
         surface = new Mixer::Surface([this] { timox.edited(); }, options);
+        // Nothing plays before the driver is chosen: the portable opens on its settings.
+        surface->tabWidget()->setCurrentIndex(surface->configurationTab());
         for (int i = 0; i < driver.routing.size(); i++) {
             auto title = [this, i] {
                 // A lane shows the channels of its first port.
@@ -150,12 +153,14 @@ struct Window : PortableWindow
             title();
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
         }
-        root->insertWidget(2, surface);
+        root->insertWidget(root->indexOf(state), surface);
     }
     void updateMeters() override
     {
         for (int i = 0; i < graph::laneCount; i++)
             surface->feed(i, driver.data.frame[i]);
+        for (int i = 0; i < graph::pointCount; i++)
+            surface->feedPoint(i, driver.data.point[i]);
     }
 };
 

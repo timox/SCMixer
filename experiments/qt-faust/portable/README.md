@@ -13,7 +13,7 @@ Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement
 - Garder le niveau d’écoute bas. Éviter de renvoyer les sorties dans les entrées de la console. Laisser la sommation à 0 dB et surveiller les crêtes, aucun limiteur n’est ajouté.
 - Envoyer une seule source à la fois sur les entrées indiquées. Vérifier la sonde de la tranche (après le Mix) et la sortie Master. Le centre de la balance applique le facteur 1/√2 du Mix de SCMixer.
 - Cliquer sur Cue dans cette tranche pour l’envoyer aussi à la sortie Cue. Le départ suit le fader et Muet. Vérifier les deux sondes après traitement. Clip compte les intervalles de mesure reçus qui atteignent 0 dBFS.
-- Essayer chaque traitement, puis le contourner avec son interrupteur Actif / Contourné. Les réglages affichés sont ceux du modèle ; la Notice liste ceux qui sont figés. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. **Configuration audio** masque ou réaffiche le pilote, le tampon et les ports sans interrompre le son.
+- Essayer chaque traitement, puis le contourner avec son interrupteur Actif / Contourné. Les réglages affichés sont ceux du modèle ; la Notice liste ceux qui sont figés. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. L’onglet **Configuration** réunit le pilote, le tampon et les ports. La console s’ouvre dessus.
 - Cliquer sur Arrêter avant de fermer. Les réglages de jeu sont temporaires. Relancer rétablit le modèle. Aucun changement dans SCMixer.
 
 ## Périmètre

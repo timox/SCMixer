@@ -137,11 +137,11 @@ constexpr int mostPageColumns = 24;
 struct Table
 {
     int columns = 4;
-    QJsonObject cells, rowHeights, columnWidths;
+    QJsonObject cells, rowHeights, columnWidths, captions;
     static Table read(const QJsonObject &from, int standard)
     {
         return {from["columns"].toInt(standard), from["cells"].toObject(), from["rowHeights"].toObject(),
-                from["columnWidths"].toObject()};
+                from["columnWidths"].toObject(), from["elements"].toObject()};
     }
     static int last(const QJsonObject &sizes)
     {
@@ -150,11 +150,24 @@ struct Table
             end = std::max(end, line.toInt() + 1);
         return end;
     }
+    static QSize spanOf(const QJsonObject &caption)
+    {
+        const auto span = caption["span"].toArray();
+        return {std::max(1, span.at(0).toInt()), std::max(1, span.at(1).toInt())};
+    }
+    // Keys of the captions, in the order of their numbers: #2 before #10.
+    static QStringList order(const QJsonObject &captions)
+    {
+        auto keys = captions.keys();
+        std::sort(keys.begin(), keys.end(),
+                  [](const QString &a, const QString &b) { return a.mid(1).toInt() < b.mid(1).toInt(); });
+        return keys;
+    }
     // Gives the lines of a filled grid their sizes. Lines left empty on purpose keep their room.
     void size(QGridLayout *grid, int rows, int narrowest) const
     {
         rows = std::max(rows, last(rowHeights));
-        const bool placed = !cells.isEmpty() || !rowHeights.isEmpty() || !columnWidths.isEmpty();
+        const bool placed = !cells.isEmpty() || !captions.isEmpty() || !rowHeights.isEmpty() || !columnWidths.isEmpty();
         if (!placed)
             return;
         for (int c = 0; c < columns; ++c) {
@@ -208,6 +221,8 @@ struct Naming
 
 struct Options
 {
+    // Audio settings of the portable, placed in its Configuration tab.
+    QWidget *device = nullptr;
     QObject *theme = nullptr;
     QJsonObject layout;
     QJsonObject graph;
@@ -257,13 +272,15 @@ class Surface : public QWidget
     QString laneId(int i) const { return lane(i)["id"].toString(); }
     QJsonObject dspStyle(const QString &family) const { return bricks["dsp"][family].toObject(); }
     int tabOf(const QString &family) const { return dspStyle(family)["tab"].toInt(0); }
+    // Shape chosen for one setting, else the one of its family or of the whole maquette.
+    QString shapeOf(const QString &family, const QString &key, const char *kind) const
+    {
+        const auto own = bricks["shapes"][key].toString();
+        return own.isEmpty() ? styled(family, kind).toString() : own;
+    }
     Knob::Style knobOf(const QString &family) const
     {
         return Knob::styleOf(dspStyle(family)["knob"].toString(bricks["knob"].toString("classic")));
-    }
-    Fader::Style faderOf(const QString &family) const
-    {
-        return Fader::styleOf(dspStyle(family)["fader"].toString(bricks["fader"].toString("classic")));
     }
     QJsonObject block(int strip, int band = -1) const { return blocks[blockKey(lanes, strip, band)].toObject(); }
     // Field of a family, else the one of the whole maquette.
@@ -279,7 +296,7 @@ class Surface : public QWidget
         Look look;
         if (family == "output.eq")
             return look;
-        look.toggle = Switch::styleOf(styled(family, "switch").toString());
+        look.toggle = Switch::styleOf(shapeOf(family, key, "switch"));
         look.scale = Look::scaleOf(styled(family, "scale").toString());
         look.labelSize = styled(family, "labelSize").toInt();
         look.below = styled(family, "labelPlace").toString() == "below";
@@ -335,7 +352,7 @@ class Surface : public QWidget
     }
     static bool movable(const QString &family)
     {
-        return family != "input" && family != "mix" && !family.startsWith("output.");
+        return family != "mix" && !family.startsWith("output.");
     }
 
     QString stripName(int strip) const
@@ -517,8 +534,10 @@ private:
             : labelOf(family, control["control"].toString(), control["label"].toString());
         const auto brick = control["labelKey"].toString(family + "." + control["control"].toString());
         ValueControl *widget = fader
-            ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors, faderOf(family), lookOf(family)))
-            : new Knob(title, scale, conversion->fromAudio(now), colors, knobOf(family), lookOf(family, brick));
+            ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors,
+                                                       Fader::styleOf(shapeOf(family, brick, "fader")), lookOf(family)))
+            : new Knob(title, scale, conversion->fromAudio(now), colors, Knob::styleOf(shapeOf(family, brick, "knob")),
+                       lookOf(family, brick));
         claim(tag(widget, brick), strip, key);
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
@@ -612,6 +631,21 @@ private:
         return first + rest;
     }
 
+    // Text written on the cells of a table. Its variables follow the strip, like the titles.
+    QLabel *caption(const QString &key, const QJsonObject &from, const QString &family = {}) const
+    {
+        auto label = new QLabel(naming.expand(from["text"].toString(), {}));
+        label->setObjectName("brick-caption");
+        label->setProperty("captionKey", key);
+        label->setProperty("captionOf", family);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        const auto align = from["align"].toString();
+        label->setAlignment((align == "center" ? Qt::AlignHCenter : align == "right" ? Qt::AlignRight : Qt::AlignLeft)
+                            | Qt::AlignVCenter);
+        label->setStyleSheet(QString("QLabel{font-weight:600;%1}").arg(lookOf(family).styleSheet()));
+        return label;
+    }
     // One processing step: its Actif / Contourné switch for an inserted step, then its described controls.
     Panel *stepPanel(int strip, int index, const QJsonObject &op, const QStringList &skip)
     {
@@ -626,7 +660,7 @@ private:
             expect(strip, valueKey(id, index, "@bypass"));
             frame->addHeader(tag(toggle(strip, valueKey(id, index, "@bypass"),
                                         labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
-                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family), true),
+                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family, family + ".active"), true),
                                  family + ".active"));
             any = true;
         } else if (op["inserted"].toBool()) {
@@ -653,7 +687,7 @@ private:
             if (control["type"] == "boolean") {
                 // The switch shows its setting's name next to it; its position gives the state.
                 const auto title = labelOf(family, name, control["label"].toString());
-                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family)), family + "." + name);
+                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family, family + "." + name)), family + "." + name);
             } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             placed << widget;
@@ -661,6 +695,13 @@ private:
             spans << (span.isValid() ? span : QSize(1, 1));
             pins << table.cells[family + "." + name].toInt(-1);
         }
+        // A panel whose settings are all frozen keeps its short form, without captions.
+        if (!placed.isEmpty())
+            for (const auto &key : Table::order(table.captions)) {
+                placed << caption(key, table.captions[key].toObject(), family);
+                spans << Table::spanOf(table.captions[key].toObject());
+                pins << table.cells[key].toInt(-1);
+            }
         const auto rects = gridCells(spans, pins, table.columns);
         int rows = 0;
         for (qsizetype i = 0; i < placed.size(); ++i) {
@@ -700,14 +741,13 @@ private:
         stack->setSpacing(4);
         return box;
     }
-    void addPanel(QVector<QGroupBox *> &boxes, int strip, int tab, Panel *frame, bool output)
+    void addPanel(QVector<QGroupBox *> &boxes, int strip, int tab, QWidget *frame, bool output)
     {
         if (!frame)
             return;
         if (!boxes[tab]) {
             boxes[tab] = column(strip, output);
-            if (tab)
-                pages[tab]->insertWidget(pages[tab]->count() - 1, boxes[tab], 0, Qt::AlignTop);
+            pages[tab]->insertWidget(pages[tab]->count() - 1, boxes[tab], 0, Qt::AlignTop);
         }
         static_cast<QVBoxLayout *>(boxes[tab]->layout())->addWidget(frame);
     }
@@ -764,7 +804,7 @@ private:
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(laneKey);
             const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
             switches->addWidget(
-                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family), false,
+                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family, family + ".mute"), false,
                            lane, laneKey),
                     family + ".mute"));
         } else {
@@ -776,7 +816,7 @@ private:
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
-            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix"), true), "mix.cue"));
+            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix", "mix.cue"), true), "mix.cue"));
         } else if (cue >= 0)
             restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
@@ -795,16 +835,13 @@ private:
         });
         stack->addWidget(restore);
     }
-    void probe(QVBoxLayout *stack, int strip)
+    void probe(QBoxLayout *stack, int strip)
     {
-        const bool instant = bricks["probe"].toString() == "spectrum";
-        const int height = options.theme ? 4 * options.theme->property("compactHeight").toInt() : 104;
-        scope[strip] = new Scope(colors, instant, height);
         const auto kind = lane(strip)["kind"].toString();
-        auto where = new QLabel(kind == "source" ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"));
-        where->setObjectName("probe-place");
-        stack->addWidget(scope[strip]);
-        stack->addWidget(where);
+        QWidget *holder = nullptr;
+        scope[strip] = measure(kind == "source" ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
+                               holder);
+        stack->addWidget(holder);
     }
     // EQ of an output lane: compact curve in the column, full editor in its own tab.
     QWidget *eqPreview(int strip, int index, const QJsonObject &op)
@@ -894,6 +931,48 @@ private:
         };
         return preview;
     }
+    int homeOf(int strip) const
+    {
+        const int tab = block(strip)["tab"].toInt();
+        return tab > 0 && tab <= tabNames.size() ? tab : 0;
+    }
+    // Operations measured on the way of a lane, in order. The end of the lane (-1) is measured unless it was removed.
+    QList<int> pointsOf(int strip) const
+    {
+        const auto all = bricks["probes"].toObject();
+        const auto key = blockKey(lanes, strip);
+        if (!all.contains(key))
+            return {-1};
+        QList<int> points;
+        for (const auto &at : all[key].toArray())
+            points << at.toInt();
+        std::sort(points.begin(), points.end());
+        return points;
+    }
+    // Rank of a measure among all those of the model: lanes of the graph, then their operations (probe_points).
+    int rankOf(int strip, int index) const
+    {
+        int rank = 0;
+        for (int lane = 0; lane <= strip; ++lane)
+            for (const int point : pointsOf(lane))
+                rank += point >= 0 && (lane < strip || point < index);
+        return rank;
+    }
+    Scope *measure(const QString &where, QWidget *&holder)
+    {
+        const bool instant = bricks["probe"].toString() == "spectrum";
+        const int height = options.theme ? 4 * options.theme->property("compactHeight").toInt() : 104;
+        auto scope = new Scope(colors, instant, height);
+        holder = new QWidget;
+        auto column = new QVBoxLayout(holder);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(4);
+        column->addWidget(scope);
+        auto text = new QLabel(where);
+        text->setObjectName("probe-place");
+        column->addWidget(text);
+        return scope;
+    }
     void laneStrip(int strip)
     {
         const auto row = lane(strip);
@@ -901,9 +980,15 @@ private:
         const auto kind = row["kind"].toString();
         const bool output = kind != "source";
         QVector<QGroupBox *> boxes(tabNames.size() + 1, nullptr);
-        auto box = boxes[0] = column(strip, output);
+        // Tab of the lane: Mixeur unless the maquette gives it another one.
+        const int home = homeOf(strip);
+        auto box = boxes[home] = column(strip, output);
         auto stack = static_cast<QVBoxLayout *>(box->layout());
-        probe(stack, strip);
+        const auto points = pointsOf(strip);
+        // Alone, the probe of the lane heads its strip. Among others, it takes its place in the order of the sound.
+        const bool alone = points == QList<int>{-1};
+        if (alone)
+            probe(stack, strip);
         const auto ops = row["ops"].toArray();
         QHash<QString, int> totals, counts;
         for (const auto &item : ops)
@@ -948,12 +1033,26 @@ private:
             }
             return slot;
         };
+        // A probe stands under the step it measures: in the same tab, and in the column of its band.
+        auto measureAfter = [&](int index, const QString &name, int band, int tab) {
+            if (!points.contains(index))
+                return;
+            QWidget *holder = nullptr;
+            pointScope[rankOf(strip, index)] = measure(name + " · dBFS", holder);
+            if (band >= 0)
+                static_cast<QVBoxLayout *>(bandColumn(band, tab)->layout())->addWidget(holder);
+            else
+                addPanel(boxes, strip, tab, holder, output);
+        };
         for (int index = 0; index < ops.size(); ++index) {
             const auto op = ops.at(index).toObject();
-            if (!op.contains("family"))
-                continue;
-            const auto family = op["family"].toString();
             const int band = bandOf.value(op["bus"].toInt(), -1);
+            if (!op.contains("family")) {
+                measureAfter(index, op["kind"] == "input" ? QObject::tr("Signal reçu") : QObject::tr("Après la somme"), band,
+                             home);
+                continue;
+            }
+            const auto family = op["family"].toString();
             naming.rank = ++counts[family];
             naming.total = totals[family];
             naming.band = band < 0 ? QString() : bands.at(band)["name"].toString();
@@ -981,14 +1080,17 @@ private:
             if (family == "output.eq") {
                 if (auto *preview = eqPreview(strip, index, op))
                     stack->addWidget(preview);
+                measureAfter(index, QObject::tr("Après %1").arg(naming.step), -1, home);
                 continue;
             }
-            const int tab = movable(family) ? tabOf(family) : 0;
+            const int tab = movable(family) && tabOf(family) ? tabOf(family) : home;
             auto *frame = stepPanel(strip, index, op, skip);
             if (frame && band >= 0)
                 static_cast<QVBoxLayout *>(bandColumn(band, tab)->layout())->addWidget(frame);
             else
                 addPanel(boxes, strip, tab, frame, output);
+            measureAfter(index, op["kind"] == "input" ? naming.step : QObject::tr("Après %1").arg(naming.step), band,
+                         tab);
         }
         for (int b = 0; b < bands.size(); ++b)
             if (shown("band.level")) {
@@ -1009,7 +1111,7 @@ private:
                 const auto tinted = tint("band");
                 auto fader = knob(strip, key, "band", level, {}, value(key), true);
                 fader->setObjectName("brick-fader");
-                auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
+                auto layout = static_cast<QVBoxLayout *>(bandColumn(b, home)->layout());
                 layout->addStretch();
                 if (auto caption = faderCaption(static_cast<Fader *>(fader), "band", "band.level"))
                     layout->addWidget(caption);
@@ -1019,7 +1121,7 @@ private:
             for (int b = 0; b < bands.size(); ++b) {
                 const auto gain = bands.at(b).toObject()["gain"].toObject();
                 restore(valueKey(id, gain["op"].toInt(), gain["control"].toString()));
-                bandColumn(b, 0)->layout()->addWidget(options.frozen("band", {"band.level"}));
+                bandColumn(b, home)->layout()->addWidget(options.frozen("band", {"band.level"}));
             }
         naming.rank = naming.total = 1;
         naming.band.clear();
@@ -1027,16 +1129,19 @@ private:
         stack->addStretch();
         mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
                    muteKey, laneMute);
-        pages[0]->insertWidget(pages[0]->count() - 1, box, 0, Qt::AlignTop);
+        if (!alone && points.contains(-1))
+            probe(stack, strip);
+        pages[home]->insertWidget(pages[home]->count() - 1, box, 0, Qt::AlignTop);
     }
     // A page whose table was laid out in the maquette. Its blocks leave the single row for the cells they were given.
     void arrange(int tab)
     {
         const auto chosen = bricks["pages"][QString::number(tab)].toObject();
         const auto boxes = blocksOf(tab);
-        if (chosen.isEmpty() || boxes.isEmpty())
+        // Without a lane, a page can still hold its captions.
+        if (chosen.isEmpty() || (boxes.isEmpty() && chosen["elements"].toObject().isEmpty()))
             return;
-        const auto table = Table::read(chosen, std::min(mostPageColumns, int(boxes.size())));
+        const auto table = Table::read(chosen, std::clamp(int(boxes.size()), 1, mostPageColumns));
         const auto spanOf = chosen["spans"].toObject();
         QList<QSize> spans;
         QList<int> pins;
@@ -1046,6 +1151,13 @@ private:
             spans << QSize(std::max(1, span.at(0).toInt()), std::max(1, span.at(1).toInt()));
             pins << table.cells[key].toInt(-1);
         }
+        QList<QWidget *> placed(boxes.begin(), boxes.end());
+        naming = {};
+        for (const auto &key : Table::order(table.captions)) {
+            placed << caption(key, table.captions[key].toObject());
+            spans << Table::spanOf(table.captions[key].toObject());
+            pins << table.cells[key].toInt(-1);
+        }
         auto ground = new QWidget;
         ground->setObjectName("mixer-table");
         auto grid = new QGridLayout(ground);
@@ -1053,9 +1165,9 @@ private:
         grid->setSpacing(6);
         const auto rects = gridCells(spans, pins, table.columns);
         int rows = 0;
-        for (qsizetype i = 0; i < boxes.size(); ++i) {
-            pages[tab]->removeWidget(boxes[i]);
-            grid->addWidget(boxes[i], rects[i].y(), rects[i].x(), rects[i].height(), rects[i].width(), Qt::AlignTop);
+        for (qsizetype i = 0; i < placed.size(); ++i) {
+            pages[tab]->removeWidget(placed[i]);
+            grid->addWidget(placed[i], rects[i].y(), rects[i].x(), rects[i].height(), rects[i].width(), Qt::AlignTop);
             rows = std::max(rows, rects[i].y() + rects[i].height());
         }
         table.size(grid, rows, 24);
@@ -1118,6 +1230,27 @@ private:
         layout->addWidget(eqStack, 1);
     }
 
+    // Settings of the base: a tab of their own, whatever the maquette. The editor has none: it shows what stands there.
+    QWidget *configuration()
+    {
+        auto page = new QWidget;
+        page->setObjectName("mixer-configuration");
+        auto column = new QVBoxLayout(page);
+        if (options.device)
+            column->addWidget(options.device);
+        else {
+            auto stand = new QLabel(QObject::tr("Pilote, tampon, entrées et sorties : ces réglages apparaissent ici "
+                                                "dans le portable."));
+            stand->setWordWrap(true);
+            column->addWidget(stand);
+        }
+        column->addStretch();
+        auto area = new QScrollArea;
+        area->setFrameShape(QFrame::NoFrame);
+        area->setWidgetResizable(true);
+        area->setWidget(page);
+        return area;
+    }
     // Built once the surface knows its graph and its lanes.
     QString notice() const
     {
@@ -1136,7 +1269,8 @@ private:
                             "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
              << QString() << QObject::tr("Sondes stéréo")
              << QObject::tr("Les sondes des tranches mesurent après le Mix. Les sondes des bus et des sorties "
-                            "mesurent après leurs traitements. Elles affichent le spectre, les niveaux gauche et "
+                            "mesurent après leurs traitements. D’autres sondes peuvent mesurer en cours de couloir, à "
+                            "l’endroit indiqué sous leur spectre. Elles affichent le spectre, les niveaux gauche et "
                             "droit en dBFS et le nombre de clips.")
              << QString() << QObject::tr("Réinitialiser")
              << QObject::tr("Chaque bouton rétablit les réglages enregistrés dans le modèle pour sa tranche ou son "
@@ -1158,7 +1292,10 @@ private:
     }
 
 public:
-    QList<Scope *> scope;
+    // Probe at the end of each lane (null when it was removed), then the ones placed on their way, in the order of
+    // probe_points (profile_data.py).
+    QList<Scope *> scope, pointScope;
+    int configured = -1;
     QList<Meter *> meter;
 
     Surface(std::function<void()> onEdit, Options settings)
@@ -1187,6 +1324,7 @@ public:
         resets.resize(count);
         refreshes.resize(count);
         scope.resize(count);
+        pointScope.resize(rankOf(count, 0));
         for (int i = 0; i < count; ++i)
             meter.append(new Meter(colors));
         pages.resize(tabNames.size() + 1);
@@ -1217,6 +1355,12 @@ public:
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));
         if (eqPage)
             tabs->addTab(eqPage, QObject::tr("Égaliseur des sorties"));
+        // Every lane has its own tab: Mixeur would be empty. Its rank stays, the other tabs keep their numbers.
+        if (pages[0]->count() == 1 && !tabNames.isEmpty()) {
+            tabs->setTabVisible(0, false);
+            tabs->setCurrentIndex(1);
+        }
+        configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
         auto help = new QTextBrowser;
         help->setObjectName("mixer-notice");
         help->setPlainText(notice());
@@ -1232,6 +1376,8 @@ public:
                                                                : options.sourceVersion.toHtmlEscaped()));
         tabs->addTab(info, QObject::tr("Info"));
     }
+    // Tab of the settings of the base: driver, buffer, inputs and outputs.
+    int configurationTab() const { return configured; }
     ~Surface() override { qDeleteAll(eqBindings); }
     int strips() const { return lanes.size(); }
     // Strips and bands of a page, in the order of its cells.
@@ -1267,15 +1413,22 @@ public:
     }
     void feed(int strip, const StereoProbe::Frame &frame)
     {
-        scope[strip]->feed(frame);
+        if (scope[strip])
+            scope[strip]->feed(frame);
         meter[strip]->feed(frame.left, frame.right, frame.peak);
+    }
+    void feedPoint(int point, const StereoProbe::Frame &frame)
+    {
+        if (auto *shown = pointScope.value(point))
+            shown->feed(frame);
     }
     void resetMeters()
     {
         for (auto *m : std::as_const(meter))
             m->reset();
-        for (auto *s : std::as_const(scope))
-            s->reset();
+        for (auto *s : scope + pointScope)
+            if (s)
+                s->reset();
     }
     // Value saved in the model for a catalog key, in the unit of its control. A setting is common to the strips but
     // its value is not: the text says so when they differ.

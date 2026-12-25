@@ -30,7 +30,9 @@ public:
             return std::any_of(params.begin(), params.end(), [&](const Param &p) { return p.brick == brick; });
         }
     };
-    static constexpr int maxTabs = 6;
+    static constexpr int maxTabs = 24;
+    // Measures on the way of the lanes, for the whole model.
+    static constexpr int maxProbes = 32;
     // Tables of the maquette: the settings of a processing (its id) or the blocks of a page (« page:0 »).
     static constexpr int maxFamilyColumns = 8, maxPageColumns = 24; // mostPageColumns of MixerSurface.h
     static QString pageTable(int tab) { return QString("page:%1").arg(tab); }
@@ -66,7 +68,7 @@ private:
             drop(style, "tab", 0);
             drop(style, "columns", 4);
             for (const char *key : {"knob", "fader", "switch", "label", "color", "order", "cells", "rowHeights",
-                                    "columnWidths", "scale", "labelSize", "labelPlace", "names"})
+                                    "columnWidths", "scale", "labelSize", "labelPlace", "names", "elements"})
                 drop(style, key, {});
             if (style.isEmpty())
                 dsp.remove(id);
@@ -86,8 +88,9 @@ private:
             auto all = ui.value(QLatin1String(kind)).toObject();
             for (const auto &id : all.keys()) {
                 auto one = all[id].toObject();
-                for (const char *key : {"label", "color", "cells", "spans", "rowHeights", "columnWidths"})
+                for (const char *key : {"label", "color", "cells", "spans", "rowHeights", "columnWidths", "elements"})
                     drop(one, key, {});
+                drop(one, "tab", 0);
                 if (one.isEmpty())
                     all.remove(id);
                 else
@@ -96,6 +99,12 @@ private:
             ui[QLatin1String(kind)] = all;
             drop(ui, kind, {});
         }
+        // Measuring the end of a lane only is the standard; an empty list, which removes it, is a choice.
+        auto probes = ui["probes"].toObject();
+        for (const auto &key : probes.keys())
+            if (probes[key].toArray() == QJsonArray{-1})
+                probes.remove(key);
+        ui["probes"] = probes;
         // A setting shown again goes back to the value of the model.
         auto values = ui["values"].toObject();
         const auto constants = strings(ui["constants"]);
@@ -103,7 +112,8 @@ private:
             if (!constants.contains(key))
                 values.remove(key);
         ui["values"] = values;
-        for (const char *key : {"dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes", "values"})
+        for (const char *key :
+             {"dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes", "values", "shapes", "probes"})
             drop(ui, key, {});
         state.layout["interface"] = ui;
         auto names = state.layout["columnLabels"].toObject();
@@ -262,6 +272,180 @@ public:
         const auto *known = family(id);
         const auto own = known ? known->name : id;
         return style(id)["label"].toString(own).replace("{nom}", own);
+    }
+    QString shape(const QString &key) const { return ui()["shapes"][key].toString(); }
+    bool setShape(const QString &key, const QString &shape)
+    {
+        return editUi([&](QJsonObject &ui) {
+            auto shapes = ui["shapes"].toObject();
+            if (shape.isEmpty())
+                shapes.remove(key);
+            else
+                shapes[key] = shape;
+            ui["shapes"] = shapes;
+        });
+    }
+    // Settings of a family drawn by the same kind of control, that have a shape of their own.
+    QStringList apart(const Family &family, const QString &brick) const
+    {
+        QStringList keys;
+        for (const auto &param : family.params)
+            if (param.brick == brick && !shape(param.key).isEmpty())
+                keys << param.key;
+        return keys;
+    }
+    // One shape for all the settings of the family drawn by this kind of control.
+    bool shareShape(const Family &family, const char *brick, const QString &shape)
+    {
+        const auto keys = apart(family, brick);
+        return editUi([&](QJsonObject &ui) {
+            auto shapes = ui["shapes"].toObject();
+            for (const auto &key : keys)
+                shapes.remove(key);
+            ui["shapes"] = shapes;
+            auto dsp = ui["dsp"].toObject();
+            auto style = dsp[family.id].toObject();
+            if (shape.isEmpty())
+                style.remove(QLatin1String(brick));
+            else
+                style[QLatin1String(brick)] = shape;
+            dsp[family.id] = style;
+            ui["dsp"] = dsp;
+        });
+    }
+    // ---- Lanes and tabs
+    // Name of a lane cut for its tab like laneLayout does: no half character, no space at the end.
+    static QString tabName(const QString &name)
+    {
+        auto cut = name.trimmed().left(24);
+        if (cut.size() < name.trimmed().size() && !cut.isEmpty() && cut.back().isHighSurrogate())
+            cut.chop(1);
+        return cut.trimmed();
+    }
+    int blockTab(const QString &key) const
+    {
+        const int tab = block(key.section('.', 0, 0))["tab"].toInt();
+        return tab <= tabs().size() ? tab : 0;
+    }
+    // One tab per lane, as the engine proposes it (laneLayout). Names, colours, shapes and values stay.
+    bool organize(const QJsonObject &proposal)
+    {
+        return editUi([&](QJsonObject &ui) {
+            const auto from = proposal["interface"].toObject();
+            ui["tabs"] = from["tabs"];
+            ui.remove("pages");
+            auto blocks = ui["blocks"].toObject();
+            const auto placed = from["blocks"].toObject();
+            for (const auto &key : QStringList(blocks.keys() + placed.keys())) {
+                auto one = blocks[key].toObject();
+                one["tab"] = placed[key]["tab"].toInt();
+                blocks[key] = one;
+            }
+            ui["blocks"] = blocks;
+            auto dsp = ui["dsp"].toObject();
+            for (const auto &family : families_) {
+                auto style = dsp[family.id].toObject();
+                style["tab"] = from["dsp"][family.id]["tab"].toInt();
+                dsp[family.id] = style;
+            }
+            ui["dsp"] = dsp;
+        });
+    }
+    // ---- Measures: operations of the lane, -1 for its end
+    QList<int> probes(const QString &lane) const
+    {
+        const auto all = ui()["probes"].toObject();
+        if (!all.contains(lane))
+            return {-1};
+        QList<int> points;
+        for (const auto &at : all[lane].toArray())
+            points << at.toInt();
+        return points;
+    }
+    int probeCount() const
+    {
+        int count = 0;
+        for (const auto &points : ui()["probes"].toObject())
+            for (const auto &at : points.toArray())
+                count += at.toInt() >= 0;
+        return count;
+    }
+    // Several lanes at once; false when the model would measure more than the portable accepts.
+    bool setProbes(const QMap<QString, QList<int>> &wanted)
+    {
+        auto all = ui()["probes"].toObject();
+        for (auto it = wanted.begin(); it != wanted.end(); ++it) {
+            auto points = it.value();
+            std::sort(points.begin(), points.end());
+            QJsonArray list;
+            for (const int at : points)
+                list << at;
+            all[it.key()] = list;
+        }
+        int count = 0;
+        for (const auto &points : std::as_const(all))
+            for (const auto &at : points.toArray())
+                count += at.toInt() >= 0;
+        return count <= maxProbes && editUi([&](QJsonObject &ui) { ui["probes"] = all; });
+    }
+    // ---- Captions of a table
+    // Cells taken by the elements of a table.
+    using Rects = QMap<QString, QRect>;
+    static bool isCaption(const QString &key) { return key.startsWith('#'); }
+    QJsonObject captions(const QString &table) const { return this->table(table)["elements"].toObject(); }
+    // Writes a caption on free cells. The other elements keep theirs. Returns its key, empty without room.
+    QString addCaption(const QString &id, Rects rects, int columns, const QRect &cells)
+    {
+        const auto known = captions(id);
+        int number = 1;
+        while (known.contains(QString("#%1").arg(number)))
+            ++number;
+        const auto key = QString("#%1").arg(number);
+        rects[key] = cells;
+        if (number > 999 || cells.height() > 8 || clash(rects, columns))
+            return {};
+        const bool done = settle(id, rects, columns, true, 0, 0, false, [&](QJsonObject &table) {
+            auto all = table["elements"].toObject();
+            QJsonObject caption{{"text", QObject::tr("Étiquette")}};
+            if (cells.size() != QSize(1, 1))
+                caption["span"] = QJsonArray{cells.width(), cells.height()};
+            all[key] = caption;
+            table["elements"] = all;
+        });
+        return done ? key : QString();
+    }
+    bool editCaption(const QString &id, const QString &key, const char *field, const QJsonValue &value)
+    {
+        return editTable(
+            id,
+            [&](QJsonObject &table) {
+                auto all = table["elements"].toObject();
+                auto caption = all[key].toObject();
+                if (value.isNull() || value.isUndefined())
+                    caption.remove(QLatin1String(field));
+                else
+                    caption[QLatin1String(field)] = value;
+                all[key] = caption;
+                table["elements"] = all;
+            },
+            qstrcmp(field, "text") ? QString() : QString("caption:%1:%2").arg(id, key));
+    }
+    bool sizeCaption(const QString &id, Rects rects, int columns, const QString &key, QSize cells)
+    {
+        rects[key].setSize(cells);
+        return !clash(rects, columns)
+            && editCaption(id, key, "span",
+                           cells == QSize(1, 1) ? QJsonValue() : QJsonValue(QJsonArray{cells.width(), cells.height()}));
+    }
+    bool removeCaption(const QString &id, const QString &key)
+    {
+        return editTable(id, [&](QJsonObject &table) {
+            for (const char *field : {"elements", "cells"}) {
+                auto all = table.value(QLatin1String(field)).toObject();
+                all.remove(key);
+                table[QLatin1String(field)] = all;
+            }
+        });
     }
     QJsonObject block(const QString &key) const { return ui()["blocks"][key].toObject(); }
     int strips() const { return stripNames.size(); }
@@ -429,7 +613,6 @@ public:
     }
     // ---- Tables. `rects` holds the cells as they are drawn; a structural edit pins them all, so that nothing else
     // moves.
-    using Rects = QMap<QString, QRect>;
     static bool isPage(const QString &table) { return table.startsWith("page:"); }
     QJsonObject table(const QString &id) const { return isPage(id) ? ui()["pages"][id.mid(5)].toObject() : style(id); }
     // Elements that stand on each other, or outside the columns: the table would push them elsewhere.
@@ -529,17 +712,41 @@ public:
                 if (line.toInt() >= columns)
                     widths.remove(line);
             table["columnWidths"] = widths;
+            fitCaptions(table, columns);
             table["columns"] = columns;
         });
     }
-    // Back to the order of the elements, without empty line.
-    bool flow(const QString &id)
+    // A caption wider than the table is cut to it, and leaves a place where it would overflow.
+    static void fitCaptions(QJsonObject &table, int columns)
+    {
+        auto all = table["elements"].toObject();
+        auto placed = table["cells"].toObject();
+        for (const auto &key : all.keys()) {
+            auto one = all[key].toObject();
+            auto taken = one["span"].toArray();
+            if (taken.isEmpty())
+                continue;
+            if (taken[0].toInt() > columns)
+                taken[0] = columns;
+            one["span"] = taken;
+            all[key] = one;
+            if (placed[key].toInt(0) % columns + taken[0].toInt() > columns)
+                placed.remove(key);
+        }
+        table["elements"] = all;
+        table["cells"] = placed;
+    }
+    // Back to the order of the elements, without empty line. A page goes back to `columns`, one per block.
+    bool flow(const QString &id, int columns = 24)
     {
         return editTable(id, [&](QJsonObject &table) {
+            const auto captions = table["elements"].toObject();
             for (const char *field : {"cells", "rowHeights", "columnWidths"})
                 table.remove(QLatin1String(field));
             if (isPage(id))
-                table = {};
+                table = {{"elements", captions}};
+            if (isPage(id))
+                fitCaptions(table, columns);
         });
     }
     bool span(int tab, const QString &key, QSize cells)
@@ -587,6 +794,17 @@ public:
                 auto names = layout["columnLabels"].toObject();
                 names[QString::number(index)] = name.trimmed();
                 layout["columnLabels"] = names;
+                // The tab of the strip follows while it carries its name.
+                auto ui = layout["interface"].toObject();
+                auto tabs = strings(ui["tabs"]);
+                const auto next = tabName(name.trimmed().isEmpty() ? stripNames.value(index) : name);
+                const int tab = blockTab(QString("s%1").arg(index)) - 1;
+                if (tab < 0 || tabs.value(tab) != tabName(stripName(index)) || tabs.contains(next)
+                    || next.contains('{'))
+                    return;
+                tabs[tab] = next;
+                ui["tabs"] = QJsonArray::fromStringList(tabs);
+                layout["interface"] = ui;
             },
             QString("strip:%1").arg(index));
     }
@@ -681,6 +899,16 @@ public:
                 dsp[id] = style;
             }
             ui["dsp"] = dsp;
+            const auto follow = [index](int tab) {
+                return tab == index + 1 ? 0 : tab > index + 1 ? tab - 1 : tab;
+            };
+            auto blocks = ui["blocks"].toObject();
+            for (const auto &key : blocks.keys()) {
+                auto one = blocks[key].toObject();
+                one["tab"] = follow(one["tab"].toInt());
+                blocks[key] = one;
+            }
+            ui["blocks"] = blocks;
             const auto drawn = ui["pages"].toObject();
             QJsonObject pages;
             for (const auto &page : drawn.keys())
@@ -720,6 +948,7 @@ public:
             auto labels = ui["labels"].toObject();
             auto constants = strings(ui["constants"]), large = strings(ui["large"]);
             auto sizes = ui["sizes"].toObject();
+            auto shapes = ui["shapes"].toObject();
             for (const auto &from : source) {
                 const auto *mine = family(from.id);
                 if (!mine) {
@@ -761,7 +990,7 @@ public:
                 style["order"] = QJsonArray::fromStringList(order);
                 auto cells = style["cells"].toObject();
                 for (const auto &key : cells.keys())
-                    if (!placed.contains(key))
+                    if (!placed.contains(key) && !isCaption(key))
                         cells.remove(key);
                 style["cells"] = cells;
                 dsp[from.id] = style;
@@ -772,6 +1001,9 @@ public:
                     constants.removeAll(param.key);
                     large.removeAll(param.key);
                     sizes.remove(param.key);
+                    shapes.remove(param.key);
+                    if (const auto shape = theirs["shapes"][param.key]; shape.isString())
+                        shapes[param.key] = shape;
                     if (strings(theirs["constants"]).contains(param.key))
                         constants << param.key;
                     if (param.brick == "knob" && placed.contains(param.key)
@@ -787,6 +1019,7 @@ public:
             ui["labels"] = labels;
             ui["constants"] = QJsonArray::fromStringList(constants);
             ui["large"] = QJsonArray::fromStringList(large);
+            ui["shapes"] = shapes;
             ui["sizes"] = sizes;
         });
         return result;
@@ -813,7 +1046,7 @@ private:
     }
     // Writes every cell, after a line was added (step 1) or removed (step -1) at `at`.
     bool settle(const QString &id, const Rects &rects, int columns, bool row = true, int at = 0, int step = 0,
-                bool sized = false)
+                bool sized = false, const std::function<void(QJsonObject &)> &also = {})
     {
         const int before = columns - (row ? 0 : step);
         if (columns < 1 || columns > (isPage(id) ? maxPageColumns : maxFamilyColumns))
@@ -849,6 +1082,8 @@ private:
             if (sized)
                 next[QString::number(at)] = 24;
             table[QLatin1String(field)] = next;
+            if (also)
+                also(table);
         });
     }
     bool member(const char *list, const QStringList &keys, bool on)

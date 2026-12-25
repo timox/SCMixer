@@ -296,7 +296,8 @@ function(desktop_test name)
     qt_add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} PRIVATE desktop_core Qt6::Test)
     target_compile_definitions(${name} PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" DESKTOP_SOURCES="${DESKTOP_SOURCES}")
-    add_test(NAME ${name} COMMAND ${name})
+    # Le journal reste sur disque : sous Windows, ctest ne reçoit pas la sortie de ces programmes.
+    add_test(NAME ${name} COMMAND ${name} -o ${name}.txt,txt -o -,txt)
 endfunction()
 
 desktop_test(tst_statestore)
@@ -320,7 +321,7 @@ add_test(NAME tst_waveform COMMAND tst_waveform)
 qt_add_executable(tst_qml tests/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE scmixer_themeplugin scmixer_styleplugin desktop_core desktop_waveform Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE DESKTOP_FIXTURES="${DESKTOP_FIXTURES}" QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
-add_test(NAME tst_qml COMMAND tst_qml)
+add_test(NAME tst_qml COMMAND tst_qml -o tst_qml.txt,txt -o -,txt)
 
 # Défaut présumé de Qt 6.12 (docs/defaut-qt-v4-cloneblock.md) : cas minimal sans code SCMixer,
 # qui plante dans le ramasse-miettes de QV4. Échoue tant que le défaut existe ; ne pas le désactiver.

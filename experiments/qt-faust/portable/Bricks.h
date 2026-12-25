@@ -262,6 +262,7 @@ public:
             : name == "column"   ? Column
                                  : Classic;
     }
+    Style drawnAs() const { return style; }
 
 private:
     Style style;

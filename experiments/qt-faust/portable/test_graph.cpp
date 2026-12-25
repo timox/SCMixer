@@ -20,6 +20,7 @@ int main()
         in[2][j] = .1f; // B (mono)
     }
     const float bus = std::pow(10.f, -6 / 20.f);
+    const float mix = .5f; // volume of A
     int failures = 0;
     auto expect = [&](const char *what, float got, float want) {
         if (std::abs(got - want) > 1e-5f) {
@@ -30,17 +31,22 @@ int main()
     // Two blocks: the gain ramps start at their value, the second block is steady.
     for (int block = 0; block < 2; ++block)
         executor.process(inputs, outputs, graph::outputCount, 64);
-    // Master L = A L (direct) + A R via the bus (map 2 -> 1, -6 dB, then the bus sums its copy at 0.5 + 0.5).
-    expect("Master gauche", out[0][63], .5f + .25f * bus);
+    // Master L = A L (direct, after its Mix) + A R via the bus before Mix (map 2 -> 1, -6 dB, then the bus sums its copy at 0.5 + 0.5).
+    expect("Master gauche", out[0][63], .5f * mix + .25f * bus);
     // Master R = A R (direct) + B selected through point B (B duplicated on both sides by its direct send).
-    expect("Master droite", out[1][63], .25f + .1f);
+    expect("Master droite", out[1][63], .25f * mix + .1f);
     // Cue receives only B.
     expect("Cue gauche", out[2][63], .1f);
+    // Measured on the way: the input of A, its Mix, and the bus after its sum. Reading them changes no output.
+    expect("Mesure entrée A gauche", executor.point(0, 0)[63], .5f);
+    expect("Mesure entrée A droite", executor.point(0, 1)[63], .25f);
+    expect("Mesure du Mix de A", executor.point(1, 0)[63], .5f * mix);
+    expect("Mesure du bus", executor.point(2, 0)[63], .25f * bus);
     // Muting the bus removes its contribution after the ramp of one block.
     v.at(graph::lanes[2].mute) = 1;
     for (int block = 0; block < 2; ++block)
         executor.process(inputs, outputs, graph::outputCount, 64);
-    expect("Master gauche, bus muet", out[0][63], .5f);
+    expect("Master gauche, bus muet", out[0][63], .5f * mix);
     std::puts(failures ? "ÉCHEC" : "OK");
     return failures != 0;
 }

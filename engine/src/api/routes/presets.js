@@ -7,6 +7,7 @@ import {
   ExecutableBuild,
   validatePortableLayout,
   currentLayout,
+  laneLayout,
   migrateLayout,
 } from '../../session/portable-layout.js';
 import { portableModel, portableReview } from '../../session/portable.js';
@@ -146,7 +147,10 @@ export function registerPresetRoutes(api, engine, presets, github) {
     const bricks = review.portable && graphCatalog(review.portable);
     const stored = layoutFor(preset.id, revision);
     // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
-    const saved = bricks ? { ...stored, layout: migrateLayout(stored.layout, bricks) } : stored;
+    // Un modèle sans maquette enregistrée s'ouvre avec un onglet par couloir.
+    const proposal = bricks && laneLayout(review.portable, bricks);
+    const layout = bricks && (stored.layoutRevision ? migrateLayout(stored.layout, bricks) : proposal);
+    const saved = bricks ? { ...stored, layout } : stored;
     return {
       preset,
       saved,
@@ -155,7 +159,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         name: preset.name,
         graph: preset.content,
         ...review,
-        ...(bricks && { bricks, portableEq: portableEqContract() }),
+        ...(bricks && { bricks, portableEq: portableEqContract(), proposal }),
       },
     };
   }
