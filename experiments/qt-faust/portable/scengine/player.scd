@@ -215,14 +215,14 @@ openFile = { |which, path, from|
       node = Synth.after(slot[\anchor], name, [\bus, slot[\bus], \buf, buffer, \playing, slot[\playing].binaryValue,
         \loop, slot[\loop].binaryValue]);
       slot.putAll((node: node, buffer: buffer, path: path, from: from, wraps: 0, position: from, duration: frames / rate));
-      OSCdef(("file" ++ which).asSymbol, { |msg|
+      OSCdef(("file" ++ which).asSymbol, { |msg| if(slot[\turn] == turn) { // pas l'ancien lecteur pendant une ouverture
         var played = slot[\from] + msg[3], whole = slot[\duration];
         if(slot[\loop]) { slot[\wraps] = (played / whole).floor };
         slot[\position] = played - (slot[\wraps] * whole);
         if(slot[\position] < whole) { fileTold.(which) } {
           // Fin du fichier : prêt à repartir du début.
           slot[\playing] = false;
-          fork { openFile.(which, slot[\path], 0) } };
+          fork { openFile.(which, slot[\path], 0) } } }
       }, '/mx/file-position', server.addr, argTemplate: [node.nodeID]);
       fileTold.(which);
       old !? { old.free };

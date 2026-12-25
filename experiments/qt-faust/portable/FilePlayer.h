@@ -124,11 +124,16 @@ public:
             if (looped)
                 looped(wanted);
         });
-        // One move of the reader at the end of the gesture: each one opens the file again.
-        connect(place, &QSlider::sliderReleased, this, [this] {
-            if (sought)
+        // One move of the reader at the end of a drag: each one opens the file again. Keys, wheel and groove move at
+        // once.
+        place->setSingleStep(10);
+        place->setPageStep(50);
+        auto seek = [this] {
+            if (sought && !place->isSliderDown())
                 sought(place->value() / 1000. * duration);
-        });
+        };
+        connect(place, &QSlider::sliderReleased, this, seek);
+        connect(place, &QSlider::valueChanged, this, seek);
         at(0, 0, false);
     }
     bool loops() const { return again->isChecked(); }
@@ -156,6 +161,10 @@ public:
     {
         duration = whole;
         on = playing;
+        // The file is read: an earlier refusal no longer holds.
+        if (whole > 0)
+            fail({});
+        const QSignalBlocker quiet(place);
         if (!place->isSliderDown())
             place->setValue(whole > 0 ? int(position / whole * 1000) : 0);
         time->setText(whole > 0 ? clock(position) + " / " + clock(whole) : QStringLiteral("–:––"));

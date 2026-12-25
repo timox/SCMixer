@@ -2043,9 +2043,27 @@ private slots:
         QVERIFY(player->findChild<QPushButton *>("file-play")->isEnabled());
         QCOMPARE(player->findChild<QLabel *>("file-time")->text(), QString("1:05 / 2:10"));
         QCOMPARE(player->findChild<QSlider *>("file-place")->value(), 500);
+        // The keys and a drag ask for one position; the moves told by the engine ask for none.
+        QList<double> sought;
+        player->sought = [&](double seconds) {
+            sought << seconds;
+        };
+        auto *place = player->findChild<QSlider *>("file-place");
+        player->at(13, 130, true);
+        QVERIFY(sought.isEmpty());
+        QTest::keyClick(place, Qt::Key_Right);
+        QCOMPARE(sought, QList<double>{14.3});
+        place->setSliderDown(true);
+        place->setValue(500);
+        place->setValue(700);
+        place->setSliderDown(false);
+        QCOMPARE(sought, (QList<double>{14.3, 91}));
         // A file that cannot be read says so beside its name.
         player->fail("Fichier illisible");
         QVERIFY(!player->findChild<QLabel *>("file-error")->isHidden());
+        // The same file, back in its place, is read again.
+        player->at(0, 130, false);
+        QVERIFY(player->findChild<QLabel *>("file-error")->isHidden());
         player->setEngine(false);
         QVERIFY(!player->findChild<QPushButton *>("file-play")->isEnabled());
     }

@@ -313,7 +313,7 @@ struct Window : PortableWindow
         // SuperCollider reads the audio files, as in SCMixer.
         const bool reads = std::any_of(laneList.begin(), laneList.end(),
                                        [](const QJsonValue &lane) { return lane.toObject().contains("file"); });
-        if (controlled) {
+        if (controlled || reads) {
             auto ui = options.layout["interface"].toObject();
             ui["control"] = controllers(base);
             options.layout["interface"] = ui;
@@ -454,7 +454,8 @@ static bool testAudio(Window &w, Audio &audio)
         reduced = render();
         (*level)->setValueNotify(initialLevel);
     }
-    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0;
+    // Without any physical input, the sources are audio files, silent here: SuperCollider reads them (testEngine).
+    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0 || !graph::inputCount;
     data.values.reset();
     data.pending = false;
     QFile report("audio-test.txt");
@@ -589,7 +590,7 @@ int test(Window &w, bool verifyAudio)
         return 30;
     if (payload["sources"].toArray().size() != inputPorts
         || payload["outputs"].toArray().size() != d.routing.size() - inputPorts
-        || payload["routes"].toArray().isEmpty())
+        || (inputPorts && payload["routes"].toArray().isEmpty()))
         return 16;
     auto stale = payload;
     stale["revision"] = t.revision + 1;
@@ -620,7 +621,7 @@ int test(Window &w, bool verifyAudio)
     t.start = "1234";
     state.remove("clientRoutingErrors");
     // A closed channel of the client is reported.
-    inputs.removeLast();
+    inputs.isEmpty() ? outputs.removeLast() : inputs.removeLast();
     attached();
     state["clientRoutings"] = QJsonArray{t.report()};
     if (t.inspect(state, true).isEmpty())
@@ -662,7 +663,7 @@ int test(Window &w, bool verifyAudio)
             energy += pages[slot][j] * pages[slot][j];
         }
     }
-    if (!(energy > 0))
+    if (!(energy > 0) && graph::inputCount)
         return 4;
     d.close();
     // A restart must never leak even one sample through a muted lane.
@@ -690,7 +691,9 @@ int test(Window &w, bool verifyAudio)
     other.first[1] = 6;
     if (!other.overlap(true))
         return 24;
-    // Exercise the same interleaved path as the WASAPI callback without opening a device.
+    // Exercise the same interleaved path as the WASAPI callback without opening a device. A model made of audio files only
+    // is played by SuperCollider, never by this path.
+    if (graph::inputCount) {
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
@@ -716,6 +719,7 @@ int test(Window &w, bool verifyAudio)
         return 31;
     }
     w.wasapi.close();
+    }
     if (!w.grab().save("console.png"))
         return 7;
     // Test a missing driver without instantiating any registered device.

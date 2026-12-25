@@ -1437,6 +1437,11 @@ private:
             controllers = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
             controllers->changed = options.control;
             column->addWidget(controllers, 1);
+            // A portable without MIDI nor OSC may still be played by SuperCollider: nothing to say about controllers.
+            if (!options.keepValues && bricks["control"].toObject()["engines"].toArray().isEmpty()) {
+                controllers->hide();
+                column->addStretch();
+            }
         } else
             column->addStretch();
         auto area = new QScrollArea;
