@@ -144,7 +144,7 @@ int wmain(int argc, wchar_t **argv)
         block.Name(name);
         block.IsActive(true);
         block.Direction(MidiFunctionBlockDirection::Bidirectional);
-        block.FirstGroup(MidiGroup(0));
+        block.FirstGroup(MidiGroup(static_cast<std::uint8_t>(0)));
         block.GroupCount(1);
         config.FunctionBlocks().Append(block);
         const auto device = MidiVirtualDeviceManager::CreateVirtualDevice(config);
