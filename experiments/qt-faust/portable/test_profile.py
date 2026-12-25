@@ -170,15 +170,22 @@ class ProfileTest(unittest.TestCase):
                     if op.get("family") == eq:
                         op["args"]["mxVar0"] = -6
             good = dict(constants=[low], values={low: -6}, sizes={high: "wide"}, scale="large", labelSize=16,
-                        labelPlace="below", dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small")})
+                        labelPlace="below", switch="segments", names="id", blocks={"s0": dict(color="#aabbcc"), "o0": dict(label="{nom} {n}")},
+                        pages={"0": dict(columns=3, cells={"s0": 4}, spans={"s0": [2, 1]}, rowHeights={"1": 40})},
+                        dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small", fader="hblade", rowHeights={"0": 60},
+                                      columnWidths={"1": 90})})
             for knob in ("classic", "blade", "machined", "halo", "slider", "column"):
                 layout = dict(interface=good | dict(knob=knob))
                 generate(json.dumps(data | dict(layout=layout)), out)
                 self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
             for bad in [dict(values={low: -3}), dict(constants=[]), dict(values={low: "x"}), dict(sizes={high: "giant"}),
                         dict(large=[high]), dict(sizes={"mix.volume": "wide"}), dict(scale="giant"), dict(labelSize=8),
-                        dict(labelSize=True), dict(dsp={eq: dict(columns=7)}), dict(dsp={eq: dict(cells={"mix.balance": 0})}),
-                        dict(dsp={eq: dict(cells={high: 96})}), dict(dsp={"output.eq": dict(columns=2)}),
+                        dict(labelSize=True), dict(dsp={eq: dict(columns=9)}), dict(dsp={eq: dict(cells={"mix.balance": 0})}),
+                        dict(dsp={eq: dict(cells={high: 256})}), dict(dsp={"output.eq": dict(columns=2)}),
+                        dict(dsp={eq: dict(rowHeights={"0": 4})}), dict(switch="round"), dict(names="long"),
+                        dict(blocks={"s99": dict(color="#ffffff")}), dict(blocks={"s0": dict(label="A")}),
+                        dict(pages={"1": dict(columns=2)}), dict(pages={"0": dict(cells={"s99": 1})}),
+                        dict(pages={"0": dict(columns=1, spans={"s0": [2, 1]})}),
                         dict(dsp={"output.eq": dict(labelSize=14)})]:
                 with self.assertRaises(ValueError, msg=str(bad)):
                     generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)

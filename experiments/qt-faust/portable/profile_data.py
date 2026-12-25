@@ -16,7 +16,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
 KNOBS = {"classic", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column"}
-FADERS = {"classic", "wide", "bars", "slim", "led"}
+FADERS = {"classic", "wide", "bars", "slim", "led", "console", "fill", "hslim", "hled", "hconsole", "hblade"}
+SWITCHES = {"slide", "lamp", "segments", "key", "rocker", "power"}
 SCALES = {"small", "normal", "medium", "large"}
 SIZES = {"small", "wide", "huge"}
 COLOR = re.compile(r"#[0-9a-f]{6}")
@@ -159,6 +160,55 @@ def grid_params(graph):
     return found
 
 
+def block_keys(graph):
+    """Strips, buses, outputs and bands of the pages: blockKeys of engine/src/session/portable-layout.js."""
+    ranks = {"s": 0, "o": 0}
+    keys = set()
+    for lane in graph["lanes"]:
+        kind = "s" if lane["kind"] == "source" else "o"
+        key = f"{kind}{ranks[kind]}"
+        ranks[kind] += 1
+        keys.add(key)
+        keys.update(f"{key}.b{index}" for index in range(len(lane.get("bands", []))))
+    return keys
+
+
+def between(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def valid_table(table, keys, columns, cell, size):
+    """Columns, placed elements and sizes of the lines of a panel or of a page."""
+    cells = table.get("cells", {})
+    return (between(table.get("columns", 1), 1, columns) and type(cells) is dict
+            and all(key in keys and between(at, 0, cell) for key, at in cells.items())
+            and all(type(sizes) is dict and all(re.fullmatch(r"0|[1-9][0-9]{0,2}", line) and between(room, 8, size)
+                                                for line, room in sizes.items())
+                    for sizes in (table.get("rowHeights", {}), table.get("columnWidths", {}))))
+
+
+def check_blocks(bricks, graph, tabs):
+    keys = block_keys(graph)
+    blocks, pages = bricks.get("blocks", {}), bricks.get("pages", {})
+    if type(blocks) is not dict or type(pages) is not dict:
+        fail("Tranches ou onglets du portable invalides")
+    for key, block in blocks.items():
+        if (key not in keys or type(block) is not dict or set(block) - {"label", "color"}
+                or ("label" in block and (re.fullmatch(r"s[0-9]+", key) or not printable(block["label"], 64)))
+                or ("color" in block and (type(block["color"]) is not str or not COLOR.fullmatch(block["color"])))):
+            fail(f"Titre ou couleur de {key} invalide")
+    for page, table in pages.items():
+        if (not re.fullmatch(r"[0-6]", page) or int(page) > len(tabs) or type(table) is not dict
+                or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans"}
+                or not valid_table(table, keys, 24, 1023, 1200)):
+            fail(f"Tableau de l’onglet {page} invalide")
+        spans = table.get("spans", {})
+        if type(spans) is not dict or any(key not in keys or type(span) is not list or len(span) != 2
+                                          or not all(between(side, 1, 4) for side in span)
+                                          or span[0] > table.get("columns", min(24, len(keys))) for key, span in spans.items()):
+            fail(f"Cases occupées de l’onglet {page} invalides")
+
+
 def unique_keys(value, allowed):
     return (type(value) is list and all(type(key) is str and key in allowed for key in value)
             and len(set(value)) == len(value))
@@ -168,7 +218,8 @@ def text_style(style):
     """Scale of the controls, size and place of their labels: same fields for the whole console and for a family."""
     size = style.get("labelSize", 12)
     return (style.get("scale", "normal") in SCALES and style.get("labelPlace", "above") in ("above", "below")
-            and type(size) is int and 9 <= size <= 24)
+            and type(size) is int and 9 <= size <= 24
+            and style.get("switch", "slide") in SWITCHES and style.get("names", "name") in ("name", "id"))
 
 
 def stored_values(graph):
@@ -212,11 +263,11 @@ def validate_layout(layout, graph, inputs):
         fail("Ordre des tranches invalide")
     columns = layout.get("columnLabels", {})
     if type(columns) is not dict or any(not re.fullmatch(r"0|[1-9][0-9]{0,2}", key) or int(key) >= inputs
-                                        or not printable(label, 32) for key, label in columns.items()):
+                                        or not printable(label, 64) for key, label in columns.items()):
         fail("Libellés des tranches invalides")
     bricks = layout.get("interface", {})
     if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large", "values",
-                                          "sizes", "scale", "labelSize", "labelPlace"}:
+                                          "sizes", "scale", "labelSize", "labelPlace", "switch", "names", "blocks", "pages"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")
@@ -228,6 +279,7 @@ def validate_layout(layout, graph, inputs):
     if (type(tabs) is not list or len(tabs) > 6 or len(set(map(str, tabs))) != len(tabs)
             or any(not printable(tab, 24) for tab in tabs)):
         fail("Onglets du portable invalides")
+    check_blocks(bricks, graph, tabs)
     known = families(graph)
     grid = grid_params(graph)
     dsp = bricks.get("dsp", {})
@@ -237,22 +289,21 @@ def validate_layout(layout, graph, inputs):
         if family not in known:
             fail(f"Traitement absent du modèle : {family}")
         if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color", "order", "scale", "labelSize",
-                                                 "labelPlace", "columns", "cells"}:
+                                                 "labelPlace", "columns", "cells", "rowHeights", "columnWidths",
+                                                 "switch", "names"}:
             fail(f"Briques du traitement {family} invalides")
-        if ("label" in style and not printable(style["label"], 40)) or (
+        if ("label" in style and not printable(style["label"], 64)) or (
                 "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
             fail(f"Titre ou couleur du traitement {family} invalide")
         if "label" in style and family in ("band", "output.eq"):
             fail(f"Le traitement {family} n’a pas de titre de panneau")
         if not unique_keys(style.get("order", []), grid.get(family, {})):
             fail(f"Ordre des réglages de {family} invalide")
-        if not text_style(style) or (family == "output.eq" and {"scale", "labelSize", "labelPlace"} & set(style)):
+        if not text_style(style) or (family == "output.eq" and {"scale", "labelSize", "labelPlace", "switch", "names"} & set(style)):
             fail(f"Taille des commandes ou des libellés de {family} invalide")
-        columns, cells = style.get("columns", 4), style.get("cells", {})
-        if type(columns) is not int or not 1 <= columns <= 6 or ("columns" in style and not grid.get(family)):
+        if {"columns", "rowHeights", "columnWidths"} & set(style) and not grid.get(family):
             fail(f"Colonnes de {family} invalides")
-        if type(cells) is not dict or any(key not in grid.get(family, {}) or type(cell) is not int or not 0 <= cell <= 95
-                                          for key, cell in cells.items()):
+        if not valid_table(style, grid.get(family, {}), 8, 255, 400):
             fail(f"Cases de {family} invalides")
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
@@ -272,7 +323,7 @@ def validate_layout(layout, graph, inputs):
                                       for key, size in sizes.items()):
         fail("Tailles des commandes invalides")
     labels = bricks.get("labels", {})
-    if type(labels) is not dict or any(key not in params or not printable(label, 24) for key, label in labels.items()):
+    if type(labels) is not dict or any(key not in params or not printable(label, 48) for key, label in labels.items()):
         fail("Libellés des réglages invalides")
     if type(bricks.get("sheets", True)) is not bool:
         fail("Affichage des fiches invalide")

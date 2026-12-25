@@ -4,7 +4,8 @@
 // The part of the maquette being worked on, shared by the structure, the surface and the settings table.
 struct MaquettePick
 {
-    enum Kind { None, All, Family, Setting, Strip } kind = None;
+    // Block: a band of a strip, a bus or an output (blockKey of MixerSurface.h).
+    enum Kind { None, All, Family, Setting, Strip, Block } kind = None;
     QString id;
     bool operator==(const MaquettePick &other) const { return kind == other.kind && id == other.id; }
     bool operator!=(const MaquettePick &other) const { return !(*this == other); }
@@ -232,7 +233,10 @@ private:
                               (local.isNull() ? widget->rect() : local).size());
         };
         for (const auto *widget : view->findChildren<QWidget *>()) {
-            if (part.kind == MaquettePick::Strip) {
+            if (part.kind == MaquettePick::Block) {
+                if (widget->property("blockKey").toString() == part.id)
+                    add(widget);
+            } else if (part.kind == MaquettePick::Strip) {
                 const auto name = widget->objectName();
                 if ((name == "mixer-strip" || name == "mixer-band") && sourceOf(widget) == part.id.toInt())
                     add(widget);
@@ -261,9 +265,10 @@ private:
                 return {MaquettePick::Family, family};
             if (widget->objectName() == "folded-strip")
                 return {MaquettePick::Strip, QString::number(sourceOf(widget, "foldedStrip"))};
+            if (widget->objectName() == "mixer-strip" && sourceOf(widget) >= 0)
+                return {MaquettePick::Strip, QString::number(sourceOf(widget))};
             if (widget->objectName() == "mixer-strip" || widget->objectName() == "mixer-band")
-                return sourceOf(widget) >= 0 ? MaquettePick{MaquettePick::Strip, QString::number(sourceOf(widget))}
-                                             : MaquettePick{};
+                return {MaquettePick::Block, widget->property("blockKey").toString()};
         }
         return {};
     }
