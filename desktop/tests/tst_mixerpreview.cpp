@@ -1741,6 +1741,132 @@ private slots:
         QVERIFY(window.editor->surface()->coversControls());
     }
 
+    // Meters and surfaces with two axes are elements of the tables, like the captions.
+    void metersAndSurfaces()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const auto keys = document.order(vcf);
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.titleOf(vcf));
+        window.preview->findChild<QPushButton *>("maquette-meter-add")->click();
+        QCOMPARE(document.captions(vcf)["#1"].toObject()["kind"].toString(), QString("meter"));
+        // One measure on each deck, after the processing of the panel.
+        QTRY_COMPARE(editor->surface()->pointMeters.size(), 4);
+        for (const auto &added : editor->surface()->pointMeters)
+            QCOMPARE(added.size(), 1);
+        StereoProbe::Frame frame{};
+        frame.left = .5;
+        frame.peak = 1;
+        editor->surface()->feedPoint(1, frame);
+        QCOMPARE(editor->surface()->pointMeters[1][0]->left(), .5);
+        QCOMPARE(editor->surface()->pointMeters[1][0]->clipCount(), 1);
+        QCOMPARE(editor->surface()->pointMeters[0][0]->left(), 0.);
+        // A spectrum at the same moment shares the measure.
+        const auto ops = portableGraph()["lanes"][0]["ops"].toArray();
+        int at = -1;
+        for (int i = 0; i < ops.size(); ++i)
+            if (ops[i]["family"] == vcf)
+                at = i;
+        QVERIFY(document.setProbes({{"s0", {at, -1}}}));
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(editor->surface()->pointScope[0]);
+        QCOMPARE(editor->surface()->pointScope.size(), 4);
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-needle"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-needle")->click();
+        QTRY_COMPARE(int(editor->surface()->pointMeters[0][0]->drawnAs()), int(Mixer::Meter::Needle));
+        // The same cells can hold a surface: its axes are controls of the panel at first.
+        window.preview->findChild<QAbstractButton *>("maquette-element-pad")->click();
+        const auto pad = [&]() -> Mixer::Pad * {
+            for (auto *found : bricks<Mixer::Pad>(editor->surface(), "brick-pad"))
+                if (found->isVisibleTo(editor))
+                    return found;
+            return nullptr;
+        };
+        QTRY_VERIFY(pad() && pad()->axis(0) && pad()->axis(1));
+        QCOMPARE(document.captions(vcf)["#1"].toObject()["x"].toString(), keys[0]);
+        QTRY_VERIFY(window.preview->findChild<QComboBox *>("maquette-pad-y"));
+        auto *axis = window.preview->findChild<QComboBox *>("maquette-pad-y");
+        axis->setCurrentIndex(axis->findData("mix.volume"));
+        emit axis->activated(axis->currentIndex());
+        QTRY_VERIFY(pad() && pad()->axis(1) && pad()->axis(1)->objectName() == "brick-fader");
+        QVERIFY(editor->surface()->coversControls());
+        // A frozen setting leaves its axis without control, the other one still turns.
+        document.freeze({keys[0]}, true);
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(pad() && !pad()->axis(0) && pad()->axis(1));
+        // On a page, the lane and the moment are chosen.
+        editor->choose({MaquettePick::Strip, "1"});
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1"));
+        window.preview->findChild<QPushButton *>("maquette-meter-add")->click();
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["lane"].toString(), QString("s1"));
+        QTRY_COMPARE(editor->surface()->laneMeters[1].size(), 1);
+        QTRY_VERIFY(window.preview->findChild<QComboBox *>("maquette-element-lane"));
+        auto *lanes = window.preview->findChild<QComboBox *>("maquette-element-lane");
+        lanes->setCurrentIndex(lanes->findData("o0"));
+        emit lanes->activated(lanes->currentIndex());
+        QTRY_COMPARE(editor->surface()->laneMeters[4].size(), 1);
+    }
+
+    // The surface moves the controls, and follows them.
+    void surfaceTurnsTwoControls()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF");
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A"});
+        const auto keys = plain.order(vcf);
+        Bench bench(
+            graph,
+            QJsonObject{
+                {"interface",
+                 QJsonObject{{"dsp",
+                              QJsonObject{{vcf,
+                                           QJsonObject{{"elements",
+                                                        QJsonObject{{"#1",
+                                                                     QJsonObject{{"kind", "pad"},
+                                                                                 {"x", keys[0]},
+                                                                                 {"y", "mix.volume"},
+                                                                                 {"span", QJsonArray{2, 2}}}}}}}}}}}}});
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto pads = bricks<Mixer::Pad>(&mixer, "brick-pad");
+        QCOMPARE(pads.size(), 4);
+        auto *pad = pads[0];
+        pad->resize(200, 200);
+        auto *x = pad->axis(0), *y = pad->axis(1);
+        QVERIFY(x && y);
+        const auto unit = [](Mixer::ValueControl *control) {
+            return control->range().toUnit(control->value());
+        };
+        const double startX = unit(x), startY = unit(y);
+        QTest::mousePress(pad, Qt::LeftButton, {}, pad->pointOf(.25, .75).toPoint());
+        QVERIFY(std::abs(unit(x) - .25) < .01 && std::abs(unit(y) - .75) < .01);
+        // Shift: ten times finer, from the point.
+        const auto from = pad->pointOf(.25, .75);
+        for (const double step : {0., .5}) {
+            QMouseEvent move(QEvent::MouseMove, from + QPointF(step * (pad->pointOf(1, 0) - pad->pointOf(0, 0)).x(), 0),
+                             QPointF(), Qt::NoButton, Qt::LeftButton, Qt::ShiftModifier);
+            QApplication::sendEvent(pad, &move);
+        }
+        QVERIFY(std::abs(unit(x) - .30) < .012);
+        QTest::keyClick(pad, Qt::Key_Up);
+        QVERIFY(unit(y) > .75);
+        QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
+        QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
+        // A meter keeps its drawing in a cell of any shape.
+        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle})
+            for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
+                Mixer::Meter meter({}, shape);
+                meter.resize(size);
+                meter.feed(.5, .25, .5);
+                QVERIFY(!meter.grab().isNull());
+            }
+    }
+
     // A page keeps its captions when its last lane leaves, and stays valid when its table goes back to its lanes.
     void captionsOutliveTheLanes()
     {
@@ -1808,6 +1934,49 @@ private slots:
         for (int i = 0; i < 33; ++i)
             many << i;
         QVERIFY(!document.setProbes({{"s0", many}}));
+    }
+
+    // One moment too many, for a spectrum as for a meter: nothing changes and the editor says why.
+    void tooManyMeasuresAreExplained()
+    {
+        const auto eq = familyOf("DJ EQ 4"), vcf = familyOf("DJ VCF");
+        Window window([&](QJsonObject &model) {
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            auto lane = lanes[0].toObject();
+            auto ops = lane["ops"].toArray();
+            const auto step = ops[opOf(portableGraph(), 0, eq)];
+            for (int i = 0; i < 33; ++i)
+                ops.append(step);
+            lane["ops"] = ops;
+            lanes[0] = lane;
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        QString said;
+        editor->message = [&](const QString &text) {
+            said = text;
+        };
+        const int first = int(portableGraph()["lanes"][0]["ops"].toArray().size());
+        QList<int> points;
+        for (int i = 0; i < 32; ++i)
+            points << first + i;
+        QVERIFY(document.setProbes({{"s0", points}}));
+        const auto kept = document.layout();
+        editor->choose({MaquettePick::Strip, "0"});
+        const auto name = QString("maquette-measure-%1").arg(first + 32);
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>(name));
+        window.preview->findChild<QCheckBox *>(name)->click();
+        QVERIFY(said.contains("32"));
+        QCOMPARE(document.layout(), kept);
+        said.clear();
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.titleOf(vcf));
+        window.preview->findChild<QPushButton *>("maquette-meter-add")->click();
+        QVERIFY(said.contains("32"));
+        QCOMPARE(document.layout(), kept);
     }
 
     // One tab per lane, as the engine proposes it, and the settings of the base in a tab of their own.
@@ -2131,7 +2300,8 @@ private slots:
         }
     }
 
-    // Shapes validated on December 25, 2026: every one covers the settings, follows the hand and keeps its texts apart.
+    // Shapes validated on December 25, 2026: every one covers the settings, follows the hand and keeps its texts
+    // apart.
     void readableShapes()
     {
         const auto graph = portableGraph();

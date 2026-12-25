@@ -1193,8 +1193,16 @@ private:
         const auto table = document.table(grid.id);
         const auto captions = table["elements"].toObject();
         for (const auto &key : Mixer::Table::order(captions)) {
-            const auto text = captions[key]["text"].toString();
-            grid.items << MaquettePalettes::CellMap::Item{key, text, {}, false, tr("Étiquette · %1").arg(text)};
+            const auto kind = kindOf(captions[key]);
+            const auto text = kind == "text" ? captions[key]["text"].toString()
+                : kind == "meter"            ? tr("Vumètre")
+                                             : captions[key]["text"].toString(tr("X/Y"));
+            const auto told = kind == "text" ? tr("Étiquette · %1").arg(text)
+                : kind == "meter"            ? text
+                                             : tr("Surface · %1 et %2")
+                                        .arg(document.nameOf(captions[key]["x"].toString()),
+                                             document.nameOf(captions[key]["y"].toString()));
+            grid.items << MaquettePalettes::CellMap::Item{key, text, {}, false, told};
             grid.spans << Mixer::Table::spanOf(captions[key].toObject());
             grid.pins << table["cells"][key].toInt(-1);
         }
@@ -1259,24 +1267,247 @@ private:
         captionTable = table;
         QMetaObject::invokeMethod(this, [this] { fillProperties(); }, Qt::QueuedConnection);
     }
+    static QString kindOf(const QJsonValue &element) { return element["kind"].toString("text"); }
+    // Lane of the elements of a table: the one of the page picked or shown, or a lane that has the processing.
+    QString laneFor(const QString &table) const
+    {
+        const auto lanes = setup.graph["lanes"].toArray();
+        if (MaquetteDocument::isPage(table)) {
+            if (const auto block = blockOf(pick).section('.', 0, 0); !block.isEmpty())
+                return block;
+            for (const auto *box : surface_->blocksOf(shownPage()))
+                return box->property("blockKey").toString().section('.', 0, 0);
+            return Mixer::blockKey(lanes, 0);
+        }
+        for (int i = 0; i < lanes.size(); ++i)
+            for (const auto &op : lanes.at(i)["ops"].toArray())
+                if (op.toObject()["family"].toString() == table)
+                    return Mixer::blockKey(lanes, i);
+        return {};
+    }
+    // Controls that an axis can turn in a lane, in the order of the sound: name shown, key.
+    QList<std::pair<QString, QString>> axesOf(const QString &laneKey) const
+    {
+        QList<std::pair<QString, QString>> list;
+        const auto lanes = setup.graph["lanes"].toArray();
+        QSet<QString> listed;
+        for (int i = 0; i < lanes.size(); ++i) {
+            if (Mixer::blockKey(lanes, i) != laneKey)
+                continue;
+            for (const auto &op : lanes.at(i)["ops"].toArray()) {
+                const auto id = op.toObject()["family"].toString();
+                const auto *family = document.family(id);
+                if (!family || id == "output.eq" || listed.contains(id))
+                    continue;
+                listed << id;
+                for (const auto &param : family->params)
+                    if ((param.brick == "knob" || param.brick == "fader") && !document.frozen(param.key))
+                        list << std::pair{document.titleOf(id) + " · " + document.nameOf(param.key), param.key};
+            }
+        }
+        return list;
+    }
+    // Moments read by the spectra and the added meters, once each. The portable has a limit for the whole model.
+    int measuredCount() const
+    {
+        const auto ui = document.ui();
+        const auto lanes = setup.graph["lanes"].toArray();
+        int count = 0;
+        for (int i = 0; i < lanes.size(); ++i) {
+            const auto key = Mixer::blockKey(lanes, i);
+            QSet<int> points;
+            for (const int at : document.probes(key))
+                points << at;
+            const auto dsp = ui["dsp"].toObject();
+            const auto ops = lanes.at(i)["ops"].toArray();
+            for (int op = 0; op < ops.size(); ++op)
+                for (const auto &element : dsp[ops.at(op)["family"].toString()]["elements"].toObject())
+                    if (kindOf(element) == "meter")
+                        points << op;
+            for (const QJsonValue page : ui["pages"].toObject())
+                for (const QJsonValue element : page["elements"].toObject())
+                    if (kindOf(element) == "meter" && element["lane"] == key)
+                        points << element["at"].toInt(-1);
+            points.remove(-1);
+            count += int(points.size());
+        }
+        return count;
+    }
+    // Takes the last edit back when it measures more than the portable accepts.
+    void checkMeasures()
+    {
+        if (measuredCount() > document.maxProbes) {
+            document.undo();
+            tooManyMeasures();
+        }
+        refresh();
+    }
+    void tooManyMeasures()
+    {
+        if (message)
+            message(tr("Le portable mesure %1 moments au plus en cours de couloir, spectres et vumètres compris. "
+                       "Retirez-en un, ou mesurez à la fin.")
+                        .arg(document.maxProbes));
+    }
+    // A new element of the library, ready to be placed.
+    QJsonObject newElement(const QString &kind, const QString &table) const
+    {
+        const bool page = MaquetteDocument::isPage(table);
+        QJsonObject element{{"kind", kind}};
+        if (page)
+            element["lane"] = laneFor(table);
+        if (kind == "text")
+            return {{"text", tr("Étiquette")}};
+        if (kind == "meter")
+            return element;
+        const auto axes = axesOf(laneFor(table));
+        // The processing of the panel first.
+        QStringList keys;
+        for (const auto &axis : axes)
+            if (page || axis.second.startsWith(table + "."))
+                keys << axis.second;
+        for (const auto &axis : axes)
+            if (!keys.contains(axis.second))
+                keys << axis.second;
+        if (keys.isEmpty())
+            return {};
+        element["x"] = keys[0];
+        element["y"] = keys.value(1, keys[0]);
+        return element;
+    }
+    // Drop-down list that lets the wheel scroll the properties.
+    struct Choices : QComboBox
+    {
+        void wheelEvent(QWheelEvent *event) override { event->ignore(); }
+    };
+    QComboBox *pickList(QVBoxLayout *into, const QString &title, const char *name,
+                        const QList<std::pair<QString, QString>> &entries, const QString &current,
+                        std::function<void(const QString &)> act)
+    {
+        into->addWidget(text(title));
+        auto *list = new Choices;
+        list->setObjectName(name);
+        list->setAccessibleName(title);
+        list->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        list->setMinimumContentsLength(12);
+        for (const auto &[shown, value] : entries)
+            list->addItem(shown, value);
+        list->setCurrentIndex(std::max(0, list->findData(current)));
+        connect(list, &QComboBox::activated, this, [list, act] { act(list->currentData().toString()); });
+        into->addWidget(list);
+        return list;
+    }
+    void laneProperty(QVBoxLayout *into, const Grid &grid, const QJsonObject &known)
+    {
+        if (!MaquetteDocument::isPage(grid.id))
+            return;
+        QList<std::pair<QString, QString>> entries;
+        const auto lanes = setup.graph["lanes"].toArray();
+        for (int i = 0; i < lanes.size(); ++i)
+            entries << std::pair{shortName(Mixer::blockKey(lanes, i)), Mixer::blockKey(lanes, i)};
+        pickList(into, tr("Couloir"), "maquette-element-lane", entries, known["lane"].toString(),
+                 [this, grid, key = caption, kind = kindOf(known)](const QString &lane) {
+                     // The moments and the controls are those of a lane: another one starts from its own.
+                     auto next = newElement(kind, grid.id);
+                     next["lane"] = lane;
+                     if (kind == "pad") {
+                         const auto axes = axesOf(lane);
+                         if (axes.isEmpty())
+                             return;
+                         next["x"] = axes[0].second;
+                         next["y"] = axes.value(1, axes[0]).second;
+                     }
+                     document.replaceCaption(grid.id, key, next);
+                     refresh();
+                 });
+    }
+    void meterProperties(QVBoxLayout *into, const Grid &grid, const QJsonObject &known)
+    {
+        laneProperty(into, grid, known);
+        if (MaquetteDocument::isPage(grid.id)) {
+            QList<std::pair<QString, QString>> moments;
+            for (const auto &moment : momentsOf(known["lane"].toString()))
+                moments << std::pair{moment.name, QString::number(moment.op)};
+            pickList(into, tr("À quel moment mesurer ?"), "maquette-element-at", moments,
+                     QString::number(known["at"].toInt(-1)), [this, id = grid.id, key = caption](const QString &at) {
+                         document.editCaption(id, key, "at", at == "-1" ? QJsonValue() : QJsonValue(at.toInt()));
+                         checkMeasures();
+                     });
+        } else
+            into->addWidget(text(tr("Mesure le signal après ce traitement, sur chaque tranche.")));
+        auto *row = new QHBoxLayout;
+        for (const auto &[value, name] : {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")},
+                                          std::pair{"needle", tr("Aiguilles")}}) {
+            auto *button = choice(name, known["shape"].toString("bars") == value,
+                                  [this, id = grid.id, key = caption, value = QString(value)] {
+                                      document.editCaption(id, key, "shape", value == "bars" ? QJsonValue() : value);
+                                      refresh();
+                                  });
+            button->setObjectName(QString("maquette-meter-%1").arg(value));
+            row->addWidget(button);
+        }
+        into->addLayout(row);
+    }
+    void padProperties(QVBoxLayout *into, const Grid &grid, const QJsonObject &known)
+    {
+        laneProperty(into, grid, known);
+        const bool page = MaquetteDocument::isPage(grid.id);
+        const auto axes = axesOf(page ? known["lane"].toString() : laneFor(grid.id));
+        for (const auto &[field, title] : {std::pair{"x", tr("Axe horizontal")}, std::pair{"y", tr("Axe vertical")}}) {
+            auto entries = axes;
+            const auto now = known[field].toString();
+            if (std::none_of(axes.begin(), axes.end(), [&](const auto &axis) { return axis.second == now; }))
+                entries.prepend({tr("%1 · figé").arg(document.nameOf(now)), now});
+            pickList(into, title, field[0] == 'x' ? "maquette-pad-x" : "maquette-pad-y", entries, now,
+                     [this, id = grid.id, key = caption, field = field](const QString &control) {
+                         document.editCaption(id, key, field, control);
+                         refresh();
+                     });
+        }
+    }
     void captionProperties(QVBoxLayout *into, const Grid &grid)
     {
         const auto known = document.captions(grid.id)[caption].toObject();
-        into->addWidget(text(tr("Étiquette")));
-        auto *field = new QLineEdit(known["text"].toString());
-        field->setObjectName("maquette-caption-text");
-        field->setMaxLength(120);
-        field->setAccessibleName(tr("Texte de l’étiquette"));
-        connect(field, &QLineEdit::textEdited, this, [this, id = grid.id, key = caption](const QString &value) {
-            // An empty text would leave an element that cannot be seen: the last one stays until another is typed.
-            if (value.trimmed().isEmpty())
-                return;
-            document.editCaption(id, key, "text", value.trimmed());
-            refresh(false);
-        });
-        into->addWidget(field);
-        if (!MaquetteDocument::isPage(grid.id))
-            variables(into, field, {"{n}", "{total}", "{tranche}", "{bande}", "{traitement}"});
+        const auto kind = kindOf(known);
+        const bool label = kind == "text";
+        into->addWidget(text(tr("Élément")));
+        auto *kinds = new QHBoxLayout;
+        for (const auto &[value, name] : {std::pair{"text", tr("Étiquette")}, std::pair{"meter", tr("Vumètre")},
+                                          std::pair{"pad", tr("Surface X/Y")}}) {
+            auto *button = choice(name, kind == value, [this, grid, key = caption, value = QString(value)] {
+                if (const auto next = newElement(value, grid.id); !next.isEmpty())
+                    document.replaceCaption(grid.id, key, next);
+                checkMeasures();
+            });
+            button->setObjectName(QString("maquette-element-%1").arg(value));
+            button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            kinds->addWidget(button);
+        }
+        into->addLayout(kinds);
+        if (kind == "meter")
+            meterProperties(into, grid, known);
+        if (kind == "pad")
+            padProperties(into, grid, known);
+        if (kind != "meter") {
+            auto *field = new QLineEdit(known["text"].toString());
+            field->setObjectName("maquette-caption-text");
+            field->setMaxLength(120);
+            field->setPlaceholderText(label ? QString() : tr("Titre, facultatif"));
+            field->setAccessibleName(label ? tr("Texte de l’étiquette") : tr("Titre de la surface"));
+            connect(field, &QLineEdit::textEdited, this,
+                    [this, id = grid.id, key = caption, label](const QString &value) {
+                        const auto typed = value.trimmed();
+                        // An empty text would leave a label that cannot be seen: the last one stays until another is
+                        // typed.
+                        if (typed.isEmpty() && label)
+                            return;
+                        document.editCaption(id, key, "text", typed.isEmpty() ? QJsonValue() : QJsonValue(typed));
+                        refresh(false);
+                    });
+            into->addWidget(field);
+            if (!MaquetteDocument::isPage(grid.id))
+                variables(into, field, {"{n}", "{total}", "{tranche}", "{bande}", "{traitement}"});
+        }
         const auto span = grid.rects.value(caption).size();
         for (const bool wide : {true, false}) {
             auto *row = new QHBoxLayout;
@@ -1298,8 +1529,11 @@ private:
             into->addLayout(row);
         }
         auto *aligned = new QHBoxLayout;
-        for (const auto &[value, name] : {std::pair{"left", tr("À gauche")}, std::pair{"center", tr("Au centre")},
-                                          std::pair{"right", tr("À droite")}}) {
+        for (const auto &[value, name] : !label
+                 ? QList<std::pair<const char *, QString>>{}
+                 : QList<std::pair<const char *, QString>>{std::pair{"left", tr("À gauche")},
+                                                           std::pair{"center", tr("Au centre")},
+                                                           std::pair{"right", tr("À droite")}}) {
             auto *button = choice(name, known["align"].toString("left") == value,
                                   [this, id = grid.id, key = caption, value = QString(value)] {
                                       document.editCaption(id, key, "align", value == "left" ? QJsonValue() : value);
@@ -1309,7 +1543,7 @@ private:
             aligned->addWidget(button);
         }
         into->addLayout(aligned);
-        auto *remove = new QPushButton(tr("Retirer l’étiquette"));
+        auto *remove = new QPushButton(tr("Retirer cet élément"));
         remove->setObjectName("maquette-caption-remove");
         connect(remove, &QPushButton::clicked, this, [this, id = grid.id] {
             document.removeCaption(id, std::exchange(caption, {}));
@@ -1345,15 +1579,17 @@ private:
         map->moved = [this, grid](const QString &key, int cell) {
             sendTo(grid, key, cell);
         };
-        auto write = [this, grid](const QRect &cells) {
-            const auto key = document.addCaption(grid.id, grid.rects, grid.columns, cells);
+        auto write = [this, grid](const QRect &cells, const QJsonObject &element) {
+            const auto key = document.addCaption(grid.id, grid.rects, grid.columns, cells, element);
             if (key.isEmpty())
                 return noRoom();
             caption = key;
             captionTable = grid.id;
-            refresh();
+            checkMeasures();
         };
-        map->drawn = write;
+        map->drawn = [write](const QRect &cells) {
+            write(cells, {});
+        };
         auto insert = [this, grid](Line which) {
             if (!document.insertLine(grid.id, grid.rects, grid.columns, which.row, which.at))
                 return refused(grid, which);
@@ -1369,20 +1605,39 @@ private:
             QMetaObject::invokeMethod(this, [this] { fillProperties(); }, Qt::QueuedConnection);
         };
         into->addWidget(map);
-        auto *add = new QPushButton(tr("+ Étiquette"));
-        add->setObjectName("maquette-caption-add");
-        add->setToolTip(
-            tr("Pose un texte sur la première case libre. Dans le tableau, un tracé sur des cases vides choisit "
-               "sa place et sa taille."));
-        connect(add, &QPushButton::clicked, this, [grid, write] {
-            for (int cell = 0;; ++cell) {
-                const QRect one(cell % grid.columns, cell / grid.columns, 1, 1);
-                if (std::none_of(grid.rects.begin(), grid.rects.end(),
-                                 [&](const QRect &r) { return r.intersects(one); }))
-                    return write(one);
-            }
-        });
-        into->addWidget(add);
+        // Library of the elements that are not settings of the model.
+        auto *library = new QHBoxLayout;
+        library->setSpacing(4);
+        const bool page = MaquetteDocument::isPage(grid.id);
+        const std::tuple<const char *, QString, const char *, QString, QSize> kinds[]{
+            {"text", tr("+ Étiquette"), "maquette-caption-add",
+             tr("Pose un texte sur la première case libre. Dans le tableau, un tracé sur des cases vides choisit "
+                "sa place et sa taille."),
+             QSize(1, 1)},
+            {"meter", tr("+ Vumètre"), "maquette-meter-add",
+             tr("Niveaux gauche et droit, crêtes et clips, à l’endroit de votre choix"), QSize(1, page ? 1 : 2)},
+            {"pad", tr("+ Surface X/Y"), "maquette-pad-add",
+             tr("Une surface qui règle deux commandes à la fois, une par axe"), page ? QSize(1, 1) : QSize(2, 2)}};
+        for (const auto &[kind, name, object, tip, wanted] : kinds) {
+            auto *add = new QPushButton(name);
+            add->setObjectName(object);
+            add->setToolTip(tip);
+            add->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            const auto element = newElement(kind, grid.id);
+            add->setEnabled(!element.isEmpty());
+            const QSize size(std::min(wanted.width(), grid.columns), wanted.height());
+            connect(add, &QPushButton::clicked, this, [grid, write, element, size] {
+                for (int cell = 0;; ++cell) {
+                    const QRect at(QPoint(cell % grid.columns, cell / grid.columns), size);
+                    if (at.right() < grid.columns
+                        && std::none_of(grid.rects.begin(), grid.rects.end(),
+                                        [&](const QRect &r) { return r.intersects(at); }))
+                        return write(at, element);
+                }
+            });
+            library->addWidget(add);
+        }
+        into->addLayout(library);
         if (writing)
             captionProperties(into, grid);
         const bool chosen
@@ -2215,12 +2470,14 @@ private:
     }
     void measureAt(const QMap<QString, QList<int>> &points)
     {
-        const bool same = std::all_of(points.keyBegin(), points.keyEnd(),
-                                      [&](const QString &key) { return document.probes(key) == points[key]; });
-        if (!same && !document.setProbes(points) && message)
-            message(tr("Le portable mesure %1 moments au plus en cours de couloir. Retirez-en un, ou mesurez à la fin.")
-                        .arg(document.maxProbes));
-        refresh();
+        // The document refuses a choice that is too long for the portable and stays as it was.
+        const bool same = std::all_of(points.keyBegin(), points.keyEnd(), [&](const QString &key) {
+            const auto now = document.probes(key), wanted = points[key];
+            return QSet<int>(now.begin(), now.end()) == QSet<int>(wanted.begin(), wanted.end());
+        });
+        if (!document.setProbes(points) && !same)
+            tooManyMeasures();
+        checkMeasures();
     }
     void blockColor(QVBoxLayout *into, const QString &key)
     {

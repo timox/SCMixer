@@ -129,6 +129,7 @@ protected:
         setToolTip(name + " · " + scale.text(current));
         if (changed)
             changed(current);
+        tell();
     }
     void nudge(double units) { commit(scale.fromUnit(scale.toUnit(current) + units)); }
     void mousePressEvent(QMouseEvent *event) override
@@ -213,9 +214,16 @@ protected:
         });
     }
     QString valueText() const { return scale.text(current); }
+    void tell() const
+    {
+        for (const auto &watcher : watchers)
+            watcher();
+    }
 
 public:
     std::function<void(double)> changed;
+    // Told of every new value, whoever set it.
+    QList<std::function<void()>> watchers;
     ValueControl(const QString &title, Scale range, double start, const Colors &palette)
         : scale(std::move(range))
         , current(std::clamp(start, scale.min, scale.max))
@@ -235,6 +243,7 @@ public:
         current = std::clamp(v, scale.min, scale.max);
         setToolTip(name + " · " + scale.text(current));
         update();
+        tell();
     }
     void setValueNotify(double v) { commit(v); }
     void setScale(const Scale &next)
@@ -1200,45 +1209,150 @@ public:
 // Stereo level meter with peak hold and clip counter. A click on the counter clears it.
 class Meter : public QWidget
 {
+public:
+    enum Style { Bars, Leds, Needle };
+    static Style styleOf(const QString &name) { return name == "leds" ? Leds : name == "needle" ? Needle : Bars; }
+
+private:
     Colors colors;
+    Style style;
     double level[2]{}, held[2]{};
     int hold[2]{}, clips = 0;
-    static double position(double v) { return std::clamp((20 * std::log10(std::max(1e-6, v)) + 60) / 60, 0., 1.); }
+    static constexpr int marks[]{0, -6, -12, -24, -36, -48, -60};
+    static double unit(double db) { return std::clamp((db + 60) / 60, 0., 1.); }
+    static double position(double v) { return unit(20 * std::log10(std::max(1e-6, v))); }
+    QColor zone(double at) const { return at > .95 ? colors.danger : at > .8 ? colors.warn : colors.ok; }
+    // Lying down when its cells are wider than high.
+    bool flat() const { return width() > height() * 3 / 2; }
+    QFont small() const
+    {
+        auto letters = font();
+        letters.setPixelSize(10);
+        return letters;
+    }
+    // Room of the clip counter, which is also its reset button.
+    QRect counter() const
+    {
+        const int line = QFontMetrics(small()).height() + 2;
+        return flat() ? QRect(width() - 26, 0, 26, height()) : QRect(0, height() - line, width(), line);
+    }
+    void paintBars(QPainter &p, QRect area)
+    {
+        const bool lying = flat();
+        const QFontMetrics text(small());
+        const int across = lying ? area.height() : area.width();
+        // The scale is written when the bars keep at least 8 pixels each.
+        const int scale = lying ? text.height() + 2 : text.horizontalAdvance("-60") + 6;
+        const bool graduated = across >= scale + 19;
+        if (graduated) {
+            // Half a figure on each side, so that the ends of the scale can be read.
+            lying ? area.adjust(8, 0, -8, -scale) : area.adjust(0, text.height() / 2, -scale, -text.height() / 2);
+            int last = -1000;
+            for (const int mark : marks) {
+                const int at = lying ? area.left() + int(area.width() * unit(mark))
+                                     : area.bottom() - int(area.height() * unit(mark));
+                if (last != -1000 && std::abs(at - last) < (lying ? 24 : text.height()))
+                    continue;
+                last = at;
+                p.setPen(colors.muted);
+                const auto figure = QString::number(mark).replace('-', QChar(0x2212));
+                if (lying)
+                    p.drawText(QRect(at - 16, area.bottom() + 2, 32, text.height()), Qt::AlignCenter, figure);
+                else
+                    p.drawText(QRect(area.right() + 2, at - text.height() / 2, scale, text.height()),
+                               Qt::AlignRight | Qt::AlignVCenter, figure);
+            }
+        }
+        const int thick = ((lying ? area.height() : area.width()) - 3) / 2;
+        for (int c = 0; c < 2; ++c) {
+            const QRect bar = lying ? QRect(area.left(), area.top() + c * (thick + 3), area.width(), thick)
+                                    : QRect(area.left() + c * (thick + 3), area.top(), thick, area.height());
+            const int length = lying ? bar.width() : bar.height();
+            if (style == Leds) {
+                const int count = std::max(6, length / 7);
+                for (int i = 0; i < count; ++i) {
+                    const double at = (i + 1.) / count;
+                    const int from = i * length / count, size = std::max(2, length / count - 2);
+                    const QRect led = lying ? QRect(bar.left() + from, bar.top(), size, thick)
+                                            : QRect(bar.left(), bar.bottom() - from - size + 1, thick, size);
+                    const double next = double(i) / count;
+                    const bool lit = position(level[c]) > next || (held[c] > 0 && position(held[c]) > next && position(held[c]) <= at);
+                    p.fillRect(led, lit ? zone(at) : colors.inset);
+                }
+                continue;
+            }
+            p.fillRect(bar, colors.inset);
+            const int filled = int(length * position(level[c])), peak = int(length * position(held[c]));
+            QLinearGradient gradient(lying ? bar.topLeft() : bar.bottomLeft(), lying ? bar.topRight() : bar.topLeft());
+            gradient.setColorAt(0, colors.ok);
+            gradient.setColorAt(.75, colors.ok);
+            gradient.setColorAt(.9, colors.warn);
+            gradient.setColorAt(1, colors.danger);
+            p.fillRect(lying ? QRect(bar.left(), bar.top(), filled, thick)
+                             : QRect(bar.left(), bar.bottom() - filled + 1, thick, filled),
+                       gradient);
+            if (peak > 0)
+                p.fillRect(lying ? QRect(bar.left() + std::min(peak, length - 2), bar.top(), 2, thick)
+                                 : QRect(bar.left(), bar.bottom() - std::min(peak, length - 2) - 1, thick, 2),
+                           colors.text);
+        }
+    }
+    // Two needles, left and right, on one dial each. Side by side when there is room, else one above the other.
+    void paintNeedles(QPainter &p, const QRect &area)
+    {
+        p.setRenderHint(QPainter::Antialiasing);
+        const bool beside = area.width() > area.height();
+        for (int c = 0; c < 2; ++c) {
+            const QRect cell = beside ? QRect(area.left() + c * area.width() / 2, area.top(), area.width() / 2, area.height())
+                                      : QRect(area.left(), area.top() + c * area.height() / 2, area.width(), area.height() / 2);
+            const QRectF face = QRectF(cell).adjusted(2, 2, -2, -2);
+            p.setPen(Qt::NoPen);
+            p.setBrush(colors.inset);
+            p.drawRoundedRect(face, 4, 4);
+            // From 50 degrees on the left to 50 on the right, around a point at the bottom.
+            const QPointF pivot(face.center().x(), face.bottom() - 2);
+            const double radius = std::min(face.width() / 2 / std::sin(M_PI * 50 / 180) - 4, face.height() - 12);
+            auto at = [&](double u, double r) {
+                const double angle = M_PI * (140 - 100 * u) / 180;
+                return pivot + QPointF(std::cos(angle), -std::sin(angle)) * r;
+            };
+            for (const int mark : marks) {
+                p.setPen(QPen(mark >= -3 ? colors.danger : mark >= -12 ? colors.warn : colors.muted, 1.5));
+                p.drawLine(at(unit(mark), radius * .86), at(unit(mark), radius));
+            }
+            p.setPen(QPen(position(held[c]) > .95 ? colors.danger : colors.warn, 1));
+            p.drawLine(at(position(held[c]), radius * .7), at(position(held[c]), radius * .84));
+            p.setPen(QPen(colors.text, 2, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(pivot, at(position(level[c]), radius * .82));
+            p.setFont(small());
+            p.setPen(colors.muted);
+            p.drawText(face.adjusted(4, 2, -4, -2), Qt::AlignLeft | Qt::AlignTop, c ? tr("D") : tr("G"));
+        }
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        const int line = fontMetrics().height();
-        const QRect bars = rect().adjusted(0, 0, 0, -line - 2);
-        const int w = (bars.width() - 3) / 2;
-        for (int c = 0; c < 2; ++c) {
-            const QRect bar(bars.left() + c * (w + 3), bars.top(), w, bars.height());
-            p.fillRect(bar, colors.inset);
-            const int filled = int(bar.height() * position(level[c]));
-            QLinearGradient gradient(bar.bottomLeft(), bar.topLeft());
-            gradient.setColorAt(0, colors.ok);
-            gradient.setColorAt(.85, colors.warn);
-            gradient.setColorAt(1, colors.danger);
-            p.fillRect(QRect(bar.left(), bar.bottom() - filled, bar.width(), filled), gradient);
-            const int peak = bar.bottom() - int(bar.height() * position(held[c]));
-            p.fillRect(QRect(bar.left(), peak, bar.width(), 2), colors.text);
-        }
+        p.setFont(small());
+        const auto foot = counter();
+        const QRect area = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
+        style == Needle ? paintNeedles(p, area) : paintBars(p, area);
         p.setPen(clips ? colors.danger : colors.muted);
-        p.drawText(QRect(0, height() - line, width(), line), Qt::AlignCenter,
-                   clips ? QString::number(clips) : QStringLiteral("0"));
+        p.drawText(foot, Qt::AlignCenter, QString::number(clips));
     }
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->position().y() > height() - fontMetrics().height() - 2) {
+        if (counter().contains(event->position().toPoint())) {
             clips = 0;
             update();
         }
     }
-    QSize sizeHint() const override { return {24, 160}; }
-    QSize minimumSizeHint() const override { return {18, 90}; }
+    QSize sizeHint() const override { return {52, 160}; }
+    QSize minimumSizeHint() const override { return style == Needle ? QSize(72, 72) : QSize(18, 24); }
 
 public:
-    explicit Meter(const Colors &palette)
+    explicit Meter(const Colors &palette, Style drawn = Bars)
         : colors(palette)
+        , style(drawn)
     {
         setObjectName("brick-meter");
         setAccessibleName(QObject::tr("Niveaux gauche et droit"));
@@ -1269,6 +1383,157 @@ public:
     }
     int clipCount() const { return clips; }
     double left() const { return level[0]; }
+    Style drawnAs() const { return style; }
+};
+
+// Surface with two axes, each one bound to a control of the maquette. It holds no value of its own: it moves the
+// controls and shows where they are, so that a knob turned elsewhere moves the point.
+class Pad : public QWidget
+{
+    Colors colors;
+    QString title;
+    QPointer<ValueControl> axes[2];
+    QPointF anchor;
+    double from[2]{};
+    bool fine = false;
+
+    QRectF field() const
+    {
+        const int line = fontMetrics().height() + 2;
+        return QRectF(rect()).adjusted(line, title.isEmpty() ? 2 : line, -2, -line);
+    }
+    double unit(int axis) const { return axes[axis] ? axes[axis]->range().toUnit(axes[axis]->value()) : .5; }
+    void move(int axis, double at)
+    {
+        if (axes[axis])
+            axes[axis]->setValueNotify(axes[axis]->range().fromUnit(std::clamp(at, 0., 1.)));
+    }
+    void drag(QPointF at, bool slow)
+    {
+        const auto area = field();
+        // Shift gives a movement ten times finer, from where the point is.
+        if (slow != fine) {
+            fine = slow;
+            anchor = at;
+            from[0] = unit(0);
+            from[1] = unit(1);
+        }
+        if (fine) {
+            move(0, from[0] + (at.x() - anchor.x()) / area.width() / 10);
+            move(1, from[1] - (at.y() - anchor.y()) / area.height() / 10);
+        } else {
+            move(0, (at.x() - area.left()) / area.width());
+            move(1, (area.bottom() - at.y()) / area.height());
+        }
+    }
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton)
+            return QWidget::mousePressEvent(event);
+        setFocus(Qt::MouseFocusReason);
+        fine = false;
+        drag(event->position(), event->modifiers() & Qt::ShiftModifier);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (event->buttons() & Qt::LeftButton)
+            drag(event->position(), event->modifiers() & Qt::ShiftModifier);
+    }
+    // Both controls go back to the values of the model.
+    void mouseDoubleClickEvent(QMouseEvent *) override
+    {
+        for (const auto &axis : axes)
+            if (axis)
+                axis->setValueNotify(axis->range().origin);
+    }
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        const double step = event->modifiers() & Qt::ShiftModifier ? .001 : .01;
+        switch (event->key()) {
+        case Qt::Key_Left:
+            return move(0, unit(0) - step);
+        case Qt::Key_Right:
+            return move(0, unit(0) + step);
+        case Qt::Key_Down:
+            return move(1, unit(1) - step);
+        case Qt::Key_Up:
+            return move(1, unit(1) + step);
+        default:
+            QWidget::keyPressEvent(event);
+        }
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto area = field();
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+        p.setBrush(colors.inset);
+        p.drawRoundedRect(area.adjusted(.5, .5, -.5, -.5), 4, 4);
+        p.setPen(QPen(colors.track, 1, Qt::DotLine));
+        for (int i = 1; i < 4; ++i) {
+            p.drawLine(QPointF(area.left() + area.width() * i / 4, area.top()), QPointF(area.left() + area.width() * i / 4, area.bottom()));
+            p.drawLine(QPointF(area.left(), area.top() + area.height() * i / 4), QPointF(area.right(), area.top() + area.height() * i / 4));
+        }
+        const QPointF at(area.left() + unit(0) * area.width(), area.bottom() - unit(1) * area.height());
+        auto trace = colors.accent;
+        trace.setAlpha(120);
+        p.setPen(QPen(trace, 1));
+        if (axes[0])
+            p.drawLine(QPointF(at.x(), area.top()), QPointF(at.x(), area.bottom()));
+        if (axes[1])
+            p.drawLine(QPointF(area.left(), at.y()), QPointF(area.right(), at.y()));
+        p.setPen(QPen(colors.text, 2));
+        p.setBrush(axes[0] || axes[1] ? colors.accent : colors.muted);
+        p.drawEllipse(at, 7, 7);
+        const int line = fontMetrics().height() + 2;
+        p.setPen(colors.text);
+        if (!title.isEmpty())
+            p.drawText(QRectF(area.left(), 0, area.width(), line), Qt::AlignCenter, fontMetrics().elidedText(title, Qt::ElideRight, int(area.width())));
+        p.setPen(colors.muted);
+        auto legend = [&](int axis, double room) {
+            const auto text = axes[axis] ? axes[axis]->accessibleName() + " " + axes[axis]->range().text(axes[axis]->value())
+                                         : tr("Réglage figé");
+            return fontMetrics().elidedText(text, Qt::ElideRight, int(room));
+        };
+        p.drawText(QRectF(area.left(), area.bottom(), area.width(), line), Qt::AlignCenter, legend(0, area.width()));
+        p.translate(0, area.bottom());
+        p.rotate(-90);
+        p.drawText(QRectF(0, 0, area.height(), line), Qt::AlignCenter, legend(1, area.height()));
+    }
+    QSize sizeHint() const override { return {176, 176}; }
+    QSize minimumSizeHint() const override { return {120, 140}; }
+
+public:
+    Pad(const QString &name, const Colors &palette)
+        : colors(palette)
+        , title(name)
+    {
+        setObjectName("brick-pad");
+        setAccessibleName(name.isEmpty() ? QObject::tr("Surface X/Y") : name);
+        setProperty("brickAccent", palette.accent.name());
+        setFocusPolicy(Qt::StrongFocus);
+        setCursor(Qt::CrossCursor);
+        setToolTip(QObject::tr("Glissez pour régler les deux axes. Maj : réglage fin. Double-clic : valeurs du modèle."));
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
+    // 0 for the horizontal axis, 1 for the vertical one. No control: its setting is frozen in the maquette.
+    void bind(int axis, ValueControl *control)
+    {
+        axes[axis] = control;
+        if (control)
+            control->watchers << [pad = QPointer<Pad>(this)] {
+                if (pad)
+                    pad->update();
+            };
+        update();
+    }
+    ValueControl *axis(int which) const { return axes[which]; }
+    QPointF pointOf(double x, double y) const
+    {
+        const auto area = field();
+        return {area.left() + x * area.width(), area.bottom() - y * area.height()};
+    }
 };
 
 // Probe: scrolling spectrogram or instant spectrum of the 31 third-octave bands.

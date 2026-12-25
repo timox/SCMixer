@@ -78,7 +78,7 @@ Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer 
 
 [Essayer ou publier un modèle](models/README.md) · [Préparer une maquette et tester le module](docs/preparer-une-maquette-portable.md) · [Voir la démonstration interactive](https://timox.github.io/scmixer/module/) · [Banc Linux et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
-**Sur la branche de développement, après la 0.2.45**, deux tableaux permettent de disposer les commandes dans un panneau et les tranches, bandes, bus et sorties dans un onglet. L’éditeur propose aussi un onglet par couloir, des étiquettes, le choix des moments mesurés, des variables dans les titres et de nouvelles formes de faders et d’interrupteurs.
+**Sur la branche de développement, après la 0.2.45**, deux tableaux permettent de disposer les commandes dans un panneau et les tranches, bandes, bus et sorties dans un onglet. L’éditeur propose aussi un onglet par couloir, des étiquettes, des vumètres et des surfaces X/Y à placer, le choix des moments mesurés, des variables dans les titres et de nouvelles formes de faders et d’interrupteurs.
 
 ### Compiler un modèle Windows avec GitHub Actions
 
