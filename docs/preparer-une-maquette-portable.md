@@ -184,8 +184,7 @@ Deux tableaux donnent leur place aux éléments :
   travers un élément de plusieurs cases. Une largeur imposée ne réduit pas une commande plus large qu’elle.
 - **Occuper plusieurs cases** : dans le tableau de l’onglet, un élément peut prendre jusqu’à quatre
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
-- **Écrire une étiquette** : tracez une ou plusieurs cases vides, double-cliquez sur une case vide ou
-  utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
+- **Écrire une étiquette** : tracez plusieurs cases vides ou utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
 - **Ranger automatiquement** remet tout à la suite et retire les lignes vides.
 

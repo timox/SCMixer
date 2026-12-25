@@ -93,7 +93,7 @@ public:
     // The picked element goes to a cell, or an occupied cell is chosen.
     std::function<void(int cell, const QString &occupant)> chosen;
     std::function<void(const QString &key, int cell)> moved;
-    // Free cells drawn with the mouse, or one of them double-clicked: a caption goes there.
+    // Free cells drawn with the mouse: a caption goes there.
     std::function<void(const QRect &cells)> drawn;
     std::function<void(Line)> lineChosen, inserted;
     static constexpr int cellHeight = 34, header = 22;
@@ -278,9 +278,8 @@ private:
                            ? QObject::tr("Ligne %1 : hauteur, insertion, suppression").arg(hoverLine.at + 1)
                            : QObject::tr("Colonne %1 : largeur, insertion, suppression").arg(hoverLine.at + 1)
                        : hover < 0 ? QString()
-                       : picked.isEmpty()
-                       ? QObject::tr("Double-cliquez pour poser une étiquette, ou tracez plusieurs cases")
-                       : QObject::tr("Placer ici"));
+                       : picked.isEmpty()    ? QObject::tr("Tracez plusieurs cases pour y poser une étiquette")
+                                             : QObject::tr("Placer ici"));
         update();
     }
     void leaveEvent(QEvent *) override
@@ -325,13 +324,6 @@ private:
                 inserted(boundary);
         } else if (const auto which = lineAt(at); which.at >= 0 && which == lineAt(anchor) && lineChosen)
             lineChosen(which == line ? Line{} : which);
-    }
-    void mouseDoubleClickEvent(QMouseEvent *event) override
-    {
-        const int cell = cellAt(event->position());
-        if (cell >= 0 && !itemAt(cell) && drawn)
-            return drawn(QRect(cell % columns, cell / columns, 1, 1));
-        mousePressEvent(event);
     }
     void choose(int cell)
     {

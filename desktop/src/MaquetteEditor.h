@@ -1371,8 +1371,9 @@ private:
         into->addWidget(map);
         auto *add = new QPushButton(tr("+ Étiquette"));
         add->setObjectName("maquette-caption-add");
-        add->setToolTip(tr("Pose un texte sur la première case libre. Dans le tableau, un double-clic ou un tracé sur "
-                           "des cases vides choisit sa place."));
+        add->setToolTip(
+            tr("Pose un texte sur la première case libre. Dans le tableau, un tracé sur des cases vides choisit "
+               "sa place et sa taille."));
         connect(add, &QPushButton::clicked, this, [grid, write] {
             for (int cell = 0;; ++cell) {
                 const QRect one(cell % grid.columns, cell / grid.columns, 1, 1);

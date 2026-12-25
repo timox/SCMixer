@@ -1240,11 +1240,12 @@ private slots:
         QTRY_VERIFY(editor->neededSize().isValid());
         const auto page = editor->neededSize();
         editor->surface()->showEqualizer(1);
-        auto *before = editor->surface();
+        // Not its address: the next surface may be given the same one.
+        const QPointer<QWidget> before = editor->surface();
         editor->document.rename("mix.balance", "Panoramique");
         editor->undo();
         editor->redo();
-        QTRY_VERIFY(editor->surface() != before);
+        QTRY_VERIFY(!before && editor->surface());
         QCOMPARE(editor->surface()->shownEqualizer(), 1);
         // The announced size follows the page, even without a new pick.
         QTRY_COMPARE(editor->neededSize(), page);
@@ -2189,7 +2190,7 @@ private slots:
         editor->document.rename("mix.balance", "Panoramique");
         editor->undo();
         editor->redo();
-        QTRY_VERIFY(editor->surface() && editor->surface() != surface);
+        QTRY_VERIFY(editor->surface() && !surface);
         QCOMPARE(editor->surface()->window(), own);
         // Closing its window puts it back.
         own->close();
