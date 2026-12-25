@@ -4,7 +4,8 @@
 // Windows.Devices.Midi2 package of Microsoft (midi_device.py). Started by MidiDevice.h with the name of the device.
 //
 // Output, one line each: « port <n> » the UDP port where SuperCollider sends, then « ready » or « absent <reason> ».
-// Input: « target <n> » the UDP port of SuperCollider, 0 for none. The end of the input removes the device.
+// Afterwards « dropped » when the service refuses what is sent to the other programs, « recovered » when it takes it
+// again. Input: « target <n> » the UDP port of SuperCollider, 0 for none. The end of the input removes the device.
 // Between SuperCollider and this process, on the loopback interface: /mx/device/in and /mx/device/out, with the three
 // bytes of a MIDI 1.0 channel message.
 #include <winsock2.h>
@@ -22,6 +23,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <utility>
 
 using namespace winrt::Windows::Devices::Midi2;
 using namespace winrt::Windows::Devices::Midi2::Enumeration;
@@ -75,6 +77,26 @@ DWORD serviceState(DWORD &error)
     return state;
 }
 
+// Identity of the device for the service, the same from one opening to the next. Each model has its own, and so does
+// each portable opened at the same time: the mutex is held until the end of the process.
+std::wstring identity(const wchar_t *name)
+{
+    std::uint64_t hash = 14695981039346656037ull;
+    for (auto letter = name; *letter; ++letter)
+        hash = (hash ^ *letter) * 1099511628211ull;
+    wchar_t base[32];
+    std::swprintf(base, 32, L"scmixer-%016llx", static_cast<unsigned long long>(hash));
+    for (int rank = 1; rank <= 16; ++rank) {
+        const auto id = rank == 1 ? std::wstring(base) : base + (L"-" + std::to_wstring(rank));
+        const auto held = CreateMutexW(nullptr, FALSE, (L"Local\\" + id).c_str());
+        if (held && GetLastError() != ERROR_ALREADY_EXISTS)
+            return id;
+        if (held)
+            CloseHandle(held);
+    }
+    return {};
+}
+
 // /mx/device/in ,iii
 void toSuperCollider(int status, int first, int second)
 {
@@ -124,12 +146,15 @@ int wmain(int argc, wchar_t **argv)
         if (!MidiVirtualDeviceManager::IsTransportAvailable())
             return absent("transport");
         const winrt::hstring name{argv[1]};
+        const auto id = identity(argv[1]);
+        if (id.empty())
+            return absent("device");
         const auto session = MidiSession::Create(name);
         if (!session)
             return absent("session");
         MidiDeclaredEndpointInfo info{};
         info.Name(name);
-        info.ProductInstanceId(L"scmixer-portable");
+        info.ProductInstanceId(id);
         info.SpecificationVersionMajor(1);
         info.SpecificationVersionMinor(1);
         info.SupportsMidi10Protocol(true);
@@ -172,6 +197,8 @@ int wmain(int argc, wchar_t **argv)
             std::thread([connection] {
                 winrt::init_apartment(winrt::apartment_type::multi_threaded);
                 char packet[256];
+                bool refused = false;
+                ULONGLONG since = 0;
                 for (;;) {
                     sockaddr_in from{};
                     int length = sizeof from;
@@ -189,12 +216,34 @@ int wmain(int argc, wchar_t **argv)
                         continue;
                     std::uint32_t values[3];
                     std::memcpy(values, packet + 24, sizeof values);
+                    bool sent = false, closed = false;
                     try {
-                        connection.SendSingleMessageWords(MidiClock::TimestampConstantSendImmediately(),
-                                                          0x20000000u | (ntohl(values[0]) & 0xff) << 16
-                                                              | (ntohl(values[1]) & 0x7f) << 8
-                                                              | (ntohl(values[2]) & 0x7f));
-                    } catch (...) { }
+                        const auto result = connection.SendSingleMessageWords(
+                            MidiClock::TimestampConstantSendImmediately(),
+                            0x20000000u | (ntohl(values[0]) & 0xff) << 16 | (ntohl(values[1]) & 0x7f) << 8
+                                | (ntohl(values[2]) & 0x7f));
+                        sent = MidiEndpointConnection::SendMessageSucceeded(result);
+                        closed
+                            = (static_cast<std::uint32_t>(result)
+                               & static_cast<std::uint32_t>(MidiSendMessageResults::EndpointConnectionClosedOrInvalid))
+                            != 0;
+                    } catch (...) {
+                        // Told below, like any refusal.
+                    }
+                    // The device is gone: the console shows it at the end of this process.
+                    if (closed) {
+                        say("closed");
+                        ExitProcess(1);
+                    }
+                    // One word at the first refusal, one when a quiet second has followed.
+                    if (!sent) {
+                        since = GetTickCount64();
+                        if (!std::exchange(refused, true))
+                            say("dropped");
+                    } else if (refused && GetTickCount64() - since > 1000) {
+                        refused = false;
+                        say("recovered");
+                    }
                 }
             }).detach();
             std::string line;

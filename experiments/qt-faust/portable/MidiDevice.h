@@ -38,8 +38,9 @@ public:
         });
         patience.setSingleShot(true);
         connect(&patience, &QTimer::timeout, this, [this] {
-            // The console never waits for the MIDI service.
-            fail(tr("Windows MIDI Services ne répond pas"));
+            // The console never waits for the MIDI service, neither to publish the device nor to remove it.
+            if (wanted)
+                fail(tr("Windows MIDI Services ne répond pas"));
             process.kill();
         });
     }
@@ -62,7 +63,9 @@ public:
         // The option taken off and put back at once: the next one waits for the end of the last.
         if (process.state() != QProcess::NotRunning) {
             again = true;
-            return;
+            if (!patience.isActive())
+                patience.start(leaving);
+            return tell(tr("Périphérique MIDI « %1 » · fin du précédent…").arg(name), false);
         }
         wanted = true;
         present = false;
@@ -75,6 +78,8 @@ public:
     {
         wanted = present = again = false;
         patience.stop();
+        if (process.state() != QProcess::NotRunning)
+            patience.start(leaving);
         if (reachable)
             reachable(0);
         // The program removes its device at the end of its input.
@@ -92,12 +97,15 @@ public:
     int sendPort() const { return present ? port : 0; }
 
 private:
+    // Time given to the program to remove its device.
+    static constexpr int leaving = 3000;
     QProcess process;
     QTimer patience;
     QString program, name;
     bool wanted = false, present = false, again = false;
     int port = 0, aimed = 0, limit = 0;
 
+    QString shown() const { return tr("Périphérique MIDI « %1 » visible par les autres logiciels").arg(name); }
     void tell(const QString &text, bool there)
     {
         if (state)
@@ -125,9 +133,13 @@ private:
             patience.stop();
             present = true;
             aim(aimed);
-            tell(tr("Périphérique MIDI « %1 » visible par les autres logiciels").arg(name), true);
+            tell(shown(), true);
             if (reachable)
                 reachable(port);
+        } else if (line == "dropped" && present) {
+            tell(shown() + tr(" · Windows MIDI Services refuse les retours"), true);
+        } else if (line == "recovered" && present) {
+            tell(shown(), true);
         } else if (line.startsWith("absent ")) {
             const auto why = line.mid(7);
             fail(why == "service"     ? tr("Windows MIDI Services absent. Mettez Windows 11 à jour")
