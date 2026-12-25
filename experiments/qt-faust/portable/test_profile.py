@@ -279,10 +279,10 @@ class ProfileTest(unittest.TestCase):
         tap = lambda bus, left, pair, **more: dict(kind="laneTap", bus=bus, left=left, args=dict(pairIndex=pair, **more))
         step = lambda bus, index=0, kind="lpLPF": {"kind": kind, "bus": bus, "def": index, "args": {}}
 
-        def lane(*bands, last=1):
+        def lane(*bands, last=1, formula="BLowPass.ar(dry, hz.clip(20, 20000), 1.4e0)"):
             ops = [dict(kind="input", bus=0), tap(0, 1, 1), tap(0, 2, 2), *bands, dict(kind="laneSum", bus=0, left=1, right=2)]
             ops += [tap(0, 0, last)] if last is not None else []
-            return dict(defs=[dict(name="mx_variant_a_b_8", width=8, variant={}), dict(name="mx_mix_8", width=8)],
+            return dict(defs=[dict(name="mx_variant_a_b_8", width=8, variant=dict(formula=formula, controls=[dict(name="hz")])), dict(name="mx_mix_8", width=8)],
                         lanes=[dict(width=8, ops=ops + [step(0, 1, "mix")])])
 
         result = narrow(lane(step(1), dict(kind="laneMeter", bus=1), step(2)))
@@ -290,6 +290,11 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual([op["def"] for op in result["lanes"][0]["ops"] if "def" in op], [1, 1, 0])
         # Every channel of the sum is heard, or a band carries them all: nothing changes.
         for graph in (lane(step(1), step(2), last=None), lane(step(1), step(2), last=0), lane(step(1), step(2), last=-1)):
+            before = copy.deepcopy(graph)
+            self.assertEqual(narrow(graph), before)
+        # Phases spread over the channels, or their mean: a step on two channels would sound otherwise.
+        for formula in ("SinOsc.ar(hz, (0..input.asArray.size - 1)) * dry", "dry - Mix.ar(dry)", "dry.size * dry", "dry[0] * hz"):
+            graph = lane(step(1), step(2), formula=formula)
             before = copy.deepcopy(graph)
             self.assertEqual(narrow(graph), before)
         whole = lane(step(1))

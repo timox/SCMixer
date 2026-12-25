@@ -2,13 +2,31 @@
 functions a Faust loop computes at each sample to read them once per control block."""
 import re
 
-# Reads channels of a lane into the bus of a band: with a pair (or a sum by side), only the first two carry a signal.
 VARIANT_WIDTH = re.compile(r"_\d+$")
+# Words of a formula that treats each channel alone. Any other one (size, asArray, Splay, a stereo reverb…) may read the
+# number of channels or mix them: its step keeps the width of the lane.
+CHANNEL_UGENS = {"BLowPass", "BHiPass", "BPeakEQ", "BLowShelf", "BHiShelf", "BAllPass", "BBandPass", "BBandStop", "BPF", "BRF",
+                 "LPF", "HPF", "RLPF", "RHPF", "Resonz", "MoogFF", "LeakDC", "Clip", "Lag", "LagUD", "VarLag"}
+CHANNEL_WORDS = {"input", "dry", "ar", "kr", "dbamp", "ampdb", "log", "exp", "pow", "sqrt", "squared", "reciprocal", "abs", "sign",
+                 "min", "max", "clip", "linexp", "linlin", "tanh", "softclip", "distort"}
+CHANNEL_DEFS = re.compile(r"mx_(inputGain|eq|[hl]p[A-Z]\w*)_\d+")
+
+
+def by_channel(definition):
+    """Whether the first two channels come out the same, however many follow them."""
+    variant = definition.get("variant")
+    if not variant:
+        return bool(CHANNEL_DEFS.fullmatch(definition["name"]))
+    formula = variant.get("formula")
+    words = CHANNEL_UGENS | CHANNEL_WORDS | {control["name"] for control in variant.get("controls", [])}
+    return (type(formula) is str and not set(formula) & set("[]{}|\\\"'!;=")
+            and set(re.findall(r"[A-Za-z_]\w*", re.sub(r"\b\d+(\.\d+)?(e[+-]?\d+)?\b", "", formula))) <= words)
 
 
 def narrow(graph):
     """Steps of the bands of a splitter in pairs, on two channels instead of the whole width of their lane. Only bands
-    whose sum is then read by its first pair alone: nothing of the other channels can be heard, whatever the step."""
+    whose sum is then read by its first pair alone: nothing of the other channels can be heard. A step that is not known to treat
+    each channel alone keeps its width."""
     defs, known = graph["defs"], {}
 
     def stereo(index):
@@ -40,7 +58,7 @@ def narrow(graph):
                     or after.get("args", {}).get("pairIndex", 0) < 1):
                 continue
             for op in steps:
-                if "def" in op and defs[op["def"]]["width"] > 2:
+                if "def" in op and defs[op["def"]]["width"] > 2 and by_channel(defs[op["def"]]):
                     op["def"] = stereo(op["def"])
                     narrowed += 1
     if narrowed:
