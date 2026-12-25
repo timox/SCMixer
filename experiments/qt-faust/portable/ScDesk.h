@@ -17,6 +17,21 @@ class ScDesk
     QHash<QString, const Binding *> byKey;
     QHash<int, const Binding *> byIndex;
     QJsonObject used;
+    // Outputs of the computer, and the ranks another program holds.
+    QStringList outputs;
+    QSet<int> busy;
+
+    // Outputs before the chosen ones are opened with them: only those chosen are worth a word.
+    void warn()
+    {
+        QStringList names;
+        const auto chosen = panel().state()["outputs"].toArray();
+        for (const int rank : std::as_const(busy))
+            if (const auto name = outputs.value(rank); !name.isEmpty() && chosen.contains(name))
+                names << name;
+        if (!names.isEmpty())
+            panel().notice(QObject::tr("Sortie MIDI occupée par un autre logiciel · %1").arg(names.join(", ")));
+    }
 
     void table(const Binding &one)
     {
@@ -58,14 +73,14 @@ public:
         };
         engine.ports = [this](const QStringList &in, const QStringList &out) {
             panel().setPorts(in, out);
+            outputs = out;
             openMidi();
+            warn();
         };
         engine.seen = [this](const QString &type, int channel, int number) { panel().learned(type, channel, number); };
-        // Outputs before the chosen ones are opened with them: only those chosen are worth a word.
-        engine.refused = [this](const QString &port) {
-            for (const auto &name : panel().state()["outputs"].toArray())
-                if (name.toString().startsWith(port))
-                    panel().notice(QObject::tr("Sortie MIDI occupée par un autre logiciel · %1").arg(port));
+        engine.opened = [this](int output, bool done) {
+            done ? void(busy.remove(output)) : void(busy.insert(output));
+            warn();
         };
         engine.notice = [this](const QString &text) { panel().notice(text); };
         panel().learning = [this](bool on) { engine.send("/mx/midi/learn", {int(on)}); };
@@ -89,6 +104,7 @@ public:
     {
         sent = initial;
         used = {};
+        busy.clear();
         panel().setRunning(true);
         sync();
         if (on("midi"))
@@ -116,8 +132,10 @@ public:
         const auto before = used;
         if (now["map"] != before["map"] || now["port"] != before["port"] || now["reply"] != before["reply"])
             map();
-        if (now["inputs"] != before["inputs"] || now["outputs"] != before["outputs"])
+        if (now["inputs"] != before["inputs"] || now["outputs"] != before["outputs"]) {
             openMidi();
+            warn();
+        }
         used = now;
     }
     void map()
