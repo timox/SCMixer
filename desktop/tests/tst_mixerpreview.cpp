@@ -2022,7 +2022,7 @@ private slots:
     // A source that is an audio file has its player at the head of its strip, still in the editor.
     void playerOfAnAudioFile()
     {
-        auto graph = portableModel()["graph"].toObject();
+        auto graph = portableModel()["portable"].toObject();
         auto lanes = graph["lanes"].toArray();
         auto lane = lanes.at(0).toObject();
         lane["inputs"] = QJsonArray();
@@ -2031,6 +2031,7 @@ private slots:
         graph["lanes"] = lanes;
         Mixer::Options options;
         options.graph = graph;
+        options.eqContract = portableModel()["portableEq"].toObject();
         Mixer::Surface surface([] {}, options);
         QCOMPARE(surface.files.keys(), QList<int>{0});
         auto *player = surface.files.value(0);
