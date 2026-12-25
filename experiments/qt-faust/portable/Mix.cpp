@@ -242,7 +242,7 @@ struct Window : PortableWindow
             std::memcpy(&frame, values.data(), sizeof frame);
             rank < graph::laneCount ? surface->feed(rank, frame) : surface->feedPoint(rank - graph::laneCount, frame);
         };
-        surface->controlPanel()->changed = [this, saved](const QJsonObject &control) {
+        surface->controlPanel()->changed = [this, saved, name](const QJsonObject &control) {
             QSaveFile file(choices());
             const auto bytes = QJsonDocument(QJsonObject{{"layout", saved}, {"control", control}}).toJson();
             if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit())
