@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// Links the surface to the engine: moves of the console to SuperCollider, moves of the controllers to the console, and
+// the map of the controls with the travel of each one.
+#include "MixerSurface.h"
+#include "ScEngine.h"
+
+namespace Mixer {
+class ScDesk
+{
+    ScEngine &engine;
+    Surface &surface;
+    std::function<float(int)> read;
+    std::function<void(int, float)> write;
+    std::function<int(const QString &)> indexOf;
+    std::vector<float> sent;
+    QHash<QString, const Binding *> byKey;
+    QHash<int, const Binding *> byIndex;
+    QJsonObject used;
+
+    void table(const Binding &one)
+    {
+        QVariantList arguments{indexOf(one.key)};
+        // Two points for a switch: it has no value in between.
+        const int steps = one.toggle ? 1 : 128;
+        for (int i = 0; i <= steps; ++i)
+            arguments << one.audio(double(i) / steps);
+        engine.add("/mx/map/table", arguments);
+    }
+
+public:
+    ScDesk(ScEngine &sc, Surface &shown, std::vector<float> initial, std::function<int(const QString &)> index,
+           std::function<float(int)> get, std::function<void(int, float)> put)
+        : engine(sc)
+        , surface(shown)
+        , read(std::move(get))
+        , write(std::move(put))
+        , indexOf(std::move(index))
+        , sent(std::move(initial))
+    {
+        for (const auto &one : panel().controls().bindings()) {
+            byKey.insert(one.key, &one);
+            byIndex.insert(indexOf(one.key), &one);
+        }
+        surface.rescaled = [this](const QString &key) {
+            if (const auto *one = byKey.value(key); one && engine.running())
+                table(*one);
+        };
+        engine.changed = [this](int index, float value) {
+            if (index < 0 || index >= int(sent.size()) || !std::isfinite(value))
+                return;
+            sent[size_t(index)] = value;
+            write(index, value);
+            if (const auto *one = byIndex.value(index))
+                one->refresh();
+            // A move can carry another value with it: the mute of a Mix and the one of its lane.
+            sync();
+        };
+        engine.ports = [this](const QStringList &in, const QStringList &out) {
+            panel().setPorts(in, out);
+            openMidi();
+        };
+        engine.seen = [this](const QString &type, int channel, int number) { panel().learned(type, channel, number); };
+        engine.notice = [this](const QString &text) { panel().notice(text); };
+        panel().learning = [this](bool on) { engine.send("/mx/midi/learn", {int(on)}); };
+    }
+    ControlPanel &panel() const { return *surface.controlPanel(); }
+    // Sends what changed since the last call.
+    void sync()
+    {
+        if (!engine.running())
+            return;
+        QList<std::pair<int, float>> values;
+        for (int i = 0; i < int(sent.size()); ++i)
+            if (const float now = read(i); now != sent[size_t(i)]) {
+                values.append({i, now});
+                sent[size_t(i)] = now;
+            }
+        engine.set(values);
+    }
+    // The engine starts from the values of the model.
+    void started(const std::vector<float> &initial)
+    {
+        sent = initial;
+        used = {};
+        panel().setRunning(true);
+        sync();
+        if (on("midi"))
+            engine.send("/mx/midi/list");
+        map();
+    }
+    void stopped() { panel().setRunning(false); }
+    bool on(const char *name) const { return panel().state()["engines"].toArray().contains(QLatin1String(name)); }
+    void openMidi()
+    {
+        QVariantList arguments;
+        const auto in = panel().state()["inputs"].toArray(), out = panel().state()["outputs"].toArray();
+        arguments << int(in.size());
+        for (const auto &list : {in, out})
+            for (const auto &name : list)
+                arguments << name.toString();
+        engine.send("/mx/midi/open", arguments);
+    }
+    // After a change of the panel: only what is different is sent again.
+    void configured()
+    {
+        const auto now = panel().state();
+        if (!engine.running())
+            return;
+        const auto before = used;
+        if (now["map"] != before["map"] || now["port"] != before["port"] || now["reply"] != before["reply"])
+            map();
+        if (now["inputs"] != before["inputs"] || now["outputs"] != before["outputs"])
+            openMidi();
+        used = now;
+    }
+    void map()
+    {
+        used = panel().state();
+        const auto reply = used["reply"].toObject();
+        engine.add("/mx/map/clear");
+        if (on("osc"))
+            engine.add("/mx/osc/open", {used["port"].toInt(9000), reply["host"].toString(), reply["port"].toInt()});
+        const auto &controls = panel().controls();
+        for (const auto &one : controls.bindings()) {
+            const auto link = controls.at(one.name);
+            const bool midi = on("midi") && !link.midi.empty(), osc = on("osc") && !link.osc.isEmpty();
+            if (!midi && !osc)
+                continue;
+            const int index = indexOf(one.key);
+            table(one);
+            if (midi)
+                engine.add("/mx/map/midi", {index, link.midi.type, link.midi.channel, link.midi.number, link.midi.mode});
+            if (osc)
+                engine.add("/mx/map/osc", {index, link.osc});
+        }
+        if (on("midi"))
+            engine.add("/mx/map/show");
+    }
+};
+} // namespace Mixer

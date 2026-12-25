@@ -389,18 +389,26 @@ const sc = (value) => JSON.stringify(value);
  * Script sclang qui construit les SynthDefs portables : graph.scd chargé tel quel, puis chaque SynthDef reconstruite
  * avec les métadonnées mxPortable et mxOfflineResponse (télémétrie retirée). Les constantes de création passent par
  * ~mxPortableValues. Écrit pour chaque SynthDef son .scsyndef et la liste de ses contrôles avec leur défaut.
+ * `playedDir` : dossier des SynthDefs d'un portable piloté par SuperCollider. Mêmes fonctions, avec leurs bus, sans
+ * télémétrie, plus les opérations des couloirs de largeur `laneWidths` et l'analyseur des sondes.
  */
-export function portableSynthDefScript(defs, outDir) {
+export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = []) {
   if (!Array.isArray(defs) || defs.length > 512) fail('Liste de SynthDefs portables invalide.');
   // Barres obliques : chemin identique sous Windows et Linux dans une chaîne sclang.
   const engineDir = fileURLToPath(new URL('../../sc/', import.meta.url)).replaceAll('\\', '/');
   outDir = String(outDir).replaceAll('\\', '/');
+  if (playedDir) playedDir = String(playedDir).replaceAll('\\', '/');
   const lines = [
     '(',
     `var dir = ${sc(engineDir)}, out = ${sc(outDir)};`,
-    'var natives = IdentityDictionary.new, write;',
+    'var natives = IdentityDictionary.new, write, played;',
     '~mxPortableValues = ();',
     '(dir +/+ "graph.scd").load;',
+    'played = { |name, def|',
+    playedDir
+      ? `  File.use(${sc(playedDir)} +/+ name ++ ".scsyndef", "wb", { |f| f.write(SynthDef(name.asSymbol, def.func, metadata: (mxOfflineResponse: true, mxPlayed: true)).asBytes) });`
+      : '  nil',
+    '};',
     'write = { |index, def, values|',
     '  var portable;',
     '  ~mxPortableValues = values;',
@@ -408,6 +416,7 @@ export function portableSynthDefScript(defs, outDir) {
     '  File.use(out +/+ "d" ++ index ++ ".scsyndef", "wb", { |f| f.write(portable.asBytes) });',
     '  File.use(out +/+ "d" ++ index ++ ".controls", "w", { |f|',
     '    portable.allControlNames.do { |c| f.write(c.name.asString ++ " " ++ c.defaultValue.asArray.first.asString ++ "\\n") } });',
+    '  played.("s" ++ index, def);',
     '};',
   ];
   const widths = new Set();
@@ -434,6 +443,17 @@ export function portableSynthDefScript(defs, outDir) {
       );
     }
   });
+  if (playedDir) {
+    // Opérations que l'exécuteur C++ calcule lui-même : ici, les SynthDefs du moteur.
+    for (const w of new Set(laneWidths))
+      lines.push(
+        `~mxLaneDefs.(${w}).select { |def| ["laneTap", "laneSum", "laneSelect"].any { |kind| def.name.asString.contains(kind) } }.do { |def| played.(def.name.asString, def) };`,
+      );
+    // Mêmes tiers d'octave et même rythme que les sondes du portable compilé (Probe.h, Audio.cpp).
+    lines.push(
+      'played.("mx_laneSpectrum_2", ~mxLaneSpectrumDef.(2, Array.fill(31, { |i| 1000 * (2 ** ((i - 17) / 3)) }), 15, 48000, 64));',
+    );
+  }
   lines.push('0.exit;', ')', '');
   return lines.join('\n');
 }

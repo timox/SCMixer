@@ -112,8 +112,14 @@ private:
             if (!constants.contains(key))
                 values.remove(key);
         ui["values"] = values;
-        for (const char *key :
-             {"dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes", "values", "shapes", "probes"})
+        // Without an engine of controllers, there is nothing to keep but the map being prepared.
+        auto control = ui["control"].toObject();
+        drop(control, "engines", {});
+        drop(control, "map", {});
+        drop(control, "port", 9000);
+        ui["control"] = control;
+        for (const char *key : {"control", "dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes",
+                                "values", "shapes", "probes"})
             drop(ui, key, {});
         state.layout["interface"] = ui;
         auto names = state.layout["columnLabels"].toObject();
@@ -272,6 +278,12 @@ public:
         const auto *known = family(id);
         const auto own = known ? known->name : id;
         return style(id)["label"].toString(own).replace("{nom}", own);
+    }
+    // MIDI and OSC engines of the base, their settings and what differs from the generated map (ControlMap.h).
+    QJsonObject control() const { return ui()["control"].toObject(); }
+    bool setControl(const QJsonObject &control)
+    {
+        return editUi([&](QJsonObject &ui) { ui["control"] = control; });
     }
     QString shape(const QString &key) const { return ui()["shapes"][key].toString(); }
     bool setShape(const QString &key, const QString &shape)

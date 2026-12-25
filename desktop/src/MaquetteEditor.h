@@ -286,6 +286,11 @@ private:
                 names << document.nameOf(key);
             return new FrozenChips(keys, names, colors.muted, colors.muted);
         };
+        // The panel shows its own change: the surface is only drawn again by an undo.
+        options.control = [this](const QJsonObject &control) {
+            if (document.setControl(control) && changed)
+                changed();
+        };
         surface_ = new Mixer::Surface([] {}, options);
         nameStrips(surface_);
         fold();

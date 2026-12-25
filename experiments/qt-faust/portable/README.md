@@ -2,11 +2,19 @@
 
 Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon annoncé par le pilote ou saisi en échantillons, les entrées et sorties affichées sur les tranches. Avec TimoxVasio, relier chaque source du logiciel DJ à ses entrées dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
 
-Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni SuperCollider nécessaire.
+Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni installation de SuperCollider nécessaire.
 
 ## Choisir la variante du moteur
 
 Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. Si le processeur ne les accepte pas, la console conserve le choix automatique. L’option `--generic` impose la version x64 et reste prioritaire. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
+
+## Piloter en MIDI ou en OSC
+
+Si la maquette contient MIDI ou OSC, SuperCollider joue le modèle. Il est embarqué dans le dossier `supercollider` et n’utilise pas une installation présente sur l’ordinateur. Garder ce dossier à côté de l’exécutable. Le choix FMA, AVX2 ou x64 ne concerne alors pas le son.
+
+Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées MIDI et, si besoin, les retours vers les contrôleurs. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal reçoit aussi les messages de SuperCollider.
+
+Dans cette version, le portable joue en ASIO à 48 kHz. Il ne crée pas de port MIDI virtuel. Un contrôleur branché après le démarrage apparaît après un arrêt et une relance de l’audio.
 
 ## Premier essai
 

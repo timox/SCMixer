@@ -799,7 +799,10 @@ private:
             p.setPen(colors.muted);
             if (look.labelSize)
                 p.setFont(look.label(font(), font()));
-            p.drawText(QRectF(0, 0, width(), g.top()), Qt::AlignLeft | Qt::AlignVCenter, name);
+            // The value keeps its room: a long name, or a large font, is cut before it.
+            const double digits = p.fontMetrics().horizontalAdvance(valueText()) + 8;
+            p.drawText(QRectF(0, 0, width(), g.top()), Qt::AlignLeft | Qt::AlignVCenter,
+                       p.fontMetrics().elidedText(name, Qt::ElideRight, int(width() - digits)));
             p.setPen(colors.text);
             p.drawText(QRectF(0, 0, width() - 2, g.top()), Qt::AlignRight | Qt::AlignVCenter, valueText());
             p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));

@@ -5,6 +5,7 @@
 // (see valueKey), so the same surface drives the compiled console and SCMixer's preview.
 #pragma once
 #include "Bricks.h"
+#include "ControlPanel.h"
 #include "Eq.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -235,6 +236,9 @@ struct Options
     std::function<void(QString, QString, QString)> help;
     // Preview only. The values bound above outlive a redrawn surface: the origin of a control is read in the graph.
     bool keepValues = false;
+    // Told when the engines of the base, their ports or the map of the controls are changed (layout.interface.control).
+    // Without it, the Configuration tab says nothing about controllers.
+    std::function<void(const QJsonObject &)> control;
     // Preview only. Widget listing the frozen settings of a family (catalog keys), added to its panel.
     std::function<QWidget *(const QString &, const QStringList &)> frozen;
 };
@@ -260,6 +264,9 @@ class Surface : public QWidget
     // Controls by value key, for the axes of the surfaces, and these axes until everything is built.
     QHash<QString, ValueControl *> controls;
     QList<std::function<void()>> links;
+    // Controls offered to the controllers, and their panel in the Configuration tab.
+    QList<Binding> bindings;
+    ControlPanel *controllers = nullptr;
     QList<QList<std::function<void()>>> refreshes;
     QSet<QString> bound, expected;
     bool duplicate = false, missing = false;
@@ -508,7 +515,32 @@ public:
         return c;
     }
 
+    // Name of a value that a step inserted before it leaves as it is: « <step id>:<control> », « <lane id>:@mute » or
+    // « <lane id>:<target lane id>:mute » for a send. Same rule as controlNames (portable-layout.js, profile_data.py).
+    static QString stableName(const QJsonObject &lane, const QString &key)
+    {
+        const auto parts = key.mid(lane["id"].toString().size() + 1).split(':');
+        if (parts.size() < 2)
+            return key;
+        if (parts[0].startsWith("send"))
+            return lane["id"].toString() + ":"
+                + lane["destinations"].toArray().at(parts[0].mid(4).toInt())["lane"].toString() + ":" + parts[1];
+        return lane["ops"].toArray().at(parts[0].toInt())["id"].toString() + ":" + parts[1];
+    }
+
 private:
+    // Name of a control in an address: the arguments of a variant are numbered, their names say more.
+    static QString spoken(const QJsonObject &control)
+    {
+        const auto name = control["control"].toString();
+        return name.startsWith("mxVar") ? control["label"].toString(name) : name;
+    }
+    void offer(int strip, const QString &key, const QString &title, const QString &control, bool toggle,
+               std::function<float(double)> audio, std::function<void()> refresh)
+    {
+        bindings.append({key, stableName(lane(strip), key), strip, stripName(strip), naming.step, title, control, toggle,
+                         std::move(audio), std::move(refresh)});
+    }
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
     {
@@ -543,6 +575,13 @@ private:
                        lookOf(family, brick));
         claim(tag(widget, brick), strip, key);
         controls[key] = widget;
+        offer(strip, key, title, spoken(control), false,
+              [conversion](double u) { return conversion->toAudio(conversion->scale.fromUnit(u)); },
+              [this, widget, atomic, conversion, key] {
+                  widget->setValue(conversion->fromAudio(atomic ? atomic->load() : 0));
+                  for (const auto &refresh : std::as_const(dependents[key]))
+                      refresh();
+              });
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
             if (atomic)
@@ -558,12 +597,14 @@ private:
         });
         if (!bounds.isEmpty()) {
             // The audio value is kept; its display follows the new bounds.
-            auto refresh = [widget, atomic, start, conversion, current] {
+            auto refresh = [this, widget, atomic, start, conversion, current] {
                 *conversion = current();
                 auto next = conversion->scale;
                 next.origin = conversion->fromAudio(start);
                 widget->setScale(next);
                 widget->setValue(conversion->fromAudio(atomic ? atomic->load() : start));
+                if (rescaled)
+                    rescaled(widget->property("mixerKey").toString());
             };
             for (const auto &[name, bound] : bounds)
                 dependents[prefix + name].append(refresh);
@@ -574,7 +615,7 @@ private:
     // A switch bound to a value; "also" is a second value that follows it (the lane mute behind the Mix mute).
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
                    std::atomic<float> *atomic, const Look &look, bool inverted = false,
-                   std::atomic<float> *also = nullptr, const QString &alsoKey = {})
+                   std::atomic<float> *also = nullptr, const QString &alsoKey = {}, const QString &tagged = {})
     {
         const float start = startOf(key, atomic);
         const float alsoStart = startOf(alsoKey, also);
@@ -589,6 +630,15 @@ private:
                 *also = checked != inverted;
             edited();
         });
+        const auto name = tagged.isEmpty() ? key.section(':', -1) : tagged;
+        offer(strip, key, title, name, true, [inverted](double u) { return float((u >= .5) != inverted); },
+              [control, atomic, also, inverted] {
+                  const QSignalBlocker blocker(control);
+                  const bool on = atomic && *atomic != 0;
+                  if (also)
+                      *also = on;
+                  control->setChecked(on != inverted);
+              });
         resets[strip].append([control, atomic, start, also, alsoStart, checked] {
             const QSignalBlocker blocker(control);
             control->setChecked(checked);
@@ -703,7 +753,7 @@ private:
             expect(strip, valueKey(id, index, "@bypass"));
             frame->addHeader(tag(toggle(strip, valueKey(id, index, "@bypass"),
                                         labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
-                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family, family + ".active"), true),
+                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family, family + ".active"), true, nullptr, {}, "active"),
                                  family + ".active"));
             any = true;
         } else if (op["inserted"].toBool()) {
@@ -730,7 +780,8 @@ private:
             if (control["type"] == "boolean") {
                 // The switch shows its setting's name next to it; its position gives the state.
                 const auto title = labelOf(family, name, control["label"].toString());
-                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family, family + "." + name)), family + "." + name);
+                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family, family + "." + name), false,
+                                    nullptr, {}, spoken(control)), family + "." + name);
             } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             placed << widget;
@@ -826,12 +877,7 @@ private:
                 auto text = new QLabel(control->text());
                 text->setObjectName("brick-fader-value");
                 text->setAlignment(Qt::AlignCenter);
-                const auto change = control->changed;
-                control->changed = [change, control, text](double v) {
-                    change(v);
-                    text->setText(control->text());
-                };
-                resets[strip].append([control, text] { text->setText(control->text()); });
+                control->watchers.append([control, text] { text->setText(control->text()); });
                 faderColumn->addWidget(text);
             }
             row->addLayout(faderColumn, 1);
@@ -858,7 +904,7 @@ private:
             const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
             switches->addWidget(
                 tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family, family + ".mute"), false,
-                           lane, laneKey),
+                           lane, laneKey, "mute"),
                     family + ".mute"));
         } else {
             restore(muteKey);
@@ -869,7 +915,7 @@ private:
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
-            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix", "mix.cue"), true), "mix.cue"));
+            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix", "mix.cue"), true, nullptr, {}, "cue"), "mix.cue"));
         } else if (cue >= 0)
             restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
@@ -959,6 +1005,26 @@ private:
         }
         editors.append(editor);
         editorLane.append(strip);
+        for (const QJsonValue item : op["controls"].toArray()) {
+            const auto name = item["control"].toString();
+            const auto field = name.mid(2, 1).toLower() + name.mid(3);
+            if (!shown("output.eq." + name) || !contract.contains(field))
+                continue;
+            const auto spec = contract[field].toObject();
+            const bool boolean = spec["boolean"].toBool();
+            Scale range{spec["min"].toDouble(), spec["max"].toDouble(1), spec["warp"] == "exp"};
+            const auto key = valueKey(id, index, name);
+            auto *atomic = value(key);
+            offer(strip, key, eqLabels[field].toObject()["label"].toString(field), name, boolean,
+                  [range, boolean](double u) { return boolean ? float(u >= .5) : float(range.fromUnit(u)); },
+                  [editor, atomic, field, boolean] {
+                      if (!atomic)
+                          return;
+                      editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
+                      // Refused by the editor (crossovers that would cross): the engine gets the kept value back.
+                      *atomic = boolean ? float(editor->state().flag(field)) : float(editor->state().number(field));
+                  });
+        }
         // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
         const auto controls = op["controls"].toArray();
         const bool editable = std::any_of(controls.begin(), controls.end(), [this](const QJsonValue &c) {
@@ -1334,7 +1400,19 @@ private:
             stand->setWordWrap(true);
             column->addWidget(stand);
         }
-        column->addStretch();
+        if (options.control) {
+            // Levels and switches of the foot first: they take the first numbers of their channel.
+            std::stable_sort(bindings.begin(), bindings.end(), [](const Binding &a, const Binding &b) {
+                auto rank = [](const Binding &one) {
+                    return ControlMap::level(one) ? 0 : one.control == "mute" || one.control == "cue" ? 1 : 2;
+                };
+                return a.strip != b.strip ? a.strip < b.strip : rank(a) < rank(b);
+            });
+            controllers = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
+            controllers->changed = options.control;
+            column->addWidget(controllers, 1);
+        } else
+            column->addStretch();
         auto area = new QScrollArea;
         area->setFrameShape(QFrame::NoFrame);
         area->setWidgetResizable(true);
@@ -1473,6 +1551,10 @@ public:
                                                                : options.sourceVersion.toHtmlEscaped()));
         tabs->addTab(info, QObject::tr("Info"));
     }
+    // Panel of the controllers, or null (see Options::control).
+    ControlPanel *controlPanel() const { return controllers; }
+    // Told when the bounds of a control changed: its table for the controllers is no longer the same.
+    std::function<void(const QString &)> rescaled;
     // Tab of the settings of the base: driver, buffer, inputs and outputs.
     int configurationTab() const { return configured; }
     ~Surface() override { qDeleteAll(eqBindings); }

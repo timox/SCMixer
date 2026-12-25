@@ -35,8 +35,16 @@ struct Timox : QObject
     bool managing = false;
     // Reason of the last refusal, kept for the window until the next publication.
     QString start, description, refusal;
-    const int pid = int(GetCurrentProcessId());
-    const QString clientId = QString("scmixer-portable-%1").arg(pid);
+    // Process that opened the driver: this console, or the server of SuperCollider when it plays (follow).
+    int pid = int(GetCurrentProcessId());
+    QString process = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+    QString clientId = QString("scmixer-portable-%1").arg(pid);
+    void follow(int other, const QString &name)
+    {
+        pid = other;
+        process = name;
+        clientId = QString("scmixer-portable-%1").arg(pid);
+    }
 
     void show(QString s)
     {
@@ -119,7 +127,7 @@ struct Timox : QObject
         describe(data, routing, sources, outputs, routes);
         QJsonObject payload{
             {"clientId", clientId},  {"processId", pid},
-            {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
+            {"processStart", start}, {"processName", process},
             {"displayName", title},  {"revision", revision},
             {"sources", sources},    {"outputs", outputs},
             {"routes", routes}};
@@ -139,8 +147,13 @@ struct Timox : QObject
         ++generation;
         status->show();
         FILETIME created{}, exited{}, kernel{}, user{};
-        if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
-            show(QString("client.routing.publish impossible · GetProcessTimes %1").arg(GetLastError()));
+        const auto handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
+        const bool known = handle && GetProcessTimes(handle, &created, &exited, &kernel, &user);
+        const auto cause = known ? 0 : GetLastError();
+        if (handle)
+            CloseHandle(handle);
+        if (!known) {
+            show(QString("client.routing.publish impossible · GetProcessTimes %1").arg(cause));
             return;
         }
         start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);

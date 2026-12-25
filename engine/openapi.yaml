@@ -2517,6 +2517,7 @@ components:
           description: Moments mesurés par les spectres, par couloir (s0, o1). Rang de l’opération après laquelle mesurer, -1 pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle, vumètres ajoutés compris.
           propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})$' }
           additionalProperties: { type: array, maxItems: 33, uniqueItems: true, items: { type: integer, minimum: -1, maximum: 511 } }
+        control: { $ref: "#/components/schemas/PortableControl" }
         labels:
           type: object
           description: 'Libellés des réglages affichés, par clé de PortableBricks. Variables : {nom}, {n}, {total}, {tranche}, {bande} et {traitement}.'
@@ -2554,6 +2555,40 @@ components:
               columnWidths: { $ref: "#/components/schemas/PortableLineSizes" }
               elements: { $ref: "#/components/schemas/PortableElements" }
         sheets: { type: boolean, description: Boutons Fiche des panneaux du portable (true par défaut). }
+    PortableControl:
+      type: object
+      additionalProperties: false
+      description: Moteurs de contrôleurs du socle. Avec MIDI ou OSC, le portable joue avec SuperCollider, embarqué dans son archive.
+      properties:
+        engines: { type: array, uniqueItems: true, maxItems: 2, items: { enum: [midi, osc] } }
+        port: { type: integer, minimum: 1024, maximum: 65535, description: Port UDP où le portable écoute l’OSC, 9000 par défaut. }
+        reply:
+          type: object
+          additionalProperties: false
+          required: [host, port]
+          description: Adresse qui reçoit en OSC les réglages modifiés dans la console.
+          properties:
+            host: { type: string, minLength: 1, maxLength: 120, pattern: '^[A-Za-z0-9.-]+$' }
+            port: { type: integer, minimum: 1, maximum: 65535 }
+        map:
+          type: object
+          description: 'Écarts avec la carte générée, par réglage : étape:contrôle, couloir:@mute ou couloir:destination:mute. Un champ absent garde la valeur générée.'
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              midi:
+                oneOf:
+                  - { type: 'null' }
+                  - type: object
+                    additionalProperties: false
+                    required: [type, channel, number, mode]
+                    properties:
+                      type: { enum: [cc, note, bend] }
+                      channel: { type: integer, minimum: 1, maximum: 16 }
+                      number: { type: integer, minimum: 0, maximum: 127, description: Toujours 0 pour bend. }
+                      mode: { enum: [absolute, toggle, momentary, relative], description: relative seulement avec cc. }
+              osc: { type: string, maxLength: 200, pattern: '^(/[A-Za-z0-9_.-]+)*$', description: Adresse OSC du réglage, vide pour aucune. Le préfixe /mx/ est réservé. }
     PortableFader: { enum: [classic, wide, bars, slim, led, console, fill, hslim, hled, hconsole, hblade], description: 'Fader vertical classique, large gradué, fin, LED, console ou colonne remplie ; horizontal en barre (bars), fin, LED, console ou lame.' }
     PortableSwitch: { enum: [slide, lamp, segments, key, rocker, power], description: Interrupteur à glissière (par défaut), voyant, deux positions écrites, touche lumineuse, levier ou bouton de marche. }
     PortableNames: { enum: [name, id], description: Nom affiché des réglages sans libellé, celui du moteur (par défaut) ou leur identifiant. }

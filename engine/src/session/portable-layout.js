@@ -51,6 +51,42 @@ const elements = (width) => {
     ]),
   );
 };
+// Moteurs de contrôleurs du socle (MIDI, OSC) et écarts avec la carte générée (ControlMap.h). Un réglage est désigné par
+// l'étape ou l'envoi qui le porte (controlNames) : une étape insérée avant lui ne le déplace pas.
+const midiLink = z
+  .strictObject({
+    type: z.enum(['cc', 'note', 'bend']),
+    channel: z.int().min(1).max(16),
+    number: z.int().min(0).max(127),
+    mode: z.enum(['absolute', 'toggle', 'momentary', 'relative']),
+  })
+  .refine((m) => (m.mode !== 'relative' || m.type === 'cc') && (m.type !== 'bend' || m.number === 0));
+const oscAddress = z
+  .string()
+  .max(200)
+  .regex(/^(\/[A-Za-z0-9_.-]+)*$/)
+  .refine((path) => !path.startsWith('/mx/'));
+const controlSchema = z.strictObject({
+  engines: z
+    .array(z.enum(['midi', 'osc']))
+    .max(2)
+    .refine((list) => new Set(list).size === list.length)
+    .optional(),
+  port: z.int().min(1024).max(65535).optional(),
+  reply: z
+    .strictObject({
+      host: z
+        .string()
+        .min(1)
+        .max(120)
+        .regex(/^[A-Za-z0-9.-]+$/),
+      port: z.int().min(1).max(65535),
+    })
+    .optional(),
+  map: z
+    .record(name(300), z.strictObject({ midi: midiLink.nullable().optional(), osc: oscAddress.optional() }))
+    .optional(),
+});
 const table = (key, { columns, cell, size }) => ({
   columns: z.int().min(1).max(columns).optional(),
   elements: elements(columns).optional(),
@@ -128,6 +164,7 @@ const brickSchema = z.strictObject({
   probes: z
     .record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(z.int().min(-1).max(511)).max(MAX_PROBES + 1))
     .optional(),
+  control: controlSchema.optional(),
   // Titre et couleur d'une bande, d'un bus ou d'une sortie, couleur d'une tranche (son titre reste dans columnLabels).
   blocks: z
     .record(blockKey, z.strictObject({ label: name(64).optional(), color: color.optional(), tab: tab.optional() }))
@@ -190,7 +227,7 @@ export const gridParams = (family) =>
     ? []
     : family.params.filter((p) => p.brick !== 'fader' && p.key !== family.id + '.active' && !FOOT.has(p.key));
 const largeParams = (bricks) => bricks.flatMap(gridParams).filter((p) => p.brick === 'knob');
-export function migrateLayout(layout, bricks) {
+export function migrateLayout(layout, bricks, graph) {
   const style = layout?.interface;
   if (!style) return layout;
   const families = new Map(bricks.map((f) => [f.id, f]));
@@ -252,6 +289,10 @@ export function migrateLayout(layout, bricks) {
       ...(style.large && { large: keys(style.large).filter((key) => knobKeys.has(key)) }),
       ...(style.sizes && { sizes: entries(style.sizes, (key) => knobKeys.has(key)) }),
       ...(style.shapes && { shapes: entries(style.shapes, (key) => current.has(key)) }),
+      ...(style.control?.map &&
+        graph && {
+          control: { ...style.control, map: entries(style.control.map, (key) => controlNames(graph).has(key)) },
+        }),
       ...(style.values && { values: entries(style.values, (key) => constants.includes(key)) }),
     },
   };
@@ -321,6 +362,21 @@ function lanesByKey(graph) {
       const kind = lane.kind === 'source' ? 's' : 'o';
       return [kind + ranks[kind]++, lane];
     }),
+  );
+}
+
+/** Noms des réglages d'une carte de contrôle : étape:contrôle, couloir:@mute ou couloir:destination:mute. Même règle dans
+ * stableName (MixerSurface.h) et control_names (profile_data.py). */
+export function controlNames(graph) {
+  return new Set(
+    graph.lanes.flatMap((lane) => [
+      `${lane.id}:@mute`,
+      ...(lane.destinations ?? []).filter((d) => d.lane).map((d) => `${lane.id}:${d.lane}:mute`),
+      ...lane.ops.flatMap((op) => [
+        `${op.id}:@bypass`,
+        ...Object.keys(op.args ?? {}).map((control) => `${op.id}:${control}`),
+      ]),
+    ]),
   );
 }
 
@@ -420,6 +476,11 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
         fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
     checkElements(elements, columns, bricks, lanes);
+  }
+  if (style.control?.map) {
+    const names = controlNames(graph);
+    for (const key of Object.keys(style.control.map))
+      if (!names.has(key)) fail('Carte de contrôle d’un réglage absent du modèle : ' + key + '.');
   }
   const tabs = style.tabs ?? [];
   checkProbes(graph, style);

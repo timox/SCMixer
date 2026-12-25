@@ -7,7 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
-import { currentLayout, laneLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import {
+  currentLayout,
+  laneLayout,
+  LayoutSave,
+  migrateLayout,
+  validatePortableLayout,
+} from '../src/session/portable-layout.js';
+import { portableSynthDefScript } from '../src/session/portable-graph.js';
 import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
@@ -1025,6 +1032,55 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
   assert.deepEqual(migrated.interface.large, [key(eq, 'bassDb')]);
   assert.deepEqual(migrated.columnOrder, [0, 1, 2, 3]);
   assert.doesNotThrow(() => validatePortableLayout(model.graph, bricks, { layout: migrated, icon: '' }));
+});
+
+test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages disparus retirés', () => {
+  const model = portableModel({ content: storedSession(fourStereoSession(emptySession())) });
+  const { bricks, graph } = model;
+  const [lane] = graph.lanes;
+  const mix = lane.ops.find((op) => op.family === 'mix').id;
+  const cc = { type: 'cc', channel: 2, number: 20, mode: 'relative' };
+  const control = {
+    engines: ['midi', 'osc'],
+    port: 9000,
+    reply: { host: '192.168.1.20', port: 9001 },
+    map: {
+      [`${mix}:volume`]: { midi: cc, osc: '/table/1/niveau' },
+      [`${lane.id}:lane-cue:mute`]: { midi: null, osc: '' },
+    },
+  };
+  const read = (value) => LayoutSave.shape.layout.safeParse({ interface: { control: value } });
+  const check = (value) =>
+    validatePortableLayout(graph, bricks, { layout: { interface: { control: value } }, icon: '' });
+  assert.ok(read(control).success);
+  assert.doesNotThrow(() => check(control));
+  const map = (link) => ({ map: { [`${mix}:volume`]: link } });
+  for (const bad of [
+    { engines: ['midi', 'midi'] },
+    { engines: ['dmx'] },
+    { port: 80 },
+    { reply: { host: 'a b', port: 1 } },
+    map({ midi: { ...cc, channel: 17 } }),
+    map({ midi: { ...cc, type: 'note' } }),
+    map({ midi: { ...cc, type: 'bend', mode: 'absolute' } }),
+    map({ osc: 'volume' }),
+    map({ osc: '/mx/quit' }),
+    map({ osc: '/é' }),
+  ])
+    assert.ok(!read(bad).success, JSON.stringify(bad));
+  assert.throws(() => check({ map: { 'parti:volume': { osc: '/a' } } }), /absent du modèle/);
+  const layout = { interface: { control: { ...control, map: { ...control.map, 'parti:volume': { osc: '/a' } } } } };
+  assert.deepEqual(migrateLayout(layout, bricks, graph).interface.control, control);
+});
+
+test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {
+  const { graph } = portableModel({ content: storedSession(fourStereoSession(emptySession())) });
+  assert.ok(!portableSynthDefScript(graph.defs, 'a').includes('mxPlayed'));
+  const script = portableSynthDefScript(graph.defs, 'a', 'C:\\b', [1, 2, 2]);
+  assert.match(script, /"C:\/b" \+\/\+ name/);
+  assert.match(script, /mxPlayed: true/);
+  assert.match(script, /mx_laneSpectrum_2/);
+  assert.equal(script.match(/~mxLaneDefs\.\([12]\)\.select/g).length, 2);
 });
 
 test('Valeurs figées : états, Cue, sourdines et niveaux des branches écrits dans une copie du graphe', () => {

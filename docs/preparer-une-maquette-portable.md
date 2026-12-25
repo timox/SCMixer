@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables et les nouvelles formes de fader et d’interrupteur demandent la version 0.2.46. Les étiquettes, les vumètres et les surfaces à placer, les onglets par couloir (Master et Cue compris) et les moments de mesure demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables et les nouvelles formes de fader et d’interrupteur demandent la version 0.2.46. Les étiquettes, les vumètres et les surfaces à placer, les onglets par couloir (Master et Cue compris), les moments de mesure, le MIDI et l’OSC demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -126,6 +126,44 @@ puis **Un onglet par couloir** ou **Tous les couloirs dans un seul onglet**. Les
 et les formes restent. Les tableaux des onglets sont remplacés. Les propriétés d’une tranche, d’un
 bus ou d’une sortie permettent aussi de choisir son onglet. Vous pouvez aussi glisser la colonne
 sur un onglet, ou sur **+**. Ses bandes, son volume et son Mix la suivent.
+
+#### Ajouter le MIDI et l’OSC
+
+Dans l’onglet **Configuration** de la surface, cochez **MIDI**, **OSC** ou les deux. Le portable joue alors avec
+SuperCollider, embarqué dans son ZIP, à la place du moteur compilé. L’archive est nettement plus lourde.
+
+SCMixer propose une carte complète : un canal MIDI par tranche, un numéro par réglage, CC 7 pour le volume, une note par
+interrupteur, et une adresse OSC par réglage, comme `/scmixer/platine-1/mix/volume`. Les canaux MIDI couvrent les 16
+premières tranches. Choisissez une ligne pour changer son message ou son adresse. Un réglage modifié apparaît en gras.
+
+| Mode | Effet |
+| --- | --- |
+| **Position** | Le réglage suit le potentiomètre ou le fader |
+| **Bascule** | Chaque appui change l’état |
+| **Tant que tenu** | Actif pendant l’appui |
+| **Encodeur sans fin** | Un pas par message, 1 à 63 vers le haut, 127 à 65 vers le bas. CC seulement |
+
+**Exporter…** écrit la carte dans un fichier JSON lisible. Modifiez les champs `midi` et `osc`, puis reprenez le fichier avec
+**Importer…**. `"midi": null` retire le message, `"osc": ""` retire l’adresse. Une ligne invalide est signalée et la carte
+ne change pas. La maquette enregistre seulement ce qui diffère de la carte proposée.
+
+En OSC, envoyez un nombre de 0 à 1 à l’adresse du réglage, sur le port UDP indiqué (9000 par défaut). La course est celle du
+bouton. **Retour vers** désigne l’appareil qui reçoit les réglages modifiés dans la console.
+
+Dans le portable, démarrez l’audio, puis cochez les entrées MIDI et les retours vers les contrôleurs. **Apprendre** associe la
+ligne choisie à la prochaine commande bougée. Ces choix restent sur l’ordinateur, pour la même maquette.
+
+Limites actuelles :
+
+- Le portable se connecte aux ports MIDI présents. Il ne crée pas de port MIDI virtuel sous Windows. Pour le piloter depuis
+  un autre logiciel du même ordinateur, utilisez l’OSC.
+- Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI ni OSC.
+- Avec TimoxVasio, il utilise les entrées annoncées par le pilote. La demande automatique de plus de 8 entrées reste réservée
+  au portable sans MIDI ni OSC.
+- N’importe quel appareil du réseau peut envoyer des commandes au port OSC. Le pare-feu Windows demande votre accord au
+  premier démarrage.
+
+#### Onglet Configuration
 
 Le portable ajoute un onglet **Configuration** pour le pilote, le tampon et les ports. Il s’ouvre
 sur cet onglet.
