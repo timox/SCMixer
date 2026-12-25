@@ -8,6 +8,7 @@ from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
 from profile_data import probe_points
+from lean import narrow
 from version import stamp
 from sc_plan import write_plan, embed
 
@@ -30,6 +31,8 @@ if controlled:
     embed(Path(tools["sclang"]).parent, player.parent)
     (player/"defs").mkdir(parents=True)
     shutil.copy2(src/"scengine"/"player.scd", player)
+if not benchmark_requested:
+    graph = narrow(graph)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested,
