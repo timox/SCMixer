@@ -68,10 +68,13 @@ ColumnLayout {
         return Math.max(lane ? lane.revision : -1, knownRevisions[laneId] ?? -1);
     }
 
+    // Couloirs relus un par un depuis le départ de la lecture complète en cours : sa réponse peut les précéder.
+    property var reread: ({})
     function refresh() {
         const read = ++readId;
         if (!resources?.readLanes || !connected)
             return;
+        reread = ({});
         resources.readLanes(view, (data, error) => {
             if (read !== readId || !connected)
                 return;
@@ -79,8 +82,9 @@ ColumnLayout {
             readError = error || "";
             if (error)
                 return;
-            if (JSON.stringify(lanes) !== JSON.stringify(data))
-                lanes = data;
+            const latest = LaneMap.keepReread(data, lanes, Object.keys(reread));
+            if (JSON.stringify(lanes) !== JSON.stringify(latest))
+                lanes = latest;
             forgetActiveHidden(null);
             checkUndo();
         });
@@ -158,6 +162,7 @@ ColumnLayout {
             } else
                 result = LaneMap.mergeLane(lanes, data);
             readError = "";
+            reread[laneId] = true;
             if (!result.changed)
                 return;
             lanes = result.lanes;

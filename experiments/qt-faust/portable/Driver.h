@@ -239,8 +239,10 @@ struct Driver
             widen();
             for (int wait = 0; wait < 60 && in < routing.last(true); ++wait) {
                 Sleep(50);
-                if (!asio->init(window) || asio->channels(&in, &out))
-                    break;
+                if (!asio->init(window))
+                    return failed("Nouvelle initialisation impossible", 0);
+                if (auto code = asio->channels(&in, &out))
+                    return failed("getChannels", code);
             }
         }
         journal(QString("ASIO %1 in / %2 out · getSampleRate").arg(in).arg(out));

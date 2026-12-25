@@ -57,6 +57,14 @@ function rootId(lanes, laneId) {
     return lane?.id ?? laneId
 }
 
+// Liste complète reçue après la relecture de certains couloirs : ceux-ci gardent leur état le plus récent, retrait compris.
+function keepReread(list, lanes, ids) {
+    return ids.reduce((next, id) => {
+        const lane = lanes.find(l => l.id === id)
+        return (lane ? mergeLane(next, lane) : removeLane(next, id)).lanes
+    }, list)
+}
+
 // Couloir relu (GET /api/lanes/:id) appliqué sur la liste : rend la nouvelle liste et le couloir racine
 // touché, ou changed:false quand la révision est déjà connue et le contenu identique.
 function mergeLane(lanes, lane) {
