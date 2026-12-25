@@ -39,7 +39,16 @@ SCMixer a d’abord été conçu pour router le son entre applications avec [Tim
 
 Choisissez les commandes à garder sous la main et celles à figer. Par exemple, pour quatre platines, laissez les fréquences des filtres accessibles et fixez les réglages techniques. Le nombre de tranches suit les couloirs de source du modèle.
 
-**Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…** Après validation, exportez le JSON et compilez-le avec GitHub Actions. L’archive contient une application Windows x64 et ses dépendances. Elle fonctionne sans SCMixer ni SuperCollider. La traduction par FaustCollision reste expérimentale. Vérifiez le son et la charge sur votre machine avant un concert.
+**Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…** Après validation, exportez le JSON ou lancez la compilation GitHub Actions depuis l’éditeur. L’archive contient une application Windows x64 et ses dépendances. Elle fonctionne sans SCMixer ni SuperCollider. La traduction par FaustCollision reste expérimentale. Vérifiez le son et la charge sur votre machine avant un concert.
+
+À partir de la version 0.2.45, l’éditeur permet aussi de :
+
+- donner sa valeur à un réglage figé, sans toucher au modèle ni au son ;
+- choisir des palettes de couleurs, la taille et la place des commandes, la police des libellés et dix formes de potentiomètre ;
+- détacher la surface dans sa propre fenêtre ;
+- renseigner le jeton GitHub dans **Exporter → Réglages GitHub…**
+
+[![Éditeur de maquette : structure, propriétés d’un réglage et surface du portable](docs/images/editeur-maquette-selection.png)](docs/preparer-une-maquette-portable.md)
 
 [Préparer une maquette et tester le module](docs/preparer-une-maquette-portable.md) · [Voir la démonstration interactive](https://timox.github.io/scmixer/module/) · [Banc Linux et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 

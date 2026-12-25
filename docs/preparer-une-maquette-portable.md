@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer 0.2.44 inclut l’éditeur de maquette. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub décrits ici demandent la version 0.2.45. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -8,7 +8,7 @@ SCMixer 0.2.44 inclut l’éditeur de maquette. La compilation du module Windows
 
 1. Créez quatre **couloirs de source** pour les paires 1–2, 3–4, 5–6 et 7–8. Un seul couloir à quatre branches donnerait une seule tranche. Assignez Master à 1–2 et Cue à 3–4 en sortie.
 2. Sur chaque platine, gardez DJ EQ 4 neutre et passez DJ VCF à **Actif** avant de sauvegarder. Essayez le passe-bas à 1 kHz avec un Q de 0,707. Le modèle de départ contourne ces filtres. Afficher leur carte ne change pas le son.
-3. Dans la maquette, laissez la fréquence et le Q accessibles. Figez **Actif** pour garder les filtres en service. Pour conserver un fader par platine, vérifiez que le volume du Mix reste coché. Un volume figé conserve sa valeur sans fader.
+3. Dans la maquette, laissez la fréquence et le Q accessibles. Figez **Actif** et vérifiez que sa valeur figée est bien **Actif**, pour garder les filtres en service. Pour conserver un fader par platine, vérifiez que le volume du Mix reste coché. Un volume figé conserve sa valeur sans fader.
 4. Après compilation, choisissez le pilote et les ports à 48 kHz. Commencez à faible volume avec une seule paire. Balayez la fréquence, vérifiez le Master, puis ouvrez le départ Cue et contrôlez le casque. Répétez sur chaque paire avant de les sommer. Évitez les boucles de retour.
 
 **Avant de partager** — Sur un dépôt public, le modèle et les sources sont téléchargeables dans l’artefact. Retirez les données privées. Si vous modifiez le circuit, enregistrez le modèle et réexportez la maquette. Une retouche manuelle du JSON peut laisser des identifiants de révision qui ne correspondent plus au son.
@@ -128,6 +128,8 @@ vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
 | **Police des libellés** | De 10 à 24 pixels. La valeur n’est jamais plus petite que son libellé. |
 | **Place du libellé** | Au-dessus ou au-dessous du potentiomètre |
 | **Disposition du panneau** | De une à six colonnes, et un plan des cases |
+
+![Les formes Lame, Machine, Halo, Réglette et Colonne sur les mêmes traitements](images/editeur-maquette-formes.png)
 
 Sur le plan, cliquez sur une case libre pour y placer la commande choisie, ou sur une autre commande
 pour les échanger. Un coin coloré signale une commande placée. **Ranger automatiquement** les remet
