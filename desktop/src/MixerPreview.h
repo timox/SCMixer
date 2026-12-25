@@ -225,6 +225,9 @@ public:
         auto reconnect = [this, &api, id] {
             const auto ticket = ++snapshotTicket;
             if (!api.isConnected()) {
+                // The engine that comes back counts its revisions from the start.
+                if (githubDialog && githubForget)
+                    githubForget();
                 synchronization
                     = tr("Connexion au moteur interrompue. La maquette sera resynchronisée à la reconnexion.");
                 modelDisplayed();
@@ -736,7 +739,7 @@ private:
     // Called only while the dialog is open, and replaced by the next one: settings published by the engine, and their
     // reading after an outage.
     std::function<void(const QJsonObject &)> githubChanged;
-    std::function<void()> githubRead;
+    std::function<void()> githubRead, githubForget;
     // Token, repository and branch of the builds. The engine keeps them: the token is sent once and never read back.
     void openGithub(QObject *theme)
     {
@@ -888,6 +891,9 @@ private:
         connect(remove, &QPushButton::clicked, dialog, [=] { send({{"token", ""}}, tr("Jeton retiré.")); });
         locked(true);
         dialog->show();
+        githubForget = [known] {
+            known->remove("revision");
+        };
         githubRead = [=] {
             requestModel(ModelAction::Github, dialog, {}, [=](const ApiClient::Result &result) { show(result, {}); });
         };

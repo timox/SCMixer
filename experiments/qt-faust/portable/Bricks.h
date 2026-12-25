@@ -275,7 +275,7 @@ private:
             = look.labelSize ? QFontMetrics(label).elidedText(name, Qt::ElideRight, int(area.width()) - 8) : name;
         if (style == Drag || style == Stepper) {
             const QRectF box
-                = style == Stepper ? area.adjusted(height(), 0, -height(), 0) : area.adjusted(1, 1, -1, -1);
+                = style == Stepper ? area.adjusted(buttonWidth(), 0, -buttonWidth(), 0) : area.adjusted(1, 1, -1, -1);
             p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
             p.setBrush(colors.inset);
             p.drawRoundedRect(box, 4, 4);
@@ -431,8 +431,14 @@ private:
     {
         if (!minus)
             return;
-        minus->setGeometry(0, 0, height(), height());
-        plus->setGeometry(width() - height(), 0, height(), height());
+        minus->setGeometry(0, 0, buttonWidth(), height());
+        plus->setGeometry(width() - buttonWidth(), 0, buttonWidth(), height());
+    }
+    // Square as long as the name and the value keep their room, then narrower, down to the buttons of a single cell.
+    int buttonWidth() const
+    {
+        const int free = (width() - std::max(qRound(96 * look.scale), labelWidth())) / 2;
+        return std::min(height(), std::max(height() / look.rows, free));
     }
 
 public:
