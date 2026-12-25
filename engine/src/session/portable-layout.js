@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
-import { graphWithValues, portableSettings, valueProblem } from './portable-values.js';
+import { graphConflict, graphWithValues, portableSettings, valueProblem } from './portable-values.js';
 
 const name = (max) =>
   z
@@ -213,9 +213,10 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     const problem = valueProblem(settings.get(key), value);
     if (problem) fail(`Valeur figée hors plage pour ${key} : ${problem}.`);
   }
-  for (const { args } of graphWithValues(graph, style.values).lanes.flatMap((lane) => lane.ops))
-    if (args?.eqLowMidFreq >= args?.eqMidHighFreq)
-      fail('Le croisement grave / médium doit rester sous le croisement médium / aigu.');
+  if (Object.keys(style.values ?? {}).length) {
+    const conflict = graphConflict(graphWithValues(graph, style.values));
+    if (conflict) fail(`Valeurs figées incompatibles : ${conflict}.`);
+  }
   const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
   for (const key of style.large ?? [])
     if (!knobKeys.has(key)) fail('La grande taille ne s’applique pas à ce réglage : ' + key + '.');

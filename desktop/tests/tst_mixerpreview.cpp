@@ -1545,6 +1545,49 @@ private slots:
         QVERIFY(last.isNull());
     }
 
+    // Two windows show the same settings: the event of the engine updates them, without losing what is being typed.
+    void githubSettingsFollowTheOtherWindows()
+    {
+        Window window;
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        window.preview->observeModel(api, "preset-1");
+        window.preview->findChild<QAction *>("github-settings")->trigger();
+        auto *dialog = window.preview->findChild<QDialog *>("github-dialog");
+        auto *repository = dialog->findChild<QLineEdit *>("github-repository");
+        auto *branch = dialog->findChild<QLineEdit *>("github-ref");
+        auto *state = dialog->findChild<QLabel *>("github-state");
+        QVariantMap now{{"revision", 1}, {"tokenSet", true},  {"repository", "timox/SCMixer"},
+                        {"ref", "main"}, {"environment", {}}, {"file", "github.json"}};
+        window.answer({now, {}, {}});
+        auto publish = [&](int revision, const QString &repo, const QString &ref) {
+            auto data = now;
+            data["id"] = "github";
+            data["revision"] = revision;
+            data["repository"] = repo;
+            data["ref"] = ref;
+            emit channel.textReceived(QString::fromUtf8(
+                QJsonDocument(QJsonObject{{"type", "github.changed"}, {"data", QJsonObject::fromVariantMap(data)}})
+                    .toJson()));
+        };
+        publish(2, "timox/Essai", "main");
+        QCOMPARE(repository->text(), QString("timox/Essai"));
+        // An event older than what is shown changes nothing.
+        publish(1, "timox/Ancien", "main");
+        QCOMPARE(repository->text(), QString("timox/Essai"));
+        // A branch being typed is kept, the conflict is said, the untouched repository is not sent back.
+        branch->setText("locale");
+        publish(3, "timox/Autre", "distante");
+        QCOMPARE(branch->text(), QString("locale"));
+        QCOMPARE(repository->text(), QString("timox/Autre"));
+        QVERIFY(state->text().contains("distante"));
+        dialog->findChild<QPushButton *>("github-save")->click();
+        QCOMPARE(window.body, (QVariantMap{{"ref", "locale"}}));
+    }
+
     void githubSettingsAreFoundAndSaved()
     {
         Window window;
@@ -1568,7 +1611,8 @@ private slots:
         token->setText("github_pat_essai");
         dialog->findChild<QPushButton *>("github-save")->click();
         QVERIFY(window.action == MixerPreview::ModelAction::GithubSave);
-        QCOMPARE(window.body["token"].toString(), QString("github_pat_essai"));
+        // Only what was typed is sent.
+        QCOMPARE(window.body, (QVariantMap{{"token", "github_pat_essai"}}));
         auto stored = none;
         stored["tokenSet"] = true;
         window.answer({stored, {}, {}});

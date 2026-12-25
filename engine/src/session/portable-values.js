@@ -1,7 +1,40 @@
+import { EQ_POINT_SHAPES } from '../contract/schemas.js';
+
 /*
  * Valeurs figées par la maquette (interface.values) : une par réglage constant, dans l'unité du contrôle de la
  * SynthDef. Le modèle garde les siennes ; l'export remplace celles du graphe, sur toutes les tranches.
  */
+
+// Règles entre réglages d'un même traitement (contract/schemas.js) : le modèle les respecte, une valeur figée pourrait
+// les rompre. Les noms sont ceux des contrôles, avec ou sans le préfixe de leur étage.
+const ASCENDING = [
+  ['lowMidFreq', 'midHighFreq'],
+  ['minHz', 'maxHz'],
+  ['lo', 'hi'],
+];
+
+/** Motif du conflit entre deux réglages d'une même étape, ou null. */
+export function graphConflict(graph) {
+  for (const { args = {} } of graph.lanes.flatMap((lane) => lane.ops)) {
+    for (const [low, high] of ASCENDING)
+      for (const [from, to] of [
+        [low, high],
+        [low[0].toUpperCase() + low.slice(1), high[0].toUpperCase() + high.slice(1)],
+      ])
+        for (const key of Object.keys(args)) {
+          const prefix = key.slice(0, -from.length);
+          // Sans préfixe, le nom commence par une minuscule ; avec lui, par une majuscule.
+          if (!key.endsWith(from) || (from === low) !== (prefix === '')) continue;
+          if (args[key] >= args[prefix + to]) return `${key} doit rester inférieur à ${prefix + to}`;
+        }
+    for (const key of Object.keys(args).filter((name) => name.endsWith('Notch'))) {
+      const band = key.slice(0, -'Notch'.length);
+      const shapes = EQ_POINT_SHAPES.filter((shape) => args[band + shape]);
+      if (shapes.length > 1) return `${band} a deux formes, ${shapes[0]} et ${shapes[1]} : gardez-en une`;
+    }
+  }
+  return null;
+}
 
 /** Réglages du graphe par clé du catalogue : bornes et endroits où leur valeur s'écrit. */
 export function portableSettings(graph) {

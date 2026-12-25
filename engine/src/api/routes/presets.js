@@ -220,15 +220,20 @@ export function registerPresetRoutes(api, engine, presets, github) {
     }),
   );
 
+  // Réglages communs à tous les modèles : chaque fenêtre ouverte suit github.changed, sans relire.
+  let githubRevision = 0;
   api.get(
     '/github',
-    route((req, res) => res.json(github.describe())),
+    route((req, res) => res.json({ ...github.describe(), revision: githubRevision })),
   );
   api.put(
     '/github',
     route((req, res) => {
       assertLocal(req, 'Les réglages GitHub ne se modifient que depuis cette machine.');
-      res.json(github.update(parse(GithubSettingsUpdate, req.body, 'Réglages GitHub')));
+      const settings = github.update(parse(GithubSettingsUpdate, req.body, 'Réglages GitHub'));
+      const answer = { ...settings, revision: ++githubRevision };
+      engine.emit('github.changed', { id: 'github', ...answer });
+      res.json(answer);
     }),
   );
 

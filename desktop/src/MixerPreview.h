@@ -215,6 +215,8 @@ public:
     void observeModel(ApiClient &api, const QString &id)
     {
         connect(&api, &ApiClient::eventReceived, this, [this, id](const QString &type, const QJsonObject &data) {
+            if (type == "github.changed" && githubDialog && githubChanged)
+                githubChanged(data);
             if (type != "models.changed" || data["id"].toString() != id)
                 return;
             ++snapshotTicket;
@@ -230,6 +232,9 @@ public:
             }
             synchronization = tr("Resynchronisation du modèle…");
             modelDisplayed();
+            // Settings saved elsewhere during the outage.
+            if (githubDialog && githubRead)
+                githubRead();
             api.request(ApiRoutes::getModelsById(id), this, [this, ticket](const ApiClient::Result &result) {
                 if (ticket != snapshotTicket)
                     return;
@@ -728,6 +733,10 @@ public:
 
 private:
     QPointer<QDialog> githubDialog;
+    // Called only while the dialog is open, and replaced by the next one: settings published by the engine, and their
+    // reading after an outage.
+    std::function<void(const QJsonObject &)> githubChanged;
+    std::function<void()> githubRead;
     // Token, repository and branch of the builds. The engine keeps them: the token is sent once and never read back.
     void openGithub(QObject *theme)
     {
@@ -797,35 +806,66 @@ private:
             for (QWidget *widget : std::initializer_list<QWidget *>{token, repository, branch, keep, remove})
                 widget->setEnabled(!on);
         };
-        // One answer for the three requests: the settings the engine uses now.
-        auto show = [=](const ApiClient::Result &result, const QString &done) {
+        // Settings the fields started from: what differs from them has been typed here.
+        auto known = std::make_shared<QVariantMap>();
+        // What the environment defines wins over the file: its field would have no effect.
+        auto unlock = [=] {
             locked(false);
+            const auto environment = known->value("environment").toStringList();
+            token->setEnabled(!environment.contains("SCMIXER_GITHUB_TOKEN"));
+            repository->setEnabled(!environment.contains("SCMIXER_GITHUB_REPO"));
+            branch->setEnabled(!environment.contains("SCMIXER_GITHUB_REF"));
+            remove->setEnabled(known->value("tokenSet").toBool() && token->isEnabled());
+        };
+        // Settings the engine uses now, from an answer or from its event. A field being typed is kept, and said so.
+        auto apply = [=](const QVariantMap &now, const QString &done, bool saved) {
+            if (now["revision"].toInt() < known->value("revision").toInt())
+                return;
+            QStringList kept;
+            for (const auto &[edit, key, name] :
+                 {std::tuple{repository, "repository", tr("dépôt")}, std::tuple{branch, "ref", tr("branche")}}) {
+                const auto next = now[key].toString();
+                if (!saved && known->contains(key) && edit->text().trimmed() != known->value(key).toString()
+                    && edit->text().trimmed() != next)
+                    kept << tr("%1 %2").arg(name, next);
+                else
+                    edit->setText(next);
+            }
+            *known = now;
+            if (saved)
+                token->clear();
+            const bool set = now["tokenSet"].toBool();
+            const auto environment = now["environment"].toStringList();
+            token->setPlaceholderText(set ? tr("Enregistré · laissez vide pour le garder") : "github_pat_…");
+            QStringList lines{(done.isEmpty() ? QString() : done + " ")
+                              + (set ? tr("Un jeton est défini.") : tr("Aucun jeton : la compilation est refusée."))};
+            if (!kept.isEmpty())
+                lines << tr("Modifié ailleurs · %1. Votre saisie est gardée et le remplacera.").arg(kept.join(", "));
+            lines << tr("Fichier %1 · le jeton y est écrit en clair.").arg(now["file"].toString());
+            if (!environment.isEmpty())
+                lines << tr("Définis par l’environnement, prioritaires · %1").arg(environment.join(", "));
+            state->setStyleSheet(set ? okColor : QString());
+            state->setText(lines.join('\n'));
+        };
+        auto show = [=](const ApiClient::Result &result, const QString &done) {
             if (!result.code.isEmpty()) {
+                unlock();
                 state->setStyleSheet(errorColor);
                 state->setText(tr("%1 · %2").arg(result.code, result.message));
                 if (reportError)
                     reportError(state->text());
                 return;
             }
-            const auto now = result.body.toMap();
-            const bool set = now["tokenSet"].toBool();
-            const auto environment = now["environment"].toStringList();
-            repository->setText(now["repository"].toString());
-            branch->setText(now["ref"].toString());
-            token->clear();
-            token->setPlaceholderText(set ? tr("Enregistré · laissez vide pour le garder") : "github_pat_…");
-            remove->setEnabled(set && !environment.contains("SCMIXER_GITHUB_TOKEN"));
-            // What the environment defines wins over the file: the field would have no effect.
-            token->setEnabled(!environment.contains("SCMIXER_GITHUB_TOKEN"));
-            repository->setEnabled(!environment.contains("SCMIXER_GITHUB_REPO"));
-            branch->setEnabled(!environment.contains("SCMIXER_GITHUB_REF"));
-            QStringList lines{(done.isEmpty() ? QString() : done + " ")
-                              + (set ? tr("Un jeton est défini.") : tr("Aucun jeton : la compilation est refusée."))};
-            lines << tr("Fichier %1 · le jeton y est écrit en clair.").arg(now["file"].toString());
-            if (!environment.isEmpty())
-                lines << tr("Définis par l’environnement, prioritaires · %1").arg(environment.join(", "));
-            state->setStyleSheet(set ? okColor : QString());
-            state->setText(lines.join('\n'));
+            apply(result.body.toMap(), done, !done.isEmpty());
+            unlock();
+        };
+        githubChanged = [=](const QJsonObject &data) {
+            if (!dialog->isVisible())
+                return;
+            const bool waiting = !keep->isEnabled();
+            apply(data.toVariantMap(), {}, false);
+            if (!waiting)
+                unlock();
         };
         auto send = [=](const QVariantMap &body, const QString &done) {
             locked(true);
@@ -835,11 +875,12 @@ private:
                          [=](const ApiClient::Result &result) { show(result, done); });
         };
         connect(keep, &QPushButton::clicked, dialog, [=] {
+            // Only what was changed here: an untouched field must not undo a choice made elsewhere.
             QVariantMap body;
-            if (repository->isEnabled())
-                body.insert("repository", repository->text().trimmed());
-            if (branch->isEnabled())
-                body.insert("ref", branch->text().trimmed());
+            for (const auto &[edit, key] : {std::pair{repository, "repository"}, std::pair{branch, "ref"}})
+                if (const auto typed = edit->text().trimmed();
+                    edit->isEnabled() && typed != known->value(key).toString())
+                    body.insert(key, typed);
             if (const auto typed = token->text().trimmed(); !typed.isEmpty())
                 body.insert("token", typed);
             send(body, tr("Réglages enregistrés, utilisés dès la prochaine compilation."));
@@ -847,7 +888,10 @@ private:
         connect(remove, &QPushButton::clicked, dialog, [=] { send({{"token", ""}}, tr("Jeton retiré.")); });
         locked(true);
         dialog->show();
-        requestModel(ModelAction::Github, dialog, {}, [=](const ApiClient::Result &result) { show(result, {}); });
+        githubRead = [=] {
+            requestModel(ModelAction::Github, dialog, {}, [=](const ApiClient::Result &result) { show(result, {}); });
+        };
+        githubRead();
     }
     static QString writeBytes(const QString &path, const QByteArray &bytes)
     {

@@ -2195,6 +2195,16 @@ x-websocket:
             oneOf:
               - $ref: "#/components/schemas/ModelExecutable"
               - type: 'null'
+    github.changed:
+      description: Réglages de la compilation GitHub Actions enregistrés. Le jeton n'y figure jamais.
+      data:
+        type: object
+        required: [id, revision]
+        properties:
+          id: { const: github }
+          revision: { type: integer, minimum: 1 }
+        allOf:
+          - $ref: "#/components/schemas/GithubSettings"
     presets.changed:
       description: Un preset a été créé ou supprimé (removed). Relire GET /api/presets.
       data:
@@ -2415,8 +2425,9 @@ components:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
     GithubSettings:
       type: object
-      required: [tokenSet, repository, ref, environment, file]
+      required: [revision, tokenSet, repository, ref, environment, file]
       properties:
+        revision: { type: integer, minimum: 0, description: Croît à chaque enregistrement depuis le démarrage du moteur. }
         tokenSet: { type: boolean, description: Un jeton est enregistré ou défini dans l'environnement. }
         repository: { type: string, example: timox/SCMixer }
         ref: { type: string, example: main }

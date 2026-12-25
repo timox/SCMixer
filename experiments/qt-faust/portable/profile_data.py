@@ -171,18 +171,37 @@ def text_style(style):
             and type(size) is int and 9 <= size <= 24)
 
 
+def stored_values(graph):
+    """Every setting of the catalog with the value the graph holds for it, wherever the executor reads it: argument of
+    a step, its bypass, a mute, the Cue send or the gain of a branch. Same places as portable-values.js."""
+    cue = next((lane["id"] for lane in graph["lanes"] if lane.get("outputId") == "cue"), None)
+    for lane in graph["lanes"]:
+        for op in lane["ops"]:
+            family = op.get("family")
+            if family is None:
+                continue
+            if op.get("inserted"):
+                yield f"{family}.active", float(not op.get("bypass"))
+            for control in op.get("controls", []):
+                if not (op.get("inserted") and control["control"] == "active"):
+                    yield f"{family}.{control['control']}", op["args"].get(control["control"], math.nan)
+            if family in ("mix", "output.mix"):
+                yield f"{family}.mute", float(bool(lane.get("mute")))
+        for send in lane.get("destinations", []):
+            if lane["kind"] == "source" and cue is not None and send.get("lane") == cue:
+                yield "mix.cue", float(not send.get("mute"))
+        for band in lane.get("bands", []):
+            yield "band.level", lane["ops"][band["gain"]["op"]].get("args", {}).get(band["gain"]["control"], math.nan)
+
+
 def check_values(values, constants, graph):
     """Values chosen for the constants. The engine has already written them in the graph: a JSON edited by hand must
     not announce a value that the console does not compute."""
     if type(values) is not dict or any(key not in constants or not number(value) for key, value in values.items()):
         fail("Valeurs des constantes invalides")
-    for lane in graph["lanes"]:
-        for op in lane["ops"]:
-            for control in op.get("controls", []):
-                key = f"{op.get('family')}.{control['control']}"
-                if key in values and not math.isclose(op["args"].get(control["control"], math.nan), values[key],
-                                                      rel_tol=1e-5, abs_tol=1e-5):
-                    fail(f"La valeur figée de {key} diffère de celle du graphe : réexportez le modèle depuis SCMixer")
+    for key, stored in stored_values(graph):
+        if key in values and not math.isclose(stored, values[key], rel_tol=1e-5, abs_tol=1e-5):
+            fail(f"La valeur figée de {key} diffère de celle du graphe : réexportez le modèle depuis SCMixer")
 
 
 def validate_layout(layout, graph, inputs):

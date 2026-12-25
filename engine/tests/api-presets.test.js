@@ -8,7 +8,7 @@ import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
 import { migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
-import { graphWithValues } from '../src/session/portable-values.js';
+import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
 import { emptySession } from '../src/session/session-model.js';
@@ -632,11 +632,13 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const { body: created } = await h.call('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
   const events = [];
+  const githubEvents = [];
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
   t.after(() => ws.close());
   ws.on('message', (raw) => {
     const { type, data } = JSON.parse(String(raw));
     if (type === 'models.changed') events.push(data);
+    if (type === 'github.changed') githubEvents.push(data);
   });
   await once(ws, 'open');
   const flushEvents = async () => {
@@ -742,6 +744,11 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       constants: ['output.eq.eqLowMidFreq'],
       values: { 'output.eq.eqLowMidFreq': 5000 },
     },
+    {
+      ...layout.interface,
+      constants: ['output.eq.eqBand1Notch', 'output.eq.eqBand1BandPass'],
+      values: { 'output.eq.eqBand1Notch': 1, 'output.eq.eqBand1BandPass': 1 },
+    },
     { ...layout.interface, sizes: { 'mix.balance': 'wide' } },
     { ...layout.interface, sizes: { 'mix.volume': 'wide' } },
     { ...layout.interface, sizes: { 'mix.spread': 'giant' } },
@@ -799,12 +806,15 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     const settings = await h.call('GET', '/api/github');
     assert.deepEqual(
       { ...settings.body, file: path.basename(settings.body.file) },
-      { tokenSet: false, repository: 'timox/SCMixer', ref: 'main', environment: [], file: 'github.json' },
+      { revision: 0, tokenSet: false, repository: 'timox/SCMixer', ref: 'main', environment: [], file: 'github.json' },
     );
     for (const bad of [{ token: 'a b' }, { repository: 'timox' }, { ref: '../main' }, { secret: 'x' }])
       assert.equal((await h.call('PUT', '/api/github', bad)).status, 400, JSON.stringify(bad));
     const stored = await h.call('PUT', '/api/github', { token: 'jeton_enregistre', repository: 'timox/Essai' });
     assert.equal(stored.body.tokenSet, true);
+    // Les autres fenêtres l'apprennent par l'événement, jeton exclu.
+    await flushEvents();
+    assert.deepEqual(githubEvents, [{ id: 'github', ...stored.body }]);
     assert.ok(!JSON.stringify(stored.body).includes('jeton_enregistre'));
     if (process.platform !== 'win32') assert.equal(fs.statSync(settings.body.file).mode & 0o777, 0o600);
     assert.equal((await h.call('POST', modelPath + '/build', latest)).status, 202);
@@ -963,6 +973,16 @@ test('Valeurs figées : états, Cue, sourdines et niveaux des branches écrits d
   assert.equal(cue.mute, true);
   assert.deepEqual(graph, before);
   assert.equal(graphWithValues(graph, {}), graph);
+});
+
+test('Valeurs figées : les règles entre réglages valent aussi avec ceux du modèle', () => {
+  const conflict = (args) => graphConflict({ lanes: [{ ops: [{ args }, {}] }] });
+  assert.equal(conflict({ minHz: 20, maxHz: 20000, eqLowMidFreq: 250, eqMidHighFreq: 4000, eqBand1Notch: 1 }), null);
+  assert.match(conflict({ minHz: 500, maxHz: 500 }), /minHz doit rester inférieur à maxHz/);
+  assert.match(conflict({ clipperLo: 0.5, clipperHi: -0.5 }), /clipperLo doit rester inférieur à clipperHi/);
+  assert.match(conflict({ lowMidFreq: 5000, midHighFreq: 4000 }), /lowMidFreq/);
+  assert.match(conflict({ eqBand2Notch: 1, eqBand2LowShelf: 1 }), /eqBand2 a deux formes/);
+  assert.equal(conflict({ eqBand1Notch: 1, eqBand2BandPass: 1 }), null);
 });
 
 test('Portable : deux sources sur les mêmes canaux physiques sont signalées à la revue', () => {

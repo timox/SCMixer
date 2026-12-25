@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graph_data import build_tables
-from profile_data import DEFAULT_MODEL, families, generate
+from profile_data import DEFAULT_MODEL, families, stored_values, generate
 from version import stamp
 
 ICON = Path(__file__).resolve().parents[3] / "desktop/resources/scmixer.ico"
@@ -180,6 +180,22 @@ class ProfileTest(unittest.TestCase):
                         dict(dsp={"output.eq": dict(labelSize=14)})]:
                 with self.assertRaises(ValueError, msg=str(bad)):
                     generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)
+
+    def test_values_read_by_the_executor(self):
+        """Mutes, bypass, Cue sends: announced by the layout, they must be the ones of the graph."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = default()
+            eq = next(f for f in families(data["graph"]) if f.startswith("variant."))
+            held = dict(stored_values(data["graph"]))
+            for key in ("output.mix.mute", "mix.mute", "mix.cue", eq + ".active"):
+                layout = lambda value: dict(interface=dict(constants=[key], values={key: value}))
+                generate(json.dumps(data | dict(layout=layout(held[key]))), out)
+                with self.assertRaises(ValueError, msg=key):
+                    generate(json.dumps(data | dict(layout=layout(1 - held[key]))), out)
+            band = dict(id="s", kind="source", ops=[dict(kind="laneSum", args=dict(leftGain=.5))], destinations=[],
+                        bands=[dict(gain=dict(op=0, control="leftGain"))])
+            self.assertEqual(dict(stored_values(dict(lanes=[band]))), {"band.level": .5})
 
     def test_custom_icon(self):
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch("version.subprocess.run"), patch.dict(

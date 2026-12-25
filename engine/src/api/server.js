@@ -136,6 +136,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       modelProbes: (data) => send('modelProbes', data),
       'models.changed': (data) => send('models.changed', data),
       'presets.changed': (data) => send('presets.changed', data),
+      'github.changed': (data) => send('github.changed', data),
       'vstCatalog.changed': (data) => send('vstCatalog.changed', data),
       'routing.changed': (data) => send('routing.changed', data),
       'dspVariants.changed': (data) => send('dspVariants.changed', data),
