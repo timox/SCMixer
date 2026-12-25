@@ -45,7 +45,7 @@ Choisissez les commandes à garder sous la main et celles à figer. Par exemple,
 
 ## SC-DSP · dictionnaire partagé
 
-SCMixer embarque les 41 effets de [SC-DSP 1.4.1](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. Les cinq égaliseurs [Mix 3](https://timox.github.io/sc-dsp/#mix3) lissent les réglages sur 12 ms. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
+SCMixer embarque les 41 effets de [SC-DSP 1.4.2](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. Les cinq égaliseurs [Mix 3](https://timox.github.io/sc-dsp/#mix3) lissent les réglages sur 12 ms. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
 
 ## Installation
 
