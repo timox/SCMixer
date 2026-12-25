@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graph_data import build_tables
-from profile_data import DEFAULT_MODEL, families, stored_values, generate
+from profile_data import DEFAULT_MODEL, families, probe_points, stored_values, generate
 from version import stamp
 
 ICON = Path(__file__).resolve().parents[3] / "desktop/resources/scmixer.ico"
@@ -180,6 +180,15 @@ class ProfileTest(unittest.TestCase):
             good["dsp"][eq].update(elements={"#1": dict(text="Aigus · {tranche}", span=[2, 1], align="center")})
             good["dsp"][eq]["cells"]["#1"] = 6
             good["pages"]["2"] = dict(columns=2, elements={"#1": dict(text="Sorties")}, cells={"#1": 1})
+            # A meter and a surface with two axes, in a panel then on a page.
+            good["dsp"][eq]["elements"]["#2"] = dict(kind="meter", shape="leds")
+            good["dsp"][eq]["elements"]["#3"] = dict(kind="pad", x=high, y="mix.volume", text="Aigus", span=[2, 2])
+            good["pages"]["2"]["elements"]["#2"] = dict(kind="meter", lane="s1", at=0)
+            good["pages"]["2"]["elements"]["#3"] = dict(kind="pad", lane="o0", x="output.mix.mixVolume", y="output.mix.mixVolume")
+            step = next(i for i, op in enumerate(data["graph"]["lanes"][0]["ops"]) if op.get("family") == eq)
+            points = probe_points(data["graph"], dict(interface=good))
+            self.assertEqual(points[:4], [(0, 0), (0, step), (1, 0), (1, step)])
+            self.assertEqual(len(points), 2 + 2 + 1 + 1)
             for knob in ("classic", "blade", "machined", "halo", "slider", "column"):
                 layout = dict(interface=good | dict(knob=knob))
                 generate(json.dumps(data | dict(layout=layout)), out)
@@ -199,6 +208,12 @@ class ProfileTest(unittest.TestCase):
                         dict(pages={"1": dict(elements={"#1": dict(text=" ")})}), dict(pages={"1": dict(cells={"#2": 1})}),
                         dict(pages={"1": dict(elements={"1": dict(text="A")})}),
                         dict(dsp={"output.eq": dict(elements={"#1": dict(text="A")})}),
+                        *(dict(pages={"0": dict(elements={"#1": bad})}) for bad in (
+                            dict(kind="meter"), dict(kind="meter", lane="s99"), dict(kind="meter", lane="s0", at=400),
+                            dict(kind="meter", lane="s0", shape="round"), dict(kind="pad", lane="s0", x="mix.volume"),
+                            dict(kind="pad", lane="s0", x="mix.volume", y="mix.mute"),
+                            dict(kind="pad", lane="s0", x="mix.volume", y="output.mix.mixVolume"), dict(kind="clock", lane="s0"))),
+                        dict(dsp={eq: dict(elements={"#1": dict(kind="meter", lane="s0")})}),
                         dict(dsp={"output.eq": dict(labelSize=14)})]:
                 with self.assertRaises(ValueError, msg=str(bad)):
                     generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)

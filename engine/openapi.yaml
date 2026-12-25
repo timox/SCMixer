@@ -2505,7 +2505,7 @@ components:
           additionalProperties: { type: string, description: 'Une forme du même genre que le réglage : potentiomètre (knob), PortableFader ou PortableSwitch.' }
         probes:
           type: object
-          description: Moments mesurés par les spectres, par couloir (s0, o1). Rang de l’opération après laquelle mesurer, -1 pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle.
+          description: Moments mesurés par les spectres, par couloir (s0, o1). Rang de l’opération après laquelle mesurer, -1 pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle, vumètres ajoutés compris.
           propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})$' }
           additionalProperties: { type: array, maxItems: 33, uniqueItems: true, items: { type: integer, minimum: -1, maximum: 511 } }
         labels:
@@ -2550,16 +2550,40 @@ components:
     PortableNames: { enum: [name, id], description: Nom affiché des réglages sans libellé, celui du moteur (par défaut) ou leur identifiant. }
     PortableElements:
       type: object
-      description: 'Étiquettes d’un tableau, par numéro (#1, #2…). La case se donne dans cells. Variables dans un panneau : {n}, {total}, {tranche}, {bande} et {traitement}.'
+      description: 'Éléments ajoutés à un tableau, par numéro (#1, #2…). La case se donne dans cells. Dans un onglet, un vumètre ou une surface désigne son couloir (lane). Dans un panneau, il suit la tranche.'
       propertyNames: { pattern: '^#[1-9][0-9]{0,2}$' }
       additionalProperties:
-        type: object
-        additionalProperties: false
-        required: [text]
-        properties:
-          text: { type: string, minLength: 1, maxLength: 120 }
-          span: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1, maximum: 24 }, description: 'Cases en largeur (celle du tableau au plus) puis en hauteur (8 au plus), une sur une par défaut.' }
-          align: { enum: [left, center, right], description: À gauche par défaut. }
+        oneOf:
+          - type: object
+            description: 'Étiquette. Variables dans un panneau : {n}, {total}, {tranche}, {bande} et {traitement}.'
+            additionalProperties: false
+            required: [text]
+            properties:
+              text: { type: string, minLength: 1, maxLength: 120 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+              align: { enum: [left, center, right], description: À gauche par défaut. }
+          - type: object
+            description: Vumètre stéréo avec crêtes et compteur de clips. Dans un panneau, il mesure après le traitement.
+            additionalProperties: false
+            required: [kind]
+            properties:
+              kind: { const: meter }
+              lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
+              at: { type: integer, minimum: -1, maximum: 511, description: 'Rang de l’opération après laquelle mesurer, -1 (par défaut) pour la fin du couloir.' }
+              shape: { enum: [bars, leds, needle], description: Barres graduées (par défaut), segments ou aiguilles. }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
+            additionalProperties: false
+            required: [kind, x, y]
+            properties:
+              kind: { const: pad }
+              lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
+              x: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Réglage de l’axe horizontal, par clé de PortableBricks. }
+              y: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Réglage de l’axe vertical. }
+              text: { type: string, minLength: 1, maxLength: 120 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+    PortableSpan: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1, maximum: 24 }, description: 'Cases en largeur (celle du tableau au plus) puis en hauteur (8 au plus), une sur une par défaut.' }
     PortableLineSizes:
       type: object
       description: Hauteur d’une ligne ou largeur d’une colonne en pixels, par numéro depuis 0. 400 au plus dans un panneau, 1200 dans un onglet.

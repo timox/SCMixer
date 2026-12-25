@@ -177,19 +177,61 @@ def between(value, low, high):
     return type(value) is int and low <= value <= high
 
 
+def valid_element(key, element, widest):
+    """Text, meter or surface with two axes added to a table (elements of portable-layout.js)."""
+    if not re.fullmatch(r"#[1-9][0-9]{0,2}", key) or type(element) is not dict:
+        return False
+    span = element.get("span", [1, 1])
+    if type(span) is not list or len(span) != 2 or not between(span[0], 1, widest) or not between(span[1], 1, 8):
+        return False
+    kind = element.get("kind", "text")
+    if kind == "text":
+        return (set(element) <= {"text", "span", "align"} and printable(element.get("text"), 120)
+                and element.get("align", "left") in ("left", "center", "right"))
+    if "lane" in element and (type(element["lane"]) is not str or not re.fullmatch(r"[so][0-9]{1,3}", element["lane"])):
+        return False
+    if kind == "meter":
+        return (set(element) <= {"kind", "lane", "at", "shape", "span"} and between(element.get("at", -1), -1, 511)
+                and element.get("shape", "bars") in ("bars", "leds", "needle"))
+    return (kind == "pad" and set(element) <= {"kind", "lane", "x", "y", "text", "span"}
+            and ("text" not in element or printable(element["text"], 120))
+            and all(type(element.get(axis)) is str and KEY.fullmatch(element[axis]) for axis in "xy"))
+
+
+def lanes_by_key(graph):
+    ranks, lanes = {"s": 0, "o": 0}, {}
+    for lane in graph["lanes"]:
+        kind = "s" if lane["kind"] == "source" else "o"
+        lanes[f"{kind}{ranks[kind]}"] = lane
+        ranks[kind] += 1
+    return lanes
+
+
+def check_elements(table, graph, page):
+    """Lanes and controls of the meters and surfaces: checkElements of portable-layout.js."""
+    lanes, known = lanes_by_key(graph), families(graph)
+    turned = {key for keys in grid_params(graph).values() for key, knob in keys.items() if knob}
+    turned |= {f"{family}.{name}" for family, name in (("mix", "volume"), ("output.mix", "mixVolume")) if family in known}
+    for element in table.get("elements", {}).values():
+        if "kind" not in element:
+            continue
+        lane = element.get("lane")
+        if lane not in lanes if page else lane is not None or "at" in element:
+            fail("Couloir d’un vumètre ou d’une surface invalide")
+        for axis in "xy" if element["kind"] == "pad" else "":
+            family = element[axis].rpartition(".")[0]
+            if element[axis] not in turned or (page and family not in {op.get("family") for op in lanes[lane]["ops"]}):
+                fail(f"Réglage de surface invalide : {element[axis]}")
+
+
 def valid_table(table, keys, columns, cell, size):
     """Columns, placed settings, elements added to the table and sizes of the lines of a panel or of a page."""
     cells, elements = table.get("cells", {}), table.get("elements", {})
     widest = table.get("columns", 4 if columns == 8 else min(columns, len(keys)))
     if type(elements) is not dict or not type(widest) is int:
         return False
-    for key, element in elements.items():
-        if (not re.fullmatch(r"#[1-9][0-9]{0,2}", key) or type(element) is not dict or set(element) - {"text", "span", "align"}
-                or not printable(element.get("text"), 120) or element.get("align", "left") not in ("left", "center", "right")):
-            return False
-        span = element.get("span", [1, 1])
-        if type(span) is not list or len(span) != 2 or not between(span[0], 1, widest) or not between(span[1], 1, 8):
-            return False
+    if not all(valid_element(key, element, widest) for key, element in elements.items()):
+        return False
     keys = set(keys) | set(elements)
     return (between(table.get("columns", 1), 1, columns) and type(cells) is dict
             and all(key in keys and between(at, 0, cell) for key, at in cells.items())
@@ -214,6 +256,7 @@ def check_blocks(bricks, graph, tabs):
                 or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "elements"}
                 or not valid_table(table, keys, 24, 1023, 1200)):
             fail(f"Tableau de l’onglet {page} invalide")
+        check_elements(table, graph, True)
         spans = table.get("spans", {})
         if type(spans) is not dict or any(key not in keys or type(span) is not list or len(span) != 2
                                           or not all(between(side, 1, 4) for side in span)
@@ -233,27 +276,33 @@ def check_shapes(shapes, graph):
 
 
 def probe_points(graph, layout):
-    """Operations measured on the way of a lane, as (lane, operation): checkProbes of portable-layout.js. The order is
-    the one of MixerSurface.h (lanes of the graph, then operations). The end of a lane is always measured."""
-    chosen = layout.get("interface", {}).get("probes", {})
+    """Operations measured on the way of a lane, as (lane, operation): checkProbes of portable-layout.js. Spectra and added
+    meters share a measure. The order is the one of MixerSurface.h (lanes of the graph, then operations). The end of a lane
+    is always measured."""
+    bricks = layout.get("interface", {})
+    chosen = bricks.get("probes", {})
     if type(chosen) is not dict:
         fail("Mesures du portable invalides")
-    ranks, points, known = {"s": 0, "o": 0}, [], set()
-    for index, lane in enumerate(graph["lanes"]):
-        kind = "s" if lane["kind"] == "source" else "o"
-        key = f"{kind}{ranks[kind]}"
-        ranks[kind] += 1
-        known.add(key)
+
+    def meters(table):
+        return [e for e in table.get("elements", {}).values() if e.get("kind") == "meter"]
+
+    panels = {family for family, style in bricks.get("dsp", {}).items() if meters(style)}
+    placed = [e for page in bricks.get("pages", {}).values() for e in meters(page)]
+    points, lanes = [], lanes_by_key(graph)
+    for index, (key, lane) in enumerate(lanes.items()):
         wanted = chosen.get(key, [])
         if type(wanted) is not list or any(not between(at, -1, len(lane["ops"]) - 1) for at in wanted) or len(
                 set(wanted)) != len(wanted):
             fail(f"Mesures de {lane['name']} invalides")
+        wanted = set(wanted) | {e.get("at", -1) for e in placed if e["lane"] == key} | {
+            i for i, op in enumerate(lane["ops"]) if op.get("family") in panels}
         for at in sorted(at for at in wanted if at >= 0):
-            op = lane["ops"][at]
+            op = lane["ops"][at] if at < len(lane["ops"]) else {"kind": "none"}
             if op["kind"] not in ("input", "laneSum") and ("family" not in op or op["kind"] == "laneSplit"):
                 fail(f"{lane['name']} : aucun traitement à mesurer au rang {at}")
             points.append((index, at))
-    if set(chosen) - known or len(points) > 32:
+    if set(chosen) - set(lanes) or len(points) > 32:
         fail("Mesures du portable invalides")
     return points
 
@@ -331,7 +380,6 @@ def validate_layout(layout, graph, inputs):
         fail("Onglets du portable invalides")
     check_blocks(bricks, graph, tabs)
     check_shapes(bricks.get("shapes", {}), graph)
-    probe_points(graph, layout)
     known = families(graph)
     grid = grid_params(graph)
     dsp = bricks.get("dsp", {})
@@ -357,6 +405,7 @@ def validate_layout(layout, graph, inputs):
             fail(f"Colonnes de {family} invalides")
         if not valid_table(style, grid.get(family, {}), 8, 255, 400):
             fail(f"Cases de {family} invalides")
+        check_elements(style, graph, False)
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):
@@ -379,6 +428,7 @@ def validate_layout(layout, graph, inputs):
         fail("Libellés des réglages invalides")
     if type(bricks.get("sheets", True)) is not bool:
         fail("Affichage des fiches invalide")
+    probe_points(graph, layout)
 
 
 EQ_CONTRACT = HERE.parents[2] / "engine/src/contract/portable-eq.json"

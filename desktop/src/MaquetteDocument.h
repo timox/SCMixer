@@ -386,7 +386,7 @@ public:
     static bool isCaption(const QString &key) { return key.startsWith('#'); }
     QJsonObject captions(const QString &table) const { return this->table(table)["elements"].toObject(); }
     // Writes a caption on free cells. The other elements keep theirs. Returns its key, empty without room.
-    QString addCaption(const QString &id, Rects rects, int columns, const QRect &cells)
+    QString addCaption(const QString &id, Rects rects, int columns, const QRect &cells, const QJsonObject &element = {})
     {
         const auto known = captions(id);
         int number = 1;
@@ -398,7 +398,7 @@ public:
             return {};
         const bool done = settle(id, rects, columns, true, 0, 0, false, [&](QJsonObject &table) {
             auto all = table["elements"].toObject();
-            QJsonObject caption{{"text", QObject::tr("Étiquette")}};
+            auto caption = element.isEmpty() ? QJsonObject{{"text", QObject::tr("Étiquette")}} : element;
             if (cells.size() != QSize(1, 1))
                 caption["span"] = QJsonArray{cells.width(), cells.height()};
             all[key] = caption;
@@ -421,6 +421,23 @@ public:
                 table["elements"] = all;
             },
             qstrcmp(field, "text") ? QString() : QString("caption:%1:%2").arg(id, key));
+    }
+    bool known(const QString &key) const
+    {
+        const auto *owner = family(key.left(key.lastIndexOf('.')));
+        return owner
+            && std::any_of(owner->params.begin(), owner->params.end(), [&](const auto &p) { return p.key == key; });
+    }
+    // Another kind of element on the same cells.
+    bool replaceCaption(const QString &id, const QString &key, QJsonObject element)
+    {
+        return editTable(id, [&](QJsonObject &table) {
+            auto all = table["elements"].toObject();
+            if (const auto span = all[key].toObject()["span"]; span.isArray())
+                element["span"] = span;
+            all[key] = element;
+            table["elements"] = all;
+        });
     }
     bool sizeCaption(const QString &id, Rects rects, int columns, const QString &key, QSize cells)
     {
@@ -978,6 +995,16 @@ public:
                 for (const auto &key : cells.keys())
                     if (!placed.contains(key) && !isCaption(key))
                         cells.remove(key);
+                // A surface keeps its place when both its controls exist here.
+                auto added = style["elements"].toObject();
+                for (const auto &key : added.keys())
+                    if (added[key].toObject()["kind"] == "pad"
+                        && !(known(added[key].toObject()["x"].toString())
+                             && known(added[key].toObject()["y"].toString()))) {
+                        added.remove(key);
+                        cells.remove(key);
+                    }
+                style["elements"] = added;
                 style["cells"] = cells;
                 dsp[from.id] = style;
                 for (const auto &param : mine->params) {
