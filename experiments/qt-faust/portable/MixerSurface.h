@@ -6,6 +6,7 @@
 #pragma once
 #include "Bricks.h"
 #include "ControlPanel.h"
+#include "FilePlayer.h"
 #include "Eq.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -31,6 +32,10 @@ inline QString style()
         "QLabel{background:transparent}"
         "QPushButton,QComboBox,QToolButton{background:#283641;border:1px solid #51616c;border-radius:5px;padding:4px}"
         "QPushButton:checked,QToolButton:checked{background:#8fd3dc;color:#0c1419}"
+        "QSlider::groove:horizontal{height:4px;background:#354550;border-radius:2px}"
+        "QSlider::sub-page:horizontal{background:#8fd3dc;border-radius:2px}"
+        "QSlider::handle:horizontal{width:12px;margin:-4px 0;border-radius:6px;background:#dce7ed}"
+        "QSlider::handle:horizontal:disabled{background:#51616c}"
         "QPushButton:disabled{color:#879299}QTabBar::tab{padding:4px 10px;background:#1b242b}"
         "QTabBar::tab:selected{color:#8fd3dc}QLineEdit{background:#0e161b;border:1px solid #8fd3dc}");
 }
@@ -1134,6 +1139,11 @@ private:
         const int home = homeOf(strip);
         auto box = boxes[home] = column(strip, output);
         auto stack = static_cast<QVBoxLayout *>(box->layout());
+        // A source that is an audio file has its player at the head of its strip.
+        if (row.contains("file")) {
+            files[strip] = new FilePlayer(row["file"]["loop"].toBool());
+            stack->addWidget(files[strip]);
+        }
         const auto points = pointsOf(strip);
         // Alone, the probe of the lane heads its strip. Among others, it takes its place in the order of the sound.
         const bool alone = points == QList<int>{-1};
@@ -1427,6 +1437,11 @@ private:
             controllers = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
             controllers->changed = options.control;
             column->addWidget(controllers, 1);
+            // A portable without MIDI nor OSC may still be played by SuperCollider: nothing to say about controllers.
+            if (!options.keepValues && bricks["control"].toObject()["engines"].toArray().isEmpty()) {
+                controllers->hide();
+                column->addStretch();
+            }
         } else
             column->addStretch();
         auto area = new QScrollArea;
@@ -1479,6 +1494,8 @@ public:
     // Probe at the end of each lane (null when it was removed), then the ones placed on their way, in the order of
     // probe_points (profile_data.py).
     QList<Scope *> scope, pointScope;
+    // Players of the sources that are audio files, by strip.
+    QHash<int, FilePlayer *> files;
     // Meters added by the maquette, by lane for the end of the lane, else by point.
     QList<QList<Meter *>> laneMeters, pointMeters;
     int configured = -1;

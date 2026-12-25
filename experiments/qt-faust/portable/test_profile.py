@@ -2,6 +2,7 @@ import base64
 import copy
 import json
 import os
+import re
 import tempfile
 import unittest
 from contextlib import chdir
@@ -113,6 +114,10 @@ class ProfileTest(unittest.TestCase):
             edits = [
                 lambda g: g["lanes"][0].update(width=17),
                 lambda g: g["lanes"][0].update(inputs=[1]),
+                # An audio file has no physical input, and only says whether it loops: its path stays on the computer.
+                lambda g: g["lanes"][0].update(file=dict(loop=True)),
+                lambda g: g["lanes"][0].update(inputs=[], file=dict(loop=True, path="C:/a.wav")),
+                lambda g: g["lanes"][0].update(inputs=[]),
                 lambda g: g["lanes"][0]["ops"][1].update(bus=4),
                 lambda g: g["lanes"][0]["ops"][1].update(def_=0) or g["lanes"][0]["ops"][1].pop("def"),
                 lambda g: g["lanes"][0]["ops"][1]["args"].update(freq=float("nan")),
@@ -337,6 +342,19 @@ class ProfileTest(unittest.TestCase):
         # Same indices as GraphData.h: the console and the player name a value by its rank.
         self.assertEqual(text.split("controls: #[")[1].split("]")[0].count(",") + 1, len(tables["keys"]))
         self.assertIn("['windowSize',0.2]", text)
+
+    def test_source_read_from_a_file(self):
+        data = default()
+        data["graph"]["lanes"][0].update(inputs=[], file=dict(loop=True))
+        with tempfile.TemporaryDirectory() as folder:
+            generate(json.dumps(data), Path(folder))
+            plan = Path(folder) / "plan.scd"
+            tables = write_plan(data["graph"], [{} for _ in data["graph"]["defs"]], plan)
+            lanes = plan.read_text(encoding="utf-8").split("lanes: #[")[1]
+        # No port nor channel: the next source takes the first ones.
+        self.assertEqual((tables["inputs"][:4], tables["inputCount"]), ([-1, -1, 0, 1], 6))
+        self.assertEqual([lane for lane, _, _, is_input in tables["ports"] if is_input], [1, 2, 3])
+        self.assertEqual(re.findall(r"'source',\d+,\d+,\d+,(-?\d+),", "[" + lanes), ["-1", "0", "2", "4"])
 
     def test_routing_through_a_bus(self):
         graph = copy.deepcopy(default()["graph"])

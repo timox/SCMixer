@@ -100,8 +100,41 @@ public:
             done ? void(busy.remove(output)) : void(busy.insert(output));
             warn();
         };
+        for (auto file = surface.files.cbegin(); file != surface.files.cend(); ++file) {
+            const int lane = file.key();
+            auto *player = file.value();
+            player->chosen = [this, lane, player](const QString &path) {
+                player->setFile(path);
+                open(lane);
+                filed();
+            };
+            player->looped = [this, lane](bool on) {
+                engine.send("/mx/file/loop", {lane, int(on)});
+                filed();
+            };
+            player->played = [this, lane](bool on) { engine.send("/mx/file/play", {lane, int(on)}); };
+            player->sought = [this, lane](double seconds) { engine.send("/mx/file/seek", {lane, seconds}); };
+        }
+        engine.read = [this](int lane, double position, double duration, bool playing) {
+            if (auto *player = surface.files.value(lane))
+                player->at(position, duration, playing);
+        };
+        engine.unread = [this](int lane, const QString &why) {
+            if (auto *player = surface.files.value(lane))
+                player->fail(why);
+        };
         engine.notice = [this](const QString &text) { panel().notice(text); };
         panel().learning = [this](bool on) { engine.send("/mx/midi/learn", {int(on)}); };
+    }
+    // Told when a file or its loop is chosen, to keep them on this computer.
+    std::function<void()> filed = [] { };
+    void open(int lane)
+    {
+        const auto *player = surface.files.value(lane);
+        if (!engine.running() || player->file().isEmpty())
+            return;
+        engine.send("/mx/file/loop", {lane, int(player->loops())});
+        engine.send("/mx/file/open", {lane, player->file()});
     }
     // Joins SuperCollider and the device once both are there, in any order.
     void meet()
@@ -152,11 +185,17 @@ public:
             engine.send("/mx/midi/list");
         map();
         meet();
+        for (auto file = surface.files.cbegin(); file != surface.files.cend(); ++file) {
+            file.value()->setEngine(true);
+            open(file.key());
+        }
     }
     void stopped()
     {
         panel().setRunning(false);
         device.aim(0);
+        for (auto *player : std::as_const(surface.files))
+            player->setEngine(false);
         busy.clear();
         missing.clear();
         warn();

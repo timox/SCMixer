@@ -49,6 +49,8 @@ template<class Layout> struct DevicePanel : QWidget
         fillInputs();
     }
     QMetaObject::Connection inputFilter;
+    // A source of the model is an audio file: no input is needed.
+    bool inputless = false;
     QSpinBox *bufferSize = new QSpinBox;
     QList<QComboBox *> pairs;
     Layout layout;
@@ -109,8 +111,8 @@ template<class Layout> struct DevicePanel : QWidget
         Layout next = layout;
         for (int i = 0; i < next.size(); i++)
             next.first[i] = pairs[i]->currentData().toInt();
-        if (!next.count(true) || !next.count())
-            return "Choisissez au moins une entrée et une sortie.";
+        if ((!next.count(true) && !inputless) || !next.count())
+            return inputless ? "Choisissez au moins une sortie." : "Choisissez au moins une entrée et une sortie.";
         if (next.overlap(true) || next.overlap())
             return "Deux entrées ou deux sorties partagent un canal. Modifiez un port ou choisissez « Non utilisée "
                    "».";

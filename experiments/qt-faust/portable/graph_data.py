@@ -70,10 +70,14 @@ def build_tables(graph, def_controls, points=()):
         width = lane["width"]
         first_input = len(inputs)
         if lane["kind"] == "source":
-            if len(lane.get("inputs", [])) != width:
+            # An audio file is read by SuperCollider: the compiled engine hears a silence.
+            if lane.get("file") is not None:
+                inputs.extend([-1] * width)
+            elif len(lane.get("inputs", [])) != width:
                 raise ValueError(f"« {lane['name']} » : {width} voies pour {len(lane.get('inputs', []))} entrées")
-            inputs.extend(range(logical_in, logical_in + width))
-            logical_in += width
+            else:
+                inputs.extend(range(logical_in, logical_in + width))
+                logical_in += width
         first_op = len(ops)
         for op_index, op in enumerate(lane["ops"]):
             prefix[0] = f"{lane['id']}:{op_index}:"

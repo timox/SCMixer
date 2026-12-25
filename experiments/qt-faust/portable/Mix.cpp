@@ -154,7 +154,7 @@ struct Window : PortableWindow
     HANDLE job = nullptr;
     static QString folder() { return QCoreApplication::applicationDirPath() + "/supercollider"; }
     // One file per model: its name and its steps, which stay the same when a value changes.
-    static QString choices()
+    static QString choices(const QString &kind = "controleurs")
     {
         QCryptographicHash model(QCryptographicHash::Sha256);
         model.addData(QByteArray::fromHex(displayNameHex));
@@ -163,7 +163,7 @@ struct Window : PortableWindow
             for (const QJsonValue op : lane["ops"].toArray())
                 model.addData(op["id"].toString().toUtf8());
         }
-        return QFileInfo(journalPath()).absolutePath() + "/controleurs-" + model.result().toHex().left(12) + ".json";
+        return QFileInfo(journalPath()).absolutePath() + "/" + kind + "-" + model.result().toHex().left(12) + ".json";
     }
     // Engines of the maquette; ports and map of this computer when they were changed here for the same model.
     static QJsonObject controllers(const QJsonObject &saved)
@@ -254,6 +254,29 @@ struct Window : PortableWindow
         // The checks run it themselves (testDevice).
         if (!syntheticTest)
             desk->present(helper(), name);
+        // Files and loops chosen on this computer, by lane.
+        const auto kept = [] {
+            QFile file(choices("fichiers"));
+            return !syntheticTest && file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object()
+                                                                    : QJsonObject();
+        }();
+        for (auto one = surface->files.cbegin(); one != surface->files.cend(); ++one) {
+            const auto saved = kept[QString::fromUtf8(graph::lanes[one.key()].id)].toObject();
+            if (saved.isEmpty())
+                continue;
+            one.value()->setLoop(saved["loop"].toBool());
+            one.value()->setFile(saved["path"].toString());
+        }
+        desk->filed = [this] {
+            QJsonObject all;
+            for (auto one = surface->files.cbegin(); one != surface->files.cend(); ++one)
+                all[QString::fromUtf8(graph::lanes[one.key()].id)]
+                    = QJsonObject{{"path", one.value()->file()}, {"loop", one.value()->loops()}};
+            QSaveFile file(choices("fichiers"));
+            if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(all).toJson()) < 0 || !file.commit())
+                journal("Fichiers non enregistrés · " + file.errorString());
+        };
+        panel->inputless = !surface->files.isEmpty();
         external = [this](bool start) { play(start); };
         // The server opens ASIO itself; the WASAPI path belongs to the compiled engine.
         devices->removeItem(devices->findData(QStringLiteral("wasapi")));
@@ -286,7 +309,11 @@ struct Window : PortableWindow
         options.device = panel;
         const auto base = options.layout.value("interface")["control"].toObject();
         const bool controlled = !base["engines"].toArray().isEmpty();
-        if (controlled) {
+        const auto laneList = options.graph["lanes"].toArray();
+        // SuperCollider reads the audio files, as in SCMixer.
+        const bool reads = std::any_of(laneList.begin(), laneList.end(),
+                                       [](const QJsonValue &lane) { return lane.toObject().contains("file"); });
+        if (controlled || reads) {
             auto ui = options.layout["interface"].toObject();
             ui["control"] = controllers(base);
             options.layout["interface"] = ui;
@@ -299,7 +326,7 @@ struct Window : PortableWindow
                     desk->sync();
             },
             options);
-        if (controlled)
+        if (controlled || reads)
             link(base);
         // Nothing plays before the driver is chosen: the portable opens on its settings.
         surface->tabWidget()->setCurrentIndex(surface->configurationTab());
@@ -343,7 +370,8 @@ static std::vector<int> routedOutputs()
 static std::pair<int, int> faderRoute()
 {
     for (int l = 0; l < graph::laneCount; ++l) {
-        if (graph::lanes[l].kind != graph::Source)
+        // An audio file is silent here: SuperCollider alone reads it.
+        if (graph::lanes[l].kind != graph::Source || graph::inputChannels[graph::lanes[l].inputs] < 0)
             continue;
         for (int s = graph::lanes[l].sends; s < graph::lanes[l].sends + graph::lanes[l].sendCount; ++s) {
             const auto &send = graph::sends[s];
@@ -426,7 +454,8 @@ static bool testAudio(Window &w, Audio &audio)
         reduced = render();
         (*level)->setValueNotify(initialLevel);
     }
-    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0;
+    // Without any physical input, the sources are audio files, silent here: SuperCollider reads them (testEngine).
+    const bool linked = route ? std::abs(full - reduced) > 1e-8 : full > 0 || !graph::inputCount;
     data.values.reset();
     data.pending = false;
     QFile report("audio-test.txt");
@@ -561,7 +590,7 @@ int test(Window &w, bool verifyAudio)
         return 30;
     if (payload["sources"].toArray().size() != inputPorts
         || payload["outputs"].toArray().size() != d.routing.size() - inputPorts
-        || payload["routes"].toArray().isEmpty())
+        || (inputPorts && payload["routes"].toArray().isEmpty()))
         return 16;
     auto stale = payload;
     stale["revision"] = t.revision + 1;
@@ -592,7 +621,7 @@ int test(Window &w, bool verifyAudio)
     t.start = "1234";
     state.remove("clientRoutingErrors");
     // A closed channel of the client is reported.
-    inputs.removeLast();
+    inputs.isEmpty() ? outputs.removeLast() : inputs.removeLast();
     attached();
     state["clientRoutings"] = QJsonArray{t.report()};
     if (t.inspect(state, true).isEmpty())
@@ -634,7 +663,7 @@ int test(Window &w, bool verifyAudio)
             energy += pages[slot][j] * pages[slot][j];
         }
     }
-    if (!(energy > 0))
+    if (!(energy > 0) && graph::inputCount)
         return 4;
     d.close();
     // A restart must never leak even one sample through a muted lane.
@@ -662,7 +691,9 @@ int test(Window &w, bool verifyAudio)
     other.first[1] = 6;
     if (!other.overlap(true))
         return 24;
-    // Exercise the same interleaved path as the WASAPI callback without opening a device.
+    // Exercise the same interleaved path as the WASAPI callback without opening a device. A model made of audio files only
+    // is played by SuperCollider, never by this path.
+    if (graph::inputCount) {
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
@@ -680,7 +711,8 @@ int test(Window &w, bool verifyAudio)
     if (!d.audio)
         return 2;
     d.issue = 0;
-    capture[0] = std::numeric_limits<float>::quiet_NaN();
+    // The first channel that a source reads: channel 1 may be nobody's.
+    capture[d.routing.physical(true, 0) - 1] = std::numeric_limits<float>::quiet_NaN();
     w.wasapi.render(capture.data(), render.data(), 1);
     const int issue = d.issue.exchange(0);
     if (!std::isfinite(render[0]) || issue != 8) {
@@ -688,6 +720,7 @@ int test(Window &w, bool verifyAudio)
         return 31;
     }
     w.wasapi.close();
+    }
     if (!w.grab().save("console.png"))
         return 7;
     // Test a missing driver without instantiating any registered device.
