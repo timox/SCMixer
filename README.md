@@ -65,7 +65,7 @@ Une fois votre circuit audio conçu, choisissez les commandes que l’utilisateu
 
 Ouvrez **Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…**. Organisez les commandes, personnalisez leur apparence, puis exportez le JSON validé pour compiler le module avec GitHub Actions.
 
-Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer ni SuperCollider. Les VST3, le lecteur de fichier et le solo empêchent l’export. La traduction par FaustCollision reste expérimentale. Comparez le rendu avec SCMixer et vérifiez la charge sur votre machine avant un concert.
+Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer ni installation de SuperCollider. MIDI et OSC s’ajoutent dans l’onglet Configuration de la maquette. Les VST3, le lecteur de fichier et le solo empêchent l’export. La traduction par FaustCollision reste expérimentale. Comparez le rendu avec SCMixer et vérifiez la charge sur votre machine avant un concert.
 
 **Version 0.2.45 en développement.** L’éditeur propose les fonctions suivantes.
 
