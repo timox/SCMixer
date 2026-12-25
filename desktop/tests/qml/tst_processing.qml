@@ -487,7 +487,15 @@ Rectangle {
                 mouseMove(surface,1,surface.height-1)
                 tryVerify(() => !!targets.change)
                 compare(targets.change.fields.values,{cutoff:20,drive:0})
-                mouseRelease(surface,1,surface.height-1)
+                // Le retour à la valeur confirmée avant la réponse du moteur n'est pas perdu.
+                mouseMove(surface,surface.width-1,1)
+                compare(view.editQueue["elements/one/values"].fields.values,{cutoff:20000,drive:10})
+                mouseRelease(surface,surface.width-1,1)
+                // Un réglage à pas entier avance d'un pas à chaque flèche.
+                compare(pad.nudge({source:{},position:0.5,confirmedValue:0,stepSize:1,positionToValue:p => Math.round((p-0.5)*24),
+                                   clampValue:v => v},1),1)
+                const sheet = child(pad,"lane-pad-sheet-x")
+                compare(sheet.stage,"lp"); compare(sheet.appliedVariant.id,"fx-one")
                 view.setPad(point,null)
                 tryVerify(() => !inMap(view,"lane-pad-"+point))
             } finally {
