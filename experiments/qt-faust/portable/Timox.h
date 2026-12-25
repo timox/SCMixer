@@ -33,7 +33,8 @@ struct Timox : QObject
     bool active = false, pending = false;
     // The publication sets the number of inputs announced to this process, before its buffers are open.
     bool managing = false;
-    QString start, description;
+    // Reason of the last refusal, kept for the window until the next publication.
+    QString start, description, refusal;
     const int pid = int(GetCurrentProcessId());
     const QString clientId = QString("scmixer-portable-%1").arg(pid);
 
@@ -103,6 +104,7 @@ struct Timox : QObject
         socket.abort();
         start.clear();
         description.clear();
+        refusal.clear();
         status->clear();
         status->hide();
     }
@@ -152,6 +154,7 @@ struct Timox : QObject
     {
         retry->hide();
         pending = false;
+        refusal.clear();
         ++revision;
         const auto token = ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
@@ -162,9 +165,6 @@ struct Timox : QObject
             return;
         }
         journal("WS envoyé · " + QString::fromUtf8(bytes));
-        // The buffers are not open yet: nothing to verify before the next publication.
-        if (managing)
-            return show("Entrées demandées à TimoxVasio…");
         QTimer::singleShot(100, this, [this, token] {
             if (active && token == generation) {
                 pending = true;
@@ -201,10 +201,14 @@ struct Timox : QObject
                     change.stop();
                     retry->show();
                     auto failure = item.toObject()["error"].toObject();
-                    return QString("Publication refusée · %1 · %2")
-                        .arg(failure["code"].toString(), failure["message"].toString());
+                    refusal = QString("Publication refusée · %1 · %2")
+                                  .arg(failure["code"].toString(), failure["message"].toString());
+                    return refusal;
                 }
             }
+            // The buffers are not open yet: only a refusal can be read.
+            if (managing)
+                return {};
         }
         QJsonObject client;
         for (auto item : state["virtualDrivers"].toArray()) {
@@ -319,6 +323,8 @@ struct Timox : QObject
                 show(description);
                 return;
             }
+            if (verify && managing)
+                return show("Entrées demandées à TimoxVasio…");
             if (verify) {
                 retry->hide();
                 pending = false;

@@ -83,10 +83,12 @@ ColumnLayout {
             if (error)
                 return;
             const latest = LaneMap.keepReread(data, lanes, Object.keys(reread));
-            if (JSON.stringify(lanes) !== JSON.stringify(latest))
-                lanes = latest;
+            if (JSON.stringify(lanes) !== JSON.stringify(latest.lanes))
+                lanes = latest.lanes;
             forgetActiveHidden(null);
             checkUndo();
+            if (!latest.ordered)
+                refresh();
         });
     }
     function updateOffer(data) {

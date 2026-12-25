@@ -406,10 +406,16 @@ test('mise à jour par couloir : révision connue ignorée, couloir retiré, des
     // Une liste complète partie avant la relecture d'un couloir ne ramène ni son ancien état, ni un couloir retiré.
     const newer = Object.assign({}, lanes[0], {revision: lanes[0].revision + 1, name: 'Récent'});
     const kept = Map_.keepReread(lanes, [newer, ...lanes.slice(1).filter((l) => l.id !== 'b')], ['a', 'b']);
-    assert.equal(kept.find((l) => l.id === 'a').name, 'Récent');
-    assert.equal(kept.some((l) => l.id === 'b'), false);
+    assert.equal(kept.lanes.find((l) => l.id === 'a').name, 'Récent');
+    assert.equal(kept.lanes.some((l) => l.id === 'b'), false);
+    assert.equal(kept.ordered, true);
     const ahead = lanes.map((l) => l.id === 'a' ? Object.assign({}, l, {revision: 9}) : l);
-    assert.equal(Map_.keepReread(ahead, lanes, ['a']).find((l) => l.id === 'a').revision, 9);
+    assert.equal(Map_.keepReread(ahead, lanes, ['a']).lanes.find((l) => l.id === 'a').revision, 9);
+    // Même révision, destinations proposées différentes : la liste complète reste, et une nouvelle lecture tranche.
+    const offered = lanes.map((l) => l.id === 'a' ? Object.assign({}, l, {destinationTargets: ['bus']}) : l);
+    const equal = Map_.keepReread(offered, lanes, ['a']);
+    assert.deepEqual(equal.lanes.find((l) => l.id === 'a').destinationTargets, ['bus']);
+    assert.equal(equal.ordered, false);
     assert.deepEqual(Map_.removeLane(lanes, 'b').lanes.map((l) => l.id), ['a', 'master']);
     const s = split('a', 2);
     const nested = [source_('a', s.steps), ...s.lanes, master()];

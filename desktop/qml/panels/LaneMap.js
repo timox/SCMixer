@@ -57,12 +57,18 @@ function rootId(lanes, laneId) {
     return lane?.id ?? laneId
 }
 
-// Liste complète reçue après la relecture de certains couloirs : ceux-ci gardent leur état le plus récent, retrait compris.
+// Liste complète reçue après la relecture de certains couloirs : ceux-ci gardent leur révision la plus récente, retrait
+// compris. À révision égale, les champs calculés (destinations proposées) ne disent pas quelle lecture est la dernière :
+// la liste complète l'emporte et « ordered » vaut false, une nouvelle lecture les départage.
 function keepReread(list, lanes, ids) {
-    return ids.reduce((next, id) => {
-        const lane = lanes.find(l => l.id === id)
-        return (lane ? mergeLane(next, lane) : removeLane(next, id)).lanes
-    }, list)
+    let next = list, ordered = true
+    for (const id of ids) {
+        const lane = lanes.find(l => l.id === id), read = list.find(l => l.id === id)
+        if (!lane) next = removeLane(next, id).lanes
+        else if (read?.revision !== lane.revision) next = mergeLane(next, lane).lanes
+        else if (JSON.stringify(read) !== JSON.stringify(lane)) ordered = false
+    }
+    return {lanes: next, ordered}
 }
 
 // Couloir relu (GET /api/lanes/:id) appliqué sur la liste : rend la nouvelle liste et le couloir racine
