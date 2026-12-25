@@ -123,6 +123,8 @@ struct PortableWindow : QWidget
                 warning.stop();
                 busy = false;
                 opened = active;
+                // Inputs refused by TimoxVasio: its reason explains the count read from the driver.
+                const auto refused = error.isEmpty() || timox.refusal.isEmpty() ? QString() : " · " + timox.refusal;
                 if (!opened) {
                     timox.reset();
                     if (isTimox()) {
@@ -132,7 +134,7 @@ struct PortableWindow : QWidget
                     }
                 }
                 if (!error.isEmpty())
-                    message(error);
+                    message(error + refused);
                 else if (!opened)
                     message("Arrêté");
                 else {
