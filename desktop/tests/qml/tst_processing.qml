@@ -436,6 +436,67 @@ Rectangle {
             }
         }
 
+        // Les éléments de la maquette portable se trouvent aussi dans la bibliothèque des couloirs.
+        function test_libraryMeterAndPad() {
+            const effect = (id,values) => ({id,stage:"lp",type:"processing",custom:true,model:"fx",settings:{},
+                variant:{id:"fx-"+id,name:"Effet",controls:[{name:"cutoff",min:20,max:20000,default:1000,scale:"log"},
+                                                           {name:"drive",min:0,max:10,default:2}],values}})
+            const lane = {id:"elements",kind:"bus",width:2,name:"Bus",revision:1,library:[],
+                          steps:[effect("one",{cutoff:200,drive:5})]}
+            targets.laneData = [lane]; targets.change = null
+            openMap()
+            const view = laneView(), point = "elements@one"
+            try {
+                view.openLane("elements")
+                const row = view.rowOf("elements"), offers = view.toolOffers(row)
+                view.insert(row, offers.find(o => o.type === "meter"), "one")
+                tryVerify(() => !!inMap(view,"lane-meter-"+point))
+                const meter = inMap(view,"lane-meter-"+point)
+                verify(meter.visible)
+                compare(tab.modelProbes(),[{point,mode:"meter"}])
+                fakeApi.eventReceived("laneSpectrum",{point,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-6})
+                tryCompare(meter,"levels",[-20,-40])
+                compare(meter.heldPeakDb,-6)
+                compare(inMap(view,"lane-meter-bar-0").rmsDb,-20)
+                // Une barre par canal, côte à côte, sur toute la hauteur de la carte.
+                tryVerify(() => inMap(view,"lane-meter-bar-0").height > 50)
+                verify(inMap(view,"lane-meter-bar-1").parent.x >= inMap(view,"lane-meter-bar-0").parent.x + inMap(view,"lane-meter-bar-0").width)
+                fakeApi.eventReceived("laneSpectrum",{point,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-30})
+                compare(meter.heldPeakDb,-6)
+
+                view.insert(row, offers.find(o => o.type === "pad"), "one")
+                tryVerify(() => !!inMap(view,"lane-pad-"+point))
+                const pad = inMap(view,"lane-pad-"+point), surface = inMap(view,"lane-pad-surface-"+point)
+                compare(pad.across.key,"cutoff"); compare(pad.up.key,"drive")
+                fuzzyCompare(surface.px,1/3,0.001); fuzzyCompare(surface.py,0.5,0.001)
+                tryVerify(() => surface.width > 50 && surface.height > 20)
+                waitForPolish(view); waitForRendering(view)
+                view.laneMapCanvas.fit(); wait(300)
+                waitForPolish(view); waitForRendering(view)
+                testBridge.captureMeasures(root.Window.window,"elements")
+                // Un geste règle les deux axes en une demande, et survit à la confirmation du moteur.
+                mousePress(surface,surface.width-1,1)
+                compare(targets.change.step,"one")
+                compare(targets.change.fields.values,{cutoff:20000,drive:10})
+                const confirmed = Object.assign({},lane,{revision:2,steps:[effect("one",{cutoff:20000,drive:10})]})
+                targets.laneData = [confirmed]
+                targets.change.done({lane:confirmed},"")
+                tryVerify(() => pad.across.value === 20000)
+                verify(inMap(view,"lane-pad-"+point) === pad)
+                targets.change = null
+                mouseMove(surface,1,surface.height-1)
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields.values,{cutoff:20,drive:0})
+                mouseRelease(surface,1,surface.height-1)
+                view.setPad(point,null)
+                tryVerify(() => !inMap(view,"lane-pad-"+point))
+            } finally {
+                view.setPad(point,null)
+                view.setSpectrumPoint(point,false)
+                root.standalone = true
+            }
+        }
+
         function test_modelProbesWithoutMap() {
             const before = tab.modelProbes()
             const rows = [{point:"pair-9@entry", mode:"history", channels:"all", fields:["peakDb"]},

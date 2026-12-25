@@ -23,7 +23,7 @@ Item {
         const channels = JSON.parse(probes.spectrumChannels)
         const fields = JSON.parse(probes.spectrumFields)
         return Object.keys(points).filter(p => points[p]).map(p => {
-            const row = {point:p, mode:points[p] === "history" ? "history" : "spectrum"}
+            const row = {point:p, mode:["history", "meter"].includes(points[p]) ? points[p] : "spectrum"}
             if (channels[p]) row.channels = channels[p]
             if (Array.isArray(fields[p])) row.fields = fields[p]
             return row
@@ -32,7 +32,7 @@ Item {
     function restoreProbes(rows) {
         const points = {}, channels = {}, fields = {}
         for (const row of rows) {
-            points[row.point] = row.mode === "history" ? "history" : true
+            points[row.point] = ["history", "meter"].includes(row.mode) ? row.mode : true
             if (row.channels) channels[row.point] = row.channels
             if (row.fields) fields[row.point] = row.fields
         }

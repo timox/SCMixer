@@ -54,13 +54,26 @@ Item {
         const node = map?.nodes.find(n => n.id === id)
         if (node?.step) return view.title(view.lanes.find(l=>l.id === node.owner) ?? lane, node.step)
         if (node?.kind === "physical") return qsTr("Sorties physiques")
-        return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : lane?.name || id)
+        return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : node?.kind === "pad" ? qsTr("Surface X/Y") : lane?.name || id)
     }
     objectName: "lane-map-lane-" + laneId
     visible: !!map
     width: layout.width + 2 * pad
     height: layout.height + chrome + pad
 
+    // Une tuile vit tant que son nœud existe : chaque confirmation du moteur recalcule la carte, et recréer les tuiles
+    // couperait le geste en cours sur l'une d'elles. Un nœud retiré garde sa description jusqu'à la fin de sa tuile.
+    property var nodesById: ({})
+    property var nodeIds: []
+    function keepNodes() {
+        const nodes = map?.nodes ?? [], next = {}, ids = nodes.map(n => n.id)
+        for (const id of nodeIds) next[id] = nodesById[id]
+        for (const n of nodes) next[n.id] = n
+        nodesById = next
+        if (JSON.stringify(ids) !== JSON.stringify(nodeIds)) nodeIds = ids
+    }
+    onMapChanged: keepNodes()
+    Component.onCompleted: keepNodes()
     // Boîte d'un nœud en coordonnées de la surface (liens entre les couloirs).
     function nodeBox(id) {
         const p = layout.positions[id]
@@ -449,10 +462,11 @@ Item {
 
         // Nœuds.
         Repeater {
-            model: laneItem.map?.nodes ?? []
+            model: laneItem.nodeIds
             delegate: Item {
                 id: node
-                required property var modelData
+                required property int index
+                readonly property var modelData: laneItem.nodesById[laneItem.nodeIds[index]]
                 readonly property var place: laneItem.layout.positions[modelData.id] || ({x: 0, y: 0, w: 0, h: 0})
                 readonly property var row: laneItem.view.rowOf(modelData.owner)
                 readonly property bool io: LaneMap.isIo(modelData)
@@ -465,7 +479,8 @@ Item {
                 Loader {
                     anchors.fill: parent
                     sourceComponent: node.io ? portalNode : LaneMap.isBar(node.modelData) ? barNode : node.modelData.kind === "bypassed" ? pillNode
-                                     : node.modelData.kind === "beat" ? beatNode : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode : cardNode
+                                     : node.modelData.kind === "beat" ? beatNode : node.modelData.kind === "spectrum" ? spectrumNode : node.modelData.kind === "note" ? noteNode
+                                     : node.modelData.kind === "pad" ? padNode : cardNode
                 }
                 Component {
                     id: noteNode
@@ -592,6 +607,15 @@ Item {
                             onActiveTranslationChanged: if (active) laneItem.moveNode(node.modelData.id, Qt.point(
                                 centroid.scenePosition.x - centroid.scenePressPosition.x, centroid.scenePosition.y - centroid.scenePressPosition.y))
                         }
+                    }
+                }
+                Component {
+                    id: padNode
+                    LaneMapPad {
+                        view: laneItem.view
+                        node: node.modelData
+                        onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
+                        onDragEnded: laneItem.releaseNode(node.modelData.id)
                     }
                 }
                 Component {

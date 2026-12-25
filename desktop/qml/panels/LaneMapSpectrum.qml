@@ -41,6 +41,7 @@ Rectangle {
         return unit ? text + " " + unit : text;
     }
     readonly property bool historyMode: view.spectrumPoints[node.point] === "history"
+    readonly property bool meterMode: view.spectrumPoints[node.point] === "meter"
     readonly property string positionName: after ? qsTr("après %1").arg(view.title(lane, after))
                                                 : lane?.kind === "band" ? qsTr("en entrée de bande") : qsTr("en entrée du couloir")
     readonly property var pair: {
@@ -60,7 +61,7 @@ Rectangle {
     readonly property string channelText: pair?.first ? qsTr("Entrées %1 · ").arg(view.channelRange(pair.first,2))
                                                    : pair?.sum ? qsTr("Sortie de somme · 1–2 · ") : channels ? qsTr("Can. %1 · ").arg(view.channelRange(channels.first, channels.width))
                                                    : lane?.width > 2 ? qsTr("Tous · ") : ""
-    readonly property string caption: channelText + (historyMode ? qsTr("Spectrogramme · %1") : qsTr("Mesures · %1")).arg(positionName)
+    readonly property string caption: channelText + (historyMode ? qsTr("Spectrogramme · %1") : meterMode ? qsTr("Vumètre · %1") : qsTr("Mesures · %1")).arg(positionName)
     activeFocusOnTab: true
     Keys.onReturnPressed: details.open()
     Keys.onSpacePressed: details.open()
@@ -91,6 +92,11 @@ Rectangle {
         LaneMapMenuItem {
             text: probe.historyMode ? qsTr("Afficher le spectre instantané") : qsTr("Afficher le spectrogramme")
             onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.historyMode ? true : "history")
+        }
+        LaneMapMenuItem {
+            objectName: "lane-menu-meter-" + probe.node.point
+            text: probe.meterMode ? qsTr("Afficher le spectre instantané") : qsTr("Afficher le vumètre")
+            onTriggered: probe.view.setSpectrumPoint(probe.node.point, probe.meterMode ? true : "meter")
         }
         LaneMapMenuItem {
             text: qsTr("Comparer les sondes…")
@@ -156,7 +162,7 @@ Rectangle {
         Text {
             objectName: "lane-spectrum-levels-" + probe.node.point
             Layout.fillWidth: true
-            visible: !!probe.frame && !probe.view.compactCards && probe.selected.length > 0
+            visible: !!probe.frame && !probe.view.compactCards && !probe.meterMode && probe.selected.length > 0
             text: {
                 if (!visible) return "";
                 const lines = [];
@@ -175,7 +181,7 @@ Rectangle {
         RowLayout {
             objectName: "lane-channel-levels"
             Layout.fillWidth: true
-            visible: !probe.view.compactCards && probe.levels.length > 0
+            visible: !probe.view.compactCards && !probe.meterMode && probe.levels.length > 0
             spacing: Theme.space1
             Repeater {
                 model: probe.levels.length
@@ -210,10 +216,20 @@ Rectangle {
         LaneSpectrum {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !probe.view.compactCards && !probe.historyMode
+            visible: !probe.view.compactCards && !probe.historyMode && !probe.meterMode
             bands: probe.bands
             bandsHz: probe.view.spectrumBandsHz
             barColor: Theme.accent
+        }
+        LaneMapMeter {
+            objectName: "lane-meter-" + probe.node.point
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !probe.view.compactCards && probe.meterMode
+            // Sans mesure, les barres restent à vide : l'emplacement du vumètre se voit.
+            levels: probe.levels.length ? probe.levels : Array(probe.channels?.width ?? probe.lane?.width ?? 2).fill(-120)
+            peakDb: probe.frame?.peakDb ?? NaN
+            channelName: index => probe.channelName(index)
         }
         ProbeHistoryImage {
             objectName: "lane-spectrogram-" + probe.node.point

@@ -208,6 +208,8 @@ qt_add_qml_module(scmixer
         qml/panels/LaneMapMenus.qml
         qml/panels/LaneMapPill.qml
         qml/panels/LaneMapBar.qml
+        qml/panels/LaneMapMeter.qml
+        qml/panels/LaneMapPad.qml
         qml/panels/LaneMapSpectrum.qml
         qml/panels/ProbeHistoryImage.qml
         qml/panels/ProbeAnalysis.js
