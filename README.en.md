@@ -78,6 +78,24 @@ Extract the entire archive. The Windows x64 application runs without SCMixer or 
 
 [Test or publish a model (FR)](models/README.md) · [Build guide in French](docs/preparer-une-maquette-portable.md) · [Interactive example](https://timox.github.io/scmixer/module/) · [Linux measurements and limitations](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
+**Development builds after 0.2.45** add two grids for arranging controls within a panel and strips, bands, buses and outputs within a tab. They also add title variables and new fader and switch styles.
+
+### Build a Windows application with GitHub Actions
+
+**A test build in a public repository is visible.** Signed-in users can download the ZIP, including the model and source files. Set up a private repository first for confidential models.
+
+- **One-off build.** In the public 0.2.44 release, export the JSON and follow the [manual build guide (FR)](docs/console-mix.md#compiler-une-console-windows-depuis-scmixer). From 0.2.45, **Exporter → Lancer la compilation Windows** sends the validated graph and layout as compressed JSON directly to the [one-off workflow](.github/workflows/portable.yml). It commits no files to Git. The default target is `timox/SCMixer` on `main`. A manual run without JSON uses the default four-deck model.
+- **Published models.** To version a model, add the exported JSON to [models/](models/README.md). In **Actions → SCMixer · Modèles publiés → Run workflow**, enter one name, several comma-separated names or `all`. Adding the file does not start a build.
+
+After a successful run, download each model’s ZIP under **Artifacts**. Archives expire according to the GitHub Actions retention policy. Neither workflow creates a release or a draft.
+
+### Use your own private repository
+
+1. Create an independent private GitHub repository and copy the full SCMixer source tree, including `.github/workflows/`. A fork of the public repository stays public.
+2. Check the **Private** badge, enable GitHub Actions and verify that `.github/workflows/portable.yml` is on the default branch.
+3. To start a build from the editor, create a fine-grained token scoped to that repository with **Actions → Read and write**. In **Exporter → Réglages GitHub…**, enter the token, `owner/repository` and branch. [Settings and environment variable precedence (FR)](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
+4. Check the destination before sending the model. Use **Exporter → Ouvrir la compilation Windows** to follow the run in your private repository.
+
 ## SC-DSP · shared dictionary
 
 SCMixer 0.2.44 ships with all 41 effects from [SC-DSP 1.4.1](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json). The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms.
