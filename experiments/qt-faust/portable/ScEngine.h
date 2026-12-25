@@ -39,6 +39,8 @@ public:
     std::function<void(const QStringList &inputs, const QStringList &outputs)> ports;
     std::function<void(const QString &type, int channel, int number)> seen;
     std::function<void(const QString &text)> notice, log;
+    // Ports that could not be opened, after each choice: empty when all of them are.
+    std::function<void(const QString &ports)> opening;
     // An output of the list was opened, or another program holds it.
     std::function<void(int output, bool done)> opened;
 
@@ -335,6 +337,8 @@ private:
                 ports(names.mid(0, a[0].toInt()), names.mid(a[0].toInt()));
             } else if (path == "/mx/midi/seen" && seen)
                 seen(a.value(0).toString(), a.value(1).toInt(), a.value(2).toInt());
+            else if (path == "/mx/midi/state" && opening)
+                opening(a.value(0).toString());
             else if (path == "/mx/notice" && notice)
                 notice(a.value(0).toString());
         }

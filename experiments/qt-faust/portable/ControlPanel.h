@@ -21,7 +21,7 @@ class ControlPanel : public QWidget
     QComboBox *type, *mode;
     QSpinBox *channel, *number;
     QPushButton *learn = nullptr;
-    QLabel *shared, *note;
+    QLabel *shared, *note, *portState;
     QGroupBox *chosen;
     bool filling = false;
 
@@ -229,6 +229,12 @@ public:
             });
         }
         column->addWidget(ports);
+        portState = new QLabel;
+        portState->setObjectName("control-port-state");
+        portState->setTextFormat(Qt::PlainText);
+        portState->setWordWrap(true);
+        portState->hide();
+        column->addWidget(portState);
 
         addresses = new QWidget;
         auto addressRow = new QHBoxLayout(addresses);
@@ -417,6 +423,12 @@ public:
         filling = false;
         if (in.isEmpty() && midi->isChecked())
             say(tr("Aucune entrée MIDI sur cet ordinateur. Après un branchement, arrêtez puis relancez l’audio."));
+    }
+    // State of the chosen ports, on its own line: other messages do not erase it, and it goes when they all open.
+    void setPortState(const QString &text)
+    {
+        portState->setText(text);
+        portState->setVisible(!text.isEmpty());
     }
     void setRunning(bool running)
     {

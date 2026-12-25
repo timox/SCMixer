@@ -20,6 +20,8 @@ class ScDesk
     // Outputs of the computer, and the ranks another program holds.
     QStringList outputs;
     QSet<int> busy;
+    // Ports the player could not open.
+    QString missing;
 
     // Outputs before the chosen ones are opened with them: only those chosen are worth a word.
     void warn()
@@ -28,9 +30,10 @@ class ScDesk
         const auto chosen = panel().state()["outputs"].toArray();
         for (const int rank : std::as_const(busy))
             if (const auto name = outputs.value(rank); !name.isEmpty() && chosen.contains(name))
-                names << name;
-        if (!names.isEmpty())
-            panel().notice(QObject::tr("Sortie MIDI occupée par un autre logiciel · %1").arg(names.join(", ")));
+                names << QObject::tr("%1 (occupé)").arg(name);
+        if (!missing.isEmpty())
+            names.prepend(missing);
+        panel().setPortState(names.isEmpty() ? QString() : QObject::tr("Non ouvert : %1").arg(names.join(", ")));
     }
 
     void table(const Binding &one)
@@ -78,6 +81,10 @@ public:
             warn();
         };
         engine.seen = [this](const QString &type, int channel, int number) { panel().learned(type, channel, number); };
+        engine.opening = [this](const QString &ports) {
+            missing = ports;
+            warn();
+        };
         engine.opened = [this](int output, bool done) {
             done ? void(busy.remove(output)) : void(busy.insert(output));
             warn();
@@ -105,13 +112,21 @@ public:
         sent = initial;
         used = {};
         busy.clear();
+        missing.clear();
+        warn();
         panel().setRunning(true);
         sync();
         if (on("midi"))
             engine.send("/mx/midi/list");
         map();
     }
-    void stopped() { panel().setRunning(false); }
+    void stopped()
+    {
+        panel().setRunning(false);
+        busy.clear();
+        missing.clear();
+        warn();
+    }
     bool on(const char *name) const { return panel().state()["engines"].toArray().contains(QLatin1String(name)); }
     void openMidi()
     {

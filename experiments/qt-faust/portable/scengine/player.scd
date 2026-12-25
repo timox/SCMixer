@@ -14,7 +14,7 @@
  *
  * Console vers script : /mx/set indice valeur …, /mx/midi/list, /mx/midi/open, /mx/midi/learn, /mx/map/…, /mx/osc/open,
  * /mx/sync, /mx/quit. Script vers console : /mx/hello, /mx/ready, /mx/fail, /mx/changed indice valeur, /mx/frame rang mesures,
- * /mx/midi/devices, /mx/midi/seen, /mx/synced, /mx/notice.
+ * /mx/midi/devices, /mx/midi/state ports non ouverts, /mx/midi/seen, /mx/synced, /mx/notice.
  * Un réglage est une valeur du graphe (graph::values) : même indice et même unité des deux côtés.
  */
 (
@@ -332,7 +332,7 @@ own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sortie
         if(linux) { try { out.connect(at) } };
         midiOuts.add((out: out, device: portDevice.(MIDIClient.destinations[at], name))) } };
     tables.keys.do { |index| publish.(index, nil) };
-    if(refused.notEmpty) { ui.sendMsg('/mx/notice', "MIDI · Non ouvert : " ++ refused.join(", ")) };
+    ui.sendMsg('/mx/midi/state', refused.join(", "));
   } { |error| ui.sendMsg('/mx/notice', "MIDI indisponible · " ++ error.errorString) } } });
 own.('/mx/midi/learn', { |args| learning = args[0].asInteger != 0 });
 own.('/mx/quit', { quit.value });
