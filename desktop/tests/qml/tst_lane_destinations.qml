@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml/panels"
+import "../../qml/panels/LanePresentation.js" as Presentation
 
 Item {
     width: 650
@@ -23,6 +24,11 @@ Item {
     TestCase {
         name: "LaneDestinations"
         when: windowShown
+        function test_removedLane() {
+            const lanes = [{name: "aaa", kind: "bus", id: "new"}]
+            compare(Presentation.destinationName({kind: "lane", laneId: "new"}, lanes), "aaa")
+            compare(Presentation.destinationName({kind: "lane", laneId: "d044f4f5"}, lanes), "Couloir retiré")
+        }
         function test_channelKeyboard() {
             dialog.open()
             tryCompare(dialog, "opened", true)

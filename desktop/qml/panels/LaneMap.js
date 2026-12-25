@@ -57,6 +57,20 @@ function rootId(lanes, laneId) {
     return lane?.id ?? laneId
 }
 
+// Liste complète reçue après la relecture de certains couloirs : ceux-ci gardent leur révision la plus récente, retrait
+// compris. À révision égale, les champs calculés (destinations proposées) ne disent pas quelle lecture est la dernière :
+// la liste complète l'emporte et « ordered » vaut false, une nouvelle lecture les départage.
+function keepReread(list, lanes, ids) {
+    let next = list, ordered = true
+    for (const id of ids) {
+        const lane = lanes.find(l => l.id === id), read = list.find(l => l.id === id)
+        if (!lane) next = removeLane(next, id).lanes
+        else if (read?.revision !== lane.revision) next = mergeLane(next, lane).lanes
+        else if (JSON.stringify(read) !== JSON.stringify(lane)) ordered = false
+    }
+    return {lanes: next, ordered}
+}
+
 // Couloir relu (GET /api/lanes/:id) appliqué sur la liste : rend la nouvelle liste et le couloir racine
 // touché, ou changed:false quand la révision est déjà connue et le contenu identique.
 function mergeLane(lanes, lane) {
@@ -96,6 +110,14 @@ function relatedLanes(previous, lane) {
         if (d?.kind === "lane" && d.laneId) ids.add(d.laneId)
     const before = JSON.stringify(previous?.destinations || []), after = JSON.stringify(lane?.destinations || [])
     return before === after ? [] : Array.from(ids)
+}
+
+// Les destinations proposées à tous les couloirs dépendent des transits : un transit créé, retiré, élargi ou
+// réacheminé (boucles) demande de relire l'ensemble.
+function targetsChanged(previous, lane) {
+    if ((lane || previous)?.kind !== "bus") return false
+    return !previous || !lane || previous.width !== lane.width
+        || JSON.stringify(previous.destinations) !== JSON.stringify(lane.destinations)
 }
 
 // Une étape « ajoutée » par l'utilisateur (au-delà de la chaîne fixe).

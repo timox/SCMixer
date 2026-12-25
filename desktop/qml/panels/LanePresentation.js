@@ -63,7 +63,8 @@ function destinationId(d) {
 }
 function destinationName(d, lanes) {
     if (d.kind === "physical") return qsTr("Canaux %1–%2").arg(d.firstChannel).arg(d.firstChannel+d.width-1)
-    return lanes.find(l=>l.id===d.laneId)?.name || d.label || d.laneId
+    const lane = lanes.find(l=>l.id===d.laneId)
+    return lane ? lane.name || d.label || d.laneId : d.label || qsTr("Couloir retiré")
 }
 // The choice also carries presentation and refusal metadata. Only routing fields belong in the command.
 function destination(d) {

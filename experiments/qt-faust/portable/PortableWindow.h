@@ -62,6 +62,11 @@ struct PortableWindow : QWidget
             for (int i = 0; i < driver.routing.size(); i++)
                 journal(QString("Port %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
+        driver.widen = {};
+        if (start && isTimox())
+            driver.widen = [this] {
+                QMetaObject::invokeMethod(this, [this] { timox.reserve(); });
+            };
         auto id = devices->currentData().toUuid();
         const bool useWasapi = panel->wasapi();
         const auto input = panel->wasapiInput->currentData().toString();
@@ -118,6 +123,8 @@ struct PortableWindow : QWidget
                 warning.stop();
                 busy = false;
                 opened = active;
+                // Inputs refused by TimoxVasio: its reason explains the count read from the driver.
+                const auto refused = error.isEmpty() || timox.refusal.isEmpty() ? QString() : " · " + timox.refusal;
                 if (!opened) {
                     timox.reset();
                     if (isTimox()) {
@@ -127,7 +134,7 @@ struct PortableWindow : QWidget
                     }
                 }
                 if (!error.isEmpty())
-                    message(error);
+                    message(error + refused);
                 else if (!opened)
                     message("Arrêté");
                 else {

@@ -1422,6 +1422,20 @@ Rectangle {
                 mouseClick(inMap(view,"lane-card-bypass-map-eq"))
                 compare(targets.change.step,"map-eq"); compare(targets.change.fields,{bypass:true})
                 verify(!view.hiddenSteps["map-master/map-eq"])
+                // Un transit retiré puis recréé : les destinations proposées aux autres couloirs suivent, sans l'ancien.
+                const targeted = (bus) => mapLanes().map(l => l.kind === "source" ? Object.assign({}, l, {destinationTargets:
+                    (bus ? [{kind:"lane",laneId:bus}] : []).concat([{kind:"lane",laneId:"map-master"}])}) : l)
+                    .concat(bus ? [{id:bus,kind:"bus",name:"aaa",revision:1,width:2,steps:[],destinations:[]}] : [])
+                const offered = () => view.lanes.find(l => l.kind === "source").destinationTargets?.map(d => d.laneId).join()
+                for (const bus of ["bus-old", "", "bus-new"]) {
+                    const gone = view.lanes.find(l => l.kind === "bus")?.id
+                    targets.laneData = targeted(bus)
+                    fakeApi.eventReceived("lanes.changed", {laneId: bus || gone, revision: bus ? 1 : 1e9})
+                    tryVerify(() => offered() === (bus ? bus + "," : "") + "map-master")
+                }
+                targets.laneData = mapLanes()
+                view.refresh()
+                tryVerify(() => !view.lanes.some(l => l.kind === "bus"))
                 // Réactivée ailleurs (preset, API), l'étape cachée réapparaît et son masquage est oublié.
                 const lanes=mapLanes()
                 lanes[1]=Object.assign({},lanes[1],{revision:2,steps:lanes[1].steps.map(s=>s.id==="map-hp"?Object.assign({},s,{bypass:false}):s)})

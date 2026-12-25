@@ -31,7 +31,10 @@ struct Timox : QObject
     QTimer change;
     int generation = 0, revision = 0;
     bool active = false, pending = false;
-    QString start, description;
+    // The publication sets the number of inputs announced to this process, before its buffers are open.
+    bool managing = false;
+    // Reason of the last refusal, kept for the window until the next publication.
+    QString start, description, refusal;
     const int pid = int(GetCurrentProcessId());
     const QString clientId = QString("scmixer-portable-%1").arg(pid);
 
@@ -95,12 +98,13 @@ struct Timox : QObject
     void reset()
     {
         retry->hide();
-        active = pending = false;
+        active = pending = managing = false;
         ++generation;
         change.stop();
         socket.abort();
         start.clear();
         description.clear();
+        refusal.clear();
         status->clear();
         status->hide();
     }
@@ -113,14 +117,25 @@ struct Timox : QObject
     {
         QJsonArray sources, outputs, routes;
         describe(data, routing, sources, outputs, routes);
-        return {{"clientId", clientId},  {"processId", pid},
-                {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
-                {"displayName", title},  {"revision", revision},
-                {"sources", sources},    {"outputs", outputs},
-                {"routes", routes}};
+        QJsonObject payload{
+            {"clientId", clientId},  {"processId", pid},
+            {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
+            {"displayName", title},  {"revision", revision},
+            {"sources", sources},    {"outputs", outputs},
+            {"routes", routes}};
+        if (managing)
+            payload["manageInputs"] = true;
+        return payload;
     }
-    void attach()
+    // Called while the driver opens with too few inputs.
+    void reserve()
     {
+        reset();
+        attach(true);
+    }
+    void attach(bool manage = false)
+    {
+        managing = manage;
         ++generation;
         status->show();
         FILETIME created{}, exited{}, kernel{}, user{};
@@ -130,6 +145,8 @@ struct Timox : QObject
         }
         start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);
         active = true;
+        if (socket.state() == QAbstractSocket::ConnectedState)
+            return publish();
         show("Connexion WebSocket /api/v1/ws · vasio.api.v1…");
         socket.open(wsUrl, handshake());
     }
@@ -137,6 +154,7 @@ struct Timox : QObject
     {
         retry->hide();
         pending = false;
+        refusal.clear();
         ++revision;
         const auto token = ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
@@ -183,10 +201,14 @@ struct Timox : QObject
                     change.stop();
                     retry->show();
                     auto failure = item.toObject()["error"].toObject();
-                    return QString("Publication refusée · %1 · %2")
-                        .arg(failure["code"].toString(), failure["message"].toString());
+                    refusal = QString("Publication refusée · %1 · %2")
+                                  .arg(failure["code"].toString(), failure["message"].toString());
+                    return refusal;
                 }
             }
+            // The buffers are not open yet: only a refusal can be read.
+            if (managing)
+                return {};
         }
         QJsonObject client;
         for (auto item : state["virtualDrivers"].toArray()) {
@@ -301,6 +323,8 @@ struct Timox : QObject
                 show(description);
                 return;
             }
+            if (verify && managing)
+                return show("Entrées demandées à TimoxVasio…");
             if (verify) {
                 retry->hide();
                 pending = false;
