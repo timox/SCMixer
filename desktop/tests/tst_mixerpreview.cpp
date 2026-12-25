@@ -2596,6 +2596,26 @@ private slots:
         QCOMPARE(editor->document.tab(vcf), 1);
         drop(bar, bar->tabRect(0).center(), {MaquettePick::Family, vcf});
         QCOMPARE(editor->document.tab(vcf), 0);
+        // Master goes to a new tab, then a strip follows it, and one undo brings each of them back. A band stays put.
+        const auto start = editor->document.layout();
+        QTRY_COMPARE(editor->pageName(), QString("Mixeur"));
+        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Block, "s0.b0"});
+        QCOMPARE(editor->document.layout(), start);
+        const int before = editor->document.tabs().size();
+        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Block, "o0"});
+        QCOMPARE(editor->document.tabs().size(), before + 1);
+        QCOMPARE(editor->document.blockTab("o0"), before + 1);
+        QTRY_COMPARE(editor->surface()->blocksOf(before + 1).size(), 1);
+        bar = editor->surface()->tabWidget()->tabBar();
+        drop(bar, bar->tabRect(before + 1).center(), {MaquettePick::Strip, "0"});
+        QCOMPARE(editor->document.blockTab("s0"), before + 1);
+        QTRY_COMPARE(editor->surface()->blocksOf(before + 1).size(), 2);
+        QVERIFY(editor->surface()->coversControls());
+        editor->undo();
+        editor->undo();
+        QCOMPARE(editor->document.layout(), start);
+        editor->surface()->tabWidget()->setCurrentIndex(0);
+        QTRY_COMPARE(editor->pageName(), QString("Mixeur"));
         // A control dropped on another of its panel takes its place; on another panel, nothing happens.
         QTRY_COMPARE(editor->pageName(), QString("Mixeur"));
         const auto order = editor->document.order(vcf);

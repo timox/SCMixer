@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables, les étiquettes, les vumètres et les surfaces à placer, les onglets par couloir, les moments de mesure et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables et les nouvelles formes de fader et d’interrupteur demandent la version 0.2.46. Les étiquettes, les vumètres et les surfaces à placer, les onglets par couloir (Master et Cue compris) et les moments de mesure demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -124,7 +124,8 @@ un onglet par couloir et un onglet **Sortie**. Au-delà de 22 couloirs, tout res
 Une maquette déjà enregistrée ne change pas. Pour la réorganiser, choisissez **Toute la maquette**,
 puis **Un onglet par couloir** ou **Tous les couloirs dans un seul onglet**. Les noms, les couleurs
 et les formes restent. Les tableaux des onglets sont remplacés. Les propriétés d’une tranche, d’un
-bus ou d’une sortie permettent aussi de choisir son onglet.
+bus ou d’une sortie permettent aussi de choisir son onglet. Vous pouvez aussi glisser la colonne
+sur un onglet, ou sur **+**. Ses bandes, son volume et son Mix la suivent.
 
 Le portable ajoute un onglet **Configuration** pour le pilote, le tampon et les ports. Il s’ouvre
 sur cet onglet.
