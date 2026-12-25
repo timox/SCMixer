@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
-const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes',
+const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes', 'targetsChanged',
     'describeGroup', 'blockLayout', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
     'stepCounts', 'sessionLayout', 'sessionLinks', 'sessionOrder', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
@@ -397,6 +397,12 @@ test('mise à jour par couloir : révision connue ignorée, couloir retiré, des
     assert.deepEqual(Map_.mergeLane(lanes, bus).lanes.map((l) => l.id), ['a', 'b', 'bus', 'master']);
     const moved = Object.assign({}, lanes[0], {revision: 2, destinations: [{kind: 'lane', laneId: 'bus'}]});
     assert.deepEqual(Map_.relatedLanes(lanes[0], moved).sort(), ['bus', 'master']);
+    // Un transit créé, retiré ou réacheminé change les destinations proposées aux autres couloirs, pas un nom.
+    assert.equal(Map_.targetsChanged(null, bus), true);
+    assert.equal(Map_.targetsChanged(bus, null), true);
+    assert.equal(Map_.targetsChanged(bus, Object.assign({}, bus, {destinations: []})), true);
+    assert.equal(Map_.targetsChanged(bus, Object.assign({}, bus, {name: 'Aaa', revision: 2})), false);
+    assert.equal(Map_.targetsChanged(lanes[0], moved), false);
     assert.deepEqual(Map_.removeLane(lanes, 'b').lanes.map((l) => l.id), ['a', 'master']);
     const s = split('a', 2);
     const nested = [source_('a', s.steps), ...s.lanes, master()];

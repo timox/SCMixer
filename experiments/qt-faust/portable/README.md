@@ -34,4 +34,6 @@ Avec un autre pilote ASIO, la console ne contacte pas cette API. Le bouton Arrê
 
 Avant de démarrer l’audio, sélectionner les entrées et les sorties. Les valeurs du modèle sont des propositions. Pour une seule paire physique, affecter 1–2 à Master ou à Cue et choisir « Non utilisée » sur l’autre bus. Une entrée non utilisée reçoit du silence. Les sondes restent internes au modèle. Pour modifier ces choix en cours de jeu, arrêter le flux. Le réglage « Taille du pilote » utilise la préférence annoncée. Saisir 0 pour y revenir.
 
+TimoxVasio annonce 8 entrées à une application qui n’en demande pas davantage. Si le modèle en utilise plus, la console les demande à TimoxVasio pendant l’ouverture, puis relit leur nombre. Avec un autre pilote, le nombre d’entrées reste celui de l’interface.
+
 Avec quatre platines Mixxx et un casque WASAPI stéréo, sélectionner TimoxVasio dans la console, puis relier les 8 sorties Mixxx aux 8 entrées de la console et le Master au casque dans TimoxVasio. WASAPI passe ici par TimoxVasio. ASIO4ALL ouvre directement ses canaux et ne fournit pas à lui seul un câble virtuel entre deux applications.

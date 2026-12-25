@@ -31,6 +31,8 @@ struct Timox : QObject
     QTimer change;
     int generation = 0, revision = 0;
     bool active = false, pending = false;
+    // The publication sets the number of inputs announced to this process, before its buffers are open.
+    bool managing = false;
     QString start, description;
     const int pid = int(GetCurrentProcessId());
     const QString clientId = QString("scmixer-portable-%1").arg(pid);
@@ -95,7 +97,7 @@ struct Timox : QObject
     void reset()
     {
         retry->hide();
-        active = pending = false;
+        active = pending = managing = false;
         ++generation;
         change.stop();
         socket.abort();
@@ -113,14 +115,25 @@ struct Timox : QObject
     {
         QJsonArray sources, outputs, routes;
         describe(data, routing, sources, outputs, routes);
-        return {{"clientId", clientId},  {"processId", pid},
-                {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
-                {"displayName", title},  {"revision", revision},
-                {"sources", sources},    {"outputs", outputs},
-                {"routes", routes}};
+        QJsonObject payload{
+            {"clientId", clientId},  {"processId", pid},
+            {"processStart", start}, {"processName", QFileInfo(QCoreApplication::applicationFilePath()).fileName()},
+            {"displayName", title},  {"revision", revision},
+            {"sources", sources},    {"outputs", outputs},
+            {"routes", routes}};
+        if (managing)
+            payload["manageInputs"] = true;
+        return payload;
     }
-    void attach()
+    // Called while the driver opens with too few inputs.
+    void reserve()
     {
+        reset();
+        attach(true);
+    }
+    void attach(bool manage = false)
+    {
+        managing = manage;
         ++generation;
         status->show();
         FILETIME created{}, exited{}, kernel{}, user{};
@@ -130,6 +143,8 @@ struct Timox : QObject
         }
         start = QString::number((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime);
         active = true;
+        if (socket.state() == QAbstractSocket::ConnectedState)
+            return publish();
         show("Connexion WebSocket /api/v1/ws · vasio.api.v1…");
         socket.open(wsUrl, handshake());
     }
@@ -147,6 +162,9 @@ struct Timox : QObject
             return;
         }
         journal("WS envoyé · " + QString::fromUtf8(bytes));
+        // The buffers are not open yet: nothing to verify before the next publication.
+        if (managing)
+            return show("Entrées demandées à TimoxVasio…");
         QTimer::singleShot(100, this, [this, token] {
             if (active && token == generation) {
                 pending = true;

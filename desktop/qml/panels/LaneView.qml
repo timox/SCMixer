@@ -165,8 +165,11 @@ ColumnLayout {
             forgetActiveHidden(lanes.find(l => l.id === laneId) || null);
             checkUndo();
             // Les champs calculés des destinations (envois reçus, suppression possible) dépendent de ce couloir.
-            if (depth === 0)
-                for (const related of LaneMap.relatedLanes(previous, code === "NOT_FOUND" ? null : data))
+            const after = code === "NOT_FOUND" ? null : data;
+            if (depth === 0 && LaneMap.targetsChanged(previous, after))
+                refresh();
+            else if (depth === 0)
+                for (const related of LaneMap.relatedLanes(previous, after))
                     if (related !== laneId && lanes.some(l => l.id === related))
                         readOne(related, 1);
         });

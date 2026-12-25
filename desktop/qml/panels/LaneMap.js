@@ -98,6 +98,14 @@ function relatedLanes(previous, lane) {
     return before === after ? [] : Array.from(ids)
 }
 
+// Les destinations proposées à tous les couloirs dépendent des transits : un transit créé, retiré, élargi ou
+// réacheminé (boucles) demande de relire l'ensemble.
+function targetsChanged(previous, lane) {
+    if ((lane || previous)?.kind !== "bus") return false
+    return !previous || !lane || previous.width !== lane.width
+        || JSON.stringify(previous.destinations) !== JSON.stringify(lane.destinations)
+}
+
 // Une étape « ajoutée » par l'utilisateur (au-delà de la chaîne fixe).
 function isTreatment(step) {
     return step.canRemove === true || ["splitter", "vst3", "selector"].includes(step.type)

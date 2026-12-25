@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "Journal.h"
 #include "Audio.h"
 #include "Routing.h"
@@ -70,6 +71,8 @@ struct Driver
     std::atomic<bool> received{false};
     bool created = false, started = false;
     Audio *audio = nullptr;
+    // Asks the driver for the inputs of the routing, when it can be asked (TimoxVasio).
+    std::function<void()> widen;
     Data data;
     Routing routing = defaultRouting();
     std::atomic<int> issue{0};
@@ -229,6 +232,17 @@ struct Driver
         journal("ASIO getChannels");
         if (auto code = asio->channels(&in, &out))
             return failed("getChannels", code);
+        // TimoxVasio announces 8 inputs to an application that did not ask for more. The request goes through its API,
+        // then initializing again reads the new count (VASIODriver::init).
+        if (in < routing.last(true) && widen) {
+            journal(QString("ASIO %1 entrées · %2 demandées à TimoxVasio").arg(in).arg(routing.last(true)));
+            widen();
+            for (int wait = 0; wait < 60 && in < routing.last(true); ++wait) {
+                Sleep(50);
+                if (!asio->init(window) || asio->channels(&in, &out))
+                    break;
+            }
+        }
         journal(QString("ASIO %1 in / %2 out · getSampleRate").arg(in).arg(out));
         if (auto code = asio->rate(&rate))
             return failed("getSampleRate", code);

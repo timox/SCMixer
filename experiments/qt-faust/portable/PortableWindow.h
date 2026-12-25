@@ -62,6 +62,11 @@ struct PortableWindow : QWidget
             for (int i = 0; i < driver.routing.size(); i++)
                 journal(QString("Port %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
+        driver.widen = {};
+        if (start && isTimox())
+            driver.widen = [this] {
+                QMetaObject::invokeMethod(this, [this] { timox.reserve(); });
+            };
         auto id = devices->currentData().toUuid();
         const bool useWasapi = panel->wasapi();
         const auto input = panel->wasapiInput->currentData().toString();

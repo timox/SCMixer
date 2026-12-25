@@ -355,8 +355,11 @@ int test(Window &w, bool verifyAudio)
     state["clientRoutings"] = QJsonArray{wrong};
     if (t.inspect(state, true).isEmpty())
         return 29;
+    t.managing = true;
+    if (!t.report()["manageInputs"].toBool())
+        return 33;
     t.reset();
-    if (!testPublish(t, inputs, outputs))
+    if (t.report().contains("manageInputs") || !testPublish(t, inputs, outputs))
         return 28;
     t.active = true;
     t.start = "1234";
