@@ -11,6 +11,8 @@ struct Console final : Audio
     graph::Executor executor;
     StereoProbe probe[graph::laneCount];
     float meterSamples[graph::laneCount][2][64]{};
+    StereoProbe pointProbe[graph::pointCount ? graph::pointCount : 1];
+    float pointSamples[graph::pointCount ? graph::pointCount : 1][2][64]{};
     unsigned block = 0;
     explicit Console(Data &d)
         : data(d)
@@ -31,11 +33,17 @@ struct Console final : Audio
         for (int l = 0; l < graph::laneCount; ++l)
             for (int side = 0; side < 2; ++side)
                 std::copy_n(executor.probe(l, side), count, meterSamples[l][side] + filled);
+        for (int p = 0; p < graph::pointCount; ++p)
+            for (int side = 0; side < 2; ++side)
+                std::copy_n(executor.point(p, side), count, pointSamples[p][side] + filled);
         filled += count;
         if (filled == 64) {
             bool publish = (++block % 50 == 0) && !data.pending.load(std::memory_order_acquire);
             for (int l = 0; l < graph::laneCount; ++l)
                 probe[l].process(meterSamples[l][0], meterSamples[l][1], publish ? &data.frame[l] : nullptr, nullptr);
+            for (int p = 0; p < graph::pointCount; ++p)
+                pointProbe[p].process(pointSamples[p][0], pointSamples[p][1], publish ? &data.point[p] : nullptr,
+                                      nullptr);
             if (publish) {
                 data.pending.store(true, std::memory_order_release);
                 SetEvent(data.event);

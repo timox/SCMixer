@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables, les étiquettes, les onglets par couloir, les moments de mesure et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -86,14 +86,14 @@ Le circuit reste utilisable dans SCMixer.
 
 | Partie choisie | Ce que vous pouvez changer |
 |---|---|
-| **Toute la maquette** | Palette de couleurs, taille des commandes, police et place des libellés, formes par défaut, sondes, boutons Fiche, noms des onglets, icône, reprise d’une autre maquette |
+| **Toute la maquette** | Palette de couleurs, taille des commandes, police et place des libellés, formes par défaut, affichage des spectres, boutons Fiche, organisation et noms des onglets, icône, reprise d’une autre maquette |
 | **Traitement** | Nom affiché, onglet, couleur, taille des commandes, police et place des libellés, disposition du panneau, forme des potentiomètres ou du fader |
-| **Réglage** | Visible ou figé, valeur figée, nom affiché, taille, place dans le panneau |
-| **Tranche** | Nom, couleur et place |
-| **Bande, bus ou sortie** | Nom, couleur et place |
+| **Réglage** | Visible ou figé, valeur figée, nom affiché, forme, taille, place dans le panneau |
+| **Tranche, bus ou sortie** | Nom, onglet, moments de mesure, couleur et place |
+| **Bande** | Nom, couleur et place |
 
-- Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (six au
-  plus). L’entrée, le Mix et les étages de sortie restent dans **Mixeur**.
+- Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (24 au
+  plus). Le Mix et les étages de sortie restent avec leur couloir.
 - Une commande se glisse sur une autre commande de son panneau pour prendre sa place. L’ordre
   des traitements du son ne change pas.
 - Un réglage figé n’a plus de commande et figure dans la **Notice** avec sa valeur.
@@ -117,6 +117,28 @@ une par tranche. Elle est écrite dans le JSON exporté. Le modèle enregistré 
 ne changent pas. Une valeur choisie dans la maquette s’affiche en couleur dans les listes. Dans la
 vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
 
+#### Organiser les onglets
+
+Un modèle sans maquette enregistrée s’ouvre avec un onglet **Entrée** pour les réglages d’entrée,
+un onglet par couloir et un onglet **Sortie**. Au-delà de 22 couloirs, tout reste sur une page.
+Une maquette déjà enregistrée ne change pas. Pour la réorganiser, choisissez **Toute la maquette**,
+puis **Un onglet par couloir** ou **Tous les couloirs dans un seul onglet**. Les noms, les couleurs
+et les formes restent. Les tableaux des onglets sont remplacés. Les propriétés d’une tranche, d’un
+bus ou d’une sortie permettent aussi de choisir son onglet.
+
+Le portable ajoute un onglet **Configuration** pour le pilote, le tampon et les ports. Il s’ouvre
+sur cet onglet.
+
+#### Choisir où mesurer
+
+![Une tranche dans son onglet, avec ses moments de mesure](images/editeur-maquette-couloir.png)
+
+**À quels moments mesurer ?** place un spectre à la réception du signal, après un traitement, après
+une somme ou à la fin du couloir. Par défaut, seule la fin est mesurée. Dès qu’un autre moment est
+choisi, les spectres suivent l’ordre du son. **Mesurer aux mêmes moments partout** reprend ces choix
+pour les autres couloirs qui ont les mêmes traitements. Le portable accepte 32 mesures en cours de
+couloir. Une mesure lit le signal sans le modifier.
+
 #### Palettes
 
 | Palette | Choix |
@@ -134,7 +156,10 @@ vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
 
 ![Les formes Lame, Machine, Halo, Réglette et Colonne sur les mêmes traitements](images/editeur-maquette-formes.png)
 
-**Comme le reste** suit le choix fait pour toute la maquette.
+**Comme le reste** suit le choix fait pour toute la maquette. La forme choisie sur un réglage ne
+concerne que lui. **Du traitement** lui rend la forme de son traitement, **Appliquer à tout le
+traitement** la donne aux autres. Le traitement indique combien de réglages sont à part et permet
+de les uniformiser.
 
 ![Les formes de fader et d’interrupteur](images/editeur-maquette-faders.png)
 
@@ -159,7 +184,12 @@ Deux tableaux donnent leur place aux éléments :
   travers un élément de plusieurs cases. Une largeur imposée ne réduit pas une commande plus large qu’elle.
 - **Occuper plusieurs cases** : dans le tableau de l’onglet, un élément peut prendre jusqu’à quatre
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
+- **Écrire une étiquette** : tracez une ou plusieurs cases vides, double-cliquez sur une case vide ou
+  utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
+  Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
 - **Ranger automatiquement** remet tout à la suite et retire les lignes vides.
+
+![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
 Un coin coloré signale un élément placé. Sans tableau, les tranches se suivent sur une ligne. À
 l’intérieur d’une tranche, les traitements restent empilés dans l’ordre du son.
@@ -213,10 +243,10 @@ points de l’égaliseur ont chacun leur groupe.
 **Reprendre la maquette d’un modèle…** copie les noms, formes, couleurs, onglets, réglages
 figés, ordres, places et tailles des traitements communs aux deux modèles. Le son, les valeurs figées, les tranches et
 l’icône ne changent pas. C’est utile après avoir modifié un circuit : le nouveau modèle commence
-avec une maquette vierge.
+avec un onglet par couloir et les formes par défaut.
 
 En bas, la fenêtre compare la place demandée par l’onglet à celle qu’il trouve à l’ouverture du
-portable, configuration audio dépliée. C’est une information, elle ne bloque rien.
+portable. C’est une information, elle ne bloque rien.
 
 ### Enregistrer et exporter
 
@@ -338,7 +368,7 @@ les libellés viennent du contrat publié par l’API
 (`engine/src/contract/portable-eq.json`, `node engine/tools/export-portable-eq.mjs`).
 
 Le portable a une sonde stéréo par couloir : après le Mix pour une source,
-après les traitements pour un bus ou une sortie. Le panneau de configuration
+après les traitements pour un bus ou une sortie. La maquette peut en placer d’autres. L’onglet Configuration
 propose un sélecteur par port physique du modèle, de la largeur du port.
 
 Les briques se règlent à la souris (glisser, Maj pour un réglage fin, molette,

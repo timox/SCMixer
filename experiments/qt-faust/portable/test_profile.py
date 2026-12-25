@@ -174,6 +174,12 @@ class ProfileTest(unittest.TestCase):
                         pages={"0": dict(columns=3, cells={"s0": 4}, spans={"s0": [2, 1]}, rowHeights={"1": 40})},
                         dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small", fader="hblade", rowHeights={"0": 60},
                                       columnWidths={"1": 90})})
+            # Lane tabs, captions, a shape for one setting and the moments measured.
+            good.update(tabs=["Platine", "Sortie"], shapes={high: "needle", "mix.volume": "led"}, probes={"s0": [0, -1], "s1": []})
+            good["blocks"]["s0"]["tab"] = 1
+            good["dsp"][eq].update(captions={"#1": dict(text="Aigus · {tranche}", span=[2, 1], align="center")})
+            good["dsp"][eq]["cells"]["#1"] = 6
+            good["pages"]["2"] = dict(columns=2, captions={"#1": dict(text="Sorties")}, cells={"#1": 1})
             for knob in ("classic", "blade", "machined", "halo", "slider", "column"):
                 layout = dict(interface=good | dict(knob=knob))
                 generate(json.dumps(data | dict(layout=layout)), out)
@@ -184,8 +190,15 @@ class ProfileTest(unittest.TestCase):
                         dict(dsp={eq: dict(cells={high: 256})}), dict(dsp={"output.eq": dict(columns=2)}),
                         dict(dsp={eq: dict(rowHeights={"0": 4})}), dict(switch="round"), dict(names="long"),
                         dict(blocks={"s99": dict(color="#ffffff")}), dict(blocks={"s0": dict(label="A")}),
-                        dict(pages={"1": dict(columns=2)}), dict(pages={"0": dict(cells={"s99": 1})}),
+                        dict(pages={"3": dict(columns=2)}), dict(pages={"0": dict(cells={"s99": 1})}),
                         dict(pages={"0": dict(columns=1, spans={"s0": [2, 1]})}),
+                        dict(shapes={high: "led"}), dict(shapes={"output.eq.eqLow": "needle"}), dict(shapes={eq + ".missing": "needle"}),
+                        dict(probes={"s99": [0]}), dict(probes={"s0": [400]}), dict(probes={"s0": [0, 0]}), dict(probes={"s0": 0}),
+                        dict(blocks={"s0": dict(tab=3)}), dict(blocks={"s0": dict(tab=True)}),
+                        dict(pages={"1": dict(columns=1, captions={"#1": dict(text="A", span=[2, 1])})}),
+                        dict(pages={"1": dict(captions={"#1": dict(text=" ")})}), dict(pages={"1": dict(cells={"#2": 1})}),
+                        dict(pages={"1": dict(captions={"1": dict(text="A")})}),
+                        dict(dsp={"output.eq": dict(captions={"#1": dict(text="A")})}),
                         dict(dsp={"output.eq": dict(labelSize=14)})]:
                 with self.assertRaises(ValueError, msg=str(bad)):
                     generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)

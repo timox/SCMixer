@@ -15,6 +15,8 @@ public:
         QObject *theme = nullptr;
         QJsonObject graph, eqContract;
         QString modelName, sourceVersion;
+        // One tab per lane, as the engine proposes it for this model.
+        QJsonObject proposal;
         std::function<bool(QString, QString, QString)> openSheet;
     };
     MaquetteDocument document;
@@ -314,7 +316,8 @@ private:
                 again = i;
         if (const int wanted = std::exchange(openAfterRedraw, -1); wanted >= 0 && wanted < tabs->count())
             again = wanted;
-        tabs->setCurrentIndex(again);
+        // An empty Mixeur is hidden: the first tab replaces it.
+        tabs->setCurrentIndex(tabs->isTabVisible(again) ? again : 1);
         surface_->showEqualizer(equalizer);
         connect(tabs, &QTabWidget::currentChanged, this, [this] {
             measure.start();
@@ -342,7 +345,8 @@ private:
     {
         const auto lanes = setup.graph["lanes"].toArray();
         for (int i = 0; i < lanes.size(); ++i) {
-            surface->scope[i]->setProperty("numeric", true);
+            if (surface->scope[i])
+                surface->scope[i]->setProperty("numeric", true);
             const auto lane = lanes.at(i).toObject();
             QList<int> inputs;
             for (const auto &channel : lane["inputs"].toArray())
@@ -376,10 +380,13 @@ private:
     void fold()
     {
         const auto ranks = sourceByLane();
+        // Only the strips that share a page are folded: with one tab per lane, there is nothing to make room for.
+        const auto crowded = crowdedStrips();
         for (auto *box : surface_->findChildren<QGroupBox *>()) {
             const int lane = box->property("mixerStrip").toInt(), strip = ranks.value(lane, -1);
             const bool main = box->objectName() == "mixer-strip";
-            if ((!main && box->objectName() != "mixer-band") || strip < 0 || unfolded.contains(strip))
+            if ((!main && box->objectName() != "mixer-band") || strip < 0 || unfolded.contains(strip)
+                || !crowded.contains(strip))
                 continue;
             box->hide();
             if (!main)
@@ -397,8 +404,19 @@ private:
             }
             connect(folded, &QAbstractButton::clicked, this, [this, strip] { unfold(strip); });
         }
-        unfoldAll->setVisible(sources() > 1);
+        unfoldAll->setVisible(!crowded.isEmpty());
         unfoldAll->setText(unfolded.size() > 1 ? tr("Une seule tranche") : tr("Déplier les tranches"));
+    }
+    QSet<int> crowdedStrips() const
+    {
+        QHash<int, QList<int>> pages;
+        for (int strip = 0; strip < sources(); ++strip)
+            pages[document.blockTab(QString("s%1").arg(strip))] << strip;
+        QSet<int> crowded;
+        for (const auto &strips : std::as_const(pages))
+            if (strips.size() > 1)
+                crowded.unite(QSet<int>(strips.begin(), strips.end()));
+        return crowded;
     }
     void unfold(int strip)
     {
@@ -407,20 +425,34 @@ private:
         unfolded.insert(strip);
         redraw.start(0);
     }
-    int pageOf(const Pick &part) const
+    int pageOf(const Pick &part, bool onSurface) const
     {
         const auto id = familyIdOf(part);
         const auto *tabs = surface_->tabWidget();
-        // Every strip stands in Mixeur; another page keeps the pick when it shows the strip too.
-        if (part.kind == Pick::Strip || part.kind == Pick::Block)
-            return overlay->shows(part) ? -1 : 0;
+        // A lane picked in a list opens its own tab; clicked in another one that shows a part of it, it stays there.
+        if (part.kind == Pick::Strip || part.kind == Pick::Block) {
+            const int home = document.blockTab(blockOf(part));
+            return overlay->shows(part) && (onSurface || !home) ? -1 : home;
+        }
         if (id == "output.eq") {
             for (int i = 0; i < tabs->count(); ++i)
                 if (tabs->widget(i)->objectName() == "mixer-eq-tab")
                     return i;
             return 0;
         }
-        return id.isEmpty() ? -1 : document.tab(id);
+        if (id.isEmpty())
+            return -1;
+        if (const int tab = document.tab(id))
+            return tab;
+        // It stands with its lanes: the shown one if it has it, else the first that does.
+        if (overlay->shows(part))
+            return -1;
+        for (int page = 0; page <= document.tabs().size(); ++page)
+            for (const auto *box : surface_->blocksOf(page))
+                for (const auto *panel : box->findChildren<QWidget *>())
+                    if (panel->property("portableDsp") == id || panel->property("portableFamily") == id)
+                        return page;
+        return 0;
     }
     bool droppable(const Pick &what, const Pick &target) const
     {
@@ -549,14 +581,17 @@ private:
                 Tree::setPart(new QTreeWidgetItem(head, {surface_->blockName(key)}), {Pick::Block, key});
             head->setExpanded(true);
         }
-        const auto pages = QStringList{tr("Mixeur")} + document.tabs() + QStringList{tr("Égaliseur des sorties")};
+        const auto pages
+            = QStringList{tr("Avec leur couloir")} + document.tabs() + QStringList{tr("Égaliseur des sorties")};
         for (int page = 0; page < pages.size(); ++page) {
             const bool equalizer = page == pages.size() - 1;
             QList<const MaquetteDocument::Family *> families;
             for (const auto &family : document.families())
                 if (equalizer ? family.id == "output.eq" : family.id != "output.eq" && document.tab(family.id) == page)
                     families << &family;
-            if (equalizer && families.isEmpty())
+            // A tab that only holds lanes is listed with them.
+            const bool lanes = page > 0 && !equalizer && !surface_->blocksOf(page).isEmpty();
+            if ((equalizer || lanes) && families.isEmpty())
                 continue;
             auto *head = new QTreeWidgetItem(structure, {pages[page]});
             head->setFlags(Qt::ItemIsEnabled);
@@ -805,7 +840,8 @@ private:
         return field;
     }
     void shapes(QVBoxLayout *into, const QString &caption, const QString &kind, const QString &current,
-                const QColor &accent, const QString &inherited, std::function<void(const QString &)> act)
+                const QColor &accent, const QString &inherited, std::function<void(const QString &)> act,
+                const QString &follow = tr("Comme le reste"))
     {
         into->addWidget(text(caption));
         auto *grid = new QGridLayout;
@@ -814,7 +850,7 @@ private:
         const int perRow = toggle ? 2 : 3;
         auto entries = fader ? faderShapes() : toggle ? switchShapes() : knobShapes();
         if (!inherited.isEmpty())
-            entries.prepend({QString(), tr("Comme le reste")});
+            entries.prepend({QString(), follow});
         auto tinted = colors;
         tinted.accent = accent;
         int cell = 0;
@@ -1119,7 +1155,12 @@ private:
     {
         if (document.put(grid.id, grid.rects, grid.columns, key, cell))
             refresh();
-        else if (message)
+        else
+            noRoom();
+    }
+    void noRoom()
+    {
+        if (message)
             message(tr("Pas assez de cases libres à cet endroit. Insérez une ligne vide, ou réduisez l’élément."));
     }
     Grid gridOf(const MaquetteDocument::Family &family) const
@@ -1142,8 +1183,21 @@ private:
             grid.spans << MaquetteDocument::spanOf(document.size(key));
             grid.pins << document.cell(key);
         }
+        if (!grid.items.isEmpty())
+            addCaptions(grid);
         grid.place();
         return grid;
+    }
+    void addCaptions(Grid &grid) const
+    {
+        const auto table = document.table(grid.id);
+        const auto captions = table["captions"].toObject();
+        for (const auto &key : Mixer::Table::order(captions)) {
+            const auto text = captions[key]["text"].toString();
+            grid.items << MaquettePalettes::CellMap::Item{key, text, {}, false, tr("Étiquette · %1").arg(text)};
+            grid.spans << Mixer::Table::spanOf(captions[key].toObject());
+            grid.pins << table["cells"][key].toInt(-1);
+        }
     }
     int shownPage() const
     {
@@ -1166,6 +1220,7 @@ private:
             grid.spans << QSize(std::max(1, span.at(0).toInt()), std::max(1, span.at(1).toInt()));
             grid.pins << table["cells"][key].toInt(-1);
         }
+        addCaptions(grid);
         grid.place();
         return grid;
     }
@@ -1196,25 +1251,109 @@ private:
         const auto cell = layout->cellRect(which.row ? which.at : 0, which.row ? 0 : which.at);
         return std::max(8, which.row ? cell.height() : cell.width());
     }
-    void tableEditor(QVBoxLayout *into, const Grid &grid, const QString &caption, const QString &picked,
+    // Caption being edited, and the table that holds it.
+    QString caption, captionTable;
+    void chooseCaption(const QString &table, const QString &key)
+    {
+        caption = key;
+        captionTable = table;
+        QMetaObject::invokeMethod(this, [this] { fillProperties(); }, Qt::QueuedConnection);
+    }
+    void captionProperties(QVBoxLayout *into, const Grid &grid)
+    {
+        const auto known = document.captions(grid.id)[caption].toObject();
+        into->addWidget(text(tr("Étiquette")));
+        auto *field = new QLineEdit(known["text"].toString());
+        field->setObjectName("maquette-caption-text");
+        field->setMaxLength(120);
+        field->setAccessibleName(tr("Texte de l’étiquette"));
+        connect(field, &QLineEdit::textEdited, this, [this, id = grid.id, key = caption](const QString &value) {
+            // An empty text would leave an element that cannot be seen: the last one stays until another is typed.
+            if (value.trimmed().isEmpty())
+                return;
+            document.editCaption(id, key, "text", value.trimmed());
+            refresh(false);
+        });
+        into->addWidget(field);
+        if (!MaquetteDocument::isPage(grid.id))
+            variables(into, field, {"{n}", "{total}", "{tranche}", "{bande}", "{traitement}"});
+        const auto span = grid.rects.value(caption).size();
+        for (const bool wide : {true, false}) {
+            auto *row = new QHBoxLayout;
+            row->setSpacing(3);
+            row->addWidget(text(wide ? tr("Largeur, en cases") : tr("Hauteur, en cases")));
+            for (int n = 1; n <= (wide ? std::min(grid.columns, 8) : 4); ++n) {
+                auto *button = choice(QString::number(n), n == (wide ? span.width() : span.height()),
+                                      [this, grid, key = caption, span, wide, n] {
+                                          const QSize next = wide ? QSize(n, span.height()) : QSize(span.width(), n);
+                                          if (document.sizeCaption(grid.id, grid.rects, grid.columns, key, next))
+                                              refresh();
+                                          else
+                                              noRoom();
+                                      });
+                button->setObjectName(QString("maquette-caption-%1-%2").arg(wide ? "w" : "h").arg(n));
+                button->setMinimumWidth(20);
+                row->addWidget(button);
+            }
+            into->addLayout(row);
+        }
+        auto *aligned = new QHBoxLayout;
+        for (const auto &[value, name] : {std::pair{"left", tr("À gauche")}, std::pair{"center", tr("Au centre")},
+                                          std::pair{"right", tr("À droite")}}) {
+            auto *button = choice(name, known["align"].toString("left") == value,
+                                  [this, id = grid.id, key = caption, value = QString(value)] {
+                                      document.editCaption(id, key, "align", value == "left" ? QJsonValue() : value);
+                                      refresh();
+                                  });
+            button->setObjectName(QString("maquette-caption-%1").arg(value));
+            aligned->addWidget(button);
+        }
+        into->addLayout(aligned);
+        auto *remove = new QPushButton(tr("Retirer l’étiquette"));
+        remove->setObjectName("maquette-caption-remove");
+        connect(remove, &QPushButton::clicked, this, [this, id = grid.id] {
+            document.removeCaption(id, std::exchange(caption, {}));
+            refresh();
+        });
+        into->addWidget(remove);
+    }
+    void tableEditor(QVBoxLayout *into, const Grid &grid, const QString &heading, const QString &chosenItem,
                      std::function<void(const QString &)> pickItem)
     {
         using Map = MaquettePalettes::CellMap;
         const auto stored = document.table(grid.id);
-        into->addWidget(text(caption));
+        into->addWidget(text(heading));
+        const bool writing = captionTable == grid.id && grid.rects.contains(caption);
+        const auto picked = writing ? caption : chosenItem;
         auto *map = new Map(grid.items, picked, grid.columns,
                             {grid.accent, QColor(role("onAccent")), colors.track, QColor(role("bgRaised")), colors.text,
                              QColor(role("focusRing")), colors.muted},
                             lineTable == grid.id ? line : Line{}, stored["rowHeights"].toObject(),
                             stored["columnWidths"].toObject());
         map->chosen = [this, grid, picked, pickItem](int cell, const QString &occupant) {
-            if (!occupant.isEmpty())
+            if (MaquetteDocument::isCaption(occupant))
+                return chooseCaption(grid.id, occupant);
+            if (!occupant.isEmpty()) {
+                caption.clear();
+                // The setting already picked was hidden behind the caption.
+                if (occupant == blockOf(pick) || occupant == pick.id)
+                    return chooseCaption({}, {});
                 return pickItem(occupant);
+            }
             sendTo(grid, picked, cell);
         };
         map->moved = [this, grid](const QString &key, int cell) {
             sendTo(grid, key, cell);
         };
+        auto write = [this, grid](const QRect &cells) {
+            const auto key = document.addCaption(grid.id, grid.rects, grid.columns, cells);
+            if (key.isEmpty())
+                return noRoom();
+            caption = key;
+            captionTable = grid.id;
+            refresh();
+        };
+        map->drawn = write;
         auto insert = [this, grid](Line which) {
             if (!document.insertLine(grid.id, grid.rects, grid.columns, which.row, which.at))
                 return refused(grid, which);
@@ -1230,6 +1369,21 @@ private:
             QMetaObject::invokeMethod(this, [this] { fillProperties(); }, Qt::QueuedConnection);
         };
         into->addWidget(map);
+        auto *add = new QPushButton(tr("+ Étiquette"));
+        add->setObjectName("maquette-caption-add");
+        add->setToolTip(tr("Pose un texte sur la première case libre. Dans le tableau, un double-clic ou un tracé sur "
+                           "des cases vides choisit sa place."));
+        connect(add, &QPushButton::clicked, this, [grid, write] {
+            for (int cell = 0;; ++cell) {
+                const QRect one(cell % grid.columns, cell / grid.columns, 1, 1);
+                if (std::none_of(grid.rects.begin(), grid.rects.end(),
+                                 [&](const QRect &r) { return r.intersects(one); }))
+                    return write(one);
+            }
+        });
+        into->addWidget(add);
+        if (writing)
+            captionProperties(into, grid);
         const bool chosen
             = lineTable == grid.id && line.at >= 0 && (line.row ? line.at < map->rowCount() : line.at < grid.columns);
         if (chosen) {
@@ -1291,7 +1445,8 @@ private:
             }
         } else
             into->addWidget(text(tr("Glissez un élément vers une case. Entre deux numéros, le signe + insère une "
-                                    "ligne ou une colonne vide. Un clic sur un numéro règle sa taille.")));
+                                    "ligne ou une colonne vide. Un clic sur un numéro règle sa taille. Tracez des "
+                                    "cases vides pour y écrire une étiquette.")));
         if (stored["cells"].toObject().isEmpty() && stored["rowHeights"].toObject().isEmpty()
             && stored["columnWidths"].toObject().isEmpty())
             return;
@@ -1430,6 +1585,38 @@ private:
         into->addLayout(swatches);
         into->addWidget(other);
     }
+    // Shape of one setting. It follows its processing until it is given its own.
+    void settingShape(QVBoxLayout *into, const MaquetteDocument::Family &family, const QString &key,
+                      const QString &brick)
+    {
+        if (family.id == "output.eq")
+            return familyShapes(into, family, qPrintable(brick));
+        const auto kind = brick.toLatin1();
+        const auto shared = document.style(family.id)[kind.constData()].toString(
+            document.ui()[kind.constData()].toString(standardShape(brick)));
+        const auto own = document.shape(key);
+        shapes(
+            into, tr("Forme de ce réglage"), brick, own, accentOf(pick), shared,
+            [this, key](const QString &value) {
+                document.setShape(key, value);
+                refresh();
+            },
+            tr("Du traitement"));
+        int others = 0;
+        for (const auto &param : family.params)
+            others += param.brick == brick && param.key != key;
+        if (!others)
+            return;
+        auto *all = new QPushButton(tr("Appliquer à tout le traitement"));
+        all->setObjectName("maquette-shape-share");
+        all->setEnabled(!own.isEmpty() || !document.apart(family, brick).isEmpty());
+        all->setToolTip(tr("Les autres réglages du même genre prennent aussi cette forme"));
+        connect(all, &QPushButton::clicked, this, [this, family, kind, shape = own.isEmpty() ? shared : own] {
+            document.shareShape(family, kind.constData(), shape);
+            refresh();
+        });
+        into->addWidget(all);
+    }
     void familyShapes(QVBoxLayout *into, const MaquetteDocument::Family &family, const char *only = nullptr)
     {
         const auto style = document.style(family.id);
@@ -1449,6 +1636,19 @@ private:
                        document.editStyle(id, kind, value.isEmpty() ? QJsonValue() : QJsonValue(value));
                        refresh();
                    });
+            if (const auto apart = document.apart(family, kind); !apart.isEmpty()) {
+                auto *restore = new QPushButton(tr("%n réglage(s) à part · Uniformiser", nullptr, int(apart.size())));
+                restore->setObjectName(QString("maquette-shape-same-%1").arg(kind));
+                QStringList names;
+                for (const auto &key : apart)
+                    names << document.nameOf(key);
+                restore->setToolTip(names.join(", "));
+                connect(restore, &QPushButton::clicked, this, [this, family, kind, shape = style[kind].toString()] {
+                    document.shareShape(family, kind, shape);
+                    refresh();
+                });
+                into->addWidget(restore);
+            }
         }
     }
     void fillProperties()
@@ -1591,7 +1791,7 @@ private:
                        document.editUi([&](QJsonObject &next) { next[kind] = value; });
                        refresh();
                    });
-        into->addWidget(text(tr("Sondes")));
+        into->addWidget(text(tr("Affichage des spectres · leur place se choisit par couloir")));
         auto *probes = new QHBoxLayout;
         for (const auto &[value, name] :
              {std::pair{"spectrogram", tr("Spectrographe")}, std::pair{"spectrum", tr("Spectre instantané")}}) {
@@ -1613,7 +1813,27 @@ private:
         });
         into->addWidget(sheets);
 
-        into->addWidget(text(tr("Onglets ajoutés après Mixeur (%1 au plus)").arg(document.maxTabs)));
+        into->addWidget(text(tr("Organisation")));
+        if (!setup.proposal["interface"].toObject().isEmpty()) {
+            auto *lanes = new QPushButton(tr("Un onglet par couloir"));
+            lanes->setObjectName("maquette-by-lane");
+            lanes->setToolTip(tr("Entrée, un onglet par couloir, puis Sortie. Remplace les "
+                                 "onglets et leurs tableaux ; les noms, les couleurs et les formes restent."));
+            connect(lanes, &QPushButton::clicked, this, [this] {
+                if (document.organize(setup.proposal))
+                    refresh();
+            });
+            into->addWidget(lanes);
+        }
+        auto *single = new QPushButton(tr("Tous les couloirs dans un seul onglet"));
+        single->setObjectName("maquette-one-page");
+        single->setEnabled(!document.tabs().isEmpty());
+        connect(single, &QPushButton::clicked, this, [this] {
+            if (document.organize({}))
+                refresh();
+        });
+        into->addWidget(single);
+        into->addWidget(text(tr("Onglets (%1 au plus)").arg(document.maxTabs)));
         const auto tabs = document.tabs();
         auto *error = text({});
         error->setObjectName("maquette-tab-error");
@@ -1640,7 +1860,7 @@ private:
             });
             auto *remove = new QPushButton(tr("Retirer"));
             remove->setObjectName(QString("maquette-remove-tab-%1").arg(i + 1));
-            remove->setToolTip(tr("Ses traitements reviennent dans Mixeur"));
+            remove->setToolTip(tr("Ses couloirs reviennent dans Mixeur, ses traitements avec leur couloir"));
             connect(remove, &QPushButton::clicked, this, [this, i] {
                 if (document.removeTab(i))
                     refresh();
@@ -1715,12 +1935,12 @@ private:
         }
         into->addWidget(text(tr("Onglet")));
         if (!family.movable)
-            into->addWidget(
-                text(family.id == "output.eq" ? tr("Garde sa page Égaliseur des sorties.") : tr("Reste dans Mixeur."),
-                     false));
+            into->addWidget(text(family.id == "output.eq" ? tr("Garde sa page Égaliseur des sorties.")
+                                                          : tr("Reste avec son couloir."),
+                                 false));
         else {
             auto *grid = new QGridLayout;
-            auto names = QStringList{tr("Mixeur")} + document.tabs();
+            auto names = QStringList{tr("Avec son couloir")} + document.tabs();
             if (document.tabs().size() < document.maxTabs)
                 names << tr("+ Nouvel onglet");
             for (int i = 0; i < names.size(); ++i) {
@@ -1834,7 +2054,7 @@ private:
             }
             into->addLayout(moves);
         }
-        familyShapes(into, family, qPrintable(param->brick));
+        settingShape(into, family, key, param->brick);
     }
     void stripProperties(QVBoxLayout *into, QLabel *title)
     {
@@ -1869,6 +2089,8 @@ private:
             into->addWidget(text(tr("Bandes")));
             into->addLayout(grid);
         }
+        laneTab(into, blockOf(pick));
+        measures(into, blockOf(pick));
         blockColor(into, blockOf(pick));
         pageCells(into);
         // In a page laid out as a table, the cells give the place.
@@ -1890,6 +2112,114 @@ private:
         into->addLayout(moves);
     }
 
+    // Tab of a lane, with its bands. Its processings follow, except those sent to a tab of their own.
+    void laneTab(QVBoxLayout *into, const QString &key)
+    {
+        into->addWidget(text(tr("Onglet")));
+        auto *grid = new QGridLayout;
+        const auto names = QStringList{tr("Mixeur")} + document.tabs();
+        for (int i = 0; i < names.size(); ++i) {
+            auto *button = choice(names[i], i == document.blockTab(key), [this, key, i] {
+                document.editBlock(key, "tab", i);
+                openAfterRedraw = i;
+                refresh();
+            });
+            button->setObjectName(QString("maquette-lane-tab-%1").arg(i));
+            button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            grid->addWidget(button, i / 2, i % 2);
+        }
+        into->addLayout(grid);
+    }
+    // Moments of a lane where a probe may measure, in the order of the sound. Two lanes with the same processings give
+    // the same signs, so that a choice can be repeated on all of them.
+    struct Moment
+    {
+        int op = -1;
+        QString name, sign;
+    };
+    QList<Moment> momentsOf(const QString &key) const
+    {
+        QList<Moment> list;
+        const auto lanes = setup.graph["lanes"].toArray();
+        for (int i = 0; i < lanes.size(); ++i) {
+            if (Mixer::blockKey(lanes, i) != key)
+                continue;
+            const auto ops = lanes.at(i)["ops"].toArray();
+            const auto bands = lanes.at(i)["bands"].toArray();
+            QHash<QString, int> seen;
+            for (int index = 0; index < ops.size(); ++index) {
+                const auto op = ops.at(index).toObject();
+                const auto kind = op["kind"].toString(), family = op["family"].toString();
+                // The Mix ends a source: it is the last moment of the list.
+                if (family == "mix" || family == "output.mix"
+                    || (family.isEmpty() && kind != "input" && kind != "laneSum"))
+                    continue;
+                const auto id = family.isEmpty() ? kind : family;
+                const int rank = ++seen[id];
+                auto name = kind == "input" ? tr("Signal reçu")
+                    : family.isEmpty()      ? tr("Après la somme")
+                                            : tr("Après %1").arg(document.titleOf(family));
+                for (const auto &band : bands)
+                    if (band.toObject()["bus"] == op["bus"] && op["bus"].toInt())
+                        name = band.toObject()["name"].toString() + " · " + name;
+                list << Moment{index, name, QString("%1/%2").arg(id).arg(rank)};
+            }
+            list << Moment{-1, lanes.at(i)["kind"] == "source" ? tr("Fin, après le Mix") : tr("Fin du couloir"), "end"};
+        }
+        return list;
+    }
+    void measures(QVBoxLayout *into, const QString &key)
+    {
+        into->addWidget(text(tr("Spectres · à quels moments mesurer ?")));
+        const auto moments = momentsOf(key);
+        const auto chosen = document.probes(key);
+        for (const auto &moment : moments) {
+            auto *box = new QCheckBox(moment.name);
+            box->setObjectName(QString("maquette-measure-%1").arg(moment.op));
+            box->setChecked(chosen.contains(moment.op));
+            connect(box, &QCheckBox::toggled, this, [this, key, op = moment.op](bool on) {
+                auto points = document.probes(key);
+                points.removeAll(op);
+                if (on)
+                    points << op;
+                measureAt({{key, points}});
+            });
+            into->addWidget(box);
+        }
+        // Lanes of the same kind that have at least one of these moments.
+        QMap<QString, QList<int>> others;
+        QSet<QString> signs;
+        for (const auto &moment : moments)
+            if (chosen.contains(moment.op))
+                signs << moment.sign;
+        const auto lanes = setup.graph["lanes"].toArray();
+        for (int i = 0; i < lanes.size(); ++i) {
+            const auto other = Mixer::blockKey(lanes, i);
+            if (other == key || other[0] != key[0])
+                continue;
+            QList<int> points;
+            for (const auto &moment : momentsOf(other))
+                if (signs.contains(moment.sign))
+                    points << moment.op;
+            others[other] = points;
+        }
+        if (others.isEmpty())
+            return;
+        auto *all = new QPushButton(tr("Mesurer aux mêmes moments partout"));
+        all->setObjectName("maquette-measure-all");
+        all->setToolTip(tr("Reprend ces choix sur les autres couloirs, pour les traitements qu’ils ont aussi"));
+        connect(all, &QPushButton::clicked, this, [this, others] { measureAt(others); });
+        into->addWidget(all);
+    }
+    void measureAt(const QMap<QString, QList<int>> &points)
+    {
+        const bool same = std::all_of(points.keyBegin(), points.keyEnd(),
+                                      [&](const QString &key) { return document.probes(key) == points[key]; });
+        if (!same && !document.setProbes(points) && message)
+            message(tr("Le portable mesure %1 moments au plus en cours de couloir. Retirez-en un, ou mesurez à la fin.")
+                        .arg(document.maxProbes));
+        refresh();
+    }
     void blockColor(QVBoxLayout *into, const QString &key)
     {
         colorChoice(into, tr("Couleur"), document.block(key)["color"].toString(), [this, key](const QString &value) {
@@ -1955,6 +2285,10 @@ private:
             });
             into->addWidget(all);
         }
+        if (!band) {
+            laneTab(into, key);
+            measures(into, key);
+        }
         blockColor(into, key);
         pageCells(into);
     }
@@ -2013,16 +2347,7 @@ private:
         window.setAttribute(Qt::WA_ShowWithoutActivating);
         window.setStyleSheet(Mixer::style());
         auto *column = new QVBoxLayout(&window);
-        column->addWidget(new QPushButton("Configuration audio"));
-        auto *ports = new QGridLayout;
-        int inputs = 0, outputs = 0;
-        for (const auto &lane : setup.graph["lanes"].toArray()) {
-            inputs += lane.toObject()["kind"] == "source";
-            outputs += lane.toObject()["kind"] == "output";
-        }
-        for (int row = 0; row < 1 + (inputs + 3) / 4 + (outputs + 3) / 4; ++row)
-            ports->addWidget(new QComboBox, row, 0);
-        column->addLayout(ports);
+        column->addWidget(new QPushButton("Journal"));
         auto *clean = new Mixer::Surface([] {}, options);
         nameStrips(clean);
         column->addWidget(clean);
@@ -2227,7 +2552,7 @@ public:
             return accentOf(part);
         };
         overlay->picked = [this](const Pick &part) {
-            choose(part);
+            choose(part, true);
         };
         overlay->hovered = [this](const Pick &part) {
             structure->hover = part;
@@ -2342,13 +2667,13 @@ public:
         const auto *tabs = surface_->tabWidget();
         return tabs->tabText(tabs->currentIndex());
     }
-    void choose(const Pick &part)
+    void choose(const Pick &part, bool onSurface = false)
     {
         if (part == pick || part.kind == Pick::None)
             return;
         pick = part;
         overlay->mark(pick);
-        if (const int page = pageOf(pick); page >= 0 && page < surface_->tabWidget()->count())
+        if (const int page = pageOf(pick, onSurface); page >= 0 && page < surface_->tabWidget()->count())
             surface_->tabWidget()->setCurrentIndex(page);
         overlay->follow();
         // The bands of a folded strip have no stand-in of their own.

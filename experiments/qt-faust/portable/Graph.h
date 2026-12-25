@@ -158,6 +158,8 @@ public:
             return state.post.data() + side * Frames;
         return channel(state.buses[0], std::min(side, lanes[lane].width - 1));
     }
+    // Signal after a measured operation (opPoint): the first two channels of the bus it wrote. Only read, for the probes.
+    const float *point(int index, int side) const { return pointSignal[index][side]; }
     std::atomic<float> meters[meterCount ? meterCount : 1]{};
 
 private:
@@ -177,6 +179,7 @@ private:
     std::vector<LaneState> lanesState;
     std::vector<Instance> instances;
     Ramp selects[opCount ? opCount : 1];
+    float pointSignal[pointCount ? pointCount : 1][2][Frames]{};
 
     static constexpr bool needsKey()
     {
@@ -361,6 +364,10 @@ private:
         default:
             runDsp(i, state, count);
         }
+        if constexpr (pointCount > 0)
+            if (const int measured = opPoint[i]; measured >= 0)
+                for (int side = 0; side < 2; ++side)
+                    std::copy_n(channel(bus, std::min(side, width - 1)), count, pointSignal[measured][side]);
     }
 
     // laneTap : 0 copie intégrale, -1 somme par côté des paires, 1..n une paire dans les deux premières voies.

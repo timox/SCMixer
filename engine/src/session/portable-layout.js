@@ -20,13 +20,30 @@ const names = ['name', 'id'];
 // Tableau de cases : colonnes, cases imposées en ordre de lecture, hauteur des lignes et largeur des colonnes en pixels.
 // Limites reprises par desktop/src/MaquetteDocument.h et experiments/qt-faust/portable/profile_data.py.
 const line = z.string().regex(/^(0|[1-9]\d{0,2})$/);
+// Étiquette posée sur une ou plusieurs cases d'un tableau : sa clé (#1, #2…) prend place dans « cells ».
+const captionKey = z.string().regex(/^#[1-9]\d{0,2}$/);
+const captions = (width) =>
+  z.record(
+    captionKey,
+    z.strictObject({
+      text: name(120).refine((s) => s.trim() === s),
+      span: z.tuple([z.int().min(1).max(width), z.int().min(1).max(8)]).optional(),
+      align: z.enum(['left', 'center', 'right']).optional(),
+    }),
+  );
 const table = (key, { columns, cell, size }) => ({
   columns: z.int().min(1).max(columns).optional(),
-  cells: z.record(key, z.int().min(0).max(cell)).optional(),
+  captions: captions(columns).optional(),
+  cells: z.record(z.union([key, captionKey]), z.int().min(0).max(cell)).optional(),
   rowHeights: z.record(line, z.int().min(8).max(size)).optional(),
   columnWidths: z.record(line, z.int().min(8).max(size)).optional(),
 });
 // Bloc d'un onglet : s0 la première tranche, o1 le deuxième bus ou sortie, s0.b2 la troisième bande d'une tranche.
+// Onglets ajoutés après Mixeur. Même limite dans MaquetteDocument.h et profile_data.py.
+const MAX_TABS = 24;
+const tab = z.int().min(0).max(MAX_TABS);
+// Points de mesure d'un modèle, en plus des fins de couloir.
+const MAX_PROBES = 32;
 const blockKey = z.string().regex(/^[so](0|[1-9]\d{0,2})(\.b(0|[1-9]\d{0,2}))?$/);
 // Échelle des commandes d'un traitement, taille d'une commande dans la grille, corps et place des libellés.
 const scales = ['small', 'normal', 'medium', 'large'];
@@ -50,13 +67,13 @@ const brickSchema = z.strictObject({
   probe: z.enum(['spectrogram', 'spectrum']).optional(),
   tabs: z
     .array(name(24).refine((s) => s.trim() === s))
-    .max(6)
+    .max(MAX_TABS)
     .optional(),
   dsp: z
     .record(
       familyKey,
       z.strictObject({
-        tab: z.int().min(0).max(6).optional(),
+        tab: tab.optional(),
         knob: z.enum(knobs).optional(),
         fader: z.enum(faders).optional(),
         switch: z.enum(switches).optional(),
@@ -84,12 +101,19 @@ const brickSchema = z.strictObject({
   sizes: z.record(familyKey, z.enum(sizes)).optional(),
   // Libellés des réglages affichés, par clé du catalogue (famille.réglage).
   labels: z.record(familyKey, name(48)).optional(),
+  // Forme d'un seul réglage, par clé du catalogue ; les autres suivent leur traitement (dsp) ou la maquette.
+  shapes: z.record(familyKey, z.enum([...new Set([...knobs, ...faders, ...switches])])).optional(),
+  // Moments mesurés par les sondes de chaque couloir : rang de l'opération du graphe après laquelle mesurer, ou -1
+  // pour la fin du couloir (choix par défaut). Une liste vide retire les spectres du couloir.
+  probes: z.record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(z.int().min(-1).max(511)).max(32)).optional(),
   // Titre et couleur d'une bande, d'un bus ou d'une sortie, couleur d'une tranche (son titre reste dans columnLabels).
-  blocks: z.record(blockKey, z.strictObject({ label: name(64).optional(), color: color.optional() })).optional(),
+  blocks: z
+    .record(blockKey, z.strictObject({ label: name(64).optional(), color: color.optional(), tab: tab.optional() }))
+    .optional(),
   // Tableau d'un onglet (0 : Mixeur) : cases des blocs, et nombre de cases d'un bloc en largeur et en hauteur.
   pages: z
     .record(
-      z.string().regex(/^[0-6]$/),
+      z.string().regex(/^(\d|1\d|2[0-4])$/),
       z.strictObject({
         ...table(blockKey, { columns: 24, cell: 1023, size: 1200 }),
         spans: z.record(blockKey, z.tuple([z.int().min(1).max(4), z.int().min(1).max(4)])).optional(),
@@ -173,7 +197,7 @@ export function migrateLayout(layout, bricks) {
     dsp[target] = {
       ...brick,
       ...(brick.order && { order: keys(brick.order).filter((key) => placed.has(key)) }),
-      ...(brick.cells && { cells: entries(brick.cells, (key) => placed.has(key)) }),
+      ...(brick.cells && { cells: entries(brick.cells, (key) => placed.has(key) || key.startsWith('#')) }),
     };
   }
   const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
@@ -186,6 +210,7 @@ export function migrateLayout(layout, bricks) {
       ...(style.constants && { constants }),
       ...(style.large && { large: keys(style.large).filter((key) => knobKeys.has(key)) }),
       ...(style.sizes && { sizes: entries(style.sizes, (key) => knobKeys.has(key)) }),
+      ...(style.shapes && { shapes: entries(style.shapes, (key) => current.has(key)) }),
       ...(style.values && { values: entries(style.values, (key) => constants.includes(key)) }),
     },
   };
@@ -227,6 +252,67 @@ function blockKeys(graph) {
   );
 }
 
+function checkCaptions(captions, columns) {
+  if (Object.values(captions).some(({ span = [1, 1] }) => span[0] > columns))
+    fail('Une étiquette est plus large que son tableau.');
+}
+
+/** Opérations après lesquelles une sonde peut mesurer : entrée, traitements et sommes. */
+const measurable = (op) => op.kind === 'input' || op.kind === 'laneSum' || Boolean(op.family);
+
+function checkProbes(graph, probes) {
+  const ranks = { s: 0, o: 0 };
+  const lanes = new Map(
+    graph.lanes.map((lane) => {
+      const kind = lane.kind === 'source' ? 's' : 'o';
+      return [kind + ranks[kind]++, lane];
+    }),
+  );
+  let total = 0;
+  for (const [key, points] of Object.entries(probes)) {
+    const lane = lanes.get(key);
+    if (!lane) fail('Mesure demandée sur un couloir absent du modèle : ' + key + '.');
+    if (new Set(points).size !== points.length) fail('Mesure répétée sur « ' + lane.name + ' ».');
+    for (const point of points)
+      if (point >= 0 && (!lane.ops[point] || !measurable(lane.ops[point])))
+        fail(`« ${lane.name} » · aucun traitement à mesurer au rang ${point}.`);
+    total += points.filter((point) => point >= 0).length;
+  }
+  if (total > MAX_PROBES) fail(`Le portable accepte ${MAX_PROBES} mesures en cours de couloir au plus.`);
+}
+
+/**
+ * Maquette d'un modèle qui n'en a pas encore : un onglet Entrée pour les réglages d'entrée, un onglet par couloir, un
+ * onglet Sortie. Trop de couloirs pour les onglets : présentation sur une seule page.
+ */
+export function laneLayout(graph, bricks) {
+  const lanes = graph.lanes.filter((lane) => lane.kind !== 'output');
+  if (lanes.length + 2 > MAX_TABS) return {};
+  const tabs = [];
+  const add = (wanted) => {
+    const letters = [...wanted.trim()];
+    const base = letters.slice(0, 24).join('') || 'Couloir';
+    let label = base;
+    for (let n = 2; tabs.includes(label); n++) label = [...base].slice(0, 23 - String(n).length).join('') + ' ' + n;
+    return tabs.push(label);
+  };
+  // L'onglet Entrée réunit les réglages d'entrée des couloirs, quand le modèle en a.
+  const input = bricks.some((family) => family.id === 'input');
+  const entry = input && add('Entrée');
+  const ranks = { s: 0, o: 0 };
+  const blocks = {};
+  const outputs = [];
+  for (const lane of graph.lanes) {
+    const kind = lane.kind === 'source' ? 's' : 'o';
+    const key = kind + ranks[kind]++;
+    if (lane.kind === 'output') outputs.push(key);
+    else blocks[key] = { tab: add(lane.name) };
+  }
+  const exit = add('Sortie');
+  for (const key of outputs) blocks[key] = { tab: exit };
+  return { interface: { tabs, blocks, ...(input && { dsp: { input: { tab: entry } } }) } };
+}
+
 export function validatePortableLayout(graph, bricks, { layout, icon }) {
   const inputs = graph.lanes.filter((lane) => lane.kind === 'source').length;
   const order = layout.columnOrder;
@@ -238,24 +324,29 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
   const blocks = blockKeys(graph);
   for (const [key, block] of Object.entries(style.blocks ?? {})) {
     if (!blocks.has(key)) fail('Titre ou couleur d’une tranche ou d’une bande absente du modèle : ' + key + '.');
+    if (block.tab > (style.tabs ?? []).length) fail('Onglet inexistant pour ' + key + '.');
+    if (block.tab !== undefined && key.includes('.')) fail('Une bande suit l’onglet de sa tranche : ' + key + '.');
     if (block.label && /^s\d+$/.test(key)) fail('Le titre d’une tranche se donne dans columnLabels : ' + key + '.');
   }
-  for (const [page, { cells = {}, spans = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
+  for (const [page, { cells = {}, spans = {}, captions = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
     style.pages ?? {},
   )) {
     if (Number(page) > (style.tabs ?? []).length) fail('Tableau d’un onglet inexistant : ' + page + '.');
     for (const key of [...Object.keys(cells), ...Object.keys(spans)])
-      if (!blocks.has(key)) fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
+      if (!blocks.has(key) && !Object.hasOwn(captions, key))
+        fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
+    checkCaptions(captions, columns);
   }
   const tabs = style.tabs ?? [];
+  checkProbes(graph, style.probes ?? {});
   if (new Set(tabs).size !== tabs.length) fail('Deux onglets portent le même nom.');
   const families = new Map(bricks.map((family) => [family.id, family]));
   for (const [dsp, brick] of Object.entries(style.dsp ?? {})) {
     const family = families.get(dsp);
     if (!family) fail('Traitement absent du modèle : ' + dsp + '.');
     if (brick.tab > tabs.length) fail('Onglet inexistant pour ' + family.name + '.');
-    if (brick.tab && !family.movable) fail('Le traitement ' + family.name + ' reste dans l’onglet Mixeur.');
+    if (brick.tab && !family.movable) fail('Le traitement ' + family.name + ' suit l’onglet de son couloir.');
     // Les branches gardent le nom de leurs bandes et l'égaliseur de sortie sa courbe : pas de titre de panneau.
     if (brick.label && (dsp === 'band' || dsp === 'output.eq'))
       fail('Le traitement ' + family.name + ' n’a pas de titre de panneau.');
@@ -264,13 +355,19 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
     if (new Set(brick.order).size !== (brick.order ?? []).length)
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
-    if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key)))
+    checkCaptions(brick.captions ?? {}, brick.columns ?? 4);
+    if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key) && !Object.hasOwn(brick.captions ?? {}, key)))
       fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
-    if ((brick.columns || brick.rowHeights || brick.columnWidths) && !placed.size)
+    if ((brick.columns || brick.rowHeights || brick.columnWidths || brick.captions) && !placed.size)
       fail('Le traitement ' + family.name + ' n’a pas de grille.');
     if (dsp === 'output.eq' && (brick.scale || brick.labelSize || brick.labelPlace || brick.switch || brick.names))
       fail('L’égaliseur des sorties garde sa présentation.');
   }
+  const shapes = { knob: knobs, fader: faders, switch: switches };
+  const kinds = new Map(bricks.flatMap((family) => family.params.map((param) => [param.key, param.brick])));
+  for (const [key, shape] of Object.entries(style.shapes ?? {}))
+    if (key.startsWith('output.eq.') || !shapes[kinds.get(key)]?.includes(shape))
+      fail('Cette forme ne s’applique pas à ce réglage : ' + key + '.');
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
   for (const key of style.constants ?? [])
     if (!params.has(key)) fail('Constante d’un réglage absent du modèle : ' + key + '.');

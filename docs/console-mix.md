@@ -146,7 +146,7 @@ Le JSON au format `scmixer.mixer.v3` contient `graph` (`scmixer.graph.v1`) :
 les couloirs, le programme complet de chacun dans l’ordre d’exécution avec ses
 arguments, ses destinations et la liste des SynthDefs à construire. Il contient
 aussi `layout` pour la présentation (`layout.interface` : briques, onglets,
-constantes, ordre des réglages dans `dsp[id].order`, grandes commandes dans `large`, autres tailles dans `sizes`, valeurs des constantes dans `values`, échelle, police et place des libellés dans `scale`, `labelSize` et `labelPlace`, colonnes, cases et tailles des lignes dans `dsp[id].columns`, `cells`, `rowHeights` et `columnWidths`, tableaux des onglets dans `pages`, titres et couleurs des bandes et des sorties dans `blocks`) et `model` pour l’identifiant et les deux révisions. Le workflow
+constantes, ordre des réglages dans `dsp[id].order`, grandes commandes dans `large`, autres tailles dans `sizes`, valeurs des constantes dans `values`, échelle, police et place des libellés dans `scale`, `labelSize` et `labelPlace`, colonnes, cases et tailles des lignes dans `dsp[id].columns`, `cells`, `rowHeights` et `columnWidths`, tableaux des onglets dans `pages`, titres et couleurs des bandes et des sorties et onglet des couloirs dans `blocks`, étiquettes dans `captions`, forme d’un seul réglage dans `shapes`, moments de mesure dans `probes`) et `model` pour l’identifiant et les deux révisions. Le workflow
 revalide le graphe et la maquette (`profile_data.py`), puis :
 
 1. le moteur écrit le script sclang des SynthDefs (`engine/tools/portable-sc.mjs`) ;
@@ -177,6 +177,6 @@ Le test Windows utilise des ports locaux éphémères. Il doit recevoir une publ
 
 ### WASAPI sous Windows
 
-Dans la console portable, ouvrir **Configuration audio**, choisir **WASAPI**, puis sélectionner une sortie et une entrée de la même interface Windows. Choisir **Partagé** ou **Exclusif**. En partagé, Windows peut mélanger le flux avec d’autres applications. En exclusif, fermer les applications qui utilisent le périphérique et vérifier que Windows autorise le contrôle exclusif. Le portable ouvre à 48 kHz. Un format refusé ou un nombre de canaux insuffisant est signalé dans la fenêtre et le journal.
+Dans la console portable, ouvrir l’onglet **Configuration**, choisir **WASAPI**, puis sélectionner une sortie et une entrée de la même interface Windows. Choisir **Partagé** ou **Exclusif**. En partagé, Windows peut mélanger le flux avec d’autres applications. En exclusif, fermer les applications qui utilisent le périphérique et vérifier que Windows autorise le contrôle exclusif. Le portable ouvre à 48 kHz. Un format refusé ou un nombre de canaux insuffisant est signalé dans la fenêtre et le journal.
 
 Adapter les ports à la capacité annoncée par Windows. Sur une seule paire de sortie, régler Master ou Cue sur 1–2 et déclarer l’autre sortie **Non utilisée**. Procéder de même pour les sources qui dépassent les entrées disponibles. Le choix du pilote et des ports se fait à l’ouverture du portable. Le fichier du modèle reste utilisable avec ASIO et TimoxVasio.

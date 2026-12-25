@@ -1156,8 +1156,8 @@ private slots:
         Window window;
         QTRY_VERIFY(window.editor->availableSize().isValid());
         const auto room = window.editor->availableSize();
-        // Audio configuration, tabs and margins stand around the page.
-        QVERIFY(room.height() < Mixer::portableWindow.height() - 150);
+        // The bar of the portable, its tabs, its state and margins stand around the page.
+        QVERIFY(room.height() < Mixer::portableWindow.height() - 80);
         QVERIFY(room.height() > 400);
         QVERIFY(room.width() < Mixer::portableWindow.width());
     }
@@ -1604,6 +1604,181 @@ private slots:
         for (auto *knob : mixer.findChildren<QWidget *>("brick-knob"))
             if (knob->property("brickKey") == keys[1])
                 QCOMPARE(knob->sizeHint().height(), 62);
+    }
+
+    // A shape chosen on one control stays on it. Sharing it with the whole processing is a separate action.
+    void oneControlHasItsOwnShape()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto &document = window.editor->document;
+        const auto keys = document.order(vcf);
+        auto drawn = [&](const QString &key) {
+            auto *knob = window.controlOf(key);
+            return knob ? int(knob->drawnAs()) : -1;
+        };
+        const int before = drawn(keys[1]);
+        window.editor->choose({MaquettePick::Setting, keys[0]});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-shape-share"));
+        shapeButton(*window.preview, "needle")->click();
+        QCOMPARE(document.shape(keys[0]), QString("needle"));
+        QVERIFY(!document.style(vcf).contains("knob"));
+        QTRY_COMPARE(drawn(keys[0]), int(Mixer::Knob::styleOf("needle")));
+        QCOMPARE(drawn(keys[1]), before);
+        // The processing says that one of its settings stands apart, and can bring it back.
+        window.editor->choose({MaquettePick::Family, vcf});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-shape-same-knob"));
+        window.preview->findChild<QPushButton *>("maquette-shape-same-knob")->click();
+        QVERIFY(document.shape(keys[0]).isEmpty());
+        QTRY_COMPARE(drawn(keys[0]), before);
+        // Shared on request.
+        document.setShape(keys[0], "halo");
+        window.editor->choose({MaquettePick::Setting, keys[0]});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-shape-share"));
+        window.preview->findChild<QPushButton *>("maquette-shape-share")->click();
+        QCOMPARE(document.style(vcf)["knob"].toString(), QString("halo"));
+        QVERIFY(document.shape(keys[0]).isEmpty());
+        QTRY_COMPARE(drawn(keys[1]), int(Mixer::Knob::styleOf("halo")));
+    }
+
+    // Texts written on one or several cells of a table.
+    void captionsOnCells()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto &document = window.editor->document;
+        auto map = [&] {
+            return static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"));
+        };
+        window.editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.titleOf(vcf));
+        // Two free cells of the fourth row.
+        map()->drawn(QRect(0, 3, 2, 1));
+        QCOMPARE(document.captions(vcf).keys(), QStringList{"#1"});
+        QCOMPARE(document.table(vcf)["cells"].toObject()["#1"].toInt(), 12);
+        QTRY_VERIFY(window.preview->findChild<QLineEdit *>("maquette-caption-text"));
+        auto *field = window.preview->findChild<QLineEdit *>("maquette-caption-text");
+        field->setText("");
+        QTest::keyClicks(field, "Coupure {tranche}");
+        QCOMPARE(document.captions(vcf)["#1"].toObject()["text"].toString(), QString("Coupure {tranche}"));
+        auto label = [&]() -> QLabel * {
+            for (auto *found : window.editor->surface()->findChildren<QLabel *>("brick-caption"))
+                if (found->isVisibleTo(window.editor))
+                    return found;
+            return nullptr;
+        };
+        QTRY_VERIFY(label() && label()->text().startsWith("Coupure ") && !label()->text().contains('{'));
+        auto *grid = static_cast<Mixer::Panel *>(window.panel(vcf))->grid;
+        int row = 0, column = 0, rows = 0, columns = 0;
+        grid->getItemPosition(grid->indexOf(label()), &row, &column, &rows, &columns);
+        QCOMPARE(QRect(column, row, columns, rows), QRect(0, 3, 2, 1));
+        // Three cells wide, then on the right.
+        window.preview->findChild<QAbstractButton *>("maquette-caption-w-3")->click();
+        QCOMPARE(document.captions(vcf)["#1"].toObject()["span"].toArray(), (QJsonArray{3, 1}));
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-caption-right"));
+        window.preview->findChild<QAbstractButton *>("maquette-caption-right")->click();
+        QTRY_VERIFY(label() && label()->alignment().testFlag(Qt::AlignRight));
+        // The table still moves the caption like any other element, and removing it frees its cells.
+        map()->moved("#1", 16);
+        QCOMPARE(document.table(vcf)["cells"].toObject()["#1"].toInt(), 16);
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-caption-remove"));
+        window.preview->findChild<QPushButton *>("maquette-caption-remove")->click();
+        QVERIFY(document.captions(vcf).isEmpty());
+        QVERIFY(!document.table(vcf)["cells"].toObject().contains("#1"));
+        // A page takes captions too.
+        window.editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1"));
+        window.preview->findChild<QPushButton *>("maquette-caption-add")->click();
+        QCOMPARE(document.captions("page:0").size(), 1);
+        QTRY_VERIFY(window.editor->surface()->findChild<QWidget *>("mixer-table"));
+        QVERIFY(window.editor->surface()->coversControls());
+    }
+
+    // The moments measured are chosen lane by lane; the end of the lane is the standard.
+    void measuresArePlaced()
+    {
+        const auto eq = familyOf("DJ EQ 4");
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const auto ops = portableGraph()["lanes"][0]["ops"].toArray();
+        int at = -1;
+        for (int i = 0; i < ops.size(); ++i)
+            if (ops[i]["family"] == eq)
+                at = i;
+        editor->choose({MaquettePick::Strip, "0"});
+        const auto name = QString("maquette-measure-%1").arg(at);
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>(name));
+        QVERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1")->isChecked());
+        window.preview->findChild<QCheckBox *>(name)->click();
+        QCOMPARE(document.probes("s0"), (QList<int>{-1, at}));
+        QTRY_COMPARE(editor->surface()->pointScope.size(), 1);
+        QVERIFY(editor->surface()->scope[0]);
+        // The end can be left out.
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1"));
+        window.preview->findChild<QCheckBox *>("maquette-measure--1")->click();
+        QTRY_VERIFY(!editor->surface()->scope[0]);
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-measure-all"));
+        window.preview->findChild<QPushButton *>("maquette-measure-all")->click();
+        QTRY_COMPARE(editor->surface()->pointScope.size(), 4);
+        // Ranked like the compiled model: lanes, then operations.
+        for (auto *scope : editor->surface()->pointScope)
+            QVERIFY(scope);
+        editor->surface()->feedPoint(3, {});
+        editor->surface()->feed(0, {});
+        // Too many measures are refused.
+        QList<int> many;
+        for (int i = 0; i < 33; ++i)
+            many << i;
+        QVERIFY(!document.setProbes({{"s0", many}}));
+    }
+
+    // One tab per lane, as the engine proposes it, and the settings of the base in a tab of their own.
+    void oneTabPerLane()
+    {
+        const QJsonObject proposal{{"interface",
+                                    QJsonObject{{"tabs", QJsonArray{"Entrée", "Platine 1", "Platine 2", "Sortie"}},
+                                                {"dsp", QJsonObject{{"input", QJsonObject{{"tab", 1}}}}},
+                                                {"blocks",
+                                                 QJsonObject{{"s0", QJsonObject{{"tab", 2}}},
+                                                             {"s1", QJsonObject{{"tab", 3}}},
+                                                             {"s2", QJsonObject{{"tab", 3}}},
+                                                             {"s3", QJsonObject{{"tab", 3}}},
+                                                             {"o0", QJsonObject{{"tab", 4}}},
+                                                             {"o1", QJsonObject{{"tab", 4}}}}}}}};
+        Window window([&](QJsonObject &model) { model["proposal"] = proposal; });
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        editor->choose({MaquettePick::All, {}});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-by-lane"));
+        window.preview->findChild<QPushButton *>("maquette-by-lane")->click();
+        QTRY_VERIFY(!editor->surface()->tabWidget()->isTabVisible(0));
+        auto *surface = editor->surface();
+        QCOMPARE(surface->blocksOf(2).size(), 1);
+        QCOMPARE(surface->tabWidget()->tabText(surface->configurationTab()), QString("Configuration"));
+        QVERIFY(surface->coversControls());
+        // The only strip of its tab is not folded.
+        QCOMPARE(document.blockTab("s0"), 2);
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_COMPARE(editor->surface()->tabWidget()->currentIndex(), 2);
+        // A renamed strip renames its tab.
+        const auto old = document.stripName(0);
+        QCOMPARE(old, QString("Platine 1"));
+        document.renameStrip(0, "Kick");
+        QCOMPARE(document.tabs()[1], QString("Kick"));
+        // A removed tab gives its lanes back to Mixeur, and the others keep theirs.
+        document.removeTab(1);
+        QCOMPARE(document.blockTab("s0"), 0);
+        QCOMPARE(document.blockTab("s1"), 2);
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(editor->surface()->tabWidget()->isTabVisible(0));
+        // Back to a single page.
+        editor->choose({MaquettePick::All, {}});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-one-page"));
+        window.preview->findChild<QPushButton *>("maquette-one-page")->click();
+        QVERIFY(document.tabs().isEmpty());
+        QCOMPARE(document.stripName(0), QString("Kick"));
     }
 
     // The two panels on the left stay where the hand left them.

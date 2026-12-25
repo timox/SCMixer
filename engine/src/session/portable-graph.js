@@ -34,8 +34,8 @@ const STRUCTURAL_FIELDS = {
   ],
 };
 const STRUCTURAL_LABELS = { laneTone: 'Générateur de test', laneClip: 'Écrêteur' };
-// Familles qui restent dans l'onglet Mixeur : entrée, placement et sorties.
-const FIXED_FAMILIES = /^(input|mix|band|output\..*)$/;
+// Familles qui restent avec leur couloir : placement, branches et sorties.
+const FIXED_FAMILIES = /^(mix|band|output\..*)$/;
 
 let catalog;
 // Famille d'une opération : clé stable des briques de la maquette (interface.dsp, constantes) et descripteurs

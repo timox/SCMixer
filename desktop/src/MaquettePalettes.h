@@ -93,6 +93,8 @@ public:
     // The picked element goes to a cell, or an occupied cell is chosen.
     std::function<void(int cell, const QString &occupant)> chosen;
     std::function<void(const QString &key, int cell)> moved;
+    // Free cells drawn with the mouse, or one of them double-clicked: a caption goes there.
+    std::function<void(const QRect &cells)> drawn;
     std::function<void(Line)> lineChosen, inserted;
     static constexpr int cellHeight = 34, header = 22;
 
@@ -106,6 +108,7 @@ private:
     Line hoverInsert, hoverLine;
     QPointF anchor;
     int pressedCell = -1;
+    QRect sketch;
 
     double cellWidth() const { return double(width() - header) / columns; }
     QRectF rectOf(const QRect &cell) const
@@ -147,6 +150,10 @@ private:
             if (cell >= 0 && item.cell.contains(cell % columns, cell / columns))
                 return &item;
         return nullptr;
+    }
+    bool freeCells(const QRect &cells) const
+    {
+        return std::none_of(items.begin(), items.end(), [&](const Item &item) { return item.cell.intersects(cells); });
     }
     bool empty(Line which) const
     {
@@ -193,8 +200,13 @@ private:
             const bool on = item.key == picked, held = item.key == dragged;
             p.setOpacity(held ? .45 : 1);
             p.setPen(QPen(on || itemAt(hover) == &item ? theme.accent : theme.line, 1));
-            p.setBrush(on ? theme.accent : theme.fill);
+            // A caption is a text, not a control: its cell stays open.
+            const bool caption = item.key.startsWith('#');
+            p.setBrush(on ? QBrush(theme.accent) : caption ? QBrush(Qt::NoBrush) : QBrush(theme.fill));
             p.drawRoundedRect(box, 3, 3);
+            auto letters = font();
+            letters.setBold(caption);
+            p.setFont(letters);
             p.setPen(on ? theme.onAccent : theme.text);
             p.drawText(box.adjusted(5, 0, -5, 0), Qt::AlignVCenter | Qt::AlignLeft,
                        fontMetrics().elidedText(item.name, Qt::ElideRight, int(box.width()) - 10));
@@ -207,6 +219,12 @@ private:
             }
         }
         p.setOpacity(1);
+        p.setFont(font());
+        if (!sketch.isEmpty()) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(freeCells(sketch) ? theme.accent : theme.line, 2));
+            p.drawRoundedRect(rectOf(sketch), 3, 3);
+        }
         if (!dragged.isEmpty() && hover >= 0) {
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(theme.accent, 2));
@@ -243,6 +261,9 @@ private:
             if (held && dragged.isEmpty() && (at - anchor).manhattanLength() >= QApplication::startDragDistance())
                 dragged = held->key;
             hover = cellAt(at);
+            if (!held && pressedCell >= 0 && hover >= 0 && (hover != pressedCell || !sketch.isEmpty()))
+                sketch = QRect(QPoint(pressedCell % columns, pressedCell / columns), QSize(1, 1))
+                    | QRect(QPoint(hover % columns, hover / columns), QSize(1, 1));
             setCursor(dragged.isEmpty() ? Qt::PointingHandCursor : Qt::ClosedHandCursor);
             return update();
         }
@@ -250,14 +271,16 @@ private:
         hoverInsert = boundaryAt(at);
         hoverLine = hoverInsert.at < 0 ? lineAt(at) : Line{};
         const auto *item = itemAt(hover);
-        setToolTip(item                                ? item->hint.isEmpty() ? item->name : item->hint
-                       : hoverInsert.at >= 0           ? hoverInsert.row ? QObject::tr("Insérer une ligne vide ici")
-                                                                         : QObject::tr("Insérer une colonne vide ici")
-                                 : hoverLine.at >= 0 ? hoverLine.row
-                                     ? QObject::tr("Ligne %1 : hauteur, insertion, suppression").arg(hoverLine.at + 1)
-                                     : QObject::tr("Colonne %1 : largeur, insertion, suppression").arg(hoverLine.at + 1)
-                                 : picked.isEmpty() || hover < 0 ? QString()
-                                                       : QObject::tr("Placer ici"));
+        setToolTip(item                      ? item->hint.isEmpty() ? item->name : item->hint
+                       : hoverInsert.at >= 0 ? hoverInsert.row ? QObject::tr("Insérer une ligne vide ici")
+                                                               : QObject::tr("Insérer une colonne vide ici")
+                       : hoverLine.at >= 0 ? hoverLine.row
+                           ? QObject::tr("Ligne %1 : hauteur, insertion, suppression").arg(hoverLine.at + 1)
+                           : QObject::tr("Colonne %1 : largeur, insertion, suppression").arg(hoverLine.at + 1)
+                       : hover < 0 ? QString()
+                       : picked.isEmpty()
+                       ? QObject::tr("Double-cliquez pour poser une étiquette, ou tracez plusieurs cases")
+                       : QObject::tr("Placer ici"));
         update();
     }
     void leaveEvent(QEvent *) override
@@ -280,6 +303,12 @@ private:
         const auto at = event->position();
         const int cell = cellAt(at), from = std::exchange(pressedCell, -1);
         const auto held = std::exchange(dragged, {});
+        if (const auto cells = std::exchange(sketch, {}); !cells.isEmpty()) {
+            update();
+            if (drawn && cells.size() != QSize(1, 1) && freeCells(cells))
+                drawn(cells);
+            return;
+        }
         setCursor(Qt::PointingHandCursor);
         update();
         if (!held.isEmpty()) {
@@ -296,6 +325,13 @@ private:
                 inserted(boundary);
         } else if (const auto which = lineAt(at); which.at >= 0 && which == lineAt(anchor) && lineChosen)
             lineChosen(which == line ? Line{} : which);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        const int cell = cellAt(event->position());
+        if (cell >= 0 && !itemAt(cell) && drawn)
+            return drawn(QRect(cell % columns, cell / columns, 1, 1));
+        mousePressEvent(event);
     }
     void choose(int cell)
     {

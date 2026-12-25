@@ -23,6 +23,8 @@ struct Data
     graph::Values values;
     // One probe per lane: the stereo after Mix for a source, the first two channels of a bus or an output.
     StereoProbe::Frame frame[graph::laneCount]{};
+    // Probes placed on the way of a lane, in the order of graph::opPoint.
+    StereoProbe::Frame point[graph::pointCount ? graph::pointCount : 1]{};
     std::atomic<bool> pending{false};
     HANDLE event;
     // Cause of the last DSP creation failure, written by the audio DLL (empty on success).
