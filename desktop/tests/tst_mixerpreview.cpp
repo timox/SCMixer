@@ -132,6 +132,23 @@ struct Bench
         };
     }
 };
+// Answer of GET /api/github.
+QVariantMap destination(const QString &repository, const QString &ref)
+{
+    return {{"revision", 0},
+            {"tokenSet", true},
+            {"repository", repository},
+            {"ref", ref},
+            {"runs", "https://github.com/" + repository + "/actions/workflows/portable.yml"},
+            {"environment", QStringList{}},
+            {"file", "github.json"}};
+}
+void openExports(MixerPreview &preview)
+{
+    for (auto *menu : preview.findChildren<QMenu *>())
+        if (menu->actions().contains(preview.findChild<QAction *>("launch-portable-build")))
+            emit menu->aboutToShow();
+}
 // Editor window over the Mix starting template, with the requests it sends to the engine.
 struct Window
 {
@@ -241,7 +258,8 @@ private slots:
             } else if (action == MixerPreview::ModelAction::Build) {
                 built = body;
                 reply({QVariantMap{{"request", "scmixer-0123abcd"}, {"characters", 7109}}, {}, {}});
-            }
+            } else if (action == MixerPreview::ModelAction::Github)
+                reply({destination("timox/Essai", "essais"), {}, {}});
         };
         const QJsonArray oneStep{QJsonObject{{"label", "Compresseur multibande"}, {"bypass", false}}};
         QJsonArray columns;
@@ -378,7 +396,12 @@ private slots:
         auto launch = preview.findChild<QAction *>("launch-portable-build");
         QVERIFY(launch && launch->isEnabled());
         preview.findChild<QAction *>("verify-portable-audio")->setChecked(true);
+        // The menu names the repository and the branch before anything leaves, and the build carries them.
+        openExports(preview);
+        QCOMPARE(preview.findChild<QAction *>("github-target")->text(), QString("Vers timox/Essai · branche essais"));
+        QVERIFY(preview.findChild<QAction *>("open-portable-runs")->isEnabled());
         launch->trigger();
+        QCOMPARE(built["target"].toMap(), (QVariantMap{{"repository", "timox/Essai"}, {"ref", "essais"}}));
         QCOMPARE(built["revision"].toString(), revision);
         QCOMPARE(built["layoutRevision"].toString(), savedRevision);
         QCOMPARE(built["scmixerVersion"].toString(), QString("0.2.34"));
@@ -908,8 +931,25 @@ private slots:
         QVERIFY(launch->isEnabled());
         QVERIFY(
             std::none_of(labels.begin(), labels.end(), [](auto *l) { return l->text().contains("1.0.0-build.9"); }));
+        // The destination read before the outage is forgotten: nothing leaves until it is known again.
+        action = MixerPreview::ModelAction::Executable;
+        const auto unknown = errors.size();
+        launch->trigger();
+        QCOMPARE(errors.size(), unknown + 1);
+        QVERIFY(action == MixerPreview::ModelAction::Executable);
+        QVERIFY(!mixer.findChild<QAction *>("open-portable-runs")->isEnabled());
+        openExports(mixer);
+        QVERIFY(action == MixerPreview::ModelAction::Github);
+        std::exchange(reply, {})({destination("timox/SCMixer", "main"), {}, {}});
+        // Settings saved in another window are followed.
+        auto elsewhere = QJsonObject::fromVariantMap(destination("prive/Copie", "main"));
+        elsewhere["revision"] = 2;
+        emit channel.textReceived(
+            QString::fromUtf8(QJsonDocument(QJsonObject{{"type", "github.changed"}, {"data", elsewhere}}).toJson()));
+        QCOMPARE(mixer.findChild<QAction *>("github-target")->text(), QString("Vers prive/Copie · branche main"));
         launch->trigger();
         QVERIFY(action == MixerPreview::ModelAction::Build);
+        QCOMPARE(request["target"].toMap()["repository"].toString(), QString("prive/Copie"));
         QCOMPARE(request["layoutRevision"].toString(), savedRevision);
         QCOMPARE(request["verifyAudio"].toBool(), false);
         std::exchange(reply, {})({{}, "GITHUB_TOKEN_MISSING", "Jeton GitHub absent."});

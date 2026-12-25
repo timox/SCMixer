@@ -214,9 +214,9 @@ export function registerPresetRoutes(api, engine, presets, github) {
   api.post(
     '/models/:id/build',
     route(async (req, res) => {
-      const { verifyAudio, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
+      const { verifyAudio, target, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
       const exported = validatedExport(req.params.id, request);
-      res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }, github.current()));
+      res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }, github.forTarget(target)));
     }),
   );
 

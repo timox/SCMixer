@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { ApiError, codes } from '../contract/errors.js';
+import { WORKFLOW, workflowRuns } from './github-settings.js';
 
 // Lancement de la compilation d'un modèle portable par l'API GitHub (workflow portable.yml), sans passer par le
 // formulaire : un workflow_dispatch accepte au plus 65 535 caractères d'entrées, alors qu'un export indenté en fait
@@ -8,7 +9,6 @@ import { ApiError, codes } from '../contract/errors.js';
 // préfixe que profile_data.py reconnaît.
 export const COMPACT = 'scmixer.gz64:';
 const INPUT_LIMIT = 60000;
-const WORKFLOW = 'portable.yml';
 
 export function compactModel(exported) {
   return COMPACT + gzipSync(Buffer.from(JSON.stringify(exported)), { level: 9 }).toString('base64');
@@ -69,11 +69,18 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     } catch {
       // Réponse sans JSON : le statut suffit.
     }
+    // GitHub répond 404 pour un dépôt invisible avec ce jeton comme pour un workflow absent. Aucun autre dépôt n'est
+    // essayé : le modèle ne part que vers la destination choisie.
     const hint =
-      response.status === 401 || response.status === 403 || response.status === 404
-        ? ' · Vérifiez le jeton dans Exporter › Réglages GitHub… et son droit Actions en écriture sur ' +
-          settings.repository
-        : '';
+      response.status === 404
+        ? ` · Vérifiez que ${settings.repository} contient .github/workflows/${WORKFLOW} sur sa branche par défaut et ` +
+          `que le jeton y a accès (Exporter › Réglages GitHub…)`
+        : response.status === 401 || response.status === 403
+          ? ' · Vérifiez le jeton dans Exporter › Réglages GitHub… et son droit Actions en écriture sur ' +
+            settings.repository
+          : response.status === 422
+            ? ` · Vérifiez que la branche ${settings.ref} existe dans ${settings.repository} et contient ${WORKFLOW}`
+            : '';
     throw new ApiError(
       'GITHUB_DISPATCH_FAILED',
       codes.GITHUB_DISPATCH_FAILED,
@@ -86,6 +93,6 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     ref: settings.ref,
     modelName: name,
     characters: model.length,
-    runs: `https://github.com/${settings.repository}/actions/workflows/${WORKFLOW}`,
+    runs: workflowRuns(settings.repository),
   };
 }

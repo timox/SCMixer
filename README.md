@@ -94,7 +94,10 @@ Après réussite, téléchargez le ZIP de chaque modèle dans **Artifacts**. Ces
 1. Créez un dépôt GitHub privé indépendant et copiez-y l’intégralité des sources de SCMixer, y compris `.github/workflows/`. Un fork du dépôt public reste public.
 2. Vérifiez le badge **Private**, l’activation de GitHub Actions et la présence de `.github/workflows/portable.yml` sur la branche par défaut.
 3. Pour lancer un essai depuis l’éditeur, créez un jeton à grain fin limité à ce dépôt avec **Actions → Read and write**. Dans **Exporter → Réglages GitHub…**, saisissez le jeton, `propriétaire/dépôt` et la branche. [Réglages et priorités des variables d’environnement](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
-4. Vérifiez la destination avant l’envoi. Avec **Exporter → Ouvrir la compilation Windows**, suivez l’exécution dans votre dépôt privé.
+4. Ouvrez le menu **Exporter** : il affiche le dépôt et la branche avant l’envoi. **Lancer la compilation Windows** envoie le modèle à cette destination et à aucune autre. **Ouvrir la compilation Windows** ouvre les exécutions de ce dépôt.
+5. Votre copie ne suit pas SCMixer. Mettez-la à jour en y copiant les sources de la version que vous utilisez.
+
+[SCMixer-Builder](https://github.com/timox/SCMixer-Builder) prépare un modèle de dépôt privé plus léger. Il ne contient pas encore de workflow : gardez votre destination actuelle.
 
 ## SC-DSP · dictionnaire partagé
 
