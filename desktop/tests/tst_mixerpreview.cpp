@@ -46,6 +46,46 @@ QString variantControl(const QJsonObject &graph, int lane, int op, const QString
             return item.toObject()["control"].toString();
     return {};
 }
+// The first strip split into two bands that carry the same equalizer, as a splitter of SCMixer does.
+void splitFirstStrip(QJsonObject &model)
+{
+    const auto eq = familyOf("DJ EQ 4");
+    auto graph = model["portable"].toObject();
+    auto lanes = graph["lanes"].toArray();
+    auto lane = lanes.at(0).toObject();
+    auto ops = lane["ops"].toArray();
+    const int first = opOf(graph, 0, eq);
+    auto step = ops.at(first).toObject();
+    step["bus"] = 1;
+    ops[first] = step;
+    step["bus"] = 2;
+    ops.append(step);
+    ops.append(QJsonObject{{"kind", "laneSum"},
+                           {"bus", 0},
+                           {"left", 1},
+                           {"right", 2},
+                           {"args", QJsonObject{{"leftGain", 1}, {"rightGain", 1}}}});
+    const int sum = int(ops.size()) - 1;
+    QJsonArray bands;
+    for (int b = 0; b < 2; ++b)
+        bands.append(QJsonObject{{"id", QString("b%1").arg(b)},
+                                 {"name", QString("Bande %1").arg(b + 1)},
+                                 {"bus", b + 1},
+                                 {"gain", QJsonObject{{"op", sum}, {"control", b ? "rightGain" : "leftGain"}}}});
+    lane["ops"] = ops;
+    lane["bands"] = bands;
+    lanes[0] = lane;
+    graph["lanes"] = lanes;
+    model["portable"] = graph;
+    auto catalog = model["bricks"].toArray();
+    catalog.append(QJsonObject{
+        {"id", "band"},
+        {"name", "Branches"},
+        {"movable", false},
+        {"params",
+         QJsonArray{QJsonObject{{"key", "band.level"}, {"name", "Niveau de la branche"}, {"brick", "fader"}}}}});
+    model["bricks"] = catalog;
+}
 // The bricks have no moc: find them by object name, never by type alone.
 template<class T> QList<T *> bricks(QWidget *root, const QString &name)
 {
@@ -662,7 +702,7 @@ private slots:
         const auto captions = mixer.findChildren<QLabel *>("brick-fader-caption");
         QVERIFY(std::any_of(captions.begin(), captions.end(), [](auto *l) { return l->text() == "Branche"; }));
         QCOMPARE(bandColumns.size(), 2);
-        QCOMPARE(bandColumns.at(1)->title(), QString("Paire 3–4"));
+        QCOMPARE(bandColumns.at(1)->title(), QString("Platine 1 · Paire 3–4"));
         QVERIFY(bandColumns.at(0)->findChildren<QFrame *>("brick-panel").size() == 1);
         auto level = control<Mixer::Fader>(bandColumns.at(1), 0, Mixer::valueKey(id, sum, "rightGain"));
         QVERIFY(level);
@@ -1473,6 +1513,292 @@ private slots:
         QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-cells-auto"));
         window.preview->findChild<QPushButton *>("maquette-cells-auto")->click();
         QCOMPARE(document.cell(keys[4]), -1);
+    }
+
+    // An empty line is inserted, sized and removed around controls that keep their place.
+    void emptyLinesOfAPanel()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto &document = window.editor->document;
+        const auto keys = document.order(vcf);
+        auto map = [&] {
+            return static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"));
+        };
+        auto sameRow = [&](int a, int b) {
+            return document.cell(keys[a]) / 4 == document.cell(keys[b]) / 4;
+        };
+        window.editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.titleOf(vcf));
+        // The sign between the first two rows.
+        QTest::mouseClick(map(), Qt::LeftButton, {}, map()->headerOf({true, 1}, true));
+        QCOMPARE(document.cell(keys[0]), 0);
+        QCOMPARE(document.cell(keys[4]), 8);
+        QVERIFY(sameRow(0, 3));
+        QTRY_VERIFY(window.preview->findChild<QWidget *>("maquette-line-size"));
+        QCOMPARE(window.preview->findChild<QLabel *>("maquette-line-name")->text(), QString("Ligne 2"));
+        auto *bar = static_cast<Mixer::Fader *>(window.preview->findChild<QWidget *>("maquette-line-size"));
+        bar->setValueNotify(70);
+        QCOMPARE(document.style(vcf)["rowHeights"].toObject(), (QJsonObject{{"1", 70}}));
+        auto gridOf = [&] {
+            return static_cast<Mixer::Panel *>(window.panel(vcf))->grid;
+        };
+        QTRY_COMPARE(gridOf()->rowMinimumHeight(1), 70);
+        // A line that holds a control is not removed; an empty one takes its size away.
+        QVERIFY(!document.removeLine(vcf, {{keys[0], QRect(0, 0, 1, 1)}}, 4, true, 0));
+        window.preview->findChild<QPushButton *>("maquette-line-remove")->click();
+        QCOMPARE(document.cell(keys[4]), 4);
+        QVERIFY(!document.style(vcf).contains("rowHeights"));
+        // An empty column widens the panel by one, each control in its row.
+        QTRY_COMPARE(map()->rowCount(), 3);
+        QTest::mouseClick(map(), Qt::LeftButton, {}, map()->headerOf({false, 1}, true));
+        QCOMPARE(document.columns(vcf), 5);
+        QCOMPARE(document.cell(keys[1]), 2);
+        QCOMPARE(document.cell(keys[4]), 5);
+        // Fewer columns: what still fits keeps its row and its column.
+        QVERIFY(document.setColumns(vcf, 5, 3));
+        QCOMPARE(document.cell(keys[1]), 2);
+        QCOMPARE(document.cell(keys[4]), 3);
+        QCOMPARE(document.cell(keys[2]), -1);
+        QVERIFY(document.flow(vcf));
+        QCOMPARE(document.cell(keys[1]), -1);
+        // A control dragged in the map leaves its cell empty behind it.
+        QTRY_VERIFY(!window.preview->findChild<QPushButton *>("maquette-cells-auto"));
+        const auto from = map()->centreOf(0), to = map()->centreOf(3 * 2);
+        QTest::mousePress(map(), Qt::LeftButton, {}, from);
+        QMouseEvent move(QEvent::MouseMove, to, map()->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, {});
+        QApplication::sendEvent(map(), &move);
+        QTest::mouseRelease(map(), Qt::LeftButton, {}, to);
+        QCOMPARE(document.cell(keys[0]), 6);
+        QCOMPARE(document.cell(keys[1]), 1);
+        // A row lower than its controls draws them smaller.
+        QVERIFY(document.sizeLine(vcf, true, 0, 50));
+        Bench bench(portableGraph(), document.layout());
+        Mixer::Surface mixer([] {}, bench.options);
+        for (auto *knob : mixer.findChildren<QWidget *>("brick-knob"))
+            if (knob->property("brickKey") == keys[1])
+                QCOMPARE(knob->maximumHeight(), 50);
+    }
+
+    // The two panels on the left stay where the hand left them.
+    void editingKeepsThePlaceInTheProperties()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto *area = window.preview->findChild<QScrollArea *>("maquette-properties-area");
+        auto *tree = window.editor->findChild<QTreeWidget *>("maquette-structure");
+        window.editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(),
+                     window.editor->document.titleOf(vcf));
+        QTest::qWait(50);
+        auto *bar = area->verticalScrollBar();
+        QVERIFY(bar->maximum() > 400);
+        bar->setValue(400);
+        auto *before = area->widget();
+        window.preview->findChild<QToolButton *>("maquette-label-below")->click();
+        QTRY_VERIFY(area->widget() != before);
+        QTest::qWait(50);
+        QCOMPARE(bar->value(), 400);
+        // The button that had the keyboard has it again.
+        auto *columns = window.preview->findChild<QPushButton *>("maquette-columns-3");
+        window.preview->activateWindow();
+        columns->setFocus();
+        const int offset = bar->value();
+        before = area->widget();
+        QTest::keyClick(columns, Qt::Key_Space);
+        QTRY_VERIFY(area->widget() != before);
+        QTest::qWait(50);
+        QCOMPARE(QApplication::focusWidget() ? QApplication::focusWidget()->objectName() : QString(),
+                 QString("maquette-columns-3"));
+        QCOMPARE(bar->value(), offset);
+        // From the panel to one of its controls: the table stays under the mouse.
+        auto map = [&] {
+            return static_cast<MaquettePalettes::CellMap *>(area->widget()->findChild<QWidget *>("maquette-cells"));
+        };
+        bar->setValue(map()->mapTo(area->widget(), QPoint()).y() - 100);
+        const int top = map()->mapTo(area->viewport(), QPoint()).y();
+        QTest::mouseClick(map(), Qt::LeftButton, {}, map()->centreOf(1));
+        QTRY_COMPARE(window.editor->picked().kind, MaquettePick::Setting);
+        QTRY_VERIFY(area->widget()->findChild<QWidget *>("maquette-up"));
+        QTest::qWait(50);
+        QCOMPARE(map()->mapTo(area->viewport(), QPoint()).y(), top);
+        // The structure keeps its offset and what was closed in it.
+        window.preview->resize(1600, 420);
+        QTest::qWait(50);
+        tree->topLevelItem(1)->setExpanded(false);
+        tree->verticalScrollBar()->setValue(3);
+        const int scrolled = tree->verticalScrollBar()->value();
+        window.editor->document.freeze({window.editor->document.order(vcf)[5]}, true);
+        window.editor->undo();
+        QTest::qWait(50);
+        QVERIFY(!tree->topLevelItem(1)->isExpanded());
+        QCOMPARE(tree->verticalScrollBar()->value(), scrolled);
+    }
+
+    // A band has its title, its color and its place; its title may repeat with variables.
+    void bandsAreParts()
+    {
+        const auto eq = familyOf("DJ EQ 4");
+        Window window(splitFirstStrip);
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        auto band = [&](int index) -> QGroupBox * {
+            for (auto *box : editor->surface()->findChildren<QGroupBox *>("mixer-band"))
+                if (box->property("blockKey") == QString("s0.b%1").arg(index))
+                    return box;
+            return nullptr;
+        };
+        QCOMPARE(band(0)->title(), QString("Platine 1 · Bande 1"));
+        document.renameStrip(0, "Kick {n}/{total}");
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(band(1)->title(), QString("Kick 1/4 · Bande 2"));
+        // Its title on the surface, its row in the structure.
+        QTest::mouseClick(editor->marks(), Qt::LeftButton, {},
+                          editor->marks()->mapFromGlobal(band(1)->mapToGlobal(QPoint(band(1)->width() / 2, 6))));
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Block, "s0.b1"}));
+        QCOMPARE(editor->marks()->marked().size(), 1);
+        QTRY_VERIFY(window.preview->findChild<QToolButton *>("maquette-variable-tranche"));
+        QVERIFY(rowOf(editor, {MaquettePick::Block, "s0.b1"}));
+        QVERIFY(rowOf(editor, {MaquettePick::Block, "o0"}));
+        window.preview->findChild<QToolButton *>("maquette-variable-n")->click();
+        window.preview->findChild<QToolButton *>("maquette-variable-tranche")->click();
+        QCOMPARE(document.block("s0.b1")["label"].toString(), QString("{n}{tranche}"));
+        window.preview->findChild<QPushButton *>("maquette-band-title-all")->click();
+        QTRY_COMPARE(band(0)->title(), QString("1Kick 1/4"));
+        QCOMPARE(band(1)->title(), QString("2Kick 1/4"));
+        // The title of a repeated processing names its band instead of a number.
+        document.editStyle(eq, "label", "EQ {bande}");
+        document.rename(eq + ".mxVar0", "G {bande} {inconnu}");
+        editor->undo();
+        editor->redo();
+        QTest::qWait(50);
+        QCOMPARE(band(1)->findChild<QLabel *>("brick-panel-title")->text(), QString("EQ Bande 2"));
+        for (auto *knob : band(1)->findChildren<QWidget *>("brick-knob"))
+            if (knob->property("brickKey") == eq + ".mxVar0")
+                QCOMPARE(knob->accessibleName(), QString("G Bande 2 {inconnu}"));
+        // A name that contains a brace is not read as a variable.
+        QCOMPARE((Mixer::Naming{"{bande}", "x", {}, 1, 1}.expand("{tranche}", {})), QString("{bande}"));
+        QVERIFY(editor->surface()->coversControls());
+    }
+
+    // Strips, bands and outputs of a page in a table of several rows.
+    void blocksOfAPage()
+    {
+        Window window(splitFirstStrip);
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QWidget *>("maquette-band-1"));
+        auto map = [&] {
+            return static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"));
+        };
+        // Two bands, four strips, two outputs on one row; the picked strip goes below its bands.
+        QTest::mouseClick(map(), Qt::LeftButton, {}, map()->centreOf(8));
+        QCOMPARE(document.table("page:0")["cells"].toObject()["s0"].toInt(), 8);
+        QTRY_VERIFY(editor->surface()->findChild<QWidget *>("mixer-table"));
+        auto cell = [&](const QString &key) {
+            auto *grid = static_cast<QGridLayout *>(editor->surface()->findChild<QWidget *>("mixer-table")->layout());
+            for (auto *box : editor->surface()->blocksOf(0))
+                if (box->property("blockKey") == key) {
+                    int row = 0, column = 0, rows = 0, columns = 0;
+                    grid->getItemPosition(grid->indexOf(box), &row, &column, &rows, &columns);
+                    return QRect(column, row, columns, rows);
+                }
+            return QRect();
+        };
+        QCOMPARE(cell("s0"), QRect(0, 1, 1, 1));
+        QCOMPARE(cell("s0.b1"), QRect(1, 0, 1, 1));
+        QVERIFY(editor->surface()->coversControls());
+        // The strip takes the width of its two bands.
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-span-w-2"));
+        window.preview->findChild<QPushButton *>("maquette-span-w-2")->click();
+        QTRY_COMPARE(cell("s0"), QRect(0, 1, 2, 1));
+        // A folded strip keeps its cell, and a drop exchanges two blocks.
+        QCOMPARE(editor->surface()->findChildren<QWidget *>("folded-strip").size(), 3);
+        QVERIFY(editor->marks()->accepts({MaquettePick::Block, "s0.b0"}, {MaquettePick::Block, "s0.b1"}));
+        editor->marks()->dropped({MaquettePick::Block, "s0.b0"}, {MaquettePick::Block, "s0.b1"});
+        QTRY_COMPARE(cell("s0.b0"), QRect(1, 0, 1, 1));
+        // The tables follow their tabs when one is removed.
+        document.addTab();
+        document.addTab();
+        document.sizeLine("page:2", true, 0, 90);
+        document.removeTab(0);
+        QCOMPARE(document.table("page:1")["rowHeights"].toObject()["0"].toInt(), 90);
+        QVERIFY(document.flow("page:0"));
+        QVERIFY(!document.ui()["pages"].toObject().contains("0"));
+    }
+
+    // Homonyms are told apart in the lists, and may be named by their identifier in the portable.
+    void homonymsAndIdentifiers()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto &document = window.editor->document;
+        const auto keys = document.order(vcf);
+        document.rename(keys[0], "Seuil");
+        document.rename(keys[1], "Seuil");
+        QCOMPARE(document.listName(keys[0]), QString("Seuil · mxVar0"));
+        QCOMPARE(document.listName(keys[2]), document.param(keys[2])->name);
+        document.editStyle(vcf, "names", "id");
+        QCOMPARE(document.nameOf(keys[2]), QString("mxVar2"));
+        QCOMPARE(document.nameOf(keys[0]), QString("Seuil"));
+        // The name of the engine is then a choice like another.
+        document.rename(keys[2], document.param(keys[2])->name);
+        QCOMPARE(document.label(keys[2]), document.param(keys[2])->name);
+        Bench bench(portableGraph(), document.layout());
+        Mixer::Surface mixer([] {}, bench.options);
+        for (auto *knob : mixer.findChildren<QWidget *>("brick-knob"))
+            if (knob->property("brickKey") == keys[3])
+                QCOMPARE(knob->accessibleName(), QString("mxVar3"));
+    }
+
+    // Every shape of fader and of switch covers the settings and follows the hand.
+    void faderAndSwitchShapes()
+    {
+        const auto graph = portableGraph();
+        for (const QString shape : {"console", "fill", "bars", "hslim", "hled", "hconsole", "hblade"}) {
+            const auto style = Mixer::Fader::styleOf(shape);
+            QVERIFY(style != Mixer::Fader::Classic);
+            Bench bench(graph, {{"interface", QJsonObject{{"fader", shape}}}});
+            Mixer::Surface mixer([] {}, bench.options);
+            QVERIFY2(mixer.coversControls(), qPrintable(shape));
+            for (const int labels : {0, 24}) {
+                Mixer::Look look;
+                look.labelSize = labels;
+                Mixer::Scale scale;
+                scale.min = -60;
+                scale.max = 6;
+                scale.unit = "dB";
+                Mixer::Fader fader("Volume", scale, -20, {}, style, look);
+                auto &widget = static_cast<QWidget &>(fader);
+                widget.resize(widget.sizeHint());
+                const bool flat = Mixer::Fader::liesDown(style);
+                // A click near the end of the travel takes the fader there.
+                QTest::mouseClick(&widget, Qt::LeftButton, {},
+                                  flat ? QPoint(widget.width() - 4, widget.height() * 3 / 4)
+                                       : QPoint(widget.width() / 2, 4));
+                QVERIFY2(fader.value() > 0, qPrintable(shape));
+                QVERIFY(!widget.grab().isNull());
+            }
+        }
+        for (const QString shape : {"lamp", "segments", "key", "rocker", "power"}) {
+            Bench bench(graph, {{"interface", QJsonObject{{"switch", shape}}}});
+            Mixer::Surface mixer([] {}, bench.options);
+            QVERIFY2(mixer.coversControls(), qPrintable(shape));
+            Mixer::Look look;
+            look.toggle = Mixer::Switch::styleOf(shape);
+            QVERIFY(look.toggle);
+            // Named after its states, then after its setting: the drawing says whether it is on.
+            for (const QString off : {"Contourné", "Actif"}) {
+                Mixer::Switch toggle("État", "Actif", off, false, {}, look);
+                toggle.resize(static_cast<QWidget &>(toggle).sizeHint());
+                const auto before = toggle.grab().toImage();
+                QTest::mouseClick(&toggle, Qt::LeftButton);
+                QVERIFY(toggle.isChecked());
+                QVERIFY2(toggle.grab().toImage() != before, qPrintable(shape));
+            }
+        }
     }
 
     // Shapes validated on December 25, 2026: every one covers the settings, follows the hand and keeps its texts apart.

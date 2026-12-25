@@ -77,6 +77,8 @@ struct Look
     int labelSize = 0;
     bool below = false;
     int columns = 1, rows = 1;
+    // Shape of the two-state controls (Switch::Style).
+    int toggle = 0;
     static double scaleOf(const QString &name)
     {
         return name == "small" ? .8 : name == "medium" ? 1.25 : name == "large" ? 1.5 : 1.;
@@ -287,9 +289,11 @@ private:
             break;
         }
         const QFont label = labelFont();
-        // A name wider than its control was cut on both sides; with a chosen size it is shortened at its end.
-        const auto title
-            = look.labelSize ? QFontMetrics(label).elidedText(name, Qt::ElideRight, int(area.width()) - 8) : name;
+        // A name wider than its control was cut on both sides: it is shortened at its end.
+        const bool wide = QFontMetrics(label).horizontalAdvance(name) > int(area.width());
+        const auto title = look.labelSize || wide
+            ? QFontMetrics(label).elidedText(name, Qt::ElideRight, int(area.width()) - (look.labelSize ? 8 : 0))
+            : name;
         if (style == Drag) {
             const QRectF box = area.adjusted(1, 1, -1, -1);
             p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
@@ -687,11 +691,23 @@ public:
 class Fader : public ValueControl
 {
 public:
-    enum Style { Classic, Wide, Bars, Slim, Led };
+    // The shapes from Bars on, except Console and Fill, lie down: they print their name and their value themselves.
+    enum Style { Classic, Wide, Slim, Led, Console, Fill, Bars, FlatSlim, FlatLed, FlatConsole, Blade };
     static Style styleOf(const QString &name)
     {
-        return name == "wide" ? Wide : name == "bars" ? Bars : name == "slim" ? Slim : name == "led" ? Led : Classic;
+        return name == "wide"      ? Wide
+            : name == "slim"       ? Slim
+            : name == "led"        ? Led
+            : name == "console"    ? Console
+            : name == "fill"       ? Fill
+            : name == "bars"       ? Bars
+            : name == "hslim"      ? FlatSlim
+            : name == "hled"       ? FlatLed
+            : name == "hconsole"   ? FlatConsole
+            : name == "hblade"     ? Blade
+                                   : Classic;
     }
+    static bool liesDown(Style style) { return style >= Bars; }
 
 private:
     Style style;
@@ -702,6 +718,18 @@ private:
         const auto r = QRectF(rect()).adjusted(2, 2, -2, -2);
         if (style == Bars)
             return r.adjusted(0, nameHeight(), 0, 0);
+        if (style == Blade || style == Fill)
+            return r;
+        if (horizontal) {
+            const double h = (style == FlatLed ? 12 : style == FlatConsole ? 5 : 3) * look.scale;
+            const double end = style == FlatLed ? 1 : style == FlatConsole ? capLength() / 2 + 1 : 8 * look.scale;
+            const double y = nameHeight() + 2 + (r.height() - nameHeight()) / 2;
+            return {r.left() + end, y - h / 2, r.width() - 2 * end, h};
+        }
+        if (style == Console) {
+            const double w = 5 * look.scale, end = capLength() / 2 + 1;
+            return {r.center().x() - w / 2, r.top() + end, w, r.height() - 2 * end};
+        }
         const double w = (style == Wide ? 10 : style == Led ? 14 : style == Slim ? 2 : 5) * look.scale;
         return {r.center().x() - w / 2 + (style == Wide ? 8 : 0), r.top() + 8, w, r.height() - 16};
     }
@@ -721,6 +749,12 @@ private:
         p.setRenderHint(QPainter::Antialiasing);
         const auto g = groove();
         const double u = scale.toUnit(current);
+        if (style == Fill || style == Blade)
+            return paintFilled(p, g, u);
+        if (style == Console || style == FlatConsole)
+            return paintConsole(p, g, u);
+        if (style == FlatSlim || style == FlatLed)
+            return paintRuled(p, g, u);
         if (style == Bars) {
             p.setPen(colors.muted);
             if (look.labelSize)
@@ -798,14 +832,142 @@ private:
         p.setPen(QPen(colors.inset, 1));
         p.drawLine(QPointF(handle.left() + 4, y), QPointF(handle.right() - 4, y));
     }
+    // ---- Shapes of December 25, 2026.
+    double capLength() const { return 30 * look.scale; }
+    QFont labels() const { return look.labelSize ? look.label(font(), font()) : font(); }
+    void heading(QPainter &p) const
+    {
+        const QRectF line(1, 0, width() - 3, nameHeight());
+        p.setFont(labels());
+        const double digits = p.fontMetrics().horizontalAdvance(valueText());
+        p.setPen(colors.muted);
+        p.drawText(line.adjusted(0, 0, -digits - 6, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                   p.fontMetrics().elidedText(name, Qt::ElideRight, int(line.width() - digits) - 6));
+        p.setPen(colors.text);
+        p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, valueText());
+    }
+    // The body of the control is its own level, with the value written on it.
+    void paintFilled(QPainter &p, const QRectF &g, double u) const
+    {
+        QPainterPath outline;
+        outline.addRoundedRect(g, 5, 5);
+        p.fillPath(outline, colors.inset);
+        p.save();
+        p.setClipPath(outline);
+        auto shade = colors.accent;
+        shade.setAlphaF(.3);
+        const double length = (horizontal ? g.width() : g.height()) * u;
+        const double edge = std::clamp(length, 1.5, (horizontal ? g.width() : g.height()) - 1.5);
+        if (horizontal) {
+            p.fillRect(QRectF(g.left(), g.top(), length, g.height()), shade);
+            p.fillRect(QRectF(g.left() + edge - 1.5, g.top(), 3, g.height()), colors.accent);
+        } else {
+            p.fillRect(QRectF(g.left(), g.bottom() - length, g.width(), length), shade);
+            p.fillRect(QRectF(g.left(), g.bottom() - edge - 1.5, g.width(), 3), colors.accent);
+        }
+        p.restore();
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(g.adjusted(.5, .5, -.5, -.5), 5, 5);
+        p.setFont(labels());
+        const auto metrics = p.fontMetrics();
+        const auto text = g.adjusted(horizontal ? 8 : 2, 0, horizontal ? -8 : -2, horizontal ? 0 : -5);
+        if (horizontal) {
+            const double digits = metrics.horizontalAdvance(valueText());
+            p.setPen(colors.text);
+            p.drawText(text, Qt::AlignRight | Qt::AlignVCenter, valueText());
+            p.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
+                       metrics.elidedText(name, Qt::ElideRight, int(text.width() - digits) - 8));
+        } else {
+            p.setPen(colors.text);
+            p.drawText(text, Qt::AlignHCenter | Qt::AlignBottom, valueText());
+        }
+    }
+    // Slot, graduations and moulded cap of a mixing desk.
+    void paintConsole(QPainter &p, const QRectF &g, double u) const
+    {
+        if (horizontal)
+            heading(p);
+        const double reach = (horizontal ? 9 : 13) * look.scale;
+        for (int i = 0; i <= 10; ++i) {
+            const double at = i / 10., side = i % 5 ? reach * .7 : reach;
+            p.setPen(QPen(i % 5 ? colors.track : colors.muted, 1));
+            for (const int way : {-1, 1})
+                if (horizontal)
+                    p.drawLine(QPointF(g.left() + g.width() * at, g.center().y() + way * 5 * look.scale),
+                               QPointF(g.left() + g.width() * at, g.center().y() + way * side));
+                else
+                    p.drawLine(QPointF(g.center().x() + way * 6 * look.scale, g.bottom() - g.height() * at),
+                               QPointF(g.center().x() + way * side, g.bottom() - g.height() * at));
+        }
+        p.setPen(QPen(colors.track, 1));
+        p.setBrush(QColor(0, 0, 0, 150));
+        p.drawRoundedRect(g, 2, 2);
+        const double along = capLength(), across = (horizontal ? 18 : 24) * look.scale;
+        const QPointF at(horizontal ? g.left() + g.width() * u : g.center().x(),
+                         horizontal ? g.center().y() : g.bottom() - g.height() * u);
+        const QSizeF size(horizontal ? along : across, horizontal ? across : along);
+        const QRectF cap(at.x() - size.width() / 2, at.y() - size.height() / 2, size.width(), size.height());
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 90));
+        p.drawRoundedRect(cap.translated(0, 2), 3, 3);
+        QLinearGradient body(cap.topLeft(), horizontal ? cap.topRight() : cap.bottomLeft());
+        body.setColorAt(0, colors.track.lighter(170));
+        body.setColorAt(.45, colors.track.darker(125));
+        body.setColorAt(.55, colors.track.darker(125));
+        body.setColorAt(1, colors.track.lighter(135));
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.inset, 1));
+        p.setBrush(body);
+        p.drawRoundedRect(cap, 3, 3);
+        p.setPen(QPen(colors.accent, 2));
+        if (horizontal)
+            p.drawLine(QPointF(at.x(), cap.top() + 2), QPointF(at.x(), cap.bottom() - 2));
+        else
+            p.drawLine(QPointF(cap.left() + 2, at.y()), QPointF(cap.right() - 2, at.y()));
+    }
+    // Lying versions of the thin and of the segmented shapes.
+    void paintRuled(QPainter &p, const QRectF &g, double u) const
+    {
+        heading(p);
+        p.setPen(Qt::NoPen);
+        if (style == FlatLed) {
+            constexpr int segments = 24;
+            const double step = g.width() / segments;
+            for (int i = 0; i < segments; ++i) {
+                p.setBrush((i + .5) / segments <= u ? colors.accent : colors.track);
+                p.drawRoundedRect(QRectF(g.left() + i * step + .75, g.top(), step - 1.5, g.height()), 1.5, 1.5);
+            }
+            if (hasFocus()) {
+                p.setPen(QPen(colors.accent, 1, Qt::DotLine));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(g.adjusted(0, -2, 0, 2));
+            }
+            return;
+        }
+        p.setBrush(colors.track);
+        p.drawRoundedRect(g, 1.5, 1.5);
+        p.setBrush(colors.accent);
+        p.drawRoundedRect(QRectF(g.left(), g.top(), g.width() * u, g.height()), 1.5, 1.5);
+        p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+        p.setBrush(colors.text);
+        p.drawEllipse(QPointF(g.left() + g.width() * u, g.center().y()), 7 * look.scale, 7 * look.scale);
+    }
     QSize sizeHint() const override
     {
-        if (style == Bars)
-            return {sized(120), nameHeight() + sized(22)};
+        if (style == Blade)
+            return {sized(120), std::max(sized(28), nameHeight() + 8)};
+        if (horizontal)
+            return {sized(120), nameHeight() + sized(style == FlatConsole ? 26 : 22)};
+        if (style == Fill)
+            return {std::max(sized(48), QFontMetrics(labels()).horizontalAdvance("−00.0 dB") + 8), sized(180)};
         return {sized(style == Wide ? 64 : 40), sized(180)};
     }
     QSize minimumSizeHint() const override
     {
+        if (style == Fill)
+            return {sizeHint().width(), sized(110)};
+        if (horizontal && style != Bars)
+            return {sized(80), sizeHint().height()};
         return style == Bars ? QSize(sized(80), nameHeight() + sized(16))
                              : QSize(sized(style == Wide ? 56 : 32), sized(110));
     }
@@ -823,20 +985,33 @@ public:
     {
         setObjectName("brick-fader");
         setProperty("brickStyle", int(style));
-        horizontal = style == Bars;
+        horizontal = liesDown(style);
         setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
         setSizePolicy(horizontal ? QSizePolicy::Expanding : QSizePolicy::Fixed,
                       horizontal ? QSizePolicy::Fixed : QSizePolicy::Expanding);
     }
-    // The fader shows its value under itself, except for the horizontal bar that already prints it.
-    bool printsValue() const { return style == Bars; }
-    bool printsName() const { return style == Bars; }
+    // The fader shows its value under itself, except for the shapes that already print it.
+    bool printsValue() const { return horizontal || style == Fill; }
+    bool printsName() const { return horizontal; }
     QString text() const { return valueText(); }
 };
 
-// Two-state selector drawn as a slide switch: never a push button, as asked for the portable.
+// Two-state selector. The slide switch is the standard shape; the others are chosen in the maquette.
 class Switch : public QAbstractButton
 {
+public:
+    enum Style { Slide, Lamp, Segments, Key, Rocker, Power };
+    static Style styleOf(const QString &name)
+    {
+        return name == "lamp"    ? Lamp
+            : name == "segments" ? Segments
+            : name == "key"      ? Key
+            : name == "rocker"   ? Rocker
+            : name == "power"    ? Power
+                                 : Slide;
+    }
+
+private:
     Colors colors;
     QString on, off;
     Look look;
@@ -844,6 +1019,8 @@ class Switch : public QAbstractButton
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        if (look.toggle)
+            return paintShape(p);
         const double h = 16 * look.scale, w = 30 * look.scale;
         const QRectF track(1, (height() - h) / 2, w, h);
         p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
@@ -859,9 +1036,112 @@ class Switch : public QAbstractButton
         p.drawText(QRectF(w + 7, 0, width() - w - 7, height()), Qt::AlignLeft | Qt::AlignVCenter,
                    isChecked() ? on : off);
     }
+    // A switch named after its setting prints that name; one named after its states prints the state.
+    bool named() const { return on == off; }
+    int markWidth() const
+    {
+        return qRound((look.toggle == Rocker ? 20 : look.toggle == Power ? 22 : 14) * look.scale);
+    }
+    int half() const
+    {
+        const QFontMetrics fm(look.label(font(), font()));
+        const auto yes = named() ? QObject::tr("Oui") : on, no = named() ? QObject::tr("Non") : off;
+        return std::max(fm.horizontalAdvance(yes), fm.horizontalAdvance(no)) + qRound(14 * look.scale);
+    }
+    void paintShape(QPainter &p) const
+    {
+        const bool lit = isChecked();
+        const auto text = look.label(font(), font());
+        const QRectF area = QRectF(rect()).adjusted(1, 1, -1, -1);
+        const QPen edge(hasFocus() ? colors.accent : colors.track, 1);
+        p.setFont(text);
+        const auto shown = [&](const QString &content, double width) {
+            return QFontMetrics(text).elidedText(content, Qt::ElideRight, int(width));
+        };
+        if (look.toggle == Segments) {
+            // Both states stay written: the one in force is filled.
+            const double w = half();
+            const QRectF both(named() ? std::max(area.left(), area.right() - 2 * w) : area.left(), area.top(), 2 * w,
+                              area.height());
+            if (named()) {
+                p.setPen(colors.muted);
+                p.drawText(QRectF(area.left(), 0, both.left() - area.left() - 6, height()),
+                           Qt::AlignLeft | Qt::AlignVCenter, shown(on, both.left() - area.left() - 6));
+            }
+            p.setPen(edge);
+            p.setBrush(colors.inset);
+            p.drawRoundedRect(both, 4, 4);
+            const QRectF left(both.left(), both.top(), w, both.height()), right = left.translated(w, 0);
+            p.setPen(Qt::NoPen);
+            p.setBrush(lit ? colors.accent : colors.track);
+            p.drawRoundedRect((lit ? left : right).adjusted(2, 2, -2, -2), 3, 3);
+            p.setPen(lit ? colors.inset : colors.muted);
+            p.drawText(left, Qt::AlignCenter, named() ? QObject::tr("Oui") : on);
+            p.setPen(lit ? colors.muted : colors.text);
+            p.drawText(right, Qt::AlignCenter, named() ? QObject::tr("Non") : off);
+            return;
+        }
+        if (look.toggle == Key) {
+            // Illuminated key of a DJ mixer.
+            p.setPen(QPen(lit || hasFocus() ? colors.accent : colors.track, 1));
+            QLinearGradient body(area.topLeft(), area.bottomLeft());
+            body.setColorAt(0, lit ? colors.accent.lighter(112) : colors.surface.lighter(135));
+            body.setColorAt(1, lit ? colors.accent.darker(112) : colors.surface);
+            p.setBrush(body);
+            p.drawRoundedRect(area, 4, 4);
+            p.setPen(lit ? colors.inset : colors.muted);
+            p.drawText(area, Qt::AlignCenter, shown(lit ? on : off, area.width() - 8));
+            return;
+        }
+        const double w = markWidth(), s = look.scale;
+        const QPointF centre(area.left() + w / 2, area.center().y());
+        if (look.toggle == Lamp) {
+            if (lit) {
+                auto halo = colors.accent;
+                halo.setAlphaF(.28);
+                p.setPen(Qt::NoPen);
+                p.setBrush(halo);
+                p.drawEllipse(centre, 7 * s, 7 * s);
+            }
+            p.setPen(lit ? QPen(colors.accent, 1) : edge);
+            p.setBrush(lit ? colors.accent : colors.inset);
+            p.drawEllipse(centre, 4.5 * s, 4.5 * s);
+        } else if (look.toggle == Rocker) {
+            // Lever up when the state is on, down otherwise.
+            const QRectF slot(centre.x() - 6 * s, centre.y() - 9 * s, 12 * s, 18 * s);
+            p.setPen(edge);
+            p.setBrush(colors.inset);
+            p.drawRoundedRect(slot, 3, 3);
+            const QRectF lever(slot.left() + 2, lit ? slot.top() + 2 : slot.center().y(), slot.width() - 4,
+                               slot.height() / 2 - 2);
+            p.setPen(Qt::NoPen);
+            p.setBrush(lit ? colors.accent : colors.muted);
+            p.drawRoundedRect(lever, 2, 2);
+        } else {
+            p.setPen(lit ? QPen(colors.accent, 1) : edge);
+            p.setBrush(lit ? colors.accent : colors.inset);
+            p.drawEllipse(centre, 9 * s, 9 * s);
+            p.setPen(QPen(lit ? colors.inset : colors.muted, 1.8 * s, Qt::SolidLine, Qt::RoundCap));
+            p.setBrush(Qt::NoBrush);
+            const QRectF ring(centre.x() - 4.4 * s, centre.y() - 4 * s, 8.8 * s, 8.8 * s);
+            p.drawArc(ring, 125 * 16, 290 * 16);
+            p.drawLine(centre + QPointF(0, -5.4 * s), centre + QPointF(0, -.6 * s));
+        }
+        p.setPen(lit ? colors.text : colors.muted);
+        p.drawText(QRectF(area.left() + w + 6, 0, area.width() - w - 6, height()), Qt::AlignLeft | Qt::AlignVCenter,
+                   shown(lit ? on : off, area.width() - w - 6));
+    }
     QSize sizeHint() const override
     {
         const QFontMetrics fm(look.label(font(), font()));
+        const int words = std::max(fm.horizontalAdvance(on), fm.horizontalAdvance(off));
+        const int tall = std::max(qRound(24 * look.scale), fm.height() + 6);
+        if (look.toggle == Segments)
+            return {2 * half() + 3 + (named() ? fm.horizontalAdvance(on) + 8 : 0), tall};
+        if (look.toggle == Key)
+            return {words + qRound(20 * look.scale), tall};
+        if (look.toggle)
+            return {markWidth() + 10 + words, tall};
         return {qRound(30 * look.scale) + 8 + std::max(fm.horizontalAdvance(on), fm.horizontalAdvance(off)),
                 std::max(qRound(22 * look.scale), fm.height() + 6)};
     }

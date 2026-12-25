@@ -66,8 +66,15 @@ inline QPixmap span(QSize cells, bool reduced, const QColor &accent, const QColo
     return sample;
 }
 
-// Map of a panel: its cells, its controls, and one spare row. A free cell takes the picked control, an occupied one
-// exchanges with it. Without a picked control, a click picks the one under the mouse.
+// Row or column of a table, or none with -1.
+struct TableLine
+{
+    bool row = true;
+    int at = -1;
+    bool operator==(const TableLine &other) const { return row == other.row && at == other.at; }
+};
+// Table of a panel or of a page: its cells, its elements, and one spare row. An element is dragged to a cell, or picked
+// then sent there by a click. The headers choose a line; the sign between two of them inserts an empty one.
 class CellMap : public QWidget
 {
 public:
@@ -76,29 +83,63 @@ public:
         QString key, name;
         QRect cell;
         bool pinned = false;
+        QString hint;
     };
     struct Theme
     {
-        QColor accent, onAccent, line, fill, text, focus;
+        QColor accent, onAccent, line, fill, text, focus, muted;
     };
+    using Line = TableLine;
+    // The picked element goes to a cell, or an occupied cell is chosen.
     std::function<void(int cell, const QString &occupant)> chosen;
-    static constexpr int cellHeight = 34;
+    std::function<void(const QString &key, int cell)> moved;
+    std::function<void(Line)> lineChosen, inserted;
+    static constexpr int cellHeight = 34, header = 22;
 
 private:
     QList<Item> items;
-    QString picked;
+    QString picked, dragged;
     int columns, rows = 1, hover = -1;
     Theme theme;
+    Line line;
+    QJsonObject heights, widths;
+    Line hoverInsert, hoverLine;
+    QPointF anchor;
+    int pressedCell = -1;
+
+    double cellWidth() const { return double(width() - header) / columns; }
     QRectF rectOf(const QRect &cell) const
     {
-        const double w = double(width()) / columns;
-        return QRectF(cell.x() * w, cell.y() * cellHeight, cell.width() * w, cell.height() * cellHeight)
+        const double w = cellWidth();
+        return QRectF(header + cell.x() * w, header + cell.y() * cellHeight, cell.width() * w,
+                      cell.height() * cellHeight)
             .adjusted(2, 2, -2, -2);
     }
     int cellAt(QPointF at) const
     {
-        const int column = int(at.x() * columns / std::max(1, width())), row = int(at.y() / cellHeight);
-        return column < 0 || column >= columns || row < 0 || row >= rows ? -1 : row * columns + column;
+        if (at.x() < header || at.y() < header)
+            return -1;
+        const int column = int((at.x() - header) / cellWidth()), row = int((at.y() - header) / cellHeight);
+        return column >= columns || row >= rows ? -1 : row * columns + column;
+    }
+    // Header under the mouse, and the boundary it is close to.
+    Line lineAt(QPointF at) const
+    {
+        if (at.x() < header && at.y() >= header && at.y() < header + rows * cellHeight)
+            return {true, int((at.y() - header) / cellHeight)};
+        if (at.y() < header && at.x() >= header && at.x() < width())
+            return {false, std::min(columns - 1, int((at.x() - header) / cellWidth()))};
+        return {};
+    }
+    Line boundaryAt(QPointF at) const
+    {
+        const auto found = lineAt(at);
+        if (found.at < 0)
+            return {};
+        const double step = found.row ? cellHeight : cellWidth();
+        const double along = (found.row ? at.y() : at.x()) - header;
+        const int near = qRound(along / step);
+        return std::abs(along - near * step) <= 7 ? Line{found.row, near} : Line{};
     }
     const Item *itemAt(int cell) const
     {
@@ -107,18 +148,50 @@ private:
                 return &item;
         return nullptr;
     }
+    bool empty(Line which) const
+    {
+        return std::none_of(items.begin(), items.end(), [&](const Item &item) {
+            return which.row ? item.cell.top() <= which.at && which.at <= item.cell.bottom()
+                             : item.cell.left() <= which.at && which.at <= item.cell.right();
+        });
+    }
+    void paintHeader(QPainter &p, Line which)
+    {
+        const double w = cellWidth();
+        const auto box = (which.row ? QRectF(0, header + which.at * cellHeight, header, cellHeight)
+                                    : QRectF(header + which.at * w, 0, w, header))
+                             .adjusted(1, 2, -2, -2);
+        const bool on = which == line;
+        p.setPen(QPen(on || which == hoverLine ? theme.accent : theme.line, 1));
+        p.setBrush(on ? QBrush(theme.accent) : QBrush(Qt::NoBrush));
+        p.drawRoundedRect(box, 3, 3);
+        p.setPen(on ? theme.onAccent : theme.muted);
+        const auto size = (which.row ? heights : widths).value(QString::number(which.at)).toInt();
+        const auto name = QString::number(which.at + 1);
+        p.drawText(box, Qt::AlignCenter, which.row || !size ? name : QString("%1 · %2 px").arg(name).arg(size));
+        // A row with a size of its own carries a bar at its foot.
+        if (size)
+            p.fillRect(QRectF(box.left() + 4, box.bottom() - 2, box.width() - 8, 2),
+                       on ? theme.onAccent : theme.accent);
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        for (int r = 0; r < rows; ++r)
+            paintHeader(p, {true, r});
+        for (int c = 0; c < columns; ++c)
+            paintHeader(p, {false, c});
         p.setBrush(Qt::NoBrush);
         for (int i = 0; i < rows * columns; ++i) {
-            p.setPen(QPen(i == hover ? theme.accent : theme.line, 1, Qt::DotLine));
+            const bool line = (this->line.at >= 0) && (this->line.row ? i / columns : i % columns) == this->line.at;
+            p.setPen(QPen(i == hover || line ? theme.accent : theme.line, 1, Qt::DotLine));
             p.drawRoundedRect(rectOf({i % columns, i / columns, 1, 1}), 3, 3);
         }
         for (const auto &item : items) {
             const auto box = rectOf(item.cell);
-            const bool on = item.key == picked;
+            const bool on = item.key == picked, held = item.key == dragged;
+            p.setOpacity(held ? .45 : 1);
             p.setPen(QPen(on || itemAt(hover) == &item ? theme.accent : theme.line, 1));
             p.setBrush(on ? theme.accent : theme.fill);
             p.drawRoundedRect(box, 3, 3);
@@ -133,6 +206,29 @@ private:
                 p.fillPath(corner, on ? theme.onAccent : theme.accent);
             }
         }
+        p.setOpacity(1);
+        if (!dragged.isEmpty() && hover >= 0) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(theme.accent, 2));
+            p.drawRoundedRect(rectOf({hover % columns, hover / columns, 1, 1}), 3, 3);
+        }
+        if (hoverInsert.at >= 0) {
+            const double at = header + hoverInsert.at * (hoverInsert.row ? cellHeight : cellWidth());
+            p.setPen(QPen(theme.accent, 2));
+            if (hoverInsert.row)
+                p.drawLine(QPointF(header, at), QPointF(width(), at));
+            else
+                p.drawLine(QPointF(at, header), QPointF(at, height()));
+            const double half = 7;
+            const QPointF sign(hoverInsert.row ? header / 2. : std::clamp(at, half, width() - half),
+                               hoverInsert.row ? std::clamp(at, half, height() - half) : header / 2.);
+            p.setPen(Qt::NoPen);
+            p.setBrush(theme.accent);
+            p.drawEllipse(sign, half, half);
+            p.setPen(QPen(theme.onAccent, 2));
+            p.drawLine(sign - QPointF(4, 0), sign + QPointF(4, 0));
+            p.drawLine(sign - QPointF(0, 4), sign + QPointF(0, 4));
+        }
         if (hasFocus()) {
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(theme.focus, 1, Qt::DashLine));
@@ -141,20 +237,65 @@ private:
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        hover = cellAt(event->position());
+        const auto at = event->position();
+        if (event->buttons() & Qt::LeftButton) {
+            const auto *held = itemAt(pressedCell);
+            if (held && dragged.isEmpty() && (at - anchor).manhattanLength() >= QApplication::startDragDistance())
+                dragged = held->key;
+            hover = cellAt(at);
+            setCursor(dragged.isEmpty() ? Qt::PointingHandCursor : Qt::ClosedHandCursor);
+            return update();
+        }
+        hover = cellAt(at);
+        hoverInsert = boundaryAt(at);
+        hoverLine = hoverInsert.at < 0 ? lineAt(at) : Line{};
         const auto *item = itemAt(hover);
-        setToolTip(item ? item->name : picked.isEmpty() ? QString() : QObject::tr("Placer ici"));
+        setToolTip(item                                ? item->hint.isEmpty() ? item->name : item->hint
+                       : hoverInsert.at >= 0           ? hoverInsert.row ? QObject::tr("Insérer une ligne vide ici")
+                                                                         : QObject::tr("Insérer une colonne vide ici")
+                                 : hoverLine.at >= 0 ? hoverLine.row
+                                     ? QObject::tr("Ligne %1 : hauteur, insertion, suppression").arg(hoverLine.at + 1)
+                                     : QObject::tr("Colonne %1 : largeur, insertion, suppression").arg(hoverLine.at + 1)
+                                 : picked.isEmpty() || hover < 0 ? QString()
+                                                       : QObject::tr("Placer ici"));
         update();
     }
     void leaveEvent(QEvent *) override
     {
         hover = -1;
+        hoverInsert = hoverLine = {};
         update();
     }
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton)
-            choose(cellAt(event->position()));
+        if (event->button() != Qt::LeftButton)
+            return;
+        anchor = event->position();
+        pressedCell = cellAt(anchor);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton)
+            return;
+        const auto at = event->position();
+        const int cell = cellAt(at), from = std::exchange(pressedCell, -1);
+        const auto held = std::exchange(dragged, {});
+        setCursor(Qt::PointingHandCursor);
+        update();
+        if (!held.isEmpty()) {
+            const auto *under = itemAt(cell);
+            if (cell >= 0 && moved && (!under || under->key != held))
+                moved(held, cell);
+            return;
+        }
+        if (from >= 0 && from == cell)
+            return choose(cell);
+        const auto boundary = boundaryAt(at);
+        if (boundary.at >= 0 && boundary == boundaryAt(anchor)) {
+            if (inserted)
+                inserted(boundary);
+        } else if (const auto which = lineAt(at); which.at >= 0 && which == lineAt(anchor) && lineChosen)
+            lineChosen(which == line ? Line{} : which);
     }
     void choose(int cell)
     {
@@ -173,27 +314,40 @@ private:
         if (step.isNull() || mine == items.end())
             return QWidget::keyPressEvent(event);
         const auto to = mine->cell.topLeft() + step;
-        if (QRect(0, 0, columns, rows).contains(to))
-            choose(to.y() * columns + to.x());
+        if (QRect(0, 0, columns, rows).contains(to) && moved)
+            moved(picked, to.y() * columns + to.x());
     }
 
 public:
-    CellMap(QList<Item> controls, QString key, int count, const Theme &look)
+    CellMap(QList<Item> controls, QString key, int count, const Theme &look, Line shown = {},
+            const QJsonObject &rowHeights = {}, const QJsonObject &columnWidths = {})
         : items(std::move(controls))
         , picked(std::move(key))
         , columns(count)
         , theme(look)
+        , line(shown)
+        , heights(rowHeights)
+        , widths(columnWidths)
     {
         for (const auto &item : items)
             rows = std::max(rows, item.cell.y() + item.cell.height());
-        rows += !picked.isEmpty();
+        rows = std::max(rows, Mixer::Table::last(heights)) + 1;
         setObjectName("maquette-cells");
-        setAccessibleName(QObject::tr("Cases du panneau"));
+        setAccessibleName(QObject::tr("Cases du tableau"));
         setMouseTracking(true);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
-        setFixedHeight(rows * cellHeight);
+        setFixedHeight(header + rows * cellHeight + 2);
     }
+    bool lineIsEmpty(Line which) const { return empty(which); }
+    int rowCount() const { return rows; }
     QPoint centreOf(int cell) const { return rectOf({cell % columns, cell / columns, 1, 1}).center().toPoint(); }
+    // Middle of a header, or of the boundary before it.
+    QPoint headerOf(Line which, bool boundary = false) const
+    {
+        const double step = which.row ? cellHeight : cellWidth();
+        const int along = int(header + step * (which.at + (boundary ? 0 : .5)));
+        return which.row ? QPoint(header / 2, along) : QPoint(along, header / 2);
+    }
 };
 } // namespace MaquettePalettes

@@ -9,7 +9,25 @@ const name = (max) =>
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
 const knobs = ['classic', 'drag', 'arc', 'dots', 'needle', 'blade', 'machined', 'halo', 'slider', 'column'];
-const faders = ['classic', 'wide', 'bars', 'slim', 'led'];
+const faders = [
+  ...['classic', 'wide', 'bars', 'slim', 'led', 'console', 'fill'],
+  // Formes horizontales, avec bars.
+  ...['hslim', 'hled', 'hconsole', 'hblade'],
+];
+const switches = ['slide', 'lamp', 'segments', 'key', 'rocker', 'power'];
+// Nom affiché d'un réglage sans libellé : celui du moteur, ou son identifiant qui distingue les homonymes.
+const names = ['name', 'id'];
+// Tableau de cases : colonnes, cases imposées en ordre de lecture, hauteur des lignes et largeur des colonnes en pixels.
+// Limites reprises par desktop/src/MaquetteDocument.h et experiments/qt-faust/portable/profile_data.py.
+const line = z.string().regex(/^(0|[1-9]\d{0,2})$/);
+const table = (key, { columns, cell, size }) => ({
+  columns: z.int().min(1).max(columns).optional(),
+  cells: z.record(key, z.int().min(0).max(cell)).optional(),
+  rowHeights: z.record(line, z.int().min(8).max(size)).optional(),
+  columnWidths: z.record(line, z.int().min(8).max(size)).optional(),
+});
+// Bloc d'un onglet : s0 la première tranche, o1 le deuxième bus ou sortie, s0.b2 la troisième bande d'une tranche.
+const blockKey = z.string().regex(/^[so](0|[1-9]\d{0,2})(\.b(0|[1-9]\d{0,2}))?$/);
 // Échelle des commandes d'un traitement, taille d'une commande dans la grille, corps et place des libellés.
 const scales = ['small', 'normal', 'medium', 'large'];
 const sizes = ['small', 'wide', 'huge'];
@@ -24,6 +42,8 @@ const familyKey = z
 const brickSchema = z.strictObject({
   knob: z.enum(knobs).optional(),
   fader: z.enum(faders).optional(),
+  switch: z.enum(switches).optional(),
+  names: z.enum(names).optional(),
   scale: z.enum(scales).optional(),
   labelSize: labelSize.optional(),
   labelPlace: z.enum(labelPlaces).optional(),
@@ -39,8 +59,11 @@ const brickSchema = z.strictObject({
         tab: z.int().min(0).max(6).optional(),
         knob: z.enum(knobs).optional(),
         fader: z.enum(faders).optional(),
-        // Titre du panneau et couleur d'accent du traitement dans le portable.
-        label: name(40).optional(),
+        switch: z.enum(switches).optional(),
+        names: z.enum(names).optional(),
+        // Titre du panneau et couleur d'accent du traitement dans le portable. Les titres acceptent des variables :
+        // {nom}, {n}, {total}, {tranche}, {bande}, {traitement}.
+        label: name(64).optional(),
         color: color.optional(),
         // Ordre des réglages dans le panneau, par clé du catalogue. Les absents suivent dans l'ordre du catalogue.
         order: z.array(familyKey).max(512).optional(),
@@ -48,8 +71,7 @@ const brickSchema = z.strictObject({
         labelSize: labelSize.optional(),
         labelPlace: z.enum(labelPlaces).optional(),
         // Colonnes de la grille du panneau (4 par défaut) et case imposée à un réglage, en ordre de lecture.
-        columns: z.int().min(1).max(6).optional(),
-        cells: z.record(familyKey, z.int().min(0).max(95)).optional(),
+        ...table(familyKey, { columns: 8, cell: 255, size: 400 }),
       }),
     )
     .optional(),
@@ -61,13 +83,25 @@ const brickSchema = z.strictObject({
   // Autres tailles d'un potentiomètre : réduite, deux cases de large, trois cases sur trois.
   sizes: z.record(familyKey, z.enum(sizes)).optional(),
   // Libellés des réglages affichés, par clé du catalogue (famille.réglage).
-  labels: z.record(familyKey, name(24)).optional(),
+  labels: z.record(familyKey, name(48)).optional(),
+  // Titre et couleur d'une bande, d'un bus ou d'une sortie, couleur d'une tranche (son titre reste dans columnLabels).
+  blocks: z.record(blockKey, z.strictObject({ label: name(64).optional(), color: color.optional() })).optional(),
+  // Tableau d'un onglet (0 : Mixeur) : cases des blocs, et nombre de cases d'un bloc en largeur et en hauteur.
+  pages: z
+    .record(
+      z.string().regex(/^[0-6]$/),
+      z.strictObject({
+        ...table(blockKey, { columns: 24, cell: 1023, size: 1200 }),
+        spans: z.record(blockKey, z.tuple([z.int().min(1).max(4), z.int().min(1).max(4)])).optional(),
+      }),
+    )
+    .optional(),
   // Boutons « Fiche » des panneaux ; masqués avec false (la fiche reste dans le menu Fiches DSP de SCMixer).
   sheets: z.boolean().optional(),
 });
 const layoutSchema = z.strictObject({
   interface: brickSchema.optional(),
-  columnLabels: z.record(z.string().regex(/^(0|[1-9]\d{0,2})$/), name(32)).optional(),
+  columnLabels: z.record(z.string().regex(/^(0|[1-9]\d{0,2})$/), name(64)).optional(),
   columnOrder: z.array(z.int().min(0).max(127)).max(128).optional(),
 });
 // Layouts saved before the brick interface keep their labels, order and column names.
@@ -181,6 +215,18 @@ const fail = (message) => {
   throw new ApiError('VALIDATION', codes.VALIDATION, message);
 };
 
+// Même numérotation que blockKey de experiments/qt-faust/portable/MixerSurface.h.
+function blockKeys(graph) {
+  const ranks = { s: 0, o: 0 };
+  return new Set(
+    graph.lanes.flatMap((lane) => {
+      const kind = lane.kind === 'source' ? 's' : 'o';
+      const key = kind + ranks[kind]++;
+      return [key, ...(lane.bands ?? []).map((_, index) => key + '.b' + index)];
+    }),
+  );
+}
+
 export function validatePortableLayout(graph, bricks, { layout, icon }) {
   const inputs = graph.lanes.filter((lane) => lane.kind === 'source').length;
   const order = layout.columnOrder;
@@ -189,6 +235,17 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
   if (Object.keys(layout.columnLabels ?? {}).some((key) => Number(key) >= inputs))
     fail('Un libellé de tranche ne correspond à aucune entrée.');
   const style = layout.interface ?? {};
+  const blocks = blockKeys(graph);
+  for (const [key, block] of Object.entries(style.blocks ?? {})) {
+    if (!blocks.has(key)) fail('Titre ou couleur d’une tranche ou d’une bande absente du modèle : ' + key + '.');
+    if (block.label && /^s\d+$/.test(key)) fail('Le titre d’une tranche se donne dans columnLabels : ' + key + '.');
+  }
+  for (const [page, { cells = {}, spans = {}, columns = blocks.size }] of Object.entries(style.pages ?? {})) {
+    if (Number(page) > (style.tabs ?? []).length) fail('Tableau d’un onglet inexistant : ' + page + '.');
+    for (const key of [...Object.keys(cells), ...Object.keys(spans)])
+      if (!blocks.has(key)) fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
+    if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
+  }
   const tabs = style.tabs ?? [];
   if (new Set(tabs).size !== tabs.length) fail('Deux onglets portent le même nom.');
   const families = new Map(bricks.map((family) => [family.id, family]));
@@ -207,8 +264,9 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
     if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key)))
       fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
-    if (brick.columns && !placed.size) fail('Le traitement ' + family.name + ' n’a pas de grille.');
-    if (dsp === 'output.eq' && (brick.scale || brick.labelSize || brick.labelPlace))
+    if ((brick.columns || brick.rowHeights || brick.columnWidths) && !placed.size)
+      fail('Le traitement ' + family.name + ' n’a pas de grille.');
+    if (dsp === 'output.eq' && (brick.scale || brick.labelSize || brick.labelPlace || brick.switch || brick.names))
       fail('L’égaliseur des sorties garde sa présentation.');
   }
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));

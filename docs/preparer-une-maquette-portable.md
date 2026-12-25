@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub décrits ici demandent la version 0.2.45. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -89,7 +89,8 @@ Le circuit reste utilisable dans SCMixer.
 | **Toute la maquette** | Palette de couleurs, taille des commandes, police et place des libellés, formes par défaut, sondes, boutons Fiche, noms des onglets, icône, reprise d’une autre maquette |
 | **Traitement** | Nom affiché, onglet, couleur, taille des commandes, police et place des libellés, disposition du panneau, forme des potentiomètres ou du fader |
 | **Réglage** | Visible ou figé, valeur figée, nom affiché, taille, place dans le panneau |
-| **Tranche** | Nom et place |
+| **Tranche** | Nom, couleur et place |
+| **Bande, bus ou sortie** | Nom, couleur et place |
 
 - Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (six au
   plus). L’entrée, le Mix et les étages de sortie restent dans **Mixeur**.
@@ -123,17 +124,77 @@ vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
 | **Couleurs de la maquette** | Six harmonies, dont une pour le daltonisme. Chaque traitement prend la couleur suivante. **Thème** les retire toutes. |
 | **Couleur d’un traitement** | Nuancier, ou **Autre…** pour une couleur libre |
 | **Forme des potentiomètres** | Dix formes. **Lame**, **Réglette** et **Colonne** se remplissent depuis leur zéro. **Halo** place la valeur au centre. **Machine** imite un bouton de console. Lame et Réglette se règlent en glissant à l’horizontale. |
+| **Forme du fader** | Six formes verticales et cinq horizontales (↔). **Console** imite un curseur de table de mixage. **Colonne** et **Lame** portent leur valeur. |
+| **Forme des interrupteurs** | Glissière, deux positions, touche lumineuse, voyant, levier ou bouton de marche |
+| **Noms des réglages** | Nom court, ou identifiant quand plusieurs réglages portent le même nom |
 | **Taille des commandes** | Petites, normales, moyennes ou grandes, pour toute la maquette ou un traitement |
 | **Taille d’un potentiomètre** | Réduite, normale, large (deux cases), grande (deux cases sur deux) ou géante (trois sur trois) |
 | **Police des libellés** | De 10 à 24 pixels. La valeur n’est jamais plus petite que son libellé. |
 | **Place du libellé** | Au-dessus ou au-dessous du potentiomètre |
-| **Disposition du panneau** | De une à six colonnes, et un plan des cases |
 
 ![Les formes Lame, Machine, Halo, Réglette et Colonne sur les mêmes traitements](images/editeur-maquette-formes.png)
 
-Sur le plan, cliquez sur une case libre pour y placer la commande choisie, ou sur une autre commande
-pour les échanger. Un coin coloré signale une commande placée. **Ranger automatiquement** les remet
-à la suite. **Comme le reste** suit le choix fait pour toute la maquette.
+**Comme le reste** suit le choix fait pour toute la maquette.
+
+![Les formes de fader et d’interrupteur](images/editeur-maquette-faders.png)
+
+#### Ranger dans un tableau
+
+![Tableau d’un panneau : une ligne vide choisie et le signe + entre deux lignes](images/editeur-maquette-tableau.png)
+
+Deux tableaux donnent leur place aux éléments :
+
+| Tableau | Ce qu’il range | Où le trouver |
+|---|---|---|
+| **Tableau du panneau** | Les commandes d’un traitement, sur huit colonnes au plus | Propriétés d’un traitement ou d’un réglage |
+| **Tableau de l’onglet** | Les tranches, les bandes, les bus et les sorties, sur plusieurs lignes si besoin | Toute la maquette, une tranche, une bande ou une sortie |
+
+- **Déplacer** : glissez un élément vers une case. Sur un autre élément, ils échangent leur place. La
+  case quittée reste vide.
+- **Insérer une ligne ou une colonne vide** : survolez la limite entre deux numéros, puis cliquez sur
+  le signe **+**.
+- **Régler une ligne ou une colonne** : cliquez sur son numéro. Vous pouvez changer sa hauteur ou sa
+  largeur, insérer avant ou après, et la supprimer si elle est vide. Une ligne plus basse réduit ses
+  potentiomètres, jusqu’à 44 pixels. Une largeur imposée ne réduit pas une commande plus large qu’elle.
+- **Occuper plusieurs cases** : dans le tableau de l’onglet, un élément peut prendre jusqu’à quatre
+  cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
+- **Ranger automatiquement** remet tout à la suite et retire les lignes vides.
+
+Un coin coloré signale un élément placé. Sans tableau, les tranches se suivent sur une ligne. À
+l’intérieur d’une tranche, les traitements restent empilés dans l’ordre du son.
+
+#### Modifier une bande
+
+![Une bande choisie : son nom, sa couleur et sa place dans l’onglet](images/editeur-maquette-bande.png)
+
+Cliquez sur le titre ou le fond d’une bande, ou choisissez-la sous sa tranche dans la structure. Son
+titre rappelle celui de la tranche, qui n’est sinon écrit que sur la dernière colonne. Les réglages
+d’une bande se choisissent par traitement, pour toutes les bandes qui le portent.
+
+#### Utiliser des variables dans les titres
+
+Les boutons sous le champ **Nom affiché** insèrent une variable. Elle prend sa valeur à chaque endroit
+où le titre est répété.
+
+| Variable | Valeur |
+|---|---|
+| `{nom}` | Nom d’origine |
+| `{n}` | Rang : 1, 2, 3… |
+| `{total}` | Nombre d’éléments répétés |
+| `{tranche}` | Nom de la tranche |
+| `{bande}` | Nom de la bande, vide hors d’une bande |
+| `{traitement}` | Titre du traitement, pour le nom d’un réglage |
+
+Par exemple, `EQ {bande}` donne « EQ Bande 1 », puis « EQ Bande 2 ». Un traitement répété garde son
+numéro automatique, sauf si son titre contient `{n}` ou `{bande}`. **Donner ce titre aux N bandes**
+applique le même modèle de titre à toute la tranche.
+
+#### Distinguer les homonymes
+
+Quand deux réglages d’un traitement portent le même nom, les listes ajoutent leur identifiant, par
+exemple « Seuil · lowThresholdDb ». Le tableau n’affiche alors que l’identifiant. Pour l’afficher aussi
+dans le portable, choisissez **Identifiant** dans **Noms des réglages**, ou **Nommer par l’identifiant**
+pour un seul réglage.
 
 #### Détacher la surface
 
