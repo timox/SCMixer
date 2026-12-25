@@ -22,7 +22,7 @@ SCALES = {"small", "normal", "medium", "large"}
 SIZES = {"small", "wide", "huge"}
 COLOR = re.compile(r"#[0-9a-f]{6}")
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
-FIXED_FAMILIES = re.compile(r"mix|band|output\..*")
+FIXED_FAMILIES = re.compile(r"band|output\.(?!mix$).*")
 EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter", "laneRecord"}
 LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=256)
 

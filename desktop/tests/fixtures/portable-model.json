@@ -3934,7 +3934,7 @@
     {
       "id": "input",
       "name": "Entrée",
-      "movable": false,
+      "movable": true,
       "params": [
         {
           "key": "input.gain",
@@ -3956,7 +3956,7 @@
     {
       "id": "mix",
       "name": "Mix",
-      "movable": false,
+      "movable": true,
       "params": [
         {
           "key": "mix.volume",
@@ -4640,7 +4640,7 @@
     {
       "id": "output.mix",
       "name": "Volume",
-      "movable": false,
+      "movable": true,
       "params": [
         {
           "key": "output.mix.mixVolume",

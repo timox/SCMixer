@@ -93,7 +93,8 @@ Le circuit reste utilisable dans SCMixer.
 | **Bande** | Nom, couleur et place |
 
 - Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (24 au
-  plus). Le Mix et les étages de sortie restent avec leur couloir.
+  plus). Le Mix part avec son fader, son vumètre, Muet, Cue et Réinitialiser. Le Volume de Master, de Cue ou
+  d’un bus aussi. Les branches et les autres étages de sortie restent avec leur couloir.
 - Une commande se glisse sur une autre commande de son panneau pour prendre sa place. L’ordre
   des traitements du son ne change pas.
 - Un réglage figé n’a plus de commande et figure dans la **Notice** avec sa valeur.

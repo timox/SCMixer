@@ -576,7 +576,9 @@ test('Maquette : nombre de tranches réel et ordre des effets conservé dans le 
   assert.equal(ops[5].args.controlLag, 2);
   assert.ok(bricks.find((f) => f.id === 'mix').params.some((p) => p.key === 'mix.cue'));
   assert.equal(bricks.find((f) => f.id === 'input').movable, true);
-  assert.equal(bricks.find((f) => f.id === 'mix').movable, false);
+  assert.equal(bricks.find((f) => f.id === 'mix').movable, true);
+  assert.equal(bricks.find((f) => f.id === 'output.mix').movable, true);
+  assert.equal(bricks.find((f) => f.id === 'output.eq').movable, false);
 });
 
 test('Portable : répartiteur contourné, côtés des voies au Mix, réglages figés à la compilation', () => {
@@ -751,7 +753,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
     { ...layout.interface, dsp: { [vcfId]: { tab: 2 } } },
-    { ...layout.interface, dsp: { mix: { tab: 1 } } },
+    { ...layout.interface, dsp: { 'output.limiter': { tab: 1 } } },
     { ...layout.interface, dsp: { 'output.eq': { tab: 1 } } },
     { ...layout.interface, dsp: { bandCompressor: { tab: 0 } } },
     { ...layout.interface, constants: [eqId + '.missing'] },
