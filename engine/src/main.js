@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from './api/server.js';
 import { DEFAULT_SC_DIR, EngineProcess } from './runtime/engine-process.js';
 import { documentsDir } from './runtime/documents-dir.js';
+import { GithubSettings } from './session/github-settings.js';
 import { PresetStore } from './session/preset-store.js';
 import { ProcessingVariantStore } from './session/processing-variant-store.js';
 import { SessionStore } from './session/session-store.js';
@@ -60,6 +61,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     engine,
     presets: new PresetStore(dataDir),
     variants: new ProcessingVariantStore(dataDir),
+    github: new GithubSettings(dataDir, env),
     scDir,
   });
   const httpServer = await new Promise((resolve, reject) => {

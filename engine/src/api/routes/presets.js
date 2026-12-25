@@ -13,6 +13,9 @@ import { portableModel, portableReview } from '../../session/portable.js';
 import { graphCatalog } from '../../session/portable-graph.js';
 import { portableEqContract } from '../../session/portable-eq.js';
 import { dispatchPortableBuild } from '../../session/portable-build.js';
+import { GithubSettingsUpdate } from '../../session/github-settings.js';
+import { graphWithValues } from '../../session/portable-values.js';
+import { assertLocal } from '../local-request.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
@@ -26,7 +29,7 @@ import { statePayload } from './engine.js';
  * L'application remplace toute la session en une seule mutation ; le contenu est validé
  * (canaux à la lecture du fichier, modèles disponibles ici) avant tout code sclang.
  */
-export function registerPresetRoutes(api, engine, presets) {
+export function registerPresetRoutes(api, engine, presets, github) {
   // Pilotage par les événements : chaque création ou suppression s'annonce par presets.changed.
   let revision = 0;
   const changed = (id, removed) =>
@@ -192,7 +195,7 @@ export function registerPresetRoutes(api, engine, presets) {
       format: 'scmixer.mixer.v3',
       modelName: preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
-      graph,
+      graph: graphWithValues(graph, draft.layout.interface?.values),
       layout: draft.layout,
       ...(draft.icon && { icon: draft.icon }),
       ...(request.scmixerVersion && { scmixerVersion: request.scmixerVersion }),
@@ -207,13 +210,30 @@ export function registerPresetRoutes(api, engine, presets) {
     }),
   );
 
-  // Compilation lancée par le moteur (jeton SCMIXER_GITHUB_TOKEN) : même export validé que /export.
+  // Compilation lancée par le moteur (réglages de /github) : même export validé que /export.
   api.post(
     '/models/:id/build',
     route(async (req, res) => {
       const { verifyAudio, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
       const exported = validatedExport(req.params.id, request);
-      res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }));
+      res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }, github.current()));
+    }),
+  );
+
+  // Réglages communs à tous les modèles : chaque fenêtre ouverte suit github.changed, sans relire.
+  let githubRevision = 0;
+  api.get(
+    '/github',
+    route((req, res) => res.json({ ...github.describe(), revision: githubRevision })),
+  );
+  api.put(
+    '/github',
+    route((req, res) => {
+      assertLocal(req, 'Les réglages GitHub ne se modifient que depuis cette machine.');
+      const settings = github.update(parse(GithubSettingsUpdate, req.body, 'Réglages GitHub'));
+      const answer = { ...settings, revision: ++githubRevision };
+      engine.emit('github.changed', { id: 'github', ...answer });
+      res.json(answer);
     }),
   );
 

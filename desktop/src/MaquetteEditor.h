@@ -1,6 +1,7 @@
 #pragma once
 #include "MaquetteDocument.h"
-#include "MaquetteOverlay.h"
+#include "MaquettePalettes.h"
+#include "MaquetteValues.h"
 #include <QColorDialog>
 
 // Editor of a portable maquette: structure and properties on the left, the surface of the compiled console on the
@@ -89,11 +90,28 @@ private:
         }
     };
 
+    // Window of the detached surface. Closing it puts the surface back in the editor.
+    class SurfaceWindow : public QWidget
+    {
+        void closeEvent(QCloseEvent *event) override
+        {
+            event->ignore();
+            closing();
+        }
+
+    public:
+        std::function<void()> closing;
+    };
+
     Setup setup;
+    // Graph of the model with the values chosen for the frozen settings, and the values it was drawn with.
+    QJsonObject effective, drawnValues;
     Mixer::Colors colors;
     Mixer::ValueStore values;
     Mixer::Surface *surface_ = nullptr;
-    QWidget *host;
+    QWidget *host, *surfacePage;
+    SurfaceWindow *detached = nullptr;
+    QByteArray detachedPlace;
     QStackedWidget *views;
     MaquetteOverlay *overlay;
     Tree *structure, *table;
@@ -112,8 +130,10 @@ private:
     static const QList<std::pair<QString, QString>> &knobShapes()
     {
         static const QList<std::pair<QString, QString>> shapes{
-            {"classic", tr("Classique")}, {"drag", tr("À glisser")}, {"stepper", tr("− et +")},
-            {"arc", tr("Grand arc")},     {"dots", tr("Points")},    {"needle", tr("Aiguille")}};
+            {"classic", tr("Classique")}, {"blade", tr("Lame")},      {"machined", tr("Machine")},
+            {"halo", tr("Halo")},         {"slider", tr("Réglette")}, {"column", tr("Colonne")},
+            {"drag", tr("À glisser")},    {"arc", tr("Grand arc")},   {"dots", tr("Points")},
+            {"needle", tr("Aiguille")}};
         return shapes;
     }
     static const QList<std::pair<QString, QString>> &faderShapes()
@@ -158,12 +178,39 @@ private:
     void refresh(bool rebuildProperties = true)
     {
         freshProperties |= rebuildProperties;
-        redraw.start();
+        redraw.start(0);
         if (changed)
             changed();
     }
+    // A value being turned shows at once in the lists; the surface follows when the hand pauses.
+    void refreshValue(const QString &key)
+    {
+        effective = MaquetteValues::applied(setup.graph, document.values());
+        const bool before = std::exchange(syncing, true);
+        for (auto *tree : {structure, table})
+            if (auto *row = tree->find({Pick::Setting, key}))
+                row->setText(1, Mixer::Surface::savedText(effective["lanes"].toArray(), key));
+        syncing = before;
+        redraw.start(150);
+        if (changed)
+            changed();
+    }
+    // The values being tried follow those of the maquette when these change.
+    void applyValues()
+    {
+        const auto wanted = document.values();
+        effective = MaquetteValues::applied(setup.graph, wanted);
+        const auto keys = drawnValues.keys() + wanted.keys();
+        for (const auto &key : keys)
+            if (drawnValues[key] != wanted[key])
+                for (const auto &place : MaquetteValues::placesOf(effective, key))
+                    if (auto *atomic = values.bind(place.key))
+                        *atomic = Mixer::graphValue(effective, place.key);
+        drawnValues = wanted;
+    }
     void sync()
     {
+        applyValues();
         rebuildSurface();
         fillStructure();
         if (views->currentIndex() == 1)
@@ -179,7 +226,7 @@ private:
         Mixer::Options options;
         options.theme = setup.theme;
         options.layout = document.layout();
-        options.graph = setup.graph;
+        options.graph = effective;
         options.modelName = setup.modelName;
         options.sourceVersion = setup.sourceVersion;
         options.eqContract = setup.eqContract;
@@ -333,7 +380,7 @@ private:
         if (unfolded.size() == 1)
             unfolded.clear();
         unfolded.insert(strip);
-        redraw.start();
+        redraw.start(0);
     }
     int pageOf(const Pick &part) const
     {
@@ -503,9 +550,10 @@ private:
             Tree::setPart(row, {Pick::Setting, key});
             row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
             row->setCheckState(0, document.frozen(key) ? Qt::Unchecked : Qt::Checked);
-            row->setToolTip(0, tr("%1 · coché : visible, décoché : figé à la valeur du modèle").arg(key));
-            row->setToolTip(1, tr("Valeur du modèle"));
-            row->setForeground(1, colors.muted);
+            row->setToolTip(0, tr("%1 · coché : visible, décoché : figé à la valeur affichée").arg(key));
+            const bool chosen = document.values().contains(key);
+            row->setToolTip(1, chosen ? tr("Valeur choisie dans la maquette") : tr("Valeur du modèle"));
+            row->setForeground(1, chosen ? colors.accent : colors.muted);
             if (document.frozen(key))
                 row->setForeground(0, colors.muted);
         }
@@ -607,6 +655,13 @@ private:
                 if (frozen)
                     for (int column = 0; column < 4; ++column)
                         row->setForeground(column, colors.muted);
+                if (document.values().contains(key))
+                    row->setForeground(1, colors.accent);
+                row->setToolTip(1,
+                                !frozen ? tr("Valeur du modèle · figez le réglage pour lui en donner une autre")
+                                    : MaquetteValues::describe(setup.graph, key).boolean
+                                    ? tr("Réglage figé · sa valeur se choisit dans les propriétés")
+                                    : tr("Cliquez pour changer la valeur figée"));
                 holds |= pick == Pick{Pick::Setting, key};
             }
             // The eight points of the equalizer start closed: they repeat the same settings.
@@ -678,8 +733,8 @@ private:
                 brick = std::make_unique<Mixer::Knob>(QString(), scale, .6, tinted, Mixer::Knob::styleOf(shape));
             brick->setAttribute(Qt::WA_TranslucentBackground);
             brick->setParent(properties);
-            const bool flat = shape == "drag" || shape == "stepper" || shape == "bars";
-            brick->resize(flat ? QSize(shape == "stepper" ? 120 : 76, 34) : QSize(64, 64));
+            const bool flat = shape == "drag" || shape == "bars" || shape == "slider" || shape == "blade";
+            brick->resize(flat ? QSize(76, 34) : shape == "column" ? QSize(40, 64) : QSize(64, 64));
             auto *button = new QToolButton;
             button->setObjectName(QString("maquette-shape-%1").arg(value.isEmpty() ? "inherit" : value));
             button->setCheckable(true);
@@ -698,6 +753,280 @@ private:
             ++cell;
         }
         into->addLayout(grid);
+    }
+    // Values written in the unit shown by the control. False when the text is not a value of its range.
+    bool typeValue(const QString &key, const QString &typed)
+    {
+        const auto conversion = MaquetteValues::describe(effective, key).conversion();
+        const auto value = MaquetteValues::parse(typed, conversion.scale);
+        if (!value) {
+            if (message)
+                message(tr("« %1 » n’est pas une valeur de « %2 » · de %3 à %4")
+                            .arg(typed, document.nameOf(key), conversion.scale.text(conversion.scale.min),
+                                 conversion.scale.text(conversion.scale.max)));
+            return false;
+        }
+        document.setValue(key, double(conversion.toAudio(*value)));
+        return true;
+    }
+    void valueProperties(QVBoxLayout *into, const QString &key)
+    {
+        const auto setting = MaquetteValues::describe(effective, key);
+        const auto model = Mixer::Surface::savedText(setup.graph["lanes"].toArray(), key);
+        const double now = MaquetteValues::valueOf(effective, key);
+        into->addWidget(text(tr("Valeur figée")));
+        if (setting.boolean) {
+            auto *states = new QHBoxLayout;
+            const bool step = key.endsWith(".active"), mixed = model == tr("Selon la tranche");
+            for (const bool on : {true, false}) {
+                auto *button = choice(step     ? on ? tr("Actif") : tr("Contourné")
+                                              : on ? tr("Oui")
+                                               : tr("Non"),
+                                      (document.values().contains(key) || !mixed) && (now != 0) == on, [this, key, on] {
+                                          document.setValue(key, on ? 1. : 0.);
+                                          refresh();
+                                      });
+                button->setObjectName(on ? "maquette-value-on" : "maquette-value-off");
+                states->addWidget(button);
+            }
+            into->addLayout(states);
+        } else {
+            const auto conversion = setting.conversion();
+            const auto scale = conversion.scale;
+            auto *row = new QHBoxLayout;
+            auto *field = new QLineEdit(MaquetteValues::typed(conversion.fromAudio(float(now)), scale));
+            field->setObjectName("maquette-value");
+            field->setAccessibleName(tr("Valeur figée"));
+            field->setProperty("numeric", true);
+            auto shown = scale;
+            shown.origin = conversion.fromAudio(float(MaquetteValues::valueOf(setup.graph, key)));
+            auto *bar = new Mixer::Fader(document.nameOf(key), shown, conversion.fromAudio(float(now)), colors,
+                                         Mixer::Fader::Bars);
+            bar->setObjectName("maquette-value-bar");
+            auto *error = text({});
+            error->setObjectName("maquette-value-error");
+            error->hide();
+            bar->changed = [this, key, field, error, conversion, scale](double value) {
+                document.setValue(key, double(conversion.toAudio(value)));
+                field->setText(MaquetteValues::typed(value, scale));
+                error->hide();
+                refreshValue(key);
+            };
+            connect(field, &QLineEdit::editingFinished, this, [this, key, field, bar, error, conversion, scale] {
+                const double current = conversion.fromAudio(float(MaquetteValues::valueOf(effective, key)));
+                if (!document.frozen(key) || field->text() == MaquetteValues::typed(current, scale))
+                    return;
+                const auto value = MaquetteValues::parse(field->text(), scale);
+                error->setText(tr("Valeur attendue de %1 à %2").arg(scale.text(scale.min), scale.text(scale.max)));
+                error->setVisible(!value);
+                if (!value)
+                    return;
+                document.setValue(key, double(conversion.toAudio(*value)));
+                bar->setValue(*value);
+                refreshValue(key);
+            });
+            row->addWidget(field, 1);
+            row->addWidget(text(scale.unit.isEmpty()
+                                    ? tr("de %1 à %2").arg(scale.text(scale.min), scale.text(scale.max))
+                                    : scale.unit));
+            into->addLayout(row);
+            into->addWidget(bar);
+            into->addWidget(error);
+        }
+        const auto *family = document.familyOf(key);
+        into->addWidget(text(scopeOf(family->id) + " " + tr("Le modèle enregistré ne change pas.")));
+        auto *back = new QPushButton(tr("Reprendre la valeur du modèle · %1").arg(model));
+        back->setObjectName("maquette-value-model");
+        back->setEnabled(document.values().contains(key));
+        connect(back, &QPushButton::clicked, this, [this, key] {
+            document.setValue(key, {});
+            refresh();
+        });
+        // Turning the bar does not rebuild the properties: the button wakes up with the first change.
+        if (auto *bar = static_cast<Mixer::Fader *>(into->parentWidget()->findChild<QWidget *>("maquette-value-bar")))
+            bar->changed = [change = bar->changed, back](double value) {
+                change(value);
+                back->setEnabled(true);
+            };
+        if (auto *field = into->parentWidget()->findChild<QLineEdit *>("maquette-value"))
+            connect(field, &QLineEdit::editingFinished, back,
+                    [this, back, key] { back->setEnabled(document.values().contains(key)); });
+        into->addWidget(back);
+    }
+
+    // ---- Palettes. An empty value follows the choice of the whole maquette.
+    struct Swatch
+    {
+        QString value, name;
+        QIcon icon;
+        QString styleSheet;
+    };
+    void palette(QVBoxLayout *into, const QString &caption, const QString &object, const QList<Swatch> &entries,
+                 const QString &current, QSize icon, int perRow, std::function<void(const QString &)> act)
+    {
+        if (!caption.isEmpty())
+            into->addWidget(text(caption));
+        auto *grid = new QGridLayout;
+        grid->setSpacing(4);
+        int cell = 0;
+        for (const auto &entry : entries) {
+            auto *button = new QToolButton;
+            button->setObjectName(object + (entry.value.isEmpty() ? QString("inherit") : entry.value));
+            button->setCheckable(true);
+            button->setChecked(entry.value == current);
+            button->setText(entry.name);
+            button->setAccessibleName(entry.name);
+            button->setStyleSheet(entry.styleSheet);
+            if (!entry.icon.isNull()) {
+                button->setIcon(entry.icon);
+                button->setIconSize(icon);
+                button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            }
+            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            connect(button, &QToolButton::clicked, this, [button, value = entry.value, current, act] {
+                button->setChecked(value == current);
+                if (value != current)
+                    act(value);
+            });
+            // The entry that inherits stands above the others, on its own row.
+            if (entry.value.isEmpty()) {
+                grid->addWidget(button, 0, 0, 1, perRow);
+                cell = perRow;
+                continue;
+            }
+            grid->addWidget(button, cell / perRow, cell % perRow);
+            ++cell;
+        }
+        into->addLayout(grid);
+    }
+    // A brick at one scale, drawn by the code of the portable on a ground common to the scales: they compare at sight.
+    QIcon portrait(Mixer::Knob::Style shape, const char *size, const QColor &accent)
+    {
+        auto tinted = colors;
+        tinted.accent = accent;
+        Mixer::Scale scale;
+        scale.decimals = 1;
+        auto look = [](const char *name) {
+            Mixer::Look chosen;
+            chosen.scale = Mixer::Look::scaleOf(name);
+            return chosen;
+        };
+        auto brick = [&](const char *name) {
+            auto knob = std::make_unique<Mixer::Knob>(QString(), scale, .6, tinted, shape, look(name));
+            knob->setAttribute(Qt::WA_TranslucentBackground);
+            knob->setParent(properties);
+            knob->ensurePolished();
+            knob->resize(static_cast<QWidget *>(knob.get())->sizeHint());
+            return knob;
+        };
+        const auto drawn = brick(size)->grab();
+        const auto widest = brick("large")->size();
+        QPixmap ground(QSize(std::max(widest.width(), widest.height()), widest.height()) * drawn.devicePixelRatio());
+        ground.setDevicePixelRatio(drawn.devicePixelRatio());
+        ground.fill(Qt::transparent);
+        QPainter p(&ground);
+        const auto free = ground.deviceIndependentSize() - drawn.deviceIndependentSize();
+        p.drawPixmap(QPointF(free.width() / 2, free.height() / 2), drawn);
+        p.end();
+        return ground;
+    }
+    // Scale of the controls, size and place of the labels: for the whole maquette, or for one processing.
+    void looks(QVBoxLayout *into, const QString &family)
+    {
+        const auto ui = document.ui();
+        const auto own = family.isEmpty() ? ui : document.style(family);
+        const auto accent = family.isEmpty() ? colors.accent : accentOf({Pick::Family, family});
+        auto set = [this, family](const char *field, const QJsonValue &value) {
+            if (family.isEmpty())
+                document.editUi([&](QJsonObject &next) { next[QLatin1String(field)] = value; });
+            else
+                document.editStyle(family, field, value);
+            refresh();
+        };
+        const auto shape = Mixer::Knob::styleOf(own["knob"].toString(ui["knob"].toString("classic")));
+        const Swatch inherited{{}, tr("Comme le reste"), {}, {}};
+        QList<Swatch> scales;
+        if (!family.isEmpty())
+            scales << inherited;
+        for (const auto &[value, name] : {std::pair{"small", tr("Petites")}, std::pair{"normal", tr("Normales")},
+                                          std::pair{"medium", tr("Moyennes")}, std::pair{"large", tr("Grandes")}})
+            scales << Swatch{value, name, portrait(shape, value, accent), {}};
+        palette(into, tr("Taille des commandes"), "maquette-scale-", scales,
+                family.isEmpty() ? own["scale"].toString("normal") : own["scale"].toString(), {54, 54}, 4,
+                [set](const QString &value) { set("scale", value.isEmpty() ? QJsonValue() : QJsonValue(value)); });
+        QList<Swatch> bodies{family.isEmpty() ? Swatch{{}, tr("Taille d’origine"), {}, {}} : inherited};
+        for (const int size : {10, 11, 12, 13, 14, 16, 18, 20, 24})
+            bodies << Swatch{
+                QString::number(size), QString("Aa %1").arg(size), {}, QString("font-size:%1px").arg(size)};
+        palette(into, tr("Police des libellés, en pixels"), "maquette-label-size-", bodies,
+                own.contains("labelSize") ? QString::number(own["labelSize"].toInt()) : QString(), {}, 3,
+                [set](const QString &value) {
+                    set("labelSize", value.isEmpty() ? QJsonValue() : QJsonValue(value.toInt()));
+                });
+        QList<Swatch> places;
+        if (!family.isEmpty())
+            places << inherited;
+        places << Swatch{"above", tr("Au-dessus"), {}, {}} << Swatch{"below", tr("Au-dessous"), {}, {}};
+        palette(into, tr("Place du libellé"), "maquette-label-", places,
+                family.isEmpty() ? own["labelPlace"].toString("above") : own["labelPlace"].toString(), {}, 2,
+                [set](const QString &value) { set("labelPlace", value.isEmpty() ? QJsonValue() : QJsonValue(value)); });
+    }
+    // Cells of the panel of a family, computed by the rule of the portable.
+    void cells(QVBoxLayout *into, const MaquetteDocument::Family &family)
+    {
+        const int columns = document.columns(family.id);
+        QList<MaquettePalettes::CellMap::Item> items;
+        QList<QSize> spans;
+        QList<int> pins;
+        bool placed = false;
+        for (const auto &key : document.order(family.id)) {
+            placed |= document.cell(key) >= 0;
+            if (document.frozen(key))
+                continue;
+            items << MaquettePalettes::CellMap::Item{key, document.nameOf(key), {}, document.cell(key) >= 0};
+            spans << MaquetteDocument::spanOf(document.size(key));
+            pins << document.cell(key);
+        }
+        const auto rects = Mixer::gridCells(spans, pins, columns);
+        for (qsizetype i = 0; i < items.size(); ++i)
+            items[i].cell = rects[i];
+        const auto picked = pick.kind == Pick::Setting ? pick.id : QString();
+        into->addWidget(text(picked.isEmpty() ? tr("Disposition du panneau · cliquez sur une commande pour la choisir")
+                                              : tr("Place dans le panneau · cliquez sur une case, ou sur une commande "
+                                                   "pour échanger")));
+        auto *counts = new QHBoxLayout;
+        counts->addWidget(text(tr("Colonnes")));
+        for (int n = 1; n <= 6; ++n) {
+            auto *button = choice(QString::number(n), n == columns, [this, id = family.id, n] {
+                document.editStyle(id, "columns", n);
+                refresh();
+            });
+            button->setObjectName(QString("maquette-columns-%1").arg(n));
+            button->setAccessibleName(tr("%n colonne(s)", nullptr, n));
+            counts->addWidget(button);
+        }
+        into->addLayout(counts);
+        auto *map = new MaquettePalettes::CellMap(items, picked, columns,
+                                                  {accentOf({Pick::Family, family.id}), QColor(role("onAccent")),
+                                                   colors.track, QColor(role("bgRaised")), colors.text,
+                                                   QColor(role("focusRing"))});
+        map->chosen = [this, picked](int cell, const QString &occupant) {
+            if (picked.isEmpty())
+                return choose({Pick::Setting, occupant});
+            if (occupant.isEmpty() ? document.pin(picked, cell) : document.place(picked, occupant))
+                refresh();
+        };
+        into->addWidget(map);
+        if (!placed)
+            return;
+        auto *flow = new QPushButton(tr("Ranger automatiquement"));
+        flow->setObjectName("maquette-cells-auto");
+        flow->setToolTip(tr("Les commandes de ce panneau reprennent la première case libre, dans leur ordre"));
+        connect(flow, &QPushButton::clicked, this, [this, id = family.id] {
+            document.editStyle(id, "cells", {});
+            refresh();
+        });
+        into->addWidget(flow);
     }
     void familyShapes(QVBoxLayout *into, const MaquetteDocument::Family &family, const char *only = nullptr)
     {
@@ -751,6 +1080,34 @@ private:
     void generalProperties(QVBoxLayout *into, QLabel *title)
     {
         title->setText(tr("Toute la maquette"));
+        QList<Swatch> harmonies{{"theme",
+                                 tr("Thème"),
+                                 MaquettePalettes::strip(QStringList(6, role("accent")), {66, 14}, devicePixelRatioF()),
+                                 {}}};
+        for (const auto &harmony : MaquettePalettes::harmonies())
+            harmonies << Swatch{
+                harmony.id, harmony.name, MaquettePalettes::strip(harmony.colors, {66, 14}, devicePixelRatioF()), {}};
+        QStringList painted;
+        for (const auto &family : document.families())
+            painted << document.style(family.id)["color"].toString();
+        QString harmony = painted.join(QString()).isEmpty() ? "theme" : QString();
+        for (const auto &known : MaquettePalettes::harmonies()) {
+            bool same = true;
+            for (qsizetype i = 0; i < painted.size(); ++i)
+                same &= painted[i] == known.colors[i % known.colors.size()];
+            if (same)
+                harmony = known.id;
+        }
+        palette(into, tr("Palette de couleurs · une couleur par traitement"), "maquette-harmony-", harmonies, harmony,
+                {66, 14}, 3, [this](const QString &id) {
+                    QStringList chosen;
+                    for (const auto &known : MaquettePalettes::harmonies())
+                        if (known.id == id)
+                            chosen = known.colors;
+                    document.paint(chosen);
+                    refresh();
+                });
+        looks(into, {});
         into->addWidget(text(tr("Formes par défaut. Un traitement peut choisir les siennes.")));
         const auto ui = document.ui();
         for (const char *kind : {"knob", "fader"})
@@ -899,17 +1256,23 @@ private:
             into->addLayout(grid);
         }
         into->addWidget(text(tr("Couleur")));
-        auto *swatches = new QHBoxLayout;
+        auto *swatches = new QGridLayout;
+        swatches->setSpacing(4);
         const auto current = document.style(family.id)["color"].toString();
         auto paint = [this, id = family.id](const QString &value) {
             document.editStyle(id, "color", value.isEmpty() ? QJsonValue() : QJsonValue(value));
             refresh();
         };
         bool listed = current.isEmpty();
-        for (const auto &[value, name] :
-             {std::pair{QString(), tr("Couleur du thème")}, std::pair{role("warn"), tr("Ambre")},
-              std::pair{role("bandLow"), tr("Cuivre")}, std::pair{role("ok"), tr("Vert")},
-              std::pair{role("catStage"), tr("Bleu")}, std::pair{role("catPlugin"), tr("Violet")}}) {
+        QList<std::pair<QString, QString>> tints{
+            {QString(), tr("Couleur du thème")}, {role("warn"), tr("Ambre")},
+            {role("bandLow"), tr("Cuivre")},     {role("ok"), tr("Vert")},
+            {role("catStage"), tr("Bleu")},      {role("catPlugin"), tr("Violet")}};
+        for (const auto &shade : MaquettePalettes::shades())
+            if (std::none_of(tints.begin(), tints.end(), [&](const auto &tint) { return tint.first == shade; }))
+                tints << std::pair{shade, shade};
+        int tint = 0;
+        for (const auto &[value, name] : tints) {
             auto *swatch = new QToolButton;
             const QColor color(value.isEmpty() ? role("accent") : value);
             QPixmap sample(22, 22);
@@ -923,7 +1286,8 @@ private:
             swatch->setObjectName("maquette-color-" + (value.isEmpty() ? QString("theme") : value));
             listed |= value == current;
             connect(swatch, &QToolButton::clicked, this, [paint, value = value] { paint(value); });
-            swatches->addWidget(swatch);
+            swatches->addWidget(swatch, tint / 6, tint % 6);
+            ++tint;
         }
         auto *other = new QPushButton(listed ? tr("Autre…") : current);
         connect(other, &QPushButton::clicked, this, [this, paint, current] {
@@ -932,8 +1296,13 @@ private:
             if (color.isValid())
                 paint(color.name(QColor::HexRgb));
         });
-        swatches->addWidget(other, 1);
+        other->setObjectName("maquette-color-other");
         into->addLayout(swatches);
+        into->addWidget(other);
+        if (family.id != "output.eq")
+            looks(into, family.id);
+        if (!MaquetteDocument::grid(family).isEmpty())
+            cells(into, family);
         familyShapes(into, family);
         if (family.id == "output.eq") {
             auto *sort = new QPushButton(tr("Trier ses %1 réglages").arg(family.params.size()));
@@ -965,11 +1334,12 @@ private:
             visibility->addWidget(button);
         }
         into->addLayout(visibility);
-        into->addWidget(text(frozen ? tr("Garde la valeur du modèle, sans commande. Il figure dans la Notice.")
-                                    : tr("Une commande apparaît dans le portable.")));
-        into->addWidget(text(tr("Valeur du modèle · %1").arg(surface_->savedText(key)), false));
+        into->addWidget(text(frozen ? tr("Garde la valeur ci-dessous, sans commande. Il figure dans la Notice.")
+                                    : tr("Une commande apparaît dans le portable. Figez le réglage pour lui donner une "
+                                         "valeur constante.")));
         if (frozen)
-            return;
+            return valueProperties(into, key);
+        into->addWidget(text(tr("Valeur du modèle · %1").arg(surface_->savedText(key)), false));
         into->addWidget(text(tr("Nom affiché")));
         auto *name = nameField(document.label(key), param->name, 24);
         connect(name, &QLineEdit::textEdited, this, [this, title, key](const QString &value) {
@@ -981,20 +1351,22 @@ private:
         const auto order = document.order(family.id);
         if (order.contains(key)) {
             if (param->brick == "knob") {
-                into->addWidget(text(tr("Taille")));
-                auto *sizes = new QHBoxLayout;
-                for (const bool large : {false, true}) {
-                    auto *button = choice(large ? tr("Grande") : tr("Normale"), large == document.large(key),
-                                          [this, key, large] {
-                                              document.enlarge(key, large);
-                                              refresh();
-                                          });
-                    button->setObjectName(large ? "maquette-large" : "maquette-normal");
-                    sizes->addWidget(button);
-                }
-                into->addLayout(sizes);
+                QList<Swatch> sizes;
+                for (const auto &[value, name] : {std::pair{"small", tr("Réduite")}, std::pair{"normal", tr("Normale")},
+                                                  std::pair{"wide", tr("Large")}, std::pair{"large", tr("Grande")},
+                                                  std::pair{"huge", tr("Géante")}})
+                    sizes << Swatch{value,
+                                    name,
+                                    MaquettePalettes::span(MaquetteDocument::spanOf(value), !qstrcmp(value, "small"),
+                                                           accentOf(pick), colors.track, devicePixelRatioF()),
+                                    {}};
+                palette(into, tr("Taille, en cases du panneau"), "maquette-size-", sizes, document.size(key), {40, 40},
+                        3, [this, key](const QString &value) {
+                            document.resize(key, value);
+                            refresh();
+                        });
             }
-            into->addWidget(text(tr("Place dans le panneau")));
+            cells(into, family);
             // Frozen settings keep their rank but have no cell: they are stepped over.
             QStringList seen;
             for (const auto &other : order)
@@ -1093,7 +1465,7 @@ private:
     // additions of the editor, in a window laid out as Mix.cpp and DevicePanel.h open it.
     void measurePage()
     {
-        Mixer::ValueStore store(setup.graph);
+        Mixer::ValueStore store(effective);
         auto options = surfaceOptions();
         options.bind = [&store](const QString &key) {
             return store.bind(key);
@@ -1193,7 +1565,7 @@ private:
         table = new Tree;
         table->setObjectName("maquette-table");
         table->setAccessibleName(tr("Réglages de la maquette"));
-        table->setHeaderLabels({tr("Réglage"), tr("Valeur du modèle"), tr("Nom dans le portable"), tr("État")});
+        table->setHeaderLabels({tr("Réglage"), tr("Valeur"), tr("Nom dans le portable"), tr("État")});
         table->header()->setSectionResizeMode(0, QHeaderView::Stretch);
         table->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
         table->header()->setSectionResizeMode(2, QHeaderView::Stretch);
@@ -1215,6 +1587,9 @@ private:
         connect(table, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int columnIndex) {
             if (columnIndex == 2 && Tree::partOf(item).kind == Pick::Setting && !document.frozen(Tree::partOf(item).id))
                 table->editItem(item, 2);
+            const auto key = Tree::partOf(item).id;
+            if (columnIndex == 1 && document.frozen(key) && !MaquetteValues::describe(setup.graph, key).boolean)
+                table->editItem(item, 1);
         });
         connect(table, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
             if (!syncing && Tree::partOf(item).kind == Pick::Setting)
@@ -1229,6 +1604,8 @@ private:
             const auto part = Tree::partOf(item);
             if (columnIndex == 2 && part.kind == Pick::Setting)
                 document.rename(part.id, item->text(2).left(24));
+            else if (columnIndex == 1 && part.kind == Pick::Setting)
+                typeValue(part.id, item->text(1));
             else if (columnIndex == 3) {
                 const auto keys = part.kind == Pick::Setting ? QStringList{part.id}
                                                              : item->data(0, Qt::UserRole + 2).toStringList();
@@ -1249,6 +1626,7 @@ public:
     MaquetteEditor(const Setup &given, const QJsonArray &catalog, const QStringList &strips)
         : document(catalog, strips)
         , setup(given)
+        , effective(given.graph)
         , colors(Mixer::Colors::from(given.theme))
         , values(given.graph)
     {
@@ -1275,15 +1653,15 @@ public:
         properties = new QScrollArea;
         properties->setObjectName("maquette-properties-area");
         properties->setWidgetResizable(true);
-        properties->setMinimumWidth(310);
+        properties->setMinimumWidth(340);
         properties->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         split->addWidget(properties);
         views = new QStackedWidget;
         split->addWidget(views);
         split->setStretchFactor(2, 1);
-        split->setSizes({260, 320, 900});
+        split->setSizes({260, 350, 870});
 
-        auto *surfacePage = new QWidget;
+        surfacePage = new QWidget;
         auto *surfaceColumn = new QVBoxLayout(surfacePage);
         surfaceColumn->setContentsMargins(0, 0, 0, 0);
         host = new QWidget;
@@ -1297,7 +1675,7 @@ public:
             unfolded = {document.stripOrder().value(0)};
             for (int i = 0; !one && i < sources(); ++i)
                 unfolded.insert(i);
-            redraw.start();
+            redraw.start(0);
         });
         surfaceColumn->addWidget(unfoldAll, 0, Qt::AlignRight);
         views->addWidget(surfacePage);
@@ -1337,6 +1715,74 @@ public:
             for (int i = 0; i <= document.tabs().size() && i < bar->count(); ++i)
                 bar->setTabTextColor(i, part.kind == Pick::Family && draggable(part) ? colors.ok : QColor());
         };
+    }
+
+    ~MaquetteEditor() override { delete detached; }
+
+    // The surface in its own window, at the size the portable opens with, beside the structure, the properties and the
+    // table. The pick, the drops and the history stay shared.
+    void detach(bool on)
+    {
+        if (on == !!detached)
+            return;
+        if (on) {
+            detached = new SurfaceWindow;
+            detached->setObjectName("maquette-surface-window");
+            detached->setAttribute(Qt::WA_QuitOnClose, false);
+            detached->setWindowTitle(tr("Surface · %1").arg(setup.modelName));
+            detached->setWindowIcon(window()->windowIcon());
+            // No parent window, which it would always cover: the style sheet has to be given again.
+            detached->setStyleSheet(window()->styleSheet());
+            // The answer to the close event may destroy nothing under way.
+            detached->closing = [this] {
+                QMetaObject::invokeMethod(this, [this] { detach(false); }, Qt::QueuedConnection);
+            };
+            for (const auto &[keys, back] : {std::pair{QKeySequence::Undo, true}, std::pair{QKeySequence::Redo, false}})
+                connect(new QShortcut(keys, detached), &QShortcut::activated, this,
+                        [this, back = back] { back ? undo() : redo(); });
+            auto *notice = new QWidget;
+            auto *column = new QVBoxLayout(notice);
+            auto *where = text(tr("La surface est dans sa propre fenêtre."));
+            where->setAlignment(Qt::AlignCenter);
+            auto *front = new QPushButton(tr("La montrer"));
+            connect(front, &QPushButton::clicked, this, [this] { showDetached(); });
+            auto *back = new QPushButton(tr("La remettre ici"));
+            back->setObjectName("maquette-attach");
+            connect(back, &QPushButton::clicked, this, [this] { detach(false); }, Qt::QueuedConnection);
+            column->addStretch();
+            column->addWidget(where);
+            column->addWidget(front, 0, Qt::AlignCenter);
+            column->addWidget(back, 0, Qt::AlignCenter);
+            column->addStretch();
+            views->removeWidget(surfacePage);
+            views->insertWidget(0, notice);
+            auto *frame = new QVBoxLayout(detached);
+            frame->addWidget(surfacePage);
+            surfacePage->show();
+            if (!detached->restoreGeometry(detachedPlace))
+                detached->resize(Mixer::portableWindow.boundedTo(screen()->availableGeometry().size() * .94));
+            detached->show();
+            showTable(editing);
+        } else {
+            detachedPlace = detached->saveGeometry();
+            auto *notice = views->widget(0);
+            views->removeWidget(notice);
+            views->insertWidget(0, surfacePage);
+            notice->deleteLater();
+            std::exchange(detached, nullptr)->deleteLater();
+            showTable(false);
+        }
+        overlay->follow();
+    }
+    bool isDetached() const { return detached; }
+    void showDetached()
+    {
+        if (!detached)
+            return;
+        detached->setWindowState(detached->windowState() & ~Qt::WindowMinimized);
+        detached->show();
+        detached->raise();
+        detached->activateWindow();
     }
 
     void load(const QJsonObject &layout, const QByteArray &icon)

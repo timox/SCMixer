@@ -1294,6 +1294,398 @@ private slots:
         QVERIFY(!document.place("mix.volume", "mix.balance"));
     }
 
+    // The value of a constant is chosen in the maquette: the graph of the model keeps its own.
+    void frozenValuesAreEdited()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const auto vcf = familyOf("DJ VCF");
+        const auto key = vcf + "." + variantControl(portableGraph(), 0, opOf(portableGraph(), 0, vcf), "centerHz");
+        editor->choose({MaquettePick::Setting, key});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-freeze"));
+        // A setting with a control keeps the value of the model.
+        QVERIFY(!window.preview->findChild<QLineEdit *>("maquette-value"));
+        QVERIFY(!document.setValue(key, 500));
+        window.preview->findChild<QPushButton *>("maquette-freeze")->click();
+        QTRY_VERIFY(window.preview->findChild<QLineEdit *>("maquette-value"));
+        auto *field = window.preview->findChild<QLineEdit *>("maquette-value");
+        QCOMPARE(field->text(), QString("1000"));
+        auto type = [&](const QString &text) {
+            field->setText(text);
+            QTest::keyClick(field, Qt::Key_Return);
+        };
+        const auto folded = editor->surface()->findChildren<QWidget *>("folded-strip").size();
+        type("2500,5");
+        QTest::qWait(250);
+        QCOMPARE(editor->surface()->findChildren<QWidget *>("folded-strip").size(), folded);
+        QCOMPARE(folded, 3);
+        QCOMPARE(document.values()[key].toDouble(), 2500.5);
+        QCOMPARE(rowOf(editor, {MaquettePick::Setting, key})->text(1), QString("2501"));
+        // Out of range: refused at the place of the action, nothing changes.
+        type("90000");
+        QVERIFY(!window.preview->findChild<QLabel *>("maquette-value-error")->isHidden());
+        QCOMPARE(document.values()[key].toDouble(), 2500.5);
+        // Every strip takes the value, in a copy: the surface shows it when the setting has its control again.
+        const auto valued = MaquetteValues::applied(portableGraph(), document.values());
+        for (int lane = 0; lane < 4; ++lane) {
+            const auto place = Mixer::valueKey(laneId(valued, lane), opOf(valued, lane, vcf), key.section('.', -1));
+            QCOMPARE(Mixer::graphValue(valued, place), 2500.5f);
+            QCOMPARE(Mixer::graphValue(portableGraph(), place), 1000.f);
+        }
+        auto *back = window.preview->findChild<QPushButton *>("maquette-value-model");
+        QVERIFY(back->isEnabled() && back->text().contains("1000"));
+        back->click();
+        QVERIFY(document.values().isEmpty() && document.frozen(key));
+        // Turning the bar is one step, and showing the setting again forgets the value.
+        QTRY_VERIFY(window.preview->findChild<QWidget *>("maquette-value-bar"));
+        auto *bar = static_cast<Mixer::Fader *>(window.preview->findChild<QWidget *>("maquette-value-bar"));
+        for (const double value : {2000., 3000., 4000.})
+            bar->setValueNotify(value);
+        QCOMPARE(document.values()[key].toDouble(), 4000.);
+        editor->undo();
+        QVERIFY(document.values().isEmpty());
+        editor->redo();
+        document.freeze({key}, false);
+        QVERIFY(document.layout().isEmpty());
+        editor->undo();
+        editor->undo();
+        QTRY_VERIFY(!window.controlOf(key) && document.frozen(key));
+        document.freeze({key}, false);
+        editor->choose({MaquettePick::Family, vcf});
+        document.rename("mix.balance", "Panoramique");
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(window.controlOf(key));
+        QCOMPARE(window.controlOf(key)->value(), 1000.);
+    }
+
+    void frozenSwitchesAndLevelsTakeAValue()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF");
+        Window window;
+        auto *editor = window.editor;
+        for (const auto &key : {vcf + ".active", QString("mix.cue"), QString("mix.mute"), QString("output.mix.mute")}) {
+            const double model = MaquetteValues::valueOf(graph, key);
+            editor->document.freeze({key}, true);
+            editor->choose({MaquettePick::Setting, key});
+            QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-value-model"));
+            QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), editor->document.nameOf(key));
+            const char *other = model != 0 ? "maquette-value-off" : "maquette-value-on";
+            QTRY_VERIFY(window.preview->findChild<QPushButton *>(other)
+                        && !window.preview->findChild<QPushButton *>(other)->isChecked());
+            window.preview->findChild<QPushButton *>(other)->click();
+            QCOMPARE(editor->document.values()[key].toDouble(), 1 - model);
+            const auto valued = MaquetteValues::applied(graph, editor->document.values());
+            QCOMPARE(MaquetteValues::valueOf(valued, key), 1 - model);
+        }
+        // A level is typed in decibels and stored as the gain the SynthDef reads.
+        const Mixer::Surface::Conversion volume = MaquetteValues::describe(graph, "mix.volume").conversion();
+        QCOMPARE(MaquetteValues::parse("−6 dB", volume.scale), std::optional<double>(-6));
+        QVERIFY(std::abs(volume.toAudio(-6) - .501187f) < 1e-5);
+        QCOMPARE(volume.toAudio(*MaquetteValues::parse("−∞", volume.scale)), 0.f);
+        QVERIFY(!MaquetteValues::parse("fort", volume.scale) && !MaquetteValues::parse("12", volume.scale));
+        // The table writes the values of the frozen settings too.
+        editor->document.freeze({"input.controlLag"}, true);
+        window.preview->findChild<QPushButton *>("maquette-view-settings")->click();
+        rowOf(editor, {MaquettePick::Setting, "input.controlLag"}, "maquette-table")->setText(1, "0.25 s");
+        QCOMPARE(editor->document.values()["input.controlLag"].toDouble(), .25);
+    }
+
+    void sizesLabelsAndCells()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF"), eq = familyOf("DJ EQ 4");
+        Window window;
+        auto &document = window.editor->document;
+        const auto keys = document.order(vcf);
+        document.resize(keys[0], "wide");
+        document.pin(keys[1], 7);
+        document.editStyle(vcf, "columns", 3);
+        document.editUi([](QJsonObject &ui) { ui["labelSize"] = 18; });
+        document.editStyle(vcf, "scale", "large");
+        document.editStyle(vcf, "labelPlace", "below");
+        Bench bench(graph, document.layout());
+        Mixer::Surface mixer([] {}, bench.options);
+        mixer.setStyleSheet(Mixer::style());
+        mixer.ensurePolished();
+        QVERIFY(mixer.coversControls());
+        auto find = [&](const QString &key) -> QWidget * {
+            for (auto *widget : mixer.findChildren<QWidget *>("brick-knob"))
+                if (widget->property("mixerStrip").toInt() == 0 && widget->property("brickKey") == key)
+                    return widget;
+            return nullptr;
+        };
+        auto cell = [&](const QString &key) {
+            auto *widget = find(key);
+            auto *grid = static_cast<Mixer::Panel *>(widget->parentWidget())->grid;
+            int row = 0, column = 0, rows = 0, columns = 0;
+            grid->getItemPosition(grid->indexOf(widget), &row, &column, &rows, &columns);
+            return QRect(column, row, columns, rows);
+        };
+        QCOMPARE(cell(keys[0]), QRect(0, 0, 2, 1));
+        QCOMPARE(cell(keys[1]), QRect(1, 2, 1, 1));
+        QCOMPARE(cell(keys[2]), QRect(2, 0, 1, 1));
+        QCOMPARE(cell(keys[3]), QRect(0, 1, 1, 1));
+        // The whole name fits once its size is chosen, and the scale of a processing is its own.
+        QVERIFY(find(keys[4])->sizeHint().height() > find(document.order(eq)[0])->sizeHint().height());
+        for (const auto &key : keys)
+            QVERIFY(find(key)->minimumSizeHint().width() > 60);
+        // The size chosen for the whole maquette reaches the processings that have none.
+        Bench standard(graph);
+        Mixer::Surface plain([] {}, standard.options);
+        plain.setStyleSheet(Mixer::style());
+        plain.ensurePolished();
+        for (auto *widget : plain.findChildren<QWidget *>("brick-knob"))
+            if (widget->property("brickKey") == document.order(eq)[0])
+                QVERIFY(find(document.order(eq)[0])->sizeHint().height() > widget->sizeHint().height());
+        // A drop on a placed control exchanges both, and one step puts them back.
+        const auto before = document.layout();
+        QVERIFY(document.place(keys[2], keys[1]));
+        QCOMPARE(document.cell(keys[2]), 7);
+        QCOMPARE(document.cell(keys[1]), -1);
+        document.undo();
+        QCOMPARE(document.layout(), before);
+        // One size at a time.
+        document.resize(keys[0], "large");
+        QVERIFY(document.large(keys[0]) && !document.ui().contains("sizes"));
+        document.resize(keys[0], "huge");
+        QCOMPARE(document.size(keys[0]), QString("huge"));
+        QVERIFY(!document.large(keys[0]));
+        // Nothing is cut at the narrowest width of the properties.
+        auto *area = window.preview->findChild<QScrollArea *>("maquette-properties-area");
+        for (const auto &part : {MaquettePick{MaquettePick::Family, vcf}, MaquettePick{MaquettePick::Setting, keys[0]},
+                                 MaquettePick{MaquettePick::All, {}}}) {
+            window.editor->choose(part);
+            QTest::qWait(50);
+            QVERIFY2(area->widget()->minimumSizeHint().width() <= area->minimumWidth() - 24,
+                     qPrintable(part.id + QString::number(area->widget()->minimumSizeHint().width())));
+        }
+        // The map of the panel places the picked control.
+        window.editor->choose({MaquettePick::Setting, keys[4]});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.nameOf(keys[4]));
+        auto *map = static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"));
+        QVERIFY(map);
+        const int free = 3 * (map->height() / map->cellHeight) - 1;
+        QTest::mouseClick(map, Qt::LeftButton, {}, map->centreOf(free));
+        QCOMPARE(document.cell(keys[4]), free);
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-cells-auto"));
+        window.preview->findChild<QPushButton *>("maquette-cells-auto")->click();
+        QCOMPARE(document.cell(keys[4]), -1);
+    }
+
+    // Shapes validated on December 25, 2026: every one covers the settings, follows the hand and keeps its texts apart.
+    void readableShapes()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF");
+        for (const QString shape : {"blade", "machined", "halo", "slider", "column"}) {
+            const auto style = Mixer::Knob::styleOf(shape);
+            QVERIFY(style != Mixer::Knob::Classic);
+            MaquetteDocument document(portableModel()["bricks"].toArray(), {"A", "B", "C", "D"});
+            document.editUi([&](QJsonObject &ui) { ui["knob"] = shape; });
+            const auto keys = document.order(vcf);
+            document.resize(keys[0], "large");
+            document.resize(keys[1], "wide");
+            document.resize(keys[2], "huge");
+            Bench bench(graph, document.layout());
+            Mixer::Surface mixer([] {}, bench.options);
+            QVERIFY2(mixer.coversControls(), qPrintable(shape));
+            for (const auto &size : {QSize(1, 1), QSize(2, 1), QSize(2, 2), QSize(3, 3)})
+                for (const int labels : {0, 9, 24}) {
+                    Mixer::Look look;
+                    look.columns = size.width();
+                    look.rows = size.height();
+                    look.labelSize = labels;
+                    Mixer::Scale scale;
+                    scale.min = -30;
+                    scale.max = 6;
+                    scale.unit = "dB";
+                    Mixer::Knob knob("Présence", scale, -12, {}, style, look);
+                    auto &widget = static_cast<QWidget &>(knob);
+                    widget.resize(widget.sizeHint());
+                    QCOMPARE(widget.minimumSizeHint(), widget.sizeHint());
+                    QVERIFY(widget.height() >= widget.fontMetrics().height() + 12);
+                    // Towards the right for the shapes that lie down, upwards for the others.
+                    const bool flat = shape == "blade" || shape == "slider";
+                    const auto from = widget.rect().center(), to = from + (flat ? QPoint(9, 0) : QPoint(0, -9));
+                    QTest::mousePress(&widget, Qt::LeftButton, {}, from);
+                    QMouseEvent move(QEvent::MouseMove, to, widget.mapToGlobal(to), Qt::NoButton, Qt::LeftButton, {});
+                    QApplication::sendEvent(&widget, &move);
+                    QVERIFY2(knob.value() > -12, qPrintable(shape));
+                    QVERIFY(!widget.grab().isNull());
+                }
+        }
+    }
+
+    void palettesPaintTheWholeMaquette()
+    {
+        Window window;
+        auto &document = window.editor->document;
+        QTRY_VERIFY(window.preview->findChild<QToolButton *>("maquette-harmony-distinct"));
+        window.preview->findChild<QToolButton *>("maquette-harmony-distinct")->click();
+        const auto &colors = MaquettePalettes::harmonies().last().colors;
+        for (qsizetype i = 0; i < document.families().size(); ++i)
+            QCOMPARE(document.style(document.families()[i].id)["color"].toString(), colors[i % colors.size()]);
+        QTRY_VERIFY(window.preview->findChild<QToolButton *>("maquette-harmony-distinct")->isChecked());
+        window.preview->findChild<QToolButton *>("maquette-harmony-theme")->click();
+        QVERIFY(document.layout().isEmpty());
+        // Every accent offered stays apart from the panels of the portable (WCAG 1.4.11, 3:1).
+        auto luminance = [](const QColor &color) {
+            auto linear = [](double v) {
+                return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4);
+            };
+            return .2126 * linear(color.redF()) + .7152 * linear(color.greenF()) + .0722 * linear(color.blueF());
+        };
+        auto offered = MaquettePalettes::shades();
+        for (const auto &harmony : MaquettePalettes::harmonies())
+            offered += harmony.colors;
+        for (const auto &shade : offered)
+            QVERIFY2((luminance(QColor(shade)) + .05) / (luminance(QColor("#1b242b")) + .05) >= 3, qPrintable(shade));
+    }
+
+    // The surface leaves the editor and comes back with its pick, its drops and its history.
+    void surfaceDetachesAndReturns()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto *detach = window.preview->findChild<QPushButton *>("maquette-detach");
+        QPointer<QWidget> surface = editor->surface();
+        detach->click();
+        QVERIFY(editor->isDetached() && editor->tableShown() && detach->isChecked());
+        auto *own = surface->window();
+        QCOMPARE(own->objectName(), QString("maquette-surface-window"));
+        QVERIFY(own->isVisible() && !own->styleSheet().isEmpty());
+        const auto vcf = familyOf("DJ VCF");
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(editor->marks()->marked().size(), 1);
+        QVERIFY(editor->marks()->isVisible());
+        // A click on the detached surface picks in the structure of the editor.
+        auto *title = [&]() -> QWidget * {
+            for (auto *frame : editor->surface()->findChildren<QFrame *>("brick-panel"))
+                if (frame->property("portableDsp") == "mix" && frame->isVisible())
+                    return frame->findChild<QLabel *>("brick-panel-title");
+            return nullptr;
+        }();
+        QVERIFY(title);
+        window.click(title);
+        QCOMPARE(editor->picked(), (MaquettePick{MaquettePick::Family, "mix"}));
+        editor->document.rename("mix.balance", "Panoramique");
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(editor->surface() && editor->surface() != surface);
+        QCOMPARE(editor->surface()->window(), own);
+        // Closing its window puts it back.
+        own->close();
+        QTRY_VERIFY(!editor->isDetached());
+        QVERIFY(!detach->isChecked() && !editor->tableShown());
+        QCOMPARE(editor->surface()->window(), static_cast<QWidget *>(window.preview.get()));
+        QVERIFY(editor->surface()->isVisible());
+        // The editor closed while detached takes the window with it.
+        detach->click();
+        QPointer<QWidget> last = editor->surface()->window();
+        window.preview.reset();
+        QVERIFY(last.isNull());
+    }
+
+    // Two windows show the same settings: the event of the engine updates them, without losing what is being typed.
+    void githubSettingsFollowTheOtherWindows()
+    {
+        Window window;
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        window.preview->observeModel(api, "preset-1");
+        window.preview->findChild<QAction *>("github-settings")->trigger();
+        auto *dialog = window.preview->findChild<QDialog *>("github-dialog");
+        auto *repository = dialog->findChild<QLineEdit *>("github-repository");
+        auto *branch = dialog->findChild<QLineEdit *>("github-ref");
+        auto *state = dialog->findChild<QLabel *>("github-state");
+        QVariantMap now{{"revision", 1}, {"tokenSet", true},  {"repository", "timox/SCMixer"},
+                        {"ref", "main"}, {"environment", {}}, {"file", "github.json"}};
+        window.answer({now, {}, {}});
+        auto publish = [&](int revision, const QString &repo, const QString &ref) {
+            auto data = now;
+            data["id"] = "github";
+            data["revision"] = revision;
+            data["repository"] = repo;
+            data["ref"] = ref;
+            emit channel.textReceived(QString::fromUtf8(
+                QJsonDocument(QJsonObject{{"type", "github.changed"}, {"data", QJsonObject::fromVariantMap(data)}})
+                    .toJson()));
+        };
+        publish(2, "timox/Essai", "main");
+        QCOMPARE(repository->text(), QString("timox/Essai"));
+        // An event older than what is shown changes nothing.
+        publish(1, "timox/Ancien", "main");
+        QCOMPARE(repository->text(), QString("timox/Essai"));
+        // A branch being typed is kept, the conflict is said, the untouched repository is not sent back.
+        branch->setText("locale");
+        publish(3, "timox/Autre", "distante");
+        QCOMPARE(branch->text(), QString("locale"));
+        QCOMPARE(repository->text(), QString("timox/Autre"));
+        QVERIFY(state->text().contains("distante"));
+        dialog->findChild<QPushButton *>("github-save")->click();
+        QCOMPARE(window.body, (QVariantMap{{"ref", "locale"}}));
+        window.answer({{}, "CONNECTION_LOST", "Le moteur est déconnecté."});
+        // An engine that restarts counts from the start: its settings are read again and followed.
+        emit channel.disconnected();
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QVERIFY(window.action == MixerPreview::ModelAction::Github);
+        now["revision"] = 0;
+        now["repository"] = "timox/Relance";
+        window.answer({now, {}, {}});
+        QCOMPARE(repository->text(), QString("timox/Relance"));
+        publish(1, "timox/Suite", "main");
+        QCOMPARE(repository->text(), QString("timox/Suite"));
+    }
+
+    void githubSettingsAreFoundAndSaved()
+    {
+        Window window;
+        auto *entry = window.preview->findChild<QAction *>("github-settings");
+        // Reachable before the maquette is saved: the token is a matter of installation.
+        QVERIFY(entry && entry->isEnabled());
+        entry->trigger();
+        QVERIFY(window.action == MixerPreview::ModelAction::Github);
+        auto *dialog = window.preview->findChild<QDialog *>("github-dialog");
+        QVERIFY(dialog);
+        const QVariantMap none{{"tokenSet", false},
+                               {"repository", "timox/SCMixer"},
+                               {"ref", "main"},
+                               {"environment", QStringList{}},
+                               {"file", "github.json"}};
+        window.answer({none, {}, {}});
+        auto *token = dialog->findChild<QLineEdit *>("github-token");
+        QCOMPARE(dialog->findChild<QLineEdit *>("github-repository")->text(), QString("timox/SCMixer"));
+        QVERIFY(dialog->findChild<QLabel *>("github-state")->text().contains("Aucun jeton"));
+        QCOMPARE(token->echoMode(), QLineEdit::Password);
+        token->setText("github_pat_essai");
+        dialog->findChild<QPushButton *>("github-save")->click();
+        QVERIFY(window.action == MixerPreview::ModelAction::GithubSave);
+        // Only what was typed is sent.
+        QCOMPARE(window.body, (QVariantMap{{"token", "github_pat_essai"}}));
+        auto stored = none;
+        stored["tokenSet"] = true;
+        window.answer({stored, {}, {}});
+        // The token never comes back, and an empty field keeps the stored one.
+        QVERIFY(token->text().isEmpty());
+        dialog->findChild<QPushButton *>("github-save")->click();
+        QVERIFY(!window.body.contains("token"));
+        window.answer({{}, "VALIDATION", "Branche invalide."});
+        QVERIFY(dialog->findChild<QLabel *>("github-state")->text().contains("Branche invalide"));
+        // A value of the environment wins: its field is locked, and named.
+        dialog->findChild<QPushButton *>("github-save")->click();
+        stored["environment"] = QStringList{"SCMIXER_GITHUB_TOKEN"};
+        window.answer({stored, {}, {}});
+        QVERIFY(!token->isEnabled() && !dialog->findChild<QPushButton *>("github-remove")->isEnabled());
+        QVERIFY(dialog->findChild<QLabel *>("github-state")->text().contains("SCMIXER_GITHUB_TOKEN"));
+    }
+
     void settingsTableFreezesWhatItLists()
     {
         Window window;

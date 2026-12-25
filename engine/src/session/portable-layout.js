@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
+import { graphConflict, graphWithValues, portableSettings, valueProblem } from './portable-values.js';
 
 const name = (max) =>
   z
@@ -7,8 +8,13 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
-const knobs = ['classic', 'drag', 'stepper', 'arc', 'dots', 'needle'];
+const knobs = ['classic', 'drag', 'arc', 'dots', 'needle', 'blade', 'machined', 'halo', 'slider', 'column'];
 const faders = ['classic', 'wide', 'bars', 'slim', 'led'];
+// Échelle des commandes d'un traitement, taille d'une commande dans la grille, corps et place des libellés.
+const scales = ['small', 'normal', 'medium', 'large'];
+const sizes = ['small', 'wide', 'huge'];
+const labelSize = z.int().min(9).max(24);
+const labelPlaces = ['above', 'below'];
 const color = z.string().regex(/^#[0-9a-f]{6}$/);
 // Clé d'une famille de traitements du graphe portable (graphCatalog) ou d'un de ses réglages.
 const familyKey = z
@@ -18,6 +24,9 @@ const familyKey = z
 const brickSchema = z.strictObject({
   knob: z.enum(knobs).optional(),
   fader: z.enum(faders).optional(),
+  scale: z.enum(scales).optional(),
+  labelSize: labelSize.optional(),
+  labelPlace: z.enum(labelPlaces).optional(),
   probe: z.enum(['spectrogram', 'spectrum']).optional(),
   tabs: z
     .array(name(24).refine((s) => s.trim() === s))
@@ -35,12 +44,22 @@ const brickSchema = z.strictObject({
         color: color.optional(),
         // Ordre des réglages dans le panneau, par clé du catalogue. Les absents suivent dans l'ordre du catalogue.
         order: z.array(familyKey).max(512).optional(),
+        scale: z.enum(scales).optional(),
+        labelSize: labelSize.optional(),
+        labelPlace: z.enum(labelPlaces).optional(),
+        // Colonnes de la grille du panneau (4 par défaut) et case imposée à un réglage, en ordre de lecture.
+        columns: z.int().min(1).max(6).optional(),
+        cells: z.record(familyKey, z.int().min(0).max(95)).optional(),
       }),
     )
     .optional(),
   constants: z.array(familyKey).max(512).optional(),
+  // Valeur d'une constante quand elle n'est pas celle du modèle, dans l'unité du contrôle de la SynthDef.
+  values: z.record(familyKey, z.number()).optional(),
   // Potentiomètres de grande taille (deux cases sur deux), par clé du catalogue.
   large: z.array(familyKey).max(512).optional(),
+  // Autres tailles d'un potentiomètre : réduite, deux cases de large, trois cases sur trois.
+  sizes: z.record(familyKey, z.enum(sizes)).optional(),
   // Libellés des réglages affichés, par clé du catalogue (famille.réglage).
   labels: z.record(familyKey, name(24)).optional(),
   // Boutons « Fiche » des panneaux ; masqués avec false (la fiche reste dans le menu Fiches DSP de SCMixer).
@@ -53,7 +72,15 @@ const layoutSchema = z.strictObject({
 });
 // Layouts saved before the brick interface keep their labels, order and column names.
 export function currentLayout(layout = {}) {
-  return Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
+  const kept = Object.fromEntries(Object.entries(layout).filter(([key]) => Object.hasOwn(layoutSchema.shape, key)));
+  // Forme « − et + », retirée le 25 décembre 2026 : « À glisser » montre aussi le nom et la valeur dans un cadre.
+  const shaped = (style) => (style?.knob === 'stepper' ? { ...style, knob: 'drag' } : style);
+  if (kept.interface) {
+    const { dsp, ...style } = shaped(kept.interface);
+    const families = dsp && Object.fromEntries(Object.entries(dsp).map(([id, brick]) => [id, shaped(brick)]));
+    kept.interface = { ...style, ...(families && { dsp: families }) };
+  }
+  return kept;
 }
 // Maquettes enregistrées avec l'ancien catalogue fixe (input, eq, vcf, multiband, mix, output) : chaque famille et
 // chaque réglage sont retrouvés dans le catalogue du graphe (graphCatalog) par leur traitement et leur contrôle.
@@ -103,12 +130,17 @@ export function migrateLayout(layout, bricks) {
     return family?.params.find((p) => p.key === familyId + '.' + control || p.name === control)?.key ?? null;
   };
   const keys = (list) => [...new Set(list.map(param).filter(Boolean))];
+  const entries = (record, kept) => Object.fromEntries(Object.entries(record).filter(([key]) => kept(key)));
   const dsp = {};
   for (const [id, brick] of Object.entries(style.dsp ?? {})) {
     const target = families.has(id) ? id : legacy(id)?.family?.id;
     if (!target) continue;
     const placed = new Set(gridParams(families.get(target)).map((p) => p.key));
-    dsp[target] = brick.order ? { ...brick, order: keys(brick.order).filter((key) => placed.has(key)) } : brick;
+    dsp[target] = {
+      ...brick,
+      ...(brick.order && { order: keys(brick.order).filter((key) => placed.has(key)) }),
+      ...(brick.cells && { cells: entries(brick.cells, (key) => placed.has(key)) }),
+    };
   }
   const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
   const constants = [...new Set((style.constants ?? []).map(param).filter(Boolean))];
@@ -119,6 +151,8 @@ export function migrateLayout(layout, bricks) {
       ...(style.dsp && { dsp }),
       ...(style.constants && { constants }),
       ...(style.large && { large: keys(style.large).filter((key) => knobKeys.has(key)) }),
+      ...(style.sizes && { sizes: entries(style.sizes, (key) => knobKeys.has(key)) }),
+      ...(style.values && { values: entries(style.values, (key) => constants.includes(key)) }),
     },
   };
 }
@@ -171,15 +205,33 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
     if (new Set(brick.order).size !== (brick.order ?? []).length)
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
+    if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key)))
+      fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
+    if (brick.columns && !placed.size) fail('Le traitement ' + family.name + ' n’a pas de grille.');
+    if (dsp === 'output.eq' && (brick.scale || brick.labelSize || brick.labelPlace))
+      fail('L’égaliseur des sorties garde sa présentation.');
   }
   const params = new Set(bricks.flatMap((family) => family.params.map((param) => param.key)));
   for (const key of style.constants ?? [])
     if (!params.has(key)) fail('Constante d’un réglage absent du modèle : ' + key + '.');
   if (new Set(style.constants).size !== (style.constants ?? []).length) fail('Constante répétée.');
+  const settings = portableSettings(graph);
+  for (const [key, value] of Object.entries(style.values ?? {})) {
+    if (!style.constants?.includes(key)) fail('Valeur donnée à un réglage qui n’est pas figé : ' + key + '.');
+    const problem = valueProblem(settings.get(key), value);
+    if (problem) fail(`Valeur figée hors plage pour ${key} : ${problem}.`);
+  }
+  if (Object.keys(style.values ?? {}).length) {
+    const conflict = graphConflict(graphWithValues(graph, style.values));
+    if (conflict) fail(`Valeurs figées incompatibles : ${conflict}.`);
+  }
   const knobKeys = new Set(largeParams(bricks).map((p) => p.key));
   for (const key of style.large ?? [])
     if (!knobKeys.has(key)) fail('La grande taille ne s’applique pas à ce réglage : ' + key + '.');
   if (new Set(style.large).size !== (style.large ?? []).length) fail('Grande commande répétée.');
+  for (const key of Object.keys(style.sizes ?? {}))
+    if (!knobKeys.has(key) || style.large?.includes(key))
+      fail('Cette taille ne s’applique pas à ce réglage : ' + key + '.');
   for (const key of Object.keys(style.labels ?? {}))
     if (!params.has(key)) fail('Libellé d’un réglage absent du modèle : ' + key + '.');
   if (!icon) return;

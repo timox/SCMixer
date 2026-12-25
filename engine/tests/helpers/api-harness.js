@@ -8,6 +8,7 @@ import { SessionStore } from '../../src/session/session-store.js';
 import { PresetStore } from '../../src/session/preset-store.js';
 import { ProcessingVariantStore } from '../../src/session/processing-variant-store.js';
 import { createServer } from '../../src/api/server.js';
+import { GithubSettings } from '../../src/session/github-settings.js';
 
 /** Horloge TimoxVasio simulée : aucun appel réseau. */
 export const fakeInfo = {
@@ -138,7 +139,13 @@ export async function startHarness({ running = true, lang = {}, engineOptions = 
   const presets = new PresetStore(dataDir);
   const variants = new ProcessingVariantStore(dataDir);
   if (running) await engine.start();
-  const api = createServer({ engine, presets, variants, scDir: engineOptions.scDir });
+  const api = createServer({
+    engine,
+    presets,
+    variants,
+    github: new GithubSettings(dataDir),
+    scDir: engineOptions.scDir,
+  });
   const httpServer = await new Promise((resolve) => {
     const s = api.app.listen(0, '127.0.0.1', () => resolve(s));
   });

@@ -119,11 +119,9 @@ par le moteur SCMixer.
 (`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
 compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
 formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
-indenté, et ne sert donc pas à coller le JSON. Le moteur lit le jeton dans la
-variable d’environnement `SCMIXER_GITHUB_TOKEN` (jeton à grain fin limité au
-dépôt, droit **Actions** en écriture), puis `SCMIXER_GITHUB_REPO`
-(`timox/SCMixer` par défaut) et `SCMIXER_GITHUB_REF` (`main` par défaut).
-Redémarrez SCMixer après les avoir définies. L’option **Qualifier l’audio pendant
+indenté, et ne sert donc pas à coller le JSON. Le jeton, le dépôt et la
+branche se renseignent dans **Exporter → Réglages GitHub…**
+([marche à suivre](preparer-une-maquette-portable.md#renseigner-le-jeton-github)). L’option **Qualifier l’audio pendant
 la compilation** active `verify_audio`. Le message d’état donne l’identifiant de
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
@@ -148,7 +146,7 @@ Le JSON au format `scmixer.mixer.v3` contient `graph` (`scmixer.graph.v1`) :
 les couloirs, le programme complet de chacun dans l’ordre d’exécution avec ses
 arguments, ses destinations et la liste des SynthDefs à construire. Il contient
 aussi `layout` pour la présentation (`layout.interface` : briques, onglets,
-constantes, ordre des réglages dans `dsp[id].order` et grandes commandes dans `large`) et `model` pour l’identifiant et les deux révisions. Le workflow
+constantes, ordre des réglages dans `dsp[id].order` grandes commandes dans `large`, autres tailles dans `sizes`, valeurs des constantes dans `values`, échelle, police et place des libellés dans `scale`, `labelSize` et `labelPlace`, colonnes et cases dans `dsp[id].columns` et `dsp[id].cells`) et `model` pour l’identifiant et les deux révisions. Le workflow
 revalide le graphe et la maquette (`profile_data.py`), puis :
 
 1. le moteur écrit le script sclang des SynthDefs (`engine/tools/portable-sc.mjs`) ;

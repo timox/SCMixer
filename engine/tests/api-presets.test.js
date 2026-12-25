@@ -4,9 +4,11 @@ import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
-import { migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import { currentLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
 import { emptySession } from '../src/session/session-model.js';
@@ -630,11 +632,13 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const { body: created } = await h.call('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   assert.equal((await h.call('GET', '/api/models')).body[0].id, created.id);
   const events = [];
+  const githubEvents = [];
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
   t.after(() => ws.close());
   ws.on('message', (raw) => {
     const { type, data } = JSON.parse(String(raw));
     if (type === 'models.changed') events.push(data);
+    if (type === 'github.changed') githubEvents.push(data);
   });
   await once(ws, 'open');
   const flushEvents = async () => {
@@ -683,11 +687,25 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       probe: 'spectrum',
       tabs: ['Filtre'],
       dsp: {
-        [vcfId]: { tab: 1, knob: 'dots', label: 'Filtre DJ', color: '#ff8800', order: [vcfId + '.mxVar1'] },
+        [vcfId]: {
+          tab: 1,
+          knob: 'dots',
+          label: 'Filtre DJ',
+          color: '#ff8800',
+          order: [vcfId + '.mxVar1'],
+          scale: 'large',
+          labelSize: 16,
+          labelPlace: 'below',
+          columns: 3,
+          cells: { [vcfId + '.mxVar2']: 5 },
+        },
         'output.mix': { fader: 'led' },
       },
       constants: [eqId + '.mxVar1', 'input.dcBlock'],
+      values: { [eqId + '.mxVar1']: -4.5, 'input.dcBlock': 1 },
       large: [vcfId + '.mxVar0', 'mix.balance'],
+      sizes: { [vcfId + '.mxVar1']: 'wide' },
+      labelSize: 14,
       labels: { [eqId + '.mxVar0']: 'Basses', 'mix.volume': 'Volume' },
       sheets: false,
     },
@@ -717,6 +735,28 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, large: ['mix.volume'] },
     { ...layout.interface, large: ['output.eq.eqLow'] },
     { ...layout.interface, large: ['mix.balance', 'mix.balance'] },
+    { ...layout.interface, values: { 'mix.volume': 0.5 } },
+    { ...layout.interface, values: { [eqId + '.mxVar1']: 40 } },
+    { ...layout.interface, values: { 'input.dcBlock': 0.5 } },
+    { ...layout.interface, values: { [eqId + '.mxVar1']: '3' } },
+    {
+      ...layout.interface,
+      constants: ['output.eq.eqLowMidFreq'],
+      values: { 'output.eq.eqLowMidFreq': 5000 },
+    },
+    {
+      ...layout.interface,
+      constants: ['output.eq.eqBand1Notch', 'output.eq.eqBand1BandPass'],
+      values: { 'output.eq.eqBand1Notch': 1, 'output.eq.eqBand1BandPass': 1 },
+    },
+    { ...layout.interface, sizes: { 'mix.balance': 'wide' } },
+    { ...layout.interface, sizes: { 'mix.volume': 'wide' } },
+    { ...layout.interface, sizes: { 'mix.spread': 'giant' } },
+    { ...layout.interface, labelSize: 40 },
+    { ...layout.interface, dsp: { [vcfId]: { columns: 7 } } },
+    { ...layout.interface, dsp: { [vcfId]: { cells: { 'mix.balance': 1 } } } },
+    { ...layout.interface, dsp: { 'output.eq': { labelSize: 14 } } },
+    { ...layout.interface, dsp: { 'output.eq': { columns: 2 } } },
   ]) {
     const refused = await h.call('PUT', modelPath + '/layout', { ...draft, layout: { ...layout, interface: bad } });
     assert.equal(refused.status, 400, JSON.stringify(bad));
@@ -741,6 +781,15 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal(exported.body.graph.format, 'scmixer.graph.v1');
   assert.equal(exported.body.graph.lanes.length, 6);
   assert.equal(exported.body.graph.sources, undefined);
+  // Les valeurs figées remplacent celles du graphe exporté, sur toutes les tranches ; le modèle garde les siennes.
+  const argsOf = (graph, id) =>
+    graph.lanes.flatMap((lane) => lane.ops.filter((op) => op.family === id)).map((op) => op.args);
+  assert.deepEqual(
+    argsOf(exported.body.graph, eqId).map((args) => args.mxVar1),
+    [-4.5, -4.5, -4.5, -4.5],
+  );
+  assert.ok(argsOf(exported.body.graph, 'input').every((args) => args.dcBlock === 1));
+  assert.ok(argsOf(reloaded.portable, eqId).every((args) => args.mxVar1 === 0));
   // Compilation lancée par le moteur : export compact dans l'entrée model du workflow, sans formulaire.
   const realFetch = globalThis.fetch;
   const sent = [];
@@ -753,6 +802,29 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const token = process.env.SCMIXER_GITHUB_TOKEN;
   try {
     delete process.env.SCMIXER_GITHUB_TOKEN;
+    // Sans variable d'environnement : réglages enregistrés depuis l'éditeur, jeton jamais renvoyé.
+    const settings = await h.call('GET', '/api/github');
+    assert.deepEqual(
+      { ...settings.body, file: path.basename(settings.body.file) },
+      { revision: 0, tokenSet: false, repository: 'timox/SCMixer', ref: 'main', environment: [], file: 'github.json' },
+    );
+    for (const bad of [{ token: 'a b' }, { repository: 'timox' }, { ref: '../main' }, { secret: 'x' }])
+      assert.equal((await h.call('PUT', '/api/github', bad)).status, 400, JSON.stringify(bad));
+    const stored = await h.call('PUT', '/api/github', { token: 'jeton_enregistre', repository: 'timox/Essai' });
+    assert.equal(stored.body.tokenSet, true);
+    // Les autres fenêtres l'apprennent par l'événement, jeton exclu.
+    await flushEvents();
+    assert.deepEqual(githubEvents, [{ id: 'github', ...stored.body }]);
+    assert.ok(!JSON.stringify(stored.body).includes('jeton_enregistre'));
+    if (process.platform !== 'win32') assert.equal(fs.statSync(settings.body.file).mode & 0o777, 0o600);
+    assert.equal((await h.call('POST', modelPath + '/build', latest)).status, 202);
+    assert.match(sent[0].url, /repos\/timox\/Essai\/actions/);
+    assert.equal(sent[0].options.headers.Authorization, 'Bearer jeton_enregistre');
+    // Un champ absent garde sa valeur, un champ vide l'efface.
+    assert.equal((await h.call('PUT', '/api/github', { repository: '' })).body.tokenSet, true);
+    assert.equal((await h.call('PUT', '/api/github', { token: '' })).body.tokenSet, false);
+    assert.equal(fs.existsSync(settings.body.file), false);
+    sent.length = 0;
     const missing = await h.call('POST', modelPath + '/build', latest);
     assert.equal(missing.status, 409);
     assert.equal(missing.body.error.code, 'GITHUB_TOKEN_MISSING');
@@ -775,7 +847,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     reply = () => Response.json({ message: 'Bad credentials' }, { status: 401 });
     const refused = await h.call('POST', modelPath + '/build', latest);
     assert.equal(refused.status, 502);
-    assert.match(refused.body.error.message, /401 : Bad credentials.*SCMIXER_GITHUB_TOKEN/);
+    assert.match(refused.body.error.message, /401 : Bad credentials.*Réglages GitHub/);
   } finally {
     globalThis.fetch = realFetch;
     if (token === undefined) delete process.env.SCMIXER_GITHUB_TOKEN;
@@ -799,7 +871,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const changed = await h.call('PUT', modelPath + '/layout', {
     ...draft,
     ...latest,
-    layout: { ...layout, interface: { ...layout.interface, knob: 'stepper' } },
+    layout: { ...layout, interface: { ...layout.interface, knob: 'blade' } },
   });
   assert.equal(changed.status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });
@@ -847,6 +919,81 @@ test('Maquette enregistrée avec l’ancien catalogue : familles et constantes l
   assert.deepEqual(migrated.interface.large, [key(eq, 'bassDb')]);
   assert.deepEqual(migrated.columnOrder, [0, 1, 2, 3]);
   assert.doesNotThrow(() => validatePortableLayout(model.graph, bricks, { layout: migrated, icon: '' }));
+});
+
+test('Valeurs figées : états, Cue, sourdines et niveaux des branches écrits dans une copie du graphe', () => {
+  const gain = (control) => ({ op: 1, control });
+  const graph = {
+    lanes: [
+      {
+        id: 'a',
+        kind: 'source',
+        mute: true,
+        ops: [
+          {
+            family: 'comp',
+            inserted: true,
+            bypass: false,
+            args: { ratio: 2 },
+            controls: [{ control: 'ratio', min: 1, max: 20 }],
+          },
+          { kind: 'laneSum', args: { leftGain: 1, rightGain: 1 } },
+          { family: 'mix', args: { mute: 0 }, controls: [{ control: 'mute', type: 'boolean' }] },
+        ],
+        bands: [{ gain: gain('leftGain') }, { gain: gain('rightGain') }],
+        destinations: [
+          { lane: 'cue', mute: true },
+          { lane: 'master', mute: false },
+        ],
+      },
+      {
+        id: 'cue',
+        kind: 'output',
+        outputId: 'cue',
+        ops: [{ family: 'output.mix', args: {}, controls: [] }],
+        destinations: [],
+      },
+    ],
+  };
+  const before = structuredClone(graph);
+  const [source, cue] = graphWithValues(graph, {
+    'comp.active': 0,
+    'mix.cue': 1,
+    'mix.mute': 0,
+    'output.mix.mute': 1,
+    'band.level': 0.5,
+  }).lanes;
+  assert.equal(source.ops[0].bypass, true);
+  assert.deepEqual(
+    source.destinations.map((d) => d.mute),
+    [false, false],
+  );
+  assert.deepEqual([source.mute, source.ops[2].args.mute], [undefined, 0]);
+  assert.deepEqual(source.ops[1].args, { leftGain: 0.5, rightGain: 0.5 });
+  assert.equal(cue.mute, true);
+  assert.deepEqual(graph, before);
+  assert.equal(graphWithValues(graph, {}), graph);
+});
+
+test('Valeurs figées : les règles entre réglages valent aussi avec ceux du modèle', () => {
+  const conflict = (args) => graphConflict({ lanes: [{ ops: [{ args }, {}] }] });
+  assert.equal(conflict({ minHz: 20, maxHz: 20000, eqLowMidFreq: 250, eqMidHighFreq: 4000, eqBand1Notch: 1 }), null);
+  assert.match(conflict({ minHz: 500, maxHz: 500 }), /minHz doit rester inférieur à maxHz/);
+  assert.match(conflict({ clipperLo: 0.5, clipperHi: -0.5 }), /clipperLo doit rester inférieur à clipperHi/);
+  assert.match(conflict({ lowMidFreq: 5000, midHighFreq: 4000 }), /lowMidFreq/);
+  assert.match(conflict({ eqBand2Notch: 1, eqBand2LowShelf: 1 }), /eqBand2 a deux formes/);
+  assert.equal(conflict({ eqBand1Notch: 1, eqBand2BandPass: 1 }), null);
+});
+
+test('Maquette enregistrée avec la forme « − et + » : lue comme « À glisser »', () => {
+  const saved = {
+    interface: { knob: 'stepper', fader: 'led', dsp: { mix: { knob: 'stepper' }, input: { knob: 'arc' } } },
+  };
+  assert.deepEqual(currentLayout(saved), {
+    interface: { knob: 'drag', fader: 'led', dsp: { mix: { knob: 'drag' }, input: { knob: 'arc' } } },
+  });
+  assert.equal(saved.interface.knob, 'stepper');
+  assert.deepEqual(currentLayout({ columnOrder: [0], console: true }), { columnOrder: [0] });
 });
 
 test('Portable : deux sources sur les mêmes canaux physiques sont signalées à la revue', () => {

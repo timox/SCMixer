@@ -62,6 +62,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/api/routes/presets.js',
     subscribers: ['MixerPreview.h'],
   },
+  'github.changed': {
+    kind: 'object',
+    id: 'id',
+    revision: 'revision',
+    emitter: 'engine/src/api/routes/presets.js',
+    subscribers: ['MixerPreview.h'],
+  },
   'presets.changed': {
     kind: 'object',
     id: 'id',

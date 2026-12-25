@@ -26,7 +26,7 @@ const notFound = (req) => new ApiError('NOT_FOUND', 404, `Route inconnue : ${req
  * Serveur HTTP + WebSocket du moteur. `engine` est l'unique point d'accès à la session ;
  * Les bibliothèques de presets et de variantes sont indépendantes de la session.
  */
-export function createServer({ engine, presets, variants, scDir }) {
+export function createServer({ engine, presets, variants, github, scDir }) {
   const app = express();
   app.disable('x-powered-by');
   const api = express.Router();
@@ -41,7 +41,7 @@ export function createServer({ engine, presets, variants, scDir }) {
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
       engine.masterRenderLane &&
-      !/^\/models\/[^/]+\/(layout|export|build|executable)\/?$/.test(req.path) &&
+      !/^\/(github|models\/[^/]+\/(layout|export|build|executable))\/?$/.test(req.path) &&
       !(
         req.method === 'POST' &&
         /^\/(processing\/panic|lanes\/[^/]+\/(render|steps\/[^/]+\/record)\/stop|recording\/stop)\/?$/.test(req.path)
@@ -57,7 +57,7 @@ export function createServer({ engine, presets, variants, scDir }) {
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
   registerParameterRoutes(api, engine, scDir);
-  registerPresetRoutes(api, engine, presets);
+  registerPresetRoutes(api, engine, presets, github);
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
@@ -136,6 +136,7 @@ export function createServer({ engine, presets, variants, scDir }) {
       modelProbes: (data) => send('modelProbes', data),
       'models.changed': (data) => send('models.changed', data),
       'presets.changed': (data) => send('presets.changed', data),
+      'github.changed': (data) => send('github.changed', data),
       'vstCatalog.changed': (data) => send('vstCatalog.changed', data),
       'routing.changed': (data) => send('routing.changed', data),
       'dspVariants.changed': (data) => send('dspVariants.changed', data),

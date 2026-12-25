@@ -541,6 +541,16 @@ inline Operation postModelsByIdBuild(const QString &id)
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/build")};
 }
 
+inline Operation getGithub()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/github")};
+}
+
+inline Operation putGithub()
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/github")};
+}
+
 inline Operation putModelsByIdExecutable(const QString &id)
 {
     return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/executable")};

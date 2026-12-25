@@ -28,20 +28,12 @@ export function workflowName(name) {
   return /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(ascii) ? ascii : '';
 }
 
-export function buildSettings(env = process.env) {
-  return {
-    token: env.SCMIXER_GITHUB_TOKEN?.trim() ?? '',
-    repository: env.SCMIXER_GITHUB_REPO?.trim() || 'timox/SCMixer',
-    ref: env.SCMIXER_GITHUB_REF?.trim() || 'main',
-  };
-}
-
-export async function dispatchPortableBuild(exported, { verifyAudio = false } = {}, settings = buildSettings()) {
+export async function dispatchPortableBuild(exported, { verifyAudio = false } = {}, settings) {
   if (!settings.token)
     throw new ApiError(
       'GITHUB_TOKEN_MISSING',
       codes.GITHUB_TOKEN_MISSING,
-      'Jeton GitHub absent · Définissez SCMIXER_GITHUB_TOKEN (droit Actions en écriture sur le dépôt) puis redémarrez SCMixer.',
+      'Jeton GitHub absent · Renseignez-le dans Exporter › Réglages GitHub… (droit Actions en écriture sur le dépôt).',
     );
   const model = compactModel(exported);
   if (model.length > INPUT_LIMIT)
@@ -79,7 +71,8 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     }
     const hint =
       response.status === 401 || response.status === 403 || response.status === 404
-        ? ' · Vérifiez SCMIXER_GITHUB_TOKEN et son droit Actions en écriture sur ' + settings.repository
+        ? ' · Vérifiez le jeton dans Exporter › Réglages GitHub… et son droit Actions en écriture sur ' +
+          settings.repository
         : '';
     throw new ApiError(
       'GITHUB_DISPATCH_FAILED',
