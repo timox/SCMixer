@@ -2033,6 +2033,15 @@ private slots:
         panel()->findChild<QCheckBox *>("control-midi")->click();
         panel()->findChild<QCheckBox *>("control-osc")->click();
         QCOMPARE(document.control()["engines"].toArray(), (QJsonArray{"midi", "osc"}));
+        // Seen as a MIDI device: only with MIDI, and kept by the maquette only when it is on.
+        auto device = [&] {
+            return panel()->findChild<QCheckBox *>("control-device");
+        };
+        QVERIFY(!device()->isHidden() && !document.control().contains("device"));
+        device()->click();
+        QVERIFY(document.control()["device"].toBool());
+        device()->click();
+        QVERIFY(!document.control().contains("device"));
         const auto &map = panel()->controls();
         QVERIFY(map.bindings().size() > 100);
         // Every control of the surface has its message and its own address.

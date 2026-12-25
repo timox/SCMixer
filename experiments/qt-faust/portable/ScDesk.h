@@ -2,6 +2,7 @@
 #pragma once
 // Links the surface to the engine: moves of the console to SuperCollider, moves of the controllers to the console, and
 // the map of the controls with the travel of each one.
+#include "MidiDevice.h"
 #include "MixerSurface.h"
 #include "ScEngine.h"
 
@@ -22,6 +23,9 @@ class ScDesk
     QSet<int> busy;
     // Ports the player could not open.
     QString missing;
+    // The console seen as a MIDI device, and its name.
+    MidiDevice device;
+    QString own;
 
     // Outputs before the chosen ones are opened with them: only those chosen are worth a word.
     void warn()
@@ -75,12 +79,19 @@ public:
             sync();
         };
         engine.ports = [this](const QStringList &in, const QStringList &out) {
-            panel().setPorts(in, out);
+            // The console would hear itself through its own device.
+            auto others = [this](QStringList names) {
+                names.removeAll(own);
+                return names;
+            };
+            panel().setPorts(others(in), others(out));
             outputs = out;
             openMidi();
             warn();
         };
         engine.seen = [this](const QString &type, int channel, int number) { panel().learned(type, channel, number); };
+        device.state = [this](const QString &text, bool present) { panel().setDeviceState(text, present); };
+        device.reachable = [this](int) { meet(); };
         engine.opening = [this](const QString &ports) {
             missing = ports;
             warn();
@@ -92,6 +103,27 @@ public:
         engine.notice = [this](const QString &text) { panel().notice(text); };
         panel().learning = [this](bool on) { engine.send("/mx/midi/learn", {int(on)}); };
     }
+    // Joins SuperCollider and the device once both are there, in any order.
+    void meet()
+    {
+        if (!engine.running())
+            return;
+        device.aim(device.running() ? engine.port() : 0);
+        engine.add("/mx/device/open", {device.sendPort()});
+    }
+    // The device follows the choice of the panel, sound or not: the other programs keep it when the sound stops.
+    void present(const QString &program, const QString &name)
+    {
+        const bool wished = on("midi") && panel().state()["device"].toBool();
+        if (wished && own.isEmpty()) {
+            own = name;
+            device.start(program, name);
+        } else if (!wished && !own.isEmpty()) {
+            device.stop();
+            own.clear();
+        }
+    }
+    MidiDevice &midiDevice() { return device; }
     ControlPanel &panel() const { return *surface.controlPanel(); }
     // Sends what changed since the last call.
     void sync()
@@ -119,10 +151,12 @@ public:
         if (on("midi"))
             engine.send("/mx/midi/list");
         map();
+        meet();
     }
     void stopped()
     {
         panel().setRunning(false);
+        device.aim(0);
         busy.clear();
         missing.clear();
         warn();

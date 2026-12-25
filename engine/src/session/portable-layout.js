@@ -72,6 +72,8 @@ const controlSchema = z.strictObject({
     .max(2)
     .refine((list) => new Set(list).size === list.length)
     .optional(),
+  // Le portable se présente comme un périphérique MIDI (Windows MIDI Services, vérifié au lancement).
+  device: z.boolean().optional(),
   port: z.int().min(1024).max(65535).optional(),
   reply: z
     .strictObject({
@@ -477,6 +479,8 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
     checkElements(elements, columns, bricks, lanes);
   }
+  if (style.control?.device && !style.control.engines?.includes('midi'))
+    fail('Le périphérique MIDI demande le moteur MIDI.');
   if (style.control?.map) {
     const names = controlNames(graph);
     for (const key of Object.keys(style.control.map))

@@ -31,7 +31,7 @@ var absent = "SuperCollider n’a pas ouvert le périphérique audio.", playing 
 var fail, server, options, build, set, own, quit, played, wiring;
 // Contrôleurs : associations par message reçu, retours par réglage.
 var midiMap = Dictionary.new, oscMap = Dictionary.new, oscDefs = Dictionary.new, tables = Dictionary.new, positions = Dictionary.new;
-var midiOuts = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
+var midiOuts = List.new, deviceOut = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
 var fromUnit, toUnit, moved, publish, midiReceived, midiReady = false, midiInit, portNames, portDevice, midiSources;
 
 fail = { |text|
@@ -201,14 +201,10 @@ publish = { |index, origin|
       if(target[\kind] == \osc) {
         if(origin != \osc) { oscReply !? { oscReply.sendMsg(target[\path], unit.asFloat) } }
       } {
-        midiOuts.do { |port|
-          var out = port[\out];
+        (midiOuts ++ deviceOut).do { |port|
           // Le contrôleur qui a bougé connaît sa position, les autres non ; le voyant d'un bouton attend l'état.
           if((port[\device] != origin) or: { target[\type] == \note }) {
-            switch(target[\type],
-              \cc, { out.control(target[\channel], target[\number], (unit * 127).round.asInteger) },
-              \note, { out.noteOn(target[\channel], target[\number], if(unit >= 0.5) { 127 } { 0 }) },
-              \bend, { out.bend(target[\channel], (unit * 16383).round.asInteger) }) } } } } };
+            port[\send].(target[\type], target[\channel], target[\number], unit) } } } } };
 };
 // L'origine d'un geste MIDI est l'appareil de son port, celle d'une commande OSC est \osc.
 midiReceived = { |type, channel, number, amount, source|
@@ -219,7 +215,7 @@ midiReceived = { |type, channel, number, amount, source|
     (midiMap[[type, channel, number].join("/").asSymbol] ? []).do { |entry|
       var index = entry[\index];
       var now = positions[index] ?? { toUnit.(index, values[index]) };
-      var origin = midiSources !? { midiSources[source] };
+      var origin = if(source == \portable) { source } { midiSources !? { midiSources[source] } };
       switch(entry[\mode],
         \absolute, { moved.(index, amount, origin) },
         \toggle, { if(amount > 0) { moved.(index, if(now >= 0.5) { 0 } { 1 }, origin) } },
@@ -330,10 +326,36 @@ own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sortie
         var out = MIDIOut(if(linux) { 0 } { at }, MIDIClient.destinations[at].uid);
         out.latency = 0;
         if(linux) { try { out.connect(at) } };
-        midiOuts.add((out: out, device: portDevice.(MIDIClient.destinations[at], name))) } };
+        midiOuts.add((device: portDevice.(MIDIClient.destinations[at], name), send: { |type, channel, number, unit|
+          switch(type,
+            \cc, { out.control(channel, number, (unit * 127).round.asInteger) },
+            \note, { out.noteOn(channel, number, if(unit >= 0.5) { 127 } { 0 }) },
+            \bend, { out.bend(channel, (unit * 16383).round.asInteger) }) })) } };
     tables.keys.do { |index| publish.(index, nil) };
     ui.sendMsg('/mx/midi/state', refused.join(", "));
   } { |error| ui.sendMsg('/mx/notice', "MIDI indisponible · " ++ error.errorString) } } });
+// Périphérique MIDI du portable (midi/device.cpp), quand il existe : son port UDP, 0 pour aucun. Trois octets par message.
+own.('/mx/device/open', { |args|
+  var address = NetAddr("127.0.0.1", args[0].asInteger);
+  deviceOut.clear;
+  OSCdef(\device).free;
+  if(address.port > 0) {
+    OSCdef(\device, { |msg|
+      var status = msg[1].asInteger, first = msg[2].asInteger, second = msg[3].asInteger;
+      var channel = status & 15;
+      switch(status >> 4,
+        8, { midiReceived.(\note, channel, first, 0, \portable) },
+        9, { midiReceived.(\note, channel, first, second / 127, \portable) },
+        11, { midiReceived.(\cc, channel, first, second / 127, \portable) },
+        14, { midiReceived.(\bend, channel, 0, ((second << 7) + first) / 16383, \portable) })
+    }, '/mx/device/in', address);
+    deviceOut.add((device: \portable, send: { |type, channel, number, unit|
+      switch(type,
+        \cc, { address.sendMsg('/mx/device/out', 176 + channel, number, (unit * 127).round.asInteger) },
+        \note, { address.sendMsg('/mx/device/out', 144 + channel, number, if(unit >= 0.5) { 127 } { 0 }) },
+        \bend, { var value = (unit * 16383).round.asInteger;
+          address.sendMsg('/mx/device/out', 224 + channel, value & 127, value >> 7) }) }));
+    tables.keys.do { |index| publish.(index, nil) } } });
 own.('/mx/midi/learn', { |args| learning = args[0].asInteger != 0 });
 own.('/mx/quit', { quit.value });
 

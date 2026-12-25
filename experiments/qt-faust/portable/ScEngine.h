@@ -82,6 +82,8 @@ public:
     }
     bool running() const { return live; }
     bool active() const { return process.state() != QProcess::NotRunning; }
+    // Port of the language, 0 when it does not run.
+    int port() const { return live ? language : 0; }
     qint64 pid() const { return process.processId(); }
     void start(const Setup &setup)
     {

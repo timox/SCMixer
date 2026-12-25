@@ -195,9 +195,10 @@ class ProfileTest(unittest.TestCase):
             first = data["graph"]["lanes"][0]
             mix = next(op["id"] for op in first["ops"] if op.get("family") == "mix")
             link = dict(type="cc", channel=2, number=20, mode="relative")
-            good["control"] = dict(engines=["midi", "osc"], port=9000, reply=dict(host="192.168.1.20", port=9001), map={
+            good["control"] = dict(engines=["midi", "osc"], device=True, port=9000, reply=dict(host="192.168.1.20", port=9001), map={
                 f"{mix}:volume": dict(midi=link, osc="/table/1/niveau"), f"{first['id']}:@mute": dict(midi=None, osc="")})
-            for control in [dict(engines=["midi", "midi"]), dict(engines=["dmx"]), dict(port=80), dict(reply=dict(host="a b", port=1)),
+            for control in [dict(engines=["midi", "midi"]), dict(engines=["dmx"]), dict(engines=["osc"], device=True),
+                            dict(engines=["midi"], device=1), dict(port=80), dict(reply=dict(host="a b", port=1)),
                             dict(map={"gone:volume": dict(osc="/a")}), dict(map={f"{mix}:volume": dict(osc="/mx/quit")}),
                             dict(map={f"{mix}:volume": dict(osc="volume")}),
                             dict(map={f"{mix}:volume": dict(midi=link | dict(channel=17))}),

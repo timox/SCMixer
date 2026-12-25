@@ -170,10 +170,13 @@ struct Window : PortableWindow
     {
         QFile file(choices());
         const auto kept = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
-        if (syntheticTest || kept["layout"] != saved)
-            return saved;
-        auto control = kept["control"].toObject();
+        const bool mine = !syntheticTest && kept["layout"] == saved;
+        auto control = mine ? kept["control"].toObject() : saved;
         control["engines"] = saved["engines"];
+        // The maquette offers the MIDI device; this computer may do without.
+        control["offered"] = saved["device"].toBool();
+        if (!saved["device"].toBool())
+            control.remove("device");
         return control;
     }
     void play(bool start)
@@ -197,8 +200,11 @@ struct Window : PortableWindow
             CloseHandle(process);
         }
     }
+    static QString helper() { return QCoreApplication::applicationDirPath() + "/midi/midi-device.exe"; }
     void link(const QJsonObject &saved)
     {
+        // Older programs show at most 31 characters of a port.
+        const auto name = QString::fromUtf8(QByteArray::fromHex(displayNameHex)).simplified().left(31);
         job = CreateJobObjectW(nullptr, nullptr);
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -236,13 +242,18 @@ struct Window : PortableWindow
             std::memcpy(&frame, values.data(), sizeof frame);
             rank < graph::laneCount ? surface->feed(rank, frame) : surface->feedPoint(rank - graph::laneCount, frame);
         };
-        surface->controlPanel()->changed = [this, saved](const QJsonObject &control) {
+        surface->controlPanel()->changed = [this, saved, name](const QJsonObject &control) {
             QSaveFile file(choices());
             const auto bytes = QJsonDocument(QJsonObject{{"layout", saved}, {"control", control}}).toJson();
             if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit())
                 surface->controlPanel()->notice("Contrôleurs non enregistrés · " + file.errorString());
             desk->configured();
+            desk->present(helper(), name);
         };
+        desk->midiDevice().log = [](const QString &line) { journal("Périphérique MIDI · " + line); };
+        // The checks run it themselves (testDevice).
+        if (!syntheticTest)
+            desk->present(helper(), name);
         external = [this](bool start) { play(start); };
         // The server opens ASIO itself; the WASAPI path belongs to the compiled engine.
         devices->removeItem(devices->findData(QStringLiteral("wasapi")));
@@ -462,8 +473,35 @@ static bool testEngine(Window &w)
                          .arg(clock.elapsed()).arg(failure).toUtf8());
     return over && (played ? failure.isEmpty() : failure.contains("ériphérique audio") && clock.elapsed() < 40000);
 }
+// The program of the MIDI device answers: there, or absent with its reason. It never blocks the console.
+static bool testDevice()
+{
+    if (!QFileInfo::exists(Window::helper()))
+        return false;
+    MidiDevice device;
+    QString answer;
+    bool there = false;
+    QStringList lines;
+    device.log = [&](const QString &line) { lines << line; };
+    device.state = [&](const QString &text, bool present) {
+        answer = text;
+        there = present;
+    };
+    device.start(Window::helper(), "SCMixer essai");
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 25000 && !there && !answer.startsWith("Pas de"))
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
+    QFile report("device-test.txt");
+    if (report.open(QIODevice::WriteOnly | QIODevice::Text))
+        report.write(QString("MIDI device: %1 · %2 ms · %3\n").arg(answer).arg(clock.elapsed()).arg(lines.join(" | ")).toUtf8());
+    // The program itself must have answered.
+    return lines.size() >= 2 && lines[0].startsWith("port ") && (there || lines[1].startsWith("absent "));
+}
 int test(Window &w, bool verifyAudio)
 {
+    if (QCoreApplication::arguments().contains("--midi-device"))
+        return testDevice() ? 0 : 35;
     if (w.sc && QCoreApplication::arguments().contains("--engine"))
         return testEngine(w) ? 0 : 34;
     QApplication::processEvents();

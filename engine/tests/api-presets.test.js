@@ -1096,6 +1096,7 @@ test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages d
   const cc = { type: 'cc', channel: 2, number: 20, mode: 'relative' };
   const control = {
     engines: ['midi', 'osc'],
+    device: true,
     port: 9000,
     reply: { host: '192.168.1.20', port: 9001 },
     map: {
@@ -1112,6 +1113,7 @@ test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages d
   for (const bad of [
     { engines: ['midi', 'midi'] },
     { engines: ['dmx'] },
+    { device: 'oui' },
     { port: 80 },
     { reply: { host: 'a b', port: 1 } },
     map({ midi: { ...cc, channel: 17 } }),
@@ -1122,6 +1124,7 @@ test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages d
     map({ osc: '/é' }),
   ])
     assert.ok(!read(bad).success, JSON.stringify(bad));
+  assert.throws(() => check({ engines: ['osc'], device: true }), /demande le moteur MIDI/);
   assert.throws(() => check({ map: { 'parti:volume': { osc: '/a' } } }), /absent du modèle/);
   const layout = { interface: { control: { ...control, map: { ...control.map, 'parti:volume': { osc: '/a' } } } } };
   assert.deepEqual(migrateLayout(layout, bricks, graph).interface.control, control);

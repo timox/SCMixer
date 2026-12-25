@@ -12,7 +12,7 @@ class ControlPanel : public QWidget
     QJsonObject control;
     QString model;
     bool editor;
-    QCheckBox *midi, *osc;
+    QCheckBox *midi, *osc, *device;
     QWidget *ports, *addresses, *body;
     QListWidget *inputs, *outputs;
     QSpinBox *port, *replyPort;
@@ -21,7 +21,7 @@ class ControlPanel : public QWidget
     QComboBox *type, *mode;
     QSpinBox *channel, *number;
     QPushButton *learn = nullptr;
-    QLabel *shared, *note, *portState;
+    QLabel *shared, *note, *portState, *deviceState;
     QGroupBox *chosen;
     bool filling = false;
 
@@ -34,6 +34,10 @@ class ControlPanel : public QWidget
         if (osc->isChecked())
             engines.append("osc");
         control["engines"] = engines;
+        if (device->isChecked() && midi->isChecked())
+            control["device"] = true;
+        else
+            control.remove("device");
         control["port"] = port->value();
         const auto host = replyHost->text().trimmed();
         if (host.isEmpty())
@@ -60,6 +64,7 @@ class ControlPanel : public QWidget
     {
         const bool any = midi->isChecked() || osc->isChecked();
         ports->setVisible(midi->isChecked() && !editor);
+        device->setVisible(midi->isChecked() && (editor || control["offered"].toBool()));
         addresses->setVisible(osc->isChecked());
         body->setVisible(any);
         table->setColumnHidden(2, !midi->isChecked());
@@ -211,6 +216,19 @@ public:
         midi->setEnabled(editor);
         osc->setEnabled(editor);
 
+        device = new QCheckBox(tr("Se présenter comme un périphérique MIDI"));
+        device->setObjectName("control-device");
+        device->setChecked(from["device"].toBool());
+        device->setToolTip(tr("Les autres logiciels de l’ordinateur voient alors le portable parmi leurs ports MIDI. Demande "
+                              "Windows 11 avec Windows MIDI Services, vérifié au lancement. Sans lui, les entrées et les "
+                              "sorties choisies fonctionnent."));
+        column->addWidget(device);
+        deviceState = new QLabel;
+        deviceState->setObjectName("control-device-state");
+        deviceState->setTextFormat(Qt::PlainText);
+        deviceState->setWordWrap(true);
+        deviceState->hide();
+        column->addWidget(deviceState);
         ports = new QWidget;
         auto portRow = new QHBoxLayout(ports);
         portRow->setContentsMargins(0, 0, 0, 0);
@@ -381,7 +399,7 @@ public:
         for (auto *spin : {number, channel})
             connect(spin, &QSpinBox::valueChanged, this, [this] { edited(); });
         connect(path, &QLineEdit::editingFinished, this, [this] { edited(); });
-        for (auto *box : {midi, osc})
+        for (auto *box : {midi, osc, device})
             connect(box, &QCheckBox::toggled, this, [this] { tell(); });
         for (auto *spin : {port, replyPort})
             connect(spin, &QSpinBox::editingFinished, this, [this] { tell(); });
@@ -429,6 +447,13 @@ public:
     {
         portState->setText(text);
         portState->setVisible(!text.isEmpty());
+    }
+    // Empty when the option is off.
+    void setDeviceState(const QString &text, bool present)
+    {
+        deviceState->setText(text);
+        deviceState->setVisible(!text.isEmpty());
+        deviceState->setProperty("present", present);
     }
     void setRunning(bool running)
     {

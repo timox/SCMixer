@@ -157,9 +157,27 @@ sorties reçoivent les mêmes messages quand un réglage change, pour les voyant
 Après un branchement, arrêtez puis relancez l’audio. **Apprendre** associe la ligne choisie à la prochaine commande bougée. Ces choix
 restent sur l’ordinateur, pour la même maquette.
 
+##### Se présenter comme un périphérique MIDI
+
+Cette option est facultative. Cochez **Se présenter comme un périphérique MIDI** sous **MIDI** dans la maquette. Les autres
+logiciels de l’ordinateur voient alors un port d’entrée et de sortie au nom du portable. Les entrées et les sorties choisies
+continuent de fonctionner en même temps.
+
+L’ordinateur qui joue doit avoir Windows 11 avec **Windows MIDI Services**, livré par Windows Update. Le portable le vérifie à
+son ouverture et affiche le résultat sous l’option :
+
+| Message | À faire |
+| --- | --- |
+| **visible par les autres logiciels** | Rien. Un logiciel déjà ouvert doit parfois être relancé pour voir le port |
+| **Windows MIDI Services absent** | Mettez Windows 11 à jour |
+| **ne crée pas de périphérique virtuel** | Mettez Windows 11 à jour. Cette fonction n’est pas encore présente partout |
+| **le service MIDI de Windows est bloqué** ou **ne répond pas** | Redémarrez l’ordinateur |
+
+Sans Windows MIDI Services, le son et les ports choisis fonctionnent. Décochez l’option dans le portable pour ne pas publier le
+périphérique sur cet ordinateur.
+
 Limites actuelles :
 
-- Le portable utilise les ports MIDI présents. Sous Windows, il ne se présente pas lui-même comme un périphérique MIDI.
 - Sous Windows, choisir une sortie ouvre aussi celles qui la précèdent dans la liste.
 - Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI ni OSC.
 - Avec TimoxVasio, il utilise les entrées annoncées par le pilote. La demande automatique de plus de 8 entrées reste réservée
