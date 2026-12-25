@@ -23,12 +23,8 @@ permissions:
   contents: read
 jobs:
   portable:
-    outputs:
-      base: ${{ steps.build.outputs.base }}
-      artifact: ${{ steps.upload.outputs.artifact-id }}
-      digest: ${{ steps.upload.outputs.artifact-digest }}
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       PYTHONUTF8: '1'
       VERIFY_AUDIO: ${{ inputs.verify_audio }}
@@ -78,57 +74,15 @@ jobs:
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
           "%PORTABLE_PYTHON%" experiments/qt-faust/portable/build.py
       - uses: actions/upload-artifact@v4
-        id: upload
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
           path: Mix/
           if-no-files-found: error
-  verify-zip:
-    needs: portable
-    runs-on: windows-2022
-    timeout-minutes: 5
-    steps:
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ needs.portable.outputs.artifact }}
-          merge-multiple: true
+          name: ${{ steps.build.outputs.base }}-Windows-x64
+          path: verified-zip
       - name: Vérifier la version Windows et tester les trois modes de lancement sans Qt dans le PATH
-        env:
-          VERIFY_AUDIO: ${{ inputs.verify_audio }}
+        working-directory: verified-zip
         shell: cmd
-        run: python sources/portable/version.py
-
-  draft:
-    if: github.ref == 'refs/heads/main'
-    needs: [portable, verify-zip]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      BASE: ${{ needs.portable.outputs.base }}
-      ARTIFACT: ${{ needs.portable.outputs.artifact }}
-      DIGEST: ${{ needs.portable.outputs.digest }}
-    steps:
-      - name: Joindre le ZIP vérifié à un brouillon GitHub
-        shell: bash
-        run: |
-          set -euo pipefail
-          zip="$BASE-Windows-x64.zip"
-          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > "$zip"
-          echo "$DIGEST  $zip" | sha256sum --check
-          title=$(unzip -p "$zip" build.json | jq -er '."modelName" + " · " + .version')
-          model=$(unzip -p "$zip" build.json | jq -er .modelSha256)
-          {
-            echo "Extraire toute l’archive puis lancer $BASE.exe."
-            echo
-            echo "Commit $GITHUB_SHA"
-            echo
-            echo "SHA-256 du modèle $model"
-            echo
-            echo "SHA-256 du ZIP $DIGEST"
-          } > notes.md
-          url=$(gh release create "$BASE" "$zip" --draft --target "$GITHUB_SHA" --title "$title · Windows x64" --notes-file notes.md)
-          echo "[Télécharger le ZIP dans le brouillon $BASE]($url)" >> "$GITHUB_STEP_SUMMARY"
+        run: '"%PORTABLE_PYTHON%" sources/portable/version.py'

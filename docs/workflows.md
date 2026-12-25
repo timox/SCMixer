@@ -129,9 +129,30 @@ de la maquette, **Associer un build…** charge ce manifeste et appelle
 `PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux
 révisions. Il enregistre le nom du fichier, la version Windows et l’identifiant du run.
 Un changement de disposition marque l’exécutable précédent comme issu d’une ancienne révision.
-Le workflow **Modèle portable SCMixer (JSON injecté)** est lancé à la demande. Les PR exécutent les tests de contrat JSON et les
-tests habituels de SCMixer. Le ZIP et l’exécutable sont construits quand le
-workflow portable est lancé.
+
+### Compiler plusieurs configurations
+
+Le [workflow portable](../.github/workflows/portable.yml) exécute un seul job par demande.
+Lancez-le depuis l’éditeur ou dans **Actions → Modèle portable SCMixer (JSON injecté) → Run workflow**.
+Il ne se déclenche ni sur un push, ni sur une PR, ni à la sortie d’une version de SCMixer.
+
+- Pour les quatre platines avec DJ VCF, enregistrez le circuit et la maquette, puis exportez le JSON
+  `scmixer.mixer.v3`. Passez cet export dans `model`. Pour compiler une autre disposition des mêmes
+  filtres, enregistrez-la et lancez une deuxième compilation avec le nouvel export.
+- `model_name` nomme le programme et le ZIP. Il ne sélectionne aucun fichier. Si `model` est vide,
+  le générateur utilise [default-model.json](../experiments/qt-faust/portable/default-model.json)
+  pour une compilation ordinaire. Réservez `request` au suivi de SCMixer et aux bancs de mesure.
+- `verify_audio` ajoute un test de signal. Le job compile le graphe et l’interface, dépose le ZIP
+  dans **Artifacts**, puis le télécharge dans un dossier distinct et vérifie les trois modes de lancement.
+  Attendez la réussite du job avant de l’utiliser. Aucune release ni aucun brouillon ne sont créés.
+
+Les définitions locales sont dans `presets/preset-<n>.json` (circuit) et
+`presets/maquettes/preset-<n>.json` (présentation) sous le dossier de données de SCMixer.
+Pour reproduire une compilation, conservez l’export original et le commit indiqué dans `build.json`.
+Le ZIP contient le modèle généré (`model.json`), le manifeste (`build.json`) et les sources.
+Le modèle généré a un format différent du JSON d’entrée. L’artefact expire selon la rétention GitHub Actions.
+Sur un dépôt public, les utilisateurs connectés peuvent le télécharger.
+
 
 ## Publication APT
 
