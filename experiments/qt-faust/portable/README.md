@@ -12,7 +12,7 @@ Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement
 
 Si la maquette contient MIDI ou OSC, SuperCollider joue le modèle. Il est embarqué dans le dossier `supercollider` et n’utilise pas une installation présente sur l’ordinateur. Garder ce dossier à côté de l’exécutable. Le choix FMA, AVX2 ou x64 ne concerne alors pas le son.
 
-Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées MIDI et, si besoin, les retours vers les contrôleurs. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs.json`. Le Journal reçoit aussi les messages de SuperCollider.
+Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées MIDI et, si besoin, les retours vers les contrôleurs. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal reçoit aussi les messages de SuperCollider.
 
 Dans cette version, le portable joue en ASIO à 48 kHz. Il ne crée pas de port MIDI virtuel. Un contrôleur branché après le démarrage apparaît après un arrêt et une relance de l’audio.
 

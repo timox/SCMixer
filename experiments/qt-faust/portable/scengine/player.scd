@@ -28,7 +28,7 @@ var inputs = channels.("INPUTS"), outputs = channels.("OUTPUTS");
 var values = plan[\values].asArray.copy, names = plan[\controls];
 var setters = Array.fill(values.size, { List.new });
 var absent = "SuperCollider n’a pas ouvert le périphérique audio.", playing = false;
-var fail, server, options, build, set, own, quit, played;
+var fail, server, options, build, set, own, quit, played, wiring;
 // Contrôleurs : associations par message reçu, retours par réglage.
 var midiMap = Dictionary.new, oscMap = Dictionary.new, oscDefs = Dictionary.new, tables = Dictionary.new, positions = Dictionary.new;
 var midiOuts = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
@@ -63,10 +63,15 @@ if(thisProcess.platform.name == \windows) {
   options.ugenPluginsPath = [thisProcess.platform.resourceDir +/+ "plugins"] };
 
 // ---- Graphe
-// Contrôles réglables : les bus et les fondus restent ceux posés ici, @… appartient au montage.
-played = { |name|
-  name.asString.beginsWith("@").not and: { #[\bus, \in, \out, \low, \high, \left, \right, \selectedB, \keyBus, \keyOut,
-    \cueOut, \cue, \cueOverride, \masterSend, \fadeGate, \fadeSeconds, \meterId, \mxFirst, \mxCount].includes(name).not } };
+// Contrôles réglables : les bus et les fondus restent ceux posés ici, @… appartient au montage. Un même nom peut être un
+// bus pour une opération et un réglage pour une autre : « low » d'un répartiteur, « low » d'un égaliseur.
+wiring = (
+  dsp: #[\bus, \in, \out, \keyBus, \meterId],
+  split: #[\bus, \low, \high],
+  mix: #[\bus, \out, \cueOut, \cue, \cueOverride, \masterSend, \keyOut, \fadeGate, \fadeSeconds],
+  tap: #[\bus, \left], sum: #[\bus, \left, \right], select: #[\bus, \left], input: #[\bus]);
+played = { |kind, name|
+  name.asString.beginsWith("@").not and: { (wiring[kind] ? #[]).includes(name).not } };
 set = { |index, value|
   if((index >= 0) and: { index < values.size }) {
     values[index] = value;
@@ -119,7 +124,7 @@ build = {
     lane[\ops].do { |op, rank|
       var kind = op[0], first = op[6], count = op[7], here = bus[op[2]], node, point = op[10];
       var pairs = List.newFrom(op[11]);
-      count.do { |i| if(played.(names[first + i])) {
+      count.do { |i| if(played.(kind, names[first + i])) {
         pairs.add(names[first + i]); pairs.add(values[first + i]) } };
       switch(kind,
         \input, { node = add.(("mxp_in_" ++ lane[\width]).asSymbol, [\bus, here] ++ pairs
@@ -138,7 +143,7 @@ build = {
       if(node.notNil) {
         count.do { |i|
           var name = names[first + i];
-          if(played.(name)) { setters[first + i].add({ |v| node.set(name, v) }) } };
+          if(played.(kind, name)) { setters[first + i].add({ |v| node.set(name, v) }) } };
         if(op[8] >= 0) {
           // Contourné : le nœud s'arrête et laisse son bus tel quel.
           setters[op[8]].add({ |v| node.run(v == 0) });
@@ -168,17 +173,18 @@ build = {
 
 // ---- Contrôleurs
 // Une table de 129 points par réglage, calculée par la console avec l'échelle du bouton : la course d'un contrôleur suit
-// exactement celle de la souris, sans copie de ces échelles ici.
+// exactement celle de la souris, sans copie de ces échelles ici. Deux points : un interrupteur, sans valeur entre les deux.
 fromUnit = { |index, unit|
   var table = tables[index], at = unit.clip(0, 1) * (table.size - 1);
-  table.blendAt(at)
+  if(table.size == 2) { table[(unit >= 0.5).binaryValue] } { table.blendAt(at) }
 };
 toUnit = { |index, value|
   var table = tables[index], up = table.last >= table.first, low = 0, high = table.size - 1;
+  if(table.size == 2) { (value == table[1]).binaryValue } {
   while { (high - low) > 1 } {
     var middle = (low + high) div: 2;
     if((table[middle] <= value) == up) { low = middle } { high = middle } };
-  if(table[high] == table[low]) { low } { low + ((value - table[low]) / (table[high] - table[low])).clip(0, 1) } / (table.size - 1)
+  if(table[high] == table[low]) { low } { low + ((value - table[low]) / (table[high] - table[low])).clip(0, 1) } / (table.size - 1) }
 };
 // Un réglage a bougé hors de la console : le son d'abord, puis l'affichage et les autres contrôleurs.
 moved = { |index, unit, origin|
@@ -192,16 +198,20 @@ publish = { |index, origin|
   var unit = positions[index] ?? { toUnit.(index, values[index]) };
   feedback[index] !? { |targets|
     targets.do { |target|
-      // Le contrôleur connaît déjà sa position ; le voyant d'un bouton attend l'état.
-      if((target[\kind] == origin) and: { target[\type] != \note }) { nil } {
-        if(target[\kind] == \osc) { oscReply !? { oscReply.sendMsg(target[\path], unit.asFloat) } } {
-          midiOuts.do { |out|
+      if(target[\kind] == \osc) {
+        if(origin != \osc) { oscReply !? { oscReply.sendMsg(target[\path], unit.asFloat) } }
+      } {
+        midiOuts.do { |port|
+          var out = port[\out];
+          // Le contrôleur qui a bougé connaît sa position, les autres non ; le voyant d'un bouton attend l'état.
+          if((port[\device] != origin) or: { target[\type] == \note }) {
             switch(target[\type],
               \cc, { out.control(target[\channel], target[\number], (unit * 127).round.asInteger) },
               \note, { out.noteOn(target[\channel], target[\number], if(unit >= 0.5) { 127 } { 0 }) },
               \bend, { out.bend(target[\channel], (unit * 16383).round.asInteger) }) } } } } };
 };
-midiReceived = { |type, channel, number, amount|
+// L'origine d'un geste MIDI est le nom de son contrôleur, celle d'une commande OSC est \osc.
+midiReceived = { |type, channel, number, amount, source|
   if(learning) {
     learning = false;
     ui.sendMsg('/mx/midi/seen', type, channel + 1, number);
@@ -209,14 +219,15 @@ midiReceived = { |type, channel, number, amount|
     (midiMap[[type, channel, number].join("/").asSymbol] ? []).do { |entry|
       var index = entry[\index];
       var now = positions[index] ?? { toUnit.(index, values[index]) };
+      var origin = MIDIClient.sources.detect { |port| port.uid == source } !? { |port| port.device.asString };
       switch(entry[\mode],
-        \absolute, { moved.(index, amount, \midi) },
-        \toggle, { if(amount > 0) { moved.(index, if(now >= 0.5) { 0 } { 1 }, \midi) } },
-        \momentary, { moved.(index, if(amount > 0) { 1 } { 0 }, \midi) },
+        \absolute, { moved.(index, amount, origin) },
+        \toggle, { if(amount > 0) { moved.(index, if(now >= 0.5) { 0 } { 1 }, origin) } },
+        \momentary, { moved.(index, if(amount > 0) { 1 } { 0 }, origin) },
         // Codeurs sans fin : complément à deux sur 7 bits, 1 à 63 vers le haut, 127 à 65 vers le bas.
         \relative, {
           var steps = (amount * 127).round;
-          moved.(index, now + (if(steps < 64) { steps } { steps - 128 } / 128), \midi) })
+          moved.(index, now + (if(steps < 64) { steps } { steps - 128 } / 128), origin) })
     }
   };
 };
@@ -224,10 +235,14 @@ midiInit = {
   if(midiReady) { MIDIClient.list } {
     MIDIClient.init(verbose: false);
     midiReady = true;
-    MIDIdef.cc(\mxCc, { |value, number, channel| midiReceived.(\cc, channel, number, value / 127) });
-    MIDIdef.noteOn(\mxNoteOn, { |value, number, channel| midiReceived.(\note, channel, number, value / 127) });
-    MIDIdef.noteOff(\mxNoteOff, { |value, number, channel| midiReceived.(\note, channel, number, 0) });
-    MIDIdef.bend(\mxBend, { |value, channel| midiReceived.(\bend, channel, 0, value / 16383) });
+    MIDIdef.cc(\mxCc, { |value, number, channel, source|
+      midiReceived.(\cc, channel, number, value / 127, source) });
+    MIDIdef.noteOn(\mxNoteOn, { |value, number, channel, source|
+      midiReceived.(\note, channel, number, value / 127, source) });
+    MIDIdef.noteOff(\mxNoteOff, { |value, number, channel, source|
+      midiReceived.(\note, channel, number, 0, source) });
+    MIDIdef.bend(\mxBend, { |value, channel, source|
+      midiReceived.(\bend, channel, 0, value / 16383, source) });
   };
 };
 own.('/mx/set', { |args|
@@ -284,7 +299,7 @@ own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sortie
       var out = MIDIOut(if(thisProcess.platform.name == \linux) { 0 } { at }, MIDIClient.destinations[at].uid);
       out.latency = 0;
       if(thisProcess.platform.name == \linux) { try { out.connect(at) } };
-      midiOuts.add(out) } };
+      midiOuts.add((out: out, device: MIDIClient.destinations[at].device.asString)) } };
   tables.keys.do { |index| publish.(index, nil) };
   if(missing.notEmpty) { ui.sendMsg('/mx/notice', "MIDI · Absent : " ++ missing.collect { |n| n.split(Char.tab).last }.join(", ")) } } });
 own.('/mx/midi/learn', { |args| learning = args[0].asInteger != 0 });

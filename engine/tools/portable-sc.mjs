@@ -6,10 +6,19 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { portableSynthDefScript } from '../src/session/portable-graph.js';
 
-const [defsPath, scriptPath, outDir, playedDir] = process.argv.slice(2);
+// Largeurs des couloirs, séparées par des virgules, pour leurs prises, sommes et sélecteurs joués par SuperCollider.
+const [defsPath, scriptPath, outDir, playedDir, widths = ''] = process.argv.slice(2);
 if (!defsPath || !scriptPath || !outDir) {
   console.error('Usage : node engine/tools/portable-sc.mjs defs.json portable.scd dossier-synthdefs [dossier-joué]');
   process.exit(2);
 }
 const defs = JSON.parse(readFileSync(defsPath, 'utf8'));
-writeFileSync(scriptPath, portableSynthDefScript(defs, resolve(outDir), playedDir && resolve(playedDir)));
+writeFileSync(
+  scriptPath,
+  portableSynthDefScript(
+    defs,
+    resolve(outDir),
+    playedDir && resolve(playedDir),
+    widths.split(',').filter(Boolean).map(Number),
+  ),
+);

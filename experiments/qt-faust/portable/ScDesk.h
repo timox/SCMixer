@@ -21,8 +21,10 @@ class ScDesk
     void table(const Binding &one)
     {
         QVariantList arguments{indexOf(one.key)};
-        for (int i = 0; i <= 128; ++i)
-            arguments << one.audio(i / 128.);
+        // Two points for a switch: it has no value in between.
+        const int steps = one.toggle ? 1 : 128;
+        for (int i = 0; i <= steps; ++i)
+            arguments << one.audio(double(i) / steps);
         engine.add("/mx/map/table", arguments);
     }
 

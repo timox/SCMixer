@@ -33,7 +33,8 @@ if controlled:
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested,
-                         played=player/"defs" if controlled else None)
+                         played=player/"defs" if controlled else None,
+                         widths=[lane["width"] for lane in graph["lanes"]])
 write_graph_data(graph, controls, out, probe_points(graph, layout))
 if controlled:
     write_plan(graph, controls, player/"plan.scd", probe_points(graph, layout))

@@ -7,6 +7,7 @@
 #include "Timox.h"
 #include "TestPublish.h"
 #include <QtWidgets>
+#include <QCryptographicHash>
 #include <QWinEventNotifier>
 #include <cstdio>
 #include <limits>
@@ -152,7 +153,18 @@ struct Window : PortableWindow
     // Closed with the console, even by a crash: SuperCollider goes with it and gives the driver back.
     HANDLE job = nullptr;
     static QString folder() { return QCoreApplication::applicationDirPath() + "/supercollider"; }
-    static QString choices() { return QFileInfo(journalPath()).absolutePath() + "/controleurs.json"; }
+    // One file per model: its name and its steps, which stay the same when a value changes.
+    static QString choices()
+    {
+        QCryptographicHash model(QCryptographicHash::Sha256);
+        model.addData(QByteArray::fromHex(displayNameHex));
+        for (const QJsonValue lane : hexJson(graphJsonHex)["lanes"].toArray()) {
+            model.addData(lane["id"].toString().toUtf8());
+            for (const QJsonValue op : lane["ops"].toArray())
+                model.addData(op["id"].toString().toUtf8());
+        }
+        return QFileInfo(journalPath()).absolutePath() + "/controleurs-" + model.result().toHex().left(12) + ".json";
+    }
     // Engines of the maquette; ports and map of this computer when they were changed here for the same model.
     static QJsonObject controllers(const QJsonObject &saved)
     {

@@ -1018,8 +1018,11 @@ private:
             offer(strip, key, eqLabels[field].toObject()["label"].toString(field), name, boolean,
                   [range, boolean](double u) { return boolean ? float(u >= .5) : float(range.fromUnit(u)); },
                   [editor, atomic, field, boolean] {
-                      if (atomic)
-                          editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
+                      if (!atomic)
+                          return;
+                      editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
+                      // Refused by the editor (crossovers that would cross): the engine gets the kept value back.
+                      *atomic = boolean ? float(editor->state().flag(field)) : float(editor->state().number(field));
                   });
         }
         // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.

@@ -1076,10 +1076,11 @@ test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages d
 test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {
   const { graph } = portableModel({ content: storedSession(fourStereoSession(emptySession())) });
   assert.ok(!portableSynthDefScript(graph.defs, 'a').includes('mxPlayed'));
-  const script = portableSynthDefScript(graph.defs, 'a', 'C:\\b');
+  const script = portableSynthDefScript(graph.defs, 'a', 'C:\\b', [1, 2, 2]);
   assert.match(script, /"C:\/b" \+\/\+ name/);
   assert.match(script, /mxPlayed: true/);
   assert.match(script, /mx_laneSpectrum_2/);
+  assert.equal(script.match(/~mxLaneDefs\.\([12]\)\.select/g).length, 2);
 });
 
 test('Valeurs figées : états, Cue, sourdines et niveaux des branches écrits dans une copie du graphe', () => {

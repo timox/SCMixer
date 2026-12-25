@@ -390,9 +390,9 @@ const sc = (value) => JSON.stringify(value);
  * avec les métadonnées mxPortable et mxOfflineResponse (télémétrie retirée). Les constantes de création passent par
  * ~mxPortableValues. Écrit pour chaque SynthDef son .scsyndef et la liste de ses contrôles avec leur défaut.
  * `playedDir` : dossier des SynthDefs d'un portable piloté par SuperCollider. Mêmes fonctions, avec leurs bus, sans
- * télémétrie, plus les opérations de couloir et l'analyseur des sondes.
+ * télémétrie, plus les opérations des couloirs de largeur `laneWidths` et l'analyseur des sondes.
  */
-export function portableSynthDefScript(defs, outDir, playedDir) {
+export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = []) {
   if (!Array.isArray(defs) || defs.length > 512) fail('Liste de SynthDefs portables invalide.');
   // Barres obliques : chemin identique sous Windows et Linux dans une chaîne sclang.
   const engineDir = fileURLToPath(new URL('../../sc/', import.meta.url)).replaceAll('\\', '/');
@@ -445,8 +445,7 @@ export function portableSynthDefScript(defs, outDir, playedDir) {
   });
   if (playedDir) {
     // Opérations que l'exécuteur C++ calcule lui-même : ici, les SynthDefs du moteur.
-    const lanes = new Set(defs.map((d) => d.width));
-    for (const w of lanes)
+    for (const w of new Set(laneWidths))
       lines.push(
         `~mxLaneDefs.(${w}).select { |def| ["laneTap", "laneSum", "laneSelect"].any { |kind| def.name.asString.contains(kind) } }.do { |def| played.(def.name.asString, def) };`,
       );
