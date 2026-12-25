@@ -362,7 +362,8 @@ class Surface : public QWidget
     }
     static bool movable(const QString &family)
     {
-        return family != "mix" && !family.startsWith("output.");
+        // The Mix of a source, or the volume of an output, goes with its fader, its meter and its switches.
+        return family != "band" && (family == "output.mix" || !family.startsWith("output."));
     }
 
     QString stripName(int strip) const
@@ -1275,11 +1276,26 @@ private:
         naming.rank = naming.total = 1;
         naming.band.clear();
         naming.step = faderStep;
+        // The foot of the lane follows its Mix. Without one, it stays in the tab of the lane.
+        const int foot = movable(faderFamily) && !faderFamily.isEmpty() && tabOf(faderFamily) ? tabOf(faderFamily) : home;
+        if (foot != home) {
+            if (!boxes[foot]) {
+                boxes[foot] = column(strip, output);
+                pages[foot]->insertWidget(pages[foot]->count() - 1, boxes[foot], 0, Qt::AlignTop);
+            }
+            stack = static_cast<QVBoxLayout *>(boxes[foot]->layout());
+        }
         stack->addStretch();
         mixSection(stack, strip, faderOp, fader, faderArgs, faderFamily.isEmpty() ? QString("mix") : faderFamily,
                    muteKey, laneMute);
         if (!alone && points.contains(-1))
             probe(stack, strip);
+        // Everything of the lane stands elsewhere: no empty column.
+        if (!box->layout()->count()) {
+            titles[strip].removeOne(box);
+            delete box;
+            return;
+        }
         pages[home]->insertWidget(pages[home]->count() - 1, box, 0, Qt::AlignTop);
     }
     // A page whose table was laid out in the maquette. Its blocks leave the single row for the cells they were given.

@@ -437,7 +437,17 @@ private:
         const auto *tabs = surface_->tabWidget();
         // A lane picked in a list opens its own tab; clicked in another one that shows a part of it, it stays there.
         if (part.kind == Pick::Strip || part.kind == Pick::Block) {
-            const int home = document.blockTab(blockOf(part));
+            int home = document.blockTab(blockOf(part));
+            // A lane whose processings all left its tab opens the first one that shows it.
+            auto holds = [&](int page) {
+                const auto boxes = surface_->blocksOf(page);
+                return std::any_of(boxes.begin(), boxes.end(), [&](const QGroupBox *box) {
+                    return box->property("blockKey").toString() == blockOf(part);
+                });
+            };
+            for (int page = 0; !holds(home) && page <= document.tabs().size(); ++page)
+                if (holds(page))
+                    home = page;
             return overlay->shows(part) && (onSurface || !home) ? -1 : home;
         }
         if (id == "output.eq") {

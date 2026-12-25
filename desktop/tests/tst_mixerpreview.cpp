@@ -2667,6 +2667,50 @@ private slots:
         QTRY_COMPARE(editor->document.list("constants").size(), input + 1);
     }
 
+    // The Mix leaves its lane with all its foot: fader, meter, switches and reset.
+    void mixOnAnotherTab()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const int strips = document.strips();
+        auto feet = [&](int tab) {
+            const auto *page = editor->surface()->tabWidget()->widget(tab);
+            return page->findChildren<QPushButton *>("reset-strip").size();
+        };
+        const auto all = feet(0);
+        QVERIFY(document.moveTo("mix", 1));
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(feet(1), strips);
+        QCOMPARE(feet(0), all - strips);
+        const auto *page = editor->surface()->tabWidget()->widget(1);
+        QCOMPARE(page->findChildren<QWidget *>("brick-fader").size(), strips);
+        QVERIFY(editor->surface()->coversControls());
+        QCOMPARE(editor->surface()->blocksOf(1).size(), strips);
+        // The volume of the outputs too. The equalizer keeps its page.
+        QVERIFY(document.moveTo("output.mix", 1));
+        QVERIFY(!document.moveTo("output.eq", 1));
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(feet(1), all);
+        QCOMPARE(feet(0), 0);
+        QVERIFY(editor->surface()->coversControls());
+        // Without a spectrum nor another processing, the empty column goes; its lane opens where it stands.
+        const auto ops = portableGraph()["lanes"][0]["ops"].toArray();
+        for (const QJsonValue op : ops)
+            if (const auto family = op["family"].toString(); !family.isEmpty())
+                document.moveTo(family, 1);
+        QVERIFY(document.setProbes({{"s0", QList<int>{}}}));
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(editor->surface()->blocksOf(0).size(), all - 1);
+        QVERIFY(editor->surface()->coversControls());
+        editor->surface()->tabWidget()->setCurrentIndex(0);
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_COMPARE(editor->surface()->tabWidget()->currentIndex(), 1);
+    }
+
     void dropsFollowTheRulesOfTheMaquette()
     {
         Window window;
@@ -2680,8 +2724,8 @@ private slots:
             QDropEvent event(at, Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(target, &event);
         };
-        // A processing on « + » opens a tab; the Mix stays in Mixeur.
-        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Family, "mix"});
+        // A processing on « + » opens a tab; the output equalizer keeps its page.
+        drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Family, "output.eq"});
         QVERIFY(editor->document.tabs().isEmpty());
         drop(window.preview->findChild<QToolButton *>("maquette-new-tab"), {4, 4}, {MaquettePick::Family, vcf});
         QCOMPARE(editor->document.tab(vcf), 1);
