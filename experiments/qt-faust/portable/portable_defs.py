@@ -133,19 +133,21 @@ def write_header(names, controls, out):
     (out / "Dsps.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True):
+def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None):
     """defs: list from the exported graph. Returns, per SynthDef, the controls read by its Faust class and their
-    default."""
+    default. `played`: folder of the SynthDefs of a portable played by SuperCollider."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "build/synthdefs").mkdir(parents=True, exist_ok=True)
     defs_json = work / "defs.json"
     defs_json.write_text(json.dumps(defs), encoding="utf-8")
     script = work / "portable.scd"
-    run("node", ROOT / "engine/tools/portable-sc.mjs", defs_json, script, work / "build/synthdefs")
+    run("node", ROOT / "engine/tools/portable-sc.mjs", defs_json, script, work / "build/synthdefs", *([played] if played else []))
     run(sclang, "-l", sclang_config(work), "-D", script, cwd=Path(sclang).parent)
     names = write_metas(work)
     if names != [f"d{i}" for i in range(len(defs))]:
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs portables")
+    if played and any(not (played / f"s{i}.scsyndef").is_file() for i in range(len(defs))):
+        raise RuntimeError("sclang n’a pas construit toutes les SynthDefs jouées")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
     controls = compile_faust(work, names, faust, lib, out, vectorize=vectorize)

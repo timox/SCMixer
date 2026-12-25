@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from graph_data import build_tables
 from profile_data import DEFAULT_MODEL, families, probe_points, stored_values, generate
+from sc_plan import write_plan
 from version import stamp
 
 ICON = Path(__file__).resolve().parents[3] / "desktop/resources/scmixer.ico"
@@ -189,6 +190,19 @@ class ProfileTest(unittest.TestCase):
             points = probe_points(data["graph"], dict(interface=good))
             self.assertEqual(points[:4], [(0, 0), (0, step), (1, 0), (1, step)])
             self.assertEqual(len(points), 2 + 2 + 1 + 1)
+            # MIDI and OSC engines, and what differs from the generated map.
+            first = data["graph"]["lanes"][0]
+            mix = next(op["id"] for op in first["ops"] if op.get("family") == "mix")
+            link = dict(type="cc", channel=2, number=20, mode="relative")
+            good["control"] = dict(engines=["midi", "osc"], port=9000, reply=dict(host="192.168.1.20", port=9001), map={
+                f"{mix}:volume": dict(midi=link, osc="/table/1/niveau"), f"{first['id']}:@mute": dict(midi=None, osc="")})
+            for control in [dict(engines=["midi", "midi"]), dict(engines=["dmx"]), dict(port=80), dict(reply=dict(host="a b", port=1)),
+                            dict(map={"gone:volume": dict(osc="/a")}), dict(map={f"{mix}:volume": dict(osc="/mx/quit")}),
+                            dict(map={f"{mix}:volume": dict(osc="volume")}),
+                            dict(map={f"{mix}:volume": dict(midi=link | dict(channel=17))}),
+                            dict(map={f"{mix}:volume": dict(midi=link | dict(type="note"))})]:
+                with self.subTest(control=control), self.assertRaises(ValueError):
+                    generate(json.dumps(data | dict(layout=dict(interface=good | dict(control=control)))), out)
             for knob in ("classic", "blade", "machined", "halo", "slider", "column"):
                 layout = dict(interface=good | dict(knob=knob))
                 generate(json.dumps(data | dict(layout=layout)), out)
@@ -259,6 +273,19 @@ class ProfileTest(unittest.TestCase):
         self.assertIn("lane-src-1:send1:mute", t["keys"])
         # The Cue send of each deck starts muted, as in the model.
         self.assertEqual(t["values"][t["keys"].index("lane-src-1:send1:mute")][1], 1.0)
+
+    def test_plan_of_supercollider(self):
+        graph = json.loads(DEFAULT_MODEL.read_text(encoding="utf-8"))["graph"]
+        graph["defs"][0]["fixed"] = dict(windowSize=0.2)
+        controls = [dict(freq=1.0) for _ in graph["defs"]]
+        with tempfile.TemporaryDirectory() as folder:
+            plan = Path(folder) / "plan.scd"
+            tables = write_plan(graph, controls, plan, [(0, 1)])
+            text = plan.read_text(encoding="utf-8")
+        self.assertEqual(text.count("'source',"), 4)
+        # Same indices as GraphData.h: the console and the player name a value by its rank.
+        self.assertEqual(text.split("controls: #[")[1].split("]")[0].count(",") + 1, len(tables["keys"]))
+        self.assertIn("['windowSize',0.2]", text)
 
     def test_routing_through_a_bus(self):
         graph = copy.deepcopy(default()["graph"])

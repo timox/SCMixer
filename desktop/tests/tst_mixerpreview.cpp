@@ -1,4 +1,5 @@
 #include "MixerPreview.h"
+#include "../../experiments/qt-faust/portable/ScEngine.h"
 #include "FakeApiTransport.h"
 #include <QtTest>
 #include <QQmlEngine>
@@ -1977,6 +1978,101 @@ private slots:
         window.preview->findChild<QPushButton *>("maquette-meter-add")->click();
         QVERIFY(said.contains("32"));
         QCOMPARE(document.layout(), kept);
+    }
+
+    // MIDI and OSC in the base of the maquette: one message and one address per control, changed, exported, imported.
+    void controllersOfTheBase()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        auto panel = [&] {
+            return editor->surface()->controlPanel();
+        };
+        QVERIFY(panel());
+        QVERIFY(document.control().isEmpty());
+        editor->surface()->tabWidget()->setCurrentIndex(editor->surface()->configurationTab());
+        panel()->findChild<QCheckBox *>("control-midi")->click();
+        panel()->findChild<QCheckBox *>("control-osc")->click();
+        QCOMPARE(document.control()["engines"].toArray(), (QJsonArray{"midi", "osc"}));
+        const auto &map = panel()->controls();
+        QVERIFY(map.bindings().size() > 100);
+        // Every control of the surface has its message and its own address.
+        QSet<QString> messages, addresses;
+        for (const auto &one : map.bindings()) {
+            const auto link = map.at(one.name);
+            QVERIFY2(!link.midi.empty(), qPrintable(one.name));
+            messages << link.midi.text();
+            addresses << link.osc;
+            QVERIFY2(Mixer::ControlMap::address(link.osc), qPrintable(link.osc));
+        }
+        QCOMPARE(messages.size(), map.bindings().size());
+        QCOMPARE(addresses.size(), map.bindings().size());
+        const auto volume = map.bindings().first();
+        QCOMPARE(volume.control, QString("volume"));
+        QCOMPARE(map.at(volume.name).midi.text(), QString("CC 7 · canal 1"));
+        QCOMPARE(volume.audio(0), 0.f);
+        QVERIFY(volume.audio(.25) < volume.audio(.75));
+
+        // One control moved to another message: only the difference is saved.
+        auto *table = panel()->findChild<QTreeWidget *>("control-table");
+        table->setCurrentItem(table->topLevelItem(0));
+        panel()->findChild<QSpinBox *>("control-number")->setValue(74);
+        auto *path = panel()->findChild<QLineEdit *>("control-path");
+        path->setText("/é");
+        emit path->editingFinished();
+        QCOMPARE(path->text(), map.at(volume.name).osc);
+        path->setText("/platine/1");
+        emit path->editingFinished();
+        const auto rows = document.control()["map"].toObject();
+        QCOMPARE(rows.keys(), QStringList{volume.name});
+        QCOMPARE(rows[volume.name]["midi"]["number"].toInt(), 74);
+        QCOMPARE(rows[volume.name]["osc"].toString(), QString("/platine/1"));
+
+        // The exported map comes back, changed elsewhere or not. A wrong line changes nothing.
+        const auto file = map.file("Essai");
+        panel()->findChild<QPushButton *>("control-automatic")->click();
+        QVERIFY(!document.control().contains("map"));
+        panel()->load(file);
+        QCOMPARE(document.control()["map"].toObject(), rows);
+        auto edited = QJsonDocument::fromJson(file).object();
+        auto lines = edited["controls"].toArray();
+        auto second = lines[1].toObject();
+        second["midi"] = QJsonObject{{"type", "cc"}, {"channel", 17}, {"number", 1}, {"mode", "absolute"}};
+        lines[1] = second;
+        edited["controls"] = lines;
+        panel()->load(QJsonDocument(edited).toJson());
+        QCOMPARE(document.control()["map"].toObject(), rows);
+        QVERIFY(panel()->findChild<QLabel *>("control-note")->text().contains("n’a pas changé"));
+        second["midi"] = QJsonValue::Null;
+        lines[1] = second;
+        lines.append(QJsonObject{{"id", "parti:volume"}, {"osc", "/a"}});
+        edited["controls"] = lines;
+        panel()->load(QJsonDocument(edited).toJson());
+        QCOMPARE(document.control()["map"].toObject().size(), 2);
+        QVERIFY(panel()->findChild<QLabel *>("control-note")->text().contains("1 absents"));
+
+        // An undo gives the panel its former map back.
+        const auto now = document.control();
+        editor->undo();
+        QVERIFY(document.control() != now);
+        QTRY_COMPARE(panel()->state()["map"].toObject(), document.control()["map"].toObject());
+        QVERIFY(editor->surface()->coversControls());
+    }
+
+    // OSC between the console and SuperCollider.
+    void engineMessages()
+    {
+        const auto bytes = ScEngine::encode("/mx/set", {12, .5f, QString("Xone:K3"), true});
+        QCOMPARE(bytes.size() % 4, 0);
+        QByteArray path;
+        QVariantList read;
+        QVERIFY(ScEngine::decode(bytes, path, read));
+        QCOMPARE(path, QByteArray("/mx/set"));
+        QCOMPARE(read, (QVariantList{12, .5f, QString("Xone:K3"), 1}));
+        read.clear();
+        QVERIFY(!ScEngine::decode(bytes.left(bytes.size() - 6), path, read));
+        QVERIFY(!ScEngine::decode("bruit", path, read));
     }
 
     // One tab per lane, as the engine proposes it, and the settings of the base in a tab of their own.

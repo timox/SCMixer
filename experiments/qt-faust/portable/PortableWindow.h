@@ -50,6 +50,41 @@ struct PortableWindow : QWidget
             message("Arrêtez le flux audio avant de fermer la console.");
         }
     }
+    // Engine that plays in the place of the compiled one: it answers with settled().
+    std::function<void(bool start)> external;
+    // End of an opening or of a stop, whatever the engine.
+    void settled(const QString &error, bool active, const QString &opening)
+    {
+        warning.stop();
+        busy = false;
+        opened = active;
+        // Inputs refused by TimoxVasio: its reason explains the count read from the driver.
+        const auto refused = error.isEmpty() || timox.refusal.isEmpty() ? QString() : " · " + timox.refusal;
+        if (!opened) {
+            timox.reset();
+            if (isTimox()) {
+                if (!error.isEmpty())
+                    journal("client.routing.publish non envoyé · ouverture ASIO échouée");
+                timox.read();
+            }
+        }
+        if (!error.isEmpty())
+            message(error + refused);
+        else if (!opened)
+            message("Arrêté");
+        else {
+            message(opening);
+            if (isTimox())
+                timox.attach();
+        }
+        button->setText(opened ? "Arrêter l’audio" : "Démarrer l’audio");
+        panel->setEnabled(!opened);
+        timox.retry->setEnabled(true);
+        verify->setEnabled(true);
+        button->setEnabled(true);
+        if (!opened)
+            resetMeters();
+    }
     void toggle()
     {
         bool start = !opened;
@@ -63,7 +98,7 @@ struct PortableWindow : QWidget
                 journal(QString("Port %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
         driver.widen = {};
-        if (start && isTimox())
+        if (start && isTimox() && !external)
             driver.widen = [this] {
                 QMetaObject::invokeMethod(this, [this] { timox.reserve(); });
             };
@@ -87,6 +122,8 @@ struct PortableWindow : QWidget
         verify->setEnabled(false);
         button->setEnabled(false);
         message(start ? "Ouverture audio en cours…" : "Arrêt en cours…");
+        if (external)
+            return external(start);
         QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested, useWasapi, input, output, exclusive] {
             QString error;
             if (useWasapi) {
@@ -120,41 +157,15 @@ struct PortableWindow : QWidget
             }
             const bool active = useWasapi ? wasapi.stream != nullptr : driver.asio != nullptr;
             QMetaObject::invokeMethod(this, [this, error, active, useWasapi, exclusive] {
-                warning.stop();
-                busy = false;
-                opened = active;
-                // Inputs refused by TimoxVasio: its reason explains the count read from the driver.
-                const auto refused = error.isEmpty() || timox.refusal.isEmpty() ? QString() : " · " + timox.refusal;
-                if (!opened) {
-                    timox.reset();
-                    if (isTimox()) {
-                        if (!error.isEmpty())
-                            journal("client.routing.publish non envoyé · ouverture ASIO échouée");
-                        timox.read();
-                    }
-                }
-                if (!error.isEmpty())
-                    message(error + refused);
-                else if (!opened)
-                    message("Arrêté");
-                else {
-                    message(useWasapi ? (exclusive ? "WASAPI exclusif · attente du premier bloc…"
-                                                   : "WASAPI partagé · attente du premier bloc…")
-                                      : "ASIO ouvert · attente du premier bloc…");
+                settled(error, active,
+                        useWasapi ? (exclusive ? "WASAPI exclusif · attente du premier bloc…"
+                                               : "WASAPI partagé · attente du premier bloc…")
+                                  : "ASIO ouvert · attente du premier bloc…");
+                if (opened) {
                     waiting = true;
                     awaiting.start(3000);
                     firstBlock();
-                    if (isTimox()) {
-                        timox.attach();
-                    }
                 }
-                button->setText(opened ? "Arrêter l’audio" : "Démarrer l’audio");
-                panel->setEnabled(!opened);
-                timox.retry->setEnabled(true);
-                verify->setEnabled(true);
-                button->setEnabled(true);
-                if (!opened)
-                    resetMeters();
             });
         });
     }

@@ -10,7 +10,8 @@
 #include <QWinEventNotifier>
 #include <cstdio>
 #include <limits>
-#include "MixerSurface.h"
+#include "ScDesk.h"
+#include <tlhelp32.h>
 
 static QJsonDocument hexJson(const char *hex)
 {
@@ -117,9 +118,131 @@ static void modelPorts(const Data &data, const Routing &routing, QJsonArray &sou
     }
 }
 
+// Server started by the language: Windows gives the process of the command line that launched it.
+static int serverOf(qint64 language)
+{
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return 0;
+    QHash<quint32, quint32> parents;
+    QList<quint32> servers;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    for (bool more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+        parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+        if (QString::fromWCharArray(entry.szExeFile).compare("scsynth.exe", Qt::CaseInsensitive) == 0)
+            servers << entry.th32ProcessID;
+    }
+    CloseHandle(snapshot);
+    for (const auto server : std::as_const(servers)) {
+        auto from = server;
+        for (int depth = 0; depth < 4 && parents.contains(from); ++depth)
+            if ((from = parents[from]) == quint32(language))
+                return int(server);
+    }
+    return 0;
+}
+
 struct Window : PortableWindow
 {
     Mixer::Surface *surface;
+    // SuperCollider plays when the maquette gives its base an engine of controllers (MIDI or OSC).
+    std::unique_ptr<ScEngine> sc;
+    std::unique_ptr<Mixer::ScDesk> desk;
+    // Closed with the console, even by a crash: SuperCollider goes with it and gives the driver back.
+    HANDLE job = nullptr;
+    static QString folder() { return QCoreApplication::applicationDirPath() + "/supercollider"; }
+    static QString choices() { return QFileInfo(journalPath()).absolutePath() + "/controleurs.json"; }
+    // Engines of the maquette; ports and map of this computer when they were changed here for the same model.
+    static QJsonObject controllers(const QJsonObject &saved)
+    {
+        QFile file(choices());
+        const auto kept = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+        if (syntheticTest || kept["layout"] != saved)
+            return saved;
+        auto control = kept["control"].toObject();
+        control["engines"] = saved["engines"];
+        return control;
+    }
+    void play(bool start)
+    {
+        if (!start)
+            return sc->stop();
+        QSettings driver_("HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO\\" + devices->currentText(), QSettings::NativeFormat);
+        ScEngine::Setup setup;
+        setup.language = folder() + "/sclang.exe";
+        setup.script = folder() + "/portable";
+        setup.classes = folder() + "/SCClassLibrary";
+        setup.state = QFileInfo(journalPath()).absolutePath();
+        setup.device = "ASIO : " + driver_.value("Description", devices->currentText()).toString();
+        setup.buffer = panel->bufferSize->value();
+        for (int input = 1; input >= 0; --input)
+            for (int c = 0; c < (input ? graph::inputCount : graph::outputCount); ++c)
+                (input ? setup.inputs : setup.outputs) << driver.routing.physical(input != 0, c);
+        sc->start(setup);
+        if (const auto process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(sc->pid()))) {
+            AssignProcessToJobObject(job, process);
+            CloseHandle(process);
+        }
+    }
+    void link(const QJsonObject &saved)
+    {
+        job = CreateJobObjectW(nullptr, nullptr);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+        sc = std::make_unique<ScEngine>();
+        auto initial = [] {
+            std::vector<float> values;
+            for (int i = 0; i < graph::valueCount; ++i)
+                values.push_back(graph::values[i].initial);
+            return values;
+        };
+        desk = std::make_unique<Mixer::ScDesk>(
+            *sc, *surface, initial(), valueIndex, [this](int i) { return driver.data.values[i]; },
+            [this](int i, float value) { driver.data.values.at(i) = value; });
+        const auto moved = sc->changed;
+        sc->changed = [this, moved](int index, float value) {
+            moved(index, value);
+            timox.edited();
+        };
+        sc->log = [](const QString &line) { journal("SuperCollider · " + line); };
+        sc->ready = [this, initial](int) {
+            desk->started(initial());
+            timox.follow(serverOf(sc->pid()), "scsynth.exe");
+            settled({}, true, "SuperCollider joue · 48 kHz · " + devices->currentText());
+        };
+        sc->ended = [this](const QString &error) {
+            desk->stopped();
+            settled(error, false, {});
+        };
+        sc->measured = [this](int rank, const std::vector<double> &values) {
+            StereoProbe::Frame frame;
+            static_assert(sizeof frame == 40 * sizeof(double));
+            if (values.size() < 40 || rank < 0 || rank >= graph::laneCount + graph::pointCount)
+                return;
+            std::memcpy(&frame, values.data(), sizeof frame);
+            rank < graph::laneCount ? surface->feed(rank, frame) : surface->feedPoint(rank - graph::laneCount, frame);
+        };
+        surface->controlPanel()->changed = [this, saved](const QJsonObject &control) {
+            QSaveFile file(choices());
+            const auto bytes = QJsonDocument(QJsonObject{{"layout", saved}, {"control", control}}).toJson();
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit())
+                surface->controlPanel()->notice("Contrôleurs non enregistrés · " + file.errorString());
+            desk->configured();
+        };
+        external = [this](bool start) { play(start); };
+        // The server opens ASIO itself; the WASAPI path belongs to the compiled engine.
+        devices->removeItem(devices->findData(QStringLiteral("wasapi")));
+    }
+    ~Window() override
+    {
+        external = {};
+        desk.reset();
+        sc.reset();
+        if (job)
+            CloseHandle(job);
+    }
     void resetMeters() override { surface->resetMeters(); }
     Window(Factory make, const QString &variant)
         : PortableWindow(make, variant, modelName, portNames(), modelPorts)
@@ -138,7 +261,23 @@ struct Window : PortableWindow
             return i < 0 ? nullptr : &driver.data.values.at(i);
         };
         options.device = panel;
-        surface = new Mixer::Surface([this] { timox.edited(); }, options);
+        const auto base = options.layout.value("interface")["control"].toObject();
+        const bool controlled = !base["engines"].toArray().isEmpty();
+        if (controlled) {
+            auto ui = options.layout["interface"].toObject();
+            ui["control"] = controllers(base);
+            options.layout["interface"] = ui;
+            options.control = [](const QJsonObject &) { };
+        }
+        surface = new Mixer::Surface(
+            [this] {
+                timox.edited();
+                if (desk)
+                    desk->sync();
+            },
+            options);
+        if (controlled)
+            link(base);
         // Nothing plays before the driver is chosen: the portable opens on its settings.
         surface->tabWidget()->setCurrentIndex(surface->configurationTab());
         for (int i = 0; i < driver.routing.size(); i++) {
@@ -280,8 +419,41 @@ static bool testAudio(Window &w, Audio &audio)
     return received && linked;
 }
 
+// The embedded SuperCollider without a driver: the class library compiles, the player is read and tells the console
+// that the device is missing. A machine with a default device plays instead.
+static bool testEngine(Window &w)
+{
+    QString failure;
+    bool played = false, over = false;
+    const auto ready = w.sc->ready;
+    const auto ended = w.sc->ended;
+    w.sc->ready = [&](int buffer) {
+        played = true;
+        ready(buffer);
+        QTimer::singleShot(2000, &w, [&] { w.sc->stop(); });
+    };
+    w.sc->ended = [&](const QString &error) {
+        failure = error;
+        over = true;
+        ended(error);
+    };
+    w.play(true);
+    QElapsedTimer clock;
+    clock.start();
+    while (!over && clock.elapsed() < 70000)
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
+    w.sc->ready = ready;
+    w.sc->ended = ended;
+    QFile report("engine-test.txt");
+    if (report.open(QIODevice::WriteOnly | QIODevice::Text))
+        report.write(QString("SuperCollider: %1 in %2 ms · %3\n").arg(played ? "played" : "no device")
+                         .arg(clock.elapsed()).arg(failure).toUtf8());
+    return over && (played ? failure.isEmpty() : failure.contains("périphérique audio"));
+}
 int test(Window &w, bool verifyAudio)
 {
+    if (w.sc && QCoreApplication::arguments().contains("--engine"))
+        return testEngine(w) ? 0 : 34;
     QApplication::processEvents();
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);

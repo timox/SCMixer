@@ -275,6 +275,47 @@ def check_shapes(shapes, graph):
         fail("Forme d’un réglage invalide")
 
 
+def control_names(graph):
+    """Names of the settings in a control map: same rule as controlNames (portable-layout.js) and stableName."""
+    for lane in graph["lanes"]:
+        yield f"{lane['id']}:@mute"
+        yield from (f"{lane['id']}:{d['lane']}:mute" for d in lane.get("destinations", []) if d.get("lane"))
+        for op in lane["ops"]:
+            yield f"{op.get('id')}:@bypass"
+            yield from (f"{op.get('id')}:{control}" for control in op.get("args", {}))
+
+
+def check_control(control, graph):
+    """MIDI and OSC engines of the base, and what differs from the generated map (controlSchema of portable-layout.js)."""
+    if type(control) is not dict or set(control) - {"engines", "port", "reply", "map"}:
+        fail("Contrôleurs du portable invalides")
+    if not unique_keys(control.get("engines", []), ("midi", "osc")) or not between(control.get("port", 9000), 1024, 65535):
+        fail("Moteurs MIDI ou OSC invalides")
+    if "reply" in control:
+        reply = control["reply"]
+        if (type(reply) is not dict or set(reply) != {"host", "port"} or type(reply["host"]) is not str
+                or not re.fullmatch(r"[A-Za-z0-9.-]{1,120}", reply["host"]) or not between(reply["port"], 1, 65535)):
+            fail("Retour OSC invalide")
+    rows = control.get("map", {})
+    if type(rows) is not dict or (rows and set(rows) - set(control_names(graph))):
+        fail("Carte de contrôle : réglage absent du modèle")
+
+    def midi(link):
+        return link is None or (
+            type(link) is dict and set(link) == {"type", "channel", "number", "mode"}
+            and link["type"] in ("cc", "note", "bend") and link["mode"] in ("absolute", "toggle", "momentary", "relative")
+            and between(link["channel"], 1, 16) and between(link["number"], 0, 127)
+            and (link["mode"] != "relative" or link["type"] == "cc") and (link["type"] != "bend" or link["number"] == 0))
+
+    def osc(path):
+        return (type(path) is str and len(path) <= 200 and re.fullmatch(r"(/[A-Za-z0-9_.-]+)*", path)
+                and not path.startswith("/mx/"))
+
+    if any(type(row) is not dict or set(row) - {"midi", "osc"} or not midi(row.get("midi")) or not osc(row.get("osc", ""))
+           for row in rows.values()):
+        fail("Carte de contrôle : message MIDI ou adresse OSC invalide")
+
+
 def probe_points(graph, layout):
     """Operations measured on the way of a lane, as (lane, operation): checkProbes of portable-layout.js. Spectra and added
     meters share a measure. The order is the one of MixerSurface.h (lanes of the graph, then operations). The end of a lane
@@ -366,7 +407,7 @@ def validate_layout(layout, graph, inputs):
     bricks = layout.get("interface", {})
     if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large", "values",
                                           "sizes", "scale", "labelSize", "labelPlace", "switch", "names", "blocks", "pages",
-                                          "shapes", "probes"}:
+                                          "shapes", "probes", "control"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")
@@ -380,6 +421,7 @@ def validate_layout(layout, graph, inputs):
         fail("Onglets du portable invalides")
     check_blocks(bricks, graph, tabs)
     check_shapes(bricks.get("shapes", {}), graph)
+    check_control(bricks.get("control", {}), graph)
     known = families(graph)
     grid = grid_params(graph)
     dsp = bricks.get("dsp", {})

@@ -9,6 +9,7 @@ from portable_defs import generate_dsps
 from graph_data import write_graph_data
 from profile_data import probe_points
 from version import stamp
+from sc_plan import write_plan, embed
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
@@ -21,11 +22,21 @@ library = os.environ.get("LIBRARY_MODEL")
 inputs = {"library": library} if library else event.get("inputs", {})
 benchmark_requested = inputs.get("request") in ('stages', 'generic')
 graph = prepare_model(inputs, out, benchmark_requested)
+layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
+# MIDI or OSC in the base of the maquette: SuperCollider plays, embedded with the graph and its SynthDefs.
+controlled = bool(layout.get("interface", {}).get("control", {}).get("engines"))
+player = out.resolve()/"supercollider"/"portable"
+if controlled:
+    embed(Path(tools["sclang"]).parent, player.parent)
+    (player/"defs").mkdir(parents=True)
+    shutil.copy2(src/"scengine"/"player.scd", player)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
-                         tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested)
-layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
+                         tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested,
+                         played=player/"defs" if controlled else None)
 write_graph_data(graph, controls, out, probe_points(graph, layout))
+if controlled:
+    write_plan(graph, controls, player/"plan.scd", probe_points(graph, layout))
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
@@ -61,6 +72,9 @@ for option in [["--avx2"],["--generic"],[]]:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
             shutil.copy2(report, out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
+if controlled:
+    run(exe.resolve(),"--test","--engine",env=env)
+    print(Path("engine-test.txt").read_text(encoding="utf-8"), flush=True)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())

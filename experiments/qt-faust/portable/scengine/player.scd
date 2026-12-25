@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * Portable piloté par SuperCollider : monte dans scsynth le graphe décrit par plan.scd (sc_plan.py), avec les SynthDefs
+ * du moteur compilées dans defs/, puis applique les réglages reçus de la console, d'un contrôleur MIDI ou en OSC.
+ *
+ * La console (ScEngine.h) lance ce script avec ces variables d'environnement :
+ *   SCMIXER_UI_PORT     port UDP local de la console
+ *   SCMIXER_PLAN        dossier de plan.scd et defs/, vide pour celui de ce script
+ *   SCMIXER_DEVICE      périphérique audio, vide pour celui par défaut
+ *   SCMIXER_BUFFER      taille du tampon matériel, 0 pour celle du pilote
+ *   SCMIXER_INPUTS      canal physique de chaque voie logique d'entrée (1..n, 0 : non utilisée), séparés par des virgules
+ *   SCMIXER_OUTPUTS     canal physique de chaque voie logique de sortie, même règle
+ *   SCMIXER_PORT        port UDP de scsynth
+ *
+ * Console vers script : /mx/set indice valeur …, /mx/midi/list, /mx/midi/open, /mx/midi/learn, /mx/map/…, /mx/osc/open,
+ * /mx/sync, /mx/quit. Script vers console : /mx/ready, /mx/fail, /mx/changed indice valeur, /mx/frame rang mesures,
+ * /mx/midi/devices, /mx/midi/seen, /mx/synced, /mx/notice.
+ * Un réglage est une valeur du graphe (graph::values) : même indice et même unité des deux côtés.
+ */
+(
+var env = { |name| ("SCMIXER_" ++ name).getenv ? "" };
+var channels = { |name| env.(name).split($,).reject(_.isEmpty).collect(_.asInteger) };
+var ui = NetAddr("127.0.0.1", env.("UI_PORT").asInteger);
+// Sans dossier demandé, le modèle est à côté de ce script : son chemin passe ainsi intact, même accentué.
+var folder = if(env.("PLAN").isEmpty) { thisProcess.nowExecutingPath.dirname } { env.("PLAN").standardizePath };
+var plan = (folder +/+ "plan.scd").load;
+var inputs = channels.("INPUTS"), outputs = channels.("OUTPUTS");
+var values = plan[\values].asArray.copy, names = plan[\controls];
+var setters = Array.fill(values.size, { List.new });
+var absent = "SuperCollider n’a pas ouvert le périphérique audio.", playing = false;
+var fail, server, options, build, set, own, quit, played;
+// Contrôleurs : associations par message reçu, retours par réglage.
+var midiMap = Dictionary.new, oscMap = Dictionary.new, oscDefs = Dictionary.new, tables = Dictionary.new, positions = Dictionary.new;
+var midiOuts = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
+var fromUnit, toUnit, moved, publish, midiReceived, midiReady = false, midiInit;
+
+fail = { |text|
+  ("MX-PORTABLE-FAIL " ++ text).postln;
+  ui.sendMsg('/mx/fail', text);
+};
+// Commandes de la console seulement : le port de sclang est commun à tous les messages OSC.
+own = { |path, action| OSCdef(path.asSymbol, { |msg, time, addr| action.(msg.drop(1)) }, path, ui) };
+
+if(plan.isNil) { fail.("Modèle illisible : " ++ folder); 1.exit };
+
+server = Server(\scmixerPortable, NetAddr("127.0.0.1", env.("PORT").asInteger), ServerOptions.new);
+Server.default = server;
+options = server.options;
+if(env.("DEVICE").notEmpty) { options.device = env.("DEVICE") };
+options.sampleRate = 48000;
+options.blockSize = 64;
+if(env.("BUFFER").asInteger > 0) { options.hardwareBufferSize = env.("BUFFER").asInteger };
+options.numInputBusChannels = (inputs.maxItem ? 0).max(2);
+options.numOutputBusChannels = (outputs.maxItem ? 0).max(2);
+// Bus des couloirs, sorties des Mix, clés de compression, plus une réserve fixe.
+options.numAudioBusChannels = options.numInputBusChannels + options.numOutputBusChannels + 64
+  + plan[\lanes].collect { |lane| (lane[1] * (lane[2] + 1)) + 8 }.sum;
+options.memSize = 262144;
+options.numWireBufs = 512;
+options.maxNodes = 4096;
+// Les seuls greffons livrés avec le portable, sans ceux d'une installation de SuperCollider.
+if(thisProcess.platform.name == \windows) {
+  options.ugenPluginsPath = [thisProcess.platform.resourceDir +/+ "plugins"] };
+
+// ---- Graphe
+// Contrôles réglables : les bus et les fondus restent ceux posés ici, @… appartient au montage.
+played = { |name|
+  name.asString.beginsWith("@").not and: { #[\bus, \in, \out, \low, \high, \left, \right, \selectedB, \keyBus, \keyOut,
+    \cueOut, \cue, \cueOverride, \masterSend, \fadeGate, \fadeSeconds, \meterId, \mxFirst, \mxCount].includes(name).not } };
+set = { |index, value|
+  if((index >= 0) and: { index < values.size }) {
+    values[index] = value;
+    setters[index].do { |action| action.(value) };
+  };
+};
+build = {
+  var hardware = { |list, logical, first, silence| // bus d'une voie logique, ou un bus muet
+    var physical = list[logical] ? 0;
+    if(physical > 0) { first + physical - 1 } { silence } };
+  var silence = Bus.audio(server, 2), scrap = Bus.audio(server, 2);
+  var lanes = plan[\lanes].collect { |lane|
+    (kind: lane[0], width: lane[1], mute: lane[3], input: lane[4], ops: lane[5], sends: lane[6],
+      buses: Array.fill(lane[2] + 1, { Bus.audio(server, lane[1]) }), post: Bus.audio(server, 2), key: Bus.audio(server, 1)) };
+  var definition = { |id| if(id.isNumber) { ("s" ++ id).asSymbol } { id } };
+  var root = Group.head(server.defaultGroup);
+  var measure = { |rank, target, action, bus, width|
+    // L'analyse est stéréo, comme celle du portable compilé : une voie seule est lue des deux côtés.
+    var source = bus, node = target;
+    if(width == 1) {
+      source = Bus.audio(server, 2);
+      node = Synth(\mxp_dual, [\in, bus, \out, source], target, action);
+      action = \addAfter;
+    };
+    node = Synth(\mx_laneSpectrum_2, [\bus, source], node, action);
+    OSCdef(("frame" ++ rank).asSymbol, { |msg| ui.sendMsg('/mx/frame', rank, *msg.drop(3)) },
+      '/mx/lane-spectrum', server.addr, argTemplate: [node.nodeID]);
+    node
+  };
+  (1..16).do { |width|
+    if(lanes.any { |lane| lane[\width] == width }) {
+      SynthDef(("mxp_in_" ++ width).asSymbol, { |bus, mul = 1, add = 0|
+        var sig = Array.fill(width, { |i| In.ar(("in" ++ i).asSymbol.ir(0)) });
+        ReplaceOut.ar(bus, Sanitize.ar((sig * mul) + add))
+      }).add;
+    };
+  };
+  SynthDef(\mxp_dual, { |in, out| ReplaceOut.ar(out, In.ar(in, 1) ! 2) }).add;
+  SynthDef(\mxp_send, { |in, out, level = 1|
+    Out.ar(out, In.ar(in, 1) * VarLag.kr(level, 0.005, warp: \linear)) }).add;
+  PathName(folder +/+ "defs").files.do { |file|
+    if(file.extension == "scsyndef") { server.sendMsg('/d_load', file.fullPath) } };
+  server.sync;
+  plan[\order].do { |which|
+    var lane = lanes[which], group = Group.tail(root), bus = lane[\buses], tail = group, mixed = false;
+    var add = { |def, args, target|
+      tail = Synth(def, args, target ? group, \addToTail);
+      tail
+    };
+    lane[\ops].do { |op, rank|
+      var kind = op[0], first = op[6], count = op[7], here = bus[op[2]], node, point = op[10];
+      var pairs = List.newFrom(op[11]);
+      count.do { |i| if(played.(names[first + i])) {
+        pairs.add(names[first + i]); pairs.add(values[first + i]) } };
+      switch(kind,
+        \input, { node = add.(("mxp_in_" ++ lane[\width]).asSymbol, [\bus, here] ++ pairs
+          ++ Array.fill(lane[\width], { |i| [("in" ++ i).asSymbol,
+            hardware.(inputs, lane[\input] + i, options.numOutputBusChannels, silence.index)] }).flat) },
+        \dsp, { node = add.(definition.(op[1]), [\bus, here, \in, here, \out, here,
+          \keyBus, if(op[9] >= 0) { lanes[op[9]][\key].index } { 0 }] ++ pairs) },
+        \split, { node = add.(definition.(op[1]), [\bus, here, \low, bus[op[3]], \high, bus[op[4]]] ++ pairs) },
+        \mix, {
+          mixed = true;
+          node = add.(definition.(op[1]), [\bus, here, \out, lane[\post], \cueOut, scrap, \masterSend, 1,
+            \cueOverride, 0, \keyOut, lane[\key]] ++ pairs) },
+        \tap, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]]] ++ pairs) },
+        \sum, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]], \right, bus[op[4]]] ++ pairs) },
+        \select, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]]] ++ pairs) });
+      if(node.notNil) {
+        count.do { |i|
+          var name = names[first + i];
+          if(played.(name)) { setters[first + i].add({ |v| node.set(name, v) }) } };
+        if(op[8] >= 0) {
+          // Contourné : le nœud s'arrête et laisse son bus tel quel.
+          setters[op[8]].add({ |v| node.run(v == 0) });
+          if(values[op[8]] != 0) { node.run(false) };
+        };
+      };
+      if((point >= 0) and: { node.notNil }) {
+        measure.(plan[\lanes].size + point, node, \addAfter, if(kind == \mix) { lane[\post] } { here },
+          if(kind == \mix) { 2 } { lane[\width] }) };
+    };
+    // Une source montre sa stéréo après le Mix et l'envoie aux sorties ; vers un bus, elle part d'avant le Mix.
+    measure.(which, group, \addToTail, if((lane[\kind] == \source) and: { mixed }) { lane[\post] } { bus[0] },
+      if((lane[\kind] == \source) and: { mixed }) { 2 } { lane[\width] });
+    lane[\sends].do { |send|
+      var target = send[0], pairs = send[5], stereo = (lane[\kind] == \source) and: { pairs.isNil } and: { mixed };
+      var from = if(stereo) { lane[\post] } { bus[0] }, side = if(stereo) { 2 } { lane[\width] };
+      var level = { if((values[send[3]] ? 0) > 0 and: { values[send[4]] == 0 } and: { values[lane[\mute]] == 0 }) {
+        values[send[3]] } { 0 } };
+      var nodes = (pairs ?? { Array.fill(send[2], { |c| [c.min(side - 1), c] }) }).collect { |pair|
+        Synth(\mxp_send, [\in, from.index + pair[0], \out, if(target >= 0) { lanes[target][\buses][0].index + pair[1] } {
+          hardware.(outputs, send[1] + pair[1], 0, scrap.index) }, \level, level.value], group, \addToTail) };
+      [send[3], send[4], lane[\mute]].do { |index| setters[index].add({ nodes.do(_.set(\level, level.value)) }) };
+    };
+  };
+  server.sync;
+};
+
+// ---- Contrôleurs
+// Une table de 129 points par réglage, calculée par la console avec l'échelle du bouton : la course d'un contrôleur suit
+// exactement celle de la souris, sans copie de ces échelles ici.
+fromUnit = { |index, unit|
+  var table = tables[index], at = unit.clip(0, 1) * (table.size - 1);
+  table.blendAt(at)
+};
+toUnit = { |index, value|
+  var table = tables[index], up = table.last >= table.first, low = 0, high = table.size - 1;
+  while { (high - low) > 1 } {
+    var middle = (low + high) div: 2;
+    if((table[middle] <= value) == up) { low = middle } { high = middle } };
+  if(table[high] == table[low]) { low } { low + ((value - table[low]) / (table[high] - table[low])).clip(0, 1) } / (table.size - 1)
+};
+// Un réglage a bougé hors de la console : le son d'abord, puis l'affichage et les autres contrôleurs.
+moved = { |index, unit, origin|
+  var value = fromUnit.(index, unit);
+  positions[index] = unit.clip(0, 1);
+  set.(index, value);
+  ui.sendMsg('/mx/changed', index, value);
+  publish.(index, origin);
+};
+publish = { |index, origin|
+  var unit = positions[index] ?? { toUnit.(index, values[index]) };
+  feedback[index] !? { |targets|
+    targets.do { |target|
+      // Le contrôleur connaît déjà sa position ; le voyant d'un bouton attend l'état.
+      if((target[\kind] == origin) and: { target[\type] != \note }) { nil } {
+        if(target[\kind] == \osc) { oscReply !? { oscReply.sendMsg(target[\path], unit.asFloat) } } {
+          midiOuts.do { |out|
+            switch(target[\type],
+              \cc, { out.control(target[\channel], target[\number], (unit * 127).round.asInteger) },
+              \note, { out.noteOn(target[\channel], target[\number], if(unit >= 0.5) { 127 } { 0 }) },
+              \bend, { out.bend(target[\channel], (unit * 16383).round.asInteger) }) } } } } };
+};
+midiReceived = { |type, channel, number, amount|
+  if(learning) {
+    learning = false;
+    ui.sendMsg('/mx/midi/seen', type, channel + 1, number);
+  } {
+    (midiMap[[type, channel, number].join("/").asSymbol] ? []).do { |entry|
+      var index = entry[\index];
+      var now = positions[index] ?? { toUnit.(index, values[index]) };
+      switch(entry[\mode],
+        \absolute, { moved.(index, amount, \midi) },
+        \toggle, { if(amount > 0) { moved.(index, if(now >= 0.5) { 0 } { 1 }, \midi) } },
+        \momentary, { moved.(index, if(amount > 0) { 1 } { 0 }, \midi) },
+        // Codeurs sans fin : complément à deux sur 7 bits, 1 à 63 vers le haut, 127 à 65 vers le bas.
+        \relative, {
+          var steps = (amount * 127).round;
+          moved.(index, now + (if(steps < 64) { steps } { steps - 128 } / 128), \midi) })
+    }
+  };
+};
+midiInit = {
+  if(midiReady) { MIDIClient.list } {
+    MIDIClient.init(verbose: false);
+    midiReady = true;
+    MIDIdef.cc(\mxCc, { |value, number, channel| midiReceived.(\cc, channel, number, value / 127) });
+    MIDIdef.noteOn(\mxNoteOn, { |value, number, channel| midiReceived.(\note, channel, number, value / 127) });
+    MIDIdef.noteOff(\mxNoteOff, { |value, number, channel| midiReceived.(\note, channel, number, 0) });
+    MIDIdef.bend(\mxBend, { |value, channel| midiReceived.(\bend, channel, 0, value / 16383) });
+  };
+};
+own.('/mx/set', { |args|
+  args.pairsDo { |index, value|
+    set.(index.asInteger, value.asFloat);
+    positions.removeAt(index.asInteger);
+    if(tables[index.asInteger].notNil) { publish.(index.asInteger, nil) } } });
+own.('/mx/map/table', { |args| tables[args[0].asInteger] = args.drop(1).collect(_.asFloat).as(FloatArray); positions.removeAt(args[0].asInteger) });
+own.('/mx/map/clear', {
+  midiMap.clear; feedback.clear; tables.clear; positions.clear;
+  oscDefs.do(_.free); oscDefs.clear; oscMap.clear });
+own.('/mx/map/midi', { |args| // indice, type, canal 1..16, numéro, mode
+  var index = args[0].asInteger, type = args[1].asSymbol, channel = args[2].asInteger - 1, number = args[3].asInteger;
+  var key = [type, channel, number].join("/").asSymbol;
+  midiMap[key] = (midiMap[key] ? []).add((index: index, mode: args[4].asSymbol));
+  if(args[4].asSymbol != \relative) {
+    feedback[index] = (feedback[index] ? []).add((kind: \midi, type: type, channel: channel, number: number)) } });
+own.('/mx/map/osc', { |args| // indice, adresse
+  var index = args[0].asInteger, path = args[1].asSymbol;
+  feedback[index] = (feedback[index] ? []).add((kind: \osc, path: path));
+  if(oscPort > 0) {
+    // Plusieurs réglages peuvent répondre à la même adresse.
+    oscMap[path] = (oscMap[path] ? []).add(index);
+    oscDefs[path] ?? { oscDefs[path] = OSCFunc({ |msg|
+      // Une commande sans nombre valide ne change rien.
+      if(msg[1].isNumber and: { msg[1].isNaN.not }) { oscMap[path].do { |which| moved.(which, msg[1], \osc) } }
+    }, path, recvPort: oscPort) } } });
+// La console attend cette réponse avant d'envoyer la suite d'une longue série : aucun message perdu.
+own.('/mx/sync', { |args| ui.sendMsg('/mx/synced', args[0]) });
+// Montre l'état de tous les réglages sur les contrôleurs, une fois la carte reçue.
+own.('/mx/map/show', { tables.keys.do { |index| publish.(index, nil) } });
+own.('/mx/osc/open', { |args| // port d'écoute (0 : fermé), hôte et port de retour (vide : aucun)
+  oscPort = args[0].asInteger;
+  oscReply = if(args[1].asString.notEmpty and: { args[2].asInteger > 0 }) { NetAddr(args[1].asString, args[2].asInteger) };
+  if((oscPort > 0) and: { thisProcess.openUDPPort(oscPort).not }) {
+    ui.sendMsg('/mx/notice', "OSC · Port " ++ oscPort ++ " déjà pris. Choisissez-en un autre.");
+    oscPort = 0 } });
+own.('/mx/midi/list', { fork {
+  midiInit.value;
+  ui.sendMsg('/mx/midi/devices', MIDIClient.sources.size,
+    *(MIDIClient.sources.asArray ++ MIDIClient.destinations.asArray).collect { |port| port.device.asString ++ "\t" ++ port.name.asString }) } });
+own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sorties, nommées comme dans la liste
+  var count = args[0].asInteger, wanted = args.drop(1).collect(_.asString), missing = List.new;
+  var find = { |ports, name| ports.detectIndex { |port| (port.device.asString ++ "\t" ++ port.name.asString) == name } };
+  midiInit.value;
+  MIDIIn.disconnectAll;
+  midiOuts.clear;
+  wanted.keep(count).do { |name|
+    var at = find.(MIDIClient.sources, name);
+    if(at.isNil) { missing.add(name) } { MIDIIn.connect(at, at) } };
+  wanted.drop(count).do { |name|
+    var at = find.(MIDIClient.destinations, name);
+    if(at.isNil) { missing.add(name) } {
+      var out = MIDIOut(if(thisProcess.platform.name == \linux) { 0 } { at }, MIDIClient.destinations[at].uid);
+      out.latency = 0;
+      if(thisProcess.platform.name == \linux) { try { out.connect(at) } };
+      midiOuts.add(out) } };
+  tables.keys.do { |index| publish.(index, nil) };
+  if(missing.notEmpty) { ui.sendMsg('/mx/notice', "MIDI · Absent : " ++ missing.collect { |n| n.split(Char.tab).last }.join(", ")) } } });
+own.('/mx/midi/learn', { |args| learning = args[0].asInteger != 0 });
+own.('/mx/quit', { quit.value });
+
+quit = {
+  if(silent.not) {
+    silent = true;
+    server.quit(onComplete: { 0.exit }, onFailure: { 0.exit });
+    SystemClock.sched(3, { 0.exit });
+  } };
+
+server.waitForBoot({
+  try {
+    build.value;
+    if((server.sampleRate - 48000).abs > 1) {
+      fail.("Fréquence " ++ server.sampleRate ++ " Hz. Réglez le pilote sur 48 kHz.");
+      quit.value;
+    } {
+      playing = true;
+      "MX-PORTABLE-READY".postln;
+      ui.sendMsg('/mx/ready', NetAddr.langPort, server.pid ? 0, server.options.hardwareBufferSize ? 0);
+    };
+  } { |error|
+    error.reportError;
+    fail.("Montage du modèle : " ++ error.errorString);
+    quit.value;
+  };
+}, limit: 150, onFailure: {
+  if(silent.not) { silent = true; fail.(absent) };
+  0.exit;
+});
+// Perte du serveur en cours de jeu : la console l'apprend au lieu de rester muette.
+ServerQuit.add({ if(silent.not) { silent = true; fail.(if(playing) { "Le serveur audio s’est arrêté." } { absent }); 0.exit } }, server);
+)

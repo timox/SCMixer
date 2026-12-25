@@ -389,7 +389,8 @@
         (~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds)
       } { \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds) };
       // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).
-      var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }) { sig } {
+      var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }
+        and: { UGen.buildSynthDef.metadata[\mxPlayed] != true }) { sig } {
         // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :
         // les dispersions de PitchShift sont aléatoires.
         PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\pitchDispersion, 0) },
