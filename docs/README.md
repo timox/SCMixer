@@ -12,7 +12,7 @@
 
 - [Utiliser le modèle quatre platines et rappeler les sorties physiques](mixxx-timoxvasio-scmixer.md#mixage-externe-sur-quatre-platines)
 
-- [Créer un module Windows autonome à partir d’un modèle (expérimental)](preparer-une-maquette-portable.md)
+- [Créer un module Windows autonome à partir d’un modèle (expérimental)](preparer-une-maquette-portable.md) : [fixer la valeur d’une constante](preparer-une-maquette-portable.md#choisir-la-valeur-dune-constante), [choisir les palettes](preparer-une-maquette-portable.md#palettes), [détacher la surface](preparer-une-maquette-portable.md#détacher-la-surface) et [renseigner le jeton GitHub](preparer-une-maquette-portable.md#renseigner-le-jeton-github)
 
 ## Comprendre et vérifier le fonctionnement
 
