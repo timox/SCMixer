@@ -1803,6 +1803,14 @@ paths:
                   properties:
                     scmixerVersion: { type: string }
                     verifyAudio: { type: boolean, description: Qualifier les sondes et le fader avec un signal de test. }
+                    target:
+                      type: object
+                      additionalProperties: false
+                      required: [repository, ref]
+                      description: Destination affichée avant l'envoi. Si les réglages en désignent une autre, rien n'est envoyé (GITHUB_TARGET_CHANGED).
+                      properties:
+                        repository: { type: string, maxLength: 140 }
+                        ref: { type: string, maxLength: 200 }
       responses:
         "202":
           description: Compilation demandée. Le build apparaît dans GitHub Actions sous l'identifiant request.
@@ -2425,12 +2433,13 @@ components:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
     GithubSettings:
       type: object
-      required: [revision, tokenSet, repository, ref, environment, file]
+      required: [revision, tokenSet, repository, ref, runs, environment, file]
       properties:
         revision: { type: integer, minimum: 0, description: Croît à chaque enregistrement depuis le démarrage du moteur. }
         tokenSet: { type: boolean, description: Un jeton est enregistré ou défini dans l'environnement. }
         repository: { type: string, example: timox/SCMixer }
         ref: { type: string, example: main }
+        runs: { type: string, description: Page des exécutions du workflow portable.yml dans ce dépôt. }
         environment: { type: array, items: { type: string }, description: Variables d'environnement définies, qui l'emportent sur le fichier. }
         file: { type: string, description: Fichier des réglages enregistrés. }
     PortableInterface:
@@ -3624,13 +3633,13 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, LANE_CHANGED, MODEL_LAYOUT_CHANGED, NO_DESTINATION, CYCLE, BUS_IN_USE, MAX_BANDS, MAX_DEPTH, SUM_REQUIRED, VST3_LAYOUT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, GITHUB_TOKEN_MISSING, GITHUB_DISPATCH_FAILED, INTERNAL]
+              enum: [VALIDATION, NOT_FOUND, CHANNEL_OVERLAP, CHANNEL_LIMIT, LANE_CHANGED, MODEL_LAYOUT_CHANGED, NO_DESTINATION, CYCLE, BUS_IN_USE, MAX_BANDS, MAX_DEPTH, SUM_REQUIRED, VST3_LAYOUT, ENGINE_NOT_RUNNING, ENGINE_BUSY, ENGINE_RESTART_REQUIRED, MODEL_UNAVAILABLE, NATIVE_VARIANT, VARIANT_NAME_EXISTS, TIMOXVASIO_NOT_READY, BENCH_RUNNING, BENCH_NOT_RUNNING, RECORDING_STATE, RECORDING_FILE_EXISTS, RECORDING_OPEN_FAILED, ANALYZER_STATE, SC_COMMAND_FAILED, GITHUB_TOKEN_MISSING, GITHUB_TARGET_CHANGED, GITHUB_DISPATCH_FAILED, INTERNAL]
               description: >
                 VALIDATION 400, NOT_FOUND 404, CHANNEL_OVERLAP 409, CHANNEL_LIMIT 400,
                 ENGINE_NOT_RUNNING 409, ENGINE_BUSY 409, ENGINE_RESTART_REQUIRED 409, MODEL_UNAVAILABLE 409, TIMOXVASIO_NOT_READY 409, BENCH_RUNNING 409, BENCH_NOT_RUNNING 409,
                 NATIVE_VARIANT 409, VARIANT_NAME_EXISTS 409,
                 RECORDING_STATE 409, RECORDING_FILE_EXISTS 409, RECORDING_OPEN_FAILED 502, ANALYZER_STATE 409,
-                SC_COMMAND_FAILED 502, GITHUB_TOKEN_MISSING 409, GITHUB_DISPATCH_FAILED 502, INTERNAL 500.
+                SC_COMMAND_FAILED 502, GITHUB_TOKEN_MISSING 409, GITHUB_TARGET_CHANGED 409, GITHUB_DISPATCH_FAILED 502, INTERNAL 500.
             message: { type: string }
     EngineLogLine:
       type: object

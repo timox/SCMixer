@@ -215,8 +215,12 @@ public:
     void observeModel(ApiClient &api, const QString &id)
     {
         connect(&api, &ApiClient::eventReceived, this, [this, id](const QString &type, const QJsonObject &data) {
-            if (type == "github.changed" && githubDialog && githubChanged)
-                githubChanged(data);
+            if (type == "github.changed") {
+                if (showTarget)
+                    showTarget(data);
+                if (githubDialog && githubChanged)
+                    githubChanged(data);
+            }
             if (type != "models.changed" || data["id"].toString() != id)
                 return;
             ++snapshotTicket;
@@ -225,7 +229,9 @@ public:
         auto reconnect = [this, &api, id] {
             const auto ticket = ++snapshotTicket;
             if (!api.isConnected()) {
-                // The engine that comes back counts its revisions from the start.
+                // The engine that comes back counts its revisions from the start, and may have another destination.
+                if (showTarget)
+                    showTarget({});
                 if (githubDialog && githubForget)
                     githubForget();
                 synchronization
@@ -430,11 +436,39 @@ public:
         auto verifyAudio = actions->addAction(tr("Qualifier l’audio pendant la compilation"));
         verifyAudio->setObjectName("verify-portable-audio");
         verifyAudio->setCheckable(true);
-        // Workflow page of the repository the engine dispatched to (SCMIXER_GITHUB_REPO), known after a launch.
-        auto runs = std::make_shared<QUrl>("https://github.com/timox/SCMixer/actions/workflows/portable.yml");
-        actions->addAction(tr("Ouvrir la compilation Windows"), this, [=] {
-            if (!QDesktopServices::openUrl(*runs))
+        // Repository and branch the engine would dispatch to, read each time the menu opens. A build carries what was
+        // shown here: the engine refuses it when its settings have changed since.
+        auto target = std::make_shared<QJsonObject>();
+        auto destination = new QAction(this);
+        destination->setObjectName("github-target");
+        destination->setEnabled(false);
+        actions->insertAction(launch, destination);
+        auto opened = actions->addAction(tr("Ouvrir la compilation Windows"), this, [=] {
+            if (!QDesktopServices::openUrl(QUrl(target->value("runs").toString())))
                 errorMessage(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
+        });
+        opened->setObjectName("open-portable-runs");
+        showTarget = [=](const QJsonObject &settings) {
+            *target = settings;
+            const QUrl page(settings["runs"].toString());
+            opened->setEnabled(page.scheme() == "https" && page.host() == "github.com");
+            destination->setText(
+                settings.isEmpty()
+                    ? tr("Destination inconnue")
+                    : tr("Vers %1 · branche %2").arg(settings["repository"].toString(), settings["ref"].toString()));
+        };
+        showTarget({});
+        connect(actions, &QMenu::aboutToShow, this, [=] {
+            destination->setText(tr("Lecture de la destination…"));
+            requestModel(ModelAction::Github, this, {}, [=](const ApiClient::Result &result) {
+                // Saved elsewhere since this read left: the event already gave the newer destination.
+                if (result.code.isEmpty()
+                    && result.body.toMap()["revision"].toInt() < target->value("revision").toInt())
+                    return showTarget(*target);
+                showTarget(result.code.isEmpty() ? QJsonObject::fromVariantMap(result.body.toMap()) : QJsonObject());
+                if (!result.code.isEmpty())
+                    errorMessage(tr("%1 · %2").arg(result.code, result.message));
+            });
         });
         auto import = actions->addAction(tr("Associer un build…"));
         auto github = actions->addAction(tr("Réglages GitHub…"), this, [this, theme] { openGithub(theme); });
@@ -573,18 +607,22 @@ public:
             if (!sourceVersion.isEmpty())
                 request.insert("scmixerVersion", sourceVersion);
             request.insert("verifyAudio", verifyAudio->isChecked());
-            perform(ModelAction::Build, request, tr("Envoi du modèle à GitHub Actions…"),
+            const auto repository = target->value("repository").toString(), ref = target->value("ref").toString();
+            if (repository.isEmpty()) {
+                errorMessage(tr("Destination inconnue, rien n’a été envoyé. Ouvrez de nouveau le menu Exporter."));
+                return;
+            }
+            request.insert("target", QVariantMap{{"repository", repository}, {"ref", ref}});
+            perform(ModelAction::Build, request, tr("Envoi du modèle à %1, branche %2…").arg(repository, ref),
                     [=](const QJsonObject &value) {
                         const auto id = value["request"].toString();
-                        if (const QUrl page(value["runs"].toString());
-                            page.scheme() == "https" && page.host() == "github.com")
-                            *runs = page;
                         if (id.isEmpty()) {
                             errorMessage(tr("Le moteur n’a pas confirmé la compilation."));
                             return;
                         }
-                        status->setText(tr("Compilation demandée (%1, %2 caractères) · Suivez-la dans GitHub Actions, "
-                                           "menu GitHub Actions › Ouvrir la compilation Windows.")
+                        status->setText(tr("Compilation demandée à %1 (%2, %3 caractères) · Suivez-la avec "
+                                           "Exporter › Ouvrir la compilation Windows.")
+                                            .arg(value["repository"].toString(repository))
                                             .arg(id)
                                             .arg(value["characters"].toInt()));
                     });
@@ -740,6 +778,8 @@ private:
     // reading after an outage.
     std::function<void(const QJsonObject &)> githubChanged;
     std::function<void()> githubRead, githubForget;
+    // Destination of the builds, in the export menu.
+    std::function<void(const QJsonObject &)> showTarget;
     // Token, repository and branch of the builds. The engine keeps them: the token is sent once and never read back.
     void openGithub(QObject *theme)
     {

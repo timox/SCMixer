@@ -301,6 +301,11 @@ Les variables d’environnement `SCMIXER_GITHUB_TOKEN`, `SCMIXER_GITHUB_REPO` et
 définissent dans **Modifier les variables d’environnement pour votre compte** ; redémarrez ensuite
 SCMixer. La fenêtre indique celles qui sont définies.
 
+Le menu **Exporter** affiche le dépôt et la branche utilisés avant l’envoi. Si ces réglages changent
+entre l’affichage et l’envoi, le moteur refuse la compilation et n’envoie rien. Quand le workflow
+`portable.yml` est absent du dépôt choisi, l’erreur le signale et aucun autre dépôt n’est essayé.
+**Ouvrir la compilation Windows** ouvre les exécutions de ce dépôt.
+
 Après compilation, choisissez **Exporter → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.
 Les anciennes recettes doivent être réexportées pour porter ces deux révisions.
