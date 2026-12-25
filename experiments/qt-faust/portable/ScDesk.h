@@ -61,6 +61,12 @@ public:
             openMidi();
         };
         engine.seen = [this](const QString &type, int channel, int number) { panel().learned(type, channel, number); };
+        // Outputs before the chosen ones are opened with them: only those chosen are worth a word.
+        engine.refused = [this](const QString &port) {
+            for (const auto &name : panel().state()["outputs"].toArray())
+                if (name.toString().startsWith(port))
+                    panel().notice(QObject::tr("Sortie MIDI occupée par un autre logiciel · %1").arg(port));
+        };
         engine.notice = [this](const QString &text) { panel().notice(text); };
         panel().learning = [this](bool on) { engine.send("/mx/midi/learn", {int(on)}); };
     }

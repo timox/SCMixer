@@ -32,7 +32,7 @@ var fail, server, options, build, set, own, quit, played, wiring;
 // Contrôleurs : associations par message reçu, retours par réglage.
 var midiMap = Dictionary.new, oscMap = Dictionary.new, oscDefs = Dictionary.new, tables = Dictionary.new, positions = Dictionary.new;
 var midiOuts = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
-var fromUnit, toUnit, moved, publish, midiReceived, midiReady = false, midiInit;
+var fromUnit, toUnit, moved, publish, midiReceived, midiReady = false, midiInit, portNames, midiSources;
 
 fail = { |text|
   ("MX-PORTABLE-FAIL " ++ text).postln;
@@ -210,7 +210,7 @@ publish = { |index, origin|
               \note, { out.noteOn(target[\channel], target[\number], if(unit >= 0.5) { 127 } { 0 }) },
               \bend, { out.bend(target[\channel], (unit * 16383).round.asInteger) }) } } } } };
 };
-// L'origine d'un geste MIDI est le nom de son contrôleur, celle d'une commande OSC est \osc.
+// L'origine d'un geste MIDI est le nom de son port, celle d'une commande OSC est \osc.
 midiReceived = { |type, channel, number, amount, source|
   if(learning) {
     learning = false;
@@ -219,7 +219,7 @@ midiReceived = { |type, channel, number, amount, source|
     (midiMap[[type, channel, number].join("/").asSymbol] ? []).do { |entry|
       var index = entry[\index];
       var now = positions[index] ?? { toUnit.(index, values[index]) };
-      var origin = MIDIClient.sources.detect { |port| port.uid == source } !? { |port| port.device.asString };
+      var origin = midiSources !? { midiSources[source] };
       switch(entry[\mode],
         \absolute, { moved.(index, amount, origin) },
         \toggle, { if(amount > 0) { moved.(index, if(now >= 0.5) { 0 } { 1 }, origin) } },
@@ -231,9 +231,20 @@ midiReceived = { |type, channel, number, amount, source|
     }
   };
 };
-midiInit = {
-  if(midiReady) { MIDIClient.list } {
-    MIDIClient.init(verbose: false);
+// Nom d'un port, seul repère d'un lancement à l'autre. Deux ports du même nom sont numérotés.
+portNames = { |ports|
+  var seen = Dictionary.new;
+  ports.asArray.collect { |port|
+    var name = if(port.device.asString == port.name.asString) { port.name.asString } { port.device.asString ++ " " ++ port.name };
+    var rank = (seen[name.asSymbol] ? 0) + 1;
+    seen[name.asSymbol] = rank;
+    if(rank > 1) { name ++ " (" ++ rank ++ ")" } { name } }
+};
+// `outputs` : nombre de sorties ouvertes. Sous Windows, SuperCollider les ouvre dans l'ordre et toutes par défaut, ce qui
+// prendrait aux autres logiciels des ports que personne n'a choisis.
+midiInit = { |outputs|
+  MIDIClient.init(nil, outputs, false);
+  if(midiReady.not) {
     midiReady = true;
     MIDIdef.cc(\mxCc, { |value, number, channel, source|
       midiReceived.(\cc, channel, number, value / 127, source) });
@@ -280,28 +291,42 @@ own.('/mx/osc/open', { |args| // port d'écoute (0 : fermé), hôte et port de r
   if((oscPort > 0) and: { thisProcess.openUDPPort(oscPort).not }) {
     ui.sendMsg('/mx/notice', "OSC · Port " ++ oscPort ++ " déjà pris. Choisissez-en un autre.");
     oscPort = 0 } });
+// Ports présents au lancement. La console rouvre ensuite les siens.
 own.('/mx/midi/list', { fork {
-  midiInit.value;
-  ui.sendMsg('/mx/midi/devices', MIDIClient.sources.size,
-    *(MIDIClient.sources.asArray ++ MIDIClient.destinations.asArray).collect { |port| port.device.asString ++ "\t" ++ port.name.asString }) } });
-own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sorties, nommées comme dans la liste
-  var count = args[0].asInteger, wanted = args.drop(1).collect(_.asString), missing = List.new;
-  var find = { |ports, name| ports.detectIndex { |port| (port.device.asString ++ "\t" ++ port.name.asString) == name } };
-  midiInit.value;
-  MIDIIn.disconnectAll;
   midiOuts.clear;
-  wanted.keep(count).do { |name|
-    var at = find.(MIDIClient.sources, name);
-    if(at.isNil) { missing.add(name) } { MIDIIn.connect(at, at) } };
-  wanted.drop(count).do { |name|
-    var at = find.(MIDIClient.destinations, name);
-    if(at.isNil) { missing.add(name) } {
-      var out = MIDIOut(if(thisProcess.platform.name == \linux) { 0 } { at }, MIDIClient.destinations[at].uid);
-      out.latency = 0;
-      if(thisProcess.platform.name == \linux) { try { out.connect(at) } };
-      midiOuts.add((out: out, device: MIDIClient.destinations[at].device.asString)) } };
-  tables.keys.do { |index| publish.(index, nil) };
-  if(missing.notEmpty) { ui.sendMsg('/mx/notice', "MIDI · Absent : " ++ missing.collect { |n| n.split(Char.tab).last }.join(", ")) } } });
+  try {
+    midiInit.(1);
+    ui.sendMsg('/mx/midi/devices', MIDIClient.sources.size,
+      *(portNames.(MIDIClient.sources) ++ portNames.(MIDIClient.destinations)));
+  } { |error| ui.sendMsg('/mx/notice', "MIDI indisponible · " ++ error.errorString) } } });
+own.('/mx/midi/open', { |args| fork { // nombre d'entrées, entrées puis sorties, nommées comme dans la liste
+  var count = args[0].asInteger, wanted = args.drop(1).collect(_.asString), refused = List.new;
+  var linux = thisProcess.platform.name == \linux;
+  var find = { |ports, name| portNames.(ports).detectIndex(_ == name) };
+  try {
+    var ranks, needed;
+    midiOuts.clear;
+    if(midiReady.not) { midiInit.(1) };
+    ranks = wanted.drop(count).collect { |name| find.(MIDIClient.destinations, name) };
+    needed = if(linux) { 1 } { (ranks.reject(_.isNil).maxItem ? 0) + 1 };
+    if(needed != MIDIClient.myoutports) { midiInit.(needed) } { MIDIIn.disconnectAll };
+    midiSources = Dictionary.new;
+    wanted.keep(count).do { |name|
+      var at = find.(MIDIClient.sources, name);
+      if(at.isNil) { refused.add(name ++ " (absent)") } {
+        // Un port tenu par un autre logiciel n'empêche pas les suivants.
+        try { MIDIIn.connect(at, at); midiSources[MIDIClient.sources[at].uid] = name } {
+          refused.add(name ++ " (occupé)") } } };
+    wanted.drop(count).do { |name|
+      var at = find.(MIDIClient.destinations, name);
+      if(at.isNil) { refused.add(name ++ " (absent)") } {
+        var out = MIDIOut(if(linux) { 0 } { at }, MIDIClient.destinations[at].uid);
+        out.latency = 0;
+        if(linux) { try { out.connect(at) } };
+        midiOuts.add((out: out, device: name)) } };
+    tables.keys.do { |index| publish.(index, nil) };
+    if(refused.notEmpty) { ui.sendMsg('/mx/notice', "MIDI · Non ouvert : " ++ refused.join(", ")) };
+  } { |error| ui.sendMsg('/mx/notice', "MIDI indisponible · " ++ error.errorString) } } });
 own.('/mx/midi/learn', { |args| learning = args[0].asInteger != 0 });
 own.('/mx/quit', { quit.value });
 

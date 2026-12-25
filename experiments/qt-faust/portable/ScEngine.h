@@ -39,6 +39,8 @@ public:
     std::function<void(const QStringList &inputs, const QStringList &outputs)> ports;
     std::function<void(const QString &type, int channel, int number)> seen;
     std::function<void(const QString &text)> notice, log;
+    // An output that another program holds.
+    std::function<void(const QString &port)> refused;
 
     explicit ScEngine(QObject *parent = nullptr)
         : QObject(parent)
@@ -266,6 +268,9 @@ private:
         // Without the device asked for, the server would open the default one: another output, another level.
         if (line.contains("matching device NOT found"))
             abandon(tr("Périphérique audio introuvable pour SuperCollider · %1").arg(wanted));
+        // « MIDI: cannot open device 2 5 <reason> (<port>) »: the language goes on without telling the player.
+        else if (line.startsWith("MIDI: cannot open device") && refused)
+            refused(line.section('(', -1).chopped(1));
         else if (line.contains("exited with exit code"))
             abandon(live ? tr("Le serveur audio s’est arrêté.") : tr("SuperCollider n’a pas ouvert le périphérique audio."));
     }

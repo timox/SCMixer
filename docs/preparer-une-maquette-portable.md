@@ -151,28 +151,21 @@ ne change pas. La maquette enregistre seulement ce qui diffère de la carte prop
 En OSC, envoyez un nombre de 0 à 1 à l’adresse du réglage, sur le port UDP indiqué (9000 par défaut). La course est celle du
 bouton. **Retour vers** désigne l’appareil qui reçoit les réglages modifiés dans la console.
 
-Dans le portable, démarrez l’audio, puis cochez les entrées MIDI et les retours vers les contrôleurs. **Apprendre** associe la
-ligne choisie à la prochaine commande bougée. Ces choix restent sur l’ordinateur, pour la même maquette.
+Dans le portable, démarrez l’audio, puis cochez les **Entrées MIDI** et les **Sorties MIDI** de votre choix. Tous les ports MIDI
+de l’ordinateur sont proposés : contrôleur, interface ou port virtuel d’un autre logiciel. Les entrées pilotent le mixeur. Les
+sorties reçoivent les mêmes messages quand un réglage change, pour les voyants, les faders motorisés ou un autre logiciel.
+Après un branchement, arrêtez puis relancez l’audio. **Apprendre** associe la ligne choisie à la prochaine commande bougée. Ces choix
+restent sur l’ordinateur, pour la même maquette.
 
 Limites actuelles :
 
-- Le portable se connecte aux ports MIDI présents. Il ne crée pas lui-même de port MIDI virtuel sous Windows.
+- Le portable utilise les ports MIDI présents. Sous Windows, il ne se présente pas lui-même comme un périphérique MIDI.
+- Sous Windows, choisir une sortie ouvre aussi celles qui la précèdent dans la liste.
 - Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI ni OSC.
 - Avec TimoxVasio, il utilise les entrées annoncées par le pilote. La demande automatique de plus de 8 entrées reste réservée
   au portable sans MIDI ni OSC.
 - N’importe quel appareil du réseau peut envoyer des commandes au port OSC. Le pare-feu Windows demande votre accord au
   premier démarrage.
-
-Pour le piloter en MIDI depuis un autre logiciel du même ordinateur, passez par le périphérique virtuel de TimoxVasio. Ce
-trajet reste à vérifier avec le portable :
-
-1. Dans TimoxVasio, ouvrez **MIDI → MIDI ports and groups…**. Ajoutez un port pour le logiciel et un autre nommé `SCMixer`.
-   Cochez **Enable the TimoxVasio virtual device** après avoir lu l’avertissement, fermez les applications MIDI, puis
-   redémarrez le module MIDI.
-2. Dans le logiciel, envoyez le MIDI vers le port TimoxVasio qui lui est réservé.
-3. Dans TimoxVasio, reliez l’arrivée de ce port (**From apps**) au départ du port `SCMixer` (**To apps**).
-4. Dans le portable, relancez l’audio, puis cochez le port TimoxVasio du groupe `SCMixer` dans **Entrées MIDI**. Ne reliez pas ses
-   retours à sa propre entrée.
 
 #### Onglet Configuration
 

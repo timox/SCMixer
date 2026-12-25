@@ -210,7 +210,7 @@ public:
             list->setObjectName(list == inputs ? "control-inputs" : "control-outputs");
             list->setMaximumHeight(84);
             auto side = new QVBoxLayout;
-            side->addWidget(new QLabel(list == inputs ? tr("Entrées MIDI") : tr("Retours MIDI vers les contrôleurs")));
+            side->addWidget(new QLabel(list == inputs ? tr("Entrées MIDI") : tr("Sorties MIDI")));
             side->addWidget(list);
             portRow->addLayout(side, 1);
             connect(list, &QListWidget::itemChanged, this, [this] {
@@ -383,7 +383,7 @@ public:
             + (result.unknown ? tr(" · %1 absents de cette maquette").arg(result.unknown) : QString()));
         tell();
     }
-    // Ports found by the engine, « device\tport ». One chosen before and now unplugged stays listed, and chosen.
+    // Ports found by the engine. One chosen before and now unplugged stays listed, and chosen.
     void setPorts(const QStringList &in, const QStringList &out)
     {
         filling = true;
@@ -398,8 +398,7 @@ public:
                     names << name;
             list->clear();
             for (const auto &name : std::as_const(names)) {
-                const auto label = name.section('\t', 1);
-                auto *item = new QListWidgetItem(found.contains(name) ? label : tr("%1 · absent").arg(label), list);
+                auto *item = new QListWidgetItem(found.contains(name) ? name : tr("%1 · absent").arg(name), list);
                 item->setData(Qt::UserRole, name);
                 item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
                 item->setCheckState(wanted.contains(name) ? Qt::Checked : Qt::Unchecked);
@@ -407,7 +406,7 @@ public:
         }
         filling = false;
         if (in.isEmpty() && midi->isChecked())
-            say(tr("Aucune entrée MIDI. Branchez le contrôleur, puis arrêtez et relancez l’audio."));
+            say(tr("Aucune entrée MIDI sur cet ordinateur. Après un branchement, arrêtez puis relancez l’audio."));
     }
     void setRunning(bool running)
     {
