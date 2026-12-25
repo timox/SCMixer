@@ -1611,8 +1611,8 @@ private:
         const bool page = MaquetteDocument::isPage(grid.id);
         const std::tuple<const char *, QString, const char *, QString, QSize> kinds[]{
             {"text", tr("+ Étiquette"), "maquette-caption-add",
-             tr("Pose un texte sur la première case libre. Dans le tableau, un double-clic ou un tracé sur des cases "
-                "vides choisit sa place."),
+             tr("Pose un texte sur la première case libre. Dans le tableau, un tracé sur des cases vides choisit "
+                "sa place et sa taille."),
              QSize(1, 1)},
             {"meter", tr("+ Vumètre"), "maquette-meter-add",
              tr("Niveaux gauche et droit, crêtes et clips, à l’endroit de votre choix"), QSize(1, page ? 1 : 2)},
