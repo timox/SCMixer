@@ -17,7 +17,7 @@ def prepare_model(inputs, out, benchmark):
         files = catalog()
         if selected not in files:
             raise ValueError("Modèle absent de la bibliothèque")
-        return generate(files[selected].read_text(encoding="utf-8"), out, selected, require_export=True)
+        return generate(files[selected].read_text(encoding="utf-8"), out, selected)
     if not benchmark:
         return generate(supplied, out, name, require_export=bool(supplied))
 

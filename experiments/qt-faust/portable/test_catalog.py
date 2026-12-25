@@ -53,6 +53,10 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_model({"library": "mix-4"}, self.out, True)
         file.write_text(json.dumps(default()), encoding="utf-8")
+        self.assertEqual(prepare_model({"library": "mix-4"}, self.out, False), default()["graph"])
+        with self.assertRaises(ValueError):
+            prepare_model({"model": file.read_text(encoding="utf-8")}, self.out, False)
+        file.write_text(json.dumps(default() | dict(model={})), encoding="utf-8")
         with self.assertRaises(ValueError):
             prepare_model({"library": "mix-4"}, self.out, False)
 
