@@ -141,7 +141,7 @@ struct Table
     static Table read(const QJsonObject &from, int standard)
     {
         return {from["columns"].toInt(standard), from["cells"].toObject(), from["rowHeights"].toObject(),
-                from["columnWidths"].toObject(), from["captions"].toObject()};
+                from["columnWidths"].toObject(), from["elements"].toObject()};
     }
     static int last(const QJsonObject &sizes)
     {

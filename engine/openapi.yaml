@@ -2468,7 +2468,7 @@ components:
               columns: { type: integer, minimum: 1, maximum: 8, description: Colonnes de la grille du panneau, 4 par défaut. }
               rowHeights: { $ref: "#/components/schemas/PortableLineSizes" }
               columnWidths: { $ref: "#/components/schemas/PortableLineSizes" }
-              captions: { $ref: "#/components/schemas/PortableCaptions" }
+              elements: { $ref: "#/components/schemas/PortableElements" }
               cells:
                 type: object
                 description: Case imposée à un réglage ou à une étiquette, numérotée de gauche à droite puis de haut en bas depuis 0. Les autres réglages prennent les cases libres dans l’ordre du panneau.
@@ -2507,7 +2507,7 @@ components:
           type: object
           description: Moments mesurés par les spectres, par couloir (s0, o1). Rang de l’opération après laquelle mesurer, -1 pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle.
           propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})$' }
-          additionalProperties: { type: array, maxItems: 32, uniqueItems: true, items: { type: integer, minimum: -1, maximum: 511 } }
+          additionalProperties: { type: array, maxItems: 33, uniqueItems: true, items: { type: integer, minimum: -1, maximum: 511 } }
         labels:
           type: object
           description: 'Libellés des réglages affichés, par clé de PortableBricks. Variables : {nom}, {n}, {total}, {tranche}, {bande} et {traitement}.'
@@ -2543,12 +2543,12 @@ components:
                 additionalProperties: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1, maximum: 4 } }
               rowHeights: { $ref: "#/components/schemas/PortableLineSizes" }
               columnWidths: { $ref: "#/components/schemas/PortableLineSizes" }
-              captions: { $ref: "#/components/schemas/PortableCaptions" }
+              elements: { $ref: "#/components/schemas/PortableElements" }
         sheets: { type: boolean, description: Boutons Fiche des panneaux du portable (true par défaut). }
     PortableFader: { enum: [classic, wide, bars, slim, led, console, fill, hslim, hled, hconsole, hblade], description: 'Fader vertical classique, large gradué, fin, LED, console ou colonne remplie ; horizontal en barre (bars), fin, LED, console ou lame.' }
     PortableSwitch: { enum: [slide, lamp, segments, key, rocker, power], description: Interrupteur à glissière (par défaut), voyant, deux positions écrites, touche lumineuse, levier ou bouton de marche. }
     PortableNames: { enum: [name, id], description: Nom affiché des réglages sans libellé, celui du moteur (par défaut) ou leur identifiant. }
-    PortableCaptions:
+    PortableElements:
       type: object
       description: 'Étiquettes d’un tableau, par numéro (#1, #2…). La case se donne dans cells. Variables dans un panneau : {n}, {total}, {tranche}, {bande} et {traitement}.'
       propertyNames: { pattern: '^#[1-9][0-9]{0,2}$' }

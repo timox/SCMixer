@@ -1191,7 +1191,7 @@ private:
     void addCaptions(Grid &grid) const
     {
         const auto table = document.table(grid.id);
-        const auto captions = table["captions"].toObject();
+        const auto captions = table["elements"].toObject();
         for (const auto &key : Mixer::Table::order(captions)) {
             const auto text = captions[key]["text"].toString();
             grid.items << MaquettePalettes::CellMap::Item{key, text, {}, false, tr("Étiquette · %1").arg(text)};
@@ -2151,7 +2151,7 @@ private:
                 const auto op = ops.at(index).toObject();
                 const auto kind = op["kind"].toString(), family = op["family"].toString();
                 // The Mix ends a source: it is the last moment of the list.
-                if (family == "mix" || family == "output.mix"
+                if (kind == "laneSplit" || family == "mix" || family == "output.mix"
                     || (family.isEmpty() && kind != "input" && kind != "laneSum"))
                     continue;
                 const auto id = family.isEmpty() ? kind : family;

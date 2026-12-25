@@ -11,10 +11,11 @@ M = lambda pairs: [{"from": a, "to": b} for a, b in pairs]
 GRAPH = {
     "format": "scmixer.graph.v1",
     "order": ["lane-a", "lane-b", "lane-bus", "lane-master", "lane-cue"],
-    "defs": [],
+    "defs": ["mx_mix"],
     "lanes": [
         dict(id="lane-a", name="A", kind="source", width=2, busCount=0, inputs=[1, 2],
-             ops=[dict(kind="input", bus=0, args=dict(mul=1, add=0))],
+             ops=[dict(kind="input", bus=0, args=dict(mul=1, add=0)),
+                  {"kind": "mix", "bus": 0, "def": 0, "args": dict(volume=.5, mute=0, controlLag=0)}],
              destinations=[dict(lane="lane-master", levelDb=0, mute=False),
                            dict(lane="lane-bus", levelDb=-6, mute=False, channelMap=M([(2, 1)]))]),
         dict(id="lane-b", name="B", kind="source", width=1, busCount=1, inputs=[3],
@@ -40,10 +41,19 @@ def main(include, compiler="g++"):
     """include: folder holding faust/dsp/dsp.h."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        write_graph_data(GRAPH, [], out, [(0, 0), (2, 1)])
+        write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 1)])
         (out / "Dsps.h").write_text(
-            "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 0;\n"
-            "inline dsp *makeDef(int) { return nullptr; }\n"
+            "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 1;\n"
+            # Mix without processing: the executor applies its volume.
+            "struct MixDef : dsp {\n"
+            "int getNumInputs() override { return 2; }\nint getNumOutputs() override { return 2; }\n"
+            "void buildUserInterface(UI *) override {}\nint getSampleRate() override { return 48000; }\n"
+            "void init(int) override {}\nvoid instanceInit(int) override {}\nvoid instanceConstants(int) override {}\n"
+            "void instanceResetUserInterface() override {}\nvoid instanceClear() override {}\n"
+            "dsp *clone() override { return new MixDef; }\nvoid metadata(Meta *) override {}\n"
+            "void compute(int n, float **in, float **out) override {\n"
+            "for (int c = 0; c < 2; ++c) for (int j = 0; j < n; ++j) out[c][j] = in[c][j]; }\n};\n"
+            "inline dsp *makeDef(int) { return new MixDef; }\n"
             'inline constexpr const char *defControls0[] = {""};\n'
             "inline constexpr const char *const *defControls[] = {defControls0};\n", encoding="utf-8")
         exe = out / "test-graph.exe"

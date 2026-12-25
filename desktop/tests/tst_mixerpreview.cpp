@@ -1678,6 +1678,12 @@ private slots:
         QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-caption-right"));
         window.preview->findChild<QAbstractButton *>("maquette-caption-right")->click();
         QTRY_VERIFY(label() && label()->alignment().testFlag(Qt::AlignRight));
+        // A table made narrower than its caption cuts it: the maquette can still be saved.
+        QVERIFY(document.setColumns(vcf, 4, 2));
+        QCOMPARE(document.captions(vcf)["#1"].toObject()["span"].toArray(), (QJsonArray{2, 1}));
+        document.undo();
+        window.editor->undo();
+        window.editor->redo();
         // The table still moves the caption like any other element, and removing it frees its cells.
         map()->moved("#1", 16);
         QCOMPARE(document.table(vcf)["cells"].toObject()["#1"].toInt(), 16);

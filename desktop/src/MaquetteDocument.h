@@ -68,7 +68,7 @@ private:
             drop(style, "tab", 0);
             drop(style, "columns", 4);
             for (const char *key : {"knob", "fader", "switch", "label", "color", "order", "cells", "rowHeights",
-                                    "columnWidths", "scale", "labelSize", "labelPlace", "names", "captions"})
+                                    "columnWidths", "scale", "labelSize", "labelPlace", "names", "elements"})
                 drop(style, key, {});
             if (style.isEmpty())
                 dsp.remove(id);
@@ -88,7 +88,7 @@ private:
             auto all = ui.value(QLatin1String(kind)).toObject();
             for (const auto &id : all.keys()) {
                 auto one = all[id].toObject();
-                for (const char *key : {"label", "color", "cells", "spans", "rowHeights", "columnWidths", "captions"})
+                for (const char *key : {"label", "color", "cells", "spans", "rowHeights", "columnWidths", "elements"})
                     drop(one, key, {});
                 drop(one, "tab", 0);
                 if (one.isEmpty())
@@ -384,7 +384,7 @@ public:
     // Cells taken by the elements of a table.
     using Rects = QMap<QString, QRect>;
     static bool isCaption(const QString &key) { return key.startsWith('#'); }
-    QJsonObject captions(const QString &table) const { return this->table(table)["captions"].toObject(); }
+    QJsonObject captions(const QString &table) const { return this->table(table)["elements"].toObject(); }
     // Writes a caption on free cells. The other elements keep theirs. Returns its key, empty without room.
     QString addCaption(const QString &id, Rects rects, int columns, const QRect &cells)
     {
@@ -397,12 +397,12 @@ public:
         if (number > 999 || cells.height() > 8 || clash(rects, columns))
             return {};
         const bool done = settle(id, rects, columns, true, 0, 0, false, [&](QJsonObject &table) {
-            auto all = table["captions"].toObject();
+            auto all = table["elements"].toObject();
             QJsonObject caption{{"text", QObject::tr("Étiquette")}};
             if (cells.size() != QSize(1, 1))
                 caption["span"] = QJsonArray{cells.width(), cells.height()};
             all[key] = caption;
-            table["captions"] = all;
+            table["elements"] = all;
         });
         return done ? key : QString();
     }
@@ -411,14 +411,14 @@ public:
         return editTable(
             id,
             [&](QJsonObject &table) {
-                auto all = table["captions"].toObject();
+                auto all = table["elements"].toObject();
                 auto caption = all[key].toObject();
                 if (value.isNull() || value.isUndefined())
                     caption.remove(QLatin1String(field));
                 else
                     caption[QLatin1String(field)] = value;
                 all[key] = caption;
-                table["captions"] = all;
+                table["elements"] = all;
             },
             qstrcmp(field, "text") ? QString() : QString("caption:%1:%2").arg(id, key));
     }
@@ -432,7 +432,7 @@ public:
     bool removeCaption(const QString &id, const QString &key)
     {
         return editTable(id, [&](QJsonObject &table) {
-            for (const char *field : {"captions", "cells"}) {
+            for (const char *field : {"elements", "cells"}) {
                 auto all = table.value(QLatin1String(field)).toObject();
                 all.remove(key);
                 table[QLatin1String(field)] = all;
@@ -704,6 +704,23 @@ public:
                 if (line.toInt() >= columns)
                     widths.remove(line);
             table["columnWidths"] = widths;
+            // A caption wider than the table is cut to it, and leaves a place where it would overflow.
+            auto all = table["elements"].toObject();
+            auto placed = table["cells"].toObject();
+            for (const auto &key : all.keys()) {
+                auto one = all[key].toObject();
+                auto cellsTaken = one["span"].toArray();
+                if (cellsTaken.isEmpty())
+                    continue;
+                if (cellsTaken[0].toInt() > columns)
+                    cellsTaken[0] = columns;
+                one["span"] = cellsTaken;
+                all[key] = one;
+                if (placed[key].toInt(0) % columns + cellsTaken[0].toInt() > columns)
+                    placed.remove(key);
+            }
+            table["elements"] = all;
+            table["cells"] = placed;
             table["columns"] = columns;
         });
     }
@@ -711,11 +728,11 @@ public:
     bool flow(const QString &id)
     {
         return editTable(id, [&](QJsonObject &table) {
-            const auto captions = table["captions"];
+            const auto captions = table["elements"].toObject();
             for (const char *field : {"cells", "rowHeights", "columnWidths"})
                 table.remove(QLatin1String(field));
             if (isPage(id))
-                table = {{"captions", captions}};
+                table = {{"elements", captions}};
         });
     }
     bool span(int tab, const QString &key, QSize cells)

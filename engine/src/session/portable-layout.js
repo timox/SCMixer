@@ -21,10 +21,10 @@ const names = ['name', 'id'];
 // Limites reprises par desktop/src/MaquetteDocument.h et experiments/qt-faust/portable/profile_data.py.
 const line = z.string().regex(/^(0|[1-9]\d{0,2})$/);
 // Étiquette posée sur une ou plusieurs cases d'un tableau : sa clé (#1, #2…) prend place dans « cells ».
-const captionKey = z.string().regex(/^#[1-9]\d{0,2}$/);
-const captions = (width) =>
+const elementKey = z.string().regex(/^#[1-9]\d{0,2}$/);
+const elements = (width) =>
   z.record(
-    captionKey,
+    elementKey,
     z.strictObject({
       text: name(120).refine((s) => s.trim() === s),
       span: z.tuple([z.int().min(1).max(width), z.int().min(1).max(8)]).optional(),
@@ -33,8 +33,8 @@ const captions = (width) =>
   );
 const table = (key, { columns, cell, size }) => ({
   columns: z.int().min(1).max(columns).optional(),
-  captions: captions(columns).optional(),
-  cells: z.record(z.union([key, captionKey]), z.int().min(0).max(cell)).optional(),
+  elements: elements(columns).optional(),
+  cells: z.record(z.union([key, elementKey]), z.int().min(0).max(cell)).optional(),
   rowHeights: z.record(line, z.int().min(8).max(size)).optional(),
   columnWidths: z.record(line, z.int().min(8).max(size)).optional(),
 });
@@ -105,7 +105,9 @@ const brickSchema = z.strictObject({
   shapes: z.record(familyKey, z.enum([...new Set([...knobs, ...faders, ...switches])])).optional(),
   // Moments mesurés par les sondes de chaque couloir : rang de l'opération du graphe après laquelle mesurer, ou -1
   // pour la fin du couloir (choix par défaut). Une liste vide retire les spectres du couloir.
-  probes: z.record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(z.int().min(-1).max(511)).max(32)).optional(),
+  probes: z
+    .record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(z.int().min(-1).max(511)).max(MAX_PROBES + 1))
+    .optional(),
   // Titre et couleur d'une bande, d'un bus ou d'une sortie, couleur d'une tranche (son titre reste dans columnLabels).
   blocks: z
     .record(blockKey, z.strictObject({ label: name(64).optional(), color: color.optional(), tab: tab.optional() }))
@@ -252,13 +254,14 @@ function blockKeys(graph) {
   );
 }
 
-function checkCaptions(captions, columns) {
-  if (Object.values(captions).some(({ span = [1, 1] }) => span[0] > columns))
+function checkElements(elements, columns) {
+  if (Object.values(elements).some(({ span = [1, 1] }) => span[0] > columns))
     fail('Une étiquette est plus large que son tableau.');
 }
 
-/** Opérations après lesquelles une sonde peut mesurer : entrée, traitements et sommes. */
-const measurable = (op) => op.kind === 'input' || op.kind === 'laneSum' || Boolean(op.family);
+/** Opérations après lesquelles une sonde peut mesurer : entrée, traitements et sommes. Un séparateur a deux sorties. */
+const measurable = (op) =>
+  op.kind === 'input' || op.kind === 'laneSum' || (op.kind !== 'laneSplit' && Boolean(op.family));
 
 function checkProbes(graph, probes) {
   const ranks = { s: 0, o: 0 };
@@ -328,15 +331,15 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (block.tab !== undefined && key.includes('.')) fail('Une bande suit l’onglet de sa tranche : ' + key + '.');
     if (block.label && /^s\d+$/.test(key)) fail('Le titre d’une tranche se donne dans columnLabels : ' + key + '.');
   }
-  for (const [page, { cells = {}, spans = {}, captions = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
+  for (const [page, { cells = {}, spans = {}, elements = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
     style.pages ?? {},
   )) {
     if (Number(page) > (style.tabs ?? []).length) fail('Tableau d’un onglet inexistant : ' + page + '.');
     for (const key of [...Object.keys(cells), ...Object.keys(spans)])
-      if (!blocks.has(key) && !Object.hasOwn(captions, key))
+      if (!blocks.has(key) && !Object.hasOwn(elements, key))
         fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
-    checkCaptions(captions, columns);
+    checkElements(elements, columns);
   }
   const tabs = style.tabs ?? [];
   checkProbes(graph, style.probes ?? {});
@@ -355,10 +358,10 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
     if (new Set(brick.order).size !== (brick.order ?? []).length)
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
-    checkCaptions(brick.captions ?? {}, brick.columns ?? 4);
-    if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key) && !Object.hasOwn(brick.captions ?? {}, key)))
+    checkElements(brick.elements ?? {}, brick.columns ?? 4);
+    if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key) && !Object.hasOwn(brick.elements ?? {}, key)))
       fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
-    if ((brick.columns || brick.rowHeights || brick.columnWidths || brick.captions) && !placed.size)
+    if ((brick.columns || brick.rowHeights || brick.columnWidths || brick.elements) && !placed.size)
       fail('Le traitement ' + family.name + ' n’a pas de grille.');
     if (dsp === 'output.eq' && (brick.scale || brick.labelSize || brick.labelPlace || brick.switch || brick.names))
       fail('L’égaliseur des sorties garde sa présentation.');

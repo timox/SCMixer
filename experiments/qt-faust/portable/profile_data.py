@@ -178,19 +178,19 @@ def between(value, low, high):
 
 
 def valid_table(table, keys, columns, cell, size):
-    """Columns, placed elements, captions and sizes of the lines of a panel or of a page."""
-    cells, captions = table.get("cells", {}), table.get("captions", {})
+    """Columns, placed settings, elements added to the table and sizes of the lines of a panel or of a page."""
+    cells, elements = table.get("cells", {}), table.get("elements", {})
     widest = table.get("columns", 4 if columns == 8 else min(columns, len(keys)))
-    if type(captions) is not dict or not type(widest) is int:
+    if type(elements) is not dict or not type(widest) is int:
         return False
-    for key, caption in captions.items():
-        if (not re.fullmatch(r"#[1-9][0-9]{0,2}", key) or type(caption) is not dict or set(caption) - {"text", "span", "align"}
-                or not printable(caption.get("text"), 120) or caption.get("align", "left") not in ("left", "center", "right")):
+    for key, element in elements.items():
+        if (not re.fullmatch(r"#[1-9][0-9]{0,2}", key) or type(element) is not dict or set(element) - {"text", "span", "align"}
+                or not printable(element.get("text"), 120) or element.get("align", "left") not in ("left", "center", "right")):
             return False
-        span = caption.get("span", [1, 1])
+        span = element.get("span", [1, 1])
         if type(span) is not list or len(span) != 2 or not between(span[0], 1, widest) or not between(span[1], 1, 8):
             return False
-    keys = set(keys) | set(captions)
+    keys = set(keys) | set(elements)
     return (between(table.get("columns", 1), 1, columns) and type(cells) is dict
             and all(key in keys and between(at, 0, cell) for key, at in cells.items())
             and all(type(sizes) is dict and all(re.fullmatch(r"0|[1-9][0-9]{0,2}", line) and between(room, 8, size)
@@ -211,7 +211,7 @@ def check_blocks(bricks, graph, tabs):
             fail(f"Titre ou couleur de {key} invalide")
     for page, table in pages.items():
         if (not re.fullmatch(r"[0-9]|1[0-9]|2[0-4]", page) or int(page) > len(tabs) or type(table) is not dict
-                or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "captions"}
+                or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "elements"}
                 or not valid_table(table, keys, 24, 1023, 1200)):
             fail(f"Tableau de l’onglet {page} invalide")
         spans = table.get("spans", {})
@@ -250,7 +250,7 @@ def probe_points(graph, layout):
             fail(f"Mesures de {lane['name']} invalides")
         for at in sorted(at for at in wanted if at >= 0):
             op = lane["ops"][at]
-            if op["kind"] not in ("input", "laneSum") and "family" not in op:
+            if op["kind"] not in ("input", "laneSum") and ("family" not in op or op["kind"] == "laneSplit"):
                 fail(f"{lane['name']} : aucun traitement à mesurer au rang {at}")
             points.append((index, at))
     if set(chosen) - known or len(points) > 32:
@@ -342,7 +342,7 @@ def validate_layout(layout, graph, inputs):
             fail(f"Traitement absent du modèle : {family}")
         if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color", "order", "scale", "labelSize",
                                                  "labelPlace", "columns", "cells", "rowHeights", "columnWidths",
-                                                 "switch", "names", "captions"}:
+                                                 "switch", "names", "elements"}:
             fail(f"Briques du traitement {family} invalides")
         if ("label" in style and not printable(style["label"], 64)) or (
                 "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
@@ -353,7 +353,7 @@ def validate_layout(layout, graph, inputs):
             fail(f"Ordre des réglages de {family} invalide")
         if not text_style(style) or (family == "output.eq" and {"scale", "labelSize", "labelPlace", "switch", "names"} & set(style)):
             fail(f"Taille des commandes ou des libellés de {family} invalide")
-        if {"columns", "rowHeights", "columnWidths", "captions"} & set(style) and not grid.get(family):
+        if {"columns", "rowHeights", "columnWidths", "elements"} & set(style) and not grid.get(family):
             fail(f"Colonnes de {family} invalides")
         if not valid_table(style, grid.get(family, {}), 8, 255, 400):
             fail(f"Cases de {family} invalides")

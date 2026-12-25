@@ -146,7 +146,7 @@ Le JSON au format `scmixer.mixer.v3` contient `graph` (`scmixer.graph.v1`) :
 les couloirs, le programme complet de chacun dans l’ordre d’exécution avec ses
 arguments, ses destinations et la liste des SynthDefs à construire. Il contient
 aussi `layout` pour la présentation (`layout.interface` : briques, onglets,
-constantes, ordre des réglages dans `dsp[id].order`, grandes commandes dans `large`, autres tailles dans `sizes`, valeurs des constantes dans `values`, échelle, police et place des libellés dans `scale`, `labelSize` et `labelPlace`, colonnes, cases et tailles des lignes dans `dsp[id].columns`, `cells`, `rowHeights` et `columnWidths`, tableaux des onglets dans `pages`, titres et couleurs des bandes et des sorties et onglet des couloirs dans `blocks`, étiquettes dans `captions`, forme d’un seul réglage dans `shapes`, moments de mesure dans `probes`) et `model` pour l’identifiant et les deux révisions. Le workflow
+constantes, ordre des réglages dans `dsp[id].order`, grandes commandes dans `large`, autres tailles dans `sizes`, valeurs des constantes dans `values`, échelle, police et place des libellés dans `scale`, `labelSize` et `labelPlace`, colonnes, cases et tailles des lignes dans `dsp[id].columns`, `cells`, `rowHeights` et `columnWidths`, tableaux des onglets dans `pages`, titres et couleurs des bandes et des sorties et onglet des couloirs dans `blocks`, étiquettes dans `elements`, forme d’un seul réglage dans `shapes`, moments de mesure dans `probes`) et `model` pour l’identifiant et les deux révisions. Le workflow
 revalide le graphe et la maquette (`profile_data.py`), puis :
 
 1. le moteur écrit le script sclang des SynthDefs (`engine/tools/portable-sc.mjs`) ;
