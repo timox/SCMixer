@@ -63,7 +63,8 @@ jobs:
       - run: npm run format:check
         working-directory: engine
       - name: Contrat JSON des modèles portables
-        run: python3 -B experiments/qt-faust/portable/test_profile.py
+        working-directory: experiments/qt-faust/portable
+        run: python3 -B -m unittest test_profile test_bench_model test_catalog
       - name: clang-format 18 (desktop/src, desktop/tests)
         run: |
           sudo apt-get install -y clang-format-18 >/dev/null

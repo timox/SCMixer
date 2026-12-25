@@ -179,6 +179,8 @@ la compilation** active `verify_audio`. Le message d’état donne l’identifia
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
 
+La compilation directe reste un essai sans écriture dans Git. Pour publier la définition et la recompiler avec d’autres modèles, utilisez [la bibliothèque de modèles](../models/README.md).
+
 ### Renseigner le jeton GitHub
 
 ![Réglages GitHub : jeton, dépôt et branche](images/editeur-maquette-github.png)

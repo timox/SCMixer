@@ -1,13 +1,23 @@
-"""Use the four-deck fixture only for the fixed-topology timing harness."""
+"""Resolve one portable model and enforce the fixed topology of timing runs."""
 import json
 from pathlib import Path
 
+from catalog import catalog
 from profile_data import generate
 
 
 def prepare_model(inputs, out, benchmark):
     supplied = inputs.get("model", "")
     name = inputs.get("model_name", "")
+    selected = inputs.get("library")
+    if selected is not None:
+        if supplied or benchmark:
+            raise ValueError("Sélection incompatible avec un export ou un banc de mesure")
+        # Only accept a known file stem, never a path from workflow_dispatch.
+        files = catalog()
+        if selected not in files:
+            raise ValueError("Modèle absent de la bibliothèque")
+        return generate(files[selected].read_text(encoding="utf-8"), out, selected, require_export=True)
     if not benchmark:
         return generate(supplied, out, name, require_export=bool(supplied))
 

@@ -76,7 +76,7 @@ Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer 
 
 [![Éditeur de maquette : structure, propriétés d’un réglage et surface du portable](docs/images/editeur-maquette-selection.png)](docs/preparer-une-maquette-portable.md)
 
-[Préparer une maquette et tester le module](docs/preparer-une-maquette-portable.md) · [Voir la démonstration interactive](https://timox.github.io/scmixer/module/) · [Banc Linux et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
+[Essayer ou publier un modèle](models/README.md) · [Préparer une maquette et tester le module](docs/preparer-une-maquette-portable.md) · [Voir la démonstration interactive](https://timox.github.io/scmixer/module/) · [Banc Linux et limites](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
 ## SC-DSP · dictionnaire partagé
 

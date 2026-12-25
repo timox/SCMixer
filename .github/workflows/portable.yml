@@ -1,5 +1,13 @@
-name: Modèle portable SCMixer (JSON injecté)
+name: SCMixer · Essai ponctuel
 on:
+  workflow_call:
+    inputs:
+      library:
+        required: true
+        type: string
+      verify_audio:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       model_name:
@@ -18,7 +26,7 @@ on:
         description: Identifiant de suivi SCMixer
         type: string
         required: false
-run-name: Modèle portable SCMixer (JSON injecté) · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mix - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
+run-name: SCMixer · Essai ponctuel · ${{ inputs.model_name || (inputs.model && 'SCMixer DJ') || '4x2 input from Mix - 2EQ - output Master and Cue' }} · build ${{ github.run_number }} ${{ inputs.request }}
 permissions:
   contents: read
 jobs:
@@ -27,6 +35,7 @@ jobs:
     timeout-minutes: 35
     env:
       PYTHONUTF8: '1'
+      LIBRARY_MODEL: ${{ inputs.library }}
       VERIFY_AUDIO: ${{ inputs.verify_audio }}
     steps:
       - uses: actions/checkout@v4

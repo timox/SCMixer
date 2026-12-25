@@ -126,7 +126,7 @@ la compilation** active `verify_audio`. Le message d’état donne l’identifia
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
 
-Chaque exécution produit le portable pour le modèle demandé.
+Chaque essai produit le portable demandé, sans écrire dans Git. Pour publier une définition, suivez le [guide de la bibliothèque](../models/README.md).
 Sans SCMixer, GitHub CLI peut envoyer un fichier exporté s’il tient dans la limite
 de 65 535 caractères une fois minifié ; sinon, compressez-le au même format
 que le moteur. L’option `verify_audio` qualifie les sondes et le fader d’une
@@ -165,7 +165,7 @@ Sans JSON, le workflow compile le modèle Mix quatre platines de
 
 Le champ `version` du `model.json` produit par `profile_data.py` versionne le format du portable indépendamment de SCMixer (2.0.0 pour le graphe généralisé). Chaque modèle compilé est identifié par le SHA-256 de son fichier `model.json`, qui contient le graphe et la maquette. Le fichier `build.json` conserve cette empreinte, le commit, le numéro d’exécution et la tentative.
 
-Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **Modèle portable SCMixer (JSON injecté)**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le ZIP. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
+Exemple de nom dans l’archive `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42-Windows-x64.zip` : `SCMixer-4x2-input-from-Mix-2EQ-output-Master-and-Cue-2.0.0-build.42.exe`. Le numéro provient du workflow **SCMixer · Essai ponctuel**. Dans GitHub Actions, le paramètre facultatif `model_name` nomme la compilation, le programme et le ZIP. Utiliser des lettres ASCII, chiffres, espaces et tirets en commençant par une lettre ou un chiffre. Le nom est visible dans l’historique. Il ne change aucun traitement. Sans ce paramètre, le modèle intégré conserve son nom complet et un profil numérique envoyé par SCMixer garde le nom générique SCMixer DJ pour le nom du fichier et de la release. Une recompilation de cette même exécution ajoute `-r2`, puis `-r3`, etc. La version numérique Windows reste 2.0.0.42 pour ces tentatives. Ses quatre champs sont limités à 65535 par Windows.
 
 Chaque [compilation manuelle](workflows.md#modèle-maquette-et-exécutable) produit un ZIP dans **Actions → Artifacts**, sans créer de release ni de brouillon. Attendez la réussite du test de l’archive, puis extrayez le dossier entier. L’EXE a besoin des DLL de son dossier.
 

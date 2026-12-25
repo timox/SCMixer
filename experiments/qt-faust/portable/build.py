@@ -15,7 +15,9 @@ tools = json.loads(Path("win-bench/tools.json").read_text(encoding="utf-8"))
 out = Path("Mix")
 out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-inputs = event.get("inputs", {})
+# A reusable workflow receives the caller’s event, not its per-job matrix inputs.
+library = os.environ.get("LIBRARY_MODEL")
+inputs = {"library": library} if library else event.get("inputs", {})
 benchmark_requested = inputs.get("request") in ('stages', 'generic')
 graph = prepare_model(inputs, out, benchmark_requested)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.

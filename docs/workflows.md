@@ -9,7 +9,8 @@ Les workflows de `.github/workflows/` se répartissent par cible :
 | Linux | `linux-package.yml` | Paquet Linux (une distribution) | appelé par `linux.yml` et `release.yml` |
 | Windows | `windows.yml` | Installateur Windows | appelé par `release.yml` ; essai à blanc `0.0.0` sur une PR qui touche l’installateur Windows |
 | Versions | `release.yml` | Versions Windows et Linux (manuel) | manuel : Windows, Linux ou les deux à la même version |
-| Modèles portables | `portable.yml` | Modèle portable SCMixer (JSON injecté) | manuel, avec le JSON exporté par SCMixer |
+| Modèles portables | `portable.yml` | SCMixer · Essai ponctuel | manuel, avec le JSON exporté par SCMixer |
+| Modèles publiés | `portable-library.yml` | SCMixer · Modèles publiés | manuel, sélection dans `models/` |
 
 Le client SDK de TimoxVasio se construit et se teste dans le dépôt TimoxVasio.
 
@@ -132,8 +133,8 @@ Un changement de disposition marque l’exécutable précédent comme issu d’u
 
 ### Compiler plusieurs configurations
 
-Le [workflow portable](../.github/workflows/portable.yml) exécute un seul job par demande.
-Lancez-le depuis l’éditeur ou dans **Actions → Modèle portable SCMixer (JSON injecté) → Run workflow**.
+Pour un essai, le [workflow portable](../.github/workflows/portable.yml) exécute un seul job par demande sans écrire dans Git.
+Lancez-le depuis l’éditeur ou dans **Actions → SCMixer · Essai ponctuel → Run workflow**.
 Il ne se déclenche ni sur un push, ni sur une PR, ni à la sortie d’une version de SCMixer.
 
 - Pour les quatre platines avec DJ VCF, enregistrez le circuit et la maquette, puis exportez le JSON
@@ -145,6 +146,11 @@ Il ne se déclenche ni sur un push, ni sur une PR, ni à la sortie d’une versi
 - `verify_audio` ajoute un test de signal. Le job compile le graphe et l’interface, dépose le ZIP
   dans **Artifacts**, puis le télécharge dans un dossier distinct et vérifie les trois modes de lancement.
   Attendez la réussite du job avant de l’utiliser. Aucune release ni aucun brouillon ne sont créés.
+
+Pour publier un modèle, déposez volontairement l’export JSON dans [models/](../models/README.md).
+Le [workflow des modèles publiés](../.github/workflows/portable-library.yml) lit les fichiers de la révision choisie.
+Indiquez un nom, une liste séparée par des virgules ou `all`. Chaque modèle utilise le même job Windows, avec trois compilations simultanées au maximum.
+Un dossier vide ou une sélection inconnue arrête la demande avant le démarrage des machines Windows.
 
 Les définitions locales sont dans `presets/preset-<n>.json` (circuit) et
 `presets/maquettes/preset-<n>.json` (présentation) sous le dossier de données de SCMixer.

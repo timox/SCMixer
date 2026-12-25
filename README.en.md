@@ -76,7 +76,7 @@ Extract the entire archive. The Windows x64 application runs without SCMixer or 
 
 [![Layout editor: structure, properties of a setting and the module surface](docs/images/editeur-maquette-selection.png)](docs/preparer-une-maquette-portable.md)
 
-[Build guide in French](docs/preparer-une-maquette-portable.md) · [Interactive example](https://timox.github.io/scmixer/module/) · [Linux measurements and limitations](experiments/qt-faust/README.md#mesures-du-banc-linux)
+[Test or publish a model (FR)](models/README.md) · [Build guide in French](docs/preparer-une-maquette-portable.md) · [Interactive example](https://timox.github.io/scmixer/module/) · [Linux measurements and limitations](experiments/qt-faust/README.md#mesures-du-banc-linux)
 
 ## SC-DSP · shared dictionary
 
