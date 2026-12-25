@@ -26,14 +26,16 @@ benchmark_requested = inputs.get("request") in ('stages', 'generic')
 graph = prepare_model(inputs, out, benchmark_requested)
 layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
 # MIDI or OSC in the base of the maquette: SuperCollider plays, embedded with the graph and its SynthDefs.
-controlled = bool(layout.get("interface", {}).get("control", {}).get("engines"))
+# A source that is an audio file too: SuperCollider reads it, as in SCMixer.
+controlled = (bool(layout.get("interface", {}).get("control", {}).get("engines"))
+              or any("file" in lane for lane in graph["lanes"]))
 player = out.resolve()/"supercollider"/"portable"
 if controlled:
     embed(Path(tools["sclang"]).parent, player.parent)
     (player/"defs").mkdir(parents=True)
     shutil.copy2(src/"scengine"/"player.scd", player)
 # Seen as a MIDI device by the other programs: a program of its own, beside the console.
-presented = controlled and bool(layout["interface"]["control"].get("device"))
+presented = bool(layout.get("interface", {}).get("control", {}).get("device"))
 if presented:
     midi_device.build(src/"midi"/"device.cpp", Path("win-bench/midi").resolve(), out.resolve()/"midi")
 if not benchmark_requested:

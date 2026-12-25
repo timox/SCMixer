@@ -352,8 +352,9 @@ export function portableGraph(session) {
     };
     if (lane.kind === 'source') {
       const source = session.sources.find((s) => s.id === lane.sourceId);
-      if (source?.file) problems.push(`« ${label} » · Source fichier non disponible dans le portable.`);
-      entry.inputs = source ? inputChannels(source) : [];
+      // Une source fichier n'a pas d'entrée physique. Le fichier se choisit dans le portable : son chemin reste sur ce poste.
+      if (source?.file) entry.file = { loop: source.file.loop };
+      entry.inputs = source && !source.file ? inputChannels(source) : [];
       // Chaque source du portable a son port d’entrée (DevicePanel) : deux sources ne partagent aucun canal physique.
       const shared = entry.inputs.filter((c) => usedInputs.has(c));
       if (shared.length)

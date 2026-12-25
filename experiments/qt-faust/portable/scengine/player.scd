@@ -32,6 +32,7 @@ var fail, server, options, build, set, own, quit, played, wiring;
 // Contrôleurs : associations par message reçu, retours par réglage.
 var midiMap = Dictionary.new, oscMap = Dictionary.new, oscDefs = Dictionary.new, tables = Dictionary.new, positions = Dictionary.new;
 var midiOuts = List.new, deviceOut = List.new, feedback = Dictionary.new, oscReply, oscPort = 0, learning = false, silent = false;
+var files = Dictionary.new, openFile, fileTold;
 var fromUnit, toUnit, moved, publish, midiReceived, midiReady = false, midiInit, portNames, portDevice, midiSources;
 
 fail = { |text|
@@ -129,7 +130,7 @@ build = {
       switch(kind,
         \input, { node = add.(("mxp_in_" ++ lane[\width]).asSymbol, [\bus, here] ++ pairs
           ++ Array.fill(lane[\width], { |i| [("in" ++ i).asSymbol,
-            hardware.(inputs, lane[\input] + i, options.numOutputBusChannels, silence.index)] }).flat) },
+            hardware.(inputs, if(lane[\input] < 0) { inputs.size } { lane[\input] + i }, options.numOutputBusChannels, silence.index)] }).flat) },
         \dsp, { node = add.(definition.(op[1]), [\bus, here, \in, here, \out, here,
           \keyBus, if(op[9] >= 0) { lanes[op[9]][\key].index } { 0 }] ++ pairs) },
         \split, { node = add.(definition.(op[1]), [\bus, here, \low, bus[op[3]], \high, bus[op[4]]] ++ pairs) },
@@ -140,6 +141,9 @@ build = {
         \tap, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]]] ++ pairs) },
         \sum, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]], \right, bus[op[4]]] ++ pairs) },
         \select, { node = add.(definition.(op[1]), [\bus, here, \left, bus[op[3]]] ++ pairs) });
+      // Source fichier : le lecteur prend la place de ce silence (openFile).
+      if((kind == \input) and: { lane[\input] < 0 }) {
+        files[which] = (anchor: node, bus: here, width: lane[\width], turn: 0, playing: false, loop: true) };
       if(node.notNil) {
         count.do { |i|
           var name = names[first + i];
@@ -170,6 +174,76 @@ build = {
   };
   server.sync;
 };
+
+// ---- Sources fichier
+// Le fichier est lu en continu depuis le disque, à la vitesse corrigée par sa fréquence. Même lecture que dans SCMixer
+// (mxLaneFile, engine/sc/lane-splitters.scd) : un fichier mono alimente toutes les voies, un fichier plus large est replié.
+fileTold = { |which|
+  var slot = files[which];
+  ui.sendMsg('/mx/file/state', which, (slot[\position] ? 0).asFloat, (slot[\duration] ? 0).asFloat, slot[\playing].binaryValue) };
+// Ouvre un fichier à `from` secondes, ou reprend le même ailleurs. À appeler dans une routine.
+openFile = { |which, path, from|
+  var slot = files[which], turn = slot[\turn] + 1, file, channels, rate, frames, name, buffer, node, old = slot[\node], oldBuffer = slot[\buffer];
+  slot[\turn] = turn;
+  file = SoundFile.openRead(path);
+  if(file.notNil) { channels = file.numChannels; rate = file.sampleRate; frames = file.numFrames; file.close };
+  if(file.isNil or: { (channels ? 0) < 1 } or: { (frames ? 0) < 1 }) {
+    // L'ancien fichier ne reste pas jouable sous le nom du nouveau.
+    slot[\playing] = false;
+    old !? { old.free };
+    oldBuffer !? { SystemClock.sched(0.2, { oldBuffer.close; oldBuffer.free; nil }) };
+    [\node, \buffer, \path, \position, \duration].do { |key| slot.removeAt(key) };
+    ui.sendMsg('/mx/file/error', which, "Fichier illisible. Formats acceptés : WAV, AIFF, FLAC.");
+    fileTold.(which);
+  } {
+    name = ("mxp_file_" ++ channels ++ "_" ++ slot[\width]).asSymbol;
+    SynthDef(name, { |bus, buf, playing = 0, loop = 1|
+      var width = slot[\width], run = VarLag.kr(playing, 0.01, warp: \linear);
+      var sound = VDiskIn.ar(channels, buf, BufRateScale.kr(buf) * (run > 0), loop).asArray;
+      var fold = (width / channels).min(1);
+      var sig = Array.fill(width, { |i|
+        var from = (0..(channels - 1)).select { |j| (j % width) == i };
+        if(from.isEmpty) { sound[i % channels] } { from.collect { |j| sound[j] }.sum * fold } });
+      // Position : seulement pendant la lecture, pour la console qui l'affiche.
+      SendReply.kr(Impulse.kr(5) * (run > 0), '/mx/file-position', Sweep.kr(Impulse.kr(0), run > 0));
+      ReplaceOut.ar(bus, Sanitize.ar(sig) * run)
+    }).add;
+    from = from.clip(0, frames / rate);
+    buffer = Buffer.cueSoundFile(server, path, (from * rate).asInteger.min(frames - 1), channels, 65536);
+    server.sync;
+    if(slot[\turn] != turn) { buffer.close; buffer.free } {
+      node = Synth.after(slot[\anchor], name, [\bus, slot[\bus], \buf, buffer, \playing, slot[\playing].binaryValue,
+        \loop, slot[\loop].binaryValue]);
+      slot.putAll((node: node, buffer: buffer, path: path, from: from, wraps: 0, position: from, duration: frames / rate));
+      OSCdef(("file" ++ which).asSymbol, { |msg|
+        var played = slot[\from] + msg[3], whole = slot[\duration];
+        if(slot[\loop]) { slot[\wraps] = (played / whole).floor };
+        slot[\position] = played - (slot[\wraps] * whole);
+        if(slot[\position] < whole) { fileTold.(which) } {
+          // Fin du fichier : prêt à repartir du début.
+          slot[\playing] = false;
+          fork { openFile.(which, slot[\path], 0) } };
+      }, '/mx/file-position', server.addr, argTemplate: [node.nodeID]);
+      fileTold.(which);
+      old !? { old.free };
+      // Fermé après la fin du nœud qui le lit.
+      oldBuffer !? { SystemClock.sched(0.2, { oldBuffer.close; oldBuffer.free; nil }) };
+    };
+  };
+};
+own.('/mx/file/open', { |args| // couloir, chemin
+  files[args[0].asInteger] !? { |slot| slot[\playing] = false; fork { openFile.(args[0].asInteger, args[1].asString, 0) } } });
+own.('/mx/file/play', { |args| // couloir, 0 ou 1
+  files[args[0].asInteger] !? { |slot| slot[\node] !? { |node|
+    slot[\playing] = args[1].asInteger != 0;
+    node.set(\playing, slot[\playing].binaryValue);
+    fileTold.(args[0].asInteger) } } });
+own.('/mx/file/loop', { |args| // couloir, 0 ou 1
+  files[args[0].asInteger] !? { |slot|
+    slot[\loop] = args[1].asInteger != 0;
+    slot[\node] !? { |node| node.set(\loop, slot[\loop].binaryValue) } } });
+own.('/mx/file/seek', { |args| // couloir, secondes
+  files[args[0].asInteger] !? { |slot| slot[\path] !? { |path| fork { openFile.(args[0].asInteger, path, args[1].asFloat) } } } });
 
 // ---- Contrôleurs
 // Une table de 129 points par réglage, calculée par la console avec l'échelle du bouton : la course d'un contrôleur suit

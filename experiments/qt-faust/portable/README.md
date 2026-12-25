@@ -10,7 +10,7 @@ Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement
 
 ## Piloter en MIDI ou en OSC
 
-Si la maquette contient MIDI ou OSC, SuperCollider joue le modèle. Il est embarqué dans le dossier `supercollider` et n’utilise pas une installation présente sur l’ordinateur. Garder ce dossier à côté de l’exécutable. Le choix FMA, AVX2 ou x64 ne concerne alors pas le son.
+Si la maquette contient MIDI, OSC ou une source fichier, SuperCollider joue le modèle. Il est embarqué dans le dossier `supercollider` et n’utilise pas une installation présente sur l’ordinateur. Garder ce dossier à côté de l’exécutable. Le choix FMA, AVX2 ou x64 ne concerne alors pas le son.
 
 Avec l’option **Se présenter comme un périphérique MIDI**, le dossier `midi` contient `midi-device.exe` et l’interface de Windows MIDI Services (Microsoft, licence MIT). Le programme vérifie le service, publie le périphérique et relaie les messages. S’il échoue, l’onglet **Configuration** dit pourquoi et le son joue.
 

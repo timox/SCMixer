@@ -32,6 +32,10 @@ def write_plan(graph, def_controls, path, points=()):
     fixed = {i: [x for pair in d.get("fixed", {}).items() for x in (pair[0], float(pair[1]))]
              for i, d in enumerate(graph["defs"])}
     lanes = []
+    def logical(first):
+        """First logical input of a lane, -1 for an audio file."""
+        return t["inputs"][first] if first < len(t["inputs"]) else -1
+
     for kind, width, buses, first_op, op_count, first_send, send_count, first_input, mute, _, _ in t["lanes"]:
         ops = []
         for i in range(first_op, first_op + op_count):
@@ -46,7 +50,7 @@ def write_plan(graph, def_controls, path, points=()):
         for lane, physical, send_width, gain, muted, first_map, map_count in t["sends"][first_send:first_send + send_count]:
             pairs = [list(pair) for pair in t["maps"][first_map:first_map + map_count]] if first_map >= 0 else None
             sends.append([lane, physical, send_width, gain, muted, pairs])
-        lanes.append([LANES[kind], width, buses, mute, first_input, ops, sends])
+        lanes.append([LANES[kind], width, buses, mute, logical(first_input), ops, sends])
     text = ("// Généré par sc_plan.py. Ne pas modifier.\n(\n"
             f"values: #{literal([float(v) for _, v in t['values']])},\n"
             f"controls: #{literal([name for name, _ in t['values']])},\n"

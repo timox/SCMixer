@@ -2019,6 +2019,35 @@ private slots:
     }
 
     // MIDI and OSC in the base of the maquette: one message and one address per control, changed, exported, imported.
+    // A source that is an audio file has its player at the head of its strip, still in the editor.
+    void playerOfAnAudioFile()
+    {
+        auto graph = portableModel()["graph"].toObject();
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        lane["inputs"] = QJsonArray();
+        lane["file"] = QJsonObject{{"loop", true}};
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        Mixer::Options options;
+        options.graph = graph;
+        Mixer::Surface surface([] {}, options);
+        QCOMPARE(surface.files.keys(), QList<int>{0});
+        auto *player = surface.files.value(0);
+        QVERIFY(player->loops());
+        QVERIFY(!player->findChild<QPushButton *>("file-play")->isEnabled());
+        player->setFile("/musique/essai.wav");
+        player->setEngine(true);
+        player->at(65, 130, true);
+        QVERIFY(player->findChild<QPushButton *>("file-play")->isEnabled());
+        QCOMPARE(player->findChild<QLabel *>("file-time")->text(), QString("1:05 / 2:10"));
+        QCOMPARE(player->findChild<QSlider *>("file-place")->value(), 500);
+        // A file that cannot be read says so beside its name.
+        player->fail("Fichier illisible");
+        QVERIFY(!player->findChild<QLabel *>("file-error")->isHidden());
+        player->setEngine(false);
+        QVERIFY(!player->findChild<QPushButton *>("file-play")->isEnabled());
+    }
     void controllersOfTheBase()
     {
         Window window;

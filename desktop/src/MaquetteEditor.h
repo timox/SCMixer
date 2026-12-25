@@ -358,6 +358,8 @@ private:
             for (const auto &channel : lane["inputs"].toArray())
                 inputs << channel.toInt();
             QStringList channels = ranges(inputs);
+            if (lane.contains("file"))
+                channels << tr("Fichier audio");
             for (const auto &item : lane["destinations"].toArray()) {
                 const auto dest = item.toObject();
                 if (!dest.contains("physical"))

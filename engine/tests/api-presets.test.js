@@ -1130,6 +1130,19 @@ test('Contrôleurs du socle : moteurs MIDI et OSC, carte par étape, réglages d
   assert.deepEqual(migrateLayout(layout, bricks, graph).interface.control, control);
 });
 
+test('Source fichier : exportée sans entrée physique ni chemin', () => {
+  const session = fourStereoSession(emptySession());
+  const source = session.sources[0];
+  delete source.inputs;
+  source.file = { path: '/musique/privé.wav', playing: true, loop: false };
+  const { graph } = portableModel({ content: storedSession(session) });
+  const lane = graph.lanes.find((l) => l.sourceId === source.id);
+  assert.deepEqual(lane.inputs, []);
+  assert.deepEqual(lane.file, { loop: false });
+  assert.ok(!JSON.stringify(graph).includes('privé'));
+  assert.ok(graph.lanes.every((l) => l === lane || !('file' in l)));
+});
+
 test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {
   const { graph } = portableModel({ content: storedSession(fourStereoSession(emptySession())) });
   assert.ok(!portableSynthDefScript(graph.defs, 'a').includes('mxPlayed'));

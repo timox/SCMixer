@@ -128,6 +128,22 @@ et les formes restent. Les tableaux des onglets sont remplacés. Les propriété
 bus ou d’une sortie permettent aussi de choisir son onglet. Vous pouvez aussi glisser la colonne
 sur un onglet, ou sur **+**. Ses bandes, son volume et son Mix la suivent.
 
+#### Lire un fichier audio
+
+Une source **Fichier audio** de SCMixer devient un lecteur en tête de sa tranche dans le portable. Rien n’est à régler dans la
+maquette.
+
+1. Dans le portable, cliquez sur **Choisir un fichier…** ou déposez le fichier sur le lecteur. WAV, AIFF et FLAC sont lus.
+2. Choisissez une sortie et démarrez l’audio.
+3. Cliquez sur ▶. Le curseur déplace la lecture, ❙◀ revient au début et **Boucle** reprend le fichier à la fin.
+
+Le fichier n’est pas embarqué dans le portable et son chemin n’est jamais envoyé à la compilation. Le choix reste sur l’ordinateur,
+pour la même maquette. Le lecteur s’ouvre en pause.
+
+SuperCollider lit le fichier. Il est donc embarqué dans le ZIP et joue tout le portable, comme avec le MIDI ou l’OSC. L’archive est
+plus lourde et la sortie passe par ASIO, à 48 kHz. Un fichier d’une autre fréquence est rééchantillonné. Une étape **Lecteur de
+fichier** insérée au milieu d’un couloir reste refusée à la préparation.
+
 #### Ajouter le MIDI et l’OSC
 
 Dans l’onglet **Configuration** de la surface, cochez **MIDI**, **OSC** ou les deux. Le portable joue alors avec
@@ -179,7 +195,7 @@ périphérique sur cet ordinateur.
 Limites actuelles :
 
 - Sous Windows, choisir une sortie ouvre aussi celles qui la précèdent dans la liste.
-- Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI ni OSC.
+- Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI, ni OSC, ni source fichier.
 - Avec TimoxVasio, il utilise les entrées annoncées par le pilote. La demande automatique de plus de 8 entrées reste réservée
   au portable sans MIDI ni OSC.
 - N’importe quel appareil du réseau peut envoyer des commandes au port OSC. Le pare-feu Windows demande votre accord au

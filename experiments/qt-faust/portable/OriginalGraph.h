@@ -241,6 +241,11 @@ private:
                 for (int c = 0; c < width; ++c) {
                     const int logical = inputChannels[lane.inputs + c];
                     float *x = channel(bus, c);
+                    // Source read from a file by SuperCollider only.
+                    if (logical < 0) {
+                        std::fill(x, x + count, 0.f);
+                        continue;
+                    }
                     const float mul = v[op.a], add = v[op.b];
                     for (int j = 0; j < count; ++j) {
                         const float s = in[logical][j] * mul + add;

@@ -73,7 +73,13 @@ def validate_graph(graph):
         if lane["kind"] == "source":
             sources += 1
             inputs = lane.get("inputs")
-            if (type(inputs) is not list or len(inputs) != width
+            # A source that is an audio file, chosen in the portable: no physical input.
+            file = lane.get("file")
+            if file is not None:
+                if type(file) is not dict or set(file) != {"loop"} or type(file["loop"]) is not bool or inputs:
+                    fail(f"{label} : source fichier invalide")
+                inputs = []
+            elif (type(inputs) is not list or len(inputs) != width
                     or any(type(c) is not int or not 1 <= c <= LIMITS["channel"] for c in inputs)):
                 fail(f"{label} : entrées physiques invalides")
             if used & set(inputs) or len(set(inputs)) != len(inputs):

@@ -2745,7 +2745,8 @@ components:
               outputId: { type: string }
               mute: { const: true }
               busCount: { type: integer, minimum: 0, description: Bus internes en plus du bus 0 du couloir (bandes, points B). }
-              inputs: { type: array, items: { type: integer, minimum: 1 }, description: Canaux physiques lus par une source. }
+              inputs: { type: array, items: { type: integer, minimum: 1 }, description: Canaux physiques lus par une source. Vide pour une source fichier. }
+              file: { type: object, additionalProperties: false, required: [loop], properties: { loop: { type: boolean } }, description: 'Source qui lit un fichier audio, choisi dans le portable. SuperCollider joue alors le portable.' }
               sidechain: { type: [string, 'null'], description: Couloir dont l’entrée du Mix commande le compresseur d’entrée. }
               physical: { type: integer, minimum: 1 }
               bands:

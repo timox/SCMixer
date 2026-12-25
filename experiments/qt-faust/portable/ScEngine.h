@@ -41,6 +41,9 @@ public:
     std::function<void(const QString &text)> notice, log;
     // Ports that could not be opened, after each choice: empty when all of them are.
     std::function<void(const QString &ports)> opening;
+    // Reader of a lane that is an audio file: position and length in seconds, or why the file was refused.
+    std::function<void(int lane, double position, double duration, bool playing)> read;
+    std::function<void(int lane, const QString &why)> unread;
     // An output of the list was opened, or another program holds it.
     std::function<void(int output, bool done)> opened;
 
@@ -339,6 +342,10 @@ private:
                 ports(names.mid(0, a[0].toInt()), names.mid(a[0].toInt()));
             } else if (path == "/mx/midi/seen" && seen)
                 seen(a.value(0).toString(), a.value(1).toInt(), a.value(2).toInt());
+            else if (path == "/mx/file/state" && read)
+                read(a.value(0).toInt(), a.value(1).toDouble(), a.value(2).toDouble(), a.value(3).toInt() != 0);
+            else if (path == "/mx/file/error" && unread)
+                unread(a.value(0).toInt(), a.value(1).toString());
             else if (path == "/mx/midi/state" && opening)
                 opening(a.value(0).toString());
             else if (path == "/mx/notice" && notice)
