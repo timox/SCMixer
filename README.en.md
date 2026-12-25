@@ -45,7 +45,7 @@ Choose **Session → Enregistrer comme modèle → Préparer la maquette…**. S
 
 ## SC-DSP · shared dictionary
 
-SCMixer bundles the 41 effects of [SC-DSP 1.4.1](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
+SCMixer bundles the 41 effects of [SC-DSP 1.4.2](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
 
 ## Installation
 
