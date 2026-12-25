@@ -2,5 +2,13 @@
   [
     "SCMixer-0.2.43-Linux-amd64.deb",
     "002f5f20640c1141953774dfed5aeb74e54f6c2ca501ae4e4ddeb91d8d02ad38"
+  ],
+  [
+    "SCMixer-0.2.48-debian13-amd64.deb",
+    "c75ce6ccc742360b16ac501ae07cdf5e8450e7f12c4f2b72833a871ff64e91db"
+  ],
+  [
+    "SCMixer-0.2.48-ubuntu26.04-amd64.deb",
+    "0ad9f314f10ba29538f8d2d59420a2a63b551d8763ec8dc11accbdd1072e348b"
   ]
 ]
