@@ -6,6 +6,9 @@ import { writeJsonAtomic } from './atomic-file.js';
 
 export const DEFAULT_REPOSITORY = 'timox/SCMixer';
 export const DEFAULT_REF = 'main';
+export const WORKFLOW = 'portable.yml';
+/** Page des exécutions du workflow dans le dépôt réellement utilisé. */
+export const workflowRuns = (repository) => `https://github.com/${repository}/actions/workflows/${WORKFLOW}`;
 const VARIABLES = { token: 'SCMIXER_GITHUB_TOKEN', repository: 'SCMIXER_GITHUB_REPO', ref: 'SCMIXER_GITHUB_REF' };
 
 const token = z
@@ -68,6 +71,21 @@ export class GithubSettings {
     };
   }
 
+  /**
+   * Réglages d'un envoi. `target` est la destination que l'éditeur a affichée : un modèle ne part pas ailleurs si les
+   * réglages ont changé entre-temps.
+   */
+  forTarget(target) {
+    const settings = this.current();
+    if (target && (target.repository !== settings.repository || target.ref !== settings.ref))
+      throw new ApiError(
+        'GITHUB_TARGET_CHANGED',
+        codes.GITHUB_TARGET_CHANGED,
+        `La destination a changé : ${settings.repository}, branche ${settings.ref}. Vérifiez-la, puis relancez.`,
+      );
+    return settings;
+  }
+
   /** État publié par l'API : la présence du jeton, jamais sa valeur. */
   describe() {
     const { token: secret, repository: repo, ref: branch } = this.current();
@@ -75,6 +93,7 @@ export class GithubSettings {
       tokenSet: !!secret,
       repository: repo,
       ref: branch,
+      runs: workflowRuns(repo),
       environment: Object.values(VARIABLES).filter((name) => this.env[name]?.trim()),
       file: this.file,
     };

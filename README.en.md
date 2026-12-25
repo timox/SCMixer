@@ -94,7 +94,10 @@ After a successful run, download each model’s ZIP under **Artifacts**. Archive
 1. Create an independent private GitHub repository and copy the full SCMixer source tree, including `.github/workflows/`. A fork of the public repository stays public.
 2. Check the **Private** badge, enable GitHub Actions and verify that `.github/workflows/portable.yml` is on the default branch.
 3. To start a build from the editor, create a fine-grained token scoped to that repository with **Actions → Read and write**. In **Exporter → Réglages GitHub…**, enter the token, `owner/repository` and branch. [Settings and environment variable precedence (FR)](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
-4. Check the destination before sending the model. Use **Exporter → Ouvrir la compilation Windows** to follow the run in your private repository.
+4. Open the **Exporter** menu: it shows the repository and branch before anything is sent. **Lancer la compilation Windows** sends the model there and nowhere else. **Ouvrir la compilation Windows** opens the runs of that repository.
+5. Your copy does not follow SCMixer. Update it with the sources of the version you use.
+
+[SCMixer-Builder](https://github.com/timox/SCMixer-Builder) is a lighter template for a private repository. It has no workflow yet, so keep your current destination.
 
 ## SC-DSP · shared dictionary
 

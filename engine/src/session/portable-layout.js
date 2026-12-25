@@ -200,7 +200,10 @@ export const LayoutExport = LayoutRevision.extend({
     .optional(),
 });
 
-export const LayoutBuild = LayoutExport.extend({ verifyAudio: z.boolean().optional() });
+export const LayoutBuild = LayoutExport.extend({
+  verifyAudio: z.boolean().optional(),
+  target: z.strictObject({ repository: z.string().max(140), ref: z.string().max(200) }).optional(),
+});
 export const ExecutableBuild = z.object({
   model: LayoutRevision.extend({ id: z.string().regex(/^preset-[1-9]\d*$/) }),
   version: z.string().regex(/^\d+\.\d+\.\d+-build\.\d+(-r\d+)?$/),

@@ -815,7 +815,15 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     const settings = await h.call('GET', '/api/github');
     assert.deepEqual(
       { ...settings.body, file: path.basename(settings.body.file) },
-      { revision: 0, tokenSet: false, repository: 'timox/SCMixer', ref: 'main', environment: [], file: 'github.json' },
+      {
+        revision: 0,
+        tokenSet: false,
+        repository: 'timox/SCMixer',
+        ref: 'main',
+        runs: 'https://github.com/timox/SCMixer/actions/workflows/portable.yml',
+        environment: [],
+        file: 'github.json',
+      },
     );
     for (const bad of [{ token: 'a b' }, { repository: 'timox' }, { ref: '../main' }, { secret: 'x' }])
       assert.equal((await h.call('PUT', '/api/github', bad)).status, 400, JSON.stringify(bad));
@@ -829,6 +837,41 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     assert.equal((await h.call('POST', modelPath + '/build', latest)).status, 202);
     assert.match(sent[0].url, /repos\/timox\/Essai\/actions/);
     assert.equal(sent[0].options.headers.Authorization, 'Bearer jeton_enregistre');
+    assert.equal(stored.body.runs, 'https://github.com/timox/Essai/actions/workflows/portable.yml');
+    // La destination affichée avant l'envoi n'est plus celle des réglages : rien ne part.
+    sent.length = 0;
+    const shown = { repository: 'timox/Essai', ref: 'main' };
+    assert.equal((await h.call('POST', modelPath + '/build', { ...latest, target: shown })).status, 202);
+    await h.call('PUT', '/api/github', { ref: 'essais' });
+    const moved = await h.call('POST', modelPath + '/build', { ...latest, target: shown });
+    assert.equal(moved.status, 409);
+    assert.equal(moved.body.error.code, 'GITHUB_TARGET_CHANGED');
+    assert.match(moved.body.error.message, /timox\/Essai, branche essais/);
+    assert.equal(sent.length, 1);
+    // La branche choisie part à la racine de la demande.
+    assert.equal((await h.call('POST', modelPath + '/build', latest)).body.ref, 'essais');
+    assert.equal(JSON.parse(sent[1].options.body).ref, 'essais');
+    // Workflow absent d'une copie : l'erreur le dit, sans essayer un autre dépôt ni citer le jeton.
+    sent.length = 0;
+    reply = () => Response.json({ message: 'Not Found' }, { status: 404 });
+    const absent = await h.call('POST', modelPath + '/build', latest);
+    assert.equal(absent.status, 502);
+    assert.match(absent.body.error.message, /404.*timox\/Essai contient \.github\/workflows\/portable\.yml/);
+    assert.ok(!JSON.stringify(absent.body).includes('jeton_enregistre'));
+    assert.deepEqual(
+      sent.map(({ url }) => url),
+      ['https://api.github.com/repos/timox/Essai/actions/workflows/portable.yml/dispatches'],
+    );
+    reply = () => new Response(null, { status: 204 });
+    // Les variables d'environnement l'emportent, dépôt et branche compris.
+    process.env.SCMIXER_GITHUB_REPO = 'timox/Autre';
+    process.env.SCMIXER_GITHUB_REF = 'variable';
+    const forced = (await h.call('GET', '/api/github')).body;
+    assert.deepEqual([forced.repository, forced.ref], ['timox/Autre', 'variable']);
+    assert.deepEqual(forced.environment, ['SCMIXER_GITHUB_REPO', 'SCMIXER_GITHUB_REF']);
+    delete process.env.SCMIXER_GITHUB_REPO;
+    delete process.env.SCMIXER_GITHUB_REF;
+    await h.call('PUT', '/api/github', { ref: '' });
     // Un champ absent garde sa valeur, un champ vide l'efface.
     assert.equal((await h.call('PUT', '/api/github', { repository: '' })).body.tokenSet, true);
     assert.equal((await h.call('PUT', '/api/github', { token: '' })).body.tokenSet, false);
@@ -857,6 +900,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     const refused = await h.call('POST', modelPath + '/build', latest);
     assert.equal(refused.status, 502);
     assert.match(refused.body.error.message, /401 : Bad credentials.*Réglages GitHub/);
+    assert.ok(!JSON.stringify(refused.body).includes('jeton-test'));
   } finally {
     globalThis.fetch = realFetch;
     if (token === undefined) delete process.env.SCMIXER_GITHUB_TOKEN;
