@@ -4,11 +4,15 @@ import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { writeJsonAtomic } from './atomic-file.js';
 
-export const DEFAULT_REPOSITORY = 'timox/SCMixer';
+export const DEFAULT_REPOSITORY = 'timox/SCMixer-Builder';
 export const DEFAULT_REF = 'main';
 export const WORKFLOW = 'portable.yml';
 /** Page des exécutions du workflow dans le dépôt réellement utilisé. */
 export const workflowRuns = (repository) => `https://github.com/${repository}/actions/workflows/${WORKFLOW}`;
+/** Page des portables publiés dans ce dépôt. La liste entière : chaque modèle a ses propres versions. */
+export const publishedPortables = (repository) => `https://github.com/${repository}/releases`;
+// Dépôts officiels, publics : leurs artefacts contiennent le modèle et les sources.
+const OFFICIAL = ['timox/scmixer-builder', 'timox/scmixer'];
 const VARIABLES = { token: 'SCMIXER_GITHUB_TOKEN', repository: 'SCMIXER_GITHUB_REPO', ref: 'SCMIXER_GITHUB_REF' };
 
 const token = z
@@ -94,6 +98,8 @@ export class GithubSettings {
       repository: repo,
       ref: branch,
       runs: workflowRuns(repo),
+      releases: publishedPortables(repo),
+      official: OFFICIAL.includes(repo.toLowerCase()),
       environment: Object.values(VARIABLES).filter((name) => this.env[name]?.trim()),
       file: this.file,
     };

@@ -338,7 +338,7 @@ La compilation directe reste un essai sans écriture dans Git. Pour publier la d
    demandée sans jeton.
 2. **Créer un jeton sur GitHub…** ouvre la page de GitHub. Choisissez un jeton à grain fin, limité au
    dépôt qui compile, avec le droit **Actions** en lecture et écriture.
-3. Collez le jeton, vérifiez le dépôt (`timox/SCMixer` par défaut) et la branche (`main` par défaut),
+3. Collez le jeton, vérifiez le dépôt (`timox/SCMixer-Builder` par défaut) et la branche (`main` par défaut),
    puis **Enregistrer**. Aucun redémarrage n’est nécessaire.
 
 Le moteur garde ces réglages dans `%LOCALAPPDATA%\SCMixer\github.json`. **Le jeton y est écrit en
@@ -354,6 +354,25 @@ Le menu **Exporter** affiche le dépôt et la branche utilisés avant l’envoi.
 entre l’affichage et l’envoi, le moteur refuse la compilation et n’envoie rien. Quand le workflow
 `portable.yml` est absent du dépôt choisi, l’erreur le signale et aucun autre dépôt n’est essayé.
 **Ouvrir la compilation Windows** ouvre les exécutions de ce dépôt.
+
+#### Changer de dépôt de compilation
+
+Le dépôt par défaut est `timox/SCMixer-Builder` après la version 0.2.47, `timox/SCMixer` jusque-là. Un dépôt enregistré ou défini par une
+variable d’environnement est conservé, même s’il s’agit de l’ancien défaut. Pour passer au nouveau, videz le champ du dépôt dans
+**Réglages GitHub…**, puis **Enregistrer** : le jeton et la branche restent. Un jeton limité à l’ancien dépôt doit être remplacé.
+
+**Le dépôt officiel est public**, et le menu l’indique. Pour un modèle confidentiel, ou sans accès en écriture à ce dépôt,
+[créez une copie privée de SCMixer-Builder](https://github.com/timox/SCMixer-Builder/generate) et indiquez-la dans les réglages.
+
+#### Compiler, télécharger ou publier
+
+| Besoin | Où |
+| --- | --- |
+| Essayer son modèle | **Exporter → Lancer la compilation Windows**, puis **Ouvrir la compilation Windows**. L’archive expire. |
+| Télécharger un portable publié | **Exporter → Télécharger les portables publiés…** ouvre les releases du dépôt choisi, sans jeton pour un dépôt public. Catalogue officiel : [releases de SCMixer-Builder](https://github.com/timox/SCMixer-Builder/releases). |
+| Publier un portable | Release volontaire dans le dépôt qui le distribue. L’éditeur n’en crée aucune. |
+
+Une liste vide signifie qu’aucun portable n’est encore publié dans ce dépôt.
 
 Après compilation, choisissez **Exporter → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.

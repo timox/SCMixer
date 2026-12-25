@@ -4,7 +4,7 @@ Ce dossier contient uniquement les définitions que vous choisissez de publier. 
 
 ## Essayer un modèle
 
-Dans SCMixer, enregistrez la maquette puis choisissez **Exporter → Lancer la compilation Windows**. Le workflow [SCMixer · Essai ponctuel](https://github.com/timox/SCMixer/actions/workflows/portable.yml) reçoit l’export directement. Il ne modifie aucun fichier Git.
+Dans SCMixer, enregistrez la maquette puis choisissez **Exporter → Lancer la compilation Windows**. Le workflow du dépôt choisi, [SCMixer-Builder](https://github.com/timox/SCMixer-Builder/actions/workflows/portable.yml) par défaut, reçoit l’export directement. Il ne modifie aucun fichier Git.
 
 **Un essai sur un dépôt public reste accessible aux utilisateurs connectés.** Le ZIP contient le graphe, la maquette et les sources. Pour un essai confidentiel, utilisez un dépôt privé avec le même workflow.
 

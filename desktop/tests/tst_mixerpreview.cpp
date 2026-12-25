@@ -133,6 +133,14 @@ struct Bench
         };
     }
 };
+// Stands for the browser: keeps the addresses it is given.
+struct Browser : QObject
+{
+    Q_OBJECT
+public:
+    QStringList urls;
+    Q_INVOKABLE void open(const QUrl &url) { urls << url.toString(); }
+};
 // Answer of GET /api/github.
 QVariantMap destination(const QString &repository, const QString &ref)
 {
@@ -141,6 +149,8 @@ QVariantMap destination(const QString &repository, const QString &ref)
             {"repository", repository},
             {"ref", ref},
             {"runs", "https://github.com/" + repository + "/actions/workflows/portable.yml"},
+            {"releases", "https://github.com/" + repository + "/releases"},
+            {"official", repository == "timox/SCMixer-Builder"},
             {"environment", QStringList{}},
             {"file", "github.json"}};
 }
@@ -900,21 +910,22 @@ private slots:
         QVERIFY(launch->isEnabled());
         FakeTransport transport;
         FakeChannel channel;
+        Browser opened;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         auto connectEngine = [&] {
             emit channel.connected();
             emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         };
         connectEngine();
-        const auto opened = transport.requests.size();
+        const auto before = transport.requests.size();
         mixer.observeModel(api, "preset-1");
-        QCOMPARE(transport.requests.size(), opened);
+        QCOMPARE(transport.requests.size(), before);
         emit channel.disconnected();
         QVERIFY(!launch->isEnabled());
         connectEngine();
         const auto snapshot = transport.requests.size() - 1;
         QCOMPARE(transport.requests.at(snapshot).url.path(), QString("/api/models/preset-1"));
-        QCOMPARE(transport.requests.size(), opened + 3);
+        QCOMPARE(transport.requests.size(), before + 3);
         QVERIFY(!launch->isEnabled());
         const QJsonObject modelState{{"id", "preset-1"}, {"maquette", confirmed}};
         auto fresh = modelState;
@@ -941,13 +952,40 @@ private slots:
         QVERIFY(!mixer.findChild<QAction *>("open-portable-runs")->isEnabled());
         openExports(mixer);
         QVERIFY(action == MixerPreview::ModelAction::Github);
-        std::exchange(reply, {})({destination("timox/SCMixer", "main"), {}, {}});
+        auto *published = mixer.findChild<QAction *>("open-portable-releases");
+        QVERIFY(published && !published->isEnabled());
+        std::exchange(reply, {})({destination("timox/SCMixer-Builder", "main"), {}, {}});
+        // The official repository is public, and says so before anything leaves.
+        auto *shown = mixer.findChild<QAction *>("github-target");
+        QCOMPARE(shown->text(), QString("Vers timox/SCMixer-Builder · branche main · dépôt public"));
+        QVERIFY(shown->toolTip().contains("copie privée"));
+        QVERIFY(published->isEnabled() && published->toolTip().contains("timox/SCMixer-Builder"));
         // Settings saved in another window are followed.
         auto elsewhere = QJsonObject::fromVariantMap(destination("prive/Copie", "main"));
         elsewhere["revision"] = 2;
         emit channel.textReceived(
             QString::fromUtf8(QJsonDocument(QJsonObject{{"type", "github.changed"}, {"data", elsewhere}}).toJson()));
-        QCOMPARE(mixer.findChild<QAction *>("github-target")->text(), QString("Vers prive/Copie · branche main"));
+        QCOMPARE(shown->text(), QString("Vers prive/Copie · branche main"));
+        QVERIFY(shown->toolTip().isEmpty() || !shown->toolTip().contains("public"));
+        // Two pages: the trials of Actions and the published portables, both of the copy.
+        QDesktopServices::setUrlHandler("https", &opened, "open");
+        mixer.findChild<QAction *>("open-portable-runs")->trigger();
+        published->trigger();
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(opened.urls,
+                 (QStringList{"https://github.com/prive/Copie/actions/workflows/portable.yml",
+                              "https://github.com/prive/Copie/releases"}));
+        // An address that is not the page of the repository shown is not opened.
+        for (const char *bad :
+             {"http://github.com/prive/Copie/releases", "https://exemple.org/prive/Copie/releases",
+              "https://github.com/timox/SCMixer-Builder/releases", "https://x@github.com/prive/Copie/releases",
+              "https://github.com/prive/Copie/releases?token=x"}) {
+            elsewhere["revision"] = elsewhere["revision"].toInt() + 1;
+            elsewhere["releases"] = bad;
+            emit channel.textReceived(QString::fromUtf8(
+                QJsonDocument(QJsonObject{{"type", "github.changed"}, {"data", elsewhere}}).toJson()));
+            QVERIFY2(!published->isEnabled(), bad);
+        }
         launch->trigger();
         QVERIFY(action == MixerPreview::ModelAction::Build);
         QCOMPARE(request["target"].toMap()["repository"].toString(), QString("prive/Copie"));
@@ -2599,6 +2637,14 @@ private slots:
         dialog->findChild<QPushButton *>("github-save")->click();
         QVERIFY(!window.body.contains("token"));
         window.answer({{}, "VALIDATION", "Branche invalide."});
+        // Emptied on purpose, the repository alone goes back to the default one.
+        auto *repository = dialog->findChild<QLineEdit *>("github-repository");
+        QVERIFY(repository->placeholderText().contains("timox/SCMixer-Builder"));
+        repository->clear();
+        dialog->findChild<QPushButton *>("github-save")->click();
+        QCOMPARE(window.body, (QVariantMap{{"repository", ""}}));
+        window.answer({{}, "VALIDATION", "Branche invalide."});
+        repository->setText(none["repository"].toString());
         QVERIFY(dialog->findChild<QLabel *>("github-state")->text().contains("Branche invalide"));
         // A value of the environment wins: its field is locked, and named.
         dialog->findChild<QPushButton *>("github-save")->click();

@@ -1857,7 +1857,7 @@ paths:
               additionalProperties: false
               properties:
                 token: { type: string, writeOnly: true, maxLength: 512, description: Jeton à grain fin limité au dépôt, droit Actions en écriture. }
-                repository: { type: string, maxLength: 140, example: timox/SCMixer }
+                repository: { type: string, maxLength: 140, example: timox/SCMixer-Builder }
                 ref: { type: string, maxLength: 200, example: main }
       responses:
         "200":
@@ -2433,13 +2433,15 @@ components:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
     GithubSettings:
       type: object
-      required: [revision, tokenSet, repository, ref, runs, environment, file]
+      required: [revision, tokenSet, repository, ref, runs, releases, official, environment, file]
       properties:
         revision: { type: integer, minimum: 0, description: Croît à chaque enregistrement depuis le démarrage du moteur. }
         tokenSet: { type: boolean, description: Un jeton est enregistré ou défini dans l'environnement. }
-        repository: { type: string, example: timox/SCMixer }
+        repository: { type: string, example: timox/SCMixer-Builder, description: 'Dépôt utilisé : variable d’environnement, valeur enregistrée, sinon timox/SCMixer-Builder.' }
         ref: { type: string, example: main }
         runs: { type: string, description: Page des exécutions du workflow portable.yml dans ce dépôt. }
+        releases: { type: string, description: Page des portables publiés dans ce dépôt. }
+        official: { type: boolean, description: 'Dépôt officiel, public : les utilisateurs GitHub connectés peuvent télécharger les compilations, modèle et sources compris.' }
         environment: { type: array, items: { type: string }, description: Variables d'environnement définies, qui l'emportent sur le fichier. }
         file: { type: string, description: Fichier des réglages enregistrés. }
     PortableInterface:

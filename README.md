@@ -84,20 +84,22 @@ Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer 
 
 **Un essai sur un dépôt public est visible.** Les utilisateurs connectés peuvent télécharger le ZIP, qui contient le modèle et les sources. Pour un modèle confidentiel, préparez d’abord un dépôt privé.
 
-- **Essai ponctuel.** Dans la version publique 0.2.44, exportez le JSON et suivez le [guide de compilation manuelle](docs/console-mix.md#compiler-une-console-windows-depuis-scmixer). À partir de la 0.2.45, **Exporter → Lancer la compilation Windows** envoie directement le circuit et la maquette validés, sous forme de JSON compressé, au workflow [Essai ponctuel](.github/workflows/portable.yml). Aucun fichier n’est ajouté à Git. Par défaut, la cible est `timox/SCMixer`, branche `main`. Sans JSON, un lancement manuel utilise le modèle quatre platines par défaut.
+- **Essai ponctuel.** Dans la version publique 0.2.44, exportez le JSON et suivez le [guide de compilation manuelle](docs/console-mix.md#compiler-une-console-windows-depuis-scmixer). À partir de la 0.2.45, **Exporter → Lancer la compilation Windows** envoie directement le circuit et la maquette validés, sous forme de JSON compressé, au workflow `portable.yml` du dépôt choisi. Aucun fichier n’est ajouté à Git. Sans réglage enregistré, la cible est [SCMixer-Builder](https://github.com/timox/SCMixer-Builder), dépôt public, branche `main` ; jusqu’à la 0.2.47, c’est `timox/SCMixer`. Un dépôt déjà choisi est conservé. Sans JSON, un lancement manuel utilise le modèle quatre platines par défaut.
 - **Modèles publiés.** Ajoutez volontairement le JSON exporté à [models/](models/README.md). Dans **Actions → SCMixer · Modèles publiés → Run workflow**, indiquez un nom, plusieurs noms séparés par des virgules ou `all`. L’ajout du fichier ne lance aucune compilation.
 
 Après réussite, téléchargez le ZIP de chaque modèle dans **Artifacts**. Ces archives expirent selon la durée de conservation de GitHub Actions. Aucun des deux workflows ne crée de release ni de brouillon.
 
+**Télécharger un portable publié.** Les portables distribués durablement sont dans les [releases de SCMixer-Builder](https://github.com/timox/SCMixer-Builder/releases), sans jeton ni compilation. Une liste vide signifie qu’aucun portable n’y est encore publié. Dans l’éditeur, **Exporter → Télécharger les portables publiés…** ouvre les releases du dépôt choisi.
+
 ### Utiliser son propre dépôt privé
 
-1. Créez un dépôt GitHub privé indépendant et copiez-y l’intégralité des sources de SCMixer, y compris `.github/workflows/`. Un fork du dépôt public reste public.
-2. Vérifiez le badge **Private**, l’activation de GitHub Actions et la présence de `.github/workflows/portable.yml` sur la branche par défaut.
-3. Pour lancer un essai depuis l’éditeur, créez un jeton à grain fin limité à ce dépôt avec **Actions → Read and write**. Dans **Exporter → Réglages GitHub…**, saisissez le jeton, `propriétaire/dépôt` et la branche. [Réglages et priorités des variables d’environnement](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
-4. Ouvrez le menu **Exporter** : il affiche le dépôt et la branche avant l’envoi. **Lancer la compilation Windows** envoie le modèle à cette destination et à aucune autre. **Ouvrir la compilation Windows** ouvre les exécutions de ce dépôt.
-5. Votre copie ne suit pas SCMixer. Mettez-la à jour en y copiant les sources de la version que vous utilisez.
+Choisissez une copie privée pour un modèle confidentiel, ou si vous n’avez pas d’accès en écriture au dépôt officiel.
 
-[SCMixer-Builder](https://github.com/timox/SCMixer-Builder) prépare un modèle de dépôt privé plus léger. Il ne contient pas encore de workflow : gardez votre destination actuelle.
+1. Ouvrez [SCMixer-Builder → Use this template](https://github.com/timox/SCMixer-Builder/generate) et choisissez **Private**. Un fork d’un dépôt public reste public.
+2. Vérifiez le badge **Private**, l’activation de GitHub Actions et la présence de `.github/workflows/portable.yml` sur la branche par défaut.
+3. Créez un jeton à grain fin limité à ce dépôt avec **Actions → Read and write**. Dans **Exporter → Réglages GitHub…**, saisissez le jeton, `propriétaire/dépôt` et la branche. [Réglages et priorités des variables d’environnement](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
+4. Ouvrez le menu **Exporter** : il affiche le dépôt et la branche avant l’envoi. **Lancer la compilation Windows** envoie le modèle à cette destination et à aucune autre. **Ouvrir la compilation Windows** ouvre les exécutions de ce dépôt.
+5. Votre copie ne suit pas SCMixer-Builder. Mettez-la à jour selon [son guide](https://github.com/timox/SCMixer-Builder#readme).
 
 ## SC-DSP · dictionnaire partagé
 

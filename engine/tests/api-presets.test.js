@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
@@ -15,6 +16,7 @@ import {
   validatePortableLayout,
 } from '../src/session/portable-layout.js';
 import { portableSynthDefScript } from '../src/session/portable-graph.js';
+import { GithubSettings } from '../src/session/github-settings.js';
 import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
@@ -880,9 +882,11 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       {
         revision: 0,
         tokenSet: false,
-        repository: 'timox/SCMixer',
+        repository: 'timox/SCMixer-Builder',
         ref: 'main',
-        runs: 'https://github.com/timox/SCMixer/actions/workflows/portable.yml',
+        runs: 'https://github.com/timox/SCMixer-Builder/actions/workflows/portable.yml',
+        releases: 'https://github.com/timox/SCMixer-Builder/releases',
+        official: true,
         environment: [],
         file: 'github.json',
       },
@@ -947,9 +951,12 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     const built = await h.call('POST', modelPath + '/build', { ...latest, verifyAudio: true });
     assert.equal(built.status, 202, JSON.stringify(built.body));
     assert.match(built.body.request, /^scmixer-[0-9a-f]{8}$/);
-    assert.equal(built.body.runs, 'https://github.com/timox/SCMixer/actions/workflows/portable.yml');
+    assert.equal(built.body.runs, 'https://github.com/timox/SCMixer-Builder/actions/workflows/portable.yml');
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].url, 'https://api.github.com/repos/timox/SCMixer/actions/workflows/portable.yml/dispatches');
+    assert.equal(
+      sent[0].url,
+      'https://api.github.com/repos/timox/SCMixer-Builder/actions/workflows/portable.yml/dispatches',
+    );
     assert.equal(sent[0].options.headers.Authorization, 'Bearer jeton-test');
     const { ref, inputs } = JSON.parse(sent[0].options.body);
     assert.equal(ref, 'main');
@@ -993,6 +1000,51 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   await flushEvents();
   assert.deepEqual(events.at(-1).executable, { ...executable, current: false });
   assert.equal((await h.call('PUT', modelPath + '/executable', executable)).status, 409);
+});
+
+test('Destination des compilations : nouveau défaut, choix enregistrés intacts, retour volontaire', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'scmixer-github-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'github.json');
+  const builder = 'timox/SCMixer-Builder';
+  const cases = [
+    [undefined, {}, builder, 'main'],
+    [{ token: 'jeton' }, {}, builder, 'main'],
+    [{ token: 'jeton', repository: 'timox/SCMixer' }, {}, 'timox/SCMixer', 'main'],
+    [{ repository: 'timox/SCMixer', ref: 'essais' }, {}, 'timox/SCMixer', 'essais'],
+    [{ token: 'jeton', repository: 'prive/Copie', ref: 'atelier' }, {}, 'prive/Copie', 'atelier'],
+    [{ ref: 'essais' }, {}, builder, 'essais'],
+    [{ ref: 'essais' }, { SCMIXER_GITHUB_REPO: 'autre/Depot' }, 'autre/Depot', 'essais'],
+    [{ repository: 'prive/Copie' }, { SCMIXER_GITHUB_REPO: '  ' }, 'prive/Copie', 'main'],
+  ];
+  for (const [stored, env, repository, ref] of cases) {
+    fs.rmSync(file, { force: true });
+    const text = stored && JSON.stringify(stored);
+    if (text) fs.writeFileSync(file, text);
+    // Deux démarrages : lire ne réécrit rien, pas même l'ancienne valeur par défaut.
+    for (let start = 0; start < 2; start++) {
+      const now = new GithubSettings(folder, env).describe();
+      assert.deepEqual([now.repository, now.ref], [repository, ref], text);
+      assert.equal(now.releases, `https://github.com/${repository}/releases`);
+      assert.equal(now.official, /^timox\//.test(repository));
+    }
+    assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined, text);
+  }
+  const saved = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.rmSync(file, { force: true });
+  // Le jeton seul ne fige ni le défaut affiché, ni ce que l'environnement impose.
+  new GithubSettings(folder, { SCMIXER_GITHUB_REPO: 'autre/Depot', SCMIXER_GITHUB_REF: 'x' }).update({
+    token: 'jeton',
+  });
+  assert.deepEqual(saved(), { token: 'jeton' });
+  // Revenir au défaut : le dépôt seul est effacé, le jeton et la branche restent.
+  fs.writeFileSync(file, JSON.stringify({ token: 'jeton', repository: 'timox/SCMixer', ref: 'essais' }));
+  const settings = new GithubSettings(folder, {});
+  assert.equal(settings.update({ repository: '' }).repository, builder);
+  assert.deepEqual(saved(), { token: 'jeton', ref: 'essais' });
+  // Des réglages illisibles ne renvoient pas vers le dépôt par défaut.
+  fs.writeFileSync(file, '{');
+  assert.throws(() => settings.current(), /Réglages GitHub invalides/);
 });
 
 test('Maquette enregistrée avec l’ancien catalogue : familles et constantes lues avec les clés du graphe', () => {
