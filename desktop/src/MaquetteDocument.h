@@ -905,6 +905,22 @@ public:
             ui["dsp"] = dsp;
         });
     }
+    // A lane, with its bands, on another tab: Mixeur, an added one, or the next one to add.
+    bool moveBlockTo(const QString &key, int tab)
+    {
+        auto names = tabs();
+        if (key.isEmpty() || key.contains('.') || tab < 0 || tab > names.size() + 1 || tab > maxTabs)
+            return false;
+        return editUi([&](QJsonObject &ui) {
+            if (tab > names.size())
+                ui["tabs"] = QJsonArray::fromStringList(names << freeTabName());
+            auto blocks = ui["blocks"].toObject();
+            auto one = blocks[key].toObject();
+            one["tab"] = tab;
+            blocks[key] = one;
+            ui["blocks"] = blocks;
+        });
+    }
     bool addTab()
     {
         auto names = tabs();

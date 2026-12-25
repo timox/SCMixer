@@ -299,7 +299,8 @@ private:
         newTab->setObjectName("maquette-new-tab");
         newTab->setText("+");
         newTab->setAccessibleName(tr("Ajouter un onglet"));
-        newTab->setToolTip(tr("Ajouter un onglet, ou y déposer un traitement (%1 au plus)").arg(document.maxTabs));
+        newTab->setToolTip(
+            tr("Ajouter un onglet, y déposer un traitement ou un couloir (%1 au plus)").arg(document.maxTabs));
         newTab->setEnabled(document.tabs().size() < document.maxTabs);
         newTab->setAcceptDrops(true);
         newTab->installEventFilter(this);
@@ -473,8 +474,9 @@ private:
     }
     bool draggable(const Pick &part) const
     {
-        if (!blockOf(part).isEmpty())
-            return surface_->blocksOf(shownPage()).size() > 1;
+        // A lane goes to another tab or to another cell. A band stays with its lane: it only changes cells.
+        if (const auto block = blockOf(part); !block.isEmpty())
+            return !block.contains('.') || surface_->blocksOf(shownPage()).size() > 1;
         const auto *family = document.family(familyIdOf(part));
         return family && (part.kind == Pick::Family ? family->movable : document.grid(*family).contains(part.id));
     }
@@ -492,6 +494,12 @@ private:
         const auto to = grid.rects.value(blockOf(target));
         if (grid.rects.contains(blockOf(what)) && grid.rects.contains(blockOf(target)))
             sendTo(grid, blockOf(what), to.y() * grid.columns + to.x());
+    }
+    // What a tab takes: a processing that may leave its lane, or a whole lane.
+    bool changesTab(const Pick &part) const
+    {
+        const auto block = blockOf(part);
+        return block.isEmpty() ? part.kind == Pick::Family && draggable(part) : !block.contains('.');
     }
     // Tab under a drop: 0 Mixeur, then the added tabs, then the new one. The fixed pages take nothing.
     int dropTab(QObject *target, const QPoint &at) const
@@ -524,16 +532,25 @@ private:
         if (!drop->mimeData()->hasFormat(maquetteMime))
             return false;
         const auto what = Pick::decode(drop->mimeData()->data(maquetteMime));
-        const int tab = what.kind == Pick::Family && draggable(what) ? dropTab(target, drop->position().toPoint()) : -1;
+        const int tab = changesTab(what) ? dropTab(target, drop->position().toPoint()) : -1;
         // Entering the bar only opens the exchange: the tab under the pointer decides at each move.
         drop->setAccepted(tab >= 0 || event->type() == QEvent::DragEnter);
         if (event->type() == QEvent::Drop && tab >= 0)
-            moveFamily(what.id, tab);
+            blockOf(what).isEmpty() ? moveFamily(what.id, tab) : moveLane(blockOf(what), tab);
         return true;
     }
     void moveFamily(const QString &id, int tab)
     {
         if (!document.moveTo(id, tab))
+            return;
+        openAfterRedraw = tab;
+        revealing = true;
+        refresh();
+    }
+
+    void moveLane(const QString &key, int tab)
+    {
+        if (!document.moveBlockTo(key, tab))
             return;
         openAfterRedraw = tab;
         revealing = true;
@@ -2381,11 +2398,7 @@ private:
         auto *grid = new QGridLayout;
         const auto names = QStringList{tr("Mixeur")} + document.tabs();
         for (int i = 0; i < names.size(); ++i) {
-            auto *button = choice(names[i], i == document.blockTab(key), [this, key, i] {
-                document.editBlock(key, "tab", i);
-                openAfterRedraw = i;
-                refresh();
-            });
+            auto *button = choice(names[i], i == document.blockTab(key), [this, key, i] { moveLane(key, i); });
             button->setObjectName(QString("maquette-lane-tab-%1").arg(i));
             button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             grid->addWidget(button, i / 2, i % 2);
@@ -2841,7 +2854,7 @@ public:
         overlay->dragging = [this](const Pick &part) {
             auto *bar = surface_->tabWidget()->tabBar();
             for (int i = 0; i <= document.tabs().size() && i < bar->count(); ++i)
-                bar->setTabTextColor(i, part.kind == Pick::Family && draggable(part) ? colors.ok : QColor());
+                bar->setTabTextColor(i, changesTab(part) ? colors.ok : QColor());
         };
     }
 
