@@ -1935,6 +1935,49 @@ private slots:
         QVERIFY(!document.setProbes({{"s0", many}}));
     }
 
+    // One moment too many, for a spectrum as for a meter: nothing changes and the editor says why.
+    void tooManyMeasuresAreExplained()
+    {
+        const auto eq = familyOf("DJ EQ 4"), vcf = familyOf("DJ VCF");
+        Window window([&](QJsonObject &model) {
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            auto lane = lanes[0].toObject();
+            auto ops = lane["ops"].toArray();
+            const auto step = ops[opOf(portableGraph(), 0, eq)];
+            for (int i = 0; i < 33; ++i)
+                ops.append(step);
+            lane["ops"] = ops;
+            lanes[0] = lane;
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        QString said;
+        editor->message = [&](const QString &text) {
+            said = text;
+        };
+        const int first = int(portableGraph()["lanes"][0]["ops"].toArray().size());
+        QList<int> points;
+        for (int i = 0; i < 32; ++i)
+            points << first + i;
+        QVERIFY(document.setProbes({{"s0", points}}));
+        const auto kept = document.layout();
+        editor->choose({MaquettePick::Strip, "0"});
+        const auto name = QString("maquette-measure-%1").arg(first + 32);
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>(name));
+        window.preview->findChild<QCheckBox *>(name)->click();
+        QVERIFY(said.contains("32"));
+        QCOMPARE(document.layout(), kept);
+        said.clear();
+        editor->choose({MaquettePick::Family, vcf});
+        QTRY_COMPARE(window.preview->findChild<QLabel *>("maquette-title")->text(), document.titleOf(vcf));
+        window.preview->findChild<QPushButton *>("maquette-meter-add")->click();
+        QVERIFY(said.contains("32"));
+        QCOMPARE(document.layout(), kept);
+    }
+
     // One tab per lane, as the engine proposes it, and the settings of the base in a tab of their own.
     void oneTabPerLane()
     {

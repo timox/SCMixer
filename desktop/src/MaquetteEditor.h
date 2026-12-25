@@ -1338,12 +1338,16 @@ private:
     {
         if (measuredCount() > document.maxProbes) {
             document.undo();
-            if (message)
-                message(tr("Le portable mesure %1 moments au plus en cours de couloir, spectres et vumètres compris. "
-                           "Retirez-en un, ou mesurez à la fin.")
-                            .arg(document.maxProbes));
+            tooManyMeasures();
         }
         refresh();
+    }
+    void tooManyMeasures()
+    {
+        if (message)
+            message(tr("Le portable mesure %1 moments au plus en cours de couloir, spectres et vumètres compris. "
+                       "Retirez-en un, ou mesurez à la fin.")
+                        .arg(document.maxProbes));
     }
     // A new element of the library, ready to be placed.
     QJsonObject newElement(const QString &kind, const QString &table) const
@@ -2466,7 +2470,13 @@ private:
     }
     void measureAt(const QMap<QString, QList<int>> &points)
     {
-        document.setProbes(points);
+        // The document refuses a choice that is too long for the portable and stays as it was.
+        const bool same = std::all_of(points.keyBegin(), points.keyEnd(), [&](const QString &key) {
+            const auto now = document.probes(key), wanted = points[key];
+            return QSet<int>(now.begin(), now.end()) == QSet<int>(wanted.begin(), wanted.end());
+        });
+        if (!document.setProbes(points) && !same)
+            tooManyMeasures();
         checkMeasures();
     }
     void blockColor(QVBoxLayout *into, const QString &key)
