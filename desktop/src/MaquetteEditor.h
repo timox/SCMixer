@@ -1526,10 +1526,13 @@ private:
         content->layout()->activate();
         auto *bar = properties->verticalScrollBar();
         const auto *map = content->findChild<QWidget *>("maquette-cells");
-        if (place.map && map)
-            bar->setValue(map->mapTo(content, QPoint()).y() - *place.map);
-        else
-            bar->setValue(place.offset);
+        const int wanted = place.map && map ? map->mapTo(content, QPoint()).y() - *place.map : place.offset;
+        // A shorter panel could not scroll that far: it is given the height that keeps the place.
+        if (wanted > bar->maximum()) {
+            content->setMinimumHeight(wanted + properties->viewport()->height());
+            content->resize(content->width(), std::max(content->height(), content->minimumHeight()));
+        }
+        bar->setValue(wanted);
         if (place.focus.isEmpty() || content->isAncestorOf(QApplication::focusWidget()))
             return;
         if (auto *again = content->findChildren<QWidget *>(place.focus).value(place.nth)) {
