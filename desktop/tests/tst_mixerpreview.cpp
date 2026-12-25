@@ -1700,6 +1700,36 @@ private slots:
         QVERIFY(window.editor->surface()->coversControls());
     }
 
+    // A page keeps its captions when its last lane leaves, and stays valid when its table goes back to its lanes.
+    void captionsOutliveTheLanes()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1"));
+        QVERIFY(document.setColumns("page:0", 6, 8));
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"))
+                         ->columnCount(),
+                     8);
+        static_cast<MaquettePalettes::CellMap *>(window.preview->findChild<QWidget *>("maquette-cells"))
+            ->drawn(QRect(0, 1, 8, 1));
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["span"].toArray(), (QJsonArray{8, 1}));
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-cells-auto"));
+        window.preview->findChild<QPushButton *>("maquette-cells-auto")->click();
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["span"].toArray(), (QJsonArray{6, 1}));
+        QVERIFY(document.addTab());
+        for (const char *key : {"s0", "s1", "s2", "s3", "o0", "o1"})
+            document.editBlock(key, "tab", 1);
+        editor->undo();
+        editor->redo();
+        QTRY_VERIFY(editor->surface()->blocksOf(0).isEmpty());
+        QCOMPARE(editor->surface()->findChildren<QLabel *>("brick-caption").size(), 1);
+        QVERIFY(editor->surface()->tabWidget()->isTabVisible(0));
+    }
+
     // The moments measured are chosen lane by lane; the end of the lane is the standard.
     void measuresArePlaced()
     {

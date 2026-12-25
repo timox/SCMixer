@@ -1138,9 +1138,10 @@ private:
     {
         const auto chosen = bricks["pages"][QString::number(tab)].toObject();
         const auto boxes = blocksOf(tab);
-        if (chosen.isEmpty() || boxes.isEmpty())
+        // Without a lane, a page can still hold its captions.
+        if (chosen.isEmpty() || (boxes.isEmpty() && chosen["elements"].toObject().isEmpty()))
             return;
-        const auto table = Table::read(chosen, std::min(mostPageColumns, int(boxes.size())));
+        const auto table = Table::read(chosen, std::clamp(int(boxes.size()), 1, mostPageColumns));
         const auto spanOf = chosen["spans"].toObject();
         QList<QSize> spans;
         QList<int> pins;

@@ -704,28 +704,32 @@ public:
                 if (line.toInt() >= columns)
                     widths.remove(line);
             table["columnWidths"] = widths;
-            // A caption wider than the table is cut to it, and leaves a place where it would overflow.
-            auto all = table["elements"].toObject();
-            auto placed = table["cells"].toObject();
-            for (const auto &key : all.keys()) {
-                auto one = all[key].toObject();
-                auto cellsTaken = one["span"].toArray();
-                if (cellsTaken.isEmpty())
-                    continue;
-                if (cellsTaken[0].toInt() > columns)
-                    cellsTaken[0] = columns;
-                one["span"] = cellsTaken;
-                all[key] = one;
-                if (placed[key].toInt(0) % columns + cellsTaken[0].toInt() > columns)
-                    placed.remove(key);
-            }
-            table["elements"] = all;
-            table["cells"] = placed;
+            fitCaptions(table, columns);
             table["columns"] = columns;
         });
     }
-    // Back to the order of the elements, without empty line.
-    bool flow(const QString &id)
+    // A caption wider than the table is cut to it, and leaves a place where it would overflow.
+    static void fitCaptions(QJsonObject &table, int columns)
+    {
+        auto all = table["elements"].toObject();
+        auto placed = table["cells"].toObject();
+        for (const auto &key : all.keys()) {
+            auto one = all[key].toObject();
+            auto taken = one["span"].toArray();
+            if (taken.isEmpty())
+                continue;
+            if (taken[0].toInt() > columns)
+                taken[0] = columns;
+            one["span"] = taken;
+            all[key] = one;
+            if (placed[key].toInt(0) % columns + taken[0].toInt() > columns)
+                placed.remove(key);
+        }
+        table["elements"] = all;
+        table["cells"] = placed;
+    }
+    // Back to the order of the elements, without empty line. A page goes back to `columns`, one per block.
+    bool flow(const QString &id, int columns = 24)
     {
         return editTable(id, [&](QJsonObject &table) {
             const auto captions = table["elements"].toObject();
@@ -733,6 +737,8 @@ public:
                 table.remove(QLatin1String(field));
             if (isPage(id))
                 table = {{"elements", captions}};
+            if (isPage(id))
+                fitCaptions(table, columns);
         });
     }
     bool span(int tab, const QString &key, QSize cells)
