@@ -21,7 +21,7 @@ class ControlPanel : public QWidget
     QComboBox *type, *mode;
     QSpinBox *channel, *number;
     QPushButton *learn = nullptr;
-    QLabel *shared, *note;
+    QLabel *shared, *note, *portState;
     QGroupBox *chosen;
     bool filling = false;
 
@@ -179,6 +179,16 @@ public:
     {
         setObjectName("control-panel");
         map.read(from["map"].toObject());
+        // Ports saved as « device<tab>port »: the name shown now, without the device when it says the same.
+        for (const char *side : {"inputs", "outputs"}) {
+            QJsonArray names;
+            for (const auto &saved : from[side].toArray()) {
+                const auto device = saved.toString().section('\t', 0, 0), name = saved.toString().section('\t', 1);
+                names.append(name.isEmpty() || device == name ? device : device + " " + name);
+            }
+            if (from.contains(side))
+                control[side] = names;
+        }
         auto column = new QVBoxLayout(this);
         column->setContentsMargins(0, 0, 0, 0);
         auto engines = new QHBoxLayout;
@@ -210,7 +220,7 @@ public:
             list->setObjectName(list == inputs ? "control-inputs" : "control-outputs");
             list->setMaximumHeight(84);
             auto side = new QVBoxLayout;
-            side->addWidget(new QLabel(list == inputs ? tr("Entrées MIDI") : tr("Retours MIDI vers les contrôleurs")));
+            side->addWidget(new QLabel(list == inputs ? tr("Entrées MIDI") : tr("Sorties MIDI")));
             side->addWidget(list);
             portRow->addLayout(side, 1);
             connect(list, &QListWidget::itemChanged, this, [this] {
@@ -219,6 +229,12 @@ public:
             });
         }
         column->addWidget(ports);
+        portState = new QLabel;
+        portState->setObjectName("control-port-state");
+        portState->setTextFormat(Qt::PlainText);
+        portState->setWordWrap(true);
+        portState->hide();
+        column->addWidget(portState);
 
         addresses = new QWidget;
         auto addressRow = new QHBoxLayout(addresses);
@@ -383,7 +399,7 @@ public:
             + (result.unknown ? tr(" · %1 absents de cette maquette").arg(result.unknown) : QString()));
         tell();
     }
-    // Ports found by the engine, « device\tport ». One chosen before and now unplugged stays listed, and chosen.
+    // Ports found by the engine. One chosen before and now unplugged stays listed, and chosen.
     void setPorts(const QStringList &in, const QStringList &out)
     {
         filling = true;
@@ -398,8 +414,7 @@ public:
                     names << name;
             list->clear();
             for (const auto &name : std::as_const(names)) {
-                const auto label = name.section('\t', 1);
-                auto *item = new QListWidgetItem(found.contains(name) ? label : tr("%1 · absent").arg(label), list);
+                auto *item = new QListWidgetItem(found.contains(name) ? name : tr("%1 · absent").arg(name), list);
                 item->setData(Qt::UserRole, name);
                 item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
                 item->setCheckState(wanted.contains(name) ? Qt::Checked : Qt::Unchecked);
@@ -407,7 +422,13 @@ public:
         }
         filling = false;
         if (in.isEmpty() && midi->isChecked())
-            say(tr("Aucune entrée MIDI. Branchez le contrôleur, puis arrêtez et relancez l’audio."));
+            say(tr("Aucune entrée MIDI sur cet ordinateur. Après un branchement, arrêtez puis relancez l’audio."));
+    }
+    // State of the chosen ports, on its own line: other messages do not erase it, and it goes when they all open.
+    void setPortState(const QString &text)
+    {
+        portState->setText(text);
+        portState->setVisible(!text.isEmpty());
     }
     void setRunning(bool running)
     {

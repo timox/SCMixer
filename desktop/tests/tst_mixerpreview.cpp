@@ -2098,6 +2098,17 @@ private slots:
         QVERIFY(editor->surface()->coversControls());
     }
 
+    // Ports saved by the first version of the panel.
+    void savedPortsKeepTheirName()
+    {
+        const Mixer::ControlPanel panel({},
+                                        {{"inputs", QJsonArray{"Xone:K3\tXone:K3", "Interface\tEntrée 1"}},
+                                         {"outputs", QJsonArray{"TimoxVasio (2)"}}},
+                                        "Essai", false);
+        QCOMPARE(panel.state()["inputs"].toArray(), (QJsonArray{"Xone:K3", "Interface Entrée 1"}));
+        QCOMPARE(panel.state()["outputs"].toArray(), (QJsonArray{"TimoxVasio (2)"}));
+    }
+
     // OSC between the console and SuperCollider.
     void engineMessages()
     {
