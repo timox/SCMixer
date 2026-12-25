@@ -1707,7 +1707,8 @@ private:
         flow->setToolTip(tr("Chaque élément reprend la première case libre, sans ligne vide ni taille imposée"));
         connect(flow, &QPushButton::clicked, this, [this, id = grid.id] {
             line = {};
-            if (document.flow(id))
+            const int blocks = MaquetteDocument::isPage(id) ? int(surface_->blocksOf(shownPage()).size()) : 0;
+            if (document.flow(id, std::clamp(blocks, 1, Mixer::mostPageColumns)))
                 refresh();
         });
         into->addWidget(flow);

@@ -361,9 +361,16 @@ export function laneLayout(graph, bricks) {
   const tabs = [];
   const add = (wanted) => {
     const letters = [...wanted.trim()];
-    const base = letters.slice(0, 24).join('') || 'Couloir';
+    const base = letters.slice(0, 24).join('').trim() || 'Couloir';
     let label = base;
-    for (let n = 2; tabs.includes(label); n++) label = [...base].slice(0, 23 - String(n).length).join('') + ' ' + n;
+    for (let n = 2; tabs.includes(label); n++)
+      label =
+        [...base]
+          .slice(0, 23 - String(n).length)
+          .join('')
+          .trim() +
+        ' ' +
+        n;
     return tabs.push(label);
   };
   // L'onglet Entrée réunit les réglages d'entrée des couloirs, quand le modèle en a.

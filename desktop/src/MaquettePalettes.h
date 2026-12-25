@@ -376,6 +376,7 @@ public:
         setFixedHeight(header + rows * cellHeight + 2);
     }
     bool lineIsEmpty(Line which) const { return empty(which); }
+    int columnCount() const { return columns; }
     int rowCount() const { return rows; }
     QPoint centreOf(int cell) const { return rectOf({cell % columns, cell / columns, 1, 1}).center().toPoint(); }
     // Middle of a header, or of the boundary before it.

@@ -1,6 +1,6 @@
 # Créer un module autonome pour Windows · expérimental
 
-SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables, les étiquettes, les onglets par couloir, les moments de mesure et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
+SCMixer inclut l’éditeur de maquette. Le choix des valeurs figées, les palettes, la surface détachée et les réglages GitHub demandent la version 0.2.45. Les tableaux, les bandes, les variables, les étiquettes, les vumètres et les surfaces à placer, les onglets par couloir, les moments de mesure et les nouvelles formes de fader et d’interrupteur demandent la version suivante. La compilation du module Windows reste expérimentale. L’archive contient une application Windows x64 non signée, ses bibliothèques et ses sources. Extrayez tout le ZIP. Les réglages de jeu sont temporaires. Relancer le programme rétablit le modèle.
 
 [Essayer la maquette illustrative](https://timox.github.io/scmixer/module/)
 
@@ -137,7 +137,7 @@ sur cet onglet.
 une somme ou à la fin du couloir. Par défaut, seule la fin est mesurée. Dès qu’un autre moment est
 choisi, les spectres suivent l’ordre du son. **Mesurer aux mêmes moments partout** reprend ces choix
 pour les autres couloirs qui ont les mêmes traitements. Le portable accepte 32 mesures en cours de
-couloir. Une mesure lit le signal sans le modifier.
+couloir, vumètres ajoutés compris. Un spectre et un vumètre au même moment comptent une fois. Une mesure lit le signal sans le modifier.
 
 #### Palettes
 
@@ -187,9 +187,17 @@ Deux tableaux donnent leur place aux éléments :
 - **Écrire une étiquette** : tracez une ou plusieurs cases vides, double-cliquez sur une case vide ou
   utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
+- **Ajouter un vumètre** : **+ Vumètre** affiche les niveaux gauche et droit, leurs crêtes et le nombre
+  de dépassements. Choisissez des barres, des segments ou des aiguilles. Dans un panneau, il mesure
+  après le traitement, sur chaque tranche. Dans un onglet, vous choisissez le couloir et le moment.
+- **Ajouter une surface X/Y** : **+ Surface X/Y** règle deux commandes en glissant un point, une par axe.
+  Les axes acceptent tout potentiomètre ou fader du couloir. Les commandes d’origine restent affichées
+  et suivent la surface. **Maj** donne un réglage fin, un double-clic rend les valeurs du modèle.
 - **Ranger automatiquement** remet tout à la suite et retire les lignes vides.
 
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
+
+![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 
 Un coin coloré signale un élément placé. Sans tableau, les tranches se suivent sur une ligne. À
 l’intérieur d’une tranche, les traitements restent empilés dans l’ordre du son.

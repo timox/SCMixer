@@ -1347,7 +1347,7 @@ private:
         }
     }
     QSize sizeHint() const override { return {52, 160}; }
-    QSize minimumSizeHint() const override { return {18, 24}; }
+    QSize minimumSizeHint() const override { return style == Needle ? QSize(72, 72) : QSize(18, 24); }
 
 public:
     explicit Meter(const Colors &palette, Style drawn = Bars)
@@ -1502,7 +1502,7 @@ class Pad : public QWidget
         p.drawText(QRectF(0, 0, area.height(), line), Qt::AlignCenter, legend(1, area.height()));
     }
     QSize sizeHint() const override { return {176, 176}; }
-    QSize minimumSizeHint() const override { return {96, 96}; }
+    QSize minimumSizeHint() const override { return {120, 140}; }
 
 public:
     Pad(const QString &name, const Colors &palette)

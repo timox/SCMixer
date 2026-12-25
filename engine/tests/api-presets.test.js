@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startHarness } from './helpers/api-harness.js';
 import { portableModel } from '../src/session/portable.js';
-import { currentLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
+import { currentLayout, laneLayout, migrateLayout, validatePortableLayout } from '../src/session/portable-layout.js';
 import { graphConflict, graphWithValues } from '../src/session/portable-values.js';
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
@@ -1124,4 +1124,12 @@ test('Portable : un étage fixe de sortie contourné n’arrive ni dans le graph
   master.steps.find((s) => s.stage === 'eq').settings.bypass = true;
   assert.deepEqual(kinds(enabled), ['outputInfraHpf', 'outputMix', 'outputClipper']);
   assert.ok(portableModel({ content: enabled }).bricks.some((f) => f.id === 'output.clipper'));
+});
+
+test('Onglets par couloir : noms coupés sans espace final, uniques, et une seule page au-delà de 24', () => {
+  const graph = (names) => ({ lanes: names.map((name) => ({ kind: 'source', name, ops: [] })) });
+  const long = 'A'.repeat(23);
+  const { tabs } = laneLayout(graph([long + ' gauche', long + ' droite', '  ']), []).interface;
+  assert.deepEqual(tabs, [long, 'A'.repeat(22) + ' 2', 'Couloir', 'Sortie']);
+  assert.deepEqual(laneLayout(graph(Array.from({ length: 23 }, (_, i) => 'Voie ' + i)), []), {});
 });

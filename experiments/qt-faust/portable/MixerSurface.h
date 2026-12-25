@@ -836,8 +836,18 @@ private:
             }
             row->addLayout(faderColumn, 1);
         }
-        row->addWidget(meter[strip]);
-        stack->addLayout(row, 1);
+        // Beside a fader that lies down, the meter would be as low as it is: it takes a line of its own.
+        const bool low = faderOp < 0 || !shown(family + "." + faderControl)
+            || Fader::liesDown(Fader::styleOf(shapeOf(family, family + "." + faderControl, "fader")));
+        if (low) {
+            meter[strip]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            meter[strip]->setFixedHeight(44);
+            stack->addLayout(row);
+            stack->addWidget(meter[strip]);
+        } else {
+            row->addWidget(meter[strip]);
+            stack->addLayout(row, 1);
+        }
         auto switches = new QHBoxLayout;
         const auto muteName = muteKey.section(':', -1);
         if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
@@ -1211,6 +1221,7 @@ private:
     {
         const auto chosen = bricks["pages"][QString::number(tab)].toObject();
         const auto boxes = blocksOf(tab);
+        // Without a lane, a page can still hold its captions.
         if (chosen.isEmpty() || (boxes.isEmpty() && chosen["elements"].toObject().isEmpty()))
             return;
         const auto table = Table::read(chosen, std::clamp(int(boxes.size()), 1, mostPageColumns));
