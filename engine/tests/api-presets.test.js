@@ -871,7 +871,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const changed = await h.call('PUT', modelPath + '/layout', {
     ...draft,
     ...latest,
-    layout: { ...layout, interface: { ...layout.interface, knob: 'needle' } },
+    layout: { ...layout, interface: { ...layout.interface, knob: 'blade' } },
   });
   assert.equal(changed.status, 200);
   assert.deepEqual((await h.call('GET', modelPath)).body.executable, { ...executable, current: false });

@@ -8,7 +8,7 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
-const knobs = ['classic', 'drag', 'arc', 'dots', 'needle'];
+const knobs = ['classic', 'drag', 'arc', 'dots', 'needle', 'blade', 'machined', 'halo', 'slider', 'column'];
 const faders = ['classic', 'wide', 'bars', 'slim', 'led'];
 // Échelle des commandes d'un traitement, taille d'une commande dans la grille, corps et place des libellés.
 const scales = ['small', 'normal', 'medium', 'large'];

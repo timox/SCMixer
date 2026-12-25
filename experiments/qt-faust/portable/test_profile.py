@@ -171,8 +171,10 @@ class ProfileTest(unittest.TestCase):
                         op["args"]["mxVar0"] = -6
             good = dict(constants=[low], values={low: -6}, sizes={high: "wide"}, scale="large", labelSize=16,
                         labelPlace="below", dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small")})
-            generate(json.dumps(data | dict(layout=dict(interface=good))), out)
-            self.assertEqual(hex_field(out, "layoutJsonHex")["interface"], good)
+            for knob in ("classic", "blade", "machined", "halo", "slider", "column"):
+                layout = dict(interface=good | dict(knob=knob))
+                generate(json.dumps(data | dict(layout=layout)), out)
+                self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
             for bad in [dict(values={low: -3}), dict(constants=[]), dict(values={low: "x"}), dict(sizes={high: "giant"}),
                         dict(large=[high]), dict(sizes={"mix.volume": "wide"}), dict(scale="giant"), dict(labelSize=8),
                         dict(labelSize=True), dict(dsp={eq: dict(columns=7)}), dict(dsp={eq: dict(cells={"mix.balance": 0})}),

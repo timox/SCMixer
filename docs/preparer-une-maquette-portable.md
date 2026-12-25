@@ -122,6 +122,7 @@ vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
 |---|---|
 | **Couleurs de la maquette** | Six harmonies, dont une pour le daltonisme. Chaque traitement prend la couleur suivante. **Thème** les retire toutes. |
 | **Couleur d’un traitement** | Nuancier, ou **Autre…** pour une couleur libre |
+| **Forme des potentiomètres** | Dix formes. **Lame**, **Réglette** et **Colonne** se remplissent depuis leur zéro. **Halo** place la valeur au centre. **Machine** imite un bouton de console. Lame et Réglette se règlent en glissant à l’horizontale. |
 | **Taille des commandes** | Petites, normales, moyennes ou grandes, pour toute la maquette ou un traitement |
 | **Taille d’un potentiomètre** | Réduite, normale, large (deux cases), grande (deux cases sur deux) ou géante (trois sur trois) |
 | **Police des libellés** | De 10 à 24 pixels. La valeur n’est jamais plus petite que son libellé. |

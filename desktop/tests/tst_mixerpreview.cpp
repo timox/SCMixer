@@ -1475,6 +1475,50 @@ private slots:
         QCOMPARE(document.cell(keys[4]), -1);
     }
 
+    // Shapes validated on December 25, 2026: every one covers the settings, follows the hand and keeps its texts apart.
+    void readableShapes()
+    {
+        const auto graph = portableGraph();
+        const auto vcf = familyOf("DJ VCF");
+        for (const QString shape : {"blade", "machined", "halo", "slider", "column"}) {
+            const auto style = Mixer::Knob::styleOf(shape);
+            QVERIFY(style != Mixer::Knob::Classic);
+            MaquetteDocument document(portableModel()["bricks"].toArray(), {"A", "B", "C", "D"});
+            document.editUi([&](QJsonObject &ui) { ui["knob"] = shape; });
+            const auto keys = document.order(vcf);
+            document.resize(keys[0], "large");
+            document.resize(keys[1], "wide");
+            document.resize(keys[2], "huge");
+            Bench bench(graph, document.layout());
+            Mixer::Surface mixer([] {}, bench.options);
+            QVERIFY2(mixer.coversControls(), qPrintable(shape));
+            for (const auto &size : {QSize(1, 1), QSize(2, 1), QSize(2, 2), QSize(3, 3)})
+                for (const int labels : {0, 9, 24}) {
+                    Mixer::Look look;
+                    look.columns = size.width();
+                    look.rows = size.height();
+                    look.labelSize = labels;
+                    Mixer::Scale scale;
+                    scale.min = -30;
+                    scale.max = 6;
+                    scale.unit = "dB";
+                    Mixer::Knob knob("Présence", scale, -12, {}, style, look);
+                    auto &widget = static_cast<QWidget &>(knob);
+                    widget.resize(widget.sizeHint());
+                    QCOMPARE(widget.minimumSizeHint(), widget.sizeHint());
+                    QVERIFY(widget.height() >= widget.fontMetrics().height() + 12);
+                    // Towards the right for the shapes that lie down, upwards for the others.
+                    const bool flat = shape == "blade" || shape == "slider";
+                    const auto from = widget.rect().center(), to = from + (flat ? QPoint(9, 0) : QPoint(0, -9));
+                    QTest::mousePress(&widget, Qt::LeftButton, {}, from);
+                    QMouseEvent move(QEvent::MouseMove, to, widget.mapToGlobal(to), Qt::NoButton, Qt::LeftButton, {});
+                    QApplication::sendEvent(&widget, &move);
+                    QVERIFY2(knob.value() > -12, qPrintable(shape));
+                    QVERIFY(!widget.grab().isNull());
+                }
+        }
+    }
+
     void palettesPaintTheWholeMaquette()
     {
         Window window;
