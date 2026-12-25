@@ -468,8 +468,17 @@ public:
             return row ? r.top() <= at && at <= r.bottom() : r.left() <= at && at <= r.right();
         });
     }
+    // An element of several cells stands on both sides of a boundary: no line can be inserted through it.
+    static bool crossed(const Rects &rects, bool row, int at)
+    {
+        return std::any_of(rects.begin(), rects.end(), [&](const QRect &r) {
+            return row ? r.top() < at && at <= r.bottom() : r.left() < at && at <= r.right();
+        });
+    }
     bool insertLine(const QString &id, Rects rects, int columns, bool row, int at)
     {
+        if (crossed(rects, row, at))
+            return false;
         for (auto &rect : rects)
             if ((row ? rect.top() : rect.left()) >= at)
                 row ? rect.translate(0, 1) : rect.translate(1, 0);

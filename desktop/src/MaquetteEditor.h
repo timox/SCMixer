@@ -442,16 +442,19 @@ private:
         return family && (part.kind == Pick::Family ? family->movable : document.grid(*family).contains(part.id));
     }
     // Two strips dropped on each other in a plain row exchange their rank; elsewhere, the blocks exchange their cells.
-    bool dropBlock(const Pick &what, const Pick &target)
+    void dropBlock(const Pick &what, const Pick &target)
     {
         const int page = shownPage();
         if (what.kind == Pick::Strip && target.kind == Pick::Strip
-            && document.table(MaquetteDocument::pageTable(page)).isEmpty())
-            return document.moveStrip(what.id.toInt(), target.id.toInt());
+            && document.table(MaquetteDocument::pageTable(page)).isEmpty()) {
+            if (document.moveStrip(what.id.toInt(), target.id.toInt()))
+                refresh();
+            return;
+        }
         const auto grid = gridOf(page);
         const auto to = grid.rects.value(blockOf(target));
-        return grid.rects.contains(blockOf(target))
-            && document.put(grid.id, grid.rects, grid.columns, blockOf(what), to.y() * grid.columns + to.x());
+        if (grid.rects.contains(blockOf(what)) && grid.rects.contains(blockOf(target)))
+            sendTo(grid, blockOf(what), to.y() * grid.columns + to.x());
     }
     // Tab under a drop: 0 Mixeur, then the added tabs, then the new one. The fixed pages take nothing.
     int dropTab(QObject *target, const QPoint &at) const
@@ -1104,19 +1107,20 @@ private:
     using Line = MaquettePalettes::CellMap::Line;
     Line line;
     QString lineTable;
-    void refused(const Grid &grid)
+    void refused(const Grid &grid, Line which)
     {
-        if (message)
-            message(tr("Ce tableau ne peut pas s’agrandir davantage (%1 colonnes au plus).").arg(grid.most));
+        if (!message)
+            return;
+        message(MaquetteDocument::crossed(grid.rects, which.row, which.at)
+                    ? tr("Un élément de plusieurs cases traverse cet endroit. Insérez avant ou après lui.")
+                    : tr("Ce tableau ne peut pas s’agrandir davantage (%1 colonnes au plus).").arg(grid.most));
     }
-    bool sendTo(const Grid &grid, const QString &key, int cell)
+    void sendTo(const Grid &grid, const QString &key, int cell)
     {
-        const bool done = document.put(grid.id, grid.rects, grid.columns, key, cell);
-        if (done)
+        if (document.put(grid.id, grid.rects, grid.columns, key, cell))
             refresh();
         else if (message)
             message(tr("Pas assez de cases libres à cet endroit. Insérez une ligne vide, ou réduisez l’élément."));
-        return done;
     }
     Grid gridOf(const MaquetteDocument::Family &family) const
     {
@@ -1213,7 +1217,7 @@ private:
         };
         auto insert = [this, grid](Line which) {
             if (!document.insertLine(grid.id, grid.rects, grid.columns, which.row, which.at))
-                return refused(grid);
+                return refused(grid, which);
             line = which;
             lineTable = grid.id;
             refresh();
@@ -2239,7 +2243,9 @@ public:
             return droppable(what, target);
         };
         overlay->dropped = [this](const Pick &what, const Pick &target) {
-            if (!blockOf(what).isEmpty() ? dropBlock(what, target) : document.place(what.id, target.id))
+            if (!blockOf(what).isEmpty())
+                dropBlock(what, target);
+            else if (document.place(what.id, target.id))
                 refresh();
         };
         // While a processing is held, the tabs that take it stand out.

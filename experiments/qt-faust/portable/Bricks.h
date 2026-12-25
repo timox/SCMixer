@@ -267,6 +267,8 @@ private:
     Style style;
     bool large;
     Look look;
+    // Height of its row chosen in the maquette, or 0.
+    int rowHeight = 0;
 
     void paintEvent(QPaintEvent *) override
     {
@@ -645,6 +647,25 @@ private:
     // A control over several cells: dials grow with them, value boxes grow in height and take the width given.
     QSize sizeHint() const override
     {
+        auto size = freeSize();
+        if (rowHeight)
+            size.setHeight(std::max(rowHeight, lowest()));
+        return size;
+    }
+    // Least height that keeps the name, the value and a readable mark apart, with the fonts in use.
+    int lowest() const
+    {
+        const int label = lineOf(modern() ? nameText() : labelFont()), mark = 22;
+        const int value = lineOf(style == Blade ? digitsText(17) : modern() ? digitsText(14) : valueFont());
+        return style == Blade ? std::max(label, value) + 6
+            : style == Slider ? std::max(label, value) + sized(18)
+            : style == Halo   ? label + value + 2 * mark
+            : style == Arc    ? label + 2 * mark
+            : style == Drag   ? label + value + 4
+                              : label + value + mark;
+    }
+    QSize freeSize() const
+    {
         if (modern())
             return modernSize();
         const auto normal = normalSize();
@@ -671,7 +692,10 @@ private:
             ? std::min(12 * look.labelSize, QFontMetrics(labelFont()).horizontalAdvance(name) + 12) / look.columns
             : 0;
     }
-    QSize minimumSizeHint() const override { return look.labelSize || modern() ? sizeHint() : sizeHint() * .8; }
+    QSize minimumSizeHint() const override
+    {
+        return rowHeight || look.labelSize || modern() ? sizeHint() : sizeHint() * .8;
+    }
 
 public:
     Knob(const QString &title, Scale range, double start, const Colors &palette, Style shape, Look chosen = {})
@@ -685,6 +709,12 @@ public:
         setProperty("brickStyle", int(style));
         horizontal = style == Blade || style == Slider;
         setCursor(horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
+    }
+    // The control follows the height of its row, as far as its texts allow: fonts are known when it is laid out.
+    void setRowHeight(int pixels)
+    {
+        rowHeight = pixels;
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     }
 };
 

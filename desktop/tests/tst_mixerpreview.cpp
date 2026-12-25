@@ -1579,13 +1579,31 @@ private slots:
         QVERIFY(plain.layout().isEmpty());
         QVERIFY(plain.put(vcf, cells, 4, keys[0], 5));
         QCOMPARE(plain.cell(keys[2]), 3);
+        // No line goes through a control of several cells.
+        const auto kept = plain.layout();
+        QVERIFY(!plain.insertLine(vcf, cells, 4, false, 1));
+        QCOMPARE(plain.layout(), kept);
+        QVERIFY(plain.insertLine(vcf, cells, 4, false, 2));
+        QCOMPARE(plain.cell(keys[1]), 3);
+        // However low its row, a control keeps the room of its texts.
+        for (const QString shape :
+             {"classic", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column"}) {
+            Mixer::Look look;
+            look.labelSize = 24;
+            Mixer::Knob knob("Seuil", {}, .5, {}, Mixer::Knob::styleOf(shape), look);
+            knob.setRowHeight(8);
+            const int height = static_cast<QWidget &>(knob).sizeHint().height();
+            QVERIFY2(height >= QFontMetrics(look.label(knob.font(), knob.font())).height() + 6, qPrintable(shape));
+            if (shape != "blade" && shape != "slider" && shape != "arc" && shape != "drag")
+                QVERIFY2(height >= 2 * 24 + 22, qPrintable(shape));
+        }
         // A row lower than its controls draws them smaller.
-        QVERIFY(document.sizeLine(vcf, true, 0, 50));
+        QVERIFY(document.sizeLine(vcf, true, 0, 62));
         Bench bench(portableGraph(), document.layout());
         Mixer::Surface mixer([] {}, bench.options);
         for (auto *knob : mixer.findChildren<QWidget *>("brick-knob"))
             if (knob->property("brickKey") == keys[1])
-                QCOMPARE(knob->maximumHeight(), 50);
+                QCOMPARE(knob->sizeHint().height(), 62);
     }
 
     // The two panels on the left stay where the hand left them.
@@ -1740,6 +1758,15 @@ private slots:
         QVERIFY(editor->marks()->accepts({MaquettePick::Block, "s0.b0"}, {MaquettePick::Block, "s0.b1"}));
         editor->marks()->dropped({MaquettePick::Block, "s0.b0"}, {MaquettePick::Block, "s0.b1"});
         QTRY_COMPARE(cell("s0.b0"), QRect(1, 0, 1, 1));
+        // A drop without room is explained, on the surface as in the table.
+        QString said;
+        editor->message = [&](const QString &text) {
+            said = text;
+        };
+        const auto kept = document.layout();
+        editor->marks()->dropped({MaquettePick::Strip, "0"}, {MaquettePick::Strip, "2"});
+        QCOMPARE(document.layout(), kept);
+        QVERIFY(!said.isEmpty());
         // The tables follow their tabs when one is removed.
         document.addTab();
         document.addTab();

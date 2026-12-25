@@ -96,8 +96,6 @@ public:
     }
 };
 
-// Height below which a control is no longer drawn smaller.
-constexpr int lowestRow = 44;
 // Size of the window opened by the compiled console.
 constexpr QSize portableWindow{1330, 850};
 
@@ -668,10 +666,10 @@ private:
         for (qsizetype i = 0; i < placed.size(); ++i) {
             frame->grid->addWidget(placed[i], rects[i].y(), rects[i].x(), rects[i].height(), rects[i].width());
             rows = std::max(rows, rects[i].y() + rects[i].height());
-            // A row made lower than its controls draws them smaller, down to a size that stays legible.
+            // A row made lower than its controls draws them smaller, as long as their texts stay legible.
             const int height = table.rowHeights[QString::number(rects[i].y())].toInt();
             if (height && rects[i].height() == 1 && placed[i]->objectName() == "brick-knob")
-                placed[i]->setFixedHeight(std::max(height, lowestRow));
+                static_cast<Knob *>(placed[i])->setRowHeight(height);
         }
         table.size(frame->grid, rows, 48);
         for (const char *key : {"mix.cue", "output.mix.mute"})

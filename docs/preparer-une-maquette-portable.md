@@ -155,7 +155,8 @@ Deux tableaux donnent leur place aux éléments :
   le signe **+**.
 - **Régler une ligne ou une colonne** : cliquez sur son numéro. Vous pouvez changer sa hauteur ou sa
   largeur, insérer avant ou après, et la supprimer si elle est vide. Une ligne plus basse réduit ses
-  potentiomètres, jusqu’à 44 pixels. Une largeur imposée ne réduit pas une commande plus large qu’elle.
+  potentiomètres tant que leur nom et leur valeur restent lisibles. Aucune ligne ne s’insère à
+  travers un élément de plusieurs cases. Une largeur imposée ne réduit pas une commande plus large qu’elle.
 - **Occuper plusieurs cases** : dans le tableau de l’onglet, un élément peut prendre jusqu’à quatre
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
 - **Ranger automatiquement** remet tout à la suite et retire les lignes vides.
