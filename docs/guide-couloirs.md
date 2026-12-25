@@ -133,6 +133,23 @@ Dans les branches et après la somme, la sonde sélectionne par défaut les cana
 
 Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
 
+## Poser un vumètre ou une surface X/Y
+
+Les éléments de la maquette portable se trouvent aussi dans **Couloirs → Bibliothèque** :
+
+| Élément de la maquette | Dans la bibliothèque |
+| --- | --- |
+| Vumètre | **Mesures et notes → Vumètre** |
+| Spectre, spectrogramme | **Mesures et notes → Spectre et mesures**, **Spectrogramme** |
+| Étiquette | **Mesures et notes → Note sur le circuit** |
+| Surface X/Y | **Commandes → Surface X/Y** |
+
+Cliquez sur le **+** du lien voulu, puis choisissez l’élément. Il ne change pas le son.
+
+Le **vumètre** montre le niveau RMS de chaque canal et la crête de l’ensemble. Un clic ouvre toutes les mesures du point. Il est enregistré avec le modèle, comme les spectres.
+
+La **surface X/Y** règle deux paramètres d’un geste. Elle prend d’abord les deux premiers réglages du couloir. Clic droit, puis **Choisir les réglages…** pour en changer. Seuls les traitements ajoutés au couloir sont proposés. La surface et ses axes restent sur ce poste, comme les notes.
+
 ## Retrouver un effet dans la bibliothèque
 
 Dépliez un thème dans **Couloirs → Bibliothèque**. La recherche parcourt aussi les groupes repliés. En revenant dans la bibliothèque, vous retrouvez le dernier effet choisi. Pour les VST3 déjà installés, lancez une fois **Effets VST3 → Analyser les dossiers** afin de récupérer les catégories déclarées. Les effets sans thème reconnu figurent dans **VST3 · Autres**.

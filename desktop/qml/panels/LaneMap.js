@@ -150,8 +150,8 @@ function describeGroup(lanes, lane, opts) {
     function probeAfter(owner, step, parentBand, depth, previous) {
         const point = owner.id + "@" + step.id
         if (!previous) return previous
-        for (const kind of ["note", "beat"]) {
-            if (kind === "beat" ? opts?.beatPoint !== point : !opts?.notes?.[point]) continue
+        for (const kind of ["note", "beat", "pad"]) {
+            if (kind === "beat" ? opts?.beatPoint !== point : !(kind === "pad" ? opts?.pads : opts?.notes)?.[point]) continue
             const note = {id: point+"#"+kind, kind, point, after:step.id, step:null, owner:owner.id, band:parentBand, depth, hidden:false, bypassed:false}
             nodes.push(note)
             link(previous.node, previous.handle, note.id, "in", previous.through || previous.bypassed ? "bypass" : "chain",
@@ -853,7 +853,7 @@ function insertionChoices(lanes, edge, opts) {
     const owner = lanes.find(l => l.id === edge.owner)
     if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: [], spectrumPoint: null, spectrumReason: "afterStep"}
     const steps = owner.steps || []
-    const anchor = id => id.startsWith(owner.id+"@") ? id.slice(owner.id.length+1).replace(/#(note|beat)$/, "") : id
+    const anchor = id => id.startsWith(owner.id+"@") ? id.slice(owner.id.length+1).replace(/#(note|beat|pad)$/, "") : id
     const from = steps.findIndex(s => s.id === anchor(edge.source))
     let to = edge.target.startsWith(owner.id+"@") ? from+1 : steps.findIndex(s => s.id === edge.target)
     if (to < 0) to = steps.length

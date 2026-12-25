@@ -3225,7 +3225,7 @@ components:
         required: [point, mode]
         properties:
           point: { type: string, description: "Identifiant du couloir suivi de @entry ou @étape." }
-          mode: { type: string, enum: [spectrum, history] }
+          mode: { type: string, enum: [spectrum, history, meter] }
           fields: { type: array, items: { type: string } }
           channels:
             oneOf:

@@ -124,6 +124,7 @@ ColumnLayout {
             return "VST3 · " + (assignments[e.pluginId]?.theme || automaticTheme(e))
         if (e.category) return Dictionary.sectionName(e.category)
         if (["splitter","selector"].includes(e.type)) return qsTr("Routage")
+        if (e.type === "pad") return qsTr("Commandes")
         if (e.type === "beat") return qsTr("Mesures et synchronisation")
         if (e.tool && e.type !== "fixed") return qsTr("Mesures et notes")
         return qsTr("Traitements")

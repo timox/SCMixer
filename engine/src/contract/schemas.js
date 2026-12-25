@@ -454,7 +454,7 @@ export const ModelProbes = z
   .array(
     z.strictObject({
       point: z.string().regex(/^[\w.-]+@[\w.-]+$/),
-      mode: z.enum(['spectrum', 'history']),
+      mode: z.enum(['spectrum', 'history', 'meter']),
       channels: z
         .union([
           z.literal('all'),

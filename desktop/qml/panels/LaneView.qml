@@ -281,6 +281,7 @@ ColumnLayout {
         property string currentLane: ""
         property string sessionFrames: "{}"
         property string circuitNotes: "{}"
+        property string padPoints: "{}"
     }
     function resetModelProbes() {
         spectra = ({})
@@ -315,9 +316,36 @@ ColumnLayout {
     property var menuHost: laneMapCanvas?.menus ?? null
     function mapOptions(laneId) {
         return {hidden: hiddenSteps, shown: shownSteps, hideBypassedFixed: hideBypassed, showHidden: revealHidden,
-                spectrumPoints: spectrumPoints, notes: notes, beatPoint: beatPoint};
+                spectrumPoints: spectrumPoints, notes: notes, pads: pads, beatPoint: beatPoint};
     }
     readonly property var notes: readJson(mapSettings.circuitNotes)
+    // Surfaces X/Y posées sur la carte : {point: {x, y}}, chaque axe désigne un réglage par « étape/champ ».
+    readonly property var pads: readJson(mapSettings.padPoints)
+    function setPad(point, axes) {
+        const next = Object.assign({}, pads);
+        if (axes) next[point] = {x: axes.x || "", y: axes.y || ""};
+        else delete next[point];
+        mapSettings.padPoints = JSON.stringify(next);
+    }
+    // Réglages continus des traitements ajoutés d'un couloir, avec leur valeur confirmée.
+    function padChoices(row) {
+        const list = [];
+        for (const step of row?.owner.steps || []) {
+            if (!step.custom || step.type !== "processing" || step.stage === "bandCompressor") continue;
+            const descriptor = stepDescriptor(row.lane, step), settings = step.settings || {};
+            const fields = (step.variant?.controls || []).map(c => Object.assign({}, c, {key: c.name, label: c.name, type: "number", variable: true,
+                    unit: descriptor?.implementation?.parameters?.find(p => p.name === c.name)?.unit || c.unit || ""}))
+                .concat((descriptor?.fields || []).filter(f => Contract.applies(f, settings, {width: row.lane.width})));
+            for (const field of fields) {
+                const value = field.variable ? step.variant.values?.[field.key] ?? field["default"] : settings[field.key];
+                if (!["number", "integer"].includes(field.type) || !(field.max > field.min) || !Number.isFinite(value)) continue;
+                const name = field.label || field.key;
+                list.push({id: step.id + "/" + field.key, step, key: field.key, variable: field.variable === true, field, value, name,
+                           label: title(row.lane, step) + " · " + name});
+            }
+        }
+        return list;
+    }
     readonly property var spectrumPoints: readJson(probeSettings.spectrumPoints)
     // Préférences locales indépendantes des abonnements audio et de l’historique.
     readonly property var spectrumFields: readJson(probeSettings.spectrumFields)
@@ -650,6 +678,8 @@ ColumnLayout {
         const tools = [
             {type:"beat", label:qsTr("Détection de tempo · MIDI Clock et Link")},
             {type:"note", label:qsTr("Note sur le circuit")},
+            {type:"meter", label:qsTr("Vumètre · RMS et crête par canal")},
+            {type:"pad", label:qsTr("Surface X/Y · deux réglages d’un geste")},
             {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
             {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
         ].map(t => Object.assign(t, {tool:true, after}));
@@ -1063,7 +1093,12 @@ ColumnLayout {
             if (entry.type === "fixed") insertStage(row.owner.id, entry.step);
             else if (entry.type === "beat") openBeat(point);
             else if (entry.type === "note") editNote(point);
-            else setSpectrumPoint(point, entry.type === "spectrogram" ? "history" : true);
+            else if (entry.type === "pad") {
+                // Les deux premiers réglages de la suite du couloir, à changer d'un double clic sur le titre.
+                const choices = padChoices(row);
+                setPad(point, {x: choices[0]?.id, y: choices[1]?.id});
+            }
+            else setSpectrumPoint(point, entry.type === "spectrogram" ? "history" : entry.type === "meter" ? "meter" : true);
             return;
         }
         const body = {
