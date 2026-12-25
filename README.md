@@ -1,22 +1,40 @@
 # SCMixer
 
-[Démarrer](docs/guide-demarrage.md) · [Carte des couloirs](docs/guide-couloirs.md) · [Traitements](docs/traitements.md) · [Captures](docs/captures.md) · [Toute la documentation](docs/README.md)
+**Français** · [English](README.en.md)
 
-**SCMixer est une interface graphique dédiée aux traitement audio qui s'appuie sur Super Collider.** 
-SCmixer permet d'alaborer des schémas complexes de traitements soniore en tirant partie de l'architecture Super Collider.
-Ce système modulaire modelise les unités de traitement synthdef pour industrialiser lees traitements.
-LE code des synthdef est dirtecement modifiable et des définitions DSP peuvent être ajoutées.
-SCMiwer est doté d'un atelier de design intégré qui permet de transformer un circuit compexe en application portable
+[Démarrer](docs/guide-demarrage.md) · [Vue Couloirs](docs/guide-couloirs.md) · [Traitements](docs/traitements.md) · [Captures](docs/captures.md) · [Toute la documentation](docs/README.md)
+
+**SCMixer est un environnement graphique modulaire de conception, de routage et de traitement des flux audio, fondé sur SuperCollider.**
+
+Vous pouvez élaborer des circuits audio complexes sans connaître le langage de programmation de SuperCollider.
+
+SCMixer présente les unités de traitement de SuperCollider (*SynthDefs*) sous forme de composants graphiques documentés, configurables et réutilisables. Vous pouvez consulter les formules DSP, créer vos propres variantes et enrichir la bibliothèque de traitements.
+
+Un atelier de conception intégré permet aussi de transformer un circuit audio en une application Windows autonome dotée de sa propre interface graphique. Cette fonction est expérimentale.
 
 [**Télécharger SCMixer 0.2.44 pour Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux)
 
 **Linux · PipeWire** — Sous Debian 13 ou Ubuntu 26.04 amd64, [activez le dépôt APT stable](https://timox.github.io/apt/), puis lancez `sudo apt update` et `sudo apt install scmixer`. [Dépendances et installation manuelle](installer/linux/README.md)
 
+## Fonctionnalités principales
+
+- Conception graphique de circuits audio multicanaux.
+- Routage dynamique et création automatique des bus SuperCollider.
+- Traitements en série et en parallèle.
+- Bibliothèque de 41 effets DSP documentés.
+- Création et personnalisation de variantes DSP.
+- Hébergement de plug-ins VST3.
+- Analyse et mesure du signal en différents points du graphe.
+- Détection du tempo et synchronisation par horloge MIDI.
+- Enregistrement et rendu audio hors ligne.
+- Création d’applications Windows autonomes (expérimental).
+- Prise en charge d’ASIO et de WASAPI sous Windows, de PipeWire sous Linux.
+
 ## Usage
 
-LE cheminement du sin est reproduit sous forme de graphe, depuis les entrées en passant par des couloirs intermédiaires jusqu'à la sortie. LEs "bus" super Collider sont générés automatiquement, le code des synthdef est modifiable et documenté
+Dans la vue **Couloirs**, suivez le signal de chaque entrée jusqu’à ses sorties. Cliquez sur **+** sur une liaison du graphe pour y insérer un effet, puis réglez-le dans l’**Inspecteur**. SCMixer crée automatiquement les bus SuperCollider nécessaires.
 
-**Une seule carte permet théoriquement de gérer tous les traitements sonores.** Chaque couloir (*lane*) a un rôle. Le couloir d’**entrée** reçoit une source, le couloir de **transit** permet de traiter plusieurs signaux ensemble et le couloir de **sortie** les transmet au périphérique. Le transit est facultatif.
+Un couloir d’**entrée** reçoit une source. Un couloir de **transit** permet de traiter plusieurs sources ensemble. Il est facultatif. Un couloir de **sortie** envoie le signal au périphérique audio.
 
 ```mermaid
 flowchart LR
@@ -27,32 +45,34 @@ flowchart LR
     P --> C["Sortie · Cue"]
 ```
 
-[![Carte de session avec dix entrées, un transit et deux sorties](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
+[![Graphe de session avec dix entrées, un transit et deux sorties](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
 
 *Session simulée sur le banc Qt.*
 
 Les entrées gardent les sources séparées. Quatre platines de Mixxx occupent quatre couloirs, chacun avec son compresseur, et se rejoignent sur le Master. [Un compresseur par platine](docs/mixxx-timoxvasio-scmixer.md#un-compresseur-par-platine)
 
-Le transit les regroupe. Renoise et Mixxx traversent le même compresseur dans **Musique**, sans que le micro soit touché.
+Dans le graphe ci-dessus, Renoise et Mixxx traversent le même compresseur dans **Musique**, sans que le micro soit touché.
 
-Un couloir peut se diviser en branches, puis les réunir.Sur ce principe on peut simuler une [Compression parallèle](docs/guide-couloirs.md#6-compression-parallèle)
+Pour réaliser une [compression parallèle](docs/guide-couloirs.md#6-compression-parallèle), divisez un couloir en deux branches. Compressez le signal sur l’une, gardez l’autre intacte, puis mélangez les deux.
 
-Des sondes se posent sur les liaisons de la carte. Placées avant et après un effet, elles montrent s’il sature.
+Placez une sonde avant un effet et une autre après pour comparer les niveaux et repérer une saturation.
 
 SCMixer a d’abord été conçu pour router le son entre applications avec [TimoxVasio](https://github.com/timox/TimoxVasio), qui amène Mixxx et Renoise sur des entrées distinctes. La version 0.2.44 fonctionne aussi sans lui, en **ASIO direct** ou en **WASAPI direct**. Une version Linux avec **PipeWire** est testée sous Debian 13 et Ubuntu 26.04. [Modes audio](docs/asio-direct.md)
 
-## Créer un module autonome pour Windows · expérimental
+## Atelier de conception d’applications audio autonomes · expérimental
 
-Choisissez les commandes à garder sous la main et celles à figer. Par exemple, pour quatre platines, laissez les fréquences des filtres accessibles et fixez les réglages techniques. Le nombre de tranches suit les couloirs de source du modèle.
+Une fois votre circuit audio conçu, choisissez les commandes que l’utilisateur pourra manipuler. Pour quatre platines, par exemple, laissez les fréquences des filtres accessibles et figez les réglages techniques. Chaque couloir de source devient une tranche de l’application.
 
-**Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…** Après validation, exportez le JSON ou lancez la compilation GitHub Actions depuis l’éditeur. L’archive contient une application Windows x64 et ses dépendances. Elle fonctionne sans SCMixer ni SuperCollider. La traduction par FaustCollision reste expérimentale. Vérifiez le son et la charge sur votre machine avant un concert.
+Ouvrez **Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…**. Organisez les commandes, personnalisez leur apparence, puis exportez le JSON validé pour compiler le module avec GitHub Actions.
 
-À partir de la version 0.2.45, l’éditeur permet aussi de :
+Extrayez toute l’archive. L’application Windows x64 fonctionne sans SCMixer ni SuperCollider. Les VST3, le lecteur de fichier et le solo empêchent l’export. La traduction par FaustCollision reste expérimentale. Comparez le rendu avec SCMixer et vérifiez la charge sur votre machine avant un concert.
 
-- donner sa valeur à un réglage figé, sans toucher au modèle ni au son ;
-- choisir des palettes de couleurs, la taille et la place des commandes, la police des libellés et dix formes de potentiomètre ;
-- détacher la surface dans sa propre fenêtre ;
-- renseigner le jeton GitHub dans **Exporter → Réglages GitHub…**
+**Version 0.2.45 en développement.** L’éditeur propose les fonctions suivantes.
+
+- Définir la valeur d’un réglage figé sans modifier le modèle ni le son de la session.
+- Choisir une palette, la taille et la position des commandes, la police des libellés et l’une des dix formes de potentiomètre.
+- Détacher la surface de contrôle dans sa propre fenêtre.
+- Renseigner un jeton dans **Exporter → Réglages GitHub…** pour lancer la compilation depuis l’éditeur.
 
 [![Éditeur de maquette : structure, propriétés d’un réglage et surface du portable](docs/images/editeur-maquette-selection.png)](docs/preparer-une-maquette-portable.md)
 
@@ -60,7 +80,9 @@ Choisissez les commandes à garder sous la main et celles à figer. Par exemple,
 
 ## SC-DSP · dictionnaire partagé
 
-SCMixer embarque les 41 effets de [SC-DSP 1.4.2](https://github.com/timox/SC-DSP) : filtres, dynamique, saturation, modulation et traitements DJ. Les cinq égaliseurs [Mix 3](https://timox.github.io/sc-dsp/#mix3) lissent les réglages sur 12 ms. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet), dont plusieurs effets sont adaptés. [Sources et licences](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
+SCMixer 0.2.44 embarque les 41 effets de [SC-DSP 1.4.1](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json). Les cinq égaliseurs [Mix 3](https://timox.github.io/sc-dsp/#mix3) lissent les réglages sur 12 ms.
+
+La branche de développement utilise [SC-DSP 1.4.2](engine/src/contract/sc-dsp.json). Ce catalogue détaille les paramètres, les sources et les licences de chaque effet. Merci à Fredrik Olofsson (GFX) et à Mads Kjeldgaard (Sleet) pour les effets adaptés de leurs travaux.
 
 ## Installation
 
@@ -75,9 +97,22 @@ L’installeur Windows contient SuperCollider et propose Node.js s’il manque. 
 | [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4) | **Facultatif en mode direct.** Dernière version publique, pour le routage entre applications. Le minimum est **1.3.5 avec l’API 2.0**. Si votre carte son n’a pas de pilote ASIO, l’assistant de TimoxVasio permet de tester une sortie Windows avant de créer le pont WASAPI principal. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Facultatif.** Pour traiter une piste dans Renoise ou Live, **Timox SC FX Direct** fonctionne sans TimoxVasio. Pour le routage entre applications, **TimoxVasio SC FX** requiert TimoxVasio **1.3.5 ou supérieur**, l’API 2.0 et le transport v10. |
 
-SCMixer inclut SuperCollider. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
+Sous Windows, SCMixer inclut SuperCollider. Sous Linux, APT installe SuperCollider depuis les dépôts de la distribution. Les deux effets SC-VST nécessitent une installation séparée de **SuperCollider 3.14.1 x64**.
 
 ## Architecture
+
+| Composant | Rôle |
+|---|---|
+| Vue Couloirs | Construire le graphe et suivre le trajet du signal. |
+| Bibliothèque DSP | Choisir les traitements à insérer. |
+| Dictionnaire DSP | Consulter les formules et les paramètres des effets. |
+| Inspecteur | Régler le traitement sélectionné. |
+| Sondes | Mesurer le signal en différents points du graphe. |
+| Atelier de conception | Créer l’interface d’une application autonome. |
+| Moteur SuperCollider | Exécuter les traitements audio. |
+| API HTTP et WebSocket | Envoyer les commandes et suivre les changements d’état. |
+
+### Sous Windows
 
 ```mermaid
 flowchart LR

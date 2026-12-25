@@ -1,16 +1,40 @@
 # SCMixer
 
-[Get started](docs/guide-demarrage.md) · [Lane map](docs/guide-couloirs.md) · [Processing](docs/traitements.md) · [Screenshots](docs/captures.md) · [All documentation](docs/README.md)
+[Français](README.md) · **English**
 
-**SCMixer is an audio mixing and processing console designed primarily for Windows.** You describe audio circuits channel by channel, building on SuperCollider buses and assigning DSP or VST3 processing to them. It is therefore a graphical layer for manipulating SuperCollider definitions that makes routing easier.
+[Get started](docs/guide-demarrage.md) · [Lanes view](docs/guide-couloirs.md) · [Processing](docs/traitements.md) · [Screenshots](docs/captures.md) · [All documentation](docs/README.md)
+
+**SCMixer is a modular graphical environment for designing, routing and processing audio with SuperCollider.**
+
+You can build complex audio signal chains without knowing the SuperCollider programming language.
+
+SCMixer presents SuperCollider processing units (*SynthDefs*) as documented, configurable and reusable graphical components. You can inspect DSP formulas, create your own variants and expand the processing library.
+
+The built-in design workspace can also turn a signal chain into a standalone Windows application with its own graphical interface. This feature is experimental.
 
 [**Download SCMixer 0.2.44 for Windows**](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux)
 
 **Linux · PipeWire** — On Debian 13 or Ubuntu 26.04 amd64, [enable stable APT](https://timox.github.io/apt/), then run `sudo apt update` and `sudo apt install scmixer`. [Dependencies and manual installation](installer/linux/README.md)
 
+## Key features
+
+- Visual design of multichannel audio signal chains.
+- Dynamic routing and automatic creation of SuperCollider buses.
+- Serial and parallel processing.
+- A library of 41 documented DSP effects.
+- Custom DSP variants.
+- VST3 plug-in hosting.
+- Signal analysis and measurement at multiple points in the graph.
+- Tempo detection and MIDI clock synchronization.
+- Recording and offline audio rendering.
+- Standalone Windows application design (experimental).
+- ASIO and WASAPI on Windows, PipeWire on Linux.
+
 ## Usage
 
-**In theory, a single map can handle all audio processing.** Each lane has a role. The **input** lane receives a source, the **transit** lane lets you process several signals together and the **output** lane sends them to the device. The transit lane is optional.
+In the **Couloirs** (Lanes) view, trace the signal from each input to its outputs. Click **+** on a connection in the graph to insert an effect, then adjust it in the **Inspecteur** (Inspector). SCMixer creates the required SuperCollider buses automatically.
+
+An **input** lane receives a source. An optional **transit** lane lets you process several sources together. An **output** lane sends the signal to the audio device.
 
 ```mermaid
 flowchart LR
@@ -21,32 +45,34 @@ flowchart LR
     P --> C["Output · Cue"]
 ```
 
-[![Session map with ten inputs, one transit lane and two outputs](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
+[![Session graph with ten inputs, one transit lane and two outputs](docs/images/scmixer-carte-session.png)](docs/images/scmixer-carte-session.png)
 
 *Session simulated on the Qt test bench.*
 
 Inputs keep the sources separate. Four Mixxx decks occupy four lanes, each with its own compressor, and come together on the Master. [One compressor per deck](docs/mixxx-timoxvasio-scmixer.md#un-compresseur-par-platine)
 
-The transit lane groups them. Renoise and Mixxx go through the same compressor in **Music**, without affecting the mic.
+In the diagram above, Renoise and Mixxx go through the same compressor in **Music**, without affecting the mic.
 
-A lane can split into branches, then bring them back together. On this principle you can simulate [parallel compression](docs/guide-couloirs.md#6-compression-parallèle)
+For [parallel compression](docs/guide-couloirs.md#6-compression-parallèle), split a lane into two branches. Compress one branch, leave the other dry, then mix them back together.
 
-Probes are placed on the map’s connections. Placed before and after an effect, they show whether it saturates.
+Place probes before and after an effect to compare levels and check for clipping.
 
 SCMixer was first designed to route audio between applications with [TimoxVasio](https://github.com/timox/TimoxVasio), which brings Mixxx and Renoise in on separate inputs. Version 0.2.44 also works without it, in **direct ASIO** or **direct WASAPI**. A Linux version with **PipeWire** is tested on Debian 13 and Ubuntu 26.04. [Audio modes](docs/asio-direct.md)
 
-## Build a standalone Windows module · experimental
+## Design workspace for standalone audio applications · experimental
 
-Design a control surface for a saved model. For example, expose the filter frequency of the four decks and lock technical settings. Each source lane becomes one strip. Buses and outputs follow the model.
+Once you have built a signal chain, choose which controls the user can adjust. For example, expose the filter frequencies of four decks and lock the technical settings. Each source lane becomes one channel strip in the application.
 
-Choose **Session → Enregistrer comme modèle → Préparer la maquette…**. Save the layout, then export the validated JSON or start the GitHub Actions build from the editor. Extract the entire archive. The Windows x64 application runs without SCMixer or SuperCollider. FaustCollision translation is experimental. Check audio and CPU load on your machine before a show.
+Open **Couloirs → Session → Enregistrer comme modèle → Préparer la maquette…**. Arrange the controls, customize their appearance and export the validated JSON to build the module with GitHub Actions.
 
-From version 0.2.45, the editor also lets you:
+Extract the entire archive. The Windows x64 application runs without SCMixer or SuperCollider. VST3 plug-ins, the file player and solo prevent export. FaustCollision translation is experimental. Compare the sound with SCMixer and check CPU load on your machine before a show.
 
-- set the value of a locked setting without changing the model or its sound;
-- choose colour palettes, control sizes and positions, label font sizes and ten knob styles;
-- detach the control surface into its own window;
-- enter the GitHub token in **Exporter → Réglages GitHub…**
+**Version 0.2.45 is in development.** The updated editor adds the following options.
+
+- Set a locked control’s value without changing the model or the session audio.
+- Choose a palette, control sizes and positions, label fonts and one of ten knob styles.
+- Detach the control surface into its own window.
+- Enter a token in **Exporter → Réglages GitHub…** to start a build from the editor.
 
 [![Layout editor: structure, properties of a setting and the module surface](docs/images/editeur-maquette-selection.png)](docs/preparer-une-maquette-portable.md)
 
@@ -54,7 +80,9 @@ From version 0.2.45, the editor also lets you:
 
 ## SC-DSP · shared dictionary
 
-SCMixer bundles the 41 effects of [SC-DSP 1.4.2](https://github.com/timox/SC-DSP): filters, dynamics, saturation, modulation and DJ processing. The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet), several of whose effects are adapted here. [Sources and licenses](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
+SCMixer 0.2.44 ships with all 41 effects from [SC-DSP 1.4.1](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json). The five [Mix 3](https://timox.github.io/sc-dsp/#mix3) EQs smooth controls over 12 ms.
+
+The development branch uses [SC-DSP 1.4.2](engine/src/contract/sc-dsp.json). The catalogue lists parameters, sources and licenses for each effect. Thanks to Fredrik Olofsson (GFX) and Mads Kjeldgaard (Sleet) whose work inspired several adaptations.
 
 ## Installation
 
@@ -69,9 +97,22 @@ The Windows installer contains SuperCollider and offers Node.js if it is missing
 | [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4) | **Optional in direct mode.** Latest public version, for routing between applications. The minimum is **1.3.5 with API 2.0**. If your audio interface has no ASIO driver, the TimoxVasio assistant lets you test a Windows output before creating the main WASAPI bridge. |
 | [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) | **Optional.** To process a track in Renoise or Live, **Timox SC FX Direct** works without TimoxVasio. For routing between applications, **TimoxVasio SC FX** requires TimoxVasio **1.3.5 or later**, API 2.0 and transport v10. |
 
-SCMixer includes SuperCollider. Both SC-VST effects require a separate installation of **SuperCollider 3.14.1 x64**.
+SCMixer bundles SuperCollider on Windows. On Linux, APT installs SuperCollider from the distribution’s repositories. Both SC-VST effects require a separate installation of **SuperCollider 3.14.1 x64**.
 
 ## Architecture
+
+| Component | Role |
+|---|---|
+| Lanes view | Build the graph and trace the signal path. |
+| DSP library | Choose processors to insert. |
+| DSP dictionary | Inspect effect formulas and parameters. |
+| Inspector | Adjust the selected processor. |
+| Probes | Measure the signal at different points in the graph. |
+| Design workspace | Create the interface for a standalone application. |
+| SuperCollider engine | Run audio processing. |
+| HTTP API and WebSocket | Send commands and track state changes. |
+
+### Windows
 
 ```mermaid
 flowchart LR
