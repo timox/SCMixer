@@ -1522,11 +1522,6 @@ public:
         for (auto *shown : pointMeters.value(point))
             shown->feed(frame.left, frame.right, frame.peak);
     }
-    void feedPoint(int point, const StereoProbe::Frame &frame)
-    {
-        if (auto *shown = pointScope.value(point))
-            shown->feed(frame);
-    }
     void resetMeters()
     {
         for (auto *m : std::as_const(meter))
