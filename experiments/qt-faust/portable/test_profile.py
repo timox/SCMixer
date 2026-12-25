@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graph_data import build_tables
+from lean import narrow, once_per_block
 from profile_data import DEFAULT_MODEL, families, probe_points, stored_values, generate
 from sc_plan import write_plan
 from version import stamp
@@ -273,6 +274,55 @@ class ProfileTest(unittest.TestCase):
         self.assertIn("lane-src-1:send1:mute", t["keys"])
         # The Cue send of each deck starts muted, as in the model.
         self.assertEqual(t["values"][t["keys"].index("lane-src-1:send1:mute")][1], 1.0)
+
+    def test_bands_on_their_own_pair(self):
+        tap = lambda bus, left, pair, **more: dict(kind="laneTap", bus=bus, left=left, args=dict(pairIndex=pair, **more))
+        step = lambda bus, index=0, kind="lpLPF": {"kind": kind, "bus": bus, "def": index, "args": {}}
+
+        def lane(*bands, last=1, formula="BLowPass.ar(dry, hz.clip(20, 20000), 1.4e0)"):
+            ops = [dict(kind="input", bus=0), tap(0, 1, 1), tap(0, 2, 2), *bands, dict(kind="laneSum", bus=0, left=1, right=2)]
+            ops += [tap(0, 0, last)] if last is not None else []
+            return dict(defs=[dict(name="mx_variant_a_b_8", width=8, variant=dict(formula=formula, controls=[dict(name="hz")])), dict(name="mx_mix_8", width=8)],
+                        lanes=[dict(width=8, ops=ops + [step(0, 1, "mix")])])
+
+        result = narrow(lane(step(1), dict(kind="laneMeter", bus=1), step(2)))
+        self.assertEqual([(d["name"], d["width"]) for d in result["defs"]], [("mx_mix_8", 8), ("mx_variant_a_b_2", 2)])
+        self.assertEqual([op["def"] for op in result["lanes"][0]["ops"] if "def" in op], [1, 1, 0])
+        # Every channel of the sum is heard, or a band carries them all: nothing changes.
+        for graph in (lane(step(1), step(2), last=None), lane(step(1), step(2), last=0), lane(step(1), step(2), last=-1)):
+            before = copy.deepcopy(graph)
+            self.assertEqual(narrow(graph), before)
+        # Phases spread over the channels, or their mean: a step on two channels would sound otherwise.
+        for formula in ("SinOsc.ar(hz, (0..input.asArray.size - 1)) * dry", "dry - Mix.ar(dry)", "dry.size * dry", "dry[0] * hz"):
+            graph = lane(step(1), step(2), formula=formula)
+            before = copy.deepcopy(graph)
+            self.assertEqual(narrow(graph), before)
+        # A channel-wise step, then a mean of the channels it leaves: both keep their width. The other band does not wait.
+        mixed = lane(step(1), step(1, 2), step(2))
+        mixed["defs"].append(dict(name="mx_variant_w_8", width=8, variant=dict(formula="dry.asArray.mean")))
+        self.assertEqual([(op["bus"], mixed["defs"][op["def"]]["width"]) for op in narrow(mixed)["lanes"][0]["ops"] if "def" in op],
+                         [(1, 8), (1, 8), (2, 2), (0, 8)])
+        whole = lane(step(1))
+        whole["lanes"][0]["ops"][1]["args"]["pairIndex"] = 0
+        before = copy.deepcopy(whole)
+        self.assertEqual(narrow(whole), before)
+
+    def test_functions_once_per_block(self):
+        code = '''void compute() {
+		for (int i0 = 0; i0 < count; i0 = i0 + 1) {
+			int iTemp0 = iRec1[1] % 64;
+			int iTemp1 = iTemp0 == 0;
+			float fElse24 = fmaf(3e+01f, std::pow(666.6667f, fRec19[0]), 0.0f);
+			fRec18[0] = ((iTemp1) ? fElse24 : fRec18[1]);
+			float fHeard = std::pow(2.0f, fRec19[0]);
+			output0[i0] = fHeard;
+			float fTwice = std::exp(fRec19[0]);
+			fRec20[0] = ((iTemp1) ? fTwice : fRec20[1]);
+			fRec21[0] = fTwice;
+		}'''
+        lean = once_per_block(code)
+        self.assertIn("float fElse24 = ((iTemp1) ? fmaf(3e+01f, std::pow(666.6667f, fRec19[0]), 0.0f) : 0.0f);", lean)
+        self.assertEqual(sum(a != b for a, b in zip(code.split("\n"), lean.split("\n"))), 1)
 
     def test_plan_of_supercollider(self):
         graph = json.loads(DEFAULT_MODEL.read_text(encoding="utf-8"))["graph"]

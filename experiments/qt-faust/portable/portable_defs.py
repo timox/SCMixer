@@ -6,6 +6,7 @@ FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d
 """
 import eq_controls
 import stereo_eq
+import lean
 import native_biquads
 import json
 import re
@@ -152,6 +153,9 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, pl
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
     controls = compile_faust(work, names, faust, lib, out, vectorize=vectorize)
+    for name in names:
+        header = out / f"{name}.hpp"
+        header.write_text(lean.once_per_block(header.read_text(encoding="utf-8")), encoding="utf-8")
     for name, definition in zip(names, defs):
         if definition["name"] == "mx_mix_2":
             header = out / f"{name}.hpp"
