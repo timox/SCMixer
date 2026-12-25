@@ -711,7 +711,8 @@ int test(Window &w, bool verifyAudio)
     if (!d.audio)
         return 2;
     d.issue = 0;
-    capture[0] = std::numeric_limits<float>::quiet_NaN();
+    // The first channel that a source reads: channel 1 may be nobody's.
+    capture[d.routing.physical(true, 0) - 1] = std::numeric_limits<float>::quiet_NaN();
     w.wasapi.render(capture.data(), render.data(), 1);
     const int issue = d.issue.exchange(0);
     if (!std::isfinite(render[0]) || issue != 8) {
