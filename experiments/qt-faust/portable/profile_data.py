@@ -287,10 +287,12 @@ def control_names(graph):
 
 def check_control(control, graph):
     """MIDI and OSC engines of the base, and what differs from the generated map (controlSchema of portable-layout.js)."""
-    if type(control) is not dict or set(control) - {"engines", "port", "reply", "map"}:
+    if type(control) is not dict or set(control) - {"engines", "device", "port", "reply", "map"}:
         fail("Contrôleurs du portable invalides")
     if not unique_keys(control.get("engines", []), ("midi", "osc")) or not between(control.get("port", 9000), 1024, 65535):
         fail("Moteurs MIDI ou OSC invalides")
+    if type(control.get("device", False)) is not bool or (control.get("device") and "midi" not in control.get("engines", [])):
+        fail("Le périphérique MIDI demande le moteur MIDI")
     if "reply" in control:
         reply = control["reply"]
         if (type(reply) is not dict or set(reply) != {"host", "port"} or type(reply["host"]) is not str

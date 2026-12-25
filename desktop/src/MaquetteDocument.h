@@ -117,6 +117,7 @@ private:
         drop(control, "engines", {});
         drop(control, "map", {});
         drop(control, "port", 9000);
+        drop(control, "device", false);
         ui["control"] = control;
         for (const char *key : {"control", "dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes",
                                 "values", "shapes", "probes"})

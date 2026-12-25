@@ -11,6 +11,7 @@ from profile_data import probe_points
 from lean import narrow
 from version import stamp
 from sc_plan import write_plan, embed
+import midi_device
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
@@ -31,6 +32,10 @@ if controlled:
     embed(Path(tools["sclang"]).parent, player.parent)
     (player/"defs").mkdir(parents=True)
     shutil.copy2(src/"scengine"/"player.scd", player)
+# Seen as a MIDI device by the other programs: a program of its own, beside the console.
+presented = controlled and bool(layout["interface"]["control"].get("device"))
+if presented:
+    midi_device.build(src/"midi"/"device.cpp", Path("win-bench/midi").resolve(), out.resolve()/"midi")
 if not benchmark_requested:
     graph = narrow(graph)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
@@ -84,6 +89,12 @@ if controlled:
         for file in (Path("engine-test.txt"), Path(os.environ["LOCALAPPDATA"])/"SCMixer/Mix/test.log"):
             if file.is_file():
                 print("\n".join(file.read_text(encoding="utf-8").splitlines()[-120:]), flush=True)
+if presented:
+    try:
+        run(exe.resolve(),"--test","--midi-device",env=env)
+    finally:
+        if Path("device-test.txt").is_file():
+            print(Path("device-test.txt").read_text(encoding="utf-8"), flush=True)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())

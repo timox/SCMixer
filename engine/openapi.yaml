@@ -2563,6 +2563,7 @@ components:
       description: Moteurs de contrôleurs du socle. Avec MIDI ou OSC, le portable joue avec SuperCollider, embarqué dans son archive.
       properties:
         engines: { type: array, uniqueItems: true, maxItems: 2, items: { enum: [midi, osc] } }
+        device: { type: boolean, description: 'Le portable se présente comme un périphérique MIDI. Demande le moteur midi et, sur l’ordinateur qui joue, Windows MIDI Services, vérifié au lancement.' }
         port: { type: integer, minimum: 1024, maximum: 65535, description: Port UDP où le portable écoute l’OSC, 9000 par défaut. }
         reply:
           type: object
