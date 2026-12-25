@@ -126,6 +126,9 @@ la compilation** active `verify_audio`. Le message d’état donne l’identifia
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
 
+Sans réglage, la compilation part vers `timox/SCMixer-Builder`, dépôt public. Pour un modèle confidentiel, choisissez votre copie
+privée. Les portables publiés se téléchargent dans [ses releases](https://github.com/timox/SCMixer-Builder/releases).
+
 Chaque essai produit le portable demandé, sans écrire dans Git. Pour publier une définition, suivez le [guide de la bibliothèque](../models/README.md).
 Sans SCMixer, GitHub CLI peut envoyer un fichier exporté s’il tient dans la limite
 de 65 535 caractères une fois minifié ; sinon, compressez-le au même format
@@ -135,7 +138,7 @@ du dépôt. L’envoi transmet le nom du modèle, ses réglages et sa dispositio
 
 ```sh
 model=$(python -c "import base64,gzip,json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print('scmixer.gz64:'+base64.b64encode(gzip.compress(json.dumps(d,separators=(',',':')).encode())).decode())" Mixer.scmixer.json)
-gh workflow run portable.yml --repo timox/SCMixer --ref main -f "model=$model" -f "model_name=4 platines"
+gh workflow run portable.yml --repo timox/SCMixer-Builder --ref main -f "model=$model" -f "model_name=4 platines"
 ```
 
 Après compilation, extrayez le ZIP complet. Pour afficher l’exécutable et sa

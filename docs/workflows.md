@@ -135,7 +135,10 @@ Un changement de disposition marque l’exécutable précédent comme issu d’u
 ### Compiler plusieurs configurations
 
 Pour un essai, le [workflow portable](../.github/workflows/portable.yml) exécute un seul job par demande sans écrire dans Git.
-Lancez-le depuis l’éditeur ou dans **Actions → SCMixer · Essai ponctuel → Run workflow**.
+L’éditeur envoie par défaut ses compilations au workflow du même nom de [SCMixer-Builder](https://github.com/timox/SCMixer-Builder), qui
+compile une révision fixe de SCMixer. Celui de ce dépôt reste utilisé par les versions installées jusqu’à la 0.2.47, par les
+utilisateurs qui l’ont choisi et pour essayer une branche de SCMixer. Il se lance dans **Actions → SCMixer · Essai ponctuel →
+Run workflow**.
 Il ne se déclenche ni sur un push, ni sur une PR, ni à la sortie d’une version de SCMixer.
 
 - Pour les quatre platines avec DJ VCF, enregistrez le circuit et la maquette, puis exportez le JSON

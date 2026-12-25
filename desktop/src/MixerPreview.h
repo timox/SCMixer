@@ -448,14 +448,39 @@ public:
                 errorMessage(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
         opened->setObjectName("open-portable-runs");
+        // Portables somebody chose to publish, in the same repository. Not to be confused with the trials of Actions.
+        auto published = new QAction(tr("Télécharger les portables publiés…"), this);
+        published->setObjectName("open-portable-releases");
+        connect(published, &QAction::triggered, this, [=] {
+            if (!QDesktopServices::openUrl(QUrl(target->value("releases").toString())))
+                errorMessage(tr("Impossible d’ouvrir les portables publiés dans le navigateur."));
+        });
+        actions->setToolTipsVisible(true);
         showTarget = [=](const QJsonObject &settings) {
             *target = settings;
-            const QUrl page(settings["runs"].toString());
-            opened->setEnabled(page.scheme() == "https" && page.host() == "github.com");
-            destination->setText(
-                settings.isEmpty()
-                    ? tr("Destination inconnue")
-                    : tr("Vers %1 · branche %2").arg(settings["repository"].toString(), settings["ref"].toString()));
+            const auto repository = settings["repository"].toString();
+            // Pages of the repository shown, and nothing else: no other site, no account nor parameter in the address.
+            auto valid = [&](const char *field, const QString &path) {
+                return !repository.isEmpty()
+                    && settings[QLatin1String(field)].toString() == "https://github.com/" + repository + path;
+            };
+            opened->setEnabled(valid("runs", "/actions/workflows/portable.yml"));
+            published->setEnabled(valid("releases", "/releases"));
+            published->setToolTip(
+                published->isEnabled()
+                    ? tr("Releases de %1. Une liste vide : aucun portable n’y est encore publié.").arg(repository)
+                    : tr("Dépôt inconnu"));
+            destination->setToolTip(settings["official"].toBool()
+                                        ? tr("Dépôt officiel et public : le ZIP, avec le modèle et les sources, peut "
+                                             "être téléchargé par les "
+                                             "utilisateurs GitHub connectés. Pour un modèle confidentiel, choisissez "
+                                             "votre copie privée dans "
+                                             "Réglages GitHub…")
+                                        : QString());
+            destination->setText(settings.isEmpty()
+                                     ? tr("Destination inconnue")
+                                     : tr("Vers %1 · branche %2").arg(repository, settings["ref"].toString())
+                                         + (settings["official"].toBool() ? tr(" · dépôt public") : QString()));
         };
         showTarget({});
         connect(actions, &QMenu::aboutToShow, this, [=] {
@@ -471,6 +496,9 @@ public:
             });
         });
         auto import = actions->addAction(tr("Associer un build…"));
+        actions->addSection(tr("Portables publiés"));
+        actions->addAction(published);
+        actions->addSeparator();
         auto github = actions->addAction(tr("Réglages GitHub…"), this, [this, theme] { openGithub(theme); });
         github->setObjectName("github-settings");
 
@@ -806,7 +834,9 @@ private:
         };
         line(
             tr("SCMixer lance la compilation Windows dans GitHub Actions avec un jeton d’accès. Créez un jeton à grain "
-               "fin, limité au dépôt ci-dessous, avec le droit Actions en lecture et écriture."),
+               "fin, limité au dépôt ci-dessous, avec le droit Actions en lecture et écriture. Sans accès en écriture "
+               "au "
+               "dépôt officiel, ou pour un modèle confidentiel, indiquez votre copie de SCMixer-Builder."),
             false);
         auto *create = new QPushButton(tr("Créer un jeton sur GitHub…"));
         connect(create, &QPushButton::clicked, dialog, [this] {
@@ -826,7 +856,9 @@ private:
         auto *token = field(tr("Jeton"), "github-token");
         token->setEchoMode(QLineEdit::Password);
         auto *repository = field(tr("Dépôt qui contient le workflow portable.yml"), "github-repository");
+        repository->setPlaceholderText(tr("Vide : dépôt officiel timox/SCMixer-Builder"));
         auto *branch = field(tr("Branche"), "github-ref");
+        branch->setPlaceholderText(tr("Vide : main"));
         auto *state = line(tr("Lecture des réglages…"), true);
         state->setObjectName("github-state");
         auto *buttons = new QHBoxLayout;

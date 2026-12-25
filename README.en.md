@@ -84,20 +84,22 @@ Extract the entire archive. The Windows x64 application runs without SCMixer or 
 
 **A test build in a public repository is visible.** Signed-in users can download the ZIP, including the model and source files. Set up a private repository first for confidential models.
 
-- **One-off build.** In the public 0.2.44 release, export the JSON and follow the [manual build guide (FR)](docs/console-mix.md#compiler-une-console-windows-depuis-scmixer). From 0.2.45, **Exporter → Lancer la compilation Windows** sends the validated graph and layout as compressed JSON directly to the [one-off workflow](.github/workflows/portable.yml). It commits no files to Git. The default target is `timox/SCMixer` on `main`. A manual run without JSON uses the default four-deck model.
+- **One-off build.** In the public 0.2.44 release, export the JSON and follow the [manual build guide (FR)](docs/console-mix.md#compiler-une-console-windows-depuis-scmixer). From 0.2.45, **Exporter → Lancer la compilation Windows** sends the validated graph and layout as compressed JSON directly to the `portable.yml` workflow of the chosen repository. It commits no files to Git. With no saved setting, the target is the public [SCMixer-Builder](https://github.com/timox/SCMixer-Builder) repository on `main`; up to 0.2.47 it is `timox/SCMixer`. A repository you already chose is kept. A manual run without JSON uses the default four-deck model.
 - **Published models.** To version a model, add the exported JSON to [models/](models/README.md). In **Actions → SCMixer · Modèles publiés → Run workflow**, enter one name, several comma-separated names or `all`. Adding the file does not start a build.
 
 After a successful run, download each model’s ZIP under **Artifacts**. Archives expire according to the GitHub Actions retention policy. Neither workflow creates a release or a draft.
 
+**Download a published standalone app.** Apps meant to last are in the [SCMixer-Builder releases](https://github.com/timox/SCMixer-Builder/releases), with no token and no build. An empty list means none has been published yet. In the editor, **Exporter → Télécharger les portables publiés…** opens the releases of the chosen repository.
+
 ### Use your own private repository
 
-1. Create an independent private GitHub repository and copy the full SCMixer source tree, including `.github/workflows/`. A fork of the public repository stays public.
-2. Check the **Private** badge, enable GitHub Actions and verify that `.github/workflows/portable.yml` is on the default branch.
-3. To start a build from the editor, create a fine-grained token scoped to that repository with **Actions → Read and write**. In **Exporter → Réglages GitHub…**, enter the token, `owner/repository` and branch. [Settings and environment variable precedence (FR)](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
-4. Open the **Exporter** menu: it shows the repository and branch before anything is sent. **Lancer la compilation Windows** sends the model there and nowhere else. **Ouvrir la compilation Windows** opens the runs of that repository.
-5. Your copy does not follow SCMixer. Update it with the sources of the version you use.
+Choose a private copy for a confidential model, or if you have no write access to the official repository.
 
-[SCMixer-Builder](https://github.com/timox/SCMixer-Builder) is a lighter template for a private repository. It has no workflow yet, so keep your current destination.
+1. Open [SCMixer-Builder → Use this template](https://github.com/timox/SCMixer-Builder/generate) and choose **Private**. A fork of a public repository stays public.
+2. Check the **Private** badge, enable GitHub Actions and verify that `.github/workflows/portable.yml` is on the default branch.
+3. Create a fine-grained token scoped to that repository with **Actions → Read and write**. In **Exporter → Réglages GitHub…**, enter the token, `owner/repository` and branch. [Settings and environment variable precedence (FR)](docs/preparer-une-maquette-portable.md#renseigner-le-jeton-github)
+4. Open the **Exporter** menu: it shows the repository and branch before anything is sent. **Lancer la compilation Windows** sends the model there and nowhere else. **Ouvrir la compilation Windows** opens the runs of that repository.
+5. Your copy does not follow SCMixer-Builder. Update it with [its guide (FR)](https://github.com/timox/SCMixer-Builder#readme).
 
 ## SC-DSP · shared dictionary
 
