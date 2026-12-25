@@ -17,6 +17,8 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
 KNOBS = {"classic", "drag", "stepper", "arc", "dots", "needle"}
 FADERS = {"classic", "wide", "bars", "slim", "led"}
+SCALES = {"small", "normal", "medium", "large"}
+SIZES = {"small", "wide", "huge"}
 COLOR = re.compile(r"#[0-9a-f]{6}")
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
 FIXED_FAMILIES = re.compile(r"input|mix|band|output\..*")
@@ -162,6 +164,27 @@ def unique_keys(value, allowed):
             and len(set(value)) == len(value))
 
 
+def text_style(style):
+    """Scale of the controls, size and place of their labels: same fields for the whole console and for a family."""
+    size = style.get("labelSize", 12)
+    return (style.get("scale", "normal") in SCALES and style.get("labelPlace", "above") in ("above", "below")
+            and type(size) is int and 9 <= size <= 24)
+
+
+def check_values(values, constants, graph):
+    """Values chosen for the constants. The engine has already written them in the graph: a JSON edited by hand must
+    not announce a value that the console does not compute."""
+    if type(values) is not dict or any(key not in constants or not number(value) for key, value in values.items()):
+        fail("Valeurs des constantes invalides")
+    for lane in graph["lanes"]:
+        for op in lane["ops"]:
+            for control in op.get("controls", []):
+                key = f"{op.get('family')}.{control['control']}"
+                if key in values and not math.isclose(op["args"].get(control["control"], math.nan), values[key],
+                                                      rel_tol=1e-5, abs_tol=1e-5):
+                    fail(f"La valeur figée de {key} diffère de celle du graphe : réexportez le modèle depuis SCMixer")
+
+
 def validate_layout(layout, graph, inputs):
     if type(layout) is not dict or set(layout) - {"interface", "columnLabels", "columnOrder"}:
         fail("Présentation Mixer invalide")
@@ -173,10 +196,13 @@ def validate_layout(layout, graph, inputs):
                                         or not printable(label, 32) for key, label in columns.items()):
         fail("Libellés des tranches invalides")
     bricks = layout.get("interface", {})
-    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large"}:
+    if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large", "values",
+                                          "sizes", "scale", "labelSize", "labelPlace"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")
+    if not text_style(bricks):
+        fail("Taille des commandes ou des libellés invalide")
     if bricks.get("probe", "spectrogram") not in ("spectrogram", "spectrum"):
         fail("Variante de sonde inconnue")
     tabs = bricks.get("tabs", [])
@@ -191,7 +217,8 @@ def validate_layout(layout, graph, inputs):
     for family, style in dsp.items():
         if family not in known:
             fail(f"Traitement absent du modèle : {family}")
-        if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color", "order"}:
+        if type(style) is not dict or set(style) - {"tab", "knob", "fader", "label", "color", "order", "scale", "labelSize",
+                                                 "labelPlace", "columns", "cells"}:
             fail(f"Briques du traitement {family} invalides")
         if ("label" in style and not printable(style["label"], 40)) or (
                 "color" in style and (type(style["color"]) is not str or not COLOR.fullmatch(style["color"]))):
@@ -200,6 +227,14 @@ def validate_layout(layout, graph, inputs):
             fail(f"Le traitement {family} n’a pas de titre de panneau")
         if not unique_keys(style.get("order", []), grid.get(family, {})):
             fail(f"Ordre des réglages de {family} invalide")
+        if not text_style(style) or (family == "output.eq" and {"scale", "labelSize", "labelPlace"} & set(style)):
+            fail(f"Taille des commandes ou des libellés de {family} invalide")
+        columns, cells = style.get("columns", 4), style.get("cells", {})
+        if type(columns) is not int or not 1 <= columns <= 6 or ("columns" in style and not grid.get(family)):
+            fail(f"Colonnes de {family} invalides")
+        if type(cells) is not dict or any(key not in grid.get(family, {}) or type(cell) is not int or not 0 <= cell <= 95
+                                          for key, cell in cells.items()):
+            fail(f"Cases de {family} invalides")
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):
@@ -209,8 +244,14 @@ def validate_layout(layout, graph, inputs):
     if (type(constants) is not list or any(type(key) is not str or not KEY.fullmatch(key) or key not in params
                                            for key in constants) or len(set(constants)) != len(constants)):
         fail("Constantes du portable invalides")
-    if not unique_keys(bricks.get("large", []), {key for keys in grid.values() for key, knob in keys.items() if knob}):
+    check_values(bricks.get("values", {}), constants, graph)
+    knobs = {key for keys in grid.values() for key, knob in keys.items() if knob}
+    if not unique_keys(bricks.get("large", []), knobs):
         fail("Grandes commandes invalides")
+    sizes = bricks.get("sizes", {})
+    if type(sizes) is not dict or any(key not in knobs or key in bricks.get("large", []) or size not in SIZES
+                                      for key, size in sizes.items()):
+        fail("Tailles des commandes invalides")
     labels = bricks.get("labels", {})
     if type(labels) is not dict or any(key not in params or not printable(label, 24) for key, label in labels.items()):
         fail("Libellés des réglages invalides")

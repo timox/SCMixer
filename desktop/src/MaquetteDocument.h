@@ -5,6 +5,7 @@
 #include <QList>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSize>
 #include <QStringList>
 #include <functional>
 
@@ -58,7 +59,9 @@ private:
         for (const auto &id : dsp.keys()) {
             auto style = dsp[id].toObject();
             drop(style, "tab", 0);
-            for (const char *key : {"knob", "fader", "label", "color", "order"})
+            drop(style, "columns", 4);
+            for (const char *key :
+                 {"knob", "fader", "label", "color", "order", "cells", "scale", "labelSize", "labelPlace"})
                 drop(style, key, {});
             if (style.isEmpty())
                 dsp.remove(id);
@@ -70,7 +73,16 @@ private:
         drop(ui, "fader", "classic");
         drop(ui, "probe", "spectrogram");
         drop(ui, "sheets", true);
-        for (const char *key : {"dsp", "tabs", "constants", "labels", "large"})
+        drop(ui, "scale", "normal");
+        drop(ui, "labelPlace", "above");
+        // A setting shown again goes back to the value of the model.
+        auto values = ui["values"].toObject();
+        const auto constants = strings(ui["constants"]);
+        for (const auto &key : values.keys())
+            if (!constants.contains(key))
+                values.remove(key);
+        ui["values"] = values;
+        for (const char *key : {"dsp", "tabs", "constants", "labels", "large", "labelSize", "sizes", "values"})
             drop(ui, key, {});
         state.layout["interface"] = ui;
         auto names = state.layout["columnLabels"].toObject();
@@ -175,6 +187,25 @@ public:
     int tab(const QString &family) const { return style(family)["tab"].toInt(); }
     bool frozen(const QString &key) const { return list("constants").contains(key); }
     bool large(const QString &key) const { return list("large").contains(key); }
+    // Size of a control in its panel: small, normal, wide, large or huge.
+    QString size(const QString &key) const
+    {
+        return large(key) ? QStringLiteral("large") : ui()["sizes"][key].toString("normal");
+    }
+    static QSize spanOf(const QString &size)
+    {
+        return size == "wide" ? QSize(2, 1)
+            : size == "large" ? QSize(2, 2)
+            : size == "huge"  ? QSize(3, 3)
+                              : QSize(1, 1);
+    }
+    QJsonObject values() const { return ui()["values"].toObject(); }
+    int columns(const QString &family) const { return style(family)["columns"].toInt(4); }
+    int cell(const QString &key) const
+    {
+        const auto *known = familyOf(key);
+        return known ? style(known->id)["cells"][key].toInt(-1) : -1;
+    }
     QString label(const QString &key) const { return ui()["labels"][key].toString(); }
     QString nameOf(const QString &key) const
     {
@@ -292,7 +323,64 @@ public:
     }
 
     bool freeze(const QStringList &keys, bool on) { return member("constants", keys, on); }
-    bool enlarge(const QString &key, bool on) { return member("large", {key}, on); }
+    bool enlarge(const QString &key, bool on) { return resize(key, on ? "large" : "normal"); }
+    bool resize(const QString &key, const QString &size)
+    {
+        return editUi([&](QJsonObject &ui) {
+            ui["large"] = sorted(ui["large"], {key}, size == "large");
+            auto sizes = ui["sizes"].toObject();
+            if (size == "normal" || size == "large")
+                sizes.remove(key);
+            else
+                sizes[key] = size;
+            ui["sizes"] = sizes;
+        });
+    }
+    // Value of a frozen setting, or null to go back to the one of the model. A drag makes a single undo step.
+    bool setValue(const QString &key, const QJsonValue &value)
+    {
+        if (!frozen(key))
+            return false;
+        return editUi(
+            [&](QJsonObject &ui) {
+                auto all = ui["values"].toObject();
+                if (value.isDouble())
+                    all[key] = value;
+                else
+                    all.remove(key);
+                ui["values"] = all;
+            },
+            value.isDouble() ? "value:" + key : QString());
+    }
+    // One color by processing, in the order of the catalog; none gives them back the color of the theme.
+    bool paint(const QStringList &colors)
+    {
+        return editUi([&](QJsonObject &ui) {
+            auto dsp = ui["dsp"].toObject();
+            for (qsizetype i = 0; i < families_.size(); ++i) {
+                auto style = dsp[families_[i].id].toObject();
+                if (colors.isEmpty())
+                    style.remove("color");
+                else
+                    style["color"] = colors[i % colors.size()];
+                dsp[families_[i].id] = style;
+            }
+            ui["dsp"] = dsp;
+        });
+    }
+    // Pins a control to a cell of its panel, or lets it follow the order again with -1.
+    bool pin(const QString &key, int cell)
+    {
+        const auto *known = familyOf(key);
+        if (!known || !grid(*known).contains(key) || cell > 95)
+            return false;
+        auto cells = style(known->id)["cells"].toObject();
+        if (cell < 0)
+            cells.remove(key);
+        else
+            cells[key] = cell;
+        return editStyle(known->id, "cells", cells);
+    }
     bool rename(const QString &key, const QString &name)
     {
         return editUi(
@@ -328,9 +416,32 @@ public:
         const int from = keys.indexOf(key), to = keys.indexOf(target);
         if (from < 0 || to < 0 || from == to)
             return false;
-        keys.move(from, to);
-        return editStyle(known->id, "order",
-                         keys == grid(*known) ? QJsonValue() : QJsonValue(QJsonArray::fromStringList(keys)));
+        // A pinned control has no rank to take: both exchange their places.
+        const bool pinned = cell(key) >= 0 || cell(target) >= 0;
+        if (pinned)
+            keys.swapItemsAt(from, to);
+        else
+            keys.move(from, to);
+        const int mine = cell(key), theirs = cell(target);
+        return editUi([&](QJsonObject &ui) {
+            auto dsp = ui["dsp"].toObject();
+            auto style = dsp[known->id].toObject();
+            if (pinned) {
+                auto cells = style["cells"].toObject();
+                for (const auto &[moved, at] : {std::pair{key, theirs}, std::pair{target, mine}})
+                    if (at < 0)
+                        cells.remove(moved);
+                    else
+                        cells[moved] = at;
+                style["cells"] = cells;
+            }
+            if (keys == grid(*known))
+                style.remove("order");
+            else
+                style["order"] = QJsonArray::fromStringList(keys);
+            dsp[known->id] = style;
+            ui["dsp"] = dsp;
+        });
     }
     bool moveStrip(int strip, int target)
     {
@@ -418,6 +529,7 @@ public:
             auto dsp = ui["dsp"].toObject();
             auto labels = ui["labels"].toObject();
             auto constants = strings(ui["constants"]), large = strings(ui["large"]);
+            auto sizes = ui["sizes"].toObject();
             for (const auto &from : source) {
                 const auto *mine = family(from.id);
                 if (!mine) {
@@ -431,6 +543,14 @@ public:
                     const auto shared = theirs[shape].toString("classic");
                     if (!style.contains(shape) && mine->has(shape) && shared != ui[shape].toString("classic"))
                         style[shape] = shared;
+                }
+                for (const auto &[field, standard] : {std::pair{"scale", QJsonValue("normal")},
+                                                      std::pair{"labelSize", QJsonValue(QJsonValue::Undefined)},
+                                                      std::pair{"labelPlace", QJsonValue("above")}}) {
+                    const auto shared = theirs.contains(field) ? theirs[field] : standard;
+                    const auto here = ui.contains(field) ? QJsonValue(ui[field]) : standard;
+                    if (!style.contains(field) && !shared.isUndefined() && shared != here && from.id != "output.eq")
+                        style[field] = shared;
                 }
                 if (const int tab = style["tab"].toInt(); tab > 0) {
                     const auto name = theirTabs.value(tab - 1);
@@ -446,6 +566,11 @@ public:
                     if (placed.contains(key))
                         order << key;
                 style["order"] = QJsonArray::fromStringList(order);
+                auto cells = style["cells"].toObject();
+                for (const auto &key : cells.keys())
+                    if (!placed.contains(key))
+                        cells.remove(key);
+                style["cells"] = cells;
                 dsp[from.id] = style;
                 for (const auto &param : mine->params) {
                     labels.remove(param.key);
@@ -453,11 +578,15 @@ public:
                         labels[param.key] = label;
                     constants.removeAll(param.key);
                     large.removeAll(param.key);
+                    sizes.remove(param.key);
                     if (strings(theirs["constants"]).contains(param.key))
                         constants << param.key;
                     if (param.brick == "knob" && placed.contains(param.key)
                         && strings(theirs["large"]).contains(param.key))
                         large << param.key;
+                    if (const auto size = theirs["sizes"][param.key];
+                        size.isString() && param.brick == "knob" && placed.contains(param.key))
+                        sizes[param.key] = size;
                 }
             }
             ui["tabs"] = QJsonArray::fromStringList(names);
@@ -465,6 +594,7 @@ public:
             ui["labels"] = labels;
             ui["constants"] = QJsonArray::fromStringList(constants);
             ui["large"] = QJsonArray::fromStringList(large);
+            ui["sizes"] = sizes;
         });
         return result;
     }
@@ -472,21 +602,23 @@ public:
 private:
     bool member(const char *list, const QStringList &keys, bool on)
     {
-        return editUi([&](QJsonObject &ui) {
-            auto all = strings(ui[list]);
-            for (const auto &key : keys) {
-                all.removeAll(key);
-                if (on)
-                    all << key;
-            }
-            // Catalog order: freezing then showing a setting again leaves no trace.
-            QStringList sorted;
-            for (const auto &family : families_)
-                for (const auto &param : family.params)
-                    if (all.contains(param.key))
-                        sorted << param.key;
-            ui[list] = QJsonArray::fromStringList(sorted);
-        });
+        return editUi([&](QJsonObject &ui) { ui[list] = sorted(ui[list], keys, on); });
+    }
+    // Catalog order: freezing then showing a setting again leaves no trace.
+    QJsonArray sorted(const QJsonValue &list, const QStringList &keys, bool on) const
+    {
+        auto all = strings(list);
+        for (const auto &key : keys) {
+            all.removeAll(key);
+            if (on)
+                all << key;
+        }
+        QJsonArray ordered;
+        for (const auto &family : families_)
+            for (const auto &param : family.params)
+                if (all.contains(param.key))
+                    ordered << param.key;
+        return ordered;
     }
     QString freeTabName() const
     {

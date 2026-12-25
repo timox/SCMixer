@@ -99,6 +99,38 @@ public:
 // Size of the window opened by the compiled console.
 constexpr QSize portableWindow{1330, 850};
 
+// Cells of a panel, in reading order. A control with a pinned cell takes it, or the next one where it fits; the others
+// follow in their order through the free cells. The editor draws its map of a panel with the same rule.
+inline QList<QRect> gridCells(const QList<QSize> &spans, const QList<int> &pins, int columns)
+{
+    QSet<int> taken;
+    QList<QRect> cells(spans.size());
+    auto put = [&](qsizetype i, int &cell) {
+        const int w = std::min(spans[i].width(), columns), h = spans[i].height();
+        auto fits = [&] {
+            for (int r = 0; r < h; ++r)
+                for (int c = 0; c < w; ++c)
+                    if (cell % columns + w > columns || taken.contains(cell + columns * r + c))
+                        return false;
+            return true;
+        };
+        while (!fits())
+            ++cell;
+        for (int r = 0; r < h; ++r)
+            for (int c = 0; c < w; ++c)
+                taken.insert(cell + columns * r + c);
+        cells[i] = QRect(cell % columns, cell / columns, w, h);
+    };
+    for (qsizetype i = 0; i < spans.size(); ++i)
+        if (int cell = pins.value(i, -1); cell >= 0)
+            put(i, cell);
+    int next = 0;
+    for (qsizetype i = 0; i < spans.size(); ++i)
+        if (pins.value(i, -1) < 0)
+            put(i, next);
+    return cells;
+}
+
 struct Options
 {
     QObject *theme = nullptr;
@@ -125,6 +157,7 @@ class Surface : public QWidget
     QJsonObject bricks, columnLabels;
     QJsonArray lanes;
     QSet<QString> constants, large;
+    QJsonObject sizes;
     QStringList tabNames;
     QTabWidget *tabs;
     QList<QHBoxLayout *> pages;
@@ -156,6 +189,33 @@ class Surface : public QWidget
     {
         return Fader::styleOf(dspStyle(family)["fader"].toString(bricks["fader"].toString("classic")));
     }
+    // Field of a family, else the one of the whole maquette.
+    QJsonValue styled(const QString &family, const char *field) const
+    {
+        // value() and not []: reading a missing key of a temporary object would add it.
+        const auto own = dspStyle(family).value(QLatin1String(field));
+        return own.isUndefined() ? bricks.value(QLatin1String(field)) : own;
+    }
+    // The equalizer keeps its own presentation.
+    Look lookOf(const QString &family, const QString &key = {}) const
+    {
+        Look look;
+        if (family == "output.eq")
+            return look;
+        look.scale = Look::scaleOf(styled(family, "scale").toString());
+        look.labelSize = styled(family, "labelSize").toInt();
+        look.below = styled(family, "labelPlace").toString() == "below";
+        const auto size = sizes[key].toString();
+        if (large.contains(key))
+            look.columns = look.rows = 2;
+        else if (size == "wide")
+            look.columns = 2;
+        else if (size == "huge")
+            look.columns = look.rows = 3;
+        else if (size == "small")
+            look.scale *= .8;
+        return look;
+    }
     bool shown(const QString &key) const { return !constants.contains(key); }
     // Label chosen in the maquette for a setting (family.control), else the engine's.
     QString labelOf(const QString &family, const QString &control, const QString &fallback) const
@@ -167,7 +227,7 @@ class Surface : public QWidget
         return dspStyle(family)["label"].toString(fallback);
     }
     // Name above a vertical fader renamed in the maquette (a horizontal bar draws its own name).
-    QLabel *faderCaption(Fader *fader, const QString &labelKey) const
+    QLabel *faderCaption(Fader *fader, const QString &family, const QString &labelKey) const
     {
         if (!bricks["labels"].toObject().contains(labelKey) || fader->printsName())
             return nullptr;
@@ -175,6 +235,7 @@ class Surface : public QWidget
         caption->setObjectName("brick-fader-caption");
         caption->setAlignment(Qt::AlignCenter);
         caption->setWordWrap(true);
+        caption->setStyleSheet(lookOf(family).styleSheet());
         return caption;
     }
     // Sheet buttons of the panels, unless the maquette hides them.
@@ -239,6 +300,7 @@ class Surface : public QWidget
     }
     void expect(int strip, const QString &key) { expected.insert(QString("s%1.%2").arg(strip).arg(key)); }
 
+public:
     // Display conversion of a control described by the engine (display kind of GET /api/parameters). The widget
     // shows the physical unit; the audio thread keeps the SynthDef's own value. Ranges given by other settings of
     // the step (minHz, maxHz, rangeDb) are read from the values saved in the model.
@@ -318,6 +380,8 @@ class Surface : public QWidget
             c.kind.clear();
         return c;
     }
+
+private:
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
     {
@@ -345,8 +409,8 @@ class Surface : public QWidget
             : labelOf(family, control["control"].toString(), control["label"].toString());
         const auto brick = control["labelKey"].toString(family + "." + control["control"].toString());
         ValueControl *widget = fader
-            ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors, faderOf(family)))
-            : new Knob(title, scale, conversion->fromAudio(now), colors, knobOf(family), large.contains(brick));
+            ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors, faderOf(family), lookOf(family)))
+            : new Knob(title, scale, conversion->fromAudio(now), colors, knobOf(family), lookOf(family, brick));
         claim(tag(widget, brick), strip, key);
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
@@ -378,14 +442,14 @@ class Surface : public QWidget
     }
     // A switch bound to a value; "also" is a second value that follows it (the lane mute behind the Mix mute).
     Switch *toggle(int strip, const QString &key, const QString &title, const QString &on, const QString &off,
-                   std::atomic<float> *atomic, bool inverted = false, std::atomic<float> *also = nullptr,
-                   const QString &alsoKey = {})
+                   std::atomic<float> *atomic, const Look &look, bool inverted = false,
+                   std::atomic<float> *also = nullptr, const QString &alsoKey = {})
     {
         const float start = startOf(key, atomic);
         const float alsoStart = startOf(alsoKey, also);
         const bool checked = ((start != 0) || (alsoStart != 0)) != inverted;
         const bool now = ((atomic && *atomic != 0) || (also && *also != 0)) != inverted;
-        auto control = new Switch(title, on, off, now, colors);
+        auto control = new Switch(title, on, off, now, colors, look);
         claim(control, strip, key);
         connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted](bool checked) {
             if (atomic)
@@ -407,6 +471,10 @@ class Surface : public QWidget
     Panel *panel(const QString &title, const QString &family, const QJsonObject &sheetRef)
     {
         auto frame = new Panel(title, colors);
+        // The title stays above the labels of its settings.
+        if (const int size = lookOf(family).labelSize)
+            frame->findChild<QLabel *>("brick-panel-title")
+                ->setStyleSheet(QString("font-size:%1px").arg(std::max(12, size + 1)));
         frame->setProperty("portableDsp", family);
         if (sheets() && !sheetRef.isEmpty()) {
             auto sheet = new QToolButton;
@@ -450,31 +518,18 @@ class Surface : public QWidget
             expect(strip, valueKey(id, index, "@bypass"));
             frame->addHeader(tag(toggle(strip, valueKey(id, index, "@bypass"),
                                         labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
-                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), true),
+                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family), true),
                                  family + ".active"));
             any = true;
         } else if (op["inserted"].toBool()) {
             frozen << family + ".active";
             restore(valueKey(id, index, "@bypass"));
         }
-        // Cells of the four-column grid, filled in reading order. A large knob takes two cells by two.
-        QSet<int> taken;
-        int cell = 0;
-        auto place = [&](QWidget *widget, int span) {
-            auto fits = [&] {
-                for (int r = 0; r < span; ++r)
-                    for (int c = 0; c < span; ++c)
-                        if (cell % 4 + span > 4 || taken.contains(cell + 4 * r + c))
-                            return false;
-                return true;
-            };
-            while (!fits())
-                ++cell;
-            for (int r = 0; r < span; ++r)
-                for (int c = 0; c < span; ++c)
-                    taken.insert(cell + 4 * r + c);
-            frame->grid->addWidget(widget, cell / 4, cell % 4, span, span);
-        };
+        const auto cells = dspStyle(family)["cells"].toObject();
+        const int columns = dspStyle(family)["columns"].toInt(4);
+        QList<QWidget *> placed;
+        QList<QSize> spans;
+        QList<int> pins;
         for (const auto &control : ordered(family, op["controls"].toArray())) {
             const auto name = control["control"].toString();
             if (!shown(family + "." + name)) {
@@ -491,10 +546,25 @@ class Surface : public QWidget
             if (control["type"] == "boolean") {
                 // The switch shows its setting's name next to it; its position gives the state.
                 const auto title = labelOf(family, name, control["label"].toString());
-                widget = tag(toggle(strip, key, title, title, title, value(key)), family + "." + name);
+                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family)), family + "." + name);
             } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
-            place(widget, widget->property("brickLarge").toBool() ? 2 : 1);
+            placed << widget;
+            const auto span = widget->property("brickSpan").toSize();
+            spans << (span.isValid() ? span : QSize(1, 1));
+            pins << cells[family + "." + name].toInt(-1);
+        }
+        const auto rects = gridCells(spans, pins, columns);
+        for (qsizetype i = 0; i < placed.size(); ++i)
+            frame->grid->addWidget(placed[i], rects[i].y(), rects[i].x(), rects[i].height(), rects[i].width());
+        // Cells left empty on purpose keep their room.
+        if (std::any_of(pins.begin(), pins.end(), [](int pin) { return pin >= 0; })) {
+            for (int c = 0; c < columns; ++c) {
+                frame->grid->setColumnMinimumWidth(c, 48);
+                frame->grid->setColumnStretch(c, 1);
+            }
+            for (int r = 0; r < frame->grid->rowCount(); ++r)
+                frame->grid->setRowMinimumHeight(r, 24);
         }
         for (const char *key : {"mix.cue", "output.mix.mute"})
             if (QString(key).startsWith(family + ".") && !shown(key) && !frozen.contains(key))
@@ -558,7 +628,7 @@ class Surface : public QWidget
             auto control = static_cast<Fader *>(knob(strip, key, family, fader, faderArgs, value(key), true));
             control->setObjectName("brick-fader");
             auto faderColumn = new QVBoxLayout;
-            if (auto caption = faderCaption(control, family + "." + faderControl))
+            if (auto caption = faderCaption(control, family, family + "." + faderControl))
                 faderColumn->addWidget(caption);
             faderColumn->addWidget(control, 1);
             if (!control->printsValue()) {
@@ -586,7 +656,8 @@ class Surface : public QWidget
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(laneKey);
             const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
             switches->addWidget(
-                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), false, lane, laneKey),
+                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family), false,
+                           lane, laneKey),
                     family + ".mute"));
         } else {
             restore(muteKey);
@@ -597,7 +668,7 @@ class Surface : public QWidget
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
-            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), true), "mix.cue"));
+            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix"), true), "mix.cue"));
         } else if (cue >= 0)
             restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
@@ -818,7 +889,7 @@ class Surface : public QWidget
                 fader->setObjectName("brick-fader");
                 auto layout = static_cast<QVBoxLayout *>(bandColumn(b, 0)->layout());
                 layout->addStretch();
-                if (auto caption = faderCaption(static_cast<Fader *>(fader), "band.level"))
+                if (auto caption = faderCaption(static_cast<Fader *>(fader), "band", "band.level"))
                     layout->addWidget(caption);
                 layout->addWidget(fader, 1);
             }
@@ -890,6 +961,7 @@ class Surface : public QWidget
         layout->addWidget(eqStack, 1);
     }
 
+    // Built once the surface knows its graph and its lanes.
     QString notice() const
     {
         QStringList text;
@@ -919,11 +991,11 @@ class Surface : public QWidget
              << QString();
         if (!constants.isEmpty()) {
             text << QObject::tr("Constantes choisies dans SCMixer")
-                 << QObject::tr("Ces réglages gardent la valeur du modèle et n’ont pas de commande :");
+                 << QObject::tr("Ces réglages gardent la valeur écrite ici et n’ont pas de commande :");
             auto sorted = QStringList(constants.cbegin(), constants.cend());
             sorted.sort();
             for (const auto &key : std::as_const(sorted))
-                text << "  " + key;
+                text << "  " + key + " · " + savedText(key);
         }
         return text.join('\n');
     }
@@ -944,6 +1016,7 @@ public:
             constants.insert(key.toString());
         for (const auto &key : bricks["large"].toArray())
             large.insert(key.toString());
+        sizes = bricks["sizes"].toObject();
         for (const auto &name : bricks["tabs"].toArray())
             tabNames.append(name.toString());
         auto root = new QVBoxLayout(this);
@@ -1020,8 +1093,13 @@ public:
     }
     // Value saved in the model for a catalog key, in the unit of its control. A setting is common to the strips but
     // its value is not: the text says so when they differ.
-    QString savedText(const QString &key) const
+    QString savedText(const QString &key) const { return savedText(lanes, key); }
+    static QString savedText(const QJsonArray &lanes, const QString &key)
     {
+        QString cue;
+        for (const QJsonValue other : lanes)
+            if (other["outputId"] == "cue")
+                cue = other["id"].toString();
         QStringList texts;
         auto add = [&](const QString &text) {
             if (!texts.contains(text))
@@ -1031,11 +1109,14 @@ public:
             return on ? QObject::tr("Oui") : QObject::tr("Non");
         };
         for (int strip = 0; strip < lanes.size(); ++strip) {
-            const auto row = lane(strip);
+            const auto row = lanes.at(strip).toObject();
             const auto ops = row["ops"].toArray();
             if (key == "mix.cue") {
-                if (const int cue = row["kind"] == "source" ? sendTo(strip, "cue") : -1; cue >= 0)
-                    add(state(!row["destinations"][cue]["mute"].toBool()));
+                for (const QJsonValue send : row["destinations"].toArray())
+                    if (row["kind"] == "source" && !cue.isEmpty() && send["lane"] == cue) {
+                        add(state(!send["mute"].toBool()));
+                        break;
+                    }
                 continue;
             }
             if (key == "band.level") {

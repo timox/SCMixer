@@ -1790,9 +1790,8 @@ paths:
       description: >
         Valide les révisions comme /export, puis envoie l'export minifié, compressé (gzip) et encodé en base64 avec le
         préfixe « scmixer.gz64: » dans l'entrée model du workflow. Le formulaire de GitHub limite les entrées à
-        65 535 caractères : un export indenté ne peut pas y être collé. Jeton : variable d'environnement
-        SCMIXER_GITHUB_TOKEN du moteur (droit Actions en écriture). Dépôt SCMIXER_GITHUB_REPO (timox/SCMixer par
-        défaut), branche SCMIXER_GITHUB_REF (main par défaut).
+        65 535 caractères : un export indenté ne peut pas y être collé. Jeton, dépôt et branche viennent de
+        GET /api/github.
       requestBody:
         required: true
         content:
@@ -1823,6 +1822,42 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
+  /api/github:
+    get:
+      tags: [Modèles]
+      summary: Réglages de la compilation GitHub Actions
+      responses:
+        "200":
+          description: Réglages utilisés. Le jeton n'est jamais renvoyé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GithubSettings" }
+        "400": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Modèles]
+      summary: Enregistrer le jeton, le dépôt ou la branche
+      description: >
+        Appel local uniquement. Un champ absent garde sa valeur, un champ vide l'efface. Le fichier github.json du
+        dossier de données garde ces réglages, jeton en clair. Les variables d'environnement SCMIXER_GITHUB_TOKEN,
+        SCMIXER_GITHUB_REPO et SCMIXER_GITHUB_REF l'emportent quand elles sont définies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token: { type: string, writeOnly: true, maxLength: 512, description: Jeton à grain fin limité au dépôt, droit Actions en écriture. }
+                repository: { type: string, maxLength: 140, example: timox/SCMixer }
+                ref: { type: string, maxLength: 200, example: main }
+      responses:
+        "200":
+          description: Réglages enregistrés, utilisés dès la compilation suivante.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GithubSettings" }
+        "400": { $ref: "#/components/responses/Error" }
   /api/models/{id}/executable:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
@@ -2378,6 +2413,15 @@ components:
           required: [id]
           properties:
             id: { type: string, pattern: '^preset-[1-9][0-9]*$' }
+    GithubSettings:
+      type: object
+      required: [tokenSet, repository, ref, environment, file]
+      properties:
+        tokenSet: { type: boolean, description: Un jeton est enregistré ou défini dans l'environnement. }
+        repository: { type: string, example: timox/SCMixer }
+        ref: { type: string, example: main }
+        environment: { type: array, items: { type: string }, description: Variables d'environnement définies, qui l'emportent sur le fichier. }
+        file: { type: string, description: Fichier des réglages enregistrés. }
     PortableInterface:
       type: object
       additionalProperties: false
@@ -2385,6 +2429,9 @@ components:
       properties:
         knob: { enum: [classic, drag, stepper, arc, dots, needle], description: Potentiomètre classique, valeur à glisser, valeur avec boutons − et +, grand arc, anneau de points ou aiguille. }
         fader: { enum: [classic, wide, bars, slim, led], description: Fader classique, large gradué, barre horizontale, fin ou colonne LED. }
+        scale: { enum: [small, normal, medium, large], description: Taille des commandes de tous les traitements, normal par défaut. }
+        labelSize: { type: integer, minimum: 9, maximum: 24, description: Corps des libellés en pixels. Sans valeur, le corps d’origine. }
+        labelPlace: { enum: [above, below], description: Libellé au-dessus (par défaut) ou au-dessous du potentiomètre. }
         probe: { enum: [spectrogram, spectrum], description: Spectrographe défilant ou spectre instantané des sondes. }
         tabs: { type: array, maxItems: 6, items: { type: string, minLength: 1, maxLength: 24 }, description: Onglets de traitements ajoutés après Mixeur. }
         dsp:
@@ -2400,6 +2447,15 @@ components:
               fader: { enum: [classic, wide, bars, slim, led] }
               label: { type: string, minLength: 1, maxLength: 40, description: Titre du panneau du traitement (sans objet pour band et output.eq). }
               color: { type: string, pattern: '^#[0-9a-f]{6}$', description: Couleur d’accent du traitement. }
+              scale: { enum: [small, normal, medium, large], description: Taille des commandes du traitement. }
+              labelSize: { type: integer, minimum: 9, maximum: 24, description: Corps des libellés du traitement en pixels. }
+              labelPlace: { enum: [above, below] }
+              columns: { type: integer, minimum: 1, maximum: 6, description: Colonnes de la grille du panneau, 4 par défaut. }
+              cells:
+                type: object
+                description: Case imposée à un réglage, numérotée de gauche à droite puis de haut en bas depuis 0. Les autres réglages prennent les cases libres dans l’ordre du panneau.
+                propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+                additionalProperties: { type: integer, minimum: 0, maximum: 95 }
               order:
                 type: array
                 uniqueItems: true
@@ -2407,13 +2463,23 @@ components:
                 items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
         constants:
           type: array
-          description: Réglages figés à la valeur du modèle et masqués, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
+          description: Réglages figés et masqués, à la valeur du modèle ou à celle de values, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
         large:
           type: array
           uniqueItems: true
           description: Potentiomètres de grande taille (deux cases sur deux), par clé de PortableBricks.
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+        values:
+          type: object
+          description: Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          additionalProperties: { type: number }
+        sizes:
+          type: object
+          description: Taille d’un potentiomètre, réduite (small), deux cases de large (wide) ou trois cases sur trois (huge). La grande taille reste dans large.
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          additionalProperties: { enum: [small, wide, huge] }
         labels:
           type: object
           description: Libellés des réglages affichés, par clé de PortableBricks.

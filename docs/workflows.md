@@ -123,7 +123,7 @@ révisions et renvoie le JSON complet à compiler. Une révision concurrente ent
 `409 MODEL_LAYOUT_CHANGED`. Rouvrez le modèle pour travailler sur sa dernière maquette.
 
 SCMixer lance la compilation Windows lui-même (`POST /api/models/{id}/build`, jeton
-`SCMIXER_GITHUB_TOKEN`) : il envoie le modèle compressé (`scmixer.gz64:`), car le formulaire du workflow
+renseigné dans **Exporter → Réglages GitHub…**) : il envoie le modèle compressé (`scmixer.gz64:`), car le formulaire du workflow
 limite les entrées à 65 535 caractères. Un JSON brut reste accepté dans `model` s’il tient dans cette limite. Le ZIP contient l’exécutable et son `build.json`. Dans le menu **Exporter**
 de la maquette, **Associer un build…** charge ce manifeste et appelle
 `PUT /api/models/{id}/executable`. Le moteur vérifie l’identifiant du modèle et les deux

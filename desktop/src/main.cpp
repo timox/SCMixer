@@ -469,9 +469,11 @@ int main(int argc, char *argv[])
                         : action == MixerPreview::ModelAction::Models            ? ApiRoutes::getModels()
                         : action == MixerPreview::ModelAction::Model
                         ? ApiRoutes::getModelsById(body.value("id").toString())
-                        : ApiRoutes::putModelsByIdExecutable(id);
-                    const bool reads
-                        = action == MixerPreview::ModelAction::Models || action == MixerPreview::ModelAction::Model;
+                        : action == MixerPreview::ModelAction::Github     ? ApiRoutes::getGithub()
+                        : action == MixerPreview::ModelAction::GithubSave ? ApiRoutes::putGithub()
+                                                                          : ApiRoutes::putModelsByIdExecutable(id);
+                    const bool reads = action == MixerPreview::ModelAction::Models
+                        || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github;
                     api.request(route, owner, std::move(done), reads ? QVariantMap{} : body);
                 });
             preview->observeModel(api, id);

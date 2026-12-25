@@ -26,6 +26,16 @@ Décisions de l'utilisateur du 24 décembre 2026. Cette consigne concerne la fen
 - Aucune interrogation périodique, aucune dépendance nouvelle, aucune valeur visuelle hors du thème.
 - L'exécutable portable ne contient rien de l'éditeur : ni marquage, ni sélection, ni liste des réglages figés.
 
+## Compléments du 25 décembre 2026
+
+L'utilisateur a demandé de vraies palettes (couleurs, tailles, placement, police des libellés), des constantes modifiables, un endroit où renseigner le jeton GitHub et une surface détachable, **sans régression**. Ces règles complètent les sections 3, 5 et 6.
+
+- **Champs facultatifs.** `values`, `sizes`, `scale`, `labelSize`, `labelPlace`, `dsp[id].scale`, `dsp[id].labelSize`, `dsp[id].labelPlace`, `dsp[id].columns` et `dsp[id].cells` sont décrits dans `engine/openapi.yaml`. Une maquette qui ne les contient pas garde son rendu au pixel près : `Mixer::Look` par défaut dessine comme avant.
+- **Valeur d'une constante.** `values` ne porte que des réglages figés, dans l'unité du contrôle de la SynthDef. Le moteur l'écrit dans une copie du graphe à l'export (`portable-values.js`), sur toutes les tranches. Le modèle ne change jamais. L'éditeur applique la même règle (`MaquetteValues.h`) : modifier les deux ensemble. `profile_data.py` refuse un JSON dont la valeur annoncée diffère du graphe.
+- **Placement.** Il reste dans la grille du panneau. `cells` impose une case, les autres commandes suivent l'ordre. La règle est unique (`Mixer::gridCells`) et sert au portable comme au plan de l'éditeur.
+- **Surface détachée.** Une seule surface existe : elle change de fenêtre avec son marquage. La fenêtre n'a pas de parent, sinon elle couvrirait toujours l'éditeur.
+- **Jeton GitHub.** L'API ne renvoie jamais sa valeur, et aucun message ne la cite. Les variables d'environnement l'emportent.
+
 ## Étape 0 · Vérifier avant de modifier
 
 Reproduire chaque constat dans l'application Windows et noter le résultat dans la PR. Un constat infirmé ne se corrige pas.

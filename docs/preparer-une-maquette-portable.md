@@ -86,22 +86,58 @@ Le circuit reste utilisable dans SCMixer.
 
 | Partie choisie | Ce que vous pouvez changer |
 |---|---|
-| **Toute la maquette** | Formes par défaut, sondes, boutons Fiche, noms des onglets, icône, reprise d’une autre maquette |
-| **Traitement** | Nom affiché, onglet, couleur, forme des potentiomètres ou du fader |
-| **Réglage** | Visible ou figé, nom affiché, taille, place dans le panneau |
+| **Toute la maquette** | Palette de couleurs, taille des commandes, police et place des libellés, formes par défaut, sondes, boutons Fiche, noms des onglets, icône, reprise d’une autre maquette |
+| **Traitement** | Nom affiché, onglet, couleur, taille des commandes, police et place des libellés, disposition du panneau, forme des potentiomètres ou du fader |
+| **Réglage** | Visible ou figé, valeur figée, nom affiché, taille, place dans le panneau |
 | **Tranche** | Nom et place |
 
 - Un traitement se glisse par son titre vers un onglet, ou sur **+** pour en créer un (six au
   plus). L’entrée, le Mix et les étages de sortie restent dans **Mixeur**.
 - Une commande se glisse sur une autre commande de son panneau pour prendre sa place. L’ordre
   des traitements du son ne change pas.
-- **Grande** donne à un potentiomètre deux cases sur deux.
-- Un réglage figé garde la valeur du modèle, n’a plus de commande et figure dans la **Notice**.
+- Un réglage figé n’a plus de commande et figure dans la **Notice** avec sa valeur.
   L’éditeur garde son nom sous le panneau pour le retrouver. Le portable ne l’affiche pas.
 - Les noms choisis ici n’existent que dans la maquette. Le traitement, sa fiche et le reste de
   SCMixer gardent les leurs.
 - Les étages fixes de sortie contournés dans SCMixer (filtres, égaliseur, écrêteur) ne sont pas
   compilés et n’apparaissent pas.
+
+#### Choisir la valeur d’une constante
+
+![Le réglage bandMix est figé à 0.35 : champ de saisie, barre et retour à la valeur du modèle](images/editeur-maquette-constante.png)
+
+1. Choisissez le réglage, puis **Figé**.
+2. Saisissez la **Valeur figée**, ou glissez la barre. L’unité et les bornes sont indiquées. Un
+   interrupteur propose ses deux états.
+3. **Reprendre la valeur du modèle** annule ce choix. Rendre le réglage visible l’annule aussi.
+
+La valeur s’applique à toutes les tranches qui portent le traitement, même si le modèle en avait
+une par tranche. Elle est écrite dans le JSON exporté. Le modèle enregistré et le son de SCMixer
+ne changent pas. Une valeur choisie dans la maquette s’affiche en couleur dans les listes. Dans la
+vue **Réglages**, cliquez sur la valeur d’un réglage figé pour la modifier.
+
+#### Palettes
+
+| Palette | Choix |
+|---|---|
+| **Couleurs de la maquette** | Six harmonies, dont une pour le daltonisme. Chaque traitement prend la couleur suivante. **Thème** les retire toutes. |
+| **Couleur d’un traitement** | Nuancier, ou **Autre…** pour une couleur libre |
+| **Taille des commandes** | Petites, normales, moyennes ou grandes, pour toute la maquette ou un traitement |
+| **Taille d’un potentiomètre** | Réduite, normale, large (deux cases), grande (deux cases sur deux) ou géante (trois sur trois) |
+| **Police des libellés** | De 10 à 24 pixels. La valeur n’est jamais plus petite que son libellé. |
+| **Place du libellé** | Au-dessus ou au-dessous du potentiomètre |
+| **Disposition du panneau** | De une à six colonnes, et un plan des cases |
+
+Sur le plan, cliquez sur une case libre pour y placer la commande choisie, ou sur une autre commande
+pour les échanger. Un coin coloré signale une commande placée. **Ranger automatiquement** les remet
+à la suite. **Comme le reste** suit le choix fait pour toute la maquette.
+
+#### Détacher la surface
+
+**Détacher la surface** ouvre l’application portable dans sa propre fenêtre, à sa taille d’ouverture.
+La structure, les propriétés et la vue **Réglages** restent dans l’éditeur. La sélection, les
+déplacements, **Annuler** et **Rétablir** sont communs aux deux fenêtres. Fermez celle de la surface,
+ou cliquez à nouveau sur le bouton, pour la remettre en place.
 
 ![Vue Réglages filtrée sur « lissage »](images/editeur-maquette-reglages.png)
 
@@ -110,7 +146,7 @@ La vue **Réglages** sert à trier en nombre. Filtrez, par exemple « lissage »
 points de l’égaliseur ont chacun leur groupe.
 
 **Reprendre la maquette d’un modèle…** copie les noms, formes, couleurs, onglets, réglages
-figés, ordres et tailles des traitements communs aux deux modèles. Le son, les tranches et
+figés, ordres, places et tailles des traitements communs aux deux modèles. Le son, les valeurs figées, les tranches et
 l’icône ne changent pas. C’est utile après avoir modifié un circuit : le nouveau modèle commence
 avec une maquette vierge.
 
@@ -135,14 +171,30 @@ le modèle une fois à la reconnexion.
 (`POST /api/models/{id}/build`). Le moteur valide l’export, le minifie, le
 compresse (gzip, base64, préfixe `scmixer.gz64:`) et appelle l’API GitHub : le
 formulaire **Run workflow** accepte au plus 65 535 caractères, moins qu’un export
-indenté, et ne sert donc pas à coller le JSON. Le moteur lit le jeton dans la
-variable d’environnement `SCMIXER_GITHUB_TOKEN` (jeton à grain fin limité au
-dépôt, droit **Actions** en écriture), puis `SCMIXER_GITHUB_REPO`
-(`timox/SCMixer` par défaut) et `SCMIXER_GITHUB_REF` (`main` par défaut).
-Redémarrez SCMixer après les avoir définies. L’option **Qualifier l’audio pendant
+indenté, et ne sert donc pas à coller le JSON. L’option **Qualifier l’audio pendant
 la compilation** active `verify_audio`. Le message d’état donne l’identifiant de
 suivi, visible dans le nom de l’exécution ; **Ouvrir la compilation Windows**
 affiche les exécutions.
+
+### Renseigner le jeton GitHub
+
+![Réglages GitHub : jeton, dépôt et branche](images/editeur-maquette-github.png)
+
+1. Ouvrez **Exporter → Réglages GitHub…**. La fenêtre s’ouvre aussi quand une compilation est
+   demandée sans jeton.
+2. **Créer un jeton sur GitHub…** ouvre la page de GitHub. Choisissez un jeton à grain fin, limité au
+   dépôt qui compile, avec le droit **Actions** en lecture et écriture.
+3. Collez le jeton, vérifiez le dépôt (`timox/SCMixer` par défaut) et la branche (`main` par défaut),
+   puis **Enregistrer**. Aucun redémarrage n’est nécessaire.
+
+Le moteur garde ces réglages dans `%LOCALAPPDATA%\SCMixer\github.json`. **Le jeton y est écrit en
+clair** : ne partagez pas ce fichier. L’API indique seulement si un jeton est défini, sans jamais le
+renvoyer. **Retirer le jeton** l’efface.
+
+Les variables d’environnement `SCMIXER_GITHUB_TOKEN`, `SCMIXER_GITHUB_REPO` et
+`SCMIXER_GITHUB_REF` restent prises en charge et l’emportent sur le fichier. Sous Windows, elles se
+définissent dans **Modifier les variables d’environnement pour votre compte** ; redémarrez ensuite
+SCMixer. La fenêtre indique celles qui sont définies.
 
 Après compilation, choisissez **Exporter → Associer un build…** et ouvrez le `build.json` du ZIP. SCMixer vérifie
 ses révisions et affiche le nom et la version de l’exécutable sur le modèle.

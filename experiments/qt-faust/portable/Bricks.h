@@ -69,6 +69,37 @@ struct Scale
     }
 };
 
+// Presentation chosen in the maquette: scale of the control, size and place of its label, cells it takes in the grid
+// of its panel. A look by default draws the control as it was before these choices existed.
+struct Look
+{
+    double scale = 1;
+    int labelSize = 0;
+    bool below = false;
+    int columns = 1, rows = 1;
+    static double scaleOf(const QString &name)
+    {
+        return name == "small" ? .8 : name == "medium" ? 1.25 : name == "large" ? 1.5 : 1.;
+    }
+    // Font of a label, or the one the control has always used.
+    QFont label(const QFont &base, const QFont &standard) const
+    {
+        if (!labelSize)
+            return standard;
+        auto font = base;
+        font.setPixelSize(labelSize);
+        return font;
+    }
+    // The value is never printed smaller than its label.
+    QFont value(QFont base) const
+    {
+        if (labelSize && base.pixelSize() < labelSize)
+            base.setPixelSize(labelSize);
+        return base;
+    }
+    QString styleSheet() const { return labelSize ? QString("font-size:%1px").arg(labelSize) : QString(); }
+};
+
 // Shared mouse and keyboard behaviour: drag over 200 px for the whole range, Shift for fine moves, wheel,
 // double click to return to the model value, arrows and page keys, typing a number to enter it.
 class ValueControl : public QWidget
@@ -229,6 +260,7 @@ public:
 private:
     Style style;
     bool large;
+    Look look;
     QToolButton *minus = nullptr, *plus = nullptr;
 
     void paintEvent(QPaintEvent *) override
@@ -237,8 +269,10 @@ private:
         p.setRenderHint(QPainter::Antialiasing);
         const double u = scale.toUnit(current), zero = scale.toUnit(std::clamp(0., scale.min, scale.max));
         const QRectF area = rect();
-        QFont label = font();
-        label.setPointSizeF(std::max(7., label.pointSizeF() * .9));
+        const QFont label = labelFont();
+        // A name wider than its control was cut on both sides; with a chosen size it is shortened at its end.
+        const auto title
+            = look.labelSize ? QFontMetrics(label).elidedText(name, Qt::ElideRight, int(area.width()) - 8) : name;
         if (style == Drag || style == Stepper) {
             const QRectF box
                 = style == Stepper ? area.adjusted(height(), 0, -height(), 0) : area.adjusted(1, 1, -1, -1);
@@ -250,23 +284,28 @@ private:
             p.fillRect(fill, colors.accent);
             p.setPen(colors.muted);
             p.setFont(label);
-            p.drawText(box.adjusted(4, 1, -4, 0), Qt::AlignLeft | Qt::AlignTop, name);
+            p.drawText(box.adjusted(4, 1, -4, 0), Qt::AlignLeft | Qt::AlignTop, title);
             p.setPen(colors.text);
             p.setFont(valueFont());
             p.drawText(box.adjusted(4, 0, -4, -4), Qt::AlignRight | Qt::AlignBottom, valueText());
             return;
         }
         const double textHeight = QFontMetricsF(valueFont()).height();
-        const double size = std::min(area.width(), area.height() - 2 * textHeight) - 4;
-        const QRectF dial(area.center().x() - size / 2, textHeight + 2, size, size);
+        const double labelHeight = look.labelSize ? QFontMetricsF(label).height() : textHeight;
+        const double size = std::min(area.width(), area.height() - textHeight - labelHeight) - 4;
+        const QRectF dial(area.center().x() - size / 2, (look.below ? textHeight : labelHeight) + 2, size, size);
+        // The label and the value change places when the label stands below.
+        const QRectF above(area.left(), 0, area.width(), look.below ? textHeight : labelHeight);
+        const QRectF under(area.left(), dial.bottom(), area.width(), look.below ? labelHeight : textHeight);
+        const QRectF &labelBox = look.below ? under : above, &valueBox = look.below ? above : under;
         const double start = 225, sweep = -270;
         auto caption = [&] {
             p.setPen(colors.muted);
             p.setFont(label);
-            p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
+            p.drawText(labelBox, Qt::AlignCenter, title);
             p.setPen(colors.text);
             p.setFont(valueFont());
-            p.drawText(QRectF(area.left(), dial.bottom(), area.width(), textHeight), Qt::AlignCenter, valueText());
+            p.drawText(valueBox, Qt::AlignCenter, valueText());
         };
         if (style == Dots) {
             // Ring of points lit from the origin of the scale to the value.
@@ -329,19 +368,18 @@ private:
         }
         p.setPen(colors.muted);
         p.setFont(label);
-        p.drawText(QRectF(area.left(), 0, area.width(), textHeight), Qt::AlignCenter, name);
+        p.drawText(labelBox, Qt::AlignCenter, title);
         p.setPen(colors.text);
         QFont value = valueFont();
         if (style == Arc && !large)
             value.setPointSizeF(std::max(7., value.pointSizeF() * std::min(1., size / 90.)));
         p.setFont(value);
-        const QRectF valueBox = style == Arc ? dial : QRectF(area.left(), dial.bottom(), area.width(), textHeight);
-        p.drawText(valueBox, Qt::AlignCenter, valueText());
+        p.drawText(style == Arc ? dial : valueBox, Qt::AlignCenter, valueText());
     }
     // A large control prints its value half as big again.
     QFont valueFont() const
     {
-        auto value = font();
+        auto value = look.value(font());
         // A style sheet sets the font in pixels: its point size is then negative.
         if (large && value.pixelSize() > 0)
             value.setPixelSize(value.pixelSize() * 3 / 2);
@@ -349,25 +387,46 @@ private:
             value.setPointSizeF(value.pointSizeF() * 1.5);
         return value;
     }
-    // A large control fills two cells by two: dials double, value boxes grow in height and take the width given.
+    QFont labelFont() const
+    {
+        auto standard = font();
+        standard.setPointSizeF(std::max(7., standard.pointSizeF() * .9));
+        return look.label(font(), standard);
+    }
+    // A control over several cells: dials grow with them, value boxes grow in height and take the width given.
     QSize sizeHint() const override
     {
         const auto normal = normalSize();
-        return !large ? normal : isBox() ? QSize(normal.width(), 2 * normal.height()) : normal * 2;
+        return isBox() ? QSize(normal.width(), look.rows * normal.height())
+                       : QSize(look.columns * normal.width(), look.rows * normal.height());
     }
     bool isBox() const { return style == Drag || style == Stepper; }
     QSize normalSize() const
     {
         const int line = fontMetrics().height();
+        const int value = look.labelSize ? QFontMetrics(look.value(font())).height() : line;
+        const int label = look.labelSize ? QFontMetrics(labelFont()).height() : line;
+        const auto sized = [this](int pixels) {
+            return qRound(pixels * look.scale);
+        };
+        const int box = label + value + sized(8), text = labelWidth();
         if (style == Drag)
-            return {96, 2 * line + 8};
+            return {std::max(sized(96), text), box};
         if (style == Stepper)
-            return {96 + 2 * (2 * line + 8), 2 * line + 8};
+            return {std::max(sized(96), text) + 2 * box, box};
         if (style == Needle)
-            return {88, 56 + 2 * line};
-        return style == Arc ? QSize(96, 88 + line) : QSize(64, 44 + 2 * line);
+            return {std::max(sized(88), text), sized(56) + label + value};
+        return style == Arc ? QSize(std::max(sized(96), text), sized(88) + label)
+                            : QSize(std::max(sized(64), text), sized(44) + label + value);
     }
-    QSize minimumSizeHint() const override { return sizeHint() * .8; }
+    // Share of a cell the name asks for, once its size has been chosen. Longer names are shortened.
+    int labelWidth() const
+    {
+        return look.labelSize ? std::min(12 * look.labelSize, QFontMetrics(labelFont()).horizontalAdvance(name) + 12)
+                / look.columns
+                              : 0;
+    }
+    QSize minimumSizeHint() const override { return look.labelSize ? sizeHint() : sizeHint() * .8; }
     void resizeEvent(QResizeEvent *) override
     {
         if (!minus)
@@ -377,13 +436,14 @@ private:
     }
 
 public:
-    Knob(const QString &title, Scale range, double start, const Colors &palette, Style look, bool big = false)
+    Knob(const QString &title, Scale range, double start, const Colors &palette, Style shape, Look chosen = {})
         : ValueControl(title, std::move(range), start, palette)
-        , style(look)
-        , large(big)
+        , style(shape)
+        , large(chosen.rows > 1)
+        , look(chosen)
     {
         setObjectName("brick-knob");
-        setProperty("brickLarge", large);
+        setProperty("brickSpan", QSize(look.columns, look.rows));
         setProperty("brickStyle", int(style));
         if (style != Stepper)
             return;
@@ -412,13 +472,14 @@ public:
 
 private:
     Style style;
+    Look look;
     double dragSpan() const override { return std::max(80, horizontal ? width() - 8 : height() - 8); }
     QRectF groove() const
     {
         const auto r = QRectF(rect()).adjusted(2, 2, -2, -2);
         if (style == Bars)
-            return r.adjusted(0, fontMetrics().height(), 0, 0);
-        const double w = style == Wide ? 10 : style == Led ? 14 : style == Slim ? 2 : 5;
+            return r.adjusted(0, nameHeight(), 0, 0);
+        const double w = (style == Wide ? 10 : style == Led ? 14 : style == Slim ? 2 : 5) * look.scale;
         return {r.center().x() - w / 2 + (style == Wide ? 8 : 0), r.top() + 8, w, r.height() - 16};
     }
     void pressed(QPointF at) override
@@ -439,6 +500,8 @@ private:
         const double u = scale.toUnit(current);
         if (style == Bars) {
             p.setPen(colors.muted);
+            if (look.labelSize)
+                p.setFont(look.label(font(), font()));
             p.drawText(QRectF(0, 0, width(), g.top()), Qt::AlignLeft | Qt::AlignVCenter, name);
             p.setPen(colors.text);
             p.drawText(QRectF(0, 0, width() - 2, g.top()), Qt::AlignRight | Qt::AlignVCenter, valueText());
@@ -478,7 +541,7 @@ private:
             p.drawRect(lit);
             p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
             p.setBrush(colors.text);
-            p.drawEllipse(QPointF(g.center().x(), lit.top()), 7, 7);
+            p.drawEllipse(QPointF(g.center().x(), lit.top()), 7 * look.scale, 7 * look.scale);
             return;
         }
         p.setPen(Qt::NoPen);
@@ -504,8 +567,8 @@ private:
             p.setFont(font());
         }
         const double y = g.bottom() - g.height() * u;
-        const double handleWidth = style == Wide ? 34 : 24;
-        const QRectF handle(g.center().x() - handleWidth / 2, y - 6, handleWidth, 12);
+        const double handleWidth = (style == Wide ? 34 : 24) * look.scale, handleHeight = 12 * look.scale;
+        const QRectF handle(g.center().x() - handleWidth / 2, y - handleHeight / 2, handleWidth, handleHeight);
         p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
         p.setBrush(colors.text);
         p.drawRoundedRect(handle, 3, 3);
@@ -515,18 +578,22 @@ private:
     QSize sizeHint() const override
     {
         if (style == Bars)
-            return {120, fontMetrics().height() + 22};
-        return {style == Wide ? 64 : 40, 180};
+            return {sized(120), nameHeight() + sized(22)};
+        return {sized(style == Wide ? 64 : 40), sized(180)};
     }
     QSize minimumSizeHint() const override
     {
-        return style == Bars ? QSize(80, fontMetrics().height() + 16) : QSize(style == Wide ? 56 : 32, 110);
+        return style == Bars ? QSize(sized(80), nameHeight() + sized(16))
+                             : QSize(sized(style == Wide ? 56 : 32), sized(110));
     }
+    int sized(int pixels) const { return qRound(pixels * look.scale); }
+    int nameHeight() const { return look.labelSize ? QFontMetrics(look.label(font(), font())).height() : fontMetrics().height(); }
 
 public:
-    Fader(const QString &title, Scale range, double start, const Colors &palette, Style look)
+    Fader(const QString &title, Scale range, double start, const Colors &palette, Style shape, Look chosen = {})
         : ValueControl(title, std::move(range), start, palette)
-        , style(look)
+        , style(shape)
+        , look(chosen)
     {
         setObjectName("brick-fader");
         setProperty("brickStyle", int(style));
@@ -546,11 +613,12 @@ class Switch : public QAbstractButton
 {
     Colors colors;
     QString on, off;
+    Look look;
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const double h = 16, w = 30;
+        const double h = 16 * look.scale, w = 30 * look.scale;
         const QRectF track(1, (height() - h) / 2, w, h);
         p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
         p.setBrush(isChecked() ? colors.accent : colors.inset);
@@ -560,21 +628,25 @@ class Switch : public QAbstractButton
         p.setBrush(isChecked() ? colors.inset : colors.muted);
         p.drawEllipse(QRectF(x, track.top() + 2, h - 4, h - 4));
         p.setPen(isChecked() ? colors.text : colors.muted);
+        if (look.labelSize)
+            p.setFont(look.label(font(), font()));
         p.drawText(QRectF(w + 7, 0, width() - w - 7, height()), Qt::AlignLeft | Qt::AlignVCenter,
                    isChecked() ? on : off);
     }
     QSize sizeHint() const override
     {
-        const auto fm = fontMetrics();
-        return {38 + std::max(fm.horizontalAdvance(on), fm.horizontalAdvance(off)), std::max(22, fm.height() + 6)};
+        const QFontMetrics fm(look.label(font(), font()));
+        return {qRound(30 * look.scale) + 8 + std::max(fm.horizontalAdvance(on), fm.horizontalAdvance(off)), std::max(qRound(22 * look.scale), fm.height() + 6)};
     }
     void nextCheckState() override { setChecked(!isChecked()); }
 
 public:
-    Switch(const QString &title, const QString &onText, const QString &offText, bool checked, const Colors &palette)
+    Switch(const QString &title, const QString &onText, const QString &offText, bool checked, const Colors &palette,
+           Look chosen = {})
         : colors(palette)
         , on(onText)
         , off(offText)
+        , look(chosen)
     {
         setObjectName("brick-switch");
         setCheckable(true);

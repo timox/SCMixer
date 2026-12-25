@@ -159,6 +159,28 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(default() | dict(layout=bad)), out)
 
+    def test_values_sizes_and_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = default()
+            eq = next(f for f in families(data["graph"]) if f.startswith("variant."))
+            low, high = eq + ".mxVar0", eq + ".mxVar3"
+            for lane in data["graph"]["lanes"]:
+                for op in lane["ops"]:
+                    if op.get("family") == eq:
+                        op["args"]["mxVar0"] = -6
+            good = dict(constants=[low], values={low: -6}, sizes={high: "wide"}, scale="large", labelSize=16,
+                        labelPlace="below", dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small")})
+            generate(json.dumps(data | dict(layout=dict(interface=good))), out)
+            self.assertEqual(hex_field(out, "layoutJsonHex")["interface"], good)
+            for bad in [dict(values={low: -3}), dict(constants=[]), dict(values={low: "x"}), dict(sizes={high: "giant"}),
+                        dict(large=[high]), dict(sizes={"mix.volume": "wide"}), dict(scale="giant"), dict(labelSize=8),
+                        dict(labelSize=True), dict(dsp={eq: dict(columns=7)}), dict(dsp={eq: dict(cells={"mix.balance": 0})}),
+                        dict(dsp={eq: dict(cells={high: 96})}), dict(dsp={"output.eq": dict(columns=2)}),
+                        dict(dsp={"output.eq": dict(labelSize=14)})]:
+                with self.assertRaises(ValueError, msg=str(bad)):
+                    generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)
+
     def test_custom_icon(self):
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch("version.subprocess.run"), patch.dict(
             os.environ, GITHUB_RUN_NUMBER="42", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="a"*40,

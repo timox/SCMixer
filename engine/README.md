@@ -49,6 +49,7 @@ engine.cmd stop
 | `SCMIXER_TIMOXVASIO_URL` | API TimoxVasio | `http://127.0.0.1:52525` |
 | `SCMIXER_TIMOXVASIO_ENGINE_EXE` | Hôte TimoxVasio lancé s'il est absent | `C:\Program Files\TimoxVasio\resources\backend\TimoxVirtualAsioEngine.exe` |
 | `SCLANG_PATH` | sclang à utiliser à la place de celui de `--sc-dir` | — |
+| `SCMIXER_GITHUB_TOKEN`, `SCMIXER_GITHUB_REPO`, `SCMIXER_GITHUB_REF` | Compilation des portables ; l'emportent sur `github.json` du dossier de données (jeton en clair, `PUT /api/github`) | —, `timox/SCMixer`, `main` |
 | `SCMIXER_RECORDINGS_DIR` | Dossier des enregistrements WAV | `Documents\SCMixer\Enregistrements` (dossier Documents connu de Windows) |
 
 ## Données
