@@ -1928,6 +1928,13 @@ private slots:
         QCOMPARE(old, QString("Platine 1"));
         document.renameStrip(0, "Kick");
         QCOMPARE(document.tabs()[1], QString("Kick"));
+        // Cut to the length of a tab, its name stays one that can be saved, and still follows.
+        document.renameStrip(0, QString(23, 'A') + " gauche");
+        QCOMPARE(document.tabs()[1], QString(23, 'A'));
+        document.renameStrip(0, QString(23, 'A') + QString::fromUcs4(U"\U0001F3A7"));
+        QCOMPARE(document.tabs()[1], QString(23, 'A'));
+        document.renameStrip(0, "Kick");
+        QCOMPARE(document.tabs()[1], QString("Kick"));
         // A removed tab gives its lanes back to Mixeur, and the others keep theirs.
         document.removeTab(1);
         QCOMPARE(document.blockTab("s0"), 0);

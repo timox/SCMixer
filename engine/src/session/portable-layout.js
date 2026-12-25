@@ -351,6 +351,16 @@ function checkProbes(graph, style) {
     fail(`Le portable accepte ${MAX_PROBES} mesures en cours de couloir au plus (${total} demandées).`);
 }
 
+/** Début d'un nom, dans l'unité de longueur du schéma (UTF-16), sans couper un caractère ni finir par un espace. */
+function cut(text, room) {
+  let kept = '';
+  for (const letter of text) {
+    if (kept.length + letter.length > room) break;
+    kept += letter;
+  }
+  return kept.trim();
+}
+
 /**
  * Maquette d'un modèle qui n'en a pas encore : un onglet Entrée pour les réglages d'entrée, un onglet par couloir, un
  * onglet Sortie. Trop de couloirs pour les onglets : présentation sur une seule page.
@@ -360,17 +370,9 @@ export function laneLayout(graph, bricks) {
   if (lanes.length + 2 > MAX_TABS) return {};
   const tabs = [];
   const add = (wanted) => {
-    const letters = [...wanted.trim()];
-    const base = letters.slice(0, 24).join('').trim() || 'Couloir';
+    const base = cut(wanted.trim(), 24) || 'Couloir';
     let label = base;
-    for (let n = 2; tabs.includes(label); n++)
-      label =
-        [...base]
-          .slice(0, 23 - String(n).length)
-          .join('')
-          .trim() +
-        ' ' +
-        n;
+    for (let n = 2; tabs.includes(label); n++) label = cut(base, 23 - String(n).length) + ' ' + n;
     return tabs.push(label);
   };
   // L'onglet Entrée réunit les réglages d'entrée des couloirs, quand le modèle en a.
