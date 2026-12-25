@@ -270,7 +270,7 @@ private:
             abandon(tr("Périphérique audio introuvable pour SuperCollider · %1").arg(wanted));
         // « MIDI: cannot open device 2 5 <reason> (<port>) »: the language goes on without telling the player.
         else if (line.startsWith("MIDI: cannot open device") && refused)
-            refused(line.section('(', -1).chopped(1));
+            refused(line.mid(line.indexOf(" (") + 2).chopped(1));
         else if (line.contains("exited with exit code"))
             abandon(live ? tr("Le serveur audio s’est arrêté.") : tr("SuperCollider n’a pas ouvert le périphérique audio."));
     }

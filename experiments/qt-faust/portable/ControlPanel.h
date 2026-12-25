@@ -179,6 +179,16 @@ public:
     {
         setObjectName("control-panel");
         map.read(from["map"].toObject());
+        // Ports saved as « device<tab>port »: the name shown now, without the device when it says the same.
+        for (const char *side : {"inputs", "outputs"}) {
+            QJsonArray names;
+            for (const auto &saved : from[side].toArray()) {
+                const auto device = saved.toString().section('\t', 0, 0), name = saved.toString().section('\t', 1);
+                names.append(name.isEmpty() || device == name ? device : device + " " + name);
+            }
+            if (from.contains(side))
+                control[side] = names;
+        }
         auto column = new QVBoxLayout(this);
         column->setContentsMargins(0, 0, 0, 0);
         auto engines = new QHBoxLayout;
