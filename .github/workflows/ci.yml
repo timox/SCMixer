@@ -195,8 +195,8 @@ jobs:
         run: |
           export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
           ctest --test-dir desktop/build/ci --output-on-failure
-      # ctest ne rapporte rien de la sortie de tst_qml sur ce poste : en cas d'échec, relance avec un journal fichier.
-      - name: Détail des tests QML en échec
+      # ctest ne rapporte rien de la sortie de ces tests sur ce poste : en cas d'échec, relance avec un journal fichier.
+      - name: Détail des tests d'interface en échec
         if: failure() && steps.qt_tests.outcome == 'failure'
         env:
           QT_QPA_PLATFORM: offscreen
@@ -204,8 +204,11 @@ jobs:
         working-directory: desktop/build/ci
         run: |
           export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
-          ./tst_qml.exe -o tst_qml.txt,txt || true
-          grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 || true
-          grep -E "^Totals" tst_qml.txt || true
-          # Reporter les échecs sur la PR même si le journal complet est inaccessible.
-          grep -E -A3 "^(FAIL!|XPASS)" tst_qml.txt | head -120 | sed 's/^/::error::/' || true
+          for t in tst_mixerpreview tst_qml; do
+            # Seulement les tests que ctest vient de signaler en échec.
+            grep -q ":$t$" Testing/Temporary/LastTestsFailed.log || continue
+            ./$t.exe -o $t.txt,txt || true
+            grep -E "^Totals" $t.txt || true
+            # Reporter les échecs sur la PR même si le journal complet est inaccessible.
+            grep -E -A3 "^(FAIL!|XPASS)" $t.txt | head -120 | sed 's/^/::error::/' || true
+          done
