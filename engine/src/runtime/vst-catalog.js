@@ -16,7 +16,7 @@ const absent = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code);
 export function defaultVstDirectories(env = process.env, platform = process.platform) {
   if (platform === 'linux') {
     return [
-      env.HOME && path.join(env.HOME, '.vst3'),
+      env.HOME && path.posix.join(env.HOME, '.vst3'),
       '/usr/local/lib/vst3',
       '/usr/lib/vst3',
       fileURLToPath(new URL('../../../desktop/VST3', import.meta.url)),
