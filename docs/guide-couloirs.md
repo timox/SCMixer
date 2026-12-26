@@ -131,7 +131,7 @@ Avant le séparateur, la sonde mesure tous les canaux par défaut. Dans une bran
 
 Dans les branches et après la somme, la sonde sélectionne par défaut les canaux locaux 1–2. Vous pouvez choisir une autre plage ou **Tous les canaux**, notamment pour vérifier si un effet produit du son sur les autres voies. Si six des huit canaux sont silencieux, mesurer les huit réduit le RMS global de 6.02 dB et le spectre moyen de 12.04 dB par rapport à la paire seule. La crête reste identique. Les LUFS et la crête vraie estimée nécessitent une sélection mono ou stéréo.
 
-Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à six paires. Les branches suivent l’ordre des paires dans **Modifier la source**.
+Ce choix concerne les sources composées exclusivement de paires stéréo. La séparation accepte deux à huit paires (16 canaux au maximum). Les branches suivent l’ordre des paires dans **Modifier la source**.
 
 ## Poser un vumètre ou une surface X/Y
 

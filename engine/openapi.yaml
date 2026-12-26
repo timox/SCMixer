@@ -710,10 +710,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [minBands, maxBands, maxDepth, minBandLevelDb, maxBandLevelDb, bandLevelStepDb, minCutHz, minDestinations, sumRequired, cyclesAllowed]
+                required: [minBands, maxBands, maxPairs, maxDepth, minBandLevelDb, maxBandLevelDb, bandLevelStepDb, minCutHz, minDestinations, sumRequired, cyclesAllowed]
                 properties:
                   minBands: { type: integer, const: 2 }
                   maxBands: { type: integer, const: 6 }
+                  maxPairs: { type: integer, const: 8 }
                   maxDepth: { type: integer, const: 2 }
                   minBandLevelDb: { type: number, const: -60, description: "Niveau minimal d'une bande dans la somme de son répartiteur (choix SCMixer)." }
                   maxBandLevelDb: { type: number, const: 12, description: "Niveau maximal d'une bande dans la somme de son répartiteur (choix SCMixer)." }
@@ -3090,7 +3091,10 @@ components:
             type: { const: splitter }
             pairGain: {enum: [unity, average]}
             mode: { enum: [bands, copy, pairs], description: "pairs : une paire stéréo par branche depuis Entrée, suivie de la somme obligatoire. bands : bandes contiguës séparées par des filtres LR4. copy : traitement parallèle, chaque branche reçoit le signal entier et couvre l'intervalle du couloir parent ; pas de coupure (canEditCuts faux)." }
-            bands: { type: array, minItems: 2, maxItems: 6, items: { $ref: '#/components/schemas/LaneBand' } }
+            bands: { type: array, minItems: 2, maxItems: 8, items: { $ref: '#/components/schemas/LaneBand' } }
+          if: { required: [mode], properties: { mode: { const: pairs } } }
+          then: { required: [pairGain] }
+          else: { properties: { bands: { maxItems: 6 } } }
           required: [bands]
         - properties: { type: { const: sum }, splitterId: { type: string, minLength: 1 } }
           required: [splitterId]

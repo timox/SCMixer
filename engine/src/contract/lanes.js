@@ -6,6 +6,7 @@ const id = z.string().min(1);
 export const LANE_LIMITS = Object.freeze({
   minBands: 2,
   maxBands: 6,
+  maxPairs: 8,
   maxDepth: 2,
   // Niveau d'une branche dans la somme (choix SCMixer du 15 décembre 2026, à valider) : -60 dB vaut silence
   // à l'oreille, +12 dB laisse de quoi remonter une branche très atténuée par son traitement.
@@ -45,16 +46,21 @@ export const LaneDestination = z.discriminatedUnion('kind', [
 // couvrent l'intervalle du couloir parent, et leur niveau dans la somme se règle par branche (levelDb).
 export const SPLITTER_MODES = ['bands', 'copy'];
 export const pairGain = z.enum(['unity', 'average']);
-const splitter = z.strictObject({
-  ...base,
-  type: z.literal('splitter'),
-  mode: z.enum([...SPLITTER_MODES, 'pairs']).optional(),
-  pairGain: pairGain.optional(),
-  bands: z
-    .array(z.strictObject({ laneId: id, fromHz: z.number().min(0), toHz: z.number().positive() }))
-    .min(LANE_LIMITS.minBands)
-    .max(LANE_LIMITS.maxBands),
-});
+const splitter = z
+  .strictObject({
+    ...base,
+    type: z.literal('splitter'),
+    mode: z.enum([...SPLITTER_MODES, 'pairs']).optional(),
+    pairGain: pairGain.optional(),
+    bands: z
+      .array(z.strictObject({ laneId: id, fromHz: z.number().min(0), toHz: z.number().positive() }))
+      .min(LANE_LIMITS.minBands)
+      .max(Math.max(LANE_LIMITS.maxBands, LANE_LIMITS.maxPairs)),
+  })
+  .refine((step) => step.bands.length <= (step.mode === 'pairs' ? LANE_LIMITS.maxPairs : LANE_LIMITS.maxBands), {
+    path: ['bands'],
+    message: 'Trop de branches pour ce mode de répartition.',
+  });
 export const BeatBpm = z.number().min(1).max(600);
 export const BeatCue = z.strictObject({
   level: z.number().int().min(-90).max(0),

@@ -311,6 +311,7 @@ test('destination physique par couloir, annulation et refus sans publication', a
   assert.deepEqual(limits.body, {
     minBands: 2,
     maxBands: 6,
+    maxPairs: 8,
     maxDepth: 2,
     minBandLevelDb: -60,
     maxBandLevelDb: 12,
@@ -1247,6 +1248,32 @@ test('Réglages indépendants des multibandes insérés sur deux paires stéréo
   const invalid = await h.call('PATCH', route, { settings: { low: { thresholdDb: 'invalid' } } });
   assert.equal(invalid.status, 400);
   assert.deepEqual((await h.call('GET', '/api/lanes/' + branches[0].laneId)).body.steps[0].settings, settings);
+});
+
+test('Séparation de huit paires stéréo puis somme, refus de la neuvième', async (t) => {
+  for (const width of [16, 18]) {
+    const h = await startHarness();
+    t.after(() => h.close());
+    await h.sourceWithStages({ firstChannel: 1, width });
+    const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+    const r = await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + lane.steps[0].id, {
+      pairRouting: { mode: 'separate', gain: 'unity' },
+      revision: lane.revision,
+    });
+    if (width === 18) {
+      assert.equal(r.status, 409);
+      assert.match(r.body.error.message, /8 paires/);
+      continue;
+    }
+    assert.equal(r.status, 200, JSON.stringify(r.body.error));
+    const { steps, inputPairs } = r.body.lane;
+    assert.deepEqual(inputPairs, [1, 3, 5, 7, 9, 11, 13, 15]);
+    assert.equal(steps[1].mode, 'pairs');
+    assert.equal(new Set(steps[1].bands.map((b) => b.laneId)).size, 8);
+    assert.equal(steps[2].splitterId, steps[1].id);
+    assert.match(h.langs.at(-1).commands().at(-1), /pairIndex.*7.*pairIndex.*8/s);
+    materialize(h.engine.session());
+  }
 });
 
 test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somme obligatoire', async (t) => {

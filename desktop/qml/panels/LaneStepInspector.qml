@@ -20,6 +20,7 @@ Column {
     spacing: 6
     ColumnLayout {
         id: pairControls
+        readonly property int maxPairs: inspector.controller.limits.maxPairs ?? inspector.controller.limits.maxBands ?? 0
         width: parent.width
         visible: inspector.step?.stage === "input" && !!inspector.lane?.inputPairs?.length
         readonly property var pairs: inspector.lane?.inputPairs || []
@@ -70,7 +71,7 @@ Column {
             ActionButton {
                 objectName: "lane-pair-split"
                 text: qsTr("Séparer puis sommer")
-                enabled: inspector.controller.editable && pairLevel.currentIndex > 0 && pairControls.pairs.length <= inspector.controller.limits.maxBands
+                enabled: inspector.controller.editable && pairLevel.currentIndex > 0 && pairControls.pairs.length <= pairControls.maxPairs
                 onClicked: inspector.controller.setPairs(inspector.row, inspector.step, "separate", pairLevel.gain)
             }
             ActionButton {
@@ -85,7 +86,7 @@ Column {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.textSecondary
-            text: (pairLevel.currentIndex === 0 ? qsTr("Choisissez le gain pour sommer ou séparer. ") : "") + qsTr("Après la somme, traitez les voies 1–2. À 0 dB par paire, la somme peut saturer. Séparation limitée à six paires.")
+            text: (pairLevel.currentIndex === 0 ? qsTr("Choisissez le gain pour sommer ou séparer. ") : "") + qsTr("Après la somme, traitez les voies 1–2. À 0 dB par paire, la somme peut saturer. Séparation limitée à %1 paires.").arg(pairControls.maxPairs || "…")
         }
     }
     Label {

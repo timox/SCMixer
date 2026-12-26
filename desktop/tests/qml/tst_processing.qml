@@ -107,7 +107,7 @@ Rectangle {
         property var moveRequest: null
         property int moveCount: 0
         property var change: null
-        function readLaneLimits(owner,done) { done({minBands:2,maxBands:6,maxDepth:2,minDestinations:1},"") }
+        function readLaneLimits(owner,done) { done({minBands:2,maxBands:6,maxPairs:8,maxDepth:2,minDestinations:1},"") }
         function insertLaneStep(lane,body,revision,owner,done) { change={lane,body,revision,done:committing(done)} }
         function undoLane(lane,token,revision,owner,done) { change={lane,token,revision,done:committing(done)} }
         function setDestinations(lane,values,revision,owner,done) { change={lane,values,revision,done:committing(done)} }
@@ -572,7 +572,7 @@ Rectangle {
         function test_inputPairRouting() {
             const step = {id:"pair-entry",stage:"input",type:"processing",model:"input"}
             targets.laneData = [{id:"pairs",kind:"source",sourceId:stateFixture.sources[0].id,
-                name:"Renoise",width:4,inputPairs:[3,1],steps:[step],revision:2}]
+                name:"Renoise",width:16,inputPairs:[3,1,5,7,9,11,13,15],steps:[step],revision:2}]
             targets.change = null
             openMap()
             const view = laneView()
