@@ -536,6 +536,7 @@ Item {
                         x: 0
                         y: 0
                         width: node.width
+                        height: node.height
                         onMenuRequested: (item, position) => laneItem.canvas.menus.openStep(node.modelData, node.row, item, position)
                         onDragMoved: delta => laneItem.moveNode(node.modelData.id, delta)
                         onDragEnded: laneItem.releaseNode(node.modelData.id)

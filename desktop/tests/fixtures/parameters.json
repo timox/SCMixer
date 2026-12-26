@@ -27056,6 +27056,868 @@
             }
           ],
           "code": "BHiShelf.ar(BPeakEQ.ar(BLowShelf.ar((((1 - LagUD.kr((hpHz - 15).clip(0, 1), 0.0828931, 0.0828931)) * (dry + (LagUD.kr((20000 - lpHz).clip(0, 1), 0.0828931, 0.0828931) * (BLowPass.ar(dry, LagUD.kr(lpHz.log, 0.0828931, 0.0828931).linexp(3.401197382, 9.903487553, 30, 20000), 1.4142135623731) - dry)))) + (LagUD.kr((hpHz - 15).clip(0, 1), 0.0828931, 0.0828931) * BHiPass.ar((dry + (LagUD.kr((20000 - lpHz).clip(0, 1), 0.0828931, 0.0828931) * (BLowPass.ar(dry, LagUD.kr(lpHz.log, 0.0828931, 0.0828931).linexp(3.401197382, 9.903487553, 30, 20000), 1.4142135623731) - dry))), LagUD.kr(hpHz.log, 0.0828931, 0.0828931).linexp(2.708050201, 9.680344001, 15, 16000), 1.4142135623731))), 80, 1, LagUD.kr(bassDb, 0.0828931, 0.0828931)), 2500, 1, LagUD.kr(midDb, 0.0828931, 0.0828931)), 12000, 1, LagUD.kr(trebleDb, 0.0828931, 0.0828931)) * LagUD.kr(levelDb.dbamp, 0.0828931, 0.0828931)"
+        },
+        "mx_variant_f208c0ef80224c1290b2337aefbb218c_78a8df380708_{width}": {
+          "id": "scmixer.volume",
+          "variantId": "variant-f208c0ef-8022-4c12-90b2-337aefbb218c",
+          "name": "Volume seul",
+          "synthDef": "mx_variant_f208c0ef80224c1290b2337aefbb218c_78a8df380708_{width}",
+          "def": "mx_variant_f208c0ef80224c1290b2337aefbb218c_78a8df380708_{width}",
+          "summary": "Un seul gain, commun aux canaux traités. Multiplie chaque échantillon par le volume sans modifier le routage. La plage et le départ reprennent le volume de Mix. Aucun lissage supplémentaire. · SC-DSP 1.4.2 · scmixer.volume · SCMixer · GPL-3.0 · SCMixer · commande de volume",
+          "label": "SC-DSP - Volume seul",
+          "category": "Gain",
+          "parameters": [
+            {
+              "name": "volume",
+              "min": 0,
+              "max": 1,
+              "default": 1,
+              "unit": "",
+              "help": "Amplitude linéaire réglée par le curseur ou la fiche. 0 coupe le signal, 1 le laisse inchangé (0 dB)."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.*",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "Signal ou terme de la formule.",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "derived",
+                  "impact": "Coefficient calculé par la formule à partir du réglage.",
+                  "controls": [
+                    "volume"
+                  ]
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.*",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            }
+          ],
+          "code": "dry * volume"
+        },
+        "mx_variant_6398a7c63ed94aefba2ab6b3222e783f_4bb37dd90673_{width}": {
+          "id": "scmixer.digitalFilter",
+          "variantId": "variant-6398a7c6-3ed9-4aef-ba2a-b6b3222e783f",
+          "name": "Filtre numérique",
+          "synthDef": "mx_variant_6398a7c63ed94aefba2ab6b3222e783f_4bb37dd90673_{width}",
+          "def": "mx_variant_6398a7c63ed94aefba2ab6b3222e783f_4bb37dd90673_{width}",
+          "summary": "Sections du second ordre en cascade, transformée bilinéaire avec précompensation de la coupure. En bande, l’ordre total reste celui du modèle. La coupure est limitée à 49,9 % de la fréquence d’échantillonnage. · SC-DSP 1.4.2 · scmixer.digitalFilter · SCMixer · GPL-3.0 · SCMixer",
+          "label": "SC-DSP - Filtre numérique",
+          "category": "Filters",
+          "parameters": [
+            {
+              "name": "hz",
+              "min": 20,
+              "max": 20000,
+              "default": 3010,
+              "unit": "Hz",
+              "help": "Coupure ou centre de la bande."
+            },
+            {
+              "name": "quality",
+              "min": 0.1,
+              "max": 20,
+              "default": 1,
+              "unit": "",
+              "help": "Q du biquad ou sélectivité des deux formes en bande."
+            },
+            {
+              "name": "rippleDb",
+              "min": 0.001,
+              "max": 3,
+              "default": 0.01,
+              "unit": "dB",
+              "help": "Ondulation dans la bande passante du Chebyshev I."
+            },
+            {
+              "name": "inertiaMs",
+              "min": 0,
+              "max": 2000,
+              "default": 0,
+              "unit": "ms",
+              "help": "Lissage de la fréquence de coupure, instantané à zéro."
+            },
+            {
+              "name": "shape",
+              "min": 0,
+              "max": 3,
+              "default": 1,
+              "unit": "",
+              "help": "0 passe-bas, 1 passe-bande, 2 coupe-bande, 3 passe-haut. Arrondi à l’entier."
+            },
+            {
+              "name": "design",
+              "min": 0,
+              "max": 4,
+              "default": 4,
+              "unit": "",
+              "help": "0 biquad, 1 et 2 Butterworth 4 et 8, 3 et 4 Chebyshev I 4 et 8. Arrondi à l’entier."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.sqrt",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "mag",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.squared",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "a",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.log",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "ie + (ie.squared + 1).sqrt",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.sinh",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "beta",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.cosh",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "beta",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.tan",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "angle de précompensation",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.sin",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "angle",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.cos",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "angle",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.neg",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "rippleDb",
+                  "controls": [
+                    "rippleDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.round",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "design",
+                  "controls": [
+                    "design"
+                  ]
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.round",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "shape",
+                  "controls": [
+                    "shape"
+                  ]
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.max",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "radius + t",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.min",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "f / SampleRate.ir()",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "fixed",
+                  "impact": "0.499",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "LagUD.kr",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "direct",
+                  "impact": "hz",
+                  "controls": [
+                    "hz"
+                  ]
+                },
+                {
+                  "name": "lagTimeU",
+                  "access": "derived",
+                  "impact": "inertiaMs * 0.001",
+                  "controls": [
+                    "inertiaMs"
+                  ]
+                },
+                {
+                  "name": "lagTimeD",
+                  "access": "derived",
+                  "impact": "inertiaMs * 0.001",
+                  "controls": [
+                    "inertiaMs"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "SampleRate.ir",
+              "parameters": []
+            },
+            {
+              "name": "Select.kr",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "design.round(1)",
+                  "controls": [
+                    "design"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "fixed",
+                  "impact": "[2,4,8,4,8]",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Select.kr",
+              "parameters": [
+                {
+                  "name": "which",
+                  "access": "derived",
+                  "impact": "shape.round(1)",
+                  "controls": [
+                    "shape"
+                  ]
+                },
+                {
+                  "name": "array",
+                  "access": "fixed",
+                  "impact": "[0,1,1,0]",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "derived",
+                  "impact": "rippleDb.neg",
+                  "controls": [
+                    "rippleDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "SOS.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "y",
+                  "controls": []
+                },
+                {
+                  "name": "a0",
+                  "access": "derived",
+                  "impact": "pôles (hz, quality, rippleDb, design, shape)",
+                  "controls": [
+                    "hz",
+                    "quality",
+                    "rippleDb",
+                    "shape",
+                    "design"
+                  ]
+                },
+                {
+                  "name": "a1",
+                  "access": "derived",
+                  "impact": "pôles (hz, quality, rippleDb, design, shape)",
+                  "controls": [
+                    "hz",
+                    "quality",
+                    "rippleDb",
+                    "shape",
+                    "design"
+                  ]
+                },
+                {
+                  "name": "a2",
+                  "access": "derived",
+                  "impact": "pôles (hz, quality, rippleDb, design, shape)",
+                  "controls": [
+                    "hz",
+                    "quality",
+                    "rippleDb",
+                    "shape",
+                    "design"
+                  ]
+                },
+                {
+                  "name": "b1",
+                  "access": "derived",
+                  "impact": "pôles (hz, quality, rippleDb, design, shape)",
+                  "controls": [
+                    "hz",
+                    "quality",
+                    "rippleDb",
+                    "shape",
+                    "design"
+                  ]
+                },
+                {
+                  "name": "b2",
+                  "access": "derived",
+                  "impact": "pôles (hz, quality, rippleDb, design, shape)",
+                  "controls": [
+                    "hz",
+                    "quality",
+                    "rippleDb",
+                    "shape",
+                    "design"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.sqrt",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.squared",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.log",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.sinh",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.cosh",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.tan",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.sin",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.cos",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.neg",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.round",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.max",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.min",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "LagUD.kr",
+              "arguments": [
+                "in",
+                "lagTimeU",
+                "lagTimeD",
+                "mul",
+                "add"
+              ],
+              "doc": "LagUD"
+            },
+            {
+              "name": "SampleRate.ir",
+              "arguments": [],
+              "doc": "SampleRate"
+            },
+            {
+              "name": "Select.kr",
+              "arguments": [
+                "which",
+                "array"
+              ],
+              "doc": "Select"
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "SOS.ar",
+              "arguments": [
+                "in",
+                "a0",
+                "a1",
+                "a2",
+                "b1",
+                "b2",
+                "mul",
+                "add"
+              ],
+              "doc": "SOS"
+            }
+          ],
+          "code": "({ |signal, hz, quality, rippleDb, inertiaMs, shape, design|\n  var y = signal, lag = inertiaMs * 0.001;\n  var f = LagUD.kr(hz, lag, lag);\n  var k = ((f / SampleRate.ir()).min(0.499) * pi).tan;\n  var mode = shape.round(1), model = design.round(1);\n  var band = Select.kr(mode, [0,1,1,0]), invert = mode > 1;\n  var size = Select.kr(model,[2,4,8,4,8]), n = size / (1 + band);\n  var single = model < 1, cheb = model > 2;\n  var ie = 1 / ((rippleDb.dbamp.squared - 1).sqrt);\n  var beta = (ie + (ie.squared + 1).sqrt).log / n;\n  var re = Select.kr(cheb,[1,beta.sinh]), im = Select.kr(cheb,[1,beta.cosh]);\n  4.do { |i|\n    var index = Select.kr(band,[i,i.div(2)]).min((n * 0.5) - 0.5);\n    var angle = ((index + 0.5) * pi) / n;\n    var a = angle.sin * re, b = angle.cos * im;\n    var mag = a.squared + b.squared, scale = Select.kr(invert,[1,mag]);\n    var u = a / (2 * quality * scale), v = b / (2 * quality * scale);\n    var t = u.squared - v.squared - 1, h = 2 * u * v;\n    var radius = (t.squared + h.squared).sqrt;\n    var real = u + ((radius + t).max(0) * 0.5).sqrt;\n    var imag = v + ((radius - t).max(0) * 0.5).sqrt;\n    var norm = real.squared + imag.squared;\n    var factor = if(i.odd,{1 / norm},{1});\n    var damping = Select.kr(band,[a / scale, real * factor]);\n    var pole = Select.kr(band,[mag / scale.squared,norm * factor.squared]);\n    var d = k * Select.kr(single,[2 * damping,1 / quality]);\n    var e = k.squared * Select.kr(single,[pole,1]);\n    var mid = (k / quality) * Select.kr(single,[mag.sqrt,1]);\n    var high = invert, center = Select.kr(mode,[0,mid,0,0]);\n    var low = Select.kr(mode,[e,0,k.squared,0]);\n    var on = size > (2 * i), g = on / (1 + d + e);\n    y = SOS.ar(y, ((high + center + low) * g) + (1 - on),\n      2 * (low - high) * g, (high - center + low) * g,\n      2 * (1 - e) * g, (d - 1 - e) * g);\n  };\n  y * Select.kr(cheb,[1,rippleDb.neg.dbamp])\n}).value(dry, hz, quality, rippleDb, inertiaMs, shape, design)"
+        },
+        "mx_variant_10156bbc8bc748089e232d3a82d17fd6_a0c2856a6905_{width}": {
+          "id": "scmixer.maximizer",
+          "variantId": "variant-10156bbc-8bc7-4808-9e23-2d3a82d17fd6",
+          "name": "Maximiseur",
+          "synthDef": "mx_variant_10156bbc8bc748089e232d3a82d17fd6_a0c2856a6905_{width}",
+          "def": "mx_variant_10156bbc8bc748089e232d3a82d17fd6_a0c2856a6905_{width}",
+          "summary": "Limiteur à gain commun sans anticipation. Après le boost, le seuil est ramené au plafond. La plus forte crête de tous les canaux commande deux enveloppes. Plafond sur les échantillons, sans estimation des crêtes inter-échantillons. · SC-DSP 1.4.2 · scmixer.maximizer · SCMixer · GPL-3.0 · SCMixer",
+          "label": "SC-DSP - Maximiseur",
+          "category": "Dynamics",
+          "parameters": [
+            {
+              "name": "boostDb",
+              "min": -24,
+              "max": 24,
+              "default": 3,
+              "unit": "dB",
+              "help": "Gain appliqué avant détection."
+            },
+            {
+              "name": "thresholdDb",
+              "min": -80,
+              "max": 0,
+              "default": -0.02,
+              "unit": "dB",
+              "help": "Seuil au-delà duquel le gain diminue pour maintenir le plafond."
+            },
+            {
+              "name": "peakMs",
+              "min": 1,
+              "max": 50,
+              "default": 1,
+              "unit": "ms",
+              "help": "Retour rapide après une crête isolée."
+            },
+            {
+              "name": "slowMs",
+              "min": 10,
+              "max": 1000,
+              "default": 80,
+              "unit": "ms",
+              "help": "Suivi et retour lent pour les sons soutenus."
+            },
+            {
+              "name": "ceilingDb",
+              "min": -24,
+              "max": 0,
+              "default": 0,
+              "unit": "dB",
+              "help": "Niveau maximal en sortie."
+            }
+          ],
+          "functions": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "boostDb",
+                  "controls": [
+                    "boostDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "thresholdDb",
+                  "controls": [
+                    "thresholdDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.dbamp",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "direct",
+                  "impact": "ceilingDb",
+                  "controls": [
+                    "ceilingDb"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "LagUD.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "peak",
+                  "controls": []
+                },
+                {
+                  "name": "lagTimeU",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "lagTimeD",
+                  "access": "derived",
+                  "impact": "peakMs * 0.001",
+                  "controls": [
+                    "peakMs"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "LagUD.ar",
+              "parameters": [
+                {
+                  "name": "in",
+                  "access": "signal",
+                  "impact": "peak",
+                  "controls": []
+                },
+                {
+                  "name": "lagTimeU",
+                  "access": "derived",
+                  "impact": "slowMs * 0.001",
+                  "controls": [
+                    "slowMs"
+                  ]
+                },
+                {
+                  "name": "lagTimeD",
+                  "access": "derived",
+                  "impact": "slowMs * 0.001",
+                  "controls": [
+                    "slowMs"
+                  ]
+                },
+                {
+                  "name": "mul",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                },
+                {
+                  "name": "add",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.max",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "peak",
+                  "controls": []
+                },
+                {
+                  "name": "function",
+                  "access": "signal",
+                  "impact": "fast.max(slow).max(thresholdDb.dbamp)",
+                  "controls": []
+                },
+                {
+                  "name": "adverb",
+                  "access": "fixed",
+                  "impact": "Valeur par défaut de SuperCollider.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "c",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "Object.asArray",
+              "parameters": [
+                {
+                  "name": "this",
+                  "access": "signal",
+                  "impact": "x",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "AbstractFunction.dbamp",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "LagUD.ar",
+              "arguments": [
+                "in",
+                "lagTimeU",
+                "lagTimeD",
+                "mul",
+                "add"
+              ],
+              "doc": "LagUD"
+            },
+            {
+              "name": "AbstractFunction.max",
+              "arguments": [
+                "function",
+                "adverb"
+              ],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "AbstractFunction.abs",
+              "arguments": [],
+              "doc": "AbstractFunction"
+            },
+            {
+              "name": "Object.asArray",
+              "arguments": [],
+              "doc": "Object"
+            }
+          ],
+          "code": "({ |signal, boostDb, thresholdDb, peakMs, slowMs, ceilingDb|\n  var x = signal * boostDb.dbamp;\n  var peak = x.asArray.collect({ |c| c.abs }).reduce({ |a,b| a.max(b) });\n  var fast = LagUD.ar(peak, 0, peakMs * 0.001);\n  var slow = LagUD.ar(peak, slowMs * 0.001, slowMs * 0.001);\n  var detector = peak.max(fast).max(slow).max(thresholdDb.dbamp);\n  x * (ceilingDb.dbamp / detector)\n}).value(dry, boostDb, thresholdDb, peakMs, slowMs, ceilingDb)"
         }
       }
     },

@@ -137,6 +137,24 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data), out)
 
+    def test_spectrogram_at_entry_preserves_control_keys(self):
+        graph = default()["graph"]
+        layout = dict(interface=dict(
+            theme=dict(name="Nuit", font="Verdana", text="#ffffff", track="#445566", surface="#112233", accent="#22ddff"),
+            stacks={"s0": ["mix", "step1"]}, knob="ticks",
+            pages={"0": dict(elements={"#1": dict(kind="spectrogram", lane="o0", at=256)})},
+            probes={"o0": [256]}, probeModes={"o0": {"256": "spectrogram"}}))
+        points = probe_points(graph, layout)
+        self.assertEqual(len(points), 1)
+        original = build_tables(graph, controls_of(graph))
+        measured = build_tables(graph, controls_of(graph), points)
+        self.assertEqual(original["keys"], measured["keys"])
+        self.assertEqual(measured["measured"].count(0), 1)
+        self.assertEqual(measured["measured"][measured["lanes"][points[0][0]][3]], 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            generate(json.dumps(default() | dict(layout=layout)), Path(tmp))
+            self.assertEqual(hex_field(Path(tmp), "layoutJsonHex"), layout)
+
     def test_layout_follows_the_families_of_the_graph(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

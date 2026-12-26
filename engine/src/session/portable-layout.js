@@ -8,7 +8,20 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{C}\u2028\u2029]+$/u);
-const knobs = ['classic', 'drag', 'arc', 'dots', 'needle', 'blade', 'machined', 'halo', 'slider', 'column'];
+const knobs = [
+  'classic',
+  'ticks',
+  'cap',
+  'drag',
+  'arc',
+  'dots',
+  'needle',
+  'blade',
+  'machined',
+  'halo',
+  'slider',
+  'column',
+];
 const faders = [
   ...['classic', 'wide', 'bars', 'slim', 'led', 'console', 'fill'],
   // Formes horizontales, avec bars.
@@ -33,6 +46,12 @@ const elements = (width) => {
     elementKey,
     z.union([
       z.strictObject({ text: trimmed(120), span, align: z.enum(['left', 'center', 'right']).optional() }),
+      z.strictObject({
+        kind: z.literal('spectrogram'),
+        lane: laneKey.optional(),
+        at: z.int().min(-1).max(511).optional(),
+        span,
+      }),
       z.strictObject({
         kind: z.literal('meter'),
         lane: laneKey.optional(),
@@ -115,6 +134,13 @@ const familyKey = z
   .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$/)
   .max(96);
 const brickSchema = z.strictObject({
+  theme: z
+    .strictObject({ name: name(48), font: name(96), accent: color, surface: color, text: color, track: color })
+    .optional(),
+  stacks: z.record(blockKey, z.array(z.string().regex(/^(level|mix|step\d+|probe-?\d+)$/)).max(512)).optional(),
+  probeModes: z
+    .record(laneKey, z.record(z.string().regex(/^(-1|0|[1-9]\d{0,2})$/), z.enum(['spectrogram', 'spectrum', 'meter'])))
+    .optional(),
   knob: z.enum(knobs).optional(),
   fader: z.enum(faders).optional(),
   switch: z.enum(switches).optional(),
@@ -384,18 +410,24 @@ export function controlNames(graph) {
 
 /** Opérations après lesquelles une sonde peut mesurer : entrée, traitements et sommes. Un séparateur a deux sorties. */
 const measurable = (op) =>
-  op.kind === 'input' || op.kind === 'laneSum' || (op.kind !== 'laneSplit' && Boolean(op.family));
+  op.kind === 'input' ||
+  op.kind === 'laneSum' ||
+  (op.kind === 'laneTap' && !!op.sumId) ||
+  (op.kind !== 'laneSplit' && Boolean(op.family));
 
 /** Mesures en cours de couloir : spectres choisis (probes) et vumètres ajoutés, comptés une fois par moment. */
 function checkProbes(graph, style) {
   let total = 0;
   const lanes = lanesByKey(graph);
+  for (const key of Object.keys(style.probeModes ?? {}))
+    if (!lanes.has(key)) fail('Affichage demandé sur un couloir absent du modèle : ' + key + '.');
   for (const [key, points] of Object.entries(style.probes ?? {})) {
     const lane = lanes.get(key);
     if (!lane) fail('Mesure demandée sur un couloir absent du modèle : ' + key + '.');
     if (new Set(points).size !== points.length) fail('Mesure répétée sur « ' + lane.name + ' ».');
   }
-  const meters = (elements) => Object.values(elements ?? {}).filter((element) => element.kind === 'meter');
+  const meters = (elements) =>
+    Object.values(elements ?? {}).filter((element) => ['meter', 'spectrogram'].includes(element.kind));
   const measured = Object.entries(style.dsp ?? {}).filter(([, brick]) => meters(brick.elements).length);
   const placed = Object.values(style.pages ?? {}).flatMap((page) => meters(page.elements));
   for (const [key, lane] of lanes) {
@@ -404,7 +436,11 @@ function checkProbes(graph, style) {
     for (const [family] of measured) lane.ops.forEach((op, i) => op.family === family && points.add(i));
     points.delete(-1);
     for (const point of points)
-      if (!lane.ops[point] || !measurable(lane.ops[point]))
+      if (
+        !(point === 256 && lane.kind !== 'source') &&
+        !lane.bands?.some((b) => 256 + b.bus === point) &&
+        (!lane.ops[point] || !measurable(lane.ops[point]))
+      )
         fail(`« ${lane.name} » · aucun traitement à mesurer au rang ${point}.`);
     total += points.size;
   }
@@ -426,7 +462,53 @@ function cut(text, room) {
  * Maquette d'un modèle qui n'en a pas encore : un onglet Entrée pour les réglages d'entrée, un onglet par couloir, un
  * onglet Sortie. Trop de couloirs pour les onglets : présentation sur une seule page.
  */
-export function laneLayout(graph, bricks) {
+export function laneLayout(graph, bricks, saved = [], omitted = []) {
+  const layout = tabLayout(graph, bricks);
+  const probes = {},
+    probeModes = {};
+  let count = 0;
+  const lanes = lanesByKey(graph);
+  // 0..255 désignent des opérations. 256 + bus désigne une entrée, avant son premier traitement.
+  // Deux identifiants peuvent désigner le même signal (entrée et premier étage).
+  // Garder l’historique dans ce cas et signaler le doublon au lieu de changer son affichage.
+  const ordered = [...saved].sort((a, b) => Number(b.mode === 'history') - Number(a.mode === 'history'));
+  for (const { point, mode, channels } of ordered) {
+    const [owner, step] = point.split('@');
+    let placed = false;
+    for (const [key, lane] of lanes) {
+      const band = lane.bands?.find((b) => b.id === owner);
+      if (!band && owner !== lane.id) continue;
+      const bus = band?.bus ?? 0;
+      let at =
+        step === 'entry'
+          ? band || lane.kind !== 'source'
+            ? 256 + bus
+            : lane.ops.findIndex((op) => op.kind === 'input')
+          : lane.ops.findIndex((op) => op.bus === bus && (op.id === step || op.sumId === step) && measurable(op));
+      if (
+        at < 0 ||
+        (channels && channels !== 'all' && (channels.first !== 1 || channels.width !== Math.min(2, lane.width)))
+      )
+        break;
+      if (['mix', 'output.mix'].includes(lane.ops[at]?.family) && at === lane.ops.length - 1) at = -1;
+      if (probeModes[key]?.[at]) break;
+      const list = (probes[key] ??= [-1]);
+      if (!list.includes(at)) {
+        if (count >= MAX_PROBES) break;
+        list.push(at);
+        count++;
+      }
+      (probeModes[key] ??= {})[at] = mode === 'history' ? 'spectrogram' : mode === 'meter' ? 'meter' : 'spectrum';
+      placed = true;
+      break;
+    }
+    if (!placed) omitted.push(point);
+  }
+  if (Object.keys(probeModes).length) Object.assign((layout.interface ??= {}), { probes, probeModes });
+  return layout;
+}
+
+function tabLayout(graph, bricks) {
   const lanes = graph.lanes.filter((lane) => lane.kind !== 'output');
   if (lanes.length + 2 > MAX_TABS) return {};
   const tabs = [];
@@ -462,6 +544,8 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     fail('Un libellé de tranche ne correspond à aucune entrée.');
   const style = layout.interface ?? {};
   const blocks = blockKeys(graph);
+  for (const [key, order] of Object.entries(style.stacks ?? {}))
+    if (!blocks.has(key) || new Set(order).size !== order.length) fail('Ordre de tranche invalide : ' + key);
   const lanes = lanesByKey(graph);
   for (const [key, block] of Object.entries(style.blocks ?? {})) {
     if (!blocks.has(key)) fail('Titre ou couleur d’une tranche ou d’une bande absente du modèle : ' + key + '.');

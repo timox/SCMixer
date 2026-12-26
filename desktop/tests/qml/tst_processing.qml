@@ -437,6 +437,53 @@ Rectangle {
         }
 
         // Les éléments de la maquette portable se trouvent aussi dans la bibliothèque des couloirs.
+        function test_inlineProcessors_data() {
+            return [{tag:"stéréo", width:2}, {tag:"paire 3–4 sur huit canaux", width:8}]
+        }
+        function test_inlineProcessors(data) {
+            const effects = Object.values(parametersFixture.source.lp.scDsp)
+            const steps = ["volume","digitalFilter","maximizer"].map(id => {
+                const effect = effects.find(e => e.id === "scmixer." + id)
+                return {id,stage:"lp",type:"processing",custom:true,model:"LPF",settings:{},effectId:effect.id,
+                    variant:{name:effect.label,def:effect.def,id:effect.variantId,controls:effect.parameters}}
+            })
+            if (data.width === 8)
+                for (const step of steps) {
+                    step.routedWidth = data.width
+                    step.channels = {first:3,width:2}
+                }
+            targets.laneData = [{id:"rack",kind:"bus",width:data.width,name:"Bus",revision:1,library:[],steps}]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            try {
+                view.openLane("rack")
+                const control = key => inMap(view,"lane-"+key)
+                tryVerify(() => !!control("digitalFilter-hz"))
+                for (const step of steps) {
+                    const summary = control("inline-channels-" + step.id)
+                    compare(summary.visible, data.width === 8)
+                    if (summary.visible) {
+                        compare(summary.text, "Partiel · 2/8 · Canaux 3–4")
+                        verify(!summary.truncated)
+                    }
+                }
+                const filter = control("digitalFilter-hz")
+                fuzzyCompare(filter.actual,3010,0.01)
+                compare(control("digitalFilter-inertiaMs").actual,0)
+                fuzzyCompare(control("digitalFilter-rippleDb").actual,0.01,0.00001)
+                compare(control("maximizer-thresholdDb").actual,-0.02)
+                verify(filter.width > 40)
+                verify(control("step-digitalFilter").height >= 190)
+                const gain = control("volume-volume")
+                compare(gain.value,1)
+                gain.value = 0.4
+                gain.moved()
+                compare(targets.change.fields.values,{volume:0.4})
+                targets.change.done({lane:targets.laneData[0]},"")
+            } finally { targets.change = null; root.standalone = true }
+        }
+
         function test_libraryMeterAndPad() {
             const effect = (id,values) => ({id,stage:"lp",type:"processing",custom:true,model:"fx",settings:{},
                 variant:{id:"fx-"+id,name:"Effet",controls:[{name:"cutoff",min:20,max:20000,default:1000,scale:"log"},
@@ -449,7 +496,7 @@ Rectangle {
             try {
                 view.openLane("elements")
                 const row = view.rowOf("elements"), offers = view.toolOffers(row)
-                view.insert(row, offers.find(o => o.type === "meter"), "one")
+                view.insert(row, offers.find(o => o.type === "stereoMeter"), "one")
                 tryVerify(() => !!inMap(view,"lane-meter-"+point))
                 const meter = inMap(view,"lane-meter-"+point)
                 verify(meter.visible)
@@ -463,6 +510,15 @@ Rectangle {
                 verify(inMap(view,"lane-meter-bar-1").parent.x >= inMap(view,"lane-meter-bar-0").parent.x + inMap(view,"lane-meter-bar-0").width)
                 fakeApi.eventReceived("laneSpectrum",{point,bands:Array(31).fill(-30),stereoRms:[0.1,0.01],peakDb:-30})
                 compare(meter.heldPeakDb,-6)
+
+                view.setSpectrumPoint(point,"history")
+                tryVerify(() => inMap(view,"lane-spectrogram-"+point)?.visible)
+                verify(!inMap(view,"lane-meter-"+point).visible)
+                view.insert(row, offers.find(o => o.type === "stereoMeter"), "one")
+                compare(tab.modelProbes(),[{point,mode:"history"}])
+                view.setSpectrumPoint(point,"meter")
+                tryVerify(() => inMap(view,"lane-meter-"+point)?.visible)
+                verify(!inMap(view,"lane-spectrogram-"+point).visible)
 
                 view.insert(row, offers.find(o => o.type === "pad"), "one")
                 tryVerify(() => !!inMap(view,"lane-pad-"+point))

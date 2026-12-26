@@ -1,3 +1,4 @@
+import { processorFor } from './simple-processors.js';
 import { controlKey, VariantControls, clashesWithStage } from '../contract/variant-controls.js';
 import { dspCallArguments } from '../contract/dsp-calls.js';
 import { modelDefinition } from '../contract/dsp-source.js';
@@ -129,6 +130,20 @@ function validatedFormula(formula, template, controls, document) {
 
   if (typeof formula !== 'string' || !formula.trim() || formula.length > MAX_VARIANT_FORMULA_LENGTH) {
     throw invalid(`La formule DSP doit contenir entre 1 et ${MAX_VARIANT_FORMULA_LENGTH} caractères.`);
+  }
+  // Fonctions intégrées : seuls les deux corps locaux intacts sont admis, jamais du code de session.
+  const processor = processorFor(formula);
+  if (processor) {
+    if (
+      !template.variables.has('dry') ||
+      controls.length !== processor.fields.length ||
+      processor.fields.some(
+        ({ name, min, max }, i) => controls[i].name !== name || controls[i].min < min || controls[i].max > max,
+      )
+    )
+      throw invalid('Réglages incompatibles avec ce traitement intégré.');
+    if (document) processor.describe(document);
+    return '(' + processor.body + ').value(dry, ' + [...custom.values()].join(', ') + ')';
   }
   const list = tokens(formula);
   let depth = 0;

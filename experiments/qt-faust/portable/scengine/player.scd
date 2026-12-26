@@ -154,6 +154,8 @@ build = {
           if(values[op[8]] != 0) { node.run(false) };
         };
       };
+      if((point >= 0) and: { kind == \skip }) {
+        measure.(plan[\lanes].size + point, group, \addToTail, here, lane[\width]) };
       if((point >= 0) and: { node.notNil }) {
         measure.(plan[\lanes].size + point, node, \addAfter, if(kind == \mix) { lane[\post] } { here },
           if(kind == \mix) { 2 } { lane[\width] }) };

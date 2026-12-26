@@ -31,7 +31,10 @@ Button {
     width: card.canvas?.cardWidth || Theme.laneCardWidth
     height: card.headerOnly ? Theme.laneMapNodeHeaderHeight : Theme.laneCardHeight
     padding: 0
-    text: card.controller?.title(lane, modelData) || ""
+    readonly property string effectId: modelData.effectId || ""
+    readonly property bool volumeOnly: effectId === "scmixer.volume"
+    readonly property bool rack: ["scmixer.digitalFilter","scmixer.maximizer"].includes(effectId)
+    text: rack ? card.controller.stepDescriptor(lane,modelData)?.effect?.name || modelData.variant.name : volumeOnly ? qsTr("Volume") : card.controller?.title(lane, modelData) || ""
     readonly property bool chosen: card.controller?.selectedStep === modelData.id
     readonly property bool requested: card.controller?.pending === modelData.id
     readonly property bool refused: card.controller?.refused === modelData.id
@@ -90,7 +93,16 @@ Button {
     }
     // Vocabulaire du design system (Couloirs § 1 et § 9.2 bis) : une étape est active ou contournée.
     readonly property string stateText: alert || (bypassed ? qsTr("Contourné") : qsTr("Actif"))
-    Accessible.name: text + " · " + stateText
+    readonly property string channelSummary: {
+        if (!volumeOnly && !rack) return ""
+        const total = modelData.routedWidth ?? lane.width
+        const range = modelData.channels ?? {first:1, width:total}
+        if (!modelData.channels && total <= 2) return ""
+        const span = controller.channelRange(range.first, range.width)
+        return range.width < total ? qsTr("Partiel · %1/%2 · Canaux %3").arg(range.width).arg(total).arg(span)
+                                   : qsTr("Canaux traités · %1").arg(span)
+    }
+    Accessible.name: [text, channelSummary, stateText].filter(Boolean).join(" · ")
     background: Shape {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
@@ -113,6 +125,7 @@ Button {
         // Étape contournée : contenu atténué, fond opaque pour masquer le fil.
         opacity: card.bypassed ? Theme.bypassedOpacity : 1
         RowLayout {
+            id: heading
             Layout.margins: Theme.space2
             Layout.leftMargin: Theme.space3
             Layout.rightMargin: Theme.space3
@@ -138,15 +151,67 @@ Button {
                 font.weight: Font.DemiBold
                 font.pixelSize: Theme.fontSmall
             }
+            Label {
+                visible: card.volumeOnly
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontCaption
+                text: volume.value > 0 ? Theme.decimal(20*Math.log10(volume.value),1)+" dB" : "−∞ dB"
+            }
             Badge {
-                visible: card.kind === "synth" || card.plugin
+                visible: !card.volumeOnly && (card.kind === "synth" || card.plugin)
                 text: card.plugin ? qsTr("VST3") : qsTr("SC")
                 tone: card.plugin ? "plugin" : "stage"
             }
         }
         Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        Label {
+            objectName: "lane-inline-channels-" + card.modelData.id
+            visible: !card.headerOnly && !card.alert && (card.volumeOnly || processor.active) && text.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.space3
+            Layout.rightMargin: Theme.space3
+            Layout.topMargin: Theme.space1
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontCaption
+            text: card.channelSummary
+        }
+        Styled.Slider {
+            id: volume
+            objectName: "lane-volume-" + card.modelData.id
+            visible: card.volumeOnly && !card.headerOnly && !card.alert
+            enabled: visible && card.controller.adjustable && !card.bypassed
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: Theme.space3
+            Layout.rightMargin: Theme.space3
+            readonly property var field: card.volumeOnly ? card.modelData.variant.controls[0] : null
+            from: field?.min ?? 0
+            to: field?.max ?? 1
+            Accessible.name: qsTr("Volume")
+            Binding on value {
+                when: !volume.pressed
+                value: card.modelData.variant?.values?.volume ?? volume.field?.["default"] ?? 1
+                restoreMode: Binding.RestoreNone
+            }
+            onMoved: card.controller.edit(card.row,card.modelData,{values:{volume:value}},false)
+        }
+        Loader {
+            id: processor
+            active: card.rack && !card.headerOnly && !card.alert && !card.bypassed
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.space2
+            sourceComponent: LaneSimpleControls {
+                step: card.modelData
+                isFilter: card.effectId === "scmixer.digitalFilter"
+                sampleRate: card.controller.runtime?.sampleRateActual || 0
+                enabled: card.controller.adjustable
+                onChange: (key, value) => card.controller.edit(card.row,card.modelData,{values:{[key]:value}},false)
+            }
+        }
         Column {
-            visible: !card.headerOnly
+            visible: !processor.active && !card.headerOnly && (!card.volumeOnly || !!card.alert)
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: Theme.space2
@@ -193,7 +258,7 @@ Button {
         Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
         RowLayout {
             id: footer
-            visible: !card.headerOnly
+            visible: !processor.active && !card.headerOnly && (!card.volumeOnly || card.bypassed)
             Layout.margins: Theme.space2
             spacing: Theme.space1
             Badge {
@@ -249,6 +314,8 @@ Button {
     }
     Keys.onMenuPressed: card.menuRequested(card, Qt.point(card.width / 2, card.height / 2))
     DragHandler {
+        parent: processor.active ? heading : card
+        enabled: !volume.pressed
         target: null
         onActiveChanged: if (!active) card.dragEnded(true)
         onActiveTranslationChanged: if (active) card.dragMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,

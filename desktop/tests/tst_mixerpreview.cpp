@@ -1347,6 +1347,122 @@ private slots:
         QCOMPARE(document.list("constants").size(), document.family(eq)->params.size());
     }
 
+    void movingTabCarriesGridAndStrips()
+    {
+        Window window;
+        auto &doc = window.editor->document;
+        doc.editUi([](QJsonObject &ui) {
+            ui = QJsonDocument::fromJson("{\"tabs\":[\"A\",\"B\",\"C\"],\"dsp\":{\"input\":{\"tab\":2}},\"blocks\":{"
+                                         "\"s0\":{\"tab\":1}},\"pages\":{\"1\":{\"columns\":3}}}")
+                     .object();
+        });
+        QVERIFY(doc.moveTab(1, 3));
+        QCOMPARE(doc.tabs(), QStringList({"B", "C", "A"}));
+        QCOMPARE(doc.blockTab("s0"), 3);
+        QCOMPARE(doc.tab("input"), 1);
+        QCOMPARE(doc.table("page:3")["columns"].toInt(), 3);
+        QVERIFY(!doc.moveTab(3, 0));
+        window.editor->undo();
+        QCOMPARE(doc.blockTab("s0"), 1);
+    }
+
+    void themeAndPageDimensionsAreUndoable()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto &doc = editor->document;
+        auto *theme = editor->findChild<QPushButton *>("maquette-theme");
+        QVERIFY(theme);
+        QTimer::singleShot(0, editor, [editor] {
+            auto *dialog = editor->findChild<QDialog *>();
+            if (!dialog)
+                return;
+            auto *preset = dialog->findChild<QComboBox *>();
+            preset->setCurrentIndex(2);
+            emit preset->activated(2);
+            dialog->accept();
+        });
+        theme->click();
+        QCOMPARE(doc.ui().value("theme")["name"].toString(), QString("Cuivre"));
+        QCOMPARE(doc.ui().value("knob").toString(), QString("cap"));
+        QTRY_VERIFY(editor->surface()->styleSheet().contains("#30251e"));
+        auto *dimensions = editor->findChild<QPushButton *>("maquette-dimensions");
+        QVERIFY(dimensions);
+        QTimer::singleShot(0, editor, [editor] {
+            auto *dialog = editor->findChild<QDialog *>();
+            if (!dialog)
+                return;
+            const auto sizes = dialog->findChildren<QSpinBox *>();
+            sizes.first()->setValue(1001);
+            sizes.last()->setValue(577);
+            dialog->accept();
+        });
+        dimensions->click();
+        auto total = [](const QJsonObject &lines) {
+            int sum = 0;
+            for (const auto &value : lines)
+                sum += value.toInt();
+            return sum;
+        };
+        QCOMPARE(total(doc.table("page:0")["columnWidths"].toObject()), 1001);
+        QCOMPARE(total(doc.table("page:0")["rowHeights"].toObject()), 577);
+        editor->undo();
+        QVERIFY(!doc.table("page:0").contains("columnWidths"));
+        editor->undo();
+        QVERIFY(!doc.ui().contains("theme"));
+    }
+
+    void addingHistoryFromPalette()
+    {
+        Window window;
+        auto *editor = window.editor;
+        auto *button = editor->findChild<QPushButton *>("maquette-spectrogram-add");
+        QVERIFY(button);
+        button->click();
+        const auto elements = editor->document.captions("page:0");
+        QCOMPARE(elements["#1"].toObject()["kind"].toString(), QString("spectrogram"));
+        QTRY_COMPARE(editor->surface()->laneHistory.size(), 1);
+        QVERIFY(editor->surface()->laneMeters[0].isEmpty());
+        QVERIFY(!editor->findChild<QAbstractButton *>("maquette-meter-needle"));
+    }
+
+    void historyIsNeverAMeter()
+    {
+        Window window(splitFirstStrip);
+        auto *editor = window.editor;
+        editor->document.editUi([](QJsonObject &ui) {
+            ui = QJsonDocument::fromJson(
+                     "{\"probe\":\"spectrum\",\"probes\":{\"s0\":[257]},\"probeModes\":{\"s0\":{\"257\":"
+                     "\"spectrogram\"}},\"pages\":{\"0\":{\"elements\":{\"#1\":{\"kind\":\"spectrogram\",\"lane\":"
+                     "\"s0\",\"at\":257}}}},\"stacks\":{\"s0.b0\":[\"level\",\"probe257\"]}}")
+                     .object();
+        });
+        editor->undo();
+        editor->redo();
+        QTRY_COMPARE(editor->surface()->pointScope.size(), 1);
+        auto *surface = editor->surface();
+        QCOMPARE(surface->pointScope.first()->objectName(), QString("brick-spectrogram"));
+        QCOMPARE(surface->pointHistory.value(0).size(), 1);
+        QCOMPARE(surface->pointHistory.value(0).first()->objectName(), QString("brick-spectrogram"));
+        QVERIFY(surface->pointMeters.first().isEmpty());
+        surface->feedPoint(0, {});
+        auto *box = surface->pointScope.first()->parentWidget()->parentWidget();
+        QCOMPARE(box->property("blockKey").toString(), QString("s0.b0"));
+        auto *stack = box->layout();
+        auto *level = box->findChild<QWidget *>("brick-fader")->parentWidget();
+        QVERIFY(stack->indexOf(level) >= 0);
+        QVERIFY(stack->indexOf(level) < stack->indexOf(surface->pointScope.first()->parentWidget()));
+        editor->marks()->context(level, level->mapToGlobal(QPoint()));
+        auto *menu = editor->marks()->findChild<QMenu *>("maquette-context");
+        QVERIFY(menu);
+        for (auto *action : menu->actions())
+            if (action->text() == "Descendre")
+                action->trigger();
+        menu->close();
+        QCOMPARE(editor->document.ui().value("stacks")["s0.b0"][0].toString(), QString("probe257"));
+        QVERIFY(!editor->document.ui()["stacks"].toObject().contains("s0.b1"));
+    }
+
     void removingATabKeepsTheOneShown()
     {
         Window window;

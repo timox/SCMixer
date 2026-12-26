@@ -41,7 +41,7 @@ def main(include, compiler="g++"):
     """include: folder holding faust/dsp/dsp.h."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 1)])
+        write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 1), (2, 256), (3, 256)])
         (out / "Dsps.h").write_text(
             "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 1;\n"
             # Mix without processing: the executor applies its volume.

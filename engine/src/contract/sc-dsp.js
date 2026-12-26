@@ -1,4 +1,5 @@
 // Reviewed, offline SC-DSP snapshot. Session files still pass through the variant grammar.
+import { processorById } from '../sc/simple-processors.js';
 import { formulaFunctions } from '../sc/formula-functions.js';
 import catalog from './sc-dsp.json' with { type: 'json' };
 import { defaultSourceProcessing, ProcessingVariantSnapshot } from './schemas.js';
@@ -10,7 +11,7 @@ function variant(effect) {
   // Reuse the channel-preserving ~mxPassDef envelope. The variant replaces the whole
   // expression, including the filter. No native LPF runs in series with the effect.
   const id = 'variant-' + effect.uuid;
-  const formula = effect.expression.replace(/\binput\b/g, 'dry');
+  const formula = processorById(effect.id)?.formula ?? effect.expression.replace(/\binput\b/g, 'dry');
   const controls = effect.parameters.map(({ name, min, max, default: value }) => ({ name, min, max, default: value }));
   return ProcessingVariantSnapshot.parse({
     id,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
-KNOBS = {"classic", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column"}
+KNOBS = {"classic", "ticks", "cap", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column"}
 FADERS = {"classic", "wide", "bars", "slim", "led", "console", "fill", "hslim", "hled", "hconsole", "hblade"}
 SWITCHES = {"slide", "lamp", "segments", "key", "rocker", "power"}
 SCALES = {"small", "normal", "medium", "large"}
@@ -196,6 +196,8 @@ def valid_element(key, element, widest):
                 and element.get("align", "left") in ("left", "center", "right"))
     if "lane" in element and (type(element["lane"]) is not str or not re.fullmatch(r"[so][0-9]{1,3}", element["lane"])):
         return False
+    if kind == "spectrogram":
+        return set(element) <= {"kind", "lane", "at", "span"} and between(element.get("at", -1), -1, 511)
     if kind == "meter":
         return (set(element) <= {"kind", "lane", "at", "shape", "span"} and between(element.get("at", -1), -1, 511)
                 and element.get("shape", "bars") in ("bars", "leds", "needle"))
@@ -248,6 +250,22 @@ def valid_table(table, keys, columns, cell, size):
 
 def check_blocks(bricks, graph, tabs):
     keys = block_keys(graph)
+    theme = bricks.get("theme", {})
+    if type(theme) is not dict or (theme and (
+            set(theme) != {"name", "font", "text", "accent", "surface", "track"}
+            or not printable(theme["name"], 48) or not printable(theme["font"], 96)
+            or any(type(theme[k]) is not str or not COLOR.fullmatch(theme[k]) for k in ("text","accent","surface","track")))):
+        fail("Thème du portable invalide")
+    stacks = bricks.get("stacks", {})
+    if type(stacks) is not dict or any(key not in keys or type(order) is not list or len(order) > 512
+            or any(type(item) is not str or not re.fullmatch(r"level|mix|step[0-9]+|probe-?[0-9]+", item) for item in order)
+            or len(set(order)) != len(order) for key, order in stacks.items()):
+        fail("Ordre de tranche invalide")
+    modes = bricks.get("probeModes", {})
+    if type(modes) is not dict or any(key not in lanes_by_key(graph) or type(row) is not dict
+            or any(not re.fullmatch(r"-1|0|[1-9][0-9]{0,2}", at) or mode not in ("spectrogram", "spectrum", "meter")
+                   for at, mode in row.items()) for key, row in modes.items()):
+        fail("Affichage des sondes invalide")
     blocks, pages = bricks.get("blocks", {}), bricks.get("pages", {})
     if type(blocks) is not dict or type(pages) is not dict:
         fail("Tranches ou onglets du portable invalides")
@@ -334,21 +352,25 @@ def probe_points(graph, layout):
         fail("Mesures du portable invalides")
 
     def meters(table):
-        return [e for e in table.get("elements", {}).values() if e.get("kind") == "meter"]
+        return [e for e in table.get("elements", {}).values() if e.get("kind") in ("meter", "spectrogram")]
 
     panels = {family for family, style in bricks.get("dsp", {}).items() if meters(style)}
     placed = [e for page in bricks.get("pages", {}).values() for e in meters(page)]
     points, lanes = [], lanes_by_key(graph)
     for index, (key, lane) in enumerate(lanes.items()):
         wanted = chosen.get(key, [])
-        if type(wanted) is not list or any(not between(at, -1, len(lane["ops"]) - 1) for at in wanted) or len(
+        entries = {256 + b["bus"] for b in lane.get("bands", [])}
+        if lane.get("kind") != "source":
+            entries.add(256)
+        if type(wanted) is not list or any(not between(at, -1, len(lane["ops"]) - 1) and (type(at) is not int or at not in entries) for at in wanted) or len(
                 set(wanted)) != len(wanted):
             fail(f"Mesures de {lane['name']} invalides")
         wanted = set(wanted) | {e.get("at", -1) for e in placed if e["lane"] == key} | {
             i for i, op in enumerate(lane["ops"]) if op.get("family") in panels}
         for at in sorted(at for at in wanted if at >= 0):
             op = lane["ops"][at] if at < len(lane["ops"]) else {"kind": "none"}
-            if op["kind"] not in ("input", "laneSum") and ("family" not in op or op["kind"] == "laneSplit"):
+            if (at not in entries and not (op["kind"] == "laneTap" and op.get("sumId"))
+                    and op["kind"] not in ("input", "laneSum") and ("family" not in op or op["kind"] == "laneSplit")):
                 fail(f"{lane['name']} : aucun traitement à mesurer au rang {at}")
             points.append((index, at))
     if set(chosen) - set(lanes) or len(points) > 32:
@@ -415,7 +437,7 @@ def validate_layout(layout, graph, inputs):
     bricks = layout.get("interface", {})
     if type(bricks) is not dict or set(bricks) - {"knob", "fader", "probe", "tabs", "dsp", "constants", "labels", "sheets", "large", "values",
                                           "sizes", "scale", "labelSize", "labelPlace", "switch", "names", "blocks", "pages",
-                                          "shapes", "probes", "control"}:
+                                          "shapes", "probes", "control", "probeModes", "theme", "stacks"}:
         fail("Interface du portable invalide")
     if bricks.get("knob", "classic") not in KNOBS or bricks.get("fader", "classic") not in FADERS:
         fail("Variante de brique inconnue")

@@ -1525,6 +1525,141 @@
           "help": "Gain de sortie, après les filtres."
         }
       ]
+    },
+    {
+      "id": "scmixer.volume",
+      "uuid": "f208c0ef-8022-4c12-90b2-337aefbb218c",
+      "name": "Volume seul",
+      "category": "Gain",
+      "source": "SCMixer · commande de volume",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Un seul gain, commun aux canaux traités. Multiplie chaque échantillon par le volume sans modifier le routage. La plage et le départ reprennent le volume de Mix. Aucun lissage supplémentaire.",
+      "expression": "input * volume",
+      "parameters": [
+        {
+          "name": "volume",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "unit": "",
+          "help": "Amplitude linéaire réglée par le curseur ou la fiche. 0 coupe le signal, 1 le laisse inchangé (0 dB)."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.digitalFilter",
+      "uuid": "6398a7c6-3ed9-4aef-ba2a-b6b3222e783f",
+      "name": "Filtre numérique",
+      "category": "Filters",
+      "source": "SCMixer",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Sections du second ordre en cascade, transformée bilinéaire avec précompensation de la coupure. En bande, l’ordre total reste celui du modèle. La coupure est limitée à 49,9 % de la fréquence d’échantillonnage.",
+      "expression": "digitalFilter(input, hz, quality, rippleDb, inertiaMs, shape, design)",
+      "parameters": [
+        {
+          "name": "hz",
+          "min": 20,
+          "max": 20000,
+          "default": 3010,
+          "unit": "Hz",
+          "help": "Coupure ou centre de la bande."
+        },
+        {
+          "name": "quality",
+          "min": 0.1,
+          "max": 20,
+          "default": 1,
+          "unit": "",
+          "help": "Q du biquad ou sélectivité des deux formes en bande."
+        },
+        {
+          "name": "rippleDb",
+          "min": 0.001,
+          "max": 3,
+          "default": 0.01,
+          "unit": "dB",
+          "help": "Ondulation dans la bande passante du Chebyshev I."
+        },
+        {
+          "name": "inertiaMs",
+          "min": 0,
+          "max": 2000,
+          "default": 0,
+          "unit": "ms",
+          "help": "Lissage de la fréquence de coupure, instantané à zéro."
+        },
+        {
+          "name": "shape",
+          "min": 0,
+          "max": 3,
+          "default": 1,
+          "unit": "",
+          "help": "0 passe-bas, 1 passe-bande, 2 coupe-bande, 3 passe-haut. Arrondi à l’entier."
+        },
+        {
+          "name": "design",
+          "min": 0,
+          "max": 4,
+          "default": 4,
+          "unit": "",
+          "help": "0 biquad, 1 et 2 Butterworth 4 et 8, 3 et 4 Chebyshev I 4 et 8. Arrondi à l’entier."
+        }
+      ]
+    },
+    {
+      "id": "scmixer.maximizer",
+      "uuid": "10156bbc-8bc7-4808-9e23-2d3a82d17fd6",
+      "name": "Maximiseur",
+      "category": "Dynamics",
+      "source": "SCMixer",
+      "author": "SCMixer",
+      "license": "GPL-3.0",
+      "description": "Limiteur à gain commun sans anticipation. Après le boost, le seuil est ramené au plafond. La plus forte crête de tous les canaux commande deux enveloppes. Plafond sur les échantillons, sans estimation des crêtes inter-échantillons.",
+      "expression": "maximizer(input, boostDb, thresholdDb, peakMs, slowMs, ceilingDb)",
+      "parameters": [
+        {
+          "name": "boostDb",
+          "min": -24,
+          "max": 24,
+          "default": 3,
+          "unit": "dB",
+          "help": "Gain appliqué avant détection."
+        },
+        {
+          "name": "thresholdDb",
+          "min": -80,
+          "max": 0,
+          "default": -0.02,
+          "unit": "dB",
+          "help": "Seuil au-delà duquel le gain diminue pour maintenir le plafond."
+        },
+        {
+          "name": "peakMs",
+          "min": 1,
+          "max": 50,
+          "default": 1,
+          "unit": "ms",
+          "help": "Retour rapide après une crête isolée."
+        },
+        {
+          "name": "slowMs",
+          "min": 10,
+          "max": 1000,
+          "default": 80,
+          "unit": "ms",
+          "help": "Suivi et retour lent pour les sons soutenus."
+        },
+        {
+          "name": "ceilingDb",
+          "min": -24,
+          "max": 0,
+          "default": 0,
+          "unit": "dB",
+          "help": "Niveau maximal en sortie."
+        }
+      ]
     }
   ]
 }

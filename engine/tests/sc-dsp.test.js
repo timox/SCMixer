@@ -8,7 +8,7 @@ import { Lanes, canRouteChannels, countsChannels } from '../src/contract/lanes.j
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 41);
+  assert.equal(entries.length, 44);
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {
@@ -90,13 +90,13 @@ for (const width of [1, 3]) {
 
 test('SC-DSP : chaque appel de la formule publie une signature, une classe et les arguments associés', () => {
   for (const sheet of Object.values(scDspSheets)) {
-    const calls = [...sheet.code.matchAll(/\b([A-Z]\w*\.ar)\(|\.([a-z]\w*)\b/g)].map(
-      ([, ugen, method]) => ugen || method,
-    );
+    const calls = [...sheet.code.matchAll(/\b([A-Z]\w*\.[aki]r)\(|\.([a-z]\w*)\b/g)]
+      .map(([, ugen, method]) => ugen || method)
+      .filter((name) => !['value', 'do', 'div', 'odd', 'collect', 'reduce'].includes(name)); // Parcours des sections et canaux à la construction.
     // Réglage qui n'agit que par l'arithmétique de la formule : relié à l'opérateur *, avec sa signature.
     if (sheet.functions.some((f) => f.name === 'AbstractFunction.*')) calls.push('*');
     assert.deepEqual(
-      sheet.calls.map((c) => (c.name.endsWith('.ar') ? c.name : c.name.split('.')[1])).sort(),
+      sheet.calls.map((c) => (/\.[aki]r$/.test(c.name) ? c.name : c.name.split('.')[1])).sort(),
       [...new Set(calls)].sort(),
       sheet.id,
     );
@@ -185,4 +185,51 @@ test('SC-DSP : un effet qui dépend du nombre de voies s’applique à tout le c
 test('SC-DSP : la détection des voies suit le découpage du validateur (espaces autour du point)', () => {
   assert.ok(countsChannels({ variant: { formula: 'input.asArray. mean + input' } }));
   assert.ok(countsChannels({ variant: { formula: 'input.asArray .size' } }));
+});
+
+test('Commandes de couloir : insertion, réglages et préparation de la maquette', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  const path = '/api/lanes/' + lane.id + '/steps';
+  let after = lane.steps.find((s) => s.stage === 'eq').id;
+  for (const [id, values] of Object.entries({
+    volume: { volume: 0.75 },
+    digitalFilter: { hz: 2000, rippleDb: 0.05, design: 3 },
+    maximizer: { ceilingDb: -2, peakMs: 5 },
+  })) {
+    const sheet = Object.values(scDspSheets).find((s) => s.id === 'scmixer.' + id);
+    const placed = await h.call('POST', path, {
+      type: 'processing',
+      stage: 'lp',
+      variantId: sheet.variantId,
+      after,
+      revision: lane.revision,
+    });
+    assert.equal(placed.status, 200, JSON.stringify(placed.body.error));
+    lane = placed.body.lane;
+    const step = lane.steps.find((s) => s.effectId === sheet.id);
+    assert.equal(step.variant.def, sheet.def);
+    after = step.id;
+    const edited = await h.call('PATCH', path + '/' + step.id, { revision: lane.revision, values });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body.error));
+    lane = edited.body.lane;
+    assert.deepEqual(lane.steps.find((s) => s.id === after).variant.values, values);
+  }
+  const model = await h.call('POST', '/api/presets', { name: 'Traitements simples', template: 'session' });
+  assert.equal(model.status, 201);
+  const preview = await h.call('GET', '/api/models/' + model.body.id);
+  assert.equal(preview.status, 200);
+  for (const id of ['volume', 'digitalFilter', 'maximizer'])
+    assert.ok(JSON.stringify(preview.body).includes('scmixer.' + id), id);
+});
+
+test('Les fonctions intégrées refusent les corps modifiés et les plages incompatibles', () => {
+  for (const id of ['scmixer.digitalFilter', 'scmixer.maximizer']) {
+    const v = laneEffect(Object.values(scDspSheets).find((s) => s.id === id).variantId);
+    assert.throws(() => buildVariant({ ...v, formula: v.formula.replace('signal,', 'signal ,') }, 2));
+    v.controls[0].min = -500;
+    assert.throws(() => buildVariant(v, 2));
+  }
 });
