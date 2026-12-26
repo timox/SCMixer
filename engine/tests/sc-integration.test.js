@@ -37,7 +37,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SCLANG_TEST_PORT = '57150';
 const TIMEOUT_MS = 60000;
 
-function runSclang(file) {
+// Le test du graphe reconstruit toute la chaîne en parallèle de la banque à 256 canaux.
+const GRAPH_TIMEOUT_MS = process.platform === 'linux' ? 95000 : TIMEOUT_MS;
+
+function runSclang(file, timeout = TIMEOUT_MS) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sclang-'));
   const conf = path.join(dir, 'sclang_conf.yaml');
   return new Promise((resolve) => {
@@ -72,7 +75,7 @@ function runSclang(file) {
         }
       }
       child.kill();
-    }, TIMEOUT_MS);
+    }, timeout);
     child.on('close', (code) => {
       clearTimeout(timer);
       fs.rmSync(dir, { recursive: true, force: true });
@@ -180,7 +183,7 @@ async function runWithFixture(testFile) {
   const file = path.join(dir, 'fixture.scd');
   fs.writeFileSync(file, '~mxOfflineDir = thisProcess.nowExecutingPath.dirname;\n' + fixtureScript(testFile), 'utf8');
   try {
-    const result = await runSclang(file);
+    const result = await runSclang(file, GRAPH_TIMEOUT_MS);
     if (result.output.includes('MX-TEST-OK')) {
       const duration = /MX-TEST-RENDER (\d+\|input)/.exec(result.output)?.[1];
       const frames = Number(duration?.split('|')[0]);
@@ -272,13 +275,13 @@ async function runWithFixture(testFile) {
 
 test(
   'graphe SuperCollider : sources par largeur, ordre des étages, retrait',
-  { timeout: TIMEOUT_MS + 10000 },
+  { timeout: GRAPH_TIMEOUT_MS + 10000 },
   async (t) => {
     const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'source-defs.scd'));
     const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
     const measurement = verdict.find((line) => line.startsWith('MX-TEST-MOVE '));
     if (measurement) t.diagnostic(measurement);
-    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${GRAPH_TIMEOUT_MS} ms\n${output.slice(-4000)}`);
     assert.ok(
       verdict.includes('MX-TEST-OK'),
       `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,

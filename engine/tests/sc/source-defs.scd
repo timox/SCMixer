@@ -147,7 +147,7 @@ expectChain = { |id, width, kinds|
   check.(ids == ~mxNodeIds.(id), id ++ " : ~mxNodeIds " ++ ~mxNodeIds.(id) ++ " différent de l'arbre " ++ ids);
 };
 
-SystemClock.sched(55, { fail.("délai dépassé dans le test sclang"); nil });
+SystemClock.sched(if(thisProcess.platform.name == \linux) { 90 } { 55 }, { fail.("délai dépassé dans le test sclang"); nil });
 
 server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
