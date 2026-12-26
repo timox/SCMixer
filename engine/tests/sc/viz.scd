@@ -1,7 +1,7 @@
 // Test avec un serveur dédié et un signal de contrôle interne. Sorties matérielles inutilisées.
 (
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
-var server = Server(\mxVizTest, NetAddr("127.0.0.1", 57147));
+var server = Server(\mxVizTest, NetAddr("127.0.0.1", 57141));
 var receiver, received = [nil, nil], packets = 0, finished = false, finish, check, waitFor;
 finish = { |verdict|
   if(finished.not) {
@@ -73,10 +73,12 @@ server.waitForBoot({
     waitFor.({ received.every(_.notNil) });
     check.(received.every(_.notNil), "trames pré/post manquantes");
     received.do { |msg|
-      var phase = msg[3], ordered = msg[(4 + phase)..] ++ msg[4..(3 + phase)];
-      if(phase == 0) { ordered = msg[4..] };
+      var phase = msg[3], ordered;
       check.(msg[1].asString == "src-1" and: { msg.size == 2052 }, "format ou longueur OSC");
-      check.(ordered.differentiate.abs.maxItem < 0.08, "discontinuité au curseur du buffer");
+      check.(phase.inclusivelyBetween(0, 2047), "curseur hors buffer");
+      ordered = msg[4..].rotate(phase.neg);
+      // differentiate conserve le premier échantillon, qui peut être à pleine amplitude.
+      check.(ordered.differentiate.drop(1).abs.maxItem < 0.08, "discontinuité au curseur du buffer");
     };
     check.(received[0][4..].abs.maxItem.inclusivelyBetween(0.09, 0.11), "niveau pré");
     check.(received[1][4..].abs.maxItem.inclusivelyBetween(0.19, 0.21), "niveau post");
@@ -96,6 +98,7 @@ server.waitForBoot({
       protect {
         check.(measure.(route.nodeID, input.index, bus.index, 8192, filename, done) == "started", "démarrage de la sonde");
         waitFor.({ File.exists(done) });
+        check.(File.exists(done), "capture spectrale sans confirmation");
         check.(File.readAllString(done) == "ok", "capture spectrale : " ++ File.readAllString(done));
         #rate, pre, post = File.readAllString(filename).interpret;
         peak = pre.maxIndex;

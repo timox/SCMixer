@@ -1,3 +1,4 @@
+import { sclang, sclangArgs } from './helpers/supercollider.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -98,29 +99,22 @@ test('garde : une session au-delà du dimensionnement est refusée par ENGINE_RE
 
 // --- Mesure par sclang (sans serveur) : le dimensionnement doit majorer chaque SynthDef mesuré. ---
 const here = path.dirname(fileURLToPath(import.meta.url));
-const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
+
 // Port UDP propre à ce sclang : ni 57120 ni 57150 (autre test d'intégration).
 const WIRE_TEST_PORT = '57151';
 
-// La construction de toute la banque à 256 canaux peut dépasser 100 s dans la suite complète.
-const WIRE_MEASURE_TIMEOUT_MS = 240_000;
+// La banque à 256 canaux prend jusqu’à 236 s avec sclang 3.13 sous Linux dans la suite complète.
+const WIRE_MEASURE_TIMEOUT_MS = process.platform === 'linux' ? 360_000 : 240_000;
 test(
   'numWireBufs majore le maximum mesuré de chaque SynthDef (sclang sans serveur)',
   { timeout: WIRE_MEASURE_TIMEOUT_MS + 10000 },
   async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-wire-'));
     const conf = path.join(dir, 'sclang_conf.yaml');
-    fs.writeFileSync(
-      conf,
-      `includePaths:\n  - '${path.resolve(here, '..', 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
-    );
     const result = await new Promise((resolve) => {
-      const library = path.join(path.dirname(sclang), 'SCClassLibrary');
-      const child = spawn(
-        sclang,
-        ['-a', '--include-path', library, '-u', WIRE_TEST_PORT, '-l', conf, path.resolve(here, 'sc', 'wirebufs.scd')],
-        { windowsHide: true },
-      );
+      const child = spawn(sclang, sclangArgs(conf, WIRE_TEST_PORT, path.resolve(here, 'sc', 'wirebufs.scd')), {
+        windowsHide: true,
+      });
       let output = '';
       const collect = (c) => {
         output += String(c);

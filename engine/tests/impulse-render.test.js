@@ -1,3 +1,4 @@
+import { sclang, sclangArgs, scsynth } from './helpers/supercollider.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -24,8 +25,8 @@ import { responsePoints, measuredMarks, warmupFrames, impulseFrames } from '../s
 
 const execute = promisify(execFile);
 const engine = fileURLToPath(new URL('../', import.meta.url));
-const sclang = process.env.SCLANG_PATH || 'C:/Program Files/SuperCollider-3.14.1/sclang.exe';
-const executable = process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe');
+
+const executable = scsynth;
 const scPath = (value) => JSON.stringify(value.replaceAll('\\', '/'));
 const sampleRate = 48000,
   blockSize = 64;
@@ -161,10 +162,6 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   const script = path.join(dir, 'snapshot.scd');
   const conf = path.join(dir, 'sclang_conf.yaml');
   await fs.writeFile(
-    conf,
-    `includePaths:\n  - '${path.join(engine, 'sc/plugins').replaceAll('\\', '/')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
-  );
-  await fs.writeFile(
     script,
     String.raw`(
     var server = Server(\mxNrtTest, NetAddr("127.0.0.1", 57331));
@@ -172,7 +169,9 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     var finish = { |code| if(done.not) { done = true; server.quit; SystemClock.sched(0.7, {code.exit;nil}) } };
     Server.default = server;
     server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
-    server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", ${scPath(path.join(engine, 'sc/plugins'))}];
+    server.options.ugenPluginsPath = [if(thisProcess.platform.name == \linux) {
+      "SCMIXER_SC_PLUGINS".getenv ? "/usr/lib/SuperCollider/plugins"
+    } { Platform.resourceDir +/+ "plugins" }, ${scPath(path.join(engine, 'sc/plugins'))}];
     server.options.sampleRate = ${sampleRate};
     server.options.numInputBusChannels = 0;
     server.options.numOutputBusChannels = 8;
@@ -300,11 +299,11 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   )`,
   );
   try {
-    const session = execute(
-      sclang,
-      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '57332', '-l', conf, script],
-      { windowsHide: true, timeout: 45000, maxBuffer: 2 ** 21 },
-    );
+    const session = execute(sclang, sclangArgs(conf, '57332', script), {
+      windowsHide: true,
+      timeout: 45000,
+      maxBuffer: 2 ** 21,
+    });
     let sessionFinished = false;
     session.then(
       () => {
@@ -571,10 +570,6 @@ test('EQ source et sortie : contournement et réactivation en NRT sans périphé
   const script = path.join(dir, 'eq.scd');
   const conf = path.join(dir, 'sclang_conf.yaml');
   await fs.writeFile(
-    conf,
-    `includePaths:\n  - '${path.join(engine, 'sc/plugins').replaceAll('\\', '/')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
-  );
-  await fs.writeFile(
     script,
     String.raw`(
     var dir = ${scPath(dir)}, defs, save, wire;
@@ -615,11 +610,7 @@ test('EQ source et sortie : contournement et réactivation en NRT sans périphé
   )`,
   );
   try {
-    await execute(
-      sclang,
-      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '0', '-l', conf, script],
-      { windowsHide: true, timeout: 30000, maxBuffer: 2 ** 21 },
-    );
+    await execute(sclang, sclangArgs(conf, '0', script), { windowsHide: true, timeout: 30000, maxBuffer: 2 ** 21 });
   } catch (error) {
     throw new Error(error.stdout || error.message);
   }

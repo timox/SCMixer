@@ -1,3 +1,4 @@
+import { standardPlugins } from './sc-plugins.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,10 +69,10 @@ async function start(spec, bundledOnly) {
     repeated.writeUInt32LE(repeated.length - 44, 40);
     for (let i = 0; i < slots; i++) wave.copy(repeated, 44 + i * stride * 8, 44);
     await fs.writeFile(input, repeated);
-    const plugins = path.join(path.dirname(executable), 'plugins');
+    const plugins = standardPlugins(executable);
     const bundled =
       bundledOnly &&
-      path.isAbsolute(executable) &&
+      plugins &&
       (await fs.stat(plugins).then(
         (s) => s.isDirectory(),
         () => false,

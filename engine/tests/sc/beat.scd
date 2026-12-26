@@ -1,7 +1,7 @@
 // Clic synthétique sur le seul canal 2, aucune sortie matérielle ou MIDI.
 (
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
-var server = Server(\mxBeatTest, NetAddr("127.0.0.1",57147));
+var server = Server(\mxBeatTest, NetAddr("127.0.0.1",57145));
 var check = { |ok,msg| if(ok.not) { Error(msg).throw } };
 // La détection dépend de l'horloge audio (BeatTrack doit converger) : attendre la condition jusqu'à une échéance
 // plutôt qu'un délai fixe, que la charge d'une machine de CI peut dépasser.

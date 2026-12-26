@@ -1,3 +1,4 @@
+import { sclang, sclangArgs } from './helpers/supercollider.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -26,19 +27,14 @@ import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
+
 const TEST_PORT = '57153'; // port UDP propre à ce sclang : jamais 57110, 57120, 57130
 
 function runSclang(file) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-ctl-'));
   const conf = path.join(dir, 'sclang_conf.yaml');
-  fs.writeFileSync(
-    conf,
-    `includePaths:\n  - '${path.join(root, 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
-  );
   return new Promise((resolve) => {
-    const library = path.join(path.dirname(sclang), 'SCClassLibrary');
-    const child = spawn(sclang, ['-a', '--include-path', library, '-u', TEST_PORT, '-l', conf, file], {
+    const child = spawn(sclang, sclangArgs(conf, TEST_PORT, file), {
       windowsHide: true,
     });
     let output = '';

@@ -50,3 +50,15 @@ Le module FaustRMS Windows est absent du paquet. VSTPlugin 0.6.2 est compilé po
 ## Compilation depuis le dépôt
 
 Installer avec APT `build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev nodejs npm`, puis lancer `installer/linux/build-deb.sh`. Le paquet est produit dans `desktop/build/linux`. La compilation et le téléchargement des dépendances npm s’effectuent sans sudo.
+
+### Tests du moteur sous Linux
+
+Avec Node.js 22 ou 24, les paquets `supercollider-language`, `supercollider-server` et un serveur JACK de test à 48 kHz, lancer depuis la racine du dépôt
+
+```sh
+cd engine
+npm ci
+QT_QPA_PLATFORM=offscreen SCMIXER_TEST_AUDIO_DEVICE=SCMixerTest npm test
+```
+
+Dans une session isolée sans matériel audio, lancer au préalable `jackd -r -d dummy -r 48000 -p 256` dans un autre terminal. Les tests exécutent réellement scsynth, y compris le contrôle de continuité des fenêtres pré/post. Pour une installation de SuperCollider hors de la distribution, préciser `SCLANG_PATH`, `SCSYNTH_PATH`, `SCMIXER_SC_CLASSLIB` et `SCMIXER_SC_PLUGINS`, et placer le dossier des exécutables sur le PATH.

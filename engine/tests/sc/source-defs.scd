@@ -16,6 +16,10 @@
 var root = thisProcess.nowExecutingPath.dirname.dirname.dirname;
 var server = Server(\mxtest, NetAddr("127.0.0.1", 57140));
 var done = false;
+// Le paquet Linux ne contient pas le module Windows MixetteFaustRMS.scx.
+var hasFaust = thisProcess.platform.name != \linux;
+var cueModel = if(hasFaust) { \FaustRMS } { \Compander };
+var cueDef = if(hasFaust) { "mx_output_faustRMS" } { "mx_output_compander" };
 var finish, fail, check, query, parse, sourceTree, expectChain, defaultProc, outStage, setOut, with, getControl, setStage, orderStages;
 
 finish = { |line|
@@ -148,7 +152,9 @@ SystemClock.sched(55, { fail.("délai dépassé dans le test sclang"); nil });
 server.options.device = ("SCMIXER_TEST_AUDIO_DEVICE".getenv ? "MME : Mappeur de sons Microsoft - Output");
 server.options.numInputBusChannels = 0;
 server.options.numOutputBusChannels = 8;
-server.options.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", root +/+ "sc" +/+ "plugins"];
+server.options.ugenPluginsPath = [if(thisProcess.platform.name == \linux) {
+  "SCMIXER_SC_PLUGINS".getenv ? "/usr/lib/SuperCollider/plugins"
+} { Platform.resourceDir +/+ "plugins" }, root +/+ "sc" +/+ "plugins"];
 
 // Jeton normalement posé par engine.scd (SYNTHDEF_TIMEOUT_SECONDS).
 ~mxSynthDefTimeout = 5;
@@ -161,7 +167,7 @@ server.waitForBoot({
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
 
     ~mxInit.(server, 256);
-    check.(~mxModels == (Compander: true, CompanderD: true, FaustRMS: true), "modèles de compresseur " ++ ~mxModels);
+    check.(~mxModels == (Compander: true, CompanderD: true, FaustRMS: hasFaust), "modèles de compresseur " ++ ~mxModels);
     setOut.(\master, \mix, outStage.(\mix, [\mixVolume, 0]));
     setOut.(\cue, \mix, outStage.(\mix, [\mixVolume, 0]));
 
@@ -509,10 +515,10 @@ server.waitForBoot({
 
     // Compresseur de sortie : inserts indépendants du traitement de base.
     setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorBypass, 0]));
-    setOut.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, \FaustRMS, \compressorBypass, 0]));
+    setOut.(\cue, \compressor, outStage.(\compressor, [\inserted, 1, \model, cueModel, \compressorBypass, 0]));
     1.wait;
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
-    check.(outputDefs == (["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"] ++ ["mx_output_companderD","mx_output_faustRMS"]).sort,
+    check.(outputDefs == (["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"] ++ ["mx_output_companderD",cueDef]).sort,
       "bascule de compresseur inattendue " ++ outputDefs);
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
     setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
@@ -536,7 +542,7 @@ server.waitForBoot({
     check.(getControl.(node, \eqLowFreq) == 150, "les réglages précédents suivent le remplacement");
     check.(~mxProcessingModelSnapshot.(["src-1"], true).interpret == [
       ["src-1", "hp", "mx_hpRHPF_1"], ["src-1", "lp", "mx_lpBLowPass4_1"],
-      ["master", "compressor", "mx_output_companderD"], ["cue", "compressor", "mx_output_faustRMS"],
+      ["master", "compressor", "mx_output_companderD"], ["cue", "compressor", cueDef],
       ["cue", "limiter", "mx_output_limiter"]
     ], "la lecture des modèles ne reflète pas les SynthDefs chargés dans le graphe");
     // Si la confirmation échoue après le basculement, l'ancien limiteur revient et le candidat disparaît.
