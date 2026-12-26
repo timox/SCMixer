@@ -1,3 +1,4 @@
+import { sclang, sclangArgs, scsynth } from './helpers/supercollider.js';
 import { renderLane } from '../src/runtime/lane-render.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,20 +32,21 @@ import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code
 import { readSynthDefGraph } from '../src/sc/synthdef-graph.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
-const pluginsDir = path.resolve(here, '..', 'sc', 'plugins');
+
 // Port UDP propre au sclang de test : jamais 57120 ni 57110.
 const SCLANG_TEST_PORT = '57150';
 const TIMEOUT_MS = 60000;
 
-function runSclang(file) {
+// Le test du graphe reconstruit toute la chaîne en parallèle de la banque à 256 canaux.
+const GRAPH_TIMEOUT_MS = process.platform === 'linux' ? 95000 : TIMEOUT_MS;
+
+function runSclang(file, timeout = TIMEOUT_MS) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sclang-'));
   const conf = path.join(dir, 'sclang_conf.yaml');
-  fs.writeFileSync(conf, `includePaths:\n  - '${pluginsDir}'\nexcludePaths: []\npostInlineWarnings: false\n`);
   return new Promise((resolve) => {
-    const library = path.join(path.dirname(sclang), 'SCClassLibrary');
-    const child = spawn(sclang, ['-a', '--include-path', library, '-u', SCLANG_TEST_PORT, '-l', conf, file], {
+    const child = spawn(sclang, sclangArgs(conf, SCLANG_TEST_PORT, file), {
       windowsHide: true,
+      detached: process.platform === 'linux',
     });
     let output = '';
     let timedOut = false;
@@ -56,6 +58,14 @@ function runSclang(file) {
     const timer = setTimeout(() => {
       timedOut = true;
       // Arrête uniquement les processus lancés par ce test.
+      if (process.platform === 'linux' && child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error;
+        }
+        return;
+      }
       const pid = /MX-TEST-SCSYNTH-PID (\d+)/.exec(output)?.[1];
       if (pid) {
         try {
@@ -65,7 +75,7 @@ function runSclang(file) {
         }
       }
       child.kill();
-    }, TIMEOUT_MS);
+    }, timeout);
     child.on('close', (code) => {
       clearTimeout(timer);
       fs.rmSync(dir, { recursive: true, force: true });
@@ -173,7 +183,7 @@ async function runWithFixture(testFile) {
   const file = path.join(dir, 'fixture.scd');
   fs.writeFileSync(file, '~mxOfflineDir = thisProcess.nowExecutingPath.dirname;\n' + fixtureScript(testFile), 'utf8');
   try {
-    const result = await runSclang(file);
+    const result = await runSclang(file, GRAPH_TIMEOUT_MS);
     if (result.output.includes('MX-TEST-OK')) {
       const duration = /MX-TEST-RENDER (\d+\|input)/.exec(result.output)?.[1];
       const frames = Number(duration?.split('|')[0]);
@@ -199,7 +209,7 @@ async function runWithFixture(testFile) {
           sampleFormat: 'float',
           options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
           signal: AbortSignal.timeout(10000),
-          executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
+          executable: scsynth,
           prepare: (score) => {
             for (const ext of multichannel || frames === 32000 ? [''] : ['', '.decode'])
               fs.copyFileSync(path.join(dir, name + '.osc' + ext), score + ext);
@@ -243,7 +253,7 @@ async function runWithFixture(testFile) {
           sampleFormat: 'float',
           options: { blockSize: 64, numAudioBusChannels: 2048, numWireBufs: 256, maxNodes: 1024, memSize: 65536 },
           signal: AbortSignal.timeout(8000),
-          executable: process.env.SCSYNTH_PATH || path.join(path.dirname(sclang), 'scsynth.exe'),
+          executable: scsynth,
           prepare: (score) => {
             fs.copyFileSync(path.join(dir, name + '.osc'), score);
             return duration;
@@ -265,13 +275,13 @@ async function runWithFixture(testFile) {
 
 test(
   'graphe SuperCollider : sources par largeur, ordre des étages, retrait',
-  { timeout: TIMEOUT_MS + 10000 },
+  { timeout: GRAPH_TIMEOUT_MS + 10000 },
   async (t) => {
     const { output, timedOut } = await runWithFixture(path.resolve(here, 'sc', 'source-defs.scd'));
     const verdict = output.split(/\r?\n/).filter((line) => line.startsWith('MX-TEST-'));
     const measurement = verdict.find((line) => line.startsWith('MX-TEST-MOVE '));
     if (measurement) t.diagnostic(measurement);
-    assert.equal(timedOut, false, `sclang n'a pas terminé en ${TIMEOUT_MS} ms\n${output.slice(-4000)}`);
+    assert.equal(timedOut, false, `sclang n'a pas terminé en ${GRAPH_TIMEOUT_MS} ms\n${output.slice(-4000)}`);
     assert.ok(
       verdict.includes('MX-TEST-OK'),
       `verdict absent ou en échec : ${verdict.join(' | ')}\n${output.slice(-4000)}`,
@@ -432,6 +442,7 @@ fork {
   ("MX-TEST-SCSYNTH-PID " ++ s.pid).postln;
   while { ~mxBootState == 0 and: { tries < 400 } } { 0.1.wait; tries = tries + 1 };
   ("MX-TEST-BOOTSTATE " ++ ~mxBootState).postln;
+  if(~mxBootState != 1) { s.quit; 1.wait; 1.exit };
   ("MX-TEST-CMDLINE " ++ s.options.asOptionsString(57143)).postln;
   ("MX-TEST-MASTER " ++ ~mxMasterBus.index ++ " FIRST " ++ s.options.firstPrivateBus).postln;
   ("MX-TEST-FAUST " ++ ~mxModels[\\FaustRMS]).postln;

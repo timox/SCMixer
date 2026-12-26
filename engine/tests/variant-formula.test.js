@@ -1,3 +1,4 @@
+import { sclang, sclangArgs } from './helpers/supercollider.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import { SYNTHDEF_CATALOG } from '../src/contract/synthdef-catalog.js';
 import { nativeVariantFormula, variantSynthDefCode } from '../src/sc/variant-formula.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const sclang = process.env.SCLANG_PATH || 'C:\\Program Files\\SuperCollider-3.14.1\\sclang.exe';
+
 const spec = { scope: 'source', stage: 'hp', nativeModel: 'BHiPass', width: 2, defName: 'mx_test_formula' };
 
 test('formule DSP : analyse syntaxique, appels et contrôles réservés', () => {
@@ -113,16 +114,12 @@ try {
   const config = path.join(dir, 'sclang_conf.yaml');
   const file = path.join(dir, 'formulas.scd');
   try {
-    fs.writeFileSync(
-      config,
-      `includePaths:\n  - '${path.join(root, 'sc', 'plugins')}'\nexcludePaths: []\npostInlineWarnings: false\n`,
-    );
     fs.writeFileSync(file, script);
-    const result = spawnSync(
-      sclang,
-      ['-a', '--include-path', path.join(path.dirname(sclang), 'SCClassLibrary'), '-u', '57154', '-l', config, file],
-      { encoding: 'utf8', windowsHide: true, timeout: 30000 },
-    );
+    const result = spawnSync(sclang, sclangArgs(config, '57154', file), {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30000,
+    });
     assert.ifError(result.error);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`.slice(-7000));
     assert.match(result.stdout, /^MX-FORMULAS-OK$/m, result.stdout.slice(-7000));

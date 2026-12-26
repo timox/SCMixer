@@ -1,3 +1,4 @@
+import { standardPlugins } from './sc-plugins.js';
 import { interpolateFile, interpolationModes } from './render-interpolation.js';
 import { mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -106,9 +107,7 @@ export async function renderLane({
     const { blockSize, numAudioBusChannels, numWireBufs, maxNodes, memSize } = options;
     const hasVst = (await fs.readdir(dir)).some((name) => name.endsWith('.vstpreset'));
     if (hasVst && !vstExtension) throw Error('Extension VST3 indisponible pour le rendu.');
-    const plugins = path.isAbsolute(executable)
-      ? path.join(path.dirname(executable), 'plugins')
-      : process.env.SC_PLUGIN_PATH;
+    const plugins = standardPlugins(executable);
     const search = [plugins, hasVst && path.join(vstExtension, 'plugins')].filter(Boolean).join(path.delimiter);
     // Suivre les octets réellement écrits par scsynth ou le worker, sans interroger le serveur audio.
     async function track(stage, target, total, run) {
