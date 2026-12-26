@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
-import { effectCategory, laneEffects, laneEffect } from '../../contract/sc-dsp.js';
+import { effectCategory, laneEffects, laneEffect, scDspSheets } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
@@ -156,6 +156,8 @@ function presentLane(lane, session, engine, variants) {
       if (input) step.recording.canRender = true;
       if (input?.readerId) step.recording.readerId = input.readerId;
     }
+    const effect = scDspSheets[step.variant?.def];
+    if (effect) step.effectId = effect.id;
     if (step.variant?.originEffectId) step.variant = documentVariant(step.variant);
     if (width > 1 && canRouteChannels(lane, step)) step.canRouteChannels = true;
     if (step.canRouteChannels || step.type === 'vst3') step.routedWidth = routedWidth(session, lane);

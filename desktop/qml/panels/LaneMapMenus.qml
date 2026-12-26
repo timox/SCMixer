@@ -58,10 +58,11 @@ Item {
     }
     component MeasureAction: LaneMapMenuItem {
         required property string point
-        text: qsTr("Spectre et mesures ici")
+        property string mode: "spectrum"
+        text: mode === "meter" ? qsTr("Vumètre ici") : mode === "history" ? qsTr("Spectrographe ici") : qsTr("Spectre et mesures ici")
         enabled: !!point && !menus.view.spectrumPoints[point]
         note: !point ? qsTr("choisir une bande") : enabled ? "" : qsTr("déjà mesuré")
-        onTriggered: menus.view.setSpectrumPoint(point, true)
+        onTriggered: menus.view.setSpectrumPoint(point, mode === "spectrum" ? true : mode)
     }
     function lastPoint(owner) {
         const steps = (owner?.steps || []).filter(s => !LaneMap.isAbsent(s))
@@ -139,6 +140,8 @@ Item {
             detail: qsTr("après")
         }
         MeasureAction { point: menus.step && menus.step.type !== "splitter" ? menus.stepNode.owner + "@" + menus.step.id : "" }
+        MeasureAction { mode: "meter"; point: menus.step && menus.step.type !== "splitter" ? menus.stepNode.owner + "@" + menus.step.id : "" }
+        MeasureAction { mode: "history"; point: menus.step && menus.step.type !== "splitter" ? menus.stepNode.owner + "@" + menus.step.id : "" }
         LibraryAction {
             text: qsTr("Ajouter avant depuis la bibliothèque…")
             ownerId: menus.stepOwner?.id || ""
@@ -294,6 +297,19 @@ Item {
             ownerId: menus.choices.owner || ""
             positions: menus.choices.candidates || []
         }
+        LaneMapMenuItem {
+            objectName: "lane-menu-stereo-here"
+            text: qsTr("Vumètre stéréo ici")
+            readonly property string point: menus.choices.spectrumPoint || ""
+            enabled: !!point && !menus.view.spectrumPoints[point] && menus.view.rowOf(menus.choices.owner)?.owner.width >= 2
+            onTriggered: menus.view.stereoMeter(point)
+        }
+        MeasureAction {
+            mode: "meter"
+            objectName: "lane-menu-meter-here"
+            point: menus.choices.spectrumPoint || ""
+        }
+        MeasureAction { mode: "history"; point: menus.choices.spectrumPoint || "" }
         MeasureAction {
             objectName: "lane-menu-spectrum-here"
             point: menus.choices.spectrumPoint || ""
@@ -403,6 +419,8 @@ Item {
         }
         LibraryAction { ownerId: menus.view.rowOf(menus.portalLane)?.owner?.id || "" }
         MeasureAction { point: menus.lastPoint(menus.view.rowOf(menus.portalLane)?.owner) }
+        MeasureAction { mode: "meter"; point: menus.lastPoint(menus.view.rowOf(menus.portalLane)?.owner) }
+        MeasureAction { mode: "history"; point: menus.lastPoint(menus.view.rowOf(menus.portalLane)?.owner) }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-goto"
@@ -445,6 +463,8 @@ Item {
         LaneMapMenuTitle { text: menus.laneObject?.name ?? "" }
         LibraryAction { ownerId: menus.laneObject?.id || "" }
         MeasureAction { point: menus.lastPoint(menus.laneObject) }
+        MeasureAction { mode: "meter"; point: menus.lastPoint(menus.laneObject) }
+        MeasureAction { mode: "history"; point: menus.lastPoint(menus.laneObject) }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-open"
@@ -510,6 +530,8 @@ Item {
         LaneMapMenuTitle { text: menus.band ? menus.view.bandName(menus.band) + " · " + menus.view.bandRange(menus.band) : "" }
         LibraryAction { ownerId: menus.band?.lane?.id || "" }
         MeasureAction { point: menus.lastPoint(menus.band?.lane) }
+        MeasureAction { mode: "meter"; point: menus.lastPoint(menus.band?.lane) }
+        MeasureAction { mode: "history"; point: menus.lastPoint(menus.band?.lane) }
         MenuSeparator {}
         LaneMapMenuItem {
             text: qsTr("Muet")
@@ -533,6 +555,8 @@ Item {
         objectName: "lane-menu-background"
         LibraryAction { ownerId: menus.view.currentRow?.owner.id || "" }
         MeasureAction { point: menus.lastPoint(menus.view.currentRow?.owner) }
+        MeasureAction { mode: "meter"; point: menus.lastPoint(menus.view.currentRow?.owner) }
+        MeasureAction { mode: "history"; point: menus.lastPoint(menus.view.currentRow?.owner) }
         MenuSeparator {}
         LaneMapMenuItem {
             objectName: "lane-menu-hide-bypassed"

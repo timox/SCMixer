@@ -678,11 +678,18 @@ ColumnLayout {
         const tools = [
             {type:"beat", label:qsTr("Détection de tempo · MIDI Clock et Link")},
             {type:"note", label:qsTr("Note sur le circuit")},
+            {type:"stereoMeter", label:qsTr("Vumètre stéréo · deux canaux"),
+             reason: row.owner.width >= 2 ? "" : qsTr("Deux canaux nécessaires · utilisez le vumètre par canal")},
             {type:"meter", label:qsTr("Vumètre · RMS et crête par canal")},
             {type:"pad", label:qsTr("Surface X/Y · deux réglages d’un geste")},
             {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
             {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
         ].map(t => Object.assign(t, {tool:true, after}));
+        for (const tool of tools) {
+            if (!["stereoMeter","meter","spectrum","spectrogram"].includes(tool.type)) continue
+            tool.after = after.filter(id => !spectrumPoints[row.owner.id + "@" + (id ?? "entry")])
+            if (!tool.after.length) tool.reason = qsTr("Toutes les liaisons sont mesurées · modifiez la sonde existante")
+        }
         for (const step of steps.filter(LaneMap.isAbsent))
             tools.push({type:"fixed", tool:true, stage:step.stage, step, after:[step.id],
                         label:qsTr("%1 · à sa place fixe").arg(title(row.lane,step))});
@@ -1084,6 +1091,53 @@ ColumnLayout {
         }
         onAccepted: applyChoice(options[pairList.currentIndex].first)
     }
+    function stereoMeter(point) {
+        const lane = lanes.find(l => l.id === point.split("@")[0])
+        if (!lane || lane.width < 2) return
+        if (lane.width === 2 || probePair(point)) {
+            setMeasuredChannels(point, lane.width === 2 ? null : {first:1,width:2})
+            setSpectrumPoint(point, "meter")
+            return
+        }
+        stereoChoice.point = point
+        stereoChoice.owner = lane
+        stereoChoice.range = null
+        stereoChoice.open()
+    }
+    Styled.Dialog {
+        id: stereoChoice
+        objectName: "lane-stereo-choice"
+        property string point: ""
+        property var owner: null
+        property var range: null
+        title: qsTr("Vumètre stéréo")
+        modal: true
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(Theme.dialogWidth, parent.width - Theme.space6)
+        contentItem: LaneChannelChoice {
+            objectName: "lane-stereo-channels"
+            controller: view
+            lane: stereoChoice.owner
+            probePoint: stereoChoice.point
+            fixedWidth: 2
+            channels: stereoChoice.range
+            Accessible.name: qsTr("Paire à mesurer")
+            onChosen: range => stereoChoice.range = range
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton {
+                text: qsTr("Ajouter")
+                enabled: !!stereoChoice.range && view.rowOf(stereoChoice.owner?.id)?.owner.revision === stereoChoice.owner?.revision
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: {
+            view.setMeasuredChannels(point, range)
+            view.setSpectrumPoint(point, "meter")
+        }
+    }
     function insert(row, offer, after, cuts, pointB) {
         const entry = matchingOffer(row, offer);
         if (!entry || entry.reason || !entry.after?.includes(after))
@@ -1091,6 +1145,7 @@ ColumnLayout {
         if (entry.tool) {
             const point = row.owner.id + "@" + (after ?? "entry");
             if (entry.type === "fixed") insertStage(row.owner.id, entry.step);
+            else if (entry.type === "stereoMeter") stereoMeter(point);
             else if (entry.type === "beat") openBeat(point);
             else if (entry.type === "note") editNote(point);
             else if (entry.type === "pad") {

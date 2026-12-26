@@ -964,6 +964,35 @@ public:
         });
     }
     // Reason of the refusal, or an empty text.
+    bool moveTab(int from, int to)
+    {
+        auto names = tabs();
+        if (from < 1 || from > names.size() || to < 1 || to > names.size() || from == to)
+            return false;
+        const auto old = names;
+        names.move(from - 1, to - 1);
+        auto follow = [&](int index) {
+            return index ? int(names.indexOf(old.value(index - 1))) + 1 : 0;
+        };
+        return editUi([&](QJsonObject &ui) {
+            ui["tabs"] = QJsonArray::fromStringList(names);
+            for (const QString group : {QStringLiteral("blocks"), QStringLiteral("dsp")}) {
+                auto all = ui[group].toObject();
+                for (auto it = all.begin(); it != all.end(); ++it) {
+                    auto one = it.value().toObject();
+                    if (one.contains("tab"))
+                        one["tab"] = follow(one["tab"].toInt());
+                    it.value() = one;
+                }
+                ui[group] = all;
+            }
+            const auto before = ui["pages"].toObject();
+            QJsonObject after;
+            for (const auto &key : before.keys())
+                after[QString::number(follow(key.toInt()))] = before[key];
+            ui["pages"] = after;
+        });
+    }
     QString renameTab(int index, const QString &name)
     {
         auto names = tabs();

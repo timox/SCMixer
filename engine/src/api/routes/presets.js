@@ -148,7 +148,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
     const stored = layoutFor(preset.id, revision);
     // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
     // Un modèle sans maquette enregistrée s'ouvre avec un onglet par couloir.
-    const proposal = bricks && laneLayout(review.portable, bricks);
+    const omittedMeasures = [];
+    const proposal = bricks && laneLayout(review.portable, bricks, preset.probes, omittedMeasures);
     const layout = bricks && (stored.layoutRevision ? migrateLayout(stored.layout, bricks, review.portable) : proposal);
     const saved = bricks ? { ...stored, layout } : stored;
     return {
@@ -159,7 +160,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         name: preset.name,
         graph: preset.content,
         ...review,
-        ...(bricks && { bricks, portableEq: portableEqContract(), proposal }),
+        ...(bricks && { bricks, portableEq: portableEqContract(), proposal, omittedMeasures }),
       },
     };
   }

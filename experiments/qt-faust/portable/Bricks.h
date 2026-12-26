@@ -257,10 +257,12 @@ public:
 class Knob : public ValueControl
 {
 public:
-    enum Style { Classic, Drag, Arc, Dots, Needle, Blade, Machined, Halo, Slider, Column };
+    enum Style { Classic, Drag, Arc, Dots, Needle, Ticks, Cap, Blade, Machined, Halo, Slider, Column };
     static Style styleOf(const QString &name)
     {
         return name == "drag"    ? Drag
+            : name == "ticks"    ? Ticks
+            : name == "cap"      ? Cap
             : name == "arc"      ? Arc
             : name == "dots"     ? Dots
             : name == "needle"   ? Needle
@@ -339,6 +341,39 @@ private:
             p.setFont(valueFont());
             p.drawText(valueBox, Qt::AlignCenter, valueText());
         };
+        if (style == Ticks || style == Cap) {
+            p.save();
+            p.translate(dial.center());
+            const double radius = size * .46;
+            for (int i = 0; i <= 30; ++i) {
+                const double t = i / 30.;
+                p.save();
+                p.rotate(-start - sweep * t);
+                p.setPen(QPen(t >= std::min(zero, u) && t <= std::max(zero, u) ? colors.accent : colors.track,
+                              std::max(1., size / 42.), Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(QPointF(radius * .82, 0), QPointF(radius * (i % 5 ? .91 : 1.), 0));
+                p.restore();
+            }
+            QLinearGradient finish(0, -radius, 0, radius);
+            finish.setColorAt(0, colors.track.lighter(160));
+            finish.setColorAt(1, colors.inset);
+            p.setBrush(finish);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.inset, 1));
+            p.drawEllipse(QPointF(), radius * .72, radius * .72);
+            p.rotate(-start - sweep * u);
+            if (style == Cap) {
+                p.setBrush(colors.accent);
+                p.drawRoundedRect(QRectF(-radius * .55, -radius * .22, radius * 1.25, radius * .44), 2, 2);
+                p.setPen(QPen(colors.inset, 2));
+                p.drawLine(QPointF(radius * .2, 0), QPointF(radius * .6, 0));
+            } else {
+                p.setPen(QPen(colors.text, 2, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(QPointF(radius * .25, 0), QPointF(radius * .66, 0));
+            }
+            p.restore();
+            caption();
+            return;
+        }
         if (style == Dots) {
             // Ring of points lit from the origin of the scale to the value.
             constexpr int count = 15;
@@ -1545,7 +1580,7 @@ class Scope : public QWidget
     QImage image{200, 31, QImage::Format_RGB32};
     double bands[31]{}, lr[2]{};
     int clips = 0;
-    bool spectrum;
+    bool spectrum, received = false;
     Colors colors;
     void paintEvent(QPaintEvent *) override
     {
@@ -1562,6 +1597,11 @@ class Scope : public QWidget
             }
         } else {
             p.drawImage(plot, image);
+            if (!received) {
+                p.setPen(colors.text);
+                p.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap,
+                           QObject::tr("Spectrographe\nEn attente du signal"));
+            }
         }
         p.setPen(clips ? colors.danger : colors.muted);
         p.drawText(QRect(0, height() - line, width(), line), Qt::AlignLeft | Qt::AlignVCenter,
@@ -1579,11 +1619,13 @@ public:
     {
         setObjectName(instant ? "brick-spectrum" : "brick-spectrogram");
         setFixedHeight(height);
+        received = false;
         image.fill(colors.inset);
         setAccessibleName(instant ? QObject::tr("Spectre instantané") : QObject::tr("Spectrographe"));
     }
     void feed(const StereoProbe::Frame &f)
     {
+        received = true;
         std::copy(std::begin(f.bands), std::end(f.bands), std::begin(bands));
         for (int j = 0; j < 31; j++) {
             auto row = (QRgb *)image.scanLine(30 - j);
@@ -1599,6 +1641,7 @@ public:
     }
     void reset()
     {
+        received = false;
         image.fill(colors.inset);
         std::fill(std::begin(bands), std::end(bands), 0.);
         lr[0] = lr[1] = 0;

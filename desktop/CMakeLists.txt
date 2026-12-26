@@ -225,6 +225,7 @@ qt_add_qml_module(scmixer
         qml/panels/LaneSelector.qml
         qml/panels/LanePresentation.js
         qml/panels/LaneTreatmentCard.qml
+        qml/panels/LaneSimpleControls.qml
         qml/panels/LaneSpectrum.qml
         qml/panels/LaneStepInspector.qml
         qml/panels/LaneLibrary.qml

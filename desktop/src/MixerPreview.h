@@ -399,6 +399,17 @@ public:
                                          circuit["proposal"].toObject(), openSheet},
                                         circuit["bricks"].toArray(), strips);
             editor->message = errorMessage;
+            if (const auto missing = circuit["omittedMeasures"].toArray(); !missing.isEmpty()) {
+                QStringList names;
+                for (const auto &point : missing)
+                    names << point.toString();
+                auto *warning = new QLabel(tr("Sondes non reprises dans la proposition · %1. Vérifiez le point, la "
+                                              "paire ou la limite de mesures.")
+                                               .arg(names.join(", ")));
+                warning->setTextFormat(Qt::PlainText);
+                warning->setWordWrap(true);
+                layout->addWidget(warning);
+            }
             layout->addWidget(editor, 1);
         }
 

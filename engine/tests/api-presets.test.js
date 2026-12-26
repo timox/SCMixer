@@ -326,6 +326,32 @@ test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme
   assert.equal(model.status, 201, JSON.stringify(model.body));
   assert.deepEqual(model.body.omittedProbes, ['ancien@entry']);
   assert.deepEqual(JSON.parse(fs.readFileSync(h.presets.fileOf(model.body.id), 'utf8')).probes, probes);
+  const preview = (await h.call('GET', '/api/models/' + model.body.id)).body;
+  assert.deepEqual(preview.omittedMeasures, []);
+  const ui = preview.proposal.interface;
+  assert.equal(
+    Object.values(ui.probes)
+      .flat()
+      .filter((x) => x >= 256).length,
+    5,
+  );
+  assert.equal(Object.values(ui.probeModes.s0).filter((x) => x === 'spectrum').length, 1);
+  assert.deepEqual(preview.maquette.layout.interface.probes, ui.probes);
+  const modelPath = '/api/models/' + model.body.id;
+  const proposal = structuredClone(preview.maquette);
+  proposal.layout.interface.pages = {
+    2: { elements: { '#1': { kind: 'spectrogram', lane: 's0', at: ui.probes.s0[1] } } },
+  };
+  const stored = await h.call('PUT', modelPath + '/layout', proposal);
+  assert.equal(stored.status, 200, JSON.stringify(stored.body));
+  const reopened = (await h.call('GET', modelPath)).body.maquette;
+  assert.deepEqual(reopened.layout, proposal.layout);
+  const exported = await h.call('POST', modelPath + '/export', {
+    revision: reopened.revision,
+    layoutRevision: reopened.layoutRevision,
+  });
+  assert.equal(exported.status, 200, JSON.stringify(exported.body.problems));
+  assert.deepEqual(exported.body.layout, proposal.layout);
   const empty = await save([]);
   const load = async (row) => (await h.call('POST', '/api/presets/' + row.body.id + '/apply')).body;
   const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
@@ -708,7 +734,9 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
   const layout = {
     interface: {
-      knob: 'drag',
+      knob: 'ticks',
+      theme: { name: 'Mer', font: 'Verdana', text: '#ffffff', surface: '#112233', track: '#334455', accent: '#55eeff' },
+      stacks: { s0: ['mix', 'step1'] },
       fader: 'wide',
       probe: 'spectrum',
       tabs: ['Filtre'],
@@ -754,6 +782,9 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
+    { ...layout.interface, stacks: { s0: ['mix', 'mix'] } },
+    { ...layout.interface, theme: { name: 'incomplet' } },
+    { ...layout.interface, pages: { 0: { elements: { '#1': { kind: 'spectrogram', lane: 's0', shape: 'leds' } } } } },
     { ...layout.interface, dsp: { [vcfId]: { tab: 2 } } },
     { ...layout.interface, dsp: { 'output.limiter': { tab: 1 } } },
     { ...layout.interface, dsp: { 'output.eq': { tab: 1 } } },
@@ -1306,4 +1337,34 @@ test('Onglets par couloir : noms coupés sans espace final, uniques, et une seul
   assert.deepEqual(cut.slice(0, 2), [headphones + 'A'.repeat(22), headphones + 'A'.repeat(20) + ' 2']);
   assert.ok(cut.every((tab) => tab.length <= 24));
   assert.deepEqual(laneLayout(graph(Array.from({ length: 23 }, (_, i) => 'Voie ' + i)), []), {});
+});
+
+test('Une sonde de niveau ne remplace jamais un spectrographe au même point portable', () => {
+  const graph = {
+    lanes: [
+      {
+        id: 'src',
+        kind: 'source',
+        name: 'Entrée',
+        width: 2,
+        ops: [
+          { kind: 'input', id: 'in', bus: 0 },
+          { kind: 'mix', family: 'mix', id: 'mix', bus: 0 },
+        ],
+      },
+    ],
+  };
+  const omitted = [];
+  const ui = laneLayout(
+    graph,
+    [],
+    [
+      { point: 'src@in', mode: 'meter' },
+      { point: 'src@entry', mode: 'history' },
+      { point: 'src@mix', mode: 'meter' },
+    ],
+    omitted,
+  ).interface;
+  assert.deepEqual(omitted, ['src@in']);
+  assert.deepEqual(ui.probeModes.s0, { 0: 'spectrogram', '-1': 'meter' });
 });

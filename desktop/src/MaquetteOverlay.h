@@ -136,6 +136,7 @@ public:
     };
     std::function<void(const MaquettePick &)> picked, hovered;
     std::function<void(int)> unfolded;
+    std::function<void(QWidget *, QPoint)> context;
     std::function<QColor(const MaquettePick &)> accentOf;
     std::function<bool(const MaquettePick &)> draggable;
     // Whether `what` may be dropped on `target`, and the drop itself.
@@ -358,6 +359,14 @@ private:
         p.drawText(box, Qt::AlignCenter, text);
     }
 
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        if (!context || !workable())
+            return;
+        auto *view = canvas();
+        context(view->childAt(view->mapFromGlobal(event->globalPos())), event->globalPos());
+        event->accept();
+    }
     void mousePressEvent(QMouseEvent *event) override
     {
         if (event->button() != Qt::LeftButton)

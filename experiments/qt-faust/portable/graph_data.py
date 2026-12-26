@@ -64,7 +64,7 @@ def build_tables(graph, def_controls, points=()):
                 ports.append((i, dest["width"], dest["physical"], False))
                 port_base[(i, d)] = logical_out
                 logical_out += dest["width"]
-    lane_rows, measured = [], [-1] * sum(len(lane["ops"]) for lane in lanes)
+    lane_rows, measured = [], []
     point_of = {point: k for k, point in enumerate(points)}
     for i, lane in enumerate(lanes):
         width = lane["width"]
@@ -79,7 +79,21 @@ def build_tables(graph, def_controls, points=()):
                 inputs.extend(range(logical_in, logical_in + width))
                 logical_in += width
         first_op = len(ops)
+        # A read-only slot before the first consumer of a branch. Keep the original
+        # operation numbers in control keys, even when adding or removing probes.
+        entries = {at - 256 for owner, at in points if owner == i and at >= 256}
+
+        def entry(bus):
+            if bus in entries:
+                entries.remove(bus)
+                measured.append(point_of[i, 256 + bus])
+                ops.append(dict(kind=OP_KINDS["Skip"], lane=i, deff=-1, bus=bus, a=-1, b=-1, aux=-1,
+                                values=len(values), count=0, bypass=-1, key=-1, family=-1))
+
+        entry(0)
         for op_index, op in enumerate(lane["ops"]):
+            if op["kind"] != "lanePhase":
+                entry(op["bus"])
             prefix[0] = f"{lane['id']}:{op_index}:"
             kind = op["kind"]
             args = dict(op.get("args", {}))
@@ -144,9 +158,11 @@ def build_tables(graph, def_controls, points=()):
                         if control["control"] in names:
                             controls.append(dict(control, value=names[control["control"]], op=len(ops),
                                                  family=row["family"]))
-            measured[len(ops)] = point_of.get((i, op_index), -1)
+            measured.append(point_of.get((i, op_index), -1))
             row["count"] = len(values) - row["values"]
             ops.append(row)
+        if entries:
+            raise ValueError("Entrée de bande introuvable")
         first_send = len(sends)
         for d, dest in enumerate(lane["destinations"]):
             gain = value("@send", 10 ** (dest.get("levelDb", 0) / 20), f"{lane['id']}:send{d}:gain")

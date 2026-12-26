@@ -42,6 +42,9 @@ int main()
     expect("Mesure entrée A droite", executor.point(0, 1)[63], .25f);
     expect("Mesure du Mix de A", executor.point(1, 0)[63], .5f * mix);
     expect("Mesure du bus", executor.point(2, 0)[63], .25f * bus);
+    expect("Entrée du bus", executor.point(3, 0)[63], .25f * bus);
+    expect("Entrée Master gauche", executor.point(4, 0)[63], out[0][63]);
+    expect("Entrée Master droite", executor.point(4, 1)[63], out[1][63]);
     // Muting the bus removes its contribution after the ramp of one block.
     v.at(graph::lanes[2].mute) = 1;
     for (int block = 0; block < 2; ++block)
