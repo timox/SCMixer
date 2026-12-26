@@ -264,7 +264,7 @@ function nodeSize(node, m) {
     if (node.kind === "bypassed") return {w: m.pillWidth, h: m.pillHeight}
     if (node.kind === "output") return {w: m.outputWidth, h: m.outputHeight}
     if (!m.compact && !node.step?.bypass && ["scmixer.digitalFilter","scmixer.maximizer"].includes(node.step?.effectId))
-        return {w: Math.max(m.nodeWidth, 396), h: Math.max(m.nodeHeight, m.nodeHeaderHeight + 168)}
+        return {w: Math.max(m.nodeWidth, 396), h: Math.max(m.nodeHeight, m.nodeHeaderHeight + 168 + (node.step.channels || node.step.routedWidth > 2 ? 24 : 0))}
     if (node.kind === "spectrum" && !m.compact) {
         const fields = m.spectrumFields?.[node.point]
         const extra = Array.isArray(fields) ? Math.max(0, Math.ceil(fields.length / 2) - 1) : 0

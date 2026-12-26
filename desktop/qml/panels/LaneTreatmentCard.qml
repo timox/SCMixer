@@ -93,7 +93,16 @@ Button {
     }
     // Vocabulaire du design system (Couloirs § 1 et § 9.2 bis) : une étape est active ou contournée.
     readonly property string stateText: alert || (bypassed ? qsTr("Contourné") : qsTr("Actif"))
-    Accessible.name: text + " · " + stateText
+    readonly property string channelSummary: {
+        if (!volumeOnly && !rack) return ""
+        const total = modelData.routedWidth ?? lane.width
+        const range = modelData.channels ?? {first:1, width:total}
+        if (!modelData.channels && total <= 2) return ""
+        const span = controller.channelRange(range.first, range.width)
+        return range.width < total ? qsTr("Partiel · %1/%2 · Canaux %3").arg(range.width).arg(total).arg(span)
+                                   : qsTr("Canaux traités · %1").arg(span)
+    }
+    Accessible.name: [text, channelSummary, stateText].filter(Boolean).join(" · ")
     background: Shape {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
@@ -155,6 +164,17 @@ Button {
             }
         }
         Rectangle { visible: !card.headerOnly; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderHairline }
+        Label {
+            objectName: "lane-inline-channels-" + card.modelData.id
+            visible: !card.headerOnly && !card.alert && (card.volumeOnly || processor.active) && text.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.space3
+            Layout.rightMargin: Theme.space3
+            Layout.topMargin: Theme.space1
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontCaption
+            text: card.channelSummary
+        }
         Styled.Slider {
             id: volume
             objectName: "lane-volume-" + card.modelData.id

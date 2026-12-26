@@ -437,14 +437,22 @@ Rectangle {
         }
 
         // Les éléments de la maquette portable se trouvent aussi dans la bibliothèque des couloirs.
-        function test_inlineProcessors() {
+        function test_inlineProcessors_data() {
+            return [{tag:"stéréo", width:2}, {tag:"paire 3–4 sur huit canaux", width:8}]
+        }
+        function test_inlineProcessors(data) {
             const effects = Object.values(parametersFixture.source.lp.scDsp)
             const steps = ["volume","digitalFilter","maximizer"].map(id => {
                 const effect = effects.find(e => e.id === "scmixer." + id)
                 return {id,stage:"lp",type:"processing",custom:true,model:"LPF",settings:{},effectId:effect.id,
                     variant:{name:effect.label,def:effect.def,id:effect.variantId,controls:effect.parameters}}
             })
-            targets.laneData = [{id:"rack",kind:"bus",width:2,name:"Bus",revision:1,library:[],steps}]
+            if (data.width === 8)
+                for (const step of steps) {
+                    step.routedWidth = data.width
+                    step.channels = {first:3,width:2}
+                }
+            targets.laneData = [{id:"rack",kind:"bus",width:data.width,name:"Bus",revision:1,library:[],steps}]
             targets.change = null
             openMap()
             const view = laneView()
@@ -452,6 +460,14 @@ Rectangle {
                 view.openLane("rack")
                 const control = key => inMap(view,"lane-"+key)
                 tryVerify(() => !!control("digitalFilter-hz"))
+                for (const step of steps) {
+                    const summary = control("inline-channels-" + step.id)
+                    compare(summary.visible, data.width === 8)
+                    if (summary.visible) {
+                        compare(summary.text, "Partiel · 2/8 · Canaux 3–4")
+                        verify(!summary.truncated)
+                    }
+                }
                 const filter = control("digitalFilter-hz")
                 fuzzyCompare(filter.actual,3010,0.01)
                 compare(control("digitalFilter-inertiaMs").actual,0)
