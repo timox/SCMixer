@@ -11,6 +11,8 @@ echo "== $PRETTY_NAME"
 apt-get update -q
 apt-get install -y --no-install-recommends "$deb"
 dpkg -s scmixer | grep -E '^(Version|Depends):'
+test -x /usr/lib/scmixer/engine/vendor/VSTPlugin/plugins/host
+test -f /usr/lib/scmixer/engine/vendor/VSTPlugin/plugins/VSTPlugin.so
 if ldd /usr/lib/scmixer/scmixer | grep 'not found'; then
     echo "Bibliothèques introuvables après installation" >&2
     exit 1

@@ -45,7 +45,7 @@ Depuis le dossier du paquet, exécuter `sudo apt install ./SCMixer-X.Y.Z-debian1
 
 SCMixer laisse les branchements externes à PipeWire. Vérifier les liens après un redémarrage ou un ajout d’entrées. L’horloge est lue au démarrage. Relancer le moteur après un changement de fréquence. La session est dans `~/.local/share/scmixer` (ou `$XDG_DATA_HOME/scmixer`), les prises dans `~/Music/SCMixer`. Fermer SCMixer arrête son moteur. L’API utilise la boucle locale sur le port 3100. Un autre scsynth actif peut empêcher le lancement.
 
-Le module FaustRMS Windows est absent du paquet et les VST3 ne sont pas validés. Pour la désinstallation, utiliser `sudo apt remove scmixer`. Les sessions personnelles sont conservées.
+Le module FaustRMS Windows est absent du paquet. VSTPlugin 0.6.2 est compilé pour les effets VST3 Linux x86-64. Les paquets timox-sc-probe, timox-sc-analyzer et timox-sc-fx-direct sont recommandés et disponibles séparément dans le canal APT unstable. Dans VST3, relancez l’analyse des dossiers puis choisissez un insert stéréo. Les éditeurs utilisent X11 ou XWayland. Pour la désinstallation, utiliser `sudo apt remove scmixer`. Les sessions personnelles sont conservées.
 
 ## Compilation depuis le dépôt
 

@@ -13,11 +13,17 @@ const key = (value) => (process.platform === 'win32' ? value.toLowerCase() : val
 const bundleName = (value) => path.extname(value).toLowerCase() === '.vst3';
 const absent = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code);
 
-export function defaultVstDirectories(env = process.env) {
+export function defaultVstDirectories(env = process.env, platform = process.platform) {
+  if (platform === 'linux') {
+    return [
+      env.HOME && path.join(env.HOME, '.vst3'),
+      '/usr/local/lib/vst3',
+      '/usr/lib/vst3',
+      fileURLToPath(new URL('../../../desktop/VST3', import.meta.url)),
+    ].filter(Boolean);
+  }
   const common =
-    env.CommonProgramW6432 ||
-    env.CommonProgramFiles ||
-    (process.platform === 'win32' && 'C:/Program Files/Common Files');
+    env.CommonProgramW6432 || env.CommonProgramFiles || (platform === 'win32' && 'C:/Program Files/Common Files');
   return [
     env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Common', 'VST3'),
     common && path.join(common, 'VST3'),
@@ -68,14 +74,18 @@ function inside(root, file) {
 }
 
 async function nativeBundleManifest(modulePath) {
-  const nativeFolder = path.join(modulePath, 'Contents', 'x86_64-win');
+  const linux = process.platform === 'linux';
+  const nativeFolder = path.join(modulePath, 'Contents', linux ? 'x86_64-linux' : 'x86_64-win');
   const nativeFiles = await files.readdir(nativeFolder, { withFileTypes: true }).catch((error) => {
     if (absent(error)) return [];
     throw error;
   });
-  const binary = nativeFiles.find((entry) => entry.isFile() && bundleName(entry.name));
+  const binary = nativeFiles.find(
+    (entry) =>
+      entry.isFile() && (linux ? entry.name === path.basename(modulePath, '.vst3') + '.so' : bundleName(entry.name)),
+  );
   if (!binary || !inside(modulePath, await files.realpath(path.join(nativeFolder, binary.name)))) {
-    throw new Error('Binaire VST3 Windows x64 absent du bundle.');
+    throw new Error(linux ? 'Binaire VST3 Linux x64 absent du bundle.' : 'Binaire VST3 Windows x64 absent du bundle.');
   }
   for (const folder of ['Contents/Resources', 'Contents']) {
     const manifest = path.join(modulePath, folder, 'moduleinfo.json');
