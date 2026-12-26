@@ -117,11 +117,13 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
   const chain = { steps: lane.steps };
   if (request.type === 'splitter' && laneDepth(session.lanes, lane) >= LANE_LIMITS.maxDepth)
     fail('MAX_DEPTH', 'Deux niveaux de découpage au maximum.');
+  // La séparation des paires utilise les mêmes positions que la copie parallèle.
+  const pairs = request.mode === 'pairs';
   const entry = library(session.lanes, lane).find(
     (e) =>
       e.type === request.type &&
       (variant || e.stage === request.stage) &&
-      (e.type !== 'splitter' || (e.mode ?? 'bands') === (request.mode ?? 'bands')),
+      (e.type !== 'splitter' || (e.mode ?? 'bands') === (pairs ? 'copy' : (request.mode ?? 'bands'))),
   );
   if (!entry?.after.includes(request.after ?? null)) fail('VALIDATION', 'Position incompatible avec cette étape.');
   const position = request.after ? chain.steps.findIndex((s) => s.id === request.after) + 1 : 0;
@@ -188,9 +190,10 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     chain.steps.splice(position, 0, step);
     return step;
   }
-  const copy = request.mode === 'copy';
+  const copy = pairs || request.mode === 'copy';
   const count = request.bands ?? (copy ? 2 : 3);
-  if (count > LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
+  if (pairs && count > LANE_LIMITS.maxPairs) fail('MAX_BANDS', `Séparation limitée à ${LANE_LIMITS.maxPairs} paires.`);
+  if (!pairs && count > LANE_LIMITS.maxBands) fail('MAX_BANDS', 'Six bandes au maximum.');
   const [low, high] = laneRange(session.lanes, lane, nyquist);
   if (copy) {
     // Traitement parallèle : chaque branche reçoit le signal entier du couloir, sans filtre de séparation.
@@ -200,7 +203,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     const split = {
       id: splitterId,
       type: 'splitter',
-      mode: 'copy',
+      mode: request.mode,
       bypass: false,
       bands: created.map((band) => ({ laneId: band.id, fromHz: low, toHz: high })),
     };
@@ -272,8 +275,7 @@ export function routePairs(session, lane, stepId, route, nyquist) {
   delete input.inputFold;
   if (route.mode === 'sum') input.inputFold = route.gain;
   if (route.mode === 'separate') {
-    const split = addLaneStep(session, lane, { type: 'splitter', mode: 'copy', after: input.id, bands: n }, nyquist);
-    split.mode = 'pairs';
+    const split = addLaneStep(session, lane, { type: 'splitter', mode: 'pairs', after: input.id, bands: n }, nyquist);
     split.pairGain = route.gain;
   }
 }
