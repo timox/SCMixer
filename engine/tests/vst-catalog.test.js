@@ -24,10 +24,18 @@ async function setup(t, probe = assert.fail) {
   return { temp, root, options, catalog };
 }
 
-async function makeBundle(root, filename, classes, arch = 'x86_64-win') {
+async function makeBundle(
+  root,
+  filename,
+  classes,
+  arch = process.platform === 'linux' ? 'x86_64-linux' : 'x86_64-win',
+) {
   const dir = path.join(root, filename + '.vst3');
   await fs.mkdir(path.join(dir, 'Contents', arch), { recursive: true });
-  await fs.writeFile(path.join(dir, 'Contents', arch, path.basename(dir)), 'binaire de test');
+  await fs.writeFile(
+    path.join(dir, 'Contents', arch, arch === 'x86_64-linux' ? path.basename(filename) + '.so' : path.basename(dir)),
+    'binaire de test',
+  );
   if (classes) {
     await fs.mkdir(path.join(dir, 'Contents', 'Resources'));
     await fs.writeFile(
@@ -39,10 +47,13 @@ async function makeBundle(root, filename, classes, arch = 'x86_64-win') {
 }
 
 test('Windows : emplacements utilisateur, machine et application', () => {
-  const roots = defaultVstDirectories({
-    LOCALAPPDATA: 'C:/profil/AppData/Local',
-    CommonProgramFiles: 'C:/machine/Common Files',
-  });
+  const roots = defaultVstDirectories(
+    {
+      LOCALAPPDATA: 'C:/profil/AppData/Local',
+      CommonProgramFiles: 'C:/machine/Common Files',
+    },
+    'win32',
+  );
   assert.equal(roots[0], path.join('C:/profil/AppData/Local', 'Programs', 'Common', 'VST3'));
   assert.equal(roots[1], path.join('C:/machine/Common Files', 'VST3'));
   assert.equal(path.basename(path.dirname(roots[2])), 'desktop');
@@ -267,3 +278,29 @@ test('une nouvelle analyse conserve les canaux appris uniquement pour la même c
   await catalog.scan();
   assert.equal(catalog.layoutOf(location), null);
 });
+
+test('Linux : les dossiers de la suite Timox et des effets personnels sont analysés', () => {
+  const roots = defaultVstDirectories({ HOME: '/home/musicien' }, 'linux');
+  assert.deepEqual(roots.slice(0, 3), ['/home/musicien/.vst3', '/usr/local/lib/vst3', '/usr/lib/vst3']);
+});
+
+test(
+  'suite SC : les identifiants du catalogue et de l’hôte isolé correspondent',
+  {
+    skip: !process.env.SCMIXER_SC_VST_TEST_DIR,
+  },
+  async (t) => {
+    const { probeVst3 } = await import('../src/runtime/vst-probe.js');
+    const { options } = await setup(t);
+    const root = process.env.SCMIXER_SC_VST_TEST_DIR;
+    const catalog = new VstCatalog({ ...options, defaultDirectories: [root] });
+    const result = await catalog.scan();
+    for (const name of ['Timox SC Probe', 'Timox SC Analyzer', 'Timox SC FX Direct']) {
+      const item = result.effects.find((effect) => effect.name === name);
+      assert.ok(item, JSON.stringify(result.issues));
+      const [guest] = await probeVst3(item.path);
+      assert.equal(guest.CID, item.cid);
+      assert.equal(guest.Name, item.name);
+    }
+  },
+);

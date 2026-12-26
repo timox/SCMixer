@@ -49,7 +49,7 @@ jobs:
       - name: Installer les outils de la distribution
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev nodejs npm
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-websockets-dev libgl-dev libx11-dev nodejs npm
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

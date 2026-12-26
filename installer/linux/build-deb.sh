@@ -28,6 +28,7 @@ install -Dm644 "$repo/desktop/resources/scmixer-256.png" "$stage/usr/share/icons
 install -Dm644 "$repo/desktop/resources/fonts/OFL.txt" "$stage/usr/share/doc/scmixer/OFL.txt"
 install -Dm644 "$repo/installer/linux/README.md" "$stage/usr/share/doc/scmixer/README.md"
 cp -R "$repo/engine"/{src,sc,openapi.yaml,package.json,package-lock.json} "$app/engine/"
+bash "$repo/installer/linux/build-vst.sh" "$build/vst-host" "$app/engine/vendor"
 find "$app/engine/sc" -name '*.scx' -delete
 (cd "$app/engine" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 cat >"$stage/usr/share/applications/scmixer.desktop" <<DESKTOP
@@ -44,7 +45,7 @@ arch=$(dpkg --print-architecture)
 # (seuils de version exacts, aucun oubli). Il n’accepte de travailler que depuis un dossier qui contient debian/control.
 mkdir "$shlib/debian"
 printf 'Source: scmixer\n\nPackage: scmixer\nArchitecture: any\n' >"$shlib/debian/control"
-libs=$(cd "$shlib" && dpkg-shlibdeps -O -e"$app/scmixer")
+libs=$(cd "$shlib" && dpkg-shlibdeps -O -e"$app/scmixer" -e"$app/engine/vendor/VSTPlugin/plugins/host" -e"$app/engine/vendor/VSTPlugin/plugins/VSTPlugin.so")
 libs=${libs#shlibs:Depends=}
 if [[ $libs != *libqt6quick6* ]]; then
     echo "dpkg-shlibdeps n’a pas trouvé les bibliothèques Qt : $libs" >&2
@@ -66,7 +67,7 @@ Section: sound
 Priority: optional
 Installed-Size: $size
 Depends: $libs, qt6-qpa-plugins, $qml, nodejs (>= 20.10), supercollider-language (>= 3.13), supercollider-server, pipewire-bin, pipewire-jack
-Recommends: qt6-wayland, qpwgraph
+Recommends: qt6-wayland, qpwgraph, timox-sc-probe, timox-sc-analyzer, timox-sc-fx-direct
 Description: SCMixer pour PipeWire (version expérimentale)
  Interface Qt et moteur SuperCollider avec ports JACK sous PipeWire.
 CONTROL

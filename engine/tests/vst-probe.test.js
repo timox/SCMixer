@@ -5,6 +5,7 @@ import { probeVst3, parseProbeDescriptor } from '../src/runtime/vst-probe.js';
 test('la sonde convertit le GUID Windows en CID Steinberg et conserve les catégories', () => {
   const { plugin } = parseProbeDescriptor(
     '[plugin]\r\nid=01EFCDAB8291EBFA49746D7842736D6B\r\nname=Test\r\nvendor=Test\r\ncategory=Instrument|Synth\r\nsdkversion=VST 3.8.0\r\n[inputs]\r\nname=in',
+    'win32',
   );
   assert.deepEqual(plugin, {
     CID: 'ABCDEF019182FAEB49746D7842736D6B',
@@ -49,4 +50,13 @@ test('VST3_LAYOUT : disposition lue dans le refus de SuperCollider, message de l
   assert.equal(vstLayoutFits({ inputs: [2], outputs: [1] }, 4), false, 'entrées et sorties différentes');
   assert.equal(parseVstLayout('ERROR: VST3_LAYOUT : largeur demandée 2, entrées [], sorties [2]').inputs.length, 0);
   assert.match(vstLayoutProblem('Telos', layout, 4), /^Telos : entrées 2, sorties 2 canaux ; cette source en a 4\./);
+});
+
+test('Linux : le CID natif de SC Probe reste identique au manifeste VST3', () => {
+  const cid = '83C38E51FBBE4D46ADEA82843F392FF1';
+  const { plugin } = parseProbeDescriptor(
+    ['[plugin]', 'name=Timox SC Probe', 'sdkversion=VST 3.8.0', 'id=' + cid, 'category=Fx|Analyzer'].join('\n'),
+    'linux',
+  );
+  assert.equal(plugin.CID, cid);
 });

@@ -11,6 +11,8 @@ echo "== $PRETTY_NAME"
 apt-get update -q
 apt-get install -y --no-install-recommends "$deb"
 dpkg -s scmixer | grep -E '^(Version|Depends):'
+test -x /usr/lib/scmixer/engine/vendor/VSTPlugin/plugins/host
+test -f /usr/lib/scmixer/engine/vendor/VSTPlugin/plugins/VSTPlugin.so
 if ldd /usr/lib/scmixer/scmixer | grep 'not found'; then
     echo "Bibliothèques introuvables après installation" >&2
     exit 1
@@ -98,11 +100,18 @@ done
 [ "$status" = running ] || fail "moteur dans l’état $status après 90 s ; dernière réponse au démarrage : $(cat start.json)"
 echo "Moteur démarré (scsynth $(champ scsynthPid))"
 # Les ports du client JACK peuvent apparaître dans PipeWire un peu après la réponse de démarrage.
-ports() {
-    pw-link -o | grep -qx SCMixer:out_1 && pw-link -i | grep -qx SCMixer:in_1
-}
-for _ in $(seq 20); do ports && break; sleep 0.5; done
-ports || fail "ports JACK SCMixer:in_1 ou SCMixer:out_1 absents de PipeWire : $(pw-link -io | head -20)"
+# Conserver la paire de relevés validée. Une seconde interrogation peut
+# observer un autre instant. Éviter aussi SIGPIPE avec grep -q et pipefail.
+ports_ok=false
+for _ in $(seq 20); do
+    if pw-link -o >outputs.txt && pw-link -i >inputs.txt &&
+        grep -Fxq SCMixer:out_1 outputs.txt && grep -Fxq SCMixer:in_1 inputs.txt; then
+        ports_ok=true
+        break
+    fi
+    sleep 0.5
+done
+"$ports_ok" || fail "Ports JACK SCMixer absents. Sorties : $(head -20 outputs.txt) Entrées : $(head -20 inputs.txt)"
 echo "Ports JACK SCMixer présents dans PipeWire"
 
 # Fermer SCMixer arrête son moteur : plus aucun scsynth ne doit rester (procps absent des images minimales).

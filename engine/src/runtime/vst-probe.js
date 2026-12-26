@@ -19,7 +19,7 @@ function sdkCid(hex) {
   return b.toString('hex').toUpperCase();
 }
 
-export function parseProbeDescriptor(text) {
+export function parseProbeDescriptor(text, platform = process.platform) {
   const lines = text.split(/\r?\n/);
   if (lines[0] === '[subplugins]') {
     const count = /^n=(\d+)$/.exec(lines[1]);
@@ -44,7 +44,7 @@ export function parseProbeDescriptor(text) {
     throw new Error('Classe VST3 non identifiable.');
   return {
     plugin: {
-      CID: sdkCid(fields.get('id')),
+      CID: platform === 'win32' ? sdkCid(fields.get('id')) : fields.get('id').toUpperCase(),
       Name: fields.get('name'),
       Vendor: fields.get('vendor') || '',
       Category: 'Audio Module Class',
@@ -72,9 +72,9 @@ export async function probeVst3(pluginPath, { signal } = {}) {
   signal?.throwIfAborted();
   if (path.extname(pluginPath).toLowerCase() !== '.vst3') throw new Error('Chemin VST3 attendu.');
   const extension = resolveVstExtension();
-  if (process.platform !== 'win32' || !extension)
+  if (!['win32', 'linux'].includes(process.platform) || !extension)
     throw Object.assign(new Error('Sonde VST3 indisponible (extension VSTPlugin).'), { code: 'PROBE_UNAVAILABLE' });
-  const helper = path.join(extension, 'plugins', 'host.exe');
+  const helper = path.join(extension, 'plugins', process.platform === 'linux' ? 'host' : 'host.exe');
   const deadline = AbortSignal.timeout(90_000);
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const dir = await mkdtemp(path.join(tmpdir(), 'scmixer-vst3-'));
