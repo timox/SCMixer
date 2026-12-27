@@ -207,9 +207,7 @@ public:
         osc->setChecked(on.contains("osc"));
         engines->addWidget(midi);
         engines->addWidget(osc);
-        auto explain = new QLabel(
-            editor ? tr("MIDI ou OSC : le portable joue alors avec SuperCollider, embarqué dans son ZIP.")
-                   : tr("Moteurs choisis dans la maquette · le son est joué par SuperCollider."));
+        auto explain = new QLabel(tr("MIDI et OSC pilotent les paramètres du modèle, indépendamment du moteur audio."));
         explain->setWordWrap(true);
         engines->addWidget(explain, 1);
         column->addLayout(engines);
