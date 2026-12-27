@@ -9,6 +9,7 @@ import tempfile
 
 from portable_defs import ROOT, generate_dsps, prepare_dsps
 from graph_data import build_tables, write_graph_data
+from sync_sc_vst import sha
 
 
 def main(tools_path, fc, sc_vst):
@@ -161,12 +162,12 @@ int main() {{
 def check_acid(tools, fc, sc_vst):
     """The admitted direct sources compile and run through the one host graph."""
     catalogue = json.loads((ROOT / "engine/src/contract/faust-dsp.json").read_text(encoding="utf-8"))
-    proof = (ROOT / "docs/audits/sc-vst-acid-macro-20261227.json").read_bytes()
+    proof = sha(ROOT / "docs/audits/sc-vst-acid-macro-20261227.json", canonical_text=True)
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
         if origin.get("repository") == "timox/SC-VST":
-            assert hashlib.sha256((sc_vst / origin["path"]).read_bytes()).hexdigest() == origin["originalSha256"]
-            assert hashlib.sha256(proof).hexdigest() == origin["qualificationSha256"]
+            assert sha(sc_vst / origin["path"], canonical_text=True) == origin["originalSha256"], origin["path"]
+            assert proof == origin["qualificationSha256"], fx["id"]
     js = """
 import { hostModel } from './engine/src/session/host-model.js';
 import { portableModel } from './engine/src/session/portable.js';

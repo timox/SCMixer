@@ -13,13 +13,19 @@ from bind_direct import TRANSPORT_SPECS
 from faust_ui import sliders, verify_faust_ui
 
 
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def sha(path, *, canonical_text=False):
+    data = path.read_bytes()
+    # Git may expand LF to CRLF on Windows. Canonicalize only repository
+    # text provenance; qualified generated programs keep exact byte hashes.
+    if canonical_text:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
     report = json.loads(report_path.read_text(encoding="utf-8"))
     evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence_hash = sha(evidence_path, canonical_text=True)
     if evidence["compiledReportSha256"] != sha(report_path):
         raise ValueError("Compilation report differs from the qualification evidence")
     rows = {r["source"]: r for r in report if r.get("faustCompiled")}
@@ -65,9 +71,9 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
                             sourcePath=f"https://github.com/timox/SC-VST/blob/{evidence['scVstCommit']}/{path}",
                             source=dsp.read_text(encoding="utf-8"), profiles={},
                             provenance=dict(repository="timox/SC-VST", commit=evidence["scVstCommit"],
-                                            path=path, originalSha256=sha(sc_vst / path),
+                                            path=path, originalSha256=sha(sc_vst / path, canonical_text=True),
                                             faustCollisionCommit=evidence["faustCollisionCommit"],
-                                            qualificationSha256=sha(evidence_path))))
+                                            qualificationSha256=evidence_hash)))
     if not entries:
         raise ValueError("No effects passed all qualification scenarios")
     previous = catalogue["effects"]

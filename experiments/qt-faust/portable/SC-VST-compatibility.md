@@ -287,6 +287,9 @@ python experiments/qt-faust/portable/sync_sc_vst.py \
   --sc-vst /path/to/SC-VST
 ```
 
+Les empreintes de provenance des textes versionnés sont calculées avec
+les fins de ligne LF canoniques (checkout Windows CRLF accepté) ; celles
+des programmes générés restent des empreintes octet pour octet.
 Utiliser le commit SC-VST et FaustCollision consignés dans l'audit ;
 `--check` vérifie la reproductibilité du snapshot. La synchronisation
 SC-DSP préserve ces imports externes (PR SC-DSP #11).
