@@ -9,6 +9,7 @@
   },
   "executable": null,
   "name": "Mix",
+  "deliveryTarget": "standalone",
   "columns": [
     {
       "name": "Platine 1",

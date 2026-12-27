@@ -7418,6 +7418,7 @@
           "summary": "Passe-bas. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.4.2 · gfx.lpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXLPF1.sc",
           "label": "SC-DSP - GFX LPF",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -7512,6 +7513,7 @@
           "summary": "Passe-haut. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.4.2 · gfx.hpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXHPF1.sc",
           "label": "SC-DSP - GFX HPF",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -7606,6 +7608,7 @@
           "summary": "Passe-bas résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.4.2 · gfx.rlpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRLPF.sc",
           "label": "SC-DSP - GFX RLPF",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -7717,6 +7720,7 @@
           "summary": "Passe-haut résonant. Surveiller les crêtes et garder la coupure sous Nyquist. · SC-DSP 1.4.2 · gfx.rhpf · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXRHPF.sc",
           "label": "SC-DSP - GFX RHPF",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -7828,6 +7832,7 @@
           "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.4.2 · gfx.soft · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXSoft.sc",
           "label": "SC-DSP - GFX Soft",
           "category": "Saturation",
+          "vst3": true,
           "parameters": [
             {
               "name": "drive",
@@ -7941,6 +7946,7 @@
           "summary": "Saturation avec compensation de niveau. Le décalage peut introduire une composante continue. · SC-DSP 1.4.2 · gfx.tanh · Fredrik Olofsson · GPL · https://github.com/redFrik/GFX/blob/7f7f7cc2660b938cb0cdda4f7f10307035127d19/Modules/GFXTanh.sc",
           "label": "SC-DSP - GFX Tanh",
           "category": "Saturation",
+          "vst3": true,
           "parameters": [
             {
               "name": "drive",
@@ -8054,6 +8060,7 @@
           "summary": "Atténue la composante continue sur chaque canal. · SC-DSP 1.4.2 · sleet.dc · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/dynamics.scd",
           "label": "SC-DSP - Sleet DC",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "coef",
@@ -8120,6 +8127,7 @@
           "summary": "Modulation en anneau avec conservation du signal direct. · SC-DSP 1.4.2 · sleet.ring · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Ring",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "ringf",
@@ -8273,6 +8281,7 @@
           "summary": "Quantification par arrondi du signal. · SC-DSP 1.4.2 · sleet.bitcrush · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Bitcrush",
           "category": "Lo-fi",
+          "vst3": true,
           "parameters": [
             {
               "name": "crush",
@@ -8418,6 +8427,7 @@
           "summary": "Saturation rationnelle suivie du filtre anti-continu. · SC-DSP 1.4.2 · sleet.shaper · Mads Kjeldgaard · GPL-3.0 · https://github.com/madskjeldgaard/Sleet/blob/a80111a31b993c89542a34d5592b58cc07e14ebe/modules/timbre.scd",
           "label": "SC-DSP - Sleet Shaper",
           "category": "Saturation",
+          "vst3": true,
           "parameters": [
             {
               "name": "shape",
@@ -8500,6 +8510,7 @@
           "summary": "Isole une plage autour de la fréquence centrale. · SC-DSP 1.4.2 · scmixer.band · SCMixer · BPF · GPL-3.0 · https://doc.sccode.org/Classes/BPF.html",
           "label": "SC-DSP - Band Pass",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -8583,6 +8594,7 @@
           "summary": "Atténue une bande étroite, par exemple un ronflement à 50 Hz. · SC-DSP 1.4.2 · scmixer.notch · SCMixer · BBandStop · GPL-3.0 · https://doc.sccode.org/Classes/BBandStop.html",
           "label": "SC-DSP - Notch",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -8666,6 +8678,7 @@
           "summary": "Corrige une zone du spectre sans modifier les extrémités. · SC-DSP 1.4.2 · scmixer.bell · SCMixer · BPeakEQ · GPL-3.0 · https://doc.sccode.org/Classes/BPeakEQ.html",
           "label": "SC-DSP - Parametric Bell",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -8766,6 +8779,7 @@
           "summary": "Règle le niveau sous la fréquence de transition. · SC-DSP 1.4.2 · scmixer.low · SCMixer · BLowShelf · GPL-3.0 · https://doc.sccode.org/Classes/BLowShelf.html",
           "label": "SC-DSP - Low Shelf",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -8856,6 +8870,7 @@
           "summary": "Règle le niveau au-dessus de la fréquence de transition. · SC-DSP 1.4.2 · scmixer.high · SCMixer · BHiShelf · GPL-3.0 · https://doc.sccode.org/Classes/BHiShelf.html",
           "label": "SC-DSP - High Shelf",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -8946,6 +8961,7 @@
           "summary": "Passe-bas résonant MoogFF. Surveillez les crêtes à forte résonance. · SC-DSP 1.4.2 · scmixer.ladder · SCMixer · MoogFF · GPL-3.0 · https://doc.sccode.org/Classes/MoogFF.html",
           "label": "SC-DSP - Ladder",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -9036,6 +9052,7 @@
           "summary": "Limite les deux polarités au même seuil, sans compensation de niveau. · SC-DSP 1.4.2 · scmixer.clip · SCMixer · Clip · GPL-3.0 · https://doc.sccode.org/Classes/Clip.html",
           "label": "SC-DSP - Hard Clip",
           "category": "Saturation",
+          "vst3": true,
           "parameters": [
             {
               "name": "ceiling",
@@ -9097,6 +9114,7 @@
           "summary": "Réduit les écarts au-dessus du seuil, canal par canal. · SC-DSP 1.4.2 · scmixer.compress · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
           "label": "SC-DSP - Compressor",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "thresholdDb",
@@ -9246,6 +9264,7 @@
           "summary": "Atténue les sons faibles sous le seuil. · SC-DSP 1.4.2 · scmixer.expand · SCMixer · Compander · GPL-3.0 · https://doc.sccode.org/Classes/Compander.html",
           "label": "SC-DSP - Expander",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "thresholdDb",
@@ -9395,6 +9414,7 @@
           "summary": "Oscillation du volume entre le niveau direct et le minimum choisi. Départ au maximum. · SC-DSP 1.4.2 · scmixer.tremolo · Principe de dirt_tremolo dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L305-L315",
           "label": "SC-DSP - Tremolo",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "rateHz",
@@ -9473,6 +9493,7 @@
           "summary": "Coloration vocale avec trois bandes en parallèle. Chaque canal reste indépendant. · SC-DSP 1.4.2 · scmixer.formants · Principe de dirt_vowel dans SuperDirt · Alex McLean et Julian Rohrhuber · GPL-3.0 · https://github.com/musikinformatik/SuperDirt/blob/650a1d6429245e0d1b4afa3312863394c1520004/synths/core-synths.scd#L212-L225",
           "label": "SC-DSP - Three Formants",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "firstHz",
@@ -9636,6 +9657,7 @@
           "summary": "Courbe symétrique sans décalage. Le niveau maximal atteint deux tiers de la pleine échelle. · SC-DSP 1.4.2 · scmixer.cubic · Julius O. Smith III · Faust ef.cubicnl · STK 4.3 · https://github.com/grame-cncm/faustlibraries/blob/dbfeb706d05857868601919c4556bc1ee659ae64/misceffects.lib#L75-L119",
           "label": "SC-DSP - Cubic Drive",
           "category": "Saturation",
+          "vst3": true,
           "parameters": [
             {
               "name": "drive",
@@ -9738,6 +9760,7 @@
           "summary": "Quatre bandes inspirées du manuel AP5345 p. 22. Largeurs et transition vers la coupure approximatives, sans mesure matérielle. · SC-DSP 1.4.2 · scmixer.djeq · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#eq",
           "label": "SC-DSP - DJ EQ 4",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -10681,6 +10704,7 @@
           "summary": "Passe-bas, bande et haut combinables. Biquads numériques, sans saturation VCA. LFO sinusoïdal libre, sans synchronisation. Surveiller les crêtes. · SC-DSP 1.4.2 · scmixer.djvcf · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#vcf",
           "label": "SC-DSP - DJ VCF",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "centerHz",
@@ -11093,6 +11117,7 @@
           "summary": "Gain d’un côté du fondu X/Y. Piloter les deux côtés avec la même position. Courbe numérique, sans modèle des VCA. · SC-DSP 1.4.2 · scmixer.djcross · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#cross",
           "label": "SC-DSP - DJ Crossfader",
           "category": "Gain",
+          "vst3": true,
           "parameters": [
             {
               "name": "crossPos",
@@ -11222,6 +11247,7 @@
           "summary": "Gain de branche casque Cue ou Master avant sommation. Le prélèvement pré-fader et le routage stéréo relèvent de l’hôte. Sans Split Cue. · SC-DSP 1.4.2 · scmixer.djmonitor · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/DJ.md#monitor",
           "label": "SC-DSP - DJ Monitor",
           "category": "Gain",
+          "vst3": true,
           "parameters": [
             {
               "name": "listenMix",
@@ -11307,6 +11333,7 @@
           "summary": "Écho à retour par canal, sans décalage entre canaux. Les répétitions peuvent s’accumuler : surveiller le niveau avec un retour élevé. · SC-DSP 1.4.2 · scmixer.delay · SCMixer · CombL · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#delay",
           "label": "SC-DSP - Delay",
           "category": "Space",
+          "vst3": true,
           "parameters": [
             {
               "name": "delaySec",
@@ -11490,6 +11517,7 @@
           "summary": "Réverbération FreeVerb indépendante sur chaque canal. Aucune décorrélation entre canaux. Longueurs internes fixes en échantillons. · SC-DSP 1.4.2 · scmixer.reverb · SCMixer · FreeVerb · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#reverb",
           "label": "SC-DSP - Reverb",
           "category": "Space",
+          "vst3": true,
           "parameters": [
             {
               "name": "mix",
@@ -11590,6 +11618,7 @@
           "summary": "Une voix retardée et modulée par canal. En stéréo, modulations en opposition de phase. Sans retour. · SC-DSP 1.4.2 · scmixer.chorus · SCMixer · DelayC · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#chorus",
           "label": "SC-DSP - Chorus",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "baseMs",
@@ -11850,6 +11879,7 @@
           "summary": "Trois passe-tout du second ordre balayés par une sinusoïde, mélangés au signal direct. Sans retour. Fréquence bornée entre 30 Hz et 15 kHz. · SC-DSP 1.4.2 · scmixer.phaser · SCMixer · BAllPass · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#phaser",
           "label": "SC-DSP - Phaser",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "centerHz",
@@ -12368,6 +12398,7 @@
           "summary": "Gain oscillant décalé d’une fraction de cycle par canal. En stéréo, gauche et droite en opposition. En mono, simple trémolo. · SC-DSP 1.4.2 · scmixer.autopan · SCMixer · SinOsc · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#auto-pan",
           "label": "SC-DSP - Auto Pan",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "rateHz",
@@ -12531,6 +12562,7 @@
           "summary": "Porte de bruit par canal. Détecteur de crête aux temps fixes, sans hystérésis ni maintien. · SC-DSP 1.4.2 · scmixer.gate · SCMixer · Amplitude · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#gate",
           "label": "SC-DSP - Gate",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "thresholdDb",
@@ -12773,6 +12805,7 @@
           "summary": "Compression de la bande haute seule, après séparation Linkwitz-Riley du quatrième ordre. Bande haute entière, sans filtre de détection. · SC-DSP 1.4.2 · scmixer.deesser · SCMixer · Compander · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#de-esser",
           "label": "SC-DSP - De-esser",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "splitHz",
@@ -13164,6 +13197,7 @@
           "summary": "Décalage linéaire de toutes les fréquences par transformée de Hilbert. Rapports harmoniques non conservés. Mélange coloré même sans décalage. · SC-DSP 1.4.2 · scmixer.freqshift · SCMixer · FreqShift · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#frequency-shifter",
           "label": "SC-DSP - Frequency Shifter",
           "category": "Modulation",
+          "vst3": true,
           "parameters": [
             {
               "name": "shiftHz",
@@ -13278,6 +13312,7 @@
           "summary": "Passe-bande résonant à gain unitaire au centre. Une bande étroite baisse le niveau global. Garder la fréquence sous Nyquist. · SC-DSP 1.4.2 · scmixer.resonz · SCMixer · Resonz · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#resonz",
           "label": "SC-DSP - Resonz",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -13387,6 +13422,7 @@
           "summary": "Écart de chaque canal à la moyenne des canaux, multiplié par la largeur. Sans effet en mono. Surveiller les crêtes au-delà de 1. · SC-DSP 1.4.2 · scmixer.width · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/EFFETS.md#stereo-width",
           "label": "SC-DSP - Stereo Width",
           "category": "Space",
+          "vst3": true,
           "parameters": [
             {
               "name": "width",
@@ -13499,6 +13535,7 @@
           "summary": "Canal inspiré de l’Ecler WARM4. Séparations Linkwitz-Riley d’ordre 2 à 200 Hz et 6.8 kHz, phase du grave alignée. Égalisation linéaire seule. · SC-DSP 1.4.2 · scmixer.mixwarmchannel · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#warmchannel",
           "label": "SC-DSP - Mix3 Warm Channel",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -16668,6 +16705,7 @@
           "summary": "Isolateurs master inspirés de l’Ecler WARM4. Séparations Linkwitz-Riley d’ordre 4 à 300 Hz et 4 kHz. −60 dB coupe la branche, coupure idéalisée. · SC-DSP 1.4.2 · scmixer.mixwarmmaster · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#warmmaster",
           "label": "SC-DSP - Mix3 Warm Master",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -19423,6 +19461,7 @@
           "summary": "Isolateur inspiré du manuel de l’Union Audio orbit.4 LE p. 14. Séparations LR2 à 200 Hz et 2 kHz, modèle simplifié. · SC-DSP 1.4.2 · scmixer.mixorbitmanual · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#orbitmanual-et-orbitweb",
           "label": "SC-DSP - Mix3 Orbit Manual",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -22692,6 +22731,7 @@
           "summary": "Isolateur inspiré de la fiche produit de l’Union Audio orbit.4 LE. Séparations LR2 à 110 Hz et 3 kHz, modèle simplifié. · SC-DSP 1.4.2 · scmixer.mixorbitweb · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#orbitmanual-et-orbitweb",
           "label": "SC-DSP - Mix3 Orbit Web",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -25961,6 +26001,7 @@
           "summary": "Égaliseur studio libre inspiré de Mackie. Plateaux à 80 Hz et 12 kHz, cloche à 2.5 kHz de Q 1. Paramètres choisis sans vérification sur la console. · SC-DSP 1.4.2 · scmixer.mixcr1604 · SCMixer · GPL-3.0 · https://github.com/timox/SC-DSP/blob/main/Mix3/README.md#cr1604",
           "label": "SC-DSP - Mix3 CR1604",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "bassDb",
@@ -27066,6 +27107,7 @@
           "summary": "Un seul gain, commun aux canaux traités. Multiplie chaque échantillon par le volume sans modifier le routage. La plage et le départ reprennent le volume de Mix. Aucun lissage supplémentaire. · SC-DSP 1.4.2 · scmixer.volume · SCMixer · GPL-3.0 · SCMixer · commande de volume",
           "label": "SC-DSP - Volume seul",
           "category": "Gain",
+          "vst3": true,
           "parameters": [
             {
               "name": "volume",
@@ -27124,6 +27166,7 @@
           "summary": "Sections du second ordre en cascade, transformée bilinéaire avec précompensation de la coupure. En bande, l’ordre total reste celui du modèle. La coupure est limitée à 49,9 % de la fréquence d’échantillonnage. · SC-DSP 1.4.2 · scmixer.digitalFilter · SCMixer · GPL-3.0 · SCMixer",
           "label": "SC-DSP - Filtre numérique",
           "category": "Filters",
+          "vst3": true,
           "parameters": [
             {
               "name": "hz",
@@ -27677,6 +27720,7 @@
           "summary": "Limiteur à gain commun sans anticipation. Après le boost, le seuil est ramené au plafond. La plus forte crête de tous les canaux commande deux enveloppes. Plafond sur les échantillons, sans estimation des crêtes inter-échantillons. · SC-DSP 1.4.2 · scmixer.maximizer · SCMixer · GPL-3.0 · SCMixer",
           "label": "SC-DSP - Maximiseur",
           "category": "Dynamics",
+          "vst3": true,
           "parameters": [
             {
               "name": "boostDb",

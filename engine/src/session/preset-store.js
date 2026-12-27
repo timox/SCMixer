@@ -15,6 +15,7 @@ import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
 import { storedSession } from './session-lanes.js';
+import { HostContent, hostModel } from './host-model.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -30,12 +31,15 @@ const PresetFile = z.strictObject({
   id: z.string().regex(ID),
   name: z.string().min(1).max(60),
   createdAt: z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'date ISO attendue'),
-  content: z.strictObject({
-    sources: z.array(SourceIdentity),
-    outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
-    outputDestinations: OutputDestinations.optional(),
-    lanes: Lanes,
-  }),
+  content: z.union([
+    z.strictObject({
+      sources: z.array(SourceIdentity),
+      outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
+      outputDestinations: OutputDestinations.optional(),
+      lanes: Lanes,
+    }),
+    HostContent,
+  ]),
 });
 
 export class PresetStore {
@@ -66,9 +70,10 @@ export class PresetStore {
     if (!r.success) {
       throw invalid(r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; '));
     }
+    if (r.data.id !== id) throw invalid(`identifiant ${r.data.id} différent du nom de fichier`);
+    if (r.data.content.deliveryTarget === 'vst3') return r.data;
     const ids = new Set(r.data.content.sources.map((s) => s.id));
     if (ids.size !== r.data.content.sources.length) throw invalid('identifiants de source en double');
-    if (r.data.id !== id) throw invalid(`identifiant ${r.data.id} différent du nom de fichier`);
     try {
       validateChannels(r.data.content.sources);
       checkLaneOwners(r.data.content.sources, r.data.content.lanes);
@@ -86,7 +91,13 @@ export class PresetStore {
       if (!m) continue;
       try {
         const { id, name, createdAt, content } = this.read(m[1]);
-        out.push({ id, name, createdAt, ...(content.outputDestinations && { withOutputs: true }) });
+        out.push({
+          id,
+          name,
+          createdAt,
+          ...(content.outputDestinations && { withOutputs: true, deliveryTarget: 'standalone' }),
+          ...(content.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3' }),
+        });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
       }
@@ -148,19 +159,28 @@ export class PresetStore {
         if (!saved.probes && isDeepStrictEqual(comparable(saved.content), expected)) return { ...saved, reused: true };
       }
     }
+    const savedProbes =
+      probes &&
+      ModelProbes.parse(probes).filter(({ point, channels }) => {
+        const key = channels && channels !== 'all' ? point + '#' + channels.first + ':' + channels.width : point;
+        return !spectrumPointProblem(session.lanes, key, session.sources);
+      });
+    return this.insert(parsed.data.name, content.data, savedProbes);
+  }
+
+  createVst3(name, width, effects) {
+    return this.insert(name, hostModel(width, effects));
+  }
+
+  insert(name, content, probes) {
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
-      ...(probes && {
-        probes: ModelProbes.parse(probes).filter(({ point, channels }) => {
-          const key = channels && channels !== 'all' ? point + '#' + channels.first + ':' + channels.width : point;
-          return !spectrumPointProblem(session.lanes, key, session.sources);
-        }),
-      }),
+      ...(probes && { probes }),
       version: 3,
       id: `preset-${seq}`,
-      name: parsed.data.name,
+      name,
       createdAt: new Date().toISOString(),
-      content: content.data,
+      content,
     };
     if (fs.existsSync(this.fileOf(preset.id))) {
       throw new Error(`Preset déjà existant, écriture refusée : ${this.fileOf(preset.id)}`);

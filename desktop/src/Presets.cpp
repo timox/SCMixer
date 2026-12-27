@@ -71,6 +71,14 @@ quint64 Presets::saveModel(const QString &name, bool decks, const QVariantList &
     return request;
 }
 
+quint64 Presets::saveVst3(const QString &name, int width, const QVariantList &effects)
+{
+    const quint64 request = ++m_save;
+    mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", "vst3"}, {"width", width}, {"effects", effects}},
+           request);
+    return request;
+}
+
 quint64 Presets::saveMixer(const QString &name, const QString &sourceId)
 {
     const quint64 request = ++m_save;
@@ -153,7 +161,7 @@ void Presets::preparePortable(const QString &id)
     m_pendingModelEvent = {};
     for (auto &entry : std::as_const(m_list)) {
         auto row = entry.toMap();
-        if (row["id"] == id && row["withOutputs"].toBool())
+        if (row["id"] == id && (row["withOutputs"].toBool() || row["deliveryTarget"].toString() == "vst3"))
             m_selected = row["name"].toString();
     }
     const auto ticket = ++m_ticket;
@@ -193,11 +201,15 @@ void Presets::preparePortable(const QString &id)
             portableState("error", tr("Graphe portable incorrect. Vérifiez la version du moteur."));
             return;
         }
+        QString description;
+        if (graph.isEmpty())
+            description = tr("maquette disponible · compilation à qualifier");
+        else if (obj["deliveryTarget"] == "vst3")
+            description = tr("graphe VST3 · fabrication non raccordée");
+        else
+            description = tr("graphe portable compilable");
         portableState(graph.isEmpty() ? "layout" : "ready",
-                      tr("%1 tranche(s) · %2")
-                          .arg(obj["columns"].toArray().size())
-                          .arg(graph.isEmpty() ? tr("maquette disponible · compilation à qualifier")
-                                               : tr("graphe portable compilable")));
+                      tr("%1 tranche(s) · %2").arg(obj["columns"].toArray().size()).arg(description));
         emit previewRequested(m_selected, QJsonDocument(obj).toJson(QJsonDocument::Compact), revision, id);
     });
 }

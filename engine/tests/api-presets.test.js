@@ -1370,3 +1370,68 @@ test('Une sonde de niveau ne remplace jamais un spectrographe au même point por
   assert.deepEqual(omitted, ['src@in']);
   assert.deepEqual(ui.probeModes.s0, { 0: 'spectrogram', '-1': 'meter' });
 });
+
+test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni fabrication physique', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const effects = ['scmixer.mixwarmchannel', 'scmixer.volume'].map(
+    (id) => sheets.find((sheet) => sheet.id === id && sheet.vst3 === true).variantId,
+  );
+  const request = { name: 'Warm Channel', template: 'vst3', width: 2, effects };
+  const stateBefore = snapshot((await h.call('GET', '/api/state')).body);
+  const refused = await h.call('POST', '/api/presets', { ...request, effects: ['laneFile'] });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error.message, /DSP non admis pour VST3.*laneFile/);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.deliveryTarget, 'vst3');
+  assert.equal(created.body.withOutputs, undefined);
+  const { id } = created.body;
+  assert.deepEqual(
+    (await h.call('GET', '/api/models')).body.map((p) => p.deliveryTarget),
+    ['vst3'],
+  );
+  const url = '/api/models/' + id;
+  const { body: model, status } = await h.call('GET', url);
+  assert.equal(status, 200);
+  assert.equal(model.deliveryTarget, 'vst3');
+  assert.equal(model.graph.sources, undefined);
+  assert.equal(model.graph.outputDestinations, undefined);
+  const [lane] = model.portable.lanes;
+  assert.deepEqual(model.portable.host, {
+    input: { lane: lane.id, width: 2 },
+    output: { lane: lane.id, width: 2 },
+  });
+  assert.equal(lane.inputs, undefined);
+  assert.deepEqual(lane.destinations, []);
+  assert.deepEqual(
+    lane.ops.map((op) => op.id),
+    model.graph.lanes[0].steps.map((step) => step.id),
+  );
+  assert.deepEqual(
+    model.graph.lanes[0].steps.map((step) => step.variantId),
+    effects,
+  );
+  assert.deepEqual(
+    model.portable.defs.map((d) => d.variant.def),
+    model.graph.lanes[0].steps.map((step) => step.variant.def),
+  );
+  assert.ok(model.bricks.some((family) => family.params.some((p) => p.name === 'hpHz')));
+  const draft = { revision: model.revision, layoutRevision: '', layout: model.proposal, icon: '' };
+  assert.equal(
+    (await h.call('PUT', url + '/layout', { ...draft, layout: { interface: { control: { engines: ['midi'] } } } }))
+      .status,
+    400,
+  );
+  const saved = await h.call('PUT', url + '/layout', draft);
+  assert.equal(saved.status, 200);
+  const revisions = { revision: saved.body.revision, layoutRevision: saved.body.layoutRevision };
+  const exported = await h.call('POST', url + '/export', revisions);
+  assert.equal(exported.status, 200);
+  assert.equal(exported.body.deliveryTarget, 'vst3');
+  assert.deepEqual(exported.body.graph, model.portable);
+  assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
+  assert.equal((await h.call('POST', '/api/presets/' + id + '/apply')).status, 400);
+  assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), stateBefore);
+});

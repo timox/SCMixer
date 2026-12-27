@@ -242,6 +242,38 @@ class TestMixerPreview : public QObject
 {
     Q_OBJECT
 private slots:
+    void vst3UsesCommonMaquette()
+    {
+        QFile file(DESKTOP_FIXTURES "/vst3-model.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto model = QJsonDocument::fromJson(file.readAll()).object();
+        QQmlEngine engine;
+        const auto uri = QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml");
+        const int id = qmlRegisterSingletonType(uri, "Test.VstModel.Theme", 1, 0, "Theme");
+        auto *theme = engine.singletonInstance<QObject *>(id);
+        QVERIFY(theme);
+        const auto profile = QJsonDocument(model).toJson();
+        const auto revision = model["revision"].toString();
+        const auto openSheet = [](auto, auto, auto) {
+            return true;
+        };
+        MixerPreview preview("Warm Channel", profile, theme, openSheet, revision, {}, [](auto, auto, auto, auto) {});
+        preview.show();
+        auto *editor = editorOf(preview);
+        QVERIFY(editor);
+        QCOMPARE(preview.findChild<QLabel *>("maquette-delivery-target")->text(), QString("VST3"));
+        QVERIFY(editor->surface()->coversControls());
+        QVERIFY(!preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QCOMPARE(editor->surface()->configurationTab(), -1);
+        const auto graph = model["portable"].toObject();
+        const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();
+        const auto op = opOf(graph, 0, family);
+        QVERIFY(op >= 0);
+        const auto bass = variantControl(graph, 0, op, "bassDb");
+        QVERIFY(!bass.isEmpty());
+        QVERIFY(control<Mixer::Knob>(&preview, 0, Mixer::valueKey(laneId(graph, 0), op, bass)));
+    }
+
     void fixedLayoutAndExport()
     {
         QQmlEngine engine;
