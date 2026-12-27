@@ -168,8 +168,8 @@ test('ancien contrat profil audio : GET et PUT /api/engine/audio-profile répond
   );
 });
 
-test('WebSocket : stateChanged à la connexion et après mutation, engineStateChanged, meters', async (t) => {
-  const h = await startHarness();
+test('WebSocket : état, catalogue modifié et mesures', async (t) => {
+  const h = await startHarness({ running: false });
   t.after(() => h.close());
   const ws = new WebSocket(`ws://127.0.0.1:${h.port}/api/ws`);
   const messages = collect(ws);
@@ -179,9 +179,14 @@ test('WebSocket : stateChanged à la connexion et après mutation, engineStateCh
   });
   await until(() => messages.length >= 1);
   assert.equal(messages[0].type, 'stateChanged');
-  assert.equal(messages[0].data.engine.status, 'running');
+  assert.equal(messages[0].data.engine.status, 'stopped');
+  assert.equal((await h.call('POST', '/api/engine/start')).status, 200);
+  await until(() => messages.some((m) => m.type === 'parametersChanged'));
+  const published = messages.filter((m) => m.type === 'parametersChanged');
+  assert.equal(published.length, 1);
+  assert.deepEqual(published[0].data, (await h.call('GET', '/api/parameters')).body);
   await h.call('POST', '/api/sources', { name: 'A', firstChannel: 1, width: 1 });
-  await until(() => messages.filter((m) => m.type === 'stateChanged').length >= 2);
+  await until(() => messages.some((m) => m.type === 'stateChanged' && m.data.sources[0]?.id === 'src-1'));
   const last = messages.filter((m) => m.type === 'stateChanged').at(-1);
   assert.equal(last.data.sources[0].id, 'src-1');
   h.engine.emit('meter', { type: 'sourceMeter', data: { sourceId: 'src-1', peakDb: -3, rmsDb: -6 } });
@@ -190,6 +195,14 @@ test('WebSocket : stateChanged à la connexion et après mutation, engineStateCh
   await until(() => messages.some((m) => m.type === 'engineStateChanged' && m.data.status === 'stopped'));
   assert.ok(messages.some((m) => m.type === 'sourceMeter' && m.data.sourceId === 'src-1'));
   assert.ok(messages.some((m) => m.type === 'engineRuntimeChanged'));
+  // An unrelated status update and a restart with unchanged model availability publish no catalogue.
+  const beforeRestart = messages.length;
+  assert.equal((await h.call('POST', '/api/engine/start')).status, 200);
+  const runningAgain = () =>
+    messages.slice(beforeRestart).some((m) => m.type === 'engineStateChanged' && m.data.status === 'running');
+  await until(runningAgain);
+  assert.ok(runningAgain());
+  assert.equal(messages.filter((m) => m.type === 'parametersChanged').length, 1);
   ws.close();
 });
 

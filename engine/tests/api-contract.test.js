@@ -45,6 +45,7 @@ test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
     'outputClip',
     'outputMeter',
     'outputs.changed',
+    'parametersChanged',
     'presets.changed',
     'recordingChanged',
     'response.changed',

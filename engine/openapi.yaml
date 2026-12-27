@@ -2144,8 +2144,9 @@ x-websocket:
     n'envoie pas d'Origin. À la connexion, un message
     stateChanged est envoyé immédiatement. Un client peut utiliser ce premier instantané puis les
     événements ordonnés de cette connexion pour afficher l’état. Qt garde les réponses HTTP pour
-    les confirmations de commande et le catalogue des paramètres. Les réponses HTTP en vol lors
-    d’une déconnexion sont écartées à la reconnexion.
+    les confirmations de commande et la lecture initiale du catalogue des paramètres. Les évolutions
+    du catalogue sont publiées par parametersChanged, sans lecture consécutive. Les réponses HTTP
+    en vol lors d’une déconnexion sont écartées à la reconnexion.
   events:
     stateChanged:
       description: Après chaque modification de session validée ; même charge utile que GET /api/state.
@@ -2257,6 +2258,9 @@ x-websocket:
           label: { type: string }
           category: { type: string }
           removed: { type: boolean, const: true }
+    parametersChanged:
+      description: Catalogue complet après un changement effectif des modèles DSP disponibles. Identique à GET /api/parameters ; aucune lecture supplémentaire.
+      data: { $ref: '#/components/schemas/ParameterCatalog' }
     engineStateChanged:
       description: À chaque changement d'état du moteur.
       data: { $ref: '#/components/schemas/EngineState' }

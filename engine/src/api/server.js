@@ -17,6 +17,7 @@ import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
 import { registerAnalyzerRoutes } from './routes/analyzer.js';
 import { encodeVizFrame } from '../contract/viz.js';
+import { buildParameterCatalog } from '../contract/descriptors.js';
 
 const OPENAPI = parseYaml(fs.readFileSync(fileURLToPath(new URL('../../openapi.yaml', import.meta.url)), 'utf8'));
 
@@ -145,6 +146,9 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       audioDevice: () => send('stateChanged', statePayload(engine)),
       vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
+      parameterModelsChanged: (models) => {
+        if (wss.clients.size) send('parametersChanged', buildParameterCatalog(models));
+      },
       runtime: (event) => send('engineRuntimeChanged', event.data),
       meter: (event) => send(event.type, event.data),
       log: (line) => send('engineLog', line),
