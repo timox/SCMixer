@@ -2,10 +2,10 @@ import path from 'node:path';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect, scDspSheets } from '../../contract/sc-dsp.js';
-import { MAX_CHANNELS } from '../../contract/schemas.js';
+import { MAX_CHANNELS, Lanes } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
@@ -33,13 +33,11 @@ import {
   canRouteChannels,
   countsChannels,
   LaneDestination,
-  Lanes,
   LANE_LIMITS,
   PHYSICAL_PAIRS,
   SPLITTER_MODES,
 } from '../../contract/lanes.js';
 import {
-  parse,
   setOutputStage,
   setSourceStage,
   setSourceBand,
@@ -808,6 +806,7 @@ export function registerLaneRoutes(api, engine, variants) {
               };
             }
             inverse = { bypass: step.bypass };
+            if (step.bypass === edit.bypass) return { unchanged: true };
             locateStep(findLane(next, lane.id), step.id).step.bypass = edit.bypass;
             const bypassCode = (value) => `~mxVstBypass.(${JSON.stringify(owner)},${JSON.stringify(step.id)},${value})`;
             return {
@@ -865,7 +864,10 @@ export function registerLaneRoutes(api, engine, variants) {
         if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
         return {
           session: materialize(next, current),
-          ...(lane.kind === 'output' && { code: outputChannelsCode(lane.outputId, destinations[0].firstChannel) }),
+          ...(lane.kind === 'output' &&
+            current.outputChannels[lane.outputId] !== destinations[0].firstChannel && {
+              code: outputChannelsCode(lane.outputId, destinations[0].firstChannel),
+            }),
         };
       });
       res.json({ lane: laneView(findLane(session, req.params.id), session, engine), inverse });

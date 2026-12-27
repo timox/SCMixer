@@ -1,12 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { SourceIdentity, OutputChannels, OutputDestinations, PresetCreate, ModelProbes } from '../contract/schemas.js';
+import {
+  SourceIdentity,
+  OutputChannels,
+  OutputDestinations,
+  PresetCreate,
+  ModelProbes,
+  Lanes,
+} from '../contract/schemas.js';
 import { ApiError, codes } from '../contract/errors.js';
 import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
-import { Lanes, spectrumPointProblem } from '../contract/lanes.js';
+import { spectrumPointProblem } from '../contract/lanes.js';
 import { storedSession } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);

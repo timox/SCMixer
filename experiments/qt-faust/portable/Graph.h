@@ -161,7 +161,6 @@ public:
     // Signal after a measured operation (opPoint): the first two channels of the bus it wrote, or the stereo
     // of a Mix. Only read, for the probes.
     const float *point(int index, int side) const { return pointSignal[index][side]; }
-    std::atomic<float> meters[meterCount ? meterCount : 1]{};
 
 private:
     struct SendState
@@ -356,15 +355,7 @@ private:
                 }
             });
             break;
-        case Meter: {
-            float peak = 0;
-            for (int c = 0; c < width; ++c)
-                for (int j = 0; j < count; ++j)
-                    peak = std::max(peak, std::abs(channel(bus, c)[j]));
-            meters[op.a].store(std::max(peak, meters[op.a].load(std::memory_order_relaxed)),
-                               std::memory_order_relaxed);
-            break;
-        }
+        case Meter: // Anchor only. Audio.cpp measures the requested points via opPoint below.
         case Skip:
             break;
         default:

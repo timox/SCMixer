@@ -481,6 +481,23 @@ test('activer une bande de src-2 ne touche ni les autres sources, ni les sorties
   }
 });
 
+test('refus d’une mutation : le rétablissement ne touche que la source concernée', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ name: 'A', firstChannel: 3, width: 2 });
+  await h.sourceWithStages({ name: 'B', firstChannel: 1, width: 2 });
+  const before = h.langs.at(-1).commands().length;
+  h.lang.reject = () => {
+    h.lang.reject = null;
+    return 'Refus audio';
+  };
+  const failed = await h.call('PATCH', '/api/sources/src-2/processing/bandCompressor/low', { bypass: false });
+  assert.ok(failed.status >= 400);
+  const commands = h.langs.at(-1).commands().slice(before).join('\n');
+  assert.match(commands, /~mxSourceApply\.\("src-2"/);
+  assert.doesNotMatch(commands, /~mxOutputApply|~mxSourceApply\.\("src-1"/);
+});
+
 test('anti-DC facultatif : session historique, activation après le gain puis réinitialisation', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());

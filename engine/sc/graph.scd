@@ -483,6 +483,34 @@
   if(answered.not) { Error("scsynth ne répond pas (aucune réponse /sync en " ++ seconds ++ " s)").throw };
 };
 
+// Une seule bibliothèque de SynthDefs vivantes, indexée par son nom immuable (révision et largeur).
+// Les entrées ajoutées à cette transaction sont retirées si les vrais nœuds ne sont pas confirmés.
+~mxForgetDefs = { |names|
+  names.do { |name|
+    SynthDescLib.global.removeAt(name);
+    ~mxServer.sendMsg('/d_free', name);
+  }
+};
+~mxLoadDefs = { |factories|
+  var added = List.new;
+  try {
+    factories.do { |entry|
+      var name = entry[0].asSymbol;
+      if(SynthDescLib.global.at(name).isNil) {
+        var def = entry[1].value;
+        if(def.name.asSymbol != name) { Error("SynthDef inattendue : " ++ name).throw };
+        added.add(name);
+        def.add;
+      };
+    };
+    if(added.notEmpty) { ~mxSync.(~mxServer) };
+  } { |error|
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
+  added.asArray
+};
+
 // Les chaînes de traitement sont des groupes plats. Le numéro de groupe corrèle la réponse.
 ~mxQueryStageGroup = { |group, preparationBundle, flat=true|
   var server = ~mxServer, condition = Condition(false), tree, responder;
@@ -889,32 +917,19 @@
   candidate
 };
 
-// Les Synths en service conservent leur définition après /d_free. Une révision personnelle
-// est envoyée seulement quand le nœud doit changer et ne réserve aucun emplacement permanent.
+// Une variante fixe utilise la même bibliothèque que les étapes insérées.
 ~mxApplyVariant = { |state, stage, baseName, desiredName, controls, factory, variables|
-  var old = state[\nodes][stage], args, def, desc, users;
+  var old = state[\nodes][stage], args, added = [];
   var extra = if(variables.isNil) { [] } { variables.asKeyValuePairs };
   if(old.isNil) { Error("Aucun noeud insere pour " ++ stage).throw };
   if(old.defName.asSymbol != desiredName) {
     args = [\bus, state[\bus].index] ++ ~mxForDef.(baseName, ~mxControls.(controls), false);
-    protect {
-      if(factory.notNil) { def = factory.value; def.send(~mxServer); ~mxSync.(~mxServer) };
+    try {
+      if(factory.notNil) { added = ~mxLoadDefs.([[desiredName, factory]]) };
       state[\nodes][stage] = ~mxInstallStage.(old, nil, desiredName, args ++ extra);
-      if(def.notNil) {
-        // Une révision a un nom immuable. Plusieurs sources peuvent en partager la définition.
-        desc = SynthDescLib.global.at(desiredName) ?? { def.asSynthDesc };
-        users = desc.metadata[\mxVariantUsers] ? 0;
-        desc.metadata[\mxVariantUsers] = users + 1;
-        state[\nodes][stage].onFree {
-          var remaining = desc.metadata[\mxVariantUsers] - 1;
-          desc.metadata[\mxVariantUsers] = remaining;
-          if((remaining == 0) and: { SynthDescLib.global.at(desiredName) === desc }) {
-            SynthDescLib.global.removeAt(desiredName)
-          }
-        };
-      };
-    } {
-      if(factory.notNil) { ~mxServer.sendMsg('/d_free', desiredName) };
+    } { |error|
+      ~mxForgetDefs.(added);
+      error.throw;
     };
   } {
     if(extra.notEmpty) { old.set(*extra) };

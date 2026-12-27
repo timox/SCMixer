@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { ApiError } from '../../contract/errors.js';
-import { parse } from '../../session/session-model.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { buildParameterCatalog } from '../../contract/descriptors.js';
 import { evaluate, filterPair } from '../../contract/curve-response.mjs';
 

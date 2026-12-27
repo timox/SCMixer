@@ -27,7 +27,8 @@ GRAPH = {
                            dict(lane="lane-cue", levelDb=0, mute=False)]),
         dict(id="lane-bus", name="Bus", kind="bus", width=2, busCount=1,
              ops=[dict(kind="laneTap", bus=0, left=1),
-                  dict(kind="laneSum", bus=0, left=0, right=1, args=dict(leftGain=.5, rightGain=.5))],
+                  dict(kind="laneSum", bus=0, left=0, right=1, args=dict(leftGain=.5, rightGain=.5)),
+                  dict(kind="laneMeter", bus=0, meter="lane-bus")],
              destinations=[dict(lane="lane-master", levelDb=0, mute=False, channelMap=M([(1, 1), (2, 2)]))]),
         dict(id="lane-master", name="Master", kind="output", width=2, busCount=0, ops=[],
              destinations=[dict(physical=1, width=2, levelDb=0, mute=False)]),
@@ -37,25 +38,30 @@ GRAPH = {
 }
 
 
+def prepare_fixture(out):
+    """Generate the routing fixture shared by the test and the Meter benchmark."""
+    write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 2), (2, 256), (3, 256)])
+    (out / "Dsps.h").write_text(
+        "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 1;\n"
+        # Mix without processing: the executor applies its volume.
+        "struct MixDef : dsp {\n"
+        "int getNumInputs() override { return 2; }\nint getNumOutputs() override { return 2; }\n"
+        "void buildUserInterface(UI *) override {}\nint getSampleRate() override { return 48000; }\n"
+        "void init(int) override {}\nvoid instanceInit(int) override {}\nvoid instanceConstants(int) override {}\n"
+        "void instanceResetUserInterface() override {}\nvoid instanceClear() override {}\n"
+        "dsp *clone() override { return new MixDef; }\nvoid metadata(Meta *) override {}\n"
+        "void compute(int n, float **in, float **out) override {\n"
+        "for (int c = 0; c < 2; ++c) for (int j = 0; j < n; ++j) out[c][j] = in[c][j]; }\n};\n"
+        "inline dsp *makeDef(int) { return new MixDef; }\n"
+        'inline constexpr const char *defControls0[] = {""};\n'
+        "inline constexpr const char *const *defControls[] = {defControls0};\n", encoding="utf-8")
+
+
 def main(include, compiler="g++"):
     """include: folder holding faust/dsp/dsp.h."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 1), (2, 256), (3, 256)])
-        (out / "Dsps.h").write_text(
-            "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 1;\n"
-            # Mix without processing: the executor applies its volume.
-            "struct MixDef : dsp {\n"
-            "int getNumInputs() override { return 2; }\nint getNumOutputs() override { return 2; }\n"
-            "void buildUserInterface(UI *) override {}\nint getSampleRate() override { return 48000; }\n"
-            "void init(int) override {}\nvoid instanceInit(int) override {}\nvoid instanceConstants(int) override {}\n"
-            "void instanceResetUserInterface() override {}\nvoid instanceClear() override {}\n"
-            "dsp *clone() override { return new MixDef; }\nvoid metadata(Meta *) override {}\n"
-            "void compute(int n, float **in, float **out) override {\n"
-            "for (int c = 0; c < 2; ++c) for (int j = 0; j < n; ++j) out[c][j] = in[c][j]; }\n};\n"
-            "inline dsp *makeDef(int) { return new MixDef; }\n"
-            'inline constexpr const char *defControls0[] = {""};\n'
-            "inline constexpr const char *const *defControls[] = {defControls0};\n", encoding="utf-8")
+        prepare_fixture(out)
         exe = out / "test-graph.exe"
         subprocess.run([compiler, "-std=c++17", "-O2", "-I", out, "-I", HERE, "-I", include,
                         HERE / "test_graph.cpp", "-o", exe], check=True, timeout=240)

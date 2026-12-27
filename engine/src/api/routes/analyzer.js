@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { route } from '../async-route.js';
-import { ApiError } from '../../contract/errors.js';
-import { parse } from '../../session/session-model.js';
+import { ApiError, parse } from '../../contract/errors.js';
 
 const EmptyBody = z.strictObject({});
 export function registerAnalyzerRoutes(api, engine) {

@@ -157,8 +157,9 @@ revalide le graphe et la maquette (`profile_data.py`), puis :
 2. sclang construit chaque SynthDef avec la métadonnée `mxPortable`
    (`portable_defs.py`, surcharge `sc/SystemOverwrites/PortableTrigger.sc`) ;
 3. FaustCollision les traduit et Faust produit une classe par SynthDef (`Dsps.h`) ;
-4. `graph_data.py` écrit les tables de l’exécuteur (`GraphData.h`) et
-   `test_graph.py` vérifie le routage de l’exécuteur avant la compilation.
+4. `graph_data.py` écrit les tables de l’exécuteur (`GraphData.h`).
+
+En CI, `test_graph.py` vérifie une seule fois le routage de l’exécuteur sur un graphe de référence, indépendamment des modèles compilés.
 
 Sans JSON, le workflow compile le modèle Mix quatre platines de
 `experiments/qt-faust/portable/default-model.json`, régénéré par

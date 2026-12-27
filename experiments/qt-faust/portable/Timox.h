@@ -30,7 +30,7 @@ struct Timox : QObject
     QWebSocket socket;
     QTimer change;
     int generation = 0, revision = 0;
-    bool active = false, pending = false;
+    bool active = false;
     // The publication sets the number of inputs announced to this process, before its buffers are open.
     bool managing = false;
     // Reason of the last refusal, kept for the window until the next publication.
@@ -82,13 +82,14 @@ struct Timox : QObject
                 publish();
         });
         connect(&socket, &QWebSocket::textMessageReceived, this, [this](const QString &text) {
-            if (!active || !pending)
+            if (!active)
                 return;
             const auto msg = QJsonDocument::fromJson(text.toUtf8()).object();
-            // The event only carries accepted routes. A refusal also advances
-            // the revision, but its reason is only available in GET /state.
-            if (msg["event"] == "client.routing.changed")
-                read(true);
+            if (msg["event"] == "client.routing.changed") {
+                const auto error = inspectRefusal(msg["payload"].toObject());
+                if (!error.isEmpty())
+                    show(error);
+            }
         });
         connect(&socket, &QWebSocket::disconnected, this, [this] {
             if (active) {
@@ -106,7 +107,7 @@ struct Timox : QObject
     void reset()
     {
         retry->hide();
-        active = pending = managing = false;
+        active = managing = false;
         ++generation;
         change.stop();
         socket.abort();
@@ -166,10 +167,9 @@ struct Timox : QObject
     void publish()
     {
         retry->hide();
-        pending = false;
         refusal.clear();
         ++revision;
-        const auto token = ++generation;
+        ++generation;
         auto bytes = QJsonDocument(QJsonObject{{"command", "client.routing.publish"}, {"payload", report()}})
                          .toJson(QJsonDocument::Compact);
         if (socket.sendTextMessage(QString::fromUtf8(bytes)) <= 0) {
@@ -178,12 +178,21 @@ struct Timox : QObject
             return;
         }
         journal("WS envoyé · " + QString::fromUtf8(bytes));
-        QTimer::singleShot(100, this, [this, token] {
-            if (active && token == generation) {
-                pending = true;
-                read(true);
-            }
-        });
+        show(QString("Publication %1 envoyée · état non vérifié").arg(revision));
+    }
+    QString inspectRefusal(const QJsonObject &snapshot)
+    {
+        for (auto item : snapshot["clientRoutingErrors"].toArray()) {
+            if (!matches({item.toObject()}))
+                continue;
+            change.stop();
+            retry->show();
+            const auto failure = item.toObject()["error"].toObject();
+            refusal = QString("Publication refusée · %1 · %2")
+                          .arg(failure["code"].toString(), failure["message"].toString());
+            return refusal;
+        }
+        return {};
     }
     QString inspect(QJsonObject state, bool verify)
     {
@@ -208,17 +217,9 @@ struct Timox : QObject
         if (!active)
             return {};
         if (verify) {
-            for (auto item : state["clientRoutingErrors"].toArray()) {
-                if (matches({item.toObject()})) {
-                    pending = false;
-                    change.stop();
-                    retry->show();
-                    auto failure = item.toObject()["error"].toObject();
-                    refusal = QString("Publication refusée · %1 · %2")
-                                  .arg(failure["code"].toString(), failure["message"].toString());
-                    return refusal;
-                }
-            }
+            const auto error = inspectRefusal(state);
+            if (!error.isEmpty())
+                return error;
             // The buffers are not open yet: only a refusal can be read.
             if (managing)
                 return {};
@@ -340,7 +341,6 @@ struct Timox : QObject
                 return show("Entrées demandées à TimoxVasio…");
             if (verify) {
                 retry->hide();
-                pending = false;
                 show(description
                      + QString(" · PID %1 · %4 entrées et %3 sorties ouvertes · publication %2 confirmée")
                            .arg(pid)

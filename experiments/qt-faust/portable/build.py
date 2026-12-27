@@ -3,7 +3,6 @@ import subprocess as sp
 import shutil
 import os
 import json
-import sys
 from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
@@ -57,9 +56,6 @@ flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DE
 for target,cpu in [("fma",["-mfma"]), ("avx2",["-mfma","-mavx2","-mprefer-vector-width=256"]),
                    ("x64",["-march=x86-64"])]:
     run(*flags,*cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
-# Routing of the executor (copies, sums, A/B selection, bus with channel map, mute) on a graph without SynthDef.
-run(sys.executable, src/"test_graph.py", tools["include"])
-run(sys.executable, src/"test_native_biquads.py")
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
@@ -71,32 +67,6 @@ run(*flags,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore",
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
-env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
-verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
-for option in [["--avx2"],["--generic"],[]]:
-    report = Path("audio-test.txt")
-    if verify:
-        report.unlink(missing_ok=True)
-    try:
-        run(exe.resolve(),"--test",*verify,*option,env=env)
-    finally:
-        if verify and report.is_file():
-            print(report.read_text(encoding="utf-8"), flush=True)
-            shutil.copy2(report, out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
-if controlled:
-    # The embedded SuperCollider reads the player and the plan without a driver. Its messages explain a failure.
-    try:
-        run(exe.resolve(),"--test","--engine",env=env)
-    finally:
-        for file in (Path("engine-test.txt"), Path(os.environ["LOCALAPPDATA"])/"SCMixer/Mix/test.log"):
-            if file.is_file():
-                print("\n".join(file.read_text(encoding="utf-8").splitlines()[-120:]), flush=True)
-if presented:
-    try:
-        run(exe.resolve(),"--test","--midi-device",env=env)
-    finally:
-        if Path("device-test.txt").is_file():
-            print(Path("device-test.txt").read_text(encoding="utf-8"), flush=True)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
@@ -110,12 +80,41 @@ for name in ["Model.h", "GraphData.h", "Dsps.h"]:
     shutil.move(out/name, out/"sources"/name)
 for file in out.glob("d*.hpp"):
     shutil.move(file, out/"sources"/file.name)
-shutil.copy2("console.png",out)
 shutil.copy2(".github/workflows/portable.yml",out/"sources")
-for name in ["Qt6Core","Qt6Gui","Qt6Widgets"]:
-    if not (out/(name+".dll")).exists():
-        raise RuntimeError(f"Missing {name}")
 
+
+# One launch per compiled CPU target, in the assembled package without the build toolchain.
+env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
+env.pop("QT_PLUGIN_PATH", None)
+env.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
+verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
+for option in [["--avx2"],["--generic"],[]]:
+    report = out/"audio-test.txt"
+    try:
+        run(exe.resolve(),"--test",*verify,*option,env=env,cwd=out)
+    finally:
+        if verify and report.is_file():
+            print(report.read_text(encoding="utf-8"), flush=True)
+            report.replace(out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
+if controlled:
+    # The embedded SuperCollider reads the player and the plan without a driver. Its messages explain a failure.
+    try:
+        run(exe.resolve(),"--test","--engine",env=env,cwd=out)
+    finally:
+        report = out/"engine-test.txt"
+        for file in (report, Path(os.environ["LOCALAPPDATA"])/"SCMixer/Mix/test.log"):
+            if file.is_file():
+                print("\n".join(file.read_text(encoding="utf-8").splitlines()[-120:]), flush=True)
+        if report.is_file():
+            report.replace(report.name)
+if presented:
+    try:
+        run(exe.resolve(),"--test","--midi-device",env=env,cwd=out)
+    finally:
+        report = out/"device-test.txt"
+        if report.is_file():
+            print(report.read_text(encoding="utf-8"), flush=True)
+            report.replace(report.name)
 
 if benchmark_requested:
     from bench import benchmark
@@ -124,7 +123,8 @@ if benchmark_requested:
     shutil.copytree(out/"sources", base)
     assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 8
     native_biquads.share_eq_branches = lambda source: source
-    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0"], tools["faust"], tools["lib"], base, vectorize=False)
+    work = Path("win-bench/portable").resolve()
+    portable_defs.compile_faust(work, {"d0": portable_defs.defaults(work, "d0")}, tools["faust"], tools["lib"], base, vectorize=False)
     assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 14
     generic = inputs["request"] == "generic"
     targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]

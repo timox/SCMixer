@@ -17,6 +17,7 @@ inline bool testPublish(Timox &t, QJsonArray inputs, QJsonArray outputs)
     t.stateUrl.setPort(http.serverPort());
     QEventLoop loop;
     int posts = 0, reads = 0;
+    bool explicitRead = false;
     QJsonObject report;
     QObject::connect(&ws, &QWebSocketServer::newConnection, &loop, [&] {
         auto peer = ws.nextPendingConnection();
@@ -27,7 +28,19 @@ inline bool testPublish(Timox &t, QJsonArray inputs, QJsonArray outputs)
             if (peer->subprotocol() == "vasio.api.v1" && !msg.contains("id")
                 && msg["command"] == "client.routing.publish")
                 report = msg["payload"].toObject();
-            // No acknowledgement or event.
+            // An event describes the registry, not an acknowledgement.
+            peer->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"event", "client.routing.changed"},
+                {"payload", QJsonObject{{"clientRoutings", QJsonArray{report}}}}})
+                .toJson(QJsonDocument::Compact)));
+            QTimer::singleShot(300, &loop, [&] {
+                if (posts != 1 || reads != 0 || !t.status->text().contains("état non vérifié")) {
+                    loop.quit();
+                    return;
+                }
+                explicitRead = true;
+                t.read(true); // The only GET: explicit request.
+            });
         });
     });
     QObject::connect(&http, &QTcpServer::newConnection, &loop, [&] {
@@ -59,7 +72,7 @@ inline bool testPublish(Timox &t, QJsonArray inputs, QJsonArray outputs)
     QTimer::singleShot(5000, &loop, &QEventLoop::quit);
     t.attach();
     loop.exec();
-    bool ok = posts == 1 && reads == 1 && report == t.report() && t.status->text().contains("confirmée");
+    bool ok = explicitRead && posts == 1 && reads == 1 && report == t.report() && t.status->text().contains("confirmée");
     t.reset();
     return ok;
 }

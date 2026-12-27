@@ -107,11 +107,11 @@ private slots:
         StateStore store;
         store.attach(&api);
         emit channel.connected();
-        transport.reply(0, 200, R"({"engine":{"status":"starting"}})");
+        emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"starting"}}})");
         QCOMPARE(store.engine().value("status"), "starting");
         emit channel.textReceived(R"({"type":"engineStateChanged","data":{}})");
-        transport.reply(2, 200, R"({"revision":2})");
-        transport.reply(1, 200, R"({"revision":1})");
+        transport.reply(1, 200, R"({"revision":2})");
+        transport.reply(0, 200, R"({"revision":1})");
         QCOMPARE(store.parameters().value("revision").toInt(), 2);
     }
 
@@ -132,9 +132,8 @@ private slots:
         QVERIFY(!api.isConnected());
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         QVERIFY(api.isConnected());
-        QCOMPARE(transport.requests.size(), 2);
-        QCOMPARE(transport.requests[0].url.path(), QString("/api/state"));
-        QCOMPARE(transport.requests[1].url.path(), QString("/api/parameters"));
+        QCOMPARE(transport.requests.size(), 1);
+        QCOMPARE(transport.requests[0].url.path(), QString("/api/parameters"));
         // The tempo state, sent only on change, is kept for views created later on this connection.
         emit channel.textReceived(R"({"type":"laneBeat","data":{"mode":"metronome","bpm":96}})");
         QCOMPARE(api.retained("laneBeat").value("bpm").toInt(), 96);
@@ -146,8 +145,8 @@ private slots:
         // Nouvel essai après ReconnectMs.
         QTRY_COMPARE_WITH_TIMEOUT(channel.opened.size(), 2, ApiClient::ReconnectMs + 1000);
         emit channel.connected();
-        QCOMPARE(transport.requests.size(), 4);
-        QCOMPARE(transport.requests[2].url.path(), QString("/api/state"));
+        QCOMPARE(transport.requests.size(), 2);
+        QCOMPARE(transport.requests[1].url.path(), QString("/api/parameters"));
     }
 
     void retainedTempoEndsWithTheEngine()
@@ -174,41 +173,40 @@ private slots:
         ProcessingTarget master(&api, "master", false, this);
         store.attach(&api);
         api.start();
-        emit channel.connected(); // GET état (0) et catalogue (1)
+        emit channel.connected(); // GET catalogue (0) ; état par WebSocket
         master.setFirstChannel(3);
-        QCOMPARE(transport.requests.size(), 2);
+        QCOMPARE(transport.requests.size(), 1);
         emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":1}}}}})");
         emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":0.2}}}}})");
         auto volume = [&store]() {
             return store.master().value("mix").toMap().value("volume").toDouble();
         };
-        transport.reply(0, 200, R"({"outputs":{"master":{"mix":{"volume":1}}}})");
         QCOMPARE(volume(), 0.2);
-        transport.reply(1, 200, R"({"catalogue":true})");
+        transport.reply(0, 200, R"({"catalogue":true})");
         QVERIFY(store.parameters().value("catalogue").toBool());
 
         master.setField("mix", "volume", 0.4);
-        transport.reply(2, 200, R"({"mix":{"volume":0.4}})");
+        transport.reply(1, 200, R"({"mix":{"volume":0.4}})");
         QCOMPARE(volume(), 0.2); // confirmation HTTP antérieure au dernier événement
         master.setField("mix", "volume", 0.3);
         master.setField("mix", "volume", 0.1);
         master.setFirstChannel(3);
         master.setFirstChannel(5);
-        QCOMPARE(transport.requests.size(), 5);
+        QCOMPARE(transport.requests.size(), 4);
         emit channel.disconnected();
         api.start();
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{"outputs":{"master":{"mix":{"volume":0.9}}}}})");
         master.setField("mix", "volume", 0.7);
         master.setField("mix", "volume", 0.6);
-        QCOMPARE(transport.requests.size(), 8);
-        transport.reply(3, 200, R"({"mix":{"volume":0.3}})");
-        transport.reply(4, 200, R"({"firstChannel":3})");
+        QCOMPARE(transport.requests.size(), 6);
+        transport.reply(2, 200, R"({"mix":{"volume":0.3}})");
+        transport.reply(3, 200, R"({"firstChannel":3})");
         QCOMPARE(volume(), 0.9);
-        QCOMPARE(transport.requests.size(), 8);
+        QCOMPARE(transport.requests.size(), 6);
         QVERIFY(!store.outputChannels().contains("master"));
-        transport.reply(7, 200, R"({"mix":{"volume":0.7}})");
-        QCOMPARE(transport.requests.size(), 9);
+        transport.reply(5, 200, R"({"mix":{"volume":0.7}})");
+        QCOMPARE(transport.requests.size(), 7);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().value("volume").toDouble(), 0.6);
     }
 

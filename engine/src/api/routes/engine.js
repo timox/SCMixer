@@ -3,10 +3,10 @@ import { serviceIdentity } from '../../runtime/service-identity.js';
 import { readSynthDefGraph } from '../../sc/synthdef-graph.js';
 import { route } from '../async-route.js';
 import { z } from 'zod';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { outputGraph, sourceGraph } from '../../contract/chains.js';
-import { parse, resetAllProcessing } from '../../session/session-model.js';
+import { resetAllProcessing } from '../../session/session-model.js';
 import { describeSources } from '../../session/source-inputs.js';
 import { sourcePayload } from './sources.js';
 

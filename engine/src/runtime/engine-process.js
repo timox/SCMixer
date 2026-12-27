@@ -217,7 +217,6 @@ export class EngineProcess extends EventEmitter {
   #langPort;
   #journal;
   #askTimeoutMs;
-  #resolveAttempts;
   #sizing;
   #status = 'stopped';
   #error = null;
@@ -265,7 +264,6 @@ export class EngineProcess extends EventEmitter {
     watchIntervalMs = 1000,
     langPort = DEFAULT_LANG_PORT,
     askTimeoutMs = 30_000,
-    resolveAttempts = 20,
     apiUrl = process.env.SCMIXER_TIMOXVASIO_URL || DEFAULT_TIMOXVASIO_URL,
     timoxVasioEngineExe = process.env.SCMIXER_TIMOXVASIO_ENGINE_EXE || DEFAULT_TIMOXVASIO_ENGINE_EXE,
     scDir = DEFAULT_SC_DIR,
@@ -306,15 +304,14 @@ export class EngineProcess extends EventEmitter {
     this.#watchMs = watchIntervalMs;
     this.#langPort = langPort;
     this.#askTimeoutMs = askTimeoutMs;
-    this.#resolveAttempts = resolveAttempts;
     this.#timoxVasio =
       timoxVasio ??
       new TimoxVasioClient({ apiUrl, registry: this.#processes.registry, engineExe: timoxVasioEngineExe });
     this.#timoxVasio.on?.('routingError', (message) => this.#journalAppend('timoxVasio', message));
-    this.#timoxVasio.on?.('routingActive', () => {
+    this.#timoxVasio.on?.('routingReady', () => {
       const ctx = this.#ctx;
       if (!ctx) return;
-      this.#journalAppend('timoxVasio', 'Audio ASIO actif · buffers ouverts et callbacks en progression');
+      this.#journalAppend('timoxVasio', 'Buffers ASIO ouverts · routage disponible');
       if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
     });
     this.#windows = windowsAudio;
@@ -364,14 +361,8 @@ export class EngineProcess extends EventEmitter {
       beatOff: (ctx) => this.#beatOff(ctx),
       acceptLaneSpectrum: (ctx, wanted, reply) => this.#acceptLaneSpectrum(ctx, wanted, reply),
       save: (session) => this.#store.save(session),
-      retryInputs: (ctx) => {
-        if (!ctx.activationFailed) return;
-        this.#activateInputs(ctx, this.#session);
-        if (ctx.routesPending) this.#applyRoutes(ctx, ctx.activation);
-      },
       validateAudio: (session) => this.#timoxVasio.validate?.(session),
       inputCapacity: () => (this.#timoxVasio === this.#windows ? null : this.#bootInputs),
-      restartForInputs: (session, inputs) => this.#restartForInputs(session, inputs),
       commit: (session, { ctx, meterIds, nextMeterId, portsChanged }) => {
         const alive = new Set(session.sources.map((s) => s.id));
         for (const id of [...meterIds.keys()]) if (!alive.has(id)) meterIds.delete(id);
@@ -386,10 +377,9 @@ export class EngineProcess extends EventEmitter {
         // Les routes vers les entrées de scsynth attendent que TimoxVasio ait activé ces entrées.
         const routesChanged = routingChanged(previous, session);
         const activateInputs =
-          (ctx.activationFailed && routesChanged) ||
-          (portsChanged &&
-            (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
-              !isDeepStrictEqual(previous.outputChannels, session.outputChannels)));
+          portsChanged &&
+          (!isDeepStrictEqual(expectedInputChannels(previous), expectedInputChannels(session)) ||
+            !isDeepStrictEqual(previous.outputChannels, session.outputChannels));
         if (activateInputs) {
           const before = expectedInputChannels(previous);
           const after = expectedInputChannels(session);
@@ -404,7 +394,6 @@ export class EngineProcess extends EventEmitter {
         if (!activateInputs) {
           try {
             this.#timoxVasio.updateRouting?.(session, this.#scsynthPid);
-            this.#routingChanged();
           } catch (error) {
             this.#journalAppend('timoxVasio', error.message);
           }
@@ -570,27 +559,6 @@ export class EngineProcess extends EventEmitter {
     return this.#timoxVasio.physicalOutputs();
   }
 
-  /**
-   * Session qui lit un canal au-delà des entrées ouvertes par scsynth : elle est enregistrée telle quelle, puis le
-   * moteur redémarre pour ouvrir ces entrées (coupure le temps du redémarrage). Le graphe est reconstruit depuis
-   * cette session.
-   */
-  #restartForInputs(session, inputs) {
-    this.#store.save(session);
-    this.#commitSession(session);
-    this.#rebuildMeterIds();
-    this.#journalAppend(
-      'service',
-      `Entrées ${this.#bootInputs + 1} à ${inputs} nécessaires : redémarrage du moteur pour les ouvrir dans scsynth.`,
-    );
-    setImmediate(() =>
-      this.restart().catch((error) =>
-        this.#journalAppend('service', 'Redémarrage pour ouvrir les entrées impossible : ' + error.message),
-      ),
-    );
-    return structuredClone(session);
-  }
-
   /** Applications clientes de TimoxVasio pouvant alimenter une source. */
   async applications() {
     if (!this.#timoxVasio.applications) return [];
@@ -665,13 +633,11 @@ export class EngineProcess extends EventEmitter {
       .then(() => true)
       .catch((error) => {
         if (ctx.activation === published && this.#ctx === ctx) {
-          ctx.activationFailed = true;
-          this.#journalAppend('timoxVasio', 'Configuration ASIO non confirmée : ' + error.message);
+          this.#journalAppend('timoxVasio', 'Publication ASIO non envoyée : ' + error.message);
         }
         return false;
       });
     ctx.activation = published;
-    ctx.activationFailed = false;
   }
 
   async #publishTimoxInputs(session) {
@@ -682,15 +648,11 @@ export class EngineProcess extends EventEmitter {
       return;
     }
     const channels = inputs.join(', ');
-    this.#journalAppend(
-      'timoxVasio',
-      `vérification de la configuration des entrées ${channels} de scsynth PID ${this.#scsynthPid}`,
-    );
+    this.#journalAppend('timoxVasio', `publication des entrées ${channels} de scsynth PID ${this.#scsynthPid}`);
     await this.#timoxVasio.publishInputs(session, this.#scsynthPid);
-    this.#routingChanged();
     this.#journalAppend(
       'timoxVasio',
-      `configuration ASIO confirmée · entrées ${channels} · Master ${session.outputChannels.master}–${session.outputChannels.master + 1} · Cue ${session.outputChannels.cue}–${session.outputChannels.cue + 1}`,
+      `déclaration ASIO envoyée · entrées ${channels} · Master ${session.outputChannels.master}–${session.outputChannels.master + 1} · Cue ${session.outputChannels.cue}–${session.outputChannels.cue + 1}`,
     );
   }
 
@@ -1128,14 +1090,12 @@ export class EngineProcess extends EventEmitter {
         'timoxVasio',
         `Réservation ASIO demandée · sclang PID ${sclang.pid} · ${inputs} entrées / ${outputs} sorties`,
       );
-      const ok = await this.#timoxVasio.prepareChannels(sclang.pid, inputs, outputs);
-      if (!ok) this.#bootInputs = this.#fixedInputs ?? inputChannelsNeeded(this.#session);
+      if (!(await this.#timoxVasio.prepareChannels(sclang.pid, inputs, outputs)))
+        throw new ApiError('TIMOXVASIO_NOT_READY', 409, 'Capacité ASIO non confirmée.');
       await this.#alive(ctx);
       this.#journalAppend(
         'timoxVasio',
-        ok
-          ? 'Capacité ASIO préparée pour scsynth · ' + inputs + ' entrées / ' + outputs + ' sorties'
-          : 'TimoxVasio sans préparation automatique · vérifier la capacité du profil scsynth.',
+        'Capacité ASIO préparée pour scsynth · ' + inputs + ' entrées / ' + outputs + ' sorties',
       );
     }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scmixer-engine-'));
@@ -1151,30 +1111,21 @@ export class EngineProcess extends EventEmitter {
     // Identification et inscription de scsynth dès son apparition, avant l'attente de disponibilité.
     const [launcherPid, serverPort, serverExecutable] = await this.#waitServerProcess(ctx);
     let found;
-    let lastError;
-    for (let attempt = 0; attempt < this.#resolveAttempts; attempt += 1) {
-      try {
-        found = await this.#resolveScsynth({
-          launcherPid,
-          sclangPid: sclang.pid,
-          serverPort,
-          serverExecutable,
-          device: this.#timoxVasio.backend === 'wasapi' ? this.#windows.info.outputName : this.#audioDevice,
-        });
-        break;
-      } catch (e) {
-        lastError = e;
-        await this.#alive(ctx);
-        await sleep(250);
-      }
-    }
-    await this.#alive(ctx);
-    if (!found) {
+    try {
+      found = await this.#resolveScsynth({
+        launcherPid,
+        sclangPid: sclang.pid,
+        serverPort,
+        serverExecutable,
+        device: this.#timoxVasio.backend === 'wasapi' ? this.#windows.info.outputName : this.#audioDevice,
+      });
+    } catch (error) {
       throw new Error(
-        `scsynth n'a pas pu être identifié (lanceur PID ${launcherPid}, sclang PID ${sclang.pid}) : ${lastError?.message ?? 'inconnu'}. ` +
+        `scsynth n'a pas pu être identifié (lanceur PID ${launcherPid}, sclang PID ${sclang.pid}) : ${error.message}. ` +
           "Aucun processus non identifié n'est arrêté ; vérifier manuellement ces PID.",
       );
     }
+    await this.#alive(ctx);
     if (found.launcher)
       this.#register(ctx, {
         role: 'scsynth-launcher',
@@ -1187,20 +1138,8 @@ export class EngineProcess extends EventEmitter {
 
     if (this.#timoxVasio.publishInputs && this.#session.sources.length > 0) {
       this.#setStatus('waitingTimox');
-      // A new configuration supersedes the pending driver report, even without audio callbacks.
-      for (;;) {
-        const session = this.#session;
-        const changed = new Promise((resolve) => {
-          ctx.inputsChanged = resolve;
-        });
-        try {
-          await Promise.race([this.#publishTimoxInputs(session), changed]);
-          await this.#alive(ctx);
-        } finally {
-          ctx.inputsChanged = null;
-        }
-        if (session === this.#session) break;
-      }
+      await this.#publishTimoxInputs(this.#session);
+      await this.#alive(ctx);
       this.#setStatus('starting');
     }
     await this.#applyRoutes(ctx);
@@ -1452,20 +1391,16 @@ export class EngineProcess extends EventEmitter {
 
   configureSources(fn) {
     return this.#serializeMutation(() => {
-      if (!['stopped', 'failed', 'waitingTimox'].includes(this.#status)) return this.#applyMutation(fn);
+      if (this.#status === 'waitingTimox')
+        throw busy('Publication TimoxVasio en cours ; modification des sources refusée.');
+      if (!['stopped', 'failed'].includes(this.#status)) return this.#applyMutation(fn);
       // The audio graph is restored from the latest saved session once the driver is ready.
       const { session, unchanged } = fn(structuredClone(this.#session), { meterIdFor: () => 0 });
-      if (unchanged && this.#status !== 'waitingTimox') return structuredClone(this.#session);
+      if (unchanged || isDeepStrictEqual(session, this.#session)) return structuredClone(this.#session);
       assertSessionFitsSizing(session, this.#sizing);
-      // Pendant l’attente, scsynth est déjà lancé. Republier les noms ne redimensionne pas ses bus.
-      if (this.#status === 'waitingTimox') {
-        const inputs = inputChannelsNeeded(session);
-        if (inputs > this.#bootInputs) return this.#restartForInputs(session, inputs);
-      }
       this.#store.save(session);
       this.#commitSession(session);
       this.#rebuildMeterIds();
-      this.#ctx?.inputsChanged?.();
       return structuredClone(session);
     });
   }
@@ -2131,12 +2066,13 @@ export class EngineProcess extends EventEmitter {
       if (this.#status === 'running' && (ids.length > 0 || includeOutputs)) {
         try {
           const result = await ctx.queue.run(processingModelsCode(ids, includeOutputs), { result: true });
-          if (ctx === this.#ctx) {
-            for (const [id, stage, def] of JSON.parse(result)) definitions.set(`${id}:${stage}`, def);
-          }
+          if (ctx !== this.#ctx || this.#status !== 'running')
+            throw new ApiError('ENGINE_NOT_RUNNING', 409, 'Le moteur a changé pendant la lecture du graphe.');
+          for (const [id, stage, def] of JSON.parse(result)) definitions.set(`${id}:${stage}`, def);
         } catch (error) {
-          definitions.clear();
-          this.#journalAppend('service', `Modèles chargés non confirmés : ${error.message}`);
+          this.#journalAppend('service', `Lecture des modèles chargés : ${error.message}`);
+          if (error instanceof ApiError) throw error;
+          throw new ApiError('SC_COMMAND_FAILED', 502, `Lecture des modèles chargés : ${error.message}`);
         }
       }
       return { session, status: this.#status, definitions };

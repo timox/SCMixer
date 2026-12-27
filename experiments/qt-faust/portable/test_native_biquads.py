@@ -2,6 +2,10 @@
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+import portable_defs
 
 from native_biquads import bind, lower
 
@@ -49,6 +53,22 @@ assert count == 1 and "mxRead(0, ba.time)" in audio and "process = u1" in ctrl
 assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(in0)"))
 assert not eq_controls.split(eq.replace("sc.a2k(ctl_eqBand1Enabled)", "sc.a2k(sc.unknown(0))"))
 
+# Both installed/compiler-pinned forms describe exactly the same loop;
+# any other or ambiguous loop must be refused by the integration step.
+eq_header = """class d0 : public dsp {
+virtual void instanceConstants(int sample_rate) {}
+virtual void instanceResetUserInterface() {}
+virtual void instanceClear() {}
+virtual void buildUserInterface(UI* ui_interface) {}
+void compute(int count) {
+for (int i0 = 0; i0 < count; i0 = INCREMENT) {}
+}
+};"""
+for increment in ("i0 + 1", "faust_wrap_add(i0, 1)"):
+    bound = eq_controls.bind(eq_header.replace("INCREMENT", increment), "d0", "controls", 1)
+    assert bound.count("mxTick();") == 1
+assert not eq_controls.bind(eq_header.replace("INCREMENT", "i0 + 2"), "d0", "controls", 1)
+
 from native_biquads import share_eq_branches
 
 chain = r"""
@@ -91,3 +111,42 @@ assert not packed(sample.replace("tick);", "otherTick);", 1))
 assert not packed(sample.replace("float x", "f = gain;\n            float x"))
 assert not packed(sample.replace("float x", "input0[i0] = gain;\n            float x").replace("input1", "input0"))
 assert "mxPair" not in bind(sample, "test", kinds, vectorize=False)
+
+
+# The compiler is selected before its first invocation. Neither a compiler
+# error nor an unsupported generated layout authorizes another compilation.
+check = TestCase()
+with tempfile.TemporaryDirectory() as tmp:
+    project = Path(tmp)
+    gen = project / "build/faust"
+    gen.mkdir(parents=True)
+    synthdefs = project / "build/synthdefs"
+    synthdefs.mkdir()
+    controls = synthdefs / "d0.controls"
+    for invalid in ("gain invalid", "gain nan", "gain inf", "gain 1\ngain 2"):
+        controls.write_text(invalid, encoding="utf-8")
+        with check.assertRaisesRegex(ValueError, "d0: contrôle"):
+            portable_defs.write_metas(project)
+    controls.write_text("gain 0.5", encoding="utf-8")
+    known = portable_defs.write_metas(project)
+    assert known == {"d0": {"gain": 0.5}}
+    dsp = gen / "d0.dsp"
+    dsp.write_text(source, encoding="utf-8")
+    args = (project, known, "faust", ".", project)
+    with patch("portable_defs.run", side_effect=subprocess.CalledProcessError(1, ["faust"])) as run:
+        with check.assertRaises(subprocess.CalledProcessError):
+            portable_defs.compile_faust(*args)
+        assert run.call_count == 1 and "d0_native.dsp" in run.call_args.args
+
+    def invalid_layout(*args, **kwargs):
+        (project / "d0.hpp").write_text("invalid generated C++", encoding="utf-8")
+
+    with patch("portable_defs.run", side_effect=invalid_layout) as run:
+        with check.assertRaisesRegex(RuntimeError, "d0: disposition"):
+            portable_defs.compile_faust(*args)
+        assert run.call_count == 1 and "d0_native.dsp" in run.call_args.args
+
+    dsp.write_text('process = hslider("gain", 0.5, 0, 1, 0.1);', encoding="utf-8")
+    with patch("portable_defs.run") as run:
+        assert portable_defs.compile_faust(*args) == [{"gain": 0.5}]
+        assert run.call_count == 1 and "d0.dsp" in run.call_args.args

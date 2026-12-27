@@ -4,6 +4,8 @@ Décision de l'utilisateur du 12 décembre 2026 : **SCMixer suit une logique pil
 
 Cette consigne vaut pour **toute l'application**. Pour la vue Couloirs, `carte-couloirs-agent.md` en applique déjà le principe ; les deux chantiers se coordonnent sur `lanes.changed` (lot 2 ci-dessous).
 
+La règle du 27 décembre 2026 dans [AGENTS.md](../../../AGENTS.md#règles-impératives--traitement-unique-quick-fail-événements) prime sur les lots historiques, notamment pour la publication TimoxVasio.
+
 ## Le principe
 
 1. **Le moteur est la seule source de vérité.** Tout changement d'état de la session, du moteur, du routage, des catalogues ou des mesures donne lieu à un **événement** sur le canal WebSocket existant (`engine/src/api/server.js`, `attachWebSocket`).

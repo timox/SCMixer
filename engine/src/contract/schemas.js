@@ -1,7 +1,7 @@
 import { MAX_CHANNELS } from './channel-limits.js';
 import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
 import { z } from 'zod';
-import { Lanes, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
+import { lanesSchema, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
@@ -334,6 +334,8 @@ export const ProcessingVariantSnapshot = z
     }
   });
 
+export const Lanes = lanesSchema(ProcessingVariantSnapshot);
+
 function variantSelection(scope) {
   return z
     .partialRecord(z.enum(VARIANT_STAGES[scope]), ProcessingVariantSnapshot)
@@ -447,7 +449,7 @@ export const Session = z.strictObject({
   sources: z.array(SourceIdentity),
   outputChannels: OutputChannels.default({ master: 1, cue: 3 }),
   outputDestinations: OutputDestinations.default({ master: null, cue: null }),
-  lanes: z.lazy(() => Lanes),
+  lanes: Lanes,
 });
 
 export const ModelProbes = z

@@ -392,9 +392,16 @@ for (const width of [4, 8, 66]) {
       );
       return;
     }
+    const countOpens = () =>
+      h.langs
+        .at(-1)
+        .commands()
+        .filter((command) => command.includes('~mxVstOpen.')).length;
+    const before = countOpens();
     const denied = await h.call('POST', base + '/steps', data);
     assert.equal(denied.body.error.code, 'VST3_LAYOUT');
     assert.match(denied.body.error.message, /Choisissez une paire/);
+    assert.equal(countOpens(), before + 1);
     assert.equal((await h.call('POST', base + '/steps', { ...data, firstChannel: 2 })).status, 409);
     const added = await h.call('POST', base + '/steps', { ...data, firstChannel: 1 });
     assert.equal(added.status, 200, JSON.stringify(added.body));

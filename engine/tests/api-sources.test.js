@@ -370,7 +370,7 @@ test('prévisualiser publie les mêmes noms et avertissements que le stockage, s
 });
 
 test(
-  'callbacks absents : créer, renommer et retirer, puis restaurer la dernière version',
+  'après attachement : créer, renommer et retirer sans nouvelle activation des canaux communs',
   { timeout: 5000 },
   async (t) => {
     const reports = [];
@@ -395,6 +395,8 @@ test(
     const started = await h.call('POST', '/api/engine/start');
     assert.equal(started.status, 202);
     assert.equal(started.body.status, 'waitingTimox');
+    activate();
+    while (h.engine.state().status !== 'running') await new Promise((resolve) => setImmediate(resolve));
     const second = await create();
     assert.equal(second.status, 201);
     const input = second.body.inputs[0];
@@ -404,8 +406,6 @@ test(
     assert.equal(renamed.body.inputs[0].displayName, 'Batterie');
     assert.equal((await h.call('DELETE', '/api/sources/' + first.body.id)).status, 204);
     assert.deepEqual(reports.at(-1), h.store.load());
-    activate();
-    while (h.engine.state().status !== 'running') await new Promise((resolve) => setImmediate(resolve));
     const beforeLive = activations;
     // La nouvelle source partage les canaux déjà actifs : seule la déclaration change.
     const live = await create();
@@ -460,33 +460,17 @@ test('source alimentée par une application : liste des applications, routes à 
   assert.deepEqual(applied.at(-1), []);
 });
 
-test('source au-delà des entrées ouvertes : redémarrage avec les entrées nécessaires, sans ancien profil API 1.1', async (t) => {
-  const declared = [];
-  const timoxVasio = {
-    ...fakeTimoxVasio(),
-    declareScsynthChannels: async (inputs, outputs) => declared.push([inputs, outputs]),
-  };
-  const h = await startHarness({ engineOptions: { timoxVasio, fixedInputChannels: null } });
+test('source au-delà des entrées ouvertes : refus sans redémarrage ni modification de session', async (t) => {
+  const h = await startHarness({ engineOptions: { timoxVasio: fakeTimoxVasio(), fixedInputChannels: null } });
   t.after(() => h.close());
-  assert.deepEqual(declared, []);
   assert.equal(h.engine.state().openInputChannels, 2);
   const created = await h.call('POST', '/api/sources', { inputs: [{ first: 5, width: 2 }] });
-  assert.equal(created.status, 201);
-  const until = Date.now() + 2000;
-  while ((h.engine.state().status !== 'running' || h.langs.length < 2) && Date.now() < until)
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(h.langs.length, 2);
+  assert.equal(created.status, 409);
+  assert.equal(created.body.error.code, 'ENGINE_RESTART_REQUIRED');
+  assert.equal(h.langs.length, 1);
   assert.equal(h.engine.state().status, 'running');
-  assert.equal(h.engine.state().openInputChannels, 6);
-  assert.deepEqual(declared, []);
-  assert.deepEqual(
-    h.engine.session().sources.map((s) => s.inputs.map((i) => i.first)),
-    [[5]],
-  );
-  // Une source dans les entrées déjà ouvertes ne redémarre pas le moteur.
+  assert.deepEqual(h.engine.session().sources, []);
   assert.equal((await h.call('POST', '/api/sources', { inputs: [{ first: 1, width: 2 }] })).status, 201);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(h.langs.length, 2);
 });
 
 test('suppression : retire la source et ses bandes de la session persistée', async (t) => {
@@ -577,7 +561,7 @@ test('source fichier : sans entrée TimoxVasio, lecture en place, retour au déb
 });
 
 test(
-  'attente TimoxVasio : réserver une fois et publier 8, 16 puis 8 entrées sans redémarrage',
+  'attente TimoxVasio : refuser une mutation concurrente sans republier, puis accepter une nouvelle demande',
   { timeout: 5000 },
   async (t) => {
     const reports = [];
@@ -608,13 +592,17 @@ test(
     assert.equal((await add(1)).status, 201);
     assert.equal((await h.call('POST', '/api/engine/start')).body.status, 'waitingTimox');
     assert.equal(h.engine.state().openInputChannels, 256);
-    const extra = await add(9);
-    assert.equal(extra.status, 201);
+    const denied = await add(9);
+    assert.equal(denied.status, 409);
+    assert.deepEqual(reports, [[1, 3, 5, 7]]);
+    release();
     const until = Date.now() + 2000;
     while (h.engine.state().status !== 'running' && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(h.engine.state().status, 'running');
     assert.equal(h.engine.state().openInputChannels, 256);
+    const extra = await add(9);
+    assert.equal(extra.status, 201);
     assert.equal((await h.call('DELETE', `/api/sources/${extra.body.id}`)).status, 204);
     const last = await add(249);
     assert.equal(last.status, 201);
@@ -662,7 +650,7 @@ test('une nouvelle publication reprend les routes en attente de confirmation', {
   assert.deepEqual(applied, [0, 2]);
 });
 
-test('une nouvelle destination reprend une confirmation refusée', async (t) => {
+test('une nouvelle destination ne republie pas une déclaration refusée', async (t) => {
   let attempts = 0;
   const routes = [];
   const timoxVasio = {
@@ -690,12 +678,12 @@ test('une nouvelle destination reprend une confirmation refusée', async (t) => 
     200,
   );
   await new Promise(setImmediate);
-  assert.equal(attempts, 2);
-  assert.deepEqual(routes, [null, 'physical:rme:output:1']);
+  assert.equal(attempts, 1);
+  assert.deepEqual(routes, [null]);
 });
 
 test(
-  'Traktor et Mixxx : réenregistrer sans effet, déplacer une paire et réessayer après refus',
+  'Traktor et Mixxx : réenregistrer sans effet, déplacer une paire, ne pas réessayer après refus',
   { timeout: 6000 },
   async (t) => {
     const reports = [];
@@ -746,7 +734,7 @@ test(
     await save(15);
     assert.deepEqual(
       reports.map((r) => r.at(-1)),
-      [7, 15, 17, 15, 15],
+      [7, 15, 17, 15],
     );
     assert.equal(writes.mock.callCount(), 2);
     assert.equal(h.langs.length, 1);

@@ -68,7 +68,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   };
   const source = { id: 'src-1', width: 1, processing: proc, variants: { hp: copy } };
   // Bandes en couloirs : chaque répartiteur désigne ses couloirs de nature « band ».
-  const band = (id, splitterId, steps = []) => ({ id, kind: 'band', splitterId, steps, destinations: [] });
+  const band = (id, splitterId, steps = []) => ({ id, kind: 'band', splitterId, revision: 1, steps, destinations: [] });
   function splitter(id, cuts, low = 0) {
     const bounds = [low, ...cuts, 20000];
     const lanes = cuts.concat(20000).map((_, i) => band(id + i, id));
@@ -84,7 +84,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       lanes,
     };
   }
-  const laneSession = (count, nested) => {
+  const laneSession = (count, nested, revision) => {
     const cuts =
       count === 2
         ? [1000]
@@ -103,6 +103,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       lanes: [
         {
           id: 'lane',
+          revision,
           kind: 'source',
           sourceId: 'src-1',
           steps: [{ type: 'processing', stage: 'input' }, ...pair.steps, { type: 'processing', stage: 'mix' }],
@@ -112,16 +113,17 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
       ],
     };
   };
-  const runs = [2, 3, 4, 5, 6].map((count) => laneSession(count, false)).concat(laneSession(3, true));
+  const runs = [2, 3, 4, 5, 6].map((count, i) => laneSession(count, false, i + 1)).concat(laneSession(3, true, 6));
   const busPair = splitter('bus-split', [1000]);
   const outPair = splitter('out-split', [1000]);
   const extraLanes = {
     sources: [],
     lanes: [
-      { kind: 'bus', id: 'lr4-bus', steps: busPair.steps },
+      { kind: 'bus', id: 'lr4-bus', revision: 1, steps: busPair.steps },
       {
         kind: 'output',
         id: 'lr4-output',
+        revision: 1,
         outputId: 'master',
         steps: [{ type: 'processing', stage: 'clipper' }, ...outPair.steps],
       },
@@ -131,18 +133,21 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   };
   const emptyExtra = {
     sources: [],
-    lanes: extraLanes.lanes.filter((l) => l.kind !== 'band').map((lane) => ({ ...lane, steps: [] })),
+    lanes: extraLanes.lanes
+      .filter((l) => l.kind !== 'band')
+      .map((lane) => ({ ...lane, revision: lane.revision + 1, steps: [] })),
   };
-  const shaped = laneSession(2, false);
-  shaped.lanes
-    .find((l) => l.id === 'split0')
-    .steps.push({
-      id: 'eq-band',
-      type: 'processing',
-      stage: 'eq',
-      settings: { ...proc.eq, lowMul: 0.5 },
-    });
+  const shaped = laneSession(2, false, 7);
+  const shapedBand = shaped.lanes.find((l) => l.id === 'split0');
+  shapedBand.revision++;
+  shapedBand.steps.push({
+    id: 'eq-band',
+    type: 'processing',
+    stage: 'eq',
+    settings: { ...proc.eq, lowMul: 0.5 },
+  });
   const withTone = structuredClone(shaped);
+  withTone.lanes[0].revision++;
   withTone.lanes[0].steps.splice(1, 0, {
     id: 'tone',
     type: 'processing',
@@ -155,7 +160,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     .concat(
       laneSplitterCode(shaped, runs.at(-1)) + '; capture.("laneShaped");',
       laneSplitterCode(withTone, shaped) + '; capture.("laneWithTone");',
-      laneSplitterCode(laneSession(0, false), withTone),
+      laneSplitterCode(laneSession(0, false, 9), withTone),
     )
     .join('\n');
   const installVariant = variantSessionCode({ sources: [source], outputs: { master: {}, cue: {} } });
@@ -559,6 +564,16 @@ test('flux NRT autonome : 35 partitions, données binaires, relève et refus SC'
       times[32].toFixed(1),
   );
   await assert.rejects(render(score(synth('mxAbsentFromCapturedScore'))), /SynthDef|FAILURE IN SERVER/);
+  // UGen inconnu : le rendu doit échouer sur le jeu de modules sélectionné, pas redémarrer sans -U.
+  const unknown = Buffer.from(load);
+  const position = unknown.indexOf(Buffer.from('Out'));
+  assert.ok(position >= 0);
+  unknown.write('ZZZ', position);
+  await assert.rejects(
+    render(score(unknown, synth('mxNrtWire'))),
+    /UGen ['"]?ZZZ['"]? (?:not installed|not defined)|unknown UGen ['"]?ZZZ/i,
+  );
+
   const recovered = responsePoints(await render(score(load, synth('mxNrtWire'))), sampleRate, true, 32);
   assert.ok(recovered.every((p) => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
 });

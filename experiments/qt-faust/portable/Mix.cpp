@@ -599,8 +599,7 @@ int test(Window &w, bool verifyAudio)
     auto rejected = payload;
     rejected["error"] = QJsonObject{{"code", "INVALID_CLIENT_ROUTING"}, {"message", "test refus"}};
     state["clientRoutingErrors"] = QJsonArray{rejected};
-    t.pending = true;
-    if (!t.inspect(state, true).contains("test refus") || t.pending || t.retry->isHidden())
+    if (!t.inspect(state, true).contains("test refus") || t.retry->isHidden())
         return 20;
     state["clientRoutingErrors"] = QJsonArray{stale};
     state["clientRoutings"] = QJsonArray{payload};
@@ -742,10 +741,19 @@ int main(int argc, char **argv)
     app.setApplicationName("Mix");
     syntheticTest = check;
     journal("Ouverture " + QString::fromUtf8(modelName));
-    bool fast
-        = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx") && !app.arguments().contains("--generic");
-    const bool wide = fast && __builtin_cpu_supports("avx2") && app.arguments().contains("--avx2");
-    const QString variant = wide ? "AVX2" : fast ? "FMA" : "x64";
+    const bool generic = app.arguments().contains("--generic");
+    const bool avx2 = app.arguments().contains("--avx2");
+    const bool fast = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx");
+    if ((generic && avx2) || (avx2 && (!fast || !__builtin_cpu_supports("avx2")))) {
+        const QString error = generic ? QStringLiteral("Options CPU --generic et --avx2 incompatibles.")
+                                      : QStringLiteral("Ce processeur ne prend pas en charge AVX2 et FMA.");
+        journal(error);
+        std::fprintf(stderr, "%s\n", qPrintable(error));
+        if (!check)
+            QMessageBox::critical(nullptr, "DSP", error);
+        return 36;
+    }
+    const QString variant = avx2 ? "AVX2" : fast && !generic ? "FMA" : "x64";
     QLibrary lib(app.applicationDirPath() + "/mix-" + variant.toLower() + ".dll");
     journal("Chargement " + lib.fileName());
     auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFrames"));

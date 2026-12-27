@@ -6,7 +6,7 @@ Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucu
 
 ## Choisir la variante du moteur
 
-Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. Si le processeur ne les accepte pas, la console conserve le choix automatique. L’option `--generic` impose la version x64 et reste prioritaire. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
+Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. Si le processeur ne les accepte pas, la console signale l’erreur et s’arrête (code 36). L’option `--generic` impose la version x64 ; les deux options ne peuvent pas être combinées. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
 
 ## Piloter en MIDI ou en OSC
 
@@ -36,7 +36,7 @@ Le lancement de cet exécutable avec --test lance un essai synthétique sans mat
 
 Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mix\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
 
-Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. Après publication sans identifiant de requête et sans acquittement, une lecture de l’état déclenchée après 100 ms vérifie le PID, la date de création, la révision et les canaux ouverts. Vérifier TimoxVasio relit uniquement l’état. Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
+Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. La publication est un envoi unique sans identifiant de requête ni acquittement. Aucun GET automatique ne suit cet envoi. Un événement de refus du registre est affiché directement. Pour vérifier le PID, la date de création, la révision et les canaux ouverts, cliquer sur Vérifier TimoxVasio (un seul GET). Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
 
 Avec un autre pilote ASIO, la console ne contacte pas cette API. Le bouton Arrêter libère le pilote et ferme la connexion de publication.
 

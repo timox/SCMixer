@@ -1,6 +1,5 @@
 import { MAX_CHANNELS } from './channel-limits.js';
 import { z } from 'zod';
-import { ProcessingVariantSnapshot } from './schemas.js';
 
 const id = z.string().min(1);
 export const LANE_LIMITS = Object.freeze({
@@ -123,60 +122,64 @@ export function canRouteChannels(lane, step) {
     ['smoothing', 'inputCompressor', 'hp', 'lp', 'pitch', 'eq', 'bandCompressor', 'laneClip'].includes(step.stage)
   );
 }
-export const LaneStep = z.discriminatedUnion('type', [
-  z.strictObject({
-    ...base,
-    type: z.literal('processing'),
-    channels: LaneChannels.optional(),
-    inputFold: pairGain.optional(),
-    stage: id,
-    model: id,
-    variantId: id.optional(),
-    settings: z.record(z.string(), z.json()),
-    custom: z.literal(true).optional(),
-    scope: z.enum(['output', 'source']).optional(),
-    variant: z.lazy(() => ProcessingVariantSnapshot).optional(),
-  }),
-  z.strictObject({
-    ...base,
-    type: z.literal('vst3'),
-    // Premier canal de la source envoyé à l'effet (1 par défaut) ; les autres canaux passent tels quels.
-    firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
-    plugin: z.strictObject({
-      classId: id,
-      path: id,
-      name: id,
-      state: z.base64().optional(),
-      parameters: z.array(z.number().min(0).max(1)).optional(),
+/** Composition du schéma des couloirs à partir du contrat des instantanés de variante. */
+export function lanesSchema(variantSnapshot) {
+  const LaneStep = z.discriminatedUnion('type', [
+    z.strictObject({
+      ...base,
+      type: z.literal('processing'),
+      channels: LaneChannels.optional(),
+      inputFold: pairGain.optional(),
+      stage: id,
+      model: id,
+      variantId: id.optional(),
+      settings: z.record(z.string(), z.json()),
+      custom: z.literal(true).optional(),
+      scope: z.enum(['output', 'source']).optional(),
+      variant: variantSnapshot.optional(),
     }),
-  }),
-  splitter,
-  z.strictObject({ ...base, type: z.literal('sum'), splitterId: id }),
-  z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
-]);
-const common = {
-  id,
-  name: id,
-  revision: z.number().int().min(1),
-  steps: z.array(LaneStep),
-  solo: z.boolean().optional(),
-  mute: z.boolean().optional(),
-  destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations),
-};
-export const Lane = z.discriminatedUnion('kind', [
-  z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
-  z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
-  z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
-  // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
-  z.strictObject({
-    ...common,
-    kind: z.literal('band'),
-    splitterId: id,
-    destinations: z.tuple([]),
-    // Niveau de la bande dans la somme de son répartiteur ; absent = 0 dB.
-    levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
-  }),
-]);
+    z.strictObject({
+      ...base,
+      type: z.literal('vst3'),
+      // Premier canal de la source envoyé à l'effet (1 par défaut) ; les autres canaux passent tels quels.
+      firstChannel: z.number().int().min(1).max(MAX_CHANNELS).optional(),
+      plugin: z.strictObject({
+        classId: id,
+        path: id,
+        name: id,
+        state: z.base64().optional(),
+        parameters: z.array(z.number().min(0).max(1)).optional(),
+      }),
+    }),
+    splitter,
+    z.strictObject({ ...base, type: z.literal('sum'), splitterId: id }),
+    z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
+  ]);
+  const common = {
+    id,
+    name: id,
+    revision: z.number().int().min(1),
+    steps: z.array(LaneStep),
+    solo: z.boolean().optional(),
+    mute: z.boolean().optional(),
+    destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations),
+  };
+  const Lane = z.discriminatedUnion('kind', [
+    z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
+    z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
+    z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
+    // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
+    z.strictObject({
+      ...common,
+      kind: z.literal('band'),
+      splitterId: id,
+      destinations: z.tuple([]),
+      // Niveau de la bande dans la somme de son répartiteur ; absent = 0 dB.
+      levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
+    }),
+  ]);
+  return z.array(Lane).superRefine(validateLanes);
+}
 
 /** Couloir dont les étapes contiennent le répartiteur `splitterId`. */
 export function splitterOwner(lanes, splitterId) {
@@ -296,7 +299,7 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
   }
 }
 
-export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
+function validateLanes(lanes, ctx) {
   const identities = new Set(),
     owners = new Set(),
     claimed = new Map();
@@ -436,7 +439,7 @@ export const Lanes = z.array(Lane).superRefine((lanes, ctx) => {
     if (lane.kind === 'band' && claimed.get(lane.id) !== lane.splitterId)
       ctx.addIssue({ code: 'custom', path: [i, 'splitterId'], message: 'Bande sans répartiteur.' });
   });
-});
+}
 
 /**
  * Point de mesure du spectre (colonne Spectre posée sur un lien) : « couloir » mesure la fin du couloir,
