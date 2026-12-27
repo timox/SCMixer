@@ -2,10 +2,10 @@ import path from 'node:path';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect, scDspSheets } from '../../contract/sc-dsp.js';
-import { MAX_CHANNELS } from '../../contract/schemas.js';
+import { MAX_CHANNELS, Lanes } from '../../contract/schemas.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
@@ -33,13 +33,11 @@ import {
   canRouteChannels,
   countsChannels,
   LaneDestination,
-  Lanes,
   LANE_LIMITS,
   PHYSICAL_PAIRS,
   SPLITTER_MODES,
 } from '../../contract/lanes.js';
 import {
-  parse,
   setOutputStage,
   setSourceStage,
   setSourceBand,

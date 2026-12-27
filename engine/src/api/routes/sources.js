@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { SOURCE_STAGES, BAND_GROUPS, SourcePatch } from '../../contract/schemas.js';
 import { stageResponse } from './curve-response.js';
 import { route } from '../async-route.js';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import {
   addSource,
   patchSource,
@@ -14,7 +14,6 @@ import {
   resetSourceStage,
   resetSourceBand,
   resetSource,
-  parse,
 } from '../../session/session-model.js';
 import {
   addSourceCode,

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { ApiError } from '../contract/errors.js';
+import { ApiError, parse } from '../contract/errors.js';
 import {
   defaultLaneTone,
   defaultLaneClip,
@@ -12,7 +12,6 @@ import {
   laneRange,
 } from '../contract/lanes.js';
 import { variantSettingsSchema, defaultSourceProcessing } from '../contract/schemas.js';
-import { parse } from './session-model.js';
 
 const stages = [
   'eq',

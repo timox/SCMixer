@@ -3,11 +3,11 @@ import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffect } from '../../contract/sc-dsp.js';
 import { ownerLane, materialize } from '../../session/session-lanes.js';
 import { z } from 'zod';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { VARIANT_STAGES, VariantFormula, VariantName, VariantNote } from '../../contract/schemas.js';
 import { variantDefName } from '../../contract/variant-identity.js';
-import { parse, selectProcessingVariant } from '../../session/session-model.js';
+import { selectProcessingVariant } from '../../session/session-model.js';
 import { route } from '../async-route.js';
 import { statePayload } from './engine.js';
 

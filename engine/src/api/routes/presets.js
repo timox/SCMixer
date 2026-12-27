@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ApiError, codes } from '../../contract/errors.js';
+import { ApiError, codes, parse } from '../../contract/errors.js';
 import {
   LayoutSave,
   LayoutExport,
@@ -21,7 +21,7 @@ import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
 import { assertModelsAvailable } from '../../contract/models.js';
-import { parse, applyPreset } from '../../session/session-model.js';
+import { applyPreset } from '../../session/session-model.js';
 import { applyPresetCode } from '../../sc/commands.js';
 import { statePayload } from './engine.js';
 
