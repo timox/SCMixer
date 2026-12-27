@@ -8,10 +8,10 @@
 |---|---|---|
 | [SCMixer #256](https://github.com/timox/SCMixer/pull/256) | Optimisation des SynthDefs, chemins de mutation, refus explicite, publication TimoxVasio, règles AGENTS, audit standalone | Brouillon ; qualification Windows/ASIO et intégration à réaliser |
 | [TimoxVasio #164](https://github.com/timox/TimoxVasio/pull/164) | Publication sans identité d'acquittement, événements réels du registre, suppression de reprises de configuration et règles AGENTS | Brouillon ; qualification Windows à réaliser |
-| [SCMixer #257](https://github.com/timox/SCMixer/pull/257) | ARC-03 — refus des plans incohérents et des traitements non pris en charge | Brouillon, 24 tests Python OK ; validation commune à poursuivre |
+| [SCMixer #257](https://github.com/timox/SCMixer/pull/257) | ARC-03 — refus des plans incohérents et des traitements non pris en charge | Fusionnée dans #256, 24 tests Python OK ; validation commune à poursuivre |
 | [SCMixer #258](https://github.com/timox/SCMixer/pull/258) | EVT-03 — suppression reprise de publication et GET d'état desktop | Brouillon, 32 tests JS et 52 gardes desktop OK ; Qt natif non compilé |
-| [SCMixer #259](https://github.com/timox/SCMixer/pull/259) | DSP-04 — suppression d'un calcul de pic sans consommateur et banc partagé | Brouillon, test C++ Linux et mesure reproductible OK ; pas de qualification matérielle |
-| [SCMixer #260](https://github.com/timox/SCMixer/pull/260) | ARC-04 — compilation DSP déterministe, refus d'échec, lecture unique des contrôles | Brouillon ; 9 DSP générés, d6 C++ Linux exécuté ; Windows et transitions à qualifier |
+| [SCMixer #259](https://github.com/timox/SCMixer/pull/259) | DSP-04 — suppression d'un calcul de pic sans consommateur et banc partagé | Fusionnée dans #256, test C++ Linux et mesure reproductible OK ; pas de qualification matérielle |
+| [SCMixer #260](https://github.com/timox/SCMixer/pull/260) | ARC-04 — compilation DSP déterministe, refus d'échec, lecture unique des contrôles | Fusionnée dans #256 ; 9 DSP générés, d6 C++ Linux exécuté ; Windows et transitions à qualifier |
 | [SCMixer #261](https://github.com/timox/SCMixer/pull/261) | ARC-07 — suppression des deux cycles de dépendances JavaScript | Brouillon ; 198 tests existants réussis, mesure d'import à froid, CI à confirmer |
 
 Voir aussi [inventaire quick fail SCMixer](quick-fail-2026-12-27.md) et [inventaire TimoxVasio dans la PR #164](https://github.com/timox/TimoxVasio/blob/codex/quick-fail-routing-20261227/docs/audits/quick-fail-2026-12-27.md). Les futurs lots et PR sont ajoutés ici : aucun numéro fictif, ni statut « corrigé » avant patch effectivement proposé.
@@ -157,3 +157,23 @@ Analyse par AST espree des imports statiques relatifs (98 modules .js/.mjs sous 
 | session-model | 212,98 | 241,04 |
 
 Dispersion importante (session-model 169–392 vs 188–375 ms) : seule la réduction certaine des dépendances est retenue comme gain architectural, pas de déduction sur la modification d'un couloir ni les performances DSP. Tests existants ciblés et routes sans duplication ; aucun nouveau test de comportement déjà couvert. Voir PR et rapport de qualification.
+
+## Qualification et intégration des PR (décision du 27 décembre 2026)
+
+L'agent créateur suit les checks, traite les commentaires et résout les fils effectivement corrigés, qualifie puis fusionne. Aucun contournement de la CI. Intégration progressive sur #256 avant main, dépendance TimoxVasio #164.
+
+| PR | Résultat et action |
+|---|---|
+| #257 | CI style/contrat + Debian 13/Ubuntu 26.04 PipeWire/paquets réussies (52036397364 / 52036397366). Tests Windows non déclenchés par ce lot. Fusion **dans branche #256**, commit b2bfbff5fb1571777405744b03ed5fb165b117a6. |
+| #259 | CI style/contrat/Linux réussies (52036507881 / 52036507977) ; test C++ local. Fusion dans #256, commit 59b9fef9186bc6c31c18948c74813f93659e0e20. |
+| #260 | CI style/contrat/Linux réussies (52037780573 / 52037780659) ; compile Faust 2.95.5 Windows non exercée dans cette CI. Fusion dans #256, commit 9c4a9c4677ba15e6b610c799a29a8a5eef506b26. |
+| #258 | CI 52036406397 : Qt 17/18 bins OK, tst_mixerpreview attendait 3 requêtes alors qu'il n'en reste que 2 (catalogue + modèle, état par WS) ; assertion corrigée f194cb04c0ea519ca071c207a4ec7c0e418a48b2, 52/52 gardes Node desktop. Moteur Windows : 2 échecs NRT hérités de #256, voir ci-dessous. |
+| #261 | CI moteur Windows 160899998941 : mêmes 2 échecs NRT hérités de #256, pas de régression propre démontrée. Linux en cours lors du contrôle initial ; qualification après intégration du correctif base. |
+| #256 | Deux erreurs reproductibles CI 52032221801 (moteur 160881275182) : fixture sans révision + assertion de message UGen. Correctif de la fixture décrit ci-dessous, CI intégrée à confirmer. |
+| TimoxVasio #164 | Conflit réel AGENTS.md avec main (évolutions MIDI), aucune CI exécutée sur ancien HEAD, suite queued. Résolution en cours sans suppression des règles de main. |
+
+Aucun commentaire/review thread au contrôle initial des 7 PR. #257/#259/#260 fusionnées sur branche d'intégration et non main, qualification native finale distincte des tests locaux. Vérifier les nouvelles CI au SHA intégré.
+
+**NRT** : le test synthétique `impulse-render.test.js` construisait des couloirs sans révision, puis ajoutait une étape tone sans faire évoluer la révision. `laneSplitterCode` supprimait donc le traitement inutile aux révisions identiques, ce qui générait un `;` seul avant capture. Reproduction réelle via `File.readAllString(snapshot).compile` sur SC 3.13 : `ERROR: syntax error, unexpected ';', expecting '}'`, ligne 95. Révisions des fixtures cohérentes avec le contrat (pas de réintroduction du recalcul) : même script compilé avec succès `MX-COMPILED`. Le 2e test reconnaît strictement le nom UGen ZZZ dans l'erreur réellement émise, notamment `UGen 'ZZZ' not installed.` (Windows SC 3.14.1). Deux tests NRT exécutés localement et réussis (SC 3.13, `SCMIXER_SC_PLUGINS` explicitement renseigné), test live snapshot non exécutable localement faute de serveur JACK autorisé ; CI Windows requise. ESLint/Prettier OK.
+
+**EVT-02/07** : décision utilisateur : l'allocation dynamique de canaux au-delà de 8 est intentionnelle et ne doit pas être supprimée. Éliminer la boucle de réinitialisation ASIO sans exiger une configuration manuelle ni transformer un événement d'état en acquittement de publication. La négociation et le fait observable « capacité disponible » sont distincts de la déclaration des canaux effectivement ouverts. Modélisation interprojets en cours ; aucun remplacement arbitraire par 8 ou 256, aucun gain revendiqué avant mesure.
