@@ -58,12 +58,40 @@ export class ProcessRegistry {
   }
 
   entries() {
+    let source;
     try {
-      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
+      source = fs.readFileSync(this.file, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw new Error(`Lecture du registre des processus impossible : ${this.file} · ${error.message}`, {
+        cause: error,
+      });
     }
+    let data;
+    try {
+      data = JSON.parse(source);
+    } catch (error) {
+      throw new Error(`Registre des processus JSON invalide : ${this.file} · ${error.message}`, { cause: error });
+    }
+    if (!Array.isArray(data)) throw new Error(`Registre des processus invalide (tableau attendu) : ${this.file}`);
+    const pids = new Set();
+    for (const [index, entry] of data.entries()) {
+      if (
+        !entry ||
+        typeof entry.role !== 'string' ||
+        !entry.role ||
+        !Number.isSafeInteger(entry.pid) ||
+        entry.pid <= 0 ||
+        typeof entry.command !== 'string' ||
+        (entry.ownerPid !== undefined && (!Number.isSafeInteger(entry.ownerPid) || entry.ownerPid <= 0)) ||
+        (entry.ownedByEngine !== undefined && typeof entry.ownedByEngine !== 'boolean') ||
+        pids.has(entry.pid)
+      ) {
+        throw new Error(`Registre des processus invalide (identité à l’entrée ${index}) : ${this.file}`);
+      }
+      pids.add(entry.pid);
+    }
+    return data;
   }
 
   /** `ownedByEngine` marque un processus lancé par ce moteur et laissé actif à son arrêt (hôte TimoxVasio). */
