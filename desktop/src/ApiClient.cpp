@@ -48,9 +48,11 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
             return;
         if (m_started && !m_channelOpen)
             return;
-        if (type == QStringLiteral("engineStateChanged"))
-            readParameters();
         const auto data = event.value(QStringLiteral("data")).toObject();
+        if (type == QStringLiteral("parametersChanged")) {
+            ++m_parameterRead; // A late initial GET must not replace this newer catalogue.
+            emit parametersReceived(data);
+        }
         // The tempo state arrives only when it changes: kept for the views created after it.
         if (type == QStringLiteral("laneBeat"))
             m_retained.insert(type, data);

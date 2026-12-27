@@ -99,7 +99,7 @@ private slots:
         QCOMPARE(last.code, "NETWORK");
     }
 
-    void lateCatalogDoesNotOverwriteNewerRead()
+    void catalogEventSupersedesInitialReadWithoutNewRequest()
     {
         FakeTransport transport;
         FakeChannel channel;
@@ -110,7 +110,9 @@ private slots:
         emit channel.textReceived(R"({"type":"stateChanged","data":{"engine":{"status":"starting"}}})");
         QCOMPARE(store.engine().value("status"), "starting");
         emit channel.textReceived(R"({"type":"engineStateChanged","data":{}})");
-        transport.reply(1, 200, R"({"revision":2})");
+        QCOMPARE(transport.requests.size(), 1);
+        emit channel.textReceived(R"({"type":"parametersChanged","data":{"revision":2}})");
+        QCOMPARE(transport.requests.size(), 1);
         transport.reply(0, 200, R"({"revision":1})");
         QCOMPARE(store.parameters().value("revision").toInt(), 2);
     }

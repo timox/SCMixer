@@ -97,6 +97,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/api/routes/processing-variants.js',
     subscribers: ['DspVariantsResource.cpp', 'LaneView.qml'],
   },
+  parametersChanged: {
+    kind: 'state',
+    id: null,
+    revision: null,
+    emitter: 'engine/src/runtime/engine-process.js (modèles DSP réellement disponibles)',
+    subscribers: ['ApiClient.cpp'],
+  },
   engineStateChanged: {
     kind: 'status',
     id: null,

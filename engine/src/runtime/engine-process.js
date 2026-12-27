@@ -1146,7 +1146,11 @@ export class EngineProcess extends EventEmitter {
     await this.#waitReady(ctx);
     const [companderD, faustRMS] = await this.#ask(ctx, '[~mxModels[\\CompanderD], ~mxModels[\\FaustRMS]]');
     await this.#alive(ctx);
-    this.#models = { Compander: true, CompanderD: Boolean(companderD), FaustRMS: Boolean(faustRMS) };
+    const models = { Compander: true, CompanderD: Boolean(companderD), FaustRMS: Boolean(faustRMS) };
+    if (!isDeepStrictEqual(this.#models, models)) {
+      this.#models = models;
+      this.emit('parameterModelsChanged', models);
+    }
 
     this.#setStatus('restoring');
     const warmResponse = this.#measurements

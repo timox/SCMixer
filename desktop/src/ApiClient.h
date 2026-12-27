@@ -17,9 +17,9 @@
 
 // Client de l'API du moteur (seul point d'entrée de l'interface). Exposé à QML sous le nom `Api`.
 //
-// - `connected` indique que le premier état de /api/ws est reçu. À chaque (re)connexion, l’état et le catalogue
-//   des paramètres sont relus (GET /api/state, GET /api/parameters). Sans connexion, nouvel essai toutes
-//   les 2 s.
+// - `connected` indique que le premier état de /api/ws est reçu. À la connexion, GET /api/parameters charge
+//   le catalogue initial ; parametersChanged publie ensuite ses changements effectifs. Sans connexion,
+//   nouvel essai toutes les 2 s.
 // - Aucune donnée n'est conservée ici : réponses et événements sont transmis tels quels (noms de champs du
 //   contrat), StateStore les applique.
 class ApiClient : public QObject
