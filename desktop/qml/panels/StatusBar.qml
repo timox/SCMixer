@@ -11,6 +11,9 @@ Rectangle {
     id: statusBar
     property var store: null
     property bool connected: false
+    property bool connecting: false
+    property string connectionError: ""
+    signal reconnectRequested()
     property string counters: ""
     property var legend: []
 
@@ -37,8 +40,8 @@ Rectangle {
             Layout.fillWidth: true
             elide: Text.ElideRight
             visible: !!text
-            text: statusBar.counters
-            color: Theme.textMuted; font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
+            text: statusBar.connectionError || statusBar.counters
+            color: statusBar.connectionError ? Theme.stateDangerText : Theme.textMuted; font.family: Theme.fontMono; font.pixelSize: Theme.fontCaption
         }
         Repeater {
             model: statusBar.legend
@@ -61,15 +64,23 @@ Rectangle {
             objectName: "engine-status"
             spacing: Theme.space2
             readonly property string text: qsTr("API : %1 · SuperCollider : %2")
-                .arg(statusBar.connected ? qsTr("connectée") : qsTr("hors ligne"))
-                .arg(EngineStatus.label(statusBar.status))
+                .arg(statusBar.connected ? qsTr("connectée") : statusBar.connecting ? qsTr("connexion") : qsTr("hors ligne"))
+                .arg(EngineStatus.label(statusBar.status)) + (statusBar.connectionError ? " · " + statusBar.connectionError : "")
             HoverHandler { id: chipsHover }
             Styled.ToolTip.visible: chipsHover.hovered
             Styled.ToolTip.text: chips.text
             Badge {
-                visible: !statusBar.connected
-                tone: "mute"
-                text: "● " + qsTr("API hors ligne")
+                visible: statusBar.connecting
+                tone: "neutral"
+                text: qsTr("Connexion API…")
+            }
+            ActionButton {
+                objectName: "reconnect-api"
+                visible: !statusBar.connected && !statusBar.connecting
+                size: "small"
+                label: qsTr("Reconnecter l’API")
+                Accessible.description: statusBar.connectionError
+                onClicked: statusBar.reconnectRequested()
             }
             Badge {
                 objectName: "status-scsynth"

@@ -527,6 +527,9 @@ FenetrePanneaux {
         objectName: "status-bar"
         store: win.store
         connected: win.client.connected
+        connecting: win.client.connecting
+        connectionError: win.client.connectionError
+        onReconnectRequested: win.client.start()
         counters: {
             if (win.familleCourante === Theme.mixage.label)
                 return win.store.sources.count === 1 ? qsTr("1 source") : qsTr("%1 sources").arg(win.store.sources.count)

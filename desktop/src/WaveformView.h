@@ -6,7 +6,6 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QSet>
-#include <QTimer>
 #include <QVector>
 #include <QWebSocket>
 #include <array>
@@ -26,21 +25,30 @@ struct WaveformFrame
 class WaveformStream : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool connected READ isConnected NOTIFY statusChanged)
+    Q_PROPERTY(bool canOpen READ canOpen NOTIFY statusChanged)
+    Q_PROPERTY(QString error READ error NOTIFY statusChanged)
 
 public:
     explicit WaveformStream(const QUrl &baseUrl, QObject *parent = nullptr);
     ~WaveformStream() override;
+    bool isConnected() const { return m_socket.state() == QAbstractSocket::ConnectedState && m_error.isEmpty(); }
+    bool canOpen() const { return !m_views.isEmpty() && m_socket.state() == QAbstractSocket::UnconnectedState; }
+    QString error() const { return m_error; }
+    Q_INVOKABLE void open();
+
+signals:
+    void statusChanged();
 
 private:
     friend class WaveformView;
     void subscribe(WaveformView *view);
     void unsubscribe(WaveformView *view);
-    void open();
-    void reconnect();
+    void connectionLost(const QString &message);
 
     QUrl m_url;
     QSet<WaveformView *> m_views;
-    QTimer m_retry;
+    QString m_error;
     QWebSocket m_socket;
 };
 

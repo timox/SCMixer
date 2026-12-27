@@ -13,33 +13,14 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
     , m_transport(transport)
     , m_channel(channel)
 {
-    m_reconnect.setSingleShot(true);
-    m_reconnect.setInterval(ReconnectMs);
-    connect(&m_reconnect, &QTimer::timeout, this, &ApiClient::start);
-
     connect(m_channel, &EventChannel::connected, this, [this]() {
-        m_reconnect.stop();
         m_channelOpen = true;
+        m_connectionError.clear();
         readParameters();
     });
-    connect(m_channel, &EventChannel::disconnected, this, [this]() {
-        ++m_connectionEpoch;
-        m_channelOpen = false;
-        m_retained.clear();
-        const auto cancelled = std::exchange(m_requests, {});
-        const auto queued = std::exchange(m_stageChanges, {});
-        setConnected(false);
-        const Result lost{{},
-                          QStringLiteral("CONNECTION_LOST"),
-                          QStringLiteral("Connexion interrompue. Vérifier l’état après reconnexion.")};
-        for (const auto &request : cancelled)
-            request.callback(lost);
-        for (const auto &batch : queued)
-            for (const auto &listener : batch.listeners)
-                listener(lost);
-        if (!m_reconnect.isActive())
-            m_reconnect.start();
-    });
+    connect(m_channel, &EventChannel::failed, this, &ApiClient::connectionLost);
+    connect(m_channel, &EventChannel::disconnected, this,
+            [this]() { connectionLost(tr("Connexion au service interrompue.")); });
     connect(m_channel, &EventChannel::textReceived, this, [this](const QString &text) {
         const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
         const QJsonObject event = doc.object();
@@ -68,7 +49,11 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
 
 void ApiClient::start()
 {
+    if (isConnected() || isConnecting())
+        return;
     m_started = true;
+    m_connectionError.clear();
+    emit connectionStatusChanged();
     QUrl ws = m_base;
     ws.setScheme(m_base.scheme() == QStringLiteral("https") ? QStringLiteral("wss") : QStringLiteral("ws"));
     ws.setPath(QStringLiteral("/api/ws"));
@@ -82,6 +67,30 @@ void ApiClient::setConnected(bool value)
         return;
     m_connected = value;
     emit connectedChanged();
+    emit connectionStatusChanged();
+}
+
+void ApiClient::connectionLost(const QString &message)
+{
+    // Qt can report a failed socket, then its closure. Finish the same operation once.
+    if (!m_connectionError.isEmpty())
+        return;
+    m_connectionError = message;
+    ++m_connectionEpoch;
+    m_channelOpen = false;
+    m_retained.clear();
+    const auto cancelled = std::exchange(m_requests, {});
+    const auto queued = std::exchange(m_stageChanges, {});
+    const bool wasConnected = m_connected;
+    setConnected(false);
+    if (!wasConnected)
+        emit connectionStatusChanged();
+    const Result lost{{}, QStringLiteral("CONNECTION_LOST"), m_connectionError};
+    for (const auto &request : cancelled)
+        request.callback(lost);
+    for (const auto &batch : queued)
+        for (const auto &listener : batch.listeners)
+            listener(lost);
 }
 
 QString ApiClient::newInsertId() const
@@ -168,7 +177,8 @@ void ApiClient::send(const QString &method, const QString &path, const QVariantM
     if (m_started && !m_connected && method != QStringLiteral("GET")) {
         HttpReply reply;
         reply.status = 409;
-        reply.body = R"({"error":{"code":"NOT_CONNECTED","message":"Attendre la synchronisation avec le moteur."}})";
+        reply.body
+            = R"({"error":{"code":"NOT_CONNECTED","message":"L’API n’est pas synchronisée. Reconnecter si la connexion a échoué."}})";
         finish({std::move(callback), format}, reply);
         return;
     }
