@@ -265,8 +265,13 @@ private slots:
         QVERIFY(editor->surface()->coversControls());
         QVERIFY(!preview.findChild<QAction *>("launch-portable-build")->isVisible());
         QCOMPARE(editor->surface()->configurationTab(), -1);
+        const auto graph = model["portable"].toObject();
         const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();
-        QVERIFY(control<QWidget>(&preview, 0, family + ".mxVar0"));
+        const auto op = opOf(graph, 0, family);
+        QVERIFY(op >= 0);
+        const auto bass = variantControl(graph, 0, op, "bassDb");
+        QVERIFY(!bass.isEmpty());
+        QVERIFY(control<Mixer::Knob>(&preview, 0, Mixer::valueKey(laneId(graph, 0), op, bass)));
     }
 
     void fixedLayoutAndExport()
