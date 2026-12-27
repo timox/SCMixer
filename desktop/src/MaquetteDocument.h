@@ -102,7 +102,7 @@ private:
         // Measuring the end of a lane only is the standard; an empty list, which removes it, is a choice.
         auto probes = ui["probes"].toObject();
         for (const auto &key : probes.keys())
-            if (probes[key].toArray() == QJsonArray{-1})
+            if (probes[key].toArray() == QJsonArray{"end"})
                 probes.remove(key);
         ui["probes"] = probes;
         // A setting shown again goes back to the value of the model.
@@ -364,15 +364,15 @@ public:
             ui["dsp"] = dsp;
         });
     }
-    // ---- Measures: operations of the lane, -1 for its end
-    QList<int> probes(const QString &lane) const
+    // ---- Measures: stable point identities, end for the end of the lane
+    QStringList probes(const QString &lane) const
     {
         const auto all = ui()["probes"].toObject();
         if (!all.contains(lane))
-            return {-1};
-        QList<int> points;
+            return {"end"};
+        QStringList points;
         for (const auto &at : all[lane].toArray())
-            points << at.toInt();
+            points << at.toString();
         return points;
     }
     int probeCount() const
@@ -380,25 +380,25 @@ public:
         int count = 0;
         for (const auto &points : ui()["probes"].toObject())
             for (const auto &at : points.toArray())
-                count += at.toInt() >= 0;
+                count += at.toString() != "end";
         return count;
     }
     // Several lanes at once; false when the model would measure more than the portable accepts.
-    bool setProbes(const QMap<QString, QList<int>> &wanted)
+    bool setProbes(const QMap<QString, QStringList> &wanted)
     {
         auto all = ui()["probes"].toObject();
         for (auto it = wanted.begin(); it != wanted.end(); ++it) {
             auto points = it.value();
             std::sort(points.begin(), points.end());
             QJsonArray list;
-            for (const int at : points)
+            for (const auto &at : points)
                 list << at;
             all[it.key()] = list;
         }
         int count = 0;
         for (const auto &points : std::as_const(all))
             for (const auto &at : points.toArray())
-                count += at.toInt() >= 0;
+                count += at.toString() != "end";
         return count <= maxProbes && editUi([&](QJsonObject &ui) { ui["probes"] = all; });
     }
     // ---- Captions of a table
