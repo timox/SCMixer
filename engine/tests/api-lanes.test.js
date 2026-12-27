@@ -6,7 +6,7 @@ import { startHarness } from './helpers/api-harness.js';
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
 import { materialize } from '../src/session/session-lanes.js';
-import { Lanes } from '../src/contract/lanes.js';
+import { Lanes } from '../src/contract/schemas.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

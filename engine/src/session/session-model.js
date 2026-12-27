@@ -17,7 +17,7 @@ import {
   defaultOutput,
 } from '../contract/schemas.js';
 import { z } from 'zod';
-import { ApiError, codes } from '../contract/errors.js';
+import { ApiError, codes, parse } from '../contract/errors.js';
 import { SOURCE_GRAPH_ORDER, OUTPUT_GRAPH_ORDER } from '../contract/chains.js';
 import { assignInputs, contiguousInputs, migrateSourceInputs, checkSourceInputs } from './source-inputs.js';
 import { checkLaneFile } from './lane-steps.js';
@@ -25,16 +25,6 @@ import { checkLaneFile } from './lane-steps.js';
 import { fixedStep, materialize, newOutputLane, newSourceLane, ownerLane, setFixedStage } from './session-lanes.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
-
-/** Validation stricte d'un corps ou d'un contenu : 400 VALIDATION avec le détail des écarts. */
-export function parse(schema, value, what) {
-  const r = schema.safeParse(value);
-  if (!r.success) {
-    const detail = r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
-    throw fail('VALIDATION', `${what} invalide (${detail})`);
-  }
-  return r.data;
-}
 
 const clone = (v) => structuredClone(v);
 

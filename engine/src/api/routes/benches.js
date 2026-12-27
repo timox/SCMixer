@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { route } from '../async-route.js';
-import { ApiError } from '../../contract/errors.js';
+import { ApiError, parse } from '../../contract/errors.js';
 import { EqBench, COMPRESSOR_BENCH_SECONDS } from '../../contract/schemas.js';
-import { parse } from '../../session/session-model.js';
 import { toDb } from '../../runtime/meter-relay.js';
 import {
   compressorBenchCode,

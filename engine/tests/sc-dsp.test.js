@@ -4,7 +4,8 @@ import { startHarness } from './helpers/api-harness.js';
 import { laneEffects, laneEffect, scDspSheets } from '../src/contract/sc-dsp.js';
 import { buildVariant } from '../src/sc/variant-code.js';
 import { variantArgs } from '../src/contract/variant-controls.js';
-import { Lanes, canRouteChannels, countsChannels } from '../src/contract/lanes.js';
+import { canRouteChannels, countsChannels } from '../src/contract/lanes.js';
+import { Lanes } from '../src/contract/schemas.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
