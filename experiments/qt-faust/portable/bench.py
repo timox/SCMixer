@@ -70,10 +70,10 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def prepare_input(seconds):
-    pcm = np.random.default_rng(SEED).integers(-1800,1800,(RATE*seconds,INPUTS),dtype='<i2')
-    with wave.open('input.wav','wb') as f:
-        f.setparams((INPUTS,2,RATE,0,'NONE','NONE'))
+def prepare_input(seconds, inputs=INPUTS, path="input.wav"):
+    pcm = np.random.default_rng(SEED).integers(-1800,1800,(RATE*seconds,inputs),dtype='<i2')
+    with wave.open(str(path),'wb') as f:
+        f.setparams((inputs,2,RATE,0,'NONE','NONE'))
         f.writeframes(pcm.tobytes())
 
 

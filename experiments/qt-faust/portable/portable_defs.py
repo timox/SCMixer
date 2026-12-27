@@ -11,6 +11,7 @@ import lean
 import native_biquads
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -28,8 +29,13 @@ def run(*cmd, **kwargs):
 def sclang_config(work):
     """sclang reads the portable trigger override only for this build (SystemOverwrites)."""
     config = work / "portable-sclang.yaml"
-    config.write_text("includePaths:\n  - " + json.dumps(str(HERE / "sc")) + "\nexcludePaths: []\n"
-                      "postInlineWarnings: false\n", encoding="utf-8")
+    paths = [HERE / "sc"]
+    classlib = os.environ.get("SCMIXER_SC_CLASSLIB")
+    if classlib:
+        paths.append(Path(classlib).resolve(strict=True))
+    config.write_text("includePaths:\n" + "".join("  - " + json.dumps(str(path)) + "\n" for path in paths)
+                      + ("excludeDefaultPaths: true\n" if classlib else "")
+                      + "excludePaths: []\npostInlineWarnings: false\n", encoding="utf-8")
     return config
 
 
@@ -67,16 +73,14 @@ def defaults(project, name):
     return result
 
 
-def compile_faust(project, controls, faust, lib, out, *, vectorize=True, record=None):
-    """Per SynthDef: select the compilation path before invoking Faust; any failure is terminal."""
+def prepare_faust(project, controls):
+    """Materialize the compiler inputs and native-binding plan once, before choosing a variant."""
     gen = project / "build/faust"
-    entries = []
+    plan = []
     for name, known in controls.items():
         dsp = gen / f"{name}.dsp"
         if not dsp.is_file():
             raise RuntimeError(f"FaustCollision n’a pas traduit {name}")
-        header = out / f"{name}.hpp"
-        flags = [faust, "-I", lib, "-lang", "cpp", "-single", "-cn", name]
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
         missing = [c for c in used if c not in known]
@@ -85,40 +89,64 @@ def compile_faust(project, controls, faust, lib, out, *, vectorize=True, record=
 
         source = original
         split = eq_controls.split(source)
+        ctrl = None
+        stereo = None
+        count = 0
+        indices = None
         if split:
             source, control, count = split
             stereo = stereo_eq.extract(source, control, count)
             if stereo:
                 source, control, count, indices = stereo
+            ctrl = gen / f"{name}Controls.dsp"
+            ctrl.write_text(control, encoding="utf-8")
         optimized, sections = native_biquads.lower(native_biquads.share_eq_branches(source))
-        if not (split or sections):
-            run_faust(record, run, [*flags, dsp.name, "-o", header], dsp, cwd=gen)
-        else:
-            if split:
-                ctrl = gen / f"{name}Controls.dsp"
-                ctrl.write_text(control, encoding="utf-8")
-                run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp")],
-                          ctrl, cwd=gen)
-            candidate = gen / f"{name}_native.dsp"
-            candidate.write_text(optimized, encoding="utf-8")
-            run_faust(record, run, [*flags, "-sts", candidate.name, "-o", header], candidate, cwd=gen)
+        if split or sections:
+            dsp = gen / f"{name}_native.dsp"
+            dsp.write_text(optimized, encoding="utf-8")
+        plan.append(dict(name=name, dsp=dsp, ctrl=ctrl, sections=sections, count=count,
+                         indices=indices, controls={c: known[c] for c in used}))
+    return plan
+
+
+def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faust_options=()):
+    """One explicit Faust compilation per prepared definition. An error is terminal."""
+    entries = []
+    for entry in plan:
+        name, dsp, ctrl = entry["name"], entry["dsp"], entry["ctrl"]
+        sections, count, indices = entry["sections"], entry["count"], entry["indices"]
+        header = out / f"{name}.hpp"
+        flags = [faust, "-I", lib, "-lang", "cpp", "-single", *faust_options, "-cn", name]
+        gen = dsp.parent
+        native = ctrl is not None or bool(sections)
+        if ctrl is not None:
+            ctrl_header = ctrl.with_suffix(".hpp")
+            run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl_header], ctrl, cwd=gen)
+        run_faust(record, run, [*flags, *(["-sts"] if native else []), dsp.name, "-o", header], dsp, cwd=gen)
+        if native:
             bound = header.read_text(encoding="utf-8")
             if sections:
-                bound = native_biquads.bind(bound, name, sections, vectorize=vectorize and not split)
+                bound = native_biquads.bind(bound, name, sections, vectorize=vectorize and ctrl is None)
                 if not bound:
                     raise RuntimeError(f"{name}: disposition des appels biquad natifs non prise en charge")
-            if split:
-                bound = eq_controls.bind(bound, name, ctrl.with_suffix(".hpp").read_text(encoding="utf-8"), count)
+            if ctrl is not None:
+                bound = eq_controls.bind(bound, name, ctrl_header.read_text(encoding="utf-8"), count)
                 if not bound:
                     raise RuntimeError(f"{name}: intégration des contrôles EQ non prise en charge")
-                if stereo:
+                if indices is not None:
                     bound = stereo_eq.bind(bound, count, indices)
                     if not bound:
                         raise RuntimeError(f"{name}: intégration EQ stéréo non prise en charge")
             header.write_text(bound, encoding="utf-8")
-            print(f"{name}: {len(sections)} native double biquads, {count if split else 0} block controls", flush=True)
-        entries.append({c: known[c] for c in used})
+            print(f"{name}: {len(sections)} native double biquads, {count} block controls", flush=True)
+        entries.append(entry["controls"])
     return entries
+
+
+def compile_faust(project, controls, faust, lib, out, *, vectorize=True, record=None):
+    """Historical direct compiler entry point, using the same preparation and binding path."""
+    return compile_prepared(prepare_faust(project, controls), faust, lib, out,
+                            vectorize=vectorize, record=record)
 
 
 def write_header(names, controls, out):
@@ -138,10 +166,8 @@ def write_header(names, controls, out):
     (out / "Dsps.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=(), record=None):
-    """defs: list from the exported graph. Returns, per SynthDef, the controls read by its Faust class and their
-    default. `played`: folder of the SynthDefs of a portable played by SuperCollider, with the operations of its lanes,
-    of these `widths`."""
+def prepare_dsps(defs, work, sclang, fc, *, played=None, widths=()):
+    """Translate the model once; every requested compilation consumes these same inputs."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "build/synthdefs").mkdir(parents=True, exist_ok=True)
     defs_json = work / "defs.json"
@@ -157,7 +183,13 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, pl
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs jouées")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
-    controls = compile_faust(work, defaults_by_name, faust, lib, out, vectorize=vectorize, record=record)
+    return defaults_by_name
+
+
+def compile_dsps(defs, plan, out, faust, lib, *, vectorize=True, record=None, faust_options=()):
+    names = [entry["name"] for entry in plan]
+    controls = compile_prepared(plan, faust, lib, out, vectorize=vectorize, record=record,
+                                faust_options=faust_options)
     for name in names:
         header = out / f"{name}.hpp"
         header.write_text(lean.once_per_block(header.read_text(encoding="utf-8")), encoding="utf-8")
@@ -170,3 +202,9 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, pl
                 header.write_text('#include "MixArithmetic.h"\n' + optimized, encoding="utf-8")
     write_header(names, controls, out)
     return controls
+
+
+def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=(), record=None):
+    """Portable production path: translate and compile the requested SynthDefs once."""
+    known = prepare_dsps(defs, work, sclang, fc, played=played, widths=widths)
+    return compile_dsps(defs, prepare_faust(work, known), out, faust, lib, vectorize=vectorize, record=record)

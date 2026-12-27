@@ -133,3 +133,53 @@ Ne pas dupliquer ces paramètres dans la maquette, l'interface et le générateu
 est explicite, et tout écart de révision exige une nouvelle qualification ; pas de fallback.
 Le manifeste de ce lot trace les mesures existantes, il ne sélectionne aucun profil et
 n'est pas encore ce fichier d'options de production.
+
+
+## Campagne expérimentale des options Faust, par modèle
+
+`bench_faust.py` accepte un export `scmixer.mixer.v3` de la bibliothèque SCMixer-Builder
+(`--model ... --model-name ...`) ou la fixture interne explicitement demandée avec `--reference`.
+Il utilise les mêmes `profile_data.generate`, `lean.narrow`, traduction FaustCollision, plan de
+compilation et `Graph::Executor` que le générateur. La traduction et la préparation des sources
+et des tables du graphe sont faites une fois par modèle. L'exécution du banc historique DJ reste
+soumise à ses propres préconditions de topologie.
+
+Ce lot compare la configuration courante, `-scal -mcd 0`, `-scal -mcd 8`, `-scal -mcd 32`
+(candidats de [Faust 2.95.5, faustbench.cpp](https://github.com/grame-cncm/faust/blob/2.95.5/tools/benchmark/faustbench.cpp#L333-L350))
+et `-scal -mcd 0 -dlt 32` (stratégie de délai).
+Le script officiel faustbench ne peut exécuter directement les sources abaissées contenant
+`mxNativeBQ*` / `mxRead` : leur liaison au C++ est effectuée par le générateur SCMixer.
+On ne teste pas `-vec` globalement : `native_biquads.bind`, `eq_controls.bind` et
+`lean.once_per_block` dépendent des boucles scalaires. La précision, `-sts` selon les sources,
+`-O3 -ffp-contract=off` et le profil CPU demandé restent inchangés.
+
+Le banc génère le signal PCM déterministe existant, 48 kHz, blocs 64, chauffe 750, 4500 mesures
+par essai ; deux scénarios (état enregistré, changement et retour des faders et d'un contrôle
+continu déclaré par opération), trois passages par défaut en alternant l'ordre. Seul
+`Graph::Executor::process` est chronométré. On conserve les temps bruts dans l'ordre et
+l'empreinte du rendu audio (égalité bit à bit au rendu de référence pour chaque scénario).
+Le classement expérimental privilégie les dépassements de budget, puis le P99, puis la moyenne ;
+une différence numérique est signalée, jamais compensée. Il ne s'agit pas de sélection de
+production : `qualification: null` dans chaque fichier d'options et dans le rapport.
+Le coût des sondes, la fidélité à SuperCollider, les blocs variables, la mémoire résidente,
+les pilotes, le MIDI/OSC et la lecture de fichiers ne sont pas qualifiés.
+
+Pour un modèle MIDI/OSC encore joué par SC, la mesure porte **seulement** sur son composant
+Faust compilé, sans modifier la maquette ni le moteur annoncé. Fileplayer est refusé avec un
+rapport de blocage : aucune injection audio de secours. La bibliothèque VST3 sera une liste
+positive de DSP qualifiés pour les bus/événements de l'hôte, sans Fileplayer ni périphériques
+physiques ; la fabrication standalone reste distincte.
+
+Exemple sur une chaîne explicitement préparée (les chemins du JSON outils correspondent au
+compilateur, à ses headers et bibliothèques, et à sclang) :
+
+```sh
+python experiments/qt-faust/portable/bench_faust.py \
+  --model /chemin/vers/model.json --model-name Modele --output /chemin/neuf/resultats \
+  --tools win-bench/tools.json --fc fc --source-commit "$(git rev-parse HEAD)" \
+  --target windows-x64-experiment --host-processor "CPU mesuré" --cpu fma --trials 3
+```
+
+Le répertoire de résultats contient les entrées de compilation, les manifestes
+`<candidat>/compile-options.json`, les exécutables headless, les empreintes des modèles,
+et `report.json`. Ne pas consommer automatiquement le meilleur candidat dans le build.

@@ -17,7 +17,16 @@ static int calls[30];
 #endif
 int main(int argc, char **argv)
 {
+#if defined(PROFILE) || defined(PREVIOUS_GRAPH)
     static_assert(graph::inputCount == 8 && graph::outputCount == 4 && graph::opCount == 30);
+#endif
+    static_assert(graph::inputCount > 0 && graph::outputCount > 0);
+    const bool measure = argc > 2 && std::string(argv[2]) == "--measure";
+#if defined(PROFILE) || defined(PREVIOUS_GRAPH)
+    if (measure)
+        return 10;
+#endif
+    std::vector<long long> blockTimes;
     _mm_setcsr(_mm_getcsr() | 0x8040);
     graph::Values values;
     std::string mode = argc > 1 ? argv[1] : "full";
@@ -46,11 +55,12 @@ int main(int argc, char **argv)
     int tick=0;
     size_t cursor=0;
     graph::Executor executor(values);
-    float src[8][64], dst[4][64], *in[8], *out[4], raw[256][4];
-    short pcm[256][8];
-    for (int c = 0; c < 8; ++c)
+    float src[graph::inputCount][64], dst[graph::outputCount][64], *in[graph::inputCount],
+        *out[graph::outputCount], raw[256][graph::outputCount];
+    short pcm[256][graph::inputCount];
+    for (int c = 0; c < graph::inputCount; ++c)
         in[c] = src[c];
-    for (int c = 0; c < 4; ++c)
+    for (int c = 0; c < graph::outputCount; ++c)
         out[c] = dst[c];
     FILE *f = fopen("input.wav", "rb"), *g = fopen("portable.raw", "wb");
     if (!f || !g || fseek(f, 44, SEEK_SET))
@@ -62,11 +72,11 @@ int main(int argc, char **argv)
     int blocks = 0;
 #endif
     while (auto n = fread(pcm, sizeof(pcm[0]), 256, f)) {
-        if (n != 256)
+        if (n % 64)
             return 3;
-        for (int b = 0; b < 256; b += 64) {
+        for (size_t b = 0; b < n; b += 64) {
             for (int j = 0; j < 64; ++j)
-                for (int c = 0; c < 8; ++c)
+                for (int c = 0; c < graph::inputCount; ++c)
                     src[c][j] = pcm[b+j][c] / 32768.f;
 #ifdef PROFILE
             auto begin = Clock::now();
@@ -76,7 +86,11 @@ int main(int argc, char **argv)
                 values.at(e.index) = e.value;
             }
             ++tick;
-            executor.process(in, out, 4, 64);
+            const auto start = measure ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+            executor.process(in, out, graph::outputCount, 64);
+            if (measure)
+                blockTimes.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - start).count());
 #ifdef PROFILE
             auto split = Clock::now();
             total += std::chrono::duration<double>(split-begin).count();
@@ -86,10 +100,10 @@ int main(int argc, char **argv)
             probe += std::chrono::duration<double>(Clock::now()-split).count();
 #endif
             for (int j = 0; j < 64; ++j)
-                for (int c = 0; c < 4; ++c)
+                for (int c = 0; c < graph::outputCount; ++c)
                     raw[b+j][c] = dst[c][j];
         }
-        if (fwrite(raw, sizeof(raw), 1, g) != 1)
+        if (fwrite(raw, sizeof(raw[0]), n, g) != n)
             return 4;
     }
 #ifdef PROFILE
@@ -97,5 +111,18 @@ int main(int argc, char **argv)
     for (int i=0;i<30;++i)
         printf("DSP %d %d %d %.8f\n",i,graph::ops[i].def,calls[i],stage[i]);
 #endif
-    return ferror(f) || fclose(g);
+    if (measure) {
+        FILE *times = fopen("block-times-ns.txt", "w");
+        if (!times)
+            return 11;
+        for (auto ns : blockTimes)
+            if (fprintf(times, "%lld\n", ns) < 0)
+                return 12;
+        if (fclose(times))
+            return 13;
+    }
+    const int readError = ferror(f);
+    const int inputError = fclose(f);
+    const int outputError = fclose(g);
+    return readError || inputError || outputError;
 }
