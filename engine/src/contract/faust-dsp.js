@@ -1,15 +1,16 @@
 import catalog from './faust-dsp.json' with { type: 'json' };
 
 // Generated, reviewed SC-DSP snapshot. This is native Faust, not a variant formula.
+const userParameters = (effect) => effect.descriptor.parameters.filter((p) => p.role !== 'transport');
 export const nativeFaustEffect = (id) => catalog.effects.find((effect) => effect.id === id);
 export function nativeFaustValues(effect, profile) {
   if (profile !== undefined && !Object.hasOwn(effect.profiles, profile)) return null;
   return profile === undefined
-    ? Object.fromEntries(effect.descriptor.parameters.map((p) => [p.id, p.default]))
+    ? Object.fromEntries(userParameters(effect).map((p) => [p.id, p.default]))
     : { ...effect.profiles[profile].parameters };
 }
 export const nativeFaustFields = (effect) =>
-  effect.descriptor.parameters.map((p) => ({
+  userParameters(effect).map((p) => ({
     ...p,
     key: p.id,
     label: p.id,
@@ -31,7 +32,7 @@ export const nativeFaustSheets = Object.fromEntries(
       outputs: effect.descriptor.outputs,
       profiles: Object.keys(effect.profiles),
       summary: 'DSP Faust natif · ' + effect.sourcePath,
-      parameters: effect.descriptor.parameters.map((p) => ({
+      parameters: userParameters(effect).map((p) => ({
         name: p.id,
         min: p.min,
         max: p.max,
@@ -40,7 +41,7 @@ export const nativeFaustSheets = Object.fromEntries(
         scale: p.scale,
         help: p.address,
       })),
-      functions: effect.descriptor.parameters.map((p) => ({
+      functions: userParameters(effect).map((p) => ({
         name: 'hslider',
         parameters: [
           { name: 'label', access: 'direct', impact: 'Commande Faust : ' + p.address, controls: [p.id] },

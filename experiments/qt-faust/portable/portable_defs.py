@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -131,7 +132,10 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
             ctrl_header = ctrl.with_suffix(".hpp")
             run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl_header], ctrl, cwd=gen)
         descriptor = entry.get("descriptor")
-        run_faust(record, run, [*flags, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
+        extra = descriptor.get("compilerOptions", []) if descriptor else []
+        if extra not in ([], ["-ftz", "2"]):
+            raise ValueError("Options de compilation natives non admises")
+        run_faust(record, run, [*flags, *extra, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
                                 dsp.name, "-o", header], dsp, cwd=gen)
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
@@ -207,6 +211,13 @@ def prepare_dsps(defs, work, sclang, fc, *, played=None, widths=()):
     gen.mkdir(parents=True, exist_ok=True)
     for name in native:
         descriptor = json.loads((stages / f"{name}.native.json").read_text(encoding="utf-8"))
+        libraries = descriptor.get("libraries", [])
+        if libraries not in ([], ["sc.lib", "sctables.lib"]):
+            raise ValueError("Bibliothèques Faust natives non admises")
+        for library in libraries:
+            # Reuse the exact translator libraries already used by the SC definitions.
+            if not (gen / library).is_file():
+                shutil.copyfile(fc / "translator/faust" / library, gen / library)
         defaults_by_name[name] = {p["id"]: p["default"] for p in descriptor["parameters"]}
         (stages / f"{name}.native.dsp").replace(gen / f"{name}.dsp")
     # Definition IDs are the immutable indices of the shared graph.

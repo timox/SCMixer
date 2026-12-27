@@ -1,15 +1,18 @@
 """Bind only the SC-VST direct host ABI to FaustCollision's input/control ABI."""
 from dataclasses import replace
 
+TRANSPORT_SPECS = {
+    "hostBpm": dict(min=0, max=1000, default=0, warp="lin"),
+    "hostPhase": dict(min=0, max=1, default=0, warp="lin"),
+    "hostPositioned": dict(min=0, max=1, default=0, warp="lin"),
+}
+
+
 
 def bind_direct(definition, scsyndef, macro_specs):
     """Translate bus reads, not effects; reject unfamiliar graph topology."""
+    transport = TRANSPORT_SPECS
     Const, Ref, UGen = scsyndef.Const, scsyndef.Ref, scsyndef.UGen
-    transport = {
-        "hostBpm": dict(min=0, max=1000, default=0, warp="lin"),
-        "hostPhase": dict(min=0, max=1, default=0, warp="lin"),
-        "hostPositioned": dict(min=0, max=1, default=0, warp="lin"),
-    }
     if definition.params or definition.param_names or definition.variants:
         raise ValueError("Unexpected controls in SC-VST direct SynthDef")
     if len(macro_specs) != 16 or set(macro_specs) & set(transport):
