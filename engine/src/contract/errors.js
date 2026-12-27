@@ -39,3 +39,13 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+/** Validation stricte d'un corps ou d'un contenu : 400 VALIDATION avec le détail des écarts. */
+export function parse(schema, value, what) {
+  const r = schema.safeParse(value);
+  if (!r.success) {
+    const detail = r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; ');
+    throw new ApiError('VALIDATION', codes.VALIDATION, `${what} invalide (${detail})`);
+  }
+  return r.data;
+}
