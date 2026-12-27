@@ -1273,7 +1273,7 @@ private:
                 : kind == "control"          ? document.nameOf(captions[key]["control"].toString())
                                              : captions[key]["text"].toString(tr("X/Y"));
             const auto told = kind == "text"               ? tr("Étiquette · %1").arg(text)
-                : kind == "control" ? tr("Commande liée · %1").arg(text)
+                : kind == "control"                        ? tr("Commande liée · %1").arg(text)
                 : kind == "meter" || kind == "spectrogram" ? text
                                                            : tr("Surface · %1 et %2")
                                                                  .arg(document.nameOf(captions[key]["x"].toString()),
@@ -1604,8 +1604,8 @@ private:
         laneProperty(into, grid, known);
         const bool page = MaquetteDocument::isPage(grid.id);
         auto targets = linkedTargets(grid.id, page ? known["lane"].toString() : laneFor(grid.id));
-        const auto current = page ? known["op"].toString() + ":" + known["control"].toString()
-                                  : known["control"].toString();
+        const auto current
+            = page ? known["op"].toString() + ":" + known["control"].toString() : known["control"].toString();
         if (std::none_of(targets.begin(), targets.end(), [&](const auto &target) { return target.second == current; }))
             targets.prepend({tr("Réglage figé ou absent"), current});
         pickList(into, tr("Paramètre DSP"), "maquette-linked-target", targets, current,
@@ -1790,10 +1790,10 @@ private:
              tr("Historique des fréquences au point choisi"), QSize(2, page ? 1 : 2)},
             {"pad", tr("+ Surface X/Y"), "maquette-pad-add",
              tr("Une surface qui règle deux commandes à la fois, une par axe"), page ? QSize(1, 1) : QSize(2, 2)},
-            {"linked-knob", tr("+ Knob lié"), "maquette-linked-knob-add",
-             tr("Représentation d’un réglage existant"), QSize(1, 1)},
-            {"linked-fader", tr("+ Fader lié"), "maquette-linked-fader-add",
-             tr("Représentation d’un réglage existant"), QSize(1, 2)}};
+            {"linked-knob", tr("+ Knob lié"), "maquette-linked-knob-add", tr("Représentation d’un réglage existant"),
+             QSize(1, 1)},
+            {"linked-fader", tr("+ Fader lié"), "maquette-linked-fader-add", tr("Représentation d’un réglage existant"),
+             QSize(1, 2)}};
         for (const auto &[kind, name, object, tip, wanted] : kinds) {
             auto *add = new QPushButton(name);
             add->setObjectName(object);

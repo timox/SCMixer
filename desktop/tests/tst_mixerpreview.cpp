@@ -2032,7 +2032,7 @@ private slots:
         const auto opIndex = opOf(graph, 0, family);
         const auto op = graph["lanes"].toArray().at(0)["ops"].toArray().at(opIndex).toObject();
         const QJsonObject element{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
-                                  {"lane", "s0"}, {"op", op["id"]}, {"control", param}};
+                                  {"lane", "s0"},      {"op", op["id"]},    {"control", param}};
         const QJsonObject page{{"elements", QJsonObject{{"#1", element}}}};
         const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
