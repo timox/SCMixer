@@ -193,7 +193,8 @@ public:
             constexpr int l = hostLane;
             for (int c = 0; c < lanes[l].width; ++c)
                 std::copy_n(in[c], count, channel(lanesState[l].buses[0], c));
-            if constexpr (inputCount > lanes[l].width) {
+            // Outside a template, even a discarded branch must have a valid constant expression.
+            if constexpr (hostLane >= 0 && inputCount > lanes[l].width) {
                 // The SDK adapter supplies the declared auxiliary channel, or nullptr for an inactive bus.
                 // Keep the external detector selected; an inactive bus carries no command signal.
                 const float *key = in[lanes[l].width];
