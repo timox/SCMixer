@@ -8,6 +8,9 @@ TestCase {
     QtObject {
         id: api
         property bool connected: true
+        property bool connecting: false
+        property string connectionError: ""
+        function start() {}
         property string baseUrl: "http://127.0.0.1:3100"
         property var mutations: []
         signal responseReceived(string method, string path, var body)

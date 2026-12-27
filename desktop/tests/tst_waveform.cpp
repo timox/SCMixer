@@ -131,11 +131,24 @@ private slots:
         QVERIFY(!pre.hasFrame());
         QCOMPARE(inspect(root.get())->vertexCount(), 0);
 
+        // A live subscription remains requested after the peer closes, but never reopens itself.
+        peer->close();
+        QTRY_VERIFY(!stream.error().isEmpty());
+        QTRY_VERIFY(stream.canOpen());
+        QTest::qWait(2100);
+        QCOMPARE(accepted.count(), 1);
+        stream.open();
+        QTRY_COMPARE(accepted.count(), 2);
+        peer.reset(server.nextPendingConnection());
+        QVERIFY(peer);
+        QTRY_VERIFY(stream.isConnected());
+        QVERIFY(stream.error().isEmpty());
+
         pre.setVisible(false);
         QCOMPARE(peer->state(), QAbstractSocket::ConnectedState);
         other.setVisible(false);
         QTRY_COMPARE(peer->state(), QAbstractSocket::UnconnectedState);
-        QCOMPARE(accepted.count(), 1);
+        QCOMPARE(accepted.count(), 2);
     }
 };
 

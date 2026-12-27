@@ -17,6 +17,7 @@ public:
 signals:
     void connected();
     void disconnected();
+    void failed(const QString &message);
     void textReceived(const QString &text);
 };
 

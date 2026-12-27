@@ -60,6 +60,23 @@ ColumnLayout {
         onDismissed: text = ""
     }
 
+    RowLayout {
+        Layout.fillWidth: true
+        visible: loader.active && !!panel.waveformStream?.error
+        Text {
+            Layout.fillWidth: true
+            text: panel.waveformStream?.error ?? ""
+            wrapMode: Text.Wrap
+            color: Theme.stateDangerText
+        }
+        ActionButton {
+            objectName: "reconnect-waveform"
+            label: qsTr("Reconnecter l’onde")
+            enabled: panel.waveformStream?.canOpen === true
+            onClicked: panel.waveformStream.open()
+        }
+    }
+
     Loader {
         id: loader
         objectName: "waveform-loader"
@@ -74,6 +91,8 @@ ColumnLayout {
             radius: Theme.radiusCard
             property string frozenAt: ""
             readonly property string status: wave.frozen ? qsTr("figée à %1").arg(frozenAt)
+                : panel.waveformStream?.error ? qsTr("flux interrompu")
+                : !panel.waveformStream?.connected || !wave.hasFrame ? qsTr("en attente de l’onde")
                 : [qsTr("direct, 1 image/s"), qsTr("direct, 4 images/s"), qsTr("direct, cadence du flux")][rate.currentIndex]
             id: tracePanel
             ColumnLayout {
@@ -88,13 +107,14 @@ ColumnLayout {
                         implicitWidth: liveLabel.implicitWidth + 14
                         implicitHeight: 24
                         color: Theme.bgSurface
-                        border.color: wave.frozen ? Theme.borderStrong : Theme.accent
+                        border.color: wave.frozen || !wave.hasFrame ? Theme.borderStrong : Theme.accent
                         radius: Theme.radiusSmall
                         Text {
                             id: liveLabel
                             anchors.centerIn: parent
-                            text: wave.frozen ? qsTr("Figée") : qsTr("Direct ●")
-                            color: wave.frozen ? Theme.textSecondary : Theme.accent
+                            text: wave.frozen ? qsTr("Figée") : panel.waveformStream?.error ? qsTr("Interrompue")
+                                : !panel.waveformStream?.connected || !wave.hasFrame ? qsTr("En attente") : qsTr("Direct ●")
+                            color: wave.frozen || !wave.hasFrame ? Theme.textSecondary : Theme.accent
                             font.pixelSize: Theme.fontSmall
                         }
                     }
