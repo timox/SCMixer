@@ -204,7 +204,7 @@ def compile_dsps(defs, plan, out, faust, lib, *, vectorize=True, record=None, fa
     return controls
 
 
-def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=(), record=None):
-    """Portable production path: translate and compile the requested SynthDefs once."""
+def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=(), record=None, faust_options=()):
+    """Translate and compile the requested SynthDefs once."""
     known = prepare_dsps(defs, work, sclang, fc, played=played, widths=widths)
-    return compile_dsps(defs, prepare_faust(work, known), out, faust, lib, vectorize=vectorize, record=record)
+    return compile_dsps(defs, prepare_faust(work, known), out, faust, lib, vectorize=vectorize, record=record, faust_options=faust_options)

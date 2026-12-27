@@ -60,3 +60,19 @@ def write_record(record, path):
     data = (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     Path(path).write_bytes(data)
     return hashlib.sha256(data).hexdigest()
+
+
+def model_options(path, supplied):
+    """Read the selected model's measured flags, not the build-output manifest."""
+    source = Path(path)
+    data = json.loads(source.read_bytes())
+    original = supplied.encode("utf-8").replace(b"\r\n", b"\n")
+    if data["modelSourceSha256"] != hashlib.sha256(original).hexdigest():
+        raise ValueError("compile-options.json ne correspond pas au modèle")
+    profile = data["targets"].get("windows-x64-fma")
+    if not profile:
+        raise ValueError("Options de compilation absentes pour windows-x64-fma")
+    for field in ("faustOptions", "cxxFlags"):
+        if not isinstance(profile[field], list) or not all(isinstance(arg, str) for arg in profile[field]):
+            raise ValueError(f"Options invalides : {field}")
+    return profile
