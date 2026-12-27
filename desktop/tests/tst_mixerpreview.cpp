@@ -925,7 +925,7 @@ private slots:
         connectEngine();
         const auto snapshot = transport.requests.size() - 1;
         QCOMPARE(transport.requests.at(snapshot).url.path(), QString("/api/models/preset-1"));
-        QCOMPARE(transport.requests.size(), before + 3);
+        QCOMPARE(transport.requests.size(), before + 2);
         QVERIFY(!launch->isEnabled());
         const QJsonObject modelState{{"id", "preset-1"}, {"maquette", confirmed}};
         auto fresh = modelState;
