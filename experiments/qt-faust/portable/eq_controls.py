@@ -74,10 +74,14 @@ def bind(code, name, ctrl, count):
         "virtual void instanceResetUserInterface() {": "mxControls.instanceResetUserInterface();",
         "virtual void instanceClear() {": "mxPos = 0; mxControls.instanceClear();",
         "virtual void buildUserInterface(UI* ui_interface) {": "mxControls.buildUserInterface(ui_interface);",
-        "for (int i0 = 0; i0 < count; i0 = faust_wrap_add(i0, 1)) {": "mxTick();",
     }
     for key, statement in hooks.items():
         if code.count(key) != 1:
             return None
         code = code.replace(key, key + "\n" + statement)
+    # Faust 2.79 emits a plain integer increment; 2.95 uses its wrapping helper.
+    loop = r"for \(int i0 = 0; i0 < count; i0 = (?:faust_wrap_add\(i0, 1\)|i0 \+ 1)\) \{"
+    code, loops = re.subn(loop, lambda m: m[0] + "\nmxTick();", code)
+    if loops != 1:
+        return None
     return ctrl + "\n#undef FAUSTCLASS\n" + code

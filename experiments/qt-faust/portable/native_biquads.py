@@ -2,8 +2,8 @@
 
 The generated scalar Faust calls carry ba.time to keep the original 64-sample
 clock even in partial callbacks. -sts forces both arms of selects to run.
-If the compiler does not emit a single unconditional call per node, retain
-the original translation for that SynthDef.
+If the compiler does not emit a single unconditional call per node, binding
+fails and the caller must stop generation.
 """
 import re
 import channel_pairs

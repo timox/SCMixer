@@ -23,7 +23,7 @@ SIZES = {"small", "wide", "huge"}
 COLOR = re.compile(r"#[0-9a-f]{6}")
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}")
 FIXED_FAMILIES = re.compile(r"band|output\.(?!mix$).*")
-EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter", "laneRecord"}
+EXECUTOR_OPS = {"input", "laneTap", "laneSum", "laneSelect", "laneMeter"}
 LIMITS = dict(lanes=128, ops=256, buses=64, defs=512, width=16, channel=256)
 
 
@@ -52,10 +52,19 @@ def validate_graph(graph):
                 or not 1 <= d["width"] <= LIMITS["width"]):
             fail("SynthDef du graphe invalide")
     ids = [lane.get("id") if type(lane) is dict else None for lane in lanes]
-    if any(type(i) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", i) for i in ids) or len(set(ids)) != len(ids):
+    if any(type(i) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", i) for i in ids):
         fail("Identifiants de couloir invalides")
-    if type(order) is not list or sorted(order) != sorted(ids):
+    known = set(ids)
+    if len(known) != len(ids):
+        fail("Identifiants de couloir invalides")
+    if type(order) is not list or len(order) != len(ids):
         fail("Ordre de calcul du graphe invalide")
+    # Verify the exported order, rather than computing a second plan.
+    positions = {}
+    for position, lane_id in enumerate(order):
+        if type(lane_id) is not str or lane_id not in known or lane_id in positions:
+            fail("Ordre de calcul du graphe invalide")
+        positions[lane_id] = position
     sources = 0
     used, written = set(), set()
     for lane in lanes:
@@ -85,8 +94,12 @@ def validate_graph(graph):
             if used & set(inputs) or len(set(inputs)) != len(inputs):
                 fail(f"{label} : entrées physiques partagées avec une autre source")
             used |= set(inputs)
-            if lane.get("sidechain") is not None and lane["sidechain"] not in ids:
+        sidechain = lane.get("sidechain")
+        if sidechain is not None:
+            if type(sidechain) is not str or sidechain not in positions:
                 fail(f"{label} : commande externe inconnue")
+            if positions[sidechain] >= positions[label]:
+                fail(f"{label} : commande externe {sidechain} calculée trop tard")
         ops = lane.get("ops")
         if type(ops) is not list or len(ops) > LIMITS["ops"]:
             fail(f"{label} : programme invalide")
@@ -100,6 +113,8 @@ def validate_graph(graph):
             if type(args) is not dict or any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,63}", k) or not number(v)
                                              for k, v in args.items()):
                 fail(f"{label} : arguments invalides pour {op['kind']}")
+            if op["kind"] == "laneRecord":
+                fail(f"{label} : enregistrement non disponible dans le portable")
             if op["kind"] not in EXECUTOR_OPS:
                 # A stereo output stage may run in a wider source lane (first two channels).
                 if type(op.get("def")) is not int or not 0 <= op["def"] < len(defs) or defs[op["def"]]["width"] > width:
@@ -121,8 +136,12 @@ def validate_graph(graph):
                 if written & channels:
                     fail(f"{label} : sortie physique partagée avec une autre destination")
                 written |= channels
-            elif dest.get("lane") not in ids:
-                fail(f"{label} : destination inconnue")
+            else:
+                target = dest.get("lane")
+                if type(target) is not str or target not in positions:
+                    fail(f"{label} : destination inconnue")
+                if positions[label] >= positions[target]:
+                    fail(f"{label} : doit être calculé avant sa destination {target}")
     if not sources:
         fail("Le graphe ne contient aucune source")
     return sources
