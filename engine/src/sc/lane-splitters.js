@@ -86,13 +86,13 @@ function compiler(session, portable = false, laneKind = 'source') {
       if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
       // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
       // leur état contourné, réactivable dans le portable.
-      if (skipped && step.type !== 'processing') continue;
+      if (skipped && !['processing', 'faust'].includes(step.type)) continue;
       const target = portable && bus === 0 && laneKind === 'source' ? pendingSteps : ops;
       const before = target.length;
       compileStep(step, bus, target);
       // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
       for (const op of target.slice(before)) {
-        if (portable && step.type === 'processing') op.inserted = true;
+        if (portable && ['processing', 'faust'].includes(step.type)) op.inserted = true;
         if (skipped) op.bypass = true;
       }
     }
@@ -168,7 +168,16 @@ function compiler(session, portable = false, laneKind = 'source') {
   function compileStep(step, bus, ops) {
     {
       const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
-      if (step.type === 'tap') {
+      if (step.type === 'faust') {
+        if (!portable || laneKind !== 'host') throw Error('DSP Faust natif réservé au modèle hôte VST3.');
+        ops.push({
+          kind: 'faust',
+          id: step.id,
+          bus,
+          args: step.values,
+          faust: { id: step.effect, sourceSha256: step.sourceSha256 },
+        });
+      } else if (step.type === 'tap') {
         ops.push({ kind: 'laneTap', bus, left: step.left });
       } else if (step.type === 'selector') {
         ops.push({

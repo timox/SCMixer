@@ -27962,6 +27962,413 @@
             }
           ],
           "code": "({ |signal, boostDb, thresholdDb, peakMs, slowMs, ceilingDb|\n  var x = signal * boostDb.dbamp;\n  var peak = x.asArray.collect({ |c| c.abs }).reduce({ |a,b| a.max(b) });\n  var fast = LagUD.ar(peak, 0, peakMs * 0.001);\n  var slow = LagUD.ar(peak, slowMs * 0.001, slowMs * 0.001);\n  var detector = peak.max(fast).max(slow).max(thresholdDb.dbamp);\n  x * (ceilingDb.dbamp / detector)\n}).value(dry, boostDb, thresholdDb, peakMs, slowMs, ceilingDb)"
+        },
+        "faust.lowend": {
+          "id": "faust.lowend",
+          "variantId": "faust.lowend",
+          "name": "Low End",
+          "label": "Low End",
+          "def": "faust.lowend",
+          "category": "Dynamics",
+          "vst3": true,
+          "engine": "faust",
+          "inputs": 2,
+          "outputs": 2,
+          "profiles": [
+            "Tight Kick",
+            "Deep Bass",
+            "Acid",
+            "Punch & Sustain",
+            "Clean Low End",
+            "Warm Low End"
+          ],
+          "summary": "DSP Faust natif · LowEnd/LowEnd.dsp",
+          "parameters": [
+            {
+              "name": "crossover",
+              "min": 50,
+              "max": 300,
+              "default": 120,
+              "unit": "Hz",
+              "scale": "log",
+              "help": "/Low_End/crossover"
+            },
+            {
+              "name": "detectorAttack",
+              "min": 15,
+              "max": 100,
+              "default": 45,
+              "unit": "ms",
+              "scale": "linear",
+              "help": "/Low_End/detectorAttack"
+            },
+            {
+              "name": "detectorRelease",
+              "min": 50,
+              "max": 300,
+              "default": 120,
+              "unit": "ms",
+              "scale": "linear",
+              "help": "/Low_End/detectorRelease"
+            },
+            {
+              "name": "mix",
+              "min": 0,
+              "max": 100,
+              "default": 100,
+              "unit": "%",
+              "scale": "linear",
+              "help": "/Low_End/mix"
+            },
+            {
+              "name": "punch",
+              "min": -6,
+              "max": 9,
+              "default": 0,
+              "unit": "dB",
+              "scale": "linear",
+              "help": "/Low_End/punch"
+            },
+            {
+              "name": "ratio",
+              "min": 1,
+              "max": 6,
+              "default": 1,
+              "unit": "",
+              "scale": "linear",
+              "help": "/Low_End/ratio"
+            },
+            {
+              "name": "sustain",
+              "min": -6,
+              "max": 6,
+              "default": 0,
+              "unit": "dB",
+              "scale": "linear",
+              "help": "/Low_End/sustain"
+            },
+            {
+              "name": "threshold",
+              "min": -48,
+              "max": 0,
+              "default": -24,
+              "unit": "dB",
+              "scale": "linear",
+              "help": "/Low_End/threshold"
+            }
+          ],
+          "functions": [
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/crossover",
+                  "controls": [
+                    "crossover"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "120",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "50",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "300",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/detectorAttack",
+                  "controls": [
+                    "detectorAttack"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "45",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "15",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "100",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/detectorRelease",
+                  "controls": [
+                    "detectorRelease"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "120",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "50",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "300",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/mix",
+                  "controls": [
+                    "mix"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "100",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "100",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/punch",
+                  "controls": [
+                    "punch"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-6",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "9",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/ratio",
+                  "controls": [
+                    "ratio"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "6",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/sustain",
+                  "controls": [
+                    "sustain"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-6",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "6",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /Low_End/threshold",
+                  "controls": [
+                    "threshold"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "-24",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-48",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "hslider",
+              "arguments": [
+                "label",
+                "default",
+                "min",
+                "max",
+                "step"
+              ],
+              "doc": null
+            }
+          ],
+          "code": "declare name \"Low End\";\ndeclare description \"Stereo-linked low-band envelope shaping with offline-calibrated profiles\";\nimport(\"stdfaust.lib\");\n\nsmooth = si.smoo;\ncutoff = hslider(\"crossover[unit:Hz][scale:log]\",120,50,300,1) : smooth : max(50);\npunch = hslider(\"punch[unit:dB]\",0,-6,9,0.1) : smooth;\nsustain = hslider(\"sustain[unit:dB]\",0,-6,6,0.1) : smooth;\nthreshold = hslider(\"threshold[unit:dB]\",-24,-48,0,0.1) : smooth;\nratio = hslider(\"ratio\",1,1,6,0.1) : smooth : max(1);\nattack = hslider(\"detectorAttack[unit:ms]\",45,15,100,1) : smooth : max(15);\nrelease = hslider(\"detectorRelease[unit:ms]\",120,50,300,1) : smooth : max(50);\nmix = hslider(\"mix[unit:%]\",100,0,100,1) : *(0.01) : smooth;\nmeterDb(x) = 20 * log10(max(1e-6,x));\nclamp(lo,hi,x) = max(lo,min(hi,x));\n\nshape(l,r) = l*g,r*g with {\n    peak = max(abs(l),abs(r));\n    fast = peak : an.amp_follower_ar(0.002,0.035);\n    slow = peak : an.amp_follower_ar(attack*0.001,release*0.001);\n    onset = clamp(0,1,(meterDb(fast)-meterDb(slow))/12);\n    // Suppress onset detection near silence.\n    activity = clamp(0,1,(meterDb(fast)+75)/20);\n    transient = onset*activity;\n    reduction = min(12,max(0,meterDb(slow)-threshold)*(1-1/ratio));\n    db = (punch*transient+sustain*(1-transient)-reduction) : si.smooth(ba.tau2pole(0.003));\n    g = 1+mix*(ba.db2linear(db)-1);\n};\n\nprocess = fi.crossover2LR4(cutoff),fi.crossover2LR4(cutoff)\n    : route(4,4,(1,1),(3,2),(2,3),(4,4))\n    : shape,_,_\n    : route(4,2,(1,1),(3,1),(2,2),(4,2));\n"
         }
       }
     },

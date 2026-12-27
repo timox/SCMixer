@@ -25,8 +25,9 @@ Item {
         .sort((a,b) => a.name.localeCompare(b.name))
     property var vstChain: []
     function effectName(id) {
-        const effect = vstEffects.find(e => e.variantId === id)
-        return effect ? effect.name : id
+        const key = typeof id === "string" ? id : id.id
+        const effect = vstEffects.find(e => e.variantId === key)
+        return (effect ? effect.name : key) + (typeof id === "string" ? "" : " · " + id.profile)
     }
     property var mixers: []
     function refreshMixers() {
@@ -118,11 +119,21 @@ Item {
                     Layout.fillWidth: true
                     model: tab.vstEffects.map(effect => effect.name)
                 }
+                Styled.ComboBox {
+                    id: vstProfile
+                    objectName: "vst3-dsp-profile"
+                    visible: model.length > 1
+                    model: [qsTr("Défaut")].concat(tab.vstEffects[vstDsp.currentIndex]?.profiles ?? [])
+                    onModelChanged: currentIndex = 0
+                }
                 ActionButton {
                     objectName: "vst3-add-dsp"
                     text: qsTr("Ajouter")
                     enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
-                    onClicked: tab.vstChain = tab.vstChain.concat([tab.vstEffects[vstDsp.currentIndex].variantId])
+                    onClicked: {
+                        const id = tab.vstEffects[vstDsp.currentIndex].variantId
+                        tab.vstChain = tab.vstChain.concat([vstProfile.currentIndex > 0 ? {id: id, profile: vstProfile.currentText} : id])
+                    }
                 }
             }
             RowLayout {

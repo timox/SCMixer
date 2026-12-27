@@ -2750,7 +2750,7 @@ components:
     PortableGraph:
       type: object
       required: [format, order, lanes, defs]
-      description: Couloirs du modèle et programme complet de chacun pour l’exécutable portable. Chaque traitement désigne une SynthDef de SCMixer, construite avec la métadonnée mxPortable et traduite par FaustCollision. Aucun code SuperCollider n’y figure ; une variante porte sa formule validée.
+      description: Couloirs du modèle et programme complet de chacun pour l’exécutable portable. Chaque traitement désigne une SynthDef SCMixer à traduire ou, pour VST3, une source Faust native du catalogue. Une variante porte sa formule validée.
       properties:
         format: { const: scmixer.graph.v1 }
         host:
@@ -2815,6 +2815,12 @@ components:
               width: { type: integer, minimum: 1, maximum: 16 }
               fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs).' }
               variant: { type: object, description: Formule et contrôles de la variante, recompilés et validés par le moteur. }
+              faust:
+                type: object
+                required: [id, sourceSha256]
+                properties:
+                  id: { type: string }
+                  sourceSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
     PortableExport:
       type: object
       required: [format, modelName, model, graph, layout]
@@ -3294,7 +3300,20 @@ components:
           description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle. pairStrips remplace la source sélectionnée dans une copie de session par une tranche DJ par paire, avec Master et Cue."
         sourceId: { type: string, minLength: 1, description: "Source à plusieurs paires stéréo pour pairStrips." }
         width: { enum: [1, 2], description: Largeur des bus principaux VST3. }
-        effects: { type: array, minItems: 1, maxItems: 256, items: { type: string }, description: Identifiants de variantes admises pour VST3, dans l’ordre du traitement. }
+        effects:
+          type: array
+          minItems: 1
+          maxItems: 256
+          description: Identifiants de DSP admis pour VST3 et profil Faust facultatif, dans l’ordre du traitement.
+          items:
+            oneOf:
+              - { type: string, minLength: 1 }
+              - type: object
+                required: [id, profile]
+                additionalProperties: false
+                properties:
+                  id: { type: string, minLength: 1 }
+                  profile: { type: string, minLength: 1 }
       if: { required: [template], properties: { template: { const: pairStrips } } }
       then: { required: [sourceId] }
       else: { not: { required: [sourceId] } }
@@ -3517,6 +3536,10 @@ components:
             properties:
               category: { type: string }
               vst3: { const: true, description: DSP admis pour la conception d’un modèle VST3 à bus hôte. Ne préjuge pas de la mesure de l’exécutable. }
+              engine: { const: faust }
+              inputs: { type: integer, minimum: 1 }
+              outputs: { type: integer, minimum: 1 }
+              profiles: { type: array, items: { type: string } }
               variantId: { type: string }
               id: { type: string }
               def: { type: string }
