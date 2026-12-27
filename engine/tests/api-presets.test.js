@@ -801,6 +801,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       sheets: false,
     },
   };
+  const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'meter',
+  );
+  assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements['#2'].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
