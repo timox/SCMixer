@@ -30,22 +30,28 @@ def schedule_architecture(upstream, path):
     code = upstream.read_text(encoding="utf-8")
     changes = {
         "    for (int a = 4; a < argc; a++) {": """    FILE* schedule = nullptr;
-    FAUSTFLOAT* zone = nullptr;
+    std::vector<FAUSTFLOAT*> zones;
     int firstControl = 4;
     if (argc >= 6 && std::string(argv[4]) == "--schedule-file") {
         schedule = std::fopen(argv[5], "r");
-        int slot;
-        char label[128];
-        float unusedMin, unusedMax; // metadata kept for reproducible evidence
-        if (!schedule || std::fscanf(schedule, "%d %127s %f %f", &slot, label, &unusedMin, &unusedMax) != 4)
+        int count;
+        if (!schedule || std::fscanf(schedule, "%d", &count) != 1 || count < 1 || count > 19)
             return 7;
-        zone = ui.getParamZone(label);
-        if (!zone) return 7;
+        for (int c = 0; c < count; ++c) {
+            int slot;
+            char label[128];
+            float unusedMin, unusedMax; // metadata kept for reproducible evidence
+            if (std::fscanf(schedule, "%d %127s %f %f", &slot, label, &unusedMin, &unusedMax) != 4)
+                return 7;
+            auto* zone = ui.getParamZone(label);
+            if (!zone) return 7;
+            zones.push_back(zone);
+        }
         firstControl = 6;
     }
     for (int a = firstControl; a < argc; a++) {""",
         "    for (long i = 0; i < n; i += 64) {": """    for (long i = 0; i < n; i += 64) {
-        if (schedule) {
+        for (auto* zone : zones) {
             float value;
             if (std::fscanf(schedule, "%f", &value) != 1) return 8;
             *zone = value;
@@ -65,19 +71,27 @@ def schedule_architecture(upstream, path):
     return path
 
 
-def schedule_file(path, slot, spec, values, blocks, initial):
-    """One physical slot, one sequence: both reference and candidate consume it."""
-    lo, hi = np.float32(spec["min"]), np.float32(spec["max"])
-    values = np.asarray(values, dtype=np.float32)
-    if (not 0 <= slot < 19 or values.shape != (blocks,) or not blocks
-            or values[0] != np.float32(initial) or not np.isfinite(values).all()
-            or not np.isfinite([lo, hi]).all() or lo >= hi
-            or np.any(values < lo) or np.any(values > hi)
-            or not spec["id"].isascii() or not spec["id"].replace("_", "a").isalnum()):
-        raise ValueError("Invalid physical control schedule")
+def schedule_file(path, columns, blocks):
+    """One matrix of physical slots: each row is applied at the same block boundary."""
+    if not 1 <= len(columns) <= 19 or len({slot for slot, _, _, _ in columns}) != len(columns):
+        raise ValueError("Invalid physical control slots")
+    headers, matrix, names = [], [], set()
+    for slot, spec, values, initial in columns:
+        lo, hi = np.float32(spec["min"]), np.float32(spec["max"])
+        values = np.asarray(values, dtype=np.float32)
+        name = spec["id"]
+        if (not 0 <= slot < 19 or values.shape != (blocks,) or not blocks
+                or values[0] != np.float32(initial) or not np.isfinite(values).all()
+                or not np.isfinite([lo, hi]).all() or lo >= hi
+                or np.any(values < lo) or np.any(values > hi)
+                or not name.isascii() or not name.replace("_", "a").isalnum() or name in names):
+            raise ValueError("Invalid physical control schedule")
+        names.add(name)
+        headers.append(f"{slot} {name} {lo:.9g} {hi:.9g}")
+        matrix.append(values)
     with path.open("w", encoding="utf-8") as file:
-        file.write(f"{slot}\n{spec['id']}\n{lo:.9g}\n{hi:.9g}\n")
-        np.savetxt(file, values, fmt="%.9g")
+        file.write(f"{len(columns)}\n" + "\n".join(headers) + "\n")
+        np.savetxt(file, np.column_stack(matrix), fmt="%.9g")
     return path
 
 
@@ -104,7 +118,8 @@ def main():
     parser.add_argument("--sclang-config", type=Path)
     parser.add_argument("--scsynth", default="scsynth")
     parser.add_argument("--sc-plugins", type=Path)
-    parser.add_argument("--scenario", choices=("all", "static", "phase-sweep", "macro-sweep"), default="all")
+    parser.add_argument("--scenario", choices=("all", "static", "phase-sweep", "macro-sweep", "macro-joint"), default="all",
+                        help="all reproduces the original admission campaign; macro-joint is a separate interaction test")
     args = parser.parse_args()
     generated = args.generated.resolve()
     upstream = args.faustcollision.resolve()
@@ -132,7 +147,7 @@ def main():
     if args.scenario in ("all", "phase-sweep"):
         # SC-VST's phase advances over four beats (bpm / 240 per second).
         phase = ((np.arange(n // 64) * 64 / 48000 * 140 / 240) % 1).astype(np.float32)
-        plan = schedule_file(out / "host-phase.txt", 17, dict(id="hostPhase", min=0, max=1), phase, n // 64, phase[0])
+        plan = schedule_file(out / "host-phase.txt", [(17, dict(id="hostPhase", min=0, max=1), phase, phase[0])], n // 64)
         scenarios.append(("phase-sweep", [140, float(phase[0]), 1], plan))
     command = [args.sclang, "-D"]
     if args.sclang_config:
@@ -163,8 +178,20 @@ def main():
                     if spec["id"] not in row["translated"]:
                         continue
                     key = f"macro-{slot:02d}-{spec['id']}"
-                    plan = schedule_file(test / (key + ".txt"), slot, spec, macro_schedule(spec, n // 64), n // 64, defaults[slot])
+                    plan = schedule_file(test / (key + ".txt"), [(slot, spec, macro_schedule(spec, n // 64), defaults[slot])], n // 64)
                     local_scenarios.append((key, [0, 0, 0], plan))
+            if args.scenario == "macro-joint":
+                # Reverse alternating trajectories so the linked controls do not
+                # all hit the same end of their respective ranges at once.
+                columns = []
+                for slot, spec in enumerate(slots):
+                    if spec["id"] in row["translated"]:
+                        sweep = macro_schedule(spec, n // 64)
+                        if slot % 2:
+                            sweep = sweep[::-1]
+                        columns.append((slot, spec, sweep, defaults[slot]))
+                plan = schedule_file(test / "macro-joint.txt", columns, n // 64)
+                local_scenarios.append(("macro-joint", [0, 0, 0], plan))
             if not local_scenarios:
                 raise ValueError("No control scenarios")
             for scenario, host, plan in local_scenarios:

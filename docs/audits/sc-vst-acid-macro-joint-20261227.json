@@ -1,0 +1,406 @@
+{
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faustVersion": "2.79.3",
+  "sclangVersion": "3.13.0",
+  "cxx": "g++ Debian 14.2.0-19",
+  "platform": "Linux x86_64",
+  "sampleRate": 48000,
+  "blockFrames": 64,
+  "frames": 96000,
+  "compilerFlags": [
+    "-single",
+    "-ftz",
+    "2"
+  ],
+  "cxxFlags": [
+    "-O2",
+    "-std=c++17"
+  ],
+  "compiledReportSha256": "0eaba5b92bee6c0eb1cdf360599e4298b588054156e1372c7c9fd671f4ab38cb",
+  "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+  "purpose": "Offline simultaneous macro qualification; not a new admission list",
+  "scenario": "macro-joint",
+  "originalCampaignSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5",
+  "stackKiBForLargeRenderers": 262144,
+  "originalScenarioRegression": {
+    "source": "examples/direct/Acid - 01 Morsure.scd",
+    "unchangedScenarios": 11
+  },
+  "results": [
+    {
+      "source": "examples/direct/Acid - 01 Morsure.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0005427475303873131,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e",
+        "synthDef": "7282529b767dbadc3ceb61cab5f3f285d0aef2d5c1744152ac5c73caa8314814"
+      },
+      "scheduleSha256": "c5137b9078c21cbde1c45467f09cb05dbb1fbd9bc767b5005230fc26b79349b8",
+      "outputEnergy": {
+        "reference": 22050.301049068144,
+        "faust": 22048.874737039703
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 02 Rafale.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0017991087310142945,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "2582552491045d8ed113e4c47e9e94c6341f8f5af170d89136260bb0fd6d1767",
+        "synthDef": "acbdf382c4d7f67d3bf38be2892945a593454b8ed818cbbb0c9baf236d3dd519"
+      },
+      "scheduleSha256": "4bd059b7570f02e6e1c3a9f3595c11ffafb29b415e23def5b185b712ec50a046",
+      "outputEnergy": {
+        "reference": 10085.802006644628,
+        "faust": 10085.828119348937
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 03 Trance Gate.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0006845876165127311,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "b7dfc36d62238f818165dac8cd4a5b8358149ca7531c117f1596502a60f00333",
+        "synthDef": "ed3b5b36e697bf741dfbae4f5fcbd74e5b8abc3ec753b2b360cef3e7653a2eff"
+      },
+      "scheduleSha256": "50457fe1c51c25d82ac126d7ff21f73e14d30c1351be2cf99633a4dbec41e9dc",
+      "outputEnergy": {
+        "reference": 4815.39710021549,
+        "faust": 4814.718126067663
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 04 Repli.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0014959770037675452,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "691da4e3a4ff69f7c340395b9e2eaea5d954890e2b861c59f8395e56a35dd124",
+        "synthDef": "089925785b7e65eb17a93d27dc2cac2e71e82f87f0476444a2aba82a87aaaeac"
+      },
+      "scheduleSha256": "37644ca5a7aa3bb18ebc2d067e406716dcc23b54e676f4c675861cfad9e8a1ef",
+      "outputEnergy": {
+        "reference": 12852.353062084549,
+        "faust": 12850.467992182254
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 05 Dub acide.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0054293732082345055,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "a0cda86bfc95b1dbdc3b4c0a13b9cc752bc112adbb647f5239eb6a052af28911",
+        "synthDef": "c79a75746ba1b95003e61d0d28c02869fab5bfe432c43c3d25d08e6062556371"
+      },
+      "scheduleSha256": "6b9c76e24b0b0218bc6b6270377b260949288cd8f833487665a498dcdc89377a",
+      "outputEnergy": {
+        "reference": 7317.532213402462,
+        "faust": 7317.781593664944
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 06 Robot.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.004627105588696294,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "c7fe51aed28f95306eaa6687e306083b4c96439a078525a2bc4b3c69e0932bf6",
+        "synthDef": "d80243307ca55aaf129cb5d2a7d93d0acf3fd0b56777cc238821927eedea0d54"
+      },
+      "scheduleSha256": "d9944344eaa01e7b1d47c9129bfadd76f6d1596d8ba770e5dde23a04000dd677",
+      "outputEnergy": {
+        "reference": 22924.84611891136,
+        "faust": 22923.308752820954
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 07 Miroir.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0011845905929299847,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "92e6fc60941381665dce03f6809f68a4864b17302f3e84ea2562088debcd9678",
+        "synthDef": "930d1e975760aa6b44b37a835a43cf5a72ce6896d05779a30a9fc0845ae564a1"
+      },
+      "scheduleSha256": "06eb9702b0ac3c58fbdc5257965e6b13e54bce0e7c1a252c1799cde24a8af46e",
+      "outputEnergy": {
+        "reference": 3988.7784374360635,
+        "faust": 3988.754993587154
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 08 Frein.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0007219118080431526,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "7f6678ba34d67798839510bb7477bf8a467c504cd0c7470de8bf213f0c43b4fe",
+        "synthDef": "d0034e253bd0a35605028f1f91fc29541e87c0d9c8984278dcfeec1c43a53313"
+      },
+      "scheduleSha256": "d3c2144d359f15f516a68386de616900bf4ce567c0540e8b388d90d26890790c",
+      "outputEnergy": {
+        "reference": 7223.553167723796,
+        "faust": 7223.290694589286
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 09 Puzzle.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0014196186114829132,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "f7d9307ffa4a935b5b600f14968914f5662daf053020fc52ac5c003220f7ca2d",
+        "synthDef": "291e5a2e3ba5b837c5980aa7b2e27f295afea3f6e602ad39064ae0a89d84ec6a"
+      },
+      "scheduleSha256": "b63e1cbe606ac994aa9a47a612f97584fa7ffd09bbe9384a7d64c8ebb386e3cf",
+      "outputEnergy": {
+        "reference": 4240.831724431269,
+        "faust": 4240.869229701884
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 10 Ricochet.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0009411725308088372,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "44102764bf3ccda9187f7d2add0a022cf3f7aae56ba24dbcf0af1f74a87c6463",
+        "synthDef": "bffefb994292dda3eb53b6b2e0bb69eba6673999019bad1e12ccca03499149cc"
+      },
+      "scheduleSha256": "0d4509dfbab08240f12dc56a5d01e100ce06df312aef5d0ebe03d0b311f11c8b",
+      "outputEnergy": {
+        "reference": 11257.463932884157,
+        "faust": 11257.52872482684
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 11 Squelch.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.02
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0039059520354212795,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "1b1f5837313f3326198808d82766bc9c21bebc22ffc06f0d778869822f3cfc12",
+        "synthDef": "7b2e5fd282e30a80f80b0bc935afbe99385cb0181e3656bb033cc99def09d4d3"
+      },
+      "scheduleSha256": "115a97e5257ba50e07a3dc3d847bf158dd4969518912ff48b0c10d720fd6b956",
+      "outputEnergy": {
+        "reference": 18188.114927507857,
+        "faust": 18173.696933484847
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 12 Gorge.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0025
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.003580644682676717,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "626beb1cddb257a64a59fb9e2a8a391f3fa6f2c55b928c22186f63478d5bebe6",
+        "synthDef": "5c5788ba3035915341cdd2c5b4e21d3d38bd9ae43ff88167fb9d8824853c32bf"
+      },
+      "scheduleSha256": "8cae0c9434d73b650f7845bb34feed0144cae8b156d735a7c4413c5bdb8ecd15",
+      "outputEnergy": {
+        "reference": 2750.2667820430993,
+        "faust": 2749.9620896452097
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 13 Corde.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0008062222536933187,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "ba579fe891d0ffb62614678992372195f434dd0e09552c4e4e9a3dd1d12d045d",
+        "synthDef": "2c2ed48a799e2ff40115246689a355864fffe89f45871794d55ac178914c4370"
+      },
+      "scheduleSha256": "66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9",
+      "outputEnergy": {
+        "reference": 7493.721438379064,
+        "faust": 7493.469607421547
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 14 Metal.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.018501900571064694,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "77b62ed6f7f33c0a1d235a38d68b80414715aa4b6f102b26056ab936248530a2",
+        "synthDef": "afe23878704243d4b757fbdf6c60a5dda3cc9c418fd802e52becd8dfdafba219"
+      },
+      "scheduleSha256": "e157646c229b10ce77c64d978920d3949e7c8a57ebc65bcb0451edc96500de1f",
+      "outputEnergy": {
+        "reference": 5354.114355079118,
+        "faust": 5357.4322233842695
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 15 Orbite.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.08174807631046653,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "bf65e50c22a46ecfb57ae59768a8bd90ed8349330f1ab0a8318d8c2e48e2ec52",
+        "synthDef": "d342d1ef4c6961ab949734072a7d9a87e58f79aebba66c8df5241fd1d1539840"
+      },
+      "scheduleSha256": "f5bcbca9b46ebf308a0dbd65ee246d4532b006b46268e60264899d29a87ff094",
+      "outputEnergy": {
+        "reference": 11985.950710753861,
+        "faust": 11984.578030186214
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 17 Pixels.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.31584787488117233,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+        "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743"
+      },
+      "scheduleSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d",
+      "outputEnergy": {
+        "reference": 20022.730261020333,
+        "faust": 19991.558504582325
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 18 Hangar.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0001477658388543938,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "5619659674981aae26a1954da0031be8a38652dc9b9e92da42212f3a4d387696",
+        "synthDef": "4eecfb7754afe6f4773dfe70728fce71e62d0ceed6e5165a133044bb12ea71eb"
+      },
+      "scheduleSha256": "43624668556a7b30623bb3826e6231461b3500b0fca1b5b49f755ceb851f9d86",
+      "outputEnergy": {
+        "reference": 7318.868247209573,
+        "faust": 7318.855780254912
+      }
+    }
+  ]
+}
