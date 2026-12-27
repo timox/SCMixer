@@ -5,12 +5,12 @@ import os
 import json
 import hashlib
 from bench_model import prepare_model
-from portable_defs import generate_dsps
+from portable_defs import prepare_dsps, prepare_faust, compile_dsps
 from graph_data import write_graph_data
 from profile_data import probe_points
 from lean import narrow
 from version import stamp
-from compile_options import new_record, record_generated, run_native, write_record, model_options
+from compile_options import new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
 from sc_plan import write_plan, embed
 import midi_device
 
@@ -33,7 +33,7 @@ graph = prepare_model(inputs, out, benchmark_requested)
 layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
 # Audio-file sources still use their existing reader. Controller I/O does not select audio execution.
 controlled = any("file" in lane for lane in graph["lanes"])
-if controlled and (benchmark_requested or benchmark_audio):
+if controlled and (benchmark_requested or benchmark_audio or profile):
     raise ValueError("Mesure Faust impossible : ce modèle est actuellement exécuté par SuperCollider")
 record = new_record(out/"model.json", "windows-x64", tools["faust"], "g++", Path("fc"))
 record["engine"] = "SuperCollider" if controlled else "Faust"
@@ -54,13 +54,19 @@ if presented:
 if not benchmark_requested:
     graph = narrow(graph)
 # Every SynthDef of the graph, built by sclang with the mxPortable metadata, translated by FaustCollision.
-controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
-                         tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested,
-                         played=player/"defs" if controlled else None,
-                         widths=[lane["width"] for lane in graph["lanes"]], record=record,
-                         faust_options=profile["faustOptions"] if profile else ())
+work = Path("win-bench/portable").resolve()
+plan = prepare_faust(work, prepare_dsps(graph["defs"], work, tools["sclang"], Path("fc").resolve(),
+                                         played=player/"defs" if controlled else None,
+                                         widths=[lane["width"] for lane in graph["lanes"]]))
+if profile:
+    validate_model_compilation(profile, record, plan)
+controls = compile_dsps(graph["defs"], plan, out.resolve(), tools["faust"], tools["lib"],
+                        vectorize=not benchmark_requested, record=record,
+                        faust_options=profile["faustOptions"] if profile else ())
 write_graph_data(graph, controls, out, probe_points(graph, layout))
 record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
+if profile and profile["generated"] != {name: digest for name, digest in record["generated"].items() if name != "Model.h"}:
+    raise ValueError("Sources C++ générées différentes de celles mesurées")
 faust_sources = Path("win-bench/portable/build/faust").resolve()
 record["faustLibraries"] = {name: hashlib.sha256((faust_sources/name).read_bytes()).hexdigest()
                             for name in ("sc.lib", "sctables.lib")}

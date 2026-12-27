@@ -185,11 +185,13 @@ public:
         for (const auto &one : map.bindings()) {
             auto *v = bind(one.key);
             const auto path = map.at(one.name).osc;
-            if (!v || path.isEmpty() || one.toggle) continue;
+            if (path.isEmpty()) continue;
+            if (!v) return false;
             const float old = *v;
-            const double amount = unit(one, old) < .5 ? .9 : .1;
+            const double amount = one.toggle ? (unit(one, old) < .5 ? 1. : 0.)
+                                             : (unit(one, old) < .5 ? .9 : .1);
             const float target = one.audio(amount);
-            if (old == target) continue;
+            if (old == target) return false;
             if (!osc.bind(QHostAddress::LocalHost, quint16(0))) return false;
             QUdpSocket sender;
             sender.writeDatagram(ScEngine::encode(path.toUtf8(), {amount}), QHostAddress::LocalHost, osc.localPort());
@@ -200,7 +202,8 @@ public:
             *v = old; one.refresh(); osc.close();
             return ok;
         }
-        return false;
+        // No OSC address declared: there is no controller command to exercise.
+        return true;
     }
     void sync()
     {
