@@ -464,6 +464,10 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
             }
         }
         if (benchmark) {
+            // Preserve acquisition order before sorting the timings for statistics.
+            QJsonArray blockTimes;
+            for (const qint64 ns : times)
+                blockTimes.append(double(ns));
             std::sort(times.begin(), times.end());
             auto percentile = [&](double proportion) {
                 return double(times[size_t(std::ceil(times.size() * proportion)) - 1]);
@@ -471,6 +475,7 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
             const double total = std::accumulate(times.begin(), times.end(), 0.0);
             measurements.append(QJsonObject{
                 {"scenario", QString::fromLatin1(scenario)}, {"blocks", measuredBlocks},
+                {"blockTimesNs", blockTimes},
                 {"meanNs", total / measuredBlocks}, {"p50Ns", percentile(.5)}, {"p99Ns", percentile(.99)},
                 {"p999Ns", percentile(.999)}, {"maxNs", double(times.back())},
                 {"overBudget", int(std::count_if(times.begin(), times.end(), [](qint64 ns) { return ns > deadlineNs; }))}});

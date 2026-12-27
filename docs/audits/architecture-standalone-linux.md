@@ -270,3 +270,21 @@ Compétences : `vst3-review`, `audio-dsp-review`, `audio-numerics-review`, `audi
 ### Clôture de la réserve GUI TimoxVasio #164
 
 Le run GUI 52040283939, [job 160907162388](https://github.com/timox/TimoxVasio/actions/runs/52040283939/job/160907162388), a réellement extrait le merge synthétique `6fb3c263042986e9fa632f8ba2a73dc48af66dd4` : merge du HEAD `068685dda...` dans la base `195e35be15b...` (#165). Les objets Git du merge synthétique et du merge distribué `ddea50a23a2a674aace0fbd8e1c8d56bf8be65ec` ont le même arbre `c38979d0d27f7b016f7390e2d8b27779be5e40c7` et les mêmes deux parents. L'arbre final est donc qualifié sans répéter la suite GUI : npm ci, 79 tests Electron/release-plan, 60 suites React / 422 tests, build de production réussis. Les 14 jobs push du SHA ddea50a2 sont également verts. Pas de job GUI sous le SHA nominal (workflow seulement PR), mais identité stricte du code et lockfiles réellement testés. Pas d'essai matériel.
+
+
+### BENCH-01 — qualification initiale de la PR #265 et corrections de revue (27 décembre 2026)
+
+- [PR #265](https://github.com/timox/SCMixer/pull/265), HEAD initial `75200bcbc6ff97f1162de8156faa838a7ce30193`, base `ea97cfc30f3ff0a05423b6070419f49579b2882f`. Les journaux de checkout des jobs CI (style, moteur, Qt, portable) et de construction Debian/Ubuntu attestent le merge synthétique `2b3b490373a32b6df4d783a8c1dba2f83ffe16dd` ; ses parents sont la base et le HEAD ci-dessus, arbre `549fbbd30e1610c975494f4c85a5eba98118b862` identique au HEAD. [CI 52044263531](https://github.com/timox/SCMixer/actions/runs/52044263531) 5 jobs verts ; [Linux 52044263474](https://github.com/timox/SCMixer/actions/runs/52044263474) 4 jobs verts, dont installation/démarrage moteur. Aucun ELF standalone Linux qualifié.
+- [Artefact Windows 17949926698](https://github.com/timox/SCMixer/actions/runs/52044263531/artifacts/17949926698) téléchargé et lu. build.json confirme le SHA synthétique ; empreintes SHA256 du modèle, des options, des trois DLL mesurées, des sept sources Faust effectives, des en-têtes finaux et des deux bibliothèques de traduction vérifiées sur les octets du ZIP. Faust 2.95.5 (ba7873735), MinGW GCC 13.1.0, FaustCollision df1fc95e8ffc453b85e6a56276a56f494c8bd22e. Sept invocations Faust : -lang cpp -single -cn, -sts sur les chemins natifs/contrôles ; aucune recherche de flags. C++ -O3 -ffp-contract=off, x64 -march=x86-64, FMA -mfma, AVX2 -mfma -mavx2 -mprefer-vector-width=256. qualification: null.
+- Modèle 4x2, 48 kHz/64, runner Windows Server 2022, AMD64 Family 25 Model 1 Stepping 1 ; quatre scénarios, 4500 blocs mesurés après 750 de chauffe chacun. Résultats initiaux (microsecondes par bloc, moyenne/P99/max) :
+
+| Scénario | x64 | FMA | AVX2 |
+|---|---:|---:|---:|
+| saved | 156,35 / 240 / 337,4 | 96,68 / 120,8 / 207,7 | 97,18 / 136,6 / 193,9 |
+| open | 154,77 / 197,2 / 290,9 | 96,83 / 131,1 / 248,6 | 96,88 / 120 / 1371,2 |
+| fader-min | 155,97 / 232,2 / 762,8 | 96,21 / 105,6 / 164 | 96,56 / 119,7 / 224,2 |
+| fader-motion | 154,80 / 187,1 / 336,4 | 96,62 / 108,5 / 233,4 | 97,36 / 147,6 / 205,8 |
+
+Un dépassement du budget 1333,33 µs pour AVX2/open ; zéro pour les autres scénarios. Ce n'est pas un xrun mesuré, ni une preuve de performance matérielle. Une seule série par profil dans une VM ; FMA/AVX2 sont proches, aucune sélection définitive. Les mesures initiales ne conservent pas les durées brutes et le rapport texte x64 a été écrasé par FMA.
+
+- Revue Codex au HEAD initial : deux constats P2 [nom du rapport FMA](https://github.com/timox/SCMixer/pull/265#discussion_r5064079045) et [durées brutes](https://github.com/timox/SCMixer/pull/265#discussion_r5064079047). Correctif proposé : un couple profil/arguments pour les rapports texte et JSON (mode normal native conservé), conservation de blockTimesNs dans l'ordre d'acquisition avant le tri des percentiles, contrôle de présence des rapports et de cardinalité des durées brutes à la frontière existante. Pas de deuxième parcours audio, changement DSP, seuil ou repli. Nouvelle CI et revue nécessaires sur le HEAD corrigé ; ne pas fusionner sur la preuve initiale. La sélection du profil par modèle, la migration MIDI/fichiers, les transitions, le VST3 et le standalone ELF restent ouverts.

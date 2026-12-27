@@ -114,16 +114,18 @@ env.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
 verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" or benchmark_audio else []
 benchmark_args = ["--benchmark-audio"] if benchmark_audio else []
 # Explicit CPU selection for benchmark: a missing CPU feature is an error, never a different profile.
-for option in [["--avx2"],["--generic"],["--fma"] if benchmark_audio else []]:
+for profile, option in [("AVX2", ["--avx2"]), ("x64", ["--generic"]),
+                        ("FMA", ["--fma"]) if benchmark_audio else ("native", [])]:
     report = out/"audio-test.txt"
     try:
         run(exe.resolve(),"--test",*verify,*benchmark_args,*option,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
-            report.replace(out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
+            report.replace(out/f"audio-{profile.lower()}.txt")
+    if verify and not (out/f"audio-{profile.lower()}.txt").is_file():
+        raise ValueError(f"Rapport de vérification audio absent : {profile}")
     if benchmark_audio:
-        profile = "AVX2" if "--avx2" in option else "x64" if "--generic" in option else "FMA"
         report = out/"benchmark-audio.json"
         result = json.loads(report.read_bytes())
         if (result["cpuProfile"] != profile or result["modelSha256"] != info["modelSha256"]
@@ -132,6 +134,9 @@ for option in [["--avx2"],["--generic"],["--fma"] if benchmark_audio else []]:
             raise ValueError("Mesure audio incohérente avec le modèle, le binaire ou le profil CPU demandé")
         if result["engine"] != "Faust" or result["scope"] != "synthetic-audio-process" or not result["scenarios"]:
             raise ValueError("Rapport de mesure audio incomplet")
+        for scenario in result["scenarios"]:
+            if len(scenario["blockTimesNs"]) != scenario["blocks"]:
+                raise ValueError(f"Mesures brutes incomplètes : {profile}/{scenario['scenario']}")
         report.replace(out/f"benchmark-audio-{profile.lower()}.json")
 if controlled:
     # The embedded SuperCollider reads the player and the plan without a driver. Its messages explain a failure.
