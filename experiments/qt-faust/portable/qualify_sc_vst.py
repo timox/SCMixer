@@ -110,7 +110,7 @@ def main():
                                 raise ValueError(f"{source.name}: invalid slot {i}")
                             specs[name] = dict(min=lo, max=hi, default=value, warp="lin")
                         (output / (source.stem + ".scsyndef")).write_bytes(compiled.read_bytes())
-                        result["macroDefaults"] = [s["default"] for s in specs.values()]
+                        result["macroSlots"] = [dict(id=name, **spec) for name, spec in specs.items()]
                         bound, metadata = bind_direct(definition, scsyndef, specs)
                         translation = codegen.translate(bound, metadata, table)
                         if (translation.inputs, translation.outputs) != (2, 2):
