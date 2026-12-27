@@ -304,7 +304,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   )`,
   );
   try {
-    const session = execute(sclang, sclangArgs(conf, '57332', script), {
+    const session = execute(sclang, sclangArgs(conf, '0', script), {
       windowsHide: true,
       timeout: 45000,
       maxBuffer: 2 ** 21,
