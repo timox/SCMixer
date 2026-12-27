@@ -378,7 +378,7 @@
         "path": "examples/direct/Acid - 01 Morsure.scd",
         "originalSha256": "d57a4cc0f600903ed0591bb99e59b3755db57ae56fc5e47600c6ce98d2124da1",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -523,7 +523,7 @@
         "path": "examples/direct/Acid - 03 Trance Gate.scd",
         "originalSha256": "040850979976f4ede764611a9438c9e0f7a762deb68ec9126a6d0a02a49f413f",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -668,7 +668,7 @@
         "path": "examples/direct/Acid - 04 Repli.scd",
         "originalSha256": "a88c9569079674b5532e7af49c2b1d30ec552aeb0bd193996ce1199c1599e94d",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -813,7 +813,7 @@
         "path": "examples/direct/Acid - 05 Dub acide.scd",
         "originalSha256": "a82d43909d441e70844340a664dd10bcad05cdb3b4310e53a9722929d5a51dc5",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -958,7 +958,7 @@
         "path": "examples/direct/Acid - 11 Squelch.scd",
         "originalSha256": "e95623192780ba3bf09354caf2803a37551b5d440b9924819af478ed2a4b3bc6",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -1103,7 +1103,152 @@
         "path": "examples/direct/Acid - 13 Corde.scd",
         "originalSha256": "36dd4f81c67f2c2b6e97ce0c9b4b583f9820182ce15bc78a42d88246af664f18",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+      }
+    },
+    {
+      "id": "scvst.acid14",
+      "name": "Acid - 14 Metal",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "77b62ed6f7f33c0a1d235a38d68b80414715aa4b6f102b26056ab936248530a2",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "decay",
+            "address": "/timoxDirect/decay",
+            "min": 0.0149999997,
+            "max": 0.5,
+            "default": 0.0899999961,
+            "step": 4.85e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 0.200000003,
+            "max": 8.0,
+            "default": 1.20000005,
+            "step": 0.00078,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "freq",
+            "address": "/timoxDirect/freq",
+            "min": 80.0,
+            "max": 1000.0,
+            "default": 285.0,
+            "step": 0.092,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "pulses",
+            "address": "/timoxDirect/pulses",
+            "min": 2.0,
+            "max": 16.0,
+            "default": 8.0,
+            "step": 0.0014,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "rapport",
+            "address": "/timoxDirect/rapport",
+            "min": 1.10000002,
+            "max": 4.0,
+            "default": 2.71000004,
+            "step": 0.00029,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 14 Metal.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_pulses = hslider(\"pulses\", 8.0, 2.0, 16.0, 0.0014);\nctl_freq = hslider(\"freq\", 285.0, 80.0, 1000.0, 0.092);\nctl_rapport = hslider(\"rapport\", 2.71000004, 1.10000002, 4.0, 0.000289999998);\nctl_decay = hslider(\"decay\", 0.0899999961, 0.0149999997, 0.5, 4.850000003e-05);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_drive = hslider(\"drive\", 1.20000005, 0.200000003, 8.0, 0.0007799999996999999);\n\nprocess(in0, in1) = u35, u43\nwith {\n    u2 = (in0) : \\(w_in).(sc.hpf(w_in, 80.0));\n    u3 = (in1) : \\(w_in).(sc.hpf(w_in, 80.0));\n    u5 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u6 = sc.a2k((ctl_pulses) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u7 = sc.a2k((ctl_freq) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u8 = sc.a2k((ctl_freq, ctl_rapport) : \\(w_a, w_b).((w_a * w_b)));\n    u9 = sc.a2k((u8) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u10 = sc.a2k((ctl_decay) : \\(w_a).((w_a * 0.6000000238418579)));\n    u11 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u13 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u14 = sc.a2k((u5, u13) : \\(w_a, w_b).((w_a * w_b)));\n    u15 = sc.a2k((u14) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u16 = sc.a2k((u15) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u17 = sc.a2k((u14, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = 0.0013333333190530539;\n    u19 = sc.a2k((u18, u16) : \\(w_a, w_b).((w_a * w_b)));\n    u20 = sc.a2k((u19) : \\(w_a).((w_a / 240.0)));\n    u21 = (u20) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u22 = sc.a2k((u17) : \\(w_which).(sc.select(2, w_which, (u21, ctl_hostPhase))));\n    u23 = sc.a2k((u22, u6) : \\(w_a, w_b).((w_a * w_b)));\n    u24 = sc.a2k((u23) : \\(w_a).((w_a - floor(w_a))));\n    u25 = sc.a2k((u24) : \\(w_a).((w_a * (-14.0))));\n    u26 = sc.a2k((u25) : \\(w_a).(exp(w_a)));\n    u27 = sc.a2k((u26) : \\(w_in).(sc.lag_kr(w_in, 0.0020000000949949026)));\n    u28 = (u2, sc.kr2ar(u27)) : \\(w_a, w_b).((w_a * w_b));\n    u29 = (u28, u7, ctl_decay) : \\(w_in, w_freq, w_decaytime).(sc.ringz(w_in, w_freq, w_decaytime));\n    u30 = (u28, u9, u10) : \\(w_in, w_freq, w_decaytime).(sc.ringz(w_in, w_freq, w_decaytime));\n    u31 = (u30, u29) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.6499999761581421), w_add));\n    u32 = (u31, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u33 = (u32) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u34 = (u33) : \\(w_a).(sc.ntanh(w_a));\n    u35 = (u34, sc.kr2ar(u11)) : \\(w_a, w_b).((w_a * w_b));\n    u36 = (u3, sc.kr2ar(u27)) : \\(w_a, w_b).((w_a * w_b));\n    u37 = (u36, u7, ctl_decay) : \\(w_in, w_freq, w_decaytime).(sc.ringz(w_in, w_freq, w_decaytime));\n    u38 = (u36, u9, u10) : \\(w_in, w_freq, w_decaytime).(sc.ringz(w_in, w_freq, w_decaytime));\n    u39 = (u38, u37) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.6499999761581421), w_add));\n    u40 = (u39, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u41 = (u40) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u42 = (u41) : \\(w_a).(sc.ntanh(w_a));\n    u43 = (u42, sc.kr2ar(u11)) : \\(w_a, w_b).((w_a * w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 14 Metal.scd",
+        "originalSha256": "1fa83ff38af402afe9c8e70d41e95f2007f5f2daecf9d0cf9507c520422008b7",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     },
     {
@@ -1248,7 +1393,7 @@
         "path": "examples/direct/Acid - 18 Hangar.scd",
         "originalSha256": "2a040c48eba9ecf137bdc1186a04761341491cf5f220d8ae3e17b774d361b190",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5"
+        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
       }
     }
   ]

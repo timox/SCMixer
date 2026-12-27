@@ -1,0 +1,520 @@
+{
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faustVersion": "2.79.3",
+  "sclangVersion": "3.13.0",
+  "cxx": "g++ Debian 14.2.0-19",
+  "platform": "Linux x86_64",
+  "sampleRate": 48000,
+  "blockFrames": 64,
+  "frames": 96000,
+  "compilerFlags": [
+    "-single",
+    "-ftz",
+    "2"
+  ],
+  "cxxFlags": [
+    "-O2",
+    "-std=c++17"
+  ],
+  "compiledReportSha256": "0eaba5b92bee6c0eb1cdf360599e4298b588054156e1372c7c9fd671f4ab38cb",
+  "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+  "purpose": "Corrected NRT reference timing; comparison with the same prior Faust renders; not a runtime catalogue",
+  "scenario": "macro-joint",
+  "originalCampaignSha256": "94c930052a0a2dc11ed4009430f9a225f03f9918e7239b423cde74c710f2cde5",
+  "stackKiBForLargeRenderers": 262144,
+  "originalScenarioRegression": {
+    "source": "examples/direct/Acid - 01 Morsure.scd",
+    "unchangedScenarios": 11,
+    "scope": "before reference timing correction"
+  },
+  "results": [
+    {
+      "source": "examples/direct/Acid - 01 Morsure.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.00046439424767566863,
+          "pass": true,
+          "previousScore": 0.0005427475303873131,
+          "previousPass": true,
+          "faustOutputSha256": "9713bc847363dda5f1e52fb6c7cbf521233e7e71e956b275d21783954fd24803",
+          "previousReferenceSha256": "d8ee69c07c910d7ba9475b80f5a3f5821951b99873dfeb5be786baadb74c5908",
+          "referenceSha256": "1e5959ecbe096fa2c3b6936a4bb649455a4fee1a0a1594baac9c9fd20f9e185e",
+          "calendarSha256": "c5137b9078c21cbde1c45467f09cb05dbb1fbd9bc767b5005230fc26b79349b8"
+        }
+      },
+      "sourceHashes": {
+        "faust": "0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e",
+        "synthDef": "7282529b767dbadc3ceb61cab5f3f285d0aef2d5c1744152ac5c73caa8314814"
+      },
+      "scheduleSha256": "c5137b9078c21cbde1c45467f09cb05dbb1fbd9bc767b5005230fc26b79349b8",
+      "outputEnergy": {
+        "reference": 22048.843004140686,
+        "faust": 22048.874737039703
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 02 Rafale.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0017991087310142945,
+          "pass": false,
+          "previousScore": 0.0017991087310142945,
+          "previousPass": false,
+          "faustOutputSha256": "963e85c0982ba64b16cfa4fec497b6596f373fcf4081aab067f2f57b68669b55",
+          "previousReferenceSha256": "2a0ed5148fc9d60e72f954248eb9907e2dec1e6b80010a3ffbd1ef3608b9f6ac",
+          "referenceSha256": "94706d5a1e7c9a6314b28ff07c9602fc9aa5739967a8833a7abc182c65d7ee3e",
+          "calendarSha256": "4bd059b7570f02e6e1c3a9f3595c11ffafb29b415e23def5b185b712ec50a046"
+        }
+      },
+      "sourceHashes": {
+        "faust": "2582552491045d8ed113e4c47e9e94c6341f8f5af170d89136260bb0fd6d1767",
+        "synthDef": "acbdf382c4d7f67d3bf38be2892945a593454b8ed818cbbb0c9baf236d3dd519"
+      },
+      "scheduleSha256": "4bd059b7570f02e6e1c3a9f3595c11ffafb29b415e23def5b185b712ec50a046",
+      "outputEnergy": {
+        "reference": 10085.802006644628,
+        "faust": 10085.828119348937
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 03 Trance Gate.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 5.82884039271275e-07,
+          "pass": true,
+          "previousScore": 0.0006845876165127311,
+          "previousPass": false,
+          "faustOutputSha256": "31c7a1e29c5027b326c2e9f3a4093c818c87cbbe00b65778507c8a0929cc6c14",
+          "previousReferenceSha256": "511eabd72e0ee4f66f131bb4ff508f75c40652df585bc0b2cfe96b1d2717a4d8",
+          "referenceSha256": "11e95f85c292122a84bacc26e94d1517ffb1187cab4dbaaf473ee90afd67cd2a",
+          "calendarSha256": "50457fe1c51c25d82ac126d7ff21f73e14d30c1351be2cf99633a4dbec41e9dc"
+        }
+      },
+      "sourceHashes": {
+        "faust": "b7dfc36d62238f818165dac8cd4a5b8358149ca7531c117f1596502a60f00333",
+        "synthDef": "ed3b5b36e697bf741dfbae4f5fcbd74e5b8abc3ec753b2b360cef3e7653a2eff"
+      },
+      "scheduleSha256": "50457fe1c51c25d82ac126d7ff21f73e14d30c1351be2cf99633a4dbec41e9dc",
+      "outputEnergy": {
+        "reference": 4814.717477354106,
+        "faust": 4814.718126067663
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 04 Repli.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.00020499445512960255,
+          "pass": true,
+          "previousScore": 0.0014959770037675452,
+          "previousPass": true,
+          "faustOutputSha256": "351cd10e74d5f412e2d8b378f0eff5bb6eacb3674b6ff55cd339730a724dc68d",
+          "previousReferenceSha256": "a341f302d51704aa5dd8e6a75dbb1488260a77d9b36e218f3712f979d8f6f429",
+          "referenceSha256": "41fe055dd6df1c25e2bfc679dfd5275a1ead723693edaf9e438c2080b44c0285",
+          "calendarSha256": "37644ca5a7aa3bb18ebc2d067e406716dcc23b54e676f4c675861cfad9e8a1ef"
+        }
+      },
+      "sourceHashes": {
+        "faust": "691da4e3a4ff69f7c340395b9e2eaea5d954890e2b861c59f8395e56a35dd124",
+        "synthDef": "089925785b7e65eb17a93d27dc2cac2e71e82f87f0476444a2aba82a87aaaeac"
+      },
+      "scheduleSha256": "37644ca5a7aa3bb18ebc2d067e406716dcc23b54e676f4c675861cfad9e8a1ef",
+      "outputEnergy": {
+        "reference": 12850.473744266204,
+        "faust": 12850.467992182254
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 05 Dub acide.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.005429082358639613,
+          "pass": true,
+          "previousScore": 0.0054293732082345055,
+          "previousPass": true,
+          "faustOutputSha256": "b6533886e6aae13aef967f28a9b3227aa638468f2e46a1584892a2e52e46f1f9",
+          "previousReferenceSha256": "022ab658dfd679fcf289a86587af301522ff566ee15a9c602fb53bfd332a44b6",
+          "referenceSha256": "4039abd0f91a9160b80cf0e94f583ffe7f61fd50b5f18845126b9338e1483ba8",
+          "calendarSha256": "6b9c76e24b0b0218bc6b6270377b260949288cd8f833487665a498dcdc89377a"
+        }
+      },
+      "sourceHashes": {
+        "faust": "a0cda86bfc95b1dbdc3b4c0a13b9cc752bc112adbb647f5239eb6a052af28911",
+        "synthDef": "c79a75746ba1b95003e61d0d28c02869fab5bfe432c43c3d25d08e6062556371"
+      },
+      "scheduleSha256": "6b9c76e24b0b0218bc6b6270377b260949288cd8f833487665a498dcdc89377a",
+      "outputEnergy": {
+        "reference": 7317.5189789904,
+        "faust": 7317.781593664944
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 06 Robot.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.004602528025580218,
+          "pass": false,
+          "previousScore": 0.004627105588696294,
+          "previousPass": false,
+          "faustOutputSha256": "b4191ebb7997801c5aabc0ddd605a06361821e642dc1577194b554dfc819776f",
+          "previousReferenceSha256": "531e1b46b8d71e75f5555c6857736f03e54ec332158d6605251eb33bb6a85ca5",
+          "referenceSha256": "827abbf8945250d50edcc3775d3df43fc2c904859f155f0c000a61d953883b1f",
+          "calendarSha256": "d9944344eaa01e7b1d47c9129bfadd76f6d1596d8ba770e5dde23a04000dd677"
+        }
+      },
+      "sourceHashes": {
+        "faust": "c7fe51aed28f95306eaa6687e306083b4c96439a078525a2bc4b3c69e0932bf6",
+        "synthDef": "d80243307ca55aaf129cb5d2a7d93d0acf3fd0b56777cc238821927eedea0d54"
+      },
+      "scheduleSha256": "d9944344eaa01e7b1d47c9129bfadd76f6d1596d8ba770e5dde23a04000dd677",
+      "outputEnergy": {
+        "reference": 22923.297032462153,
+        "faust": 22923.308752820954
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 07 Miroir.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.001184587882433173,
+          "pass": false,
+          "previousScore": 0.0011845905929299847,
+          "previousPass": false,
+          "faustOutputSha256": "288d86a29d75fbce1b2cab6ed7a4079437c0c280bd35da10850ecc5806bc4193",
+          "previousReferenceSha256": "0d2b0efbb45815f455f95e318a66764afdae49ae636c50d72535add557c408d0",
+          "referenceSha256": "ddcf3605f4d47c0cd58ab40b361e9a10acfc5672ccee0c0a63e34e97daf70ae9",
+          "calendarSha256": "06eb9702b0ac3c58fbdc5257965e6b13e54bce0e7c1a252c1799cde24a8af46e"
+        }
+      },
+      "sourceHashes": {
+        "faust": "92e6fc60941381665dce03f6809f68a4864b17302f3e84ea2562088debcd9678",
+        "synthDef": "930d1e975760aa6b44b37a835a43cf5a72ce6896d05779a30a9fc0845ae564a1"
+      },
+      "scheduleSha256": "06eb9702b0ac3c58fbdc5257965e6b13e54bce0e7c1a252c1799cde24a8af46e",
+      "outputEnergy": {
+        "reference": 3988.7783837194747,
+        "faust": 3988.754993587154
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 08 Frein.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0006850618017066601,
+          "pass": false,
+          "previousScore": 0.0007219118080431526,
+          "previousPass": false,
+          "faustOutputSha256": "a49757f62a2932bd00b17c808ba298397dcf52f6947514684140e49c4cf88500",
+          "previousReferenceSha256": "a03ba1c7c7bcebd400061b00ec5edebef9614ec668ac1b0ef84687d5324a2495",
+          "referenceSha256": "2cf4e6fba07b9dd2fbe589328ae9cfd49ef94bc12b178ea48a3c4e67f2e99fcd",
+          "calendarSha256": "d3c2144d359f15f516a68386de616900bf4ce567c0540e8b388d90d26890790c"
+        }
+      },
+      "sourceHashes": {
+        "faust": "7f6678ba34d67798839510bb7477bf8a467c504cd0c7470de8bf213f0c43b4fe",
+        "synthDef": "d0034e253bd0a35605028f1f91fc29541e87c0d9c8984278dcfeec1c43a53313"
+      },
+      "scheduleSha256": "d3c2144d359f15f516a68386de616900bf4ce567c0540e8b388d90d26890790c",
+      "outputEnergy": {
+        "reference": 7223.2885201821955,
+        "faust": 7223.290694589286
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 09 Puzzle.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0014196186114829132,
+          "pass": false,
+          "previousScore": 0.0014196186114829132,
+          "previousPass": false,
+          "faustOutputSha256": "4f97e5ce3e7fe4d30e417be70eb2a6171bba9c1339cbe6f29dc65e0b4d06e23f",
+          "previousReferenceSha256": "051ddd6f49ac43e3423ada54a0f354e32a4de0d05053b37436f7064228593400",
+          "referenceSha256": "b98a69c2f937698e349ad0817c25771843b9a0f0d5a83821595f1e6d52fa2274",
+          "calendarSha256": "b63e1cbe606ac994aa9a47a612f97584fa7ffd09bbe9384a7d64c8ebb386e3cf"
+        }
+      },
+      "sourceHashes": {
+        "faust": "f7d9307ffa4a935b5b600f14968914f5662daf053020fc52ac5c003220f7ca2d",
+        "synthDef": "291e5a2e3ba5b837c5980aa7b2e27f295afea3f6e602ad39064ae0a89d84ec6a"
+      },
+      "scheduleSha256": "b63e1cbe606ac994aa9a47a612f97584fa7ffd09bbe9384a7d64c8ebb386e3cf",
+      "outputEnergy": {
+        "reference": 4240.831724431269,
+        "faust": 4240.869229701884
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 10 Ricochet.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0009398354964845869,
+          "pass": false,
+          "previousScore": 0.0009411725308088372,
+          "previousPass": false,
+          "faustOutputSha256": "6a1f8a4e1f4a3a72ebc6ebf9fed8686926aa32d500bb364a59f3b3116c9f6b8c",
+          "previousReferenceSha256": "2a679e425e71cc7d904d1910f0aa004497e5b37f63b2a5b6a29dcda16fe8d9f5",
+          "referenceSha256": "dd9d70cd040ed150566e7e1c8c6f283f089403b4d218ad5433b4c74f24959c7e",
+          "calendarSha256": "0d4509dfbab08240f12dc56a5d01e100ce06df312aef5d0ebe03d0b311f11c8b"
+        }
+      },
+      "sourceHashes": {
+        "faust": "44102764bf3ccda9187f7d2add0a022cf3f7aae56ba24dbcf0af1f74a87c6463",
+        "synthDef": "bffefb994292dda3eb53b6b2e0bb69eba6673999019bad1e12ccca03499149cc"
+      },
+      "scheduleSha256": "0d4509dfbab08240f12dc56a5d01e100ce06df312aef5d0ebe03d0b311f11c8b",
+      "outputEnergy": {
+        "reference": 11257.468320773365,
+        "faust": 11257.52872482684
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 11 Squelch.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.02
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0037887783931740576,
+          "pass": true,
+          "previousScore": 0.0039059520354212795,
+          "previousPass": true,
+          "faustOutputSha256": "71028404dc52784fbd7fff78499dbe97909a7c7b0f7dfa52b4c184ad17ebfba0",
+          "previousReferenceSha256": "d41e0a714d1a25fa1b72ff23312b7bc0e81ce74ac435a4da315abd96dd9a58eb",
+          "referenceSha256": "ad5010e3063ee0c794c2530713d0fc64f570e9304a6414a4403e78e4ab26f616",
+          "calendarSha256": "115a97e5257ba50e07a3dc3d847bf158dd4969518912ff48b0c10d720fd6b956"
+        }
+      },
+      "sourceHashes": {
+        "faust": "1b1f5837313f3326198808d82766bc9c21bebc22ffc06f0d778869822f3cfc12",
+        "synthDef": "7b2e5fd282e30a80f80b0bc935afbe99385cb0181e3656bb033cc99def09d4d3"
+      },
+      "scheduleSha256": "115a97e5257ba50e07a3dc3d847bf158dd4969518912ff48b0c10d720fd6b956",
+      "outputEnergy": {
+        "reference": 18187.17959678574,
+        "faust": 18173.696933484847
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 12 Gorge.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0025
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.003490693584796189,
+          "pass": false,
+          "previousScore": 0.003580644682676717,
+          "previousPass": false,
+          "faustOutputSha256": "69042000e22ad96048cdfb3407ce8670d82b16d56173e3ed1253071309f10044",
+          "previousReferenceSha256": "c0d11019f24573a74e02819f142eff77f5ea2650eafd5f8e32058d48fa1126a7",
+          "referenceSha256": "25ae2032f4f51c3c9f9b7af8e7a3688ca0c71b3e34eae6e8cd2cec56510134cd",
+          "calendarSha256": "8cae0c9434d73b650f7845bb34feed0144cae8b156d735a7c4413c5bdb8ecd15"
+        }
+      },
+      "sourceHashes": {
+        "faust": "626beb1cddb257a64a59fb9e2a8a391f3fa6f2c55b928c22186f63478d5bebe6",
+        "synthDef": "5c5788ba3035915341cdd2c5b4e21d3d38bd9ae43ff88167fb9d8824853c32bf"
+      },
+      "scheduleSha256": "8cae0c9434d73b650f7845bb34feed0144cae8b156d735a7c4413c5bdb8ecd15",
+      "outputEnergy": {
+        "reference": 2749.858008936685,
+        "faust": 2749.9620896452097
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 13 Corde.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0008062222536933187,
+          "pass": false,
+          "previousScore": 0.0008062222536933187,
+          "previousPass": false,
+          "faustOutputSha256": "5a79917d2dcf14c7b7e21ce857461780338e658bf96e3579d339f4b3ee689807",
+          "previousReferenceSha256": "bd11e1aacdce2902d9b67ca7ac44194b841db37d62936b725c99c3292505f092",
+          "referenceSha256": "d6be76d61d7a24a796c7d3a2cc463fffd4430110cdd7e8390acfbd2e784a45f8",
+          "calendarSha256": "66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9"
+        }
+      },
+      "sourceHashes": {
+        "faust": "ba579fe891d0ffb62614678992372195f434dd0e09552c4e4e9a3dd1d12d045d",
+        "synthDef": "2c2ed48a799e2ff40115246689a355864fffe89f45871794d55ac178914c4370"
+      },
+      "scheduleSha256": "66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9",
+      "outputEnergy": {
+        "reference": 7493.721438379064,
+        "faust": 7493.469607421547
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 14 Metal.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.005
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0007934470773946805,
+          "pass": true,
+          "previousScore": 0.018501900571064694,
+          "previousPass": false,
+          "faustOutputSha256": "98c522e9b2c7a741f3c276331bfcac3dddea1fe714ed5160fc6a244840630b80",
+          "previousReferenceSha256": "e70e94ace7d1a3b3a459c4762f356869600c6a6fd1152ababde19d58374b2b77",
+          "referenceSha256": "ebf9af1125386c281cb20304b79885edc0c94a292ce8ffb4df5898518f3f3074",
+          "calendarSha256": "e157646c229b10ce77c64d978920d3949e7c8a57ebc65bcb0451edc96500de1f"
+        }
+      },
+      "sourceHashes": {
+        "faust": "77b62ed6f7f33c0a1d235a38d68b80414715aa4b6f102b26056ab936248530a2",
+        "synthDef": "afe23878704243d4b757fbdf6c60a5dda3cc9c418fd802e52becd8dfdafba219"
+      },
+      "scheduleSha256": "e157646c229b10ce77c64d978920d3949e7c8a57ebc65bcb0451edc96500de1f",
+      "outputEnergy": {
+        "reference": 5357.02837084495,
+        "faust": 5357.4322233842695
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 15 Orbite.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.0024686836145597036,
+          "pass": false,
+          "previousScore": 0.08174807631046653,
+          "previousPass": false,
+          "faustOutputSha256": "c6c0aea35f25a2a102809ba3eca0a59d9f1d68799895fa461567a914040a7d74",
+          "previousReferenceSha256": "780255a01d54409a74b471f8e13227c191d26f62176a6a54638dd93f9e4854bf",
+          "referenceSha256": "67f168b49bd703f8896c4405cf0c90e3a00045d6aea93917a2e16374d3d15a64",
+          "calendarSha256": "f5bcbca9b46ebf308a0dbd65ee246d4532b006b46268e60264899d29a87ff094"
+        }
+      },
+      "sourceHashes": {
+        "faust": "bf65e50c22a46ecfb57ae59768a8bd90ed8349330f1ab0a8318d8c2e48e2ec52",
+        "synthDef": "d342d1ef4c6961ab949734072a7d9a87e58f79aebba66c8df5241fd1d1539840"
+      },
+      "scheduleSha256": "f5bcbca9b46ebf308a0dbd65ee246d4532b006b46268e60264899d29a87ff094",
+      "outputEnergy": {
+        "reference": 11984.531486475911,
+        "faust": 11984.578030186214
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 17 Pixels.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.005087366640551314,
+          "pass": false,
+          "previousScore": 0.31584787488117233,
+          "previousPass": false,
+          "faustOutputSha256": "7c4de813b637fc53b43c0d351ff266a50f62fde4d5c2e18f2948e41a8b7f025a",
+          "previousReferenceSha256": "67805a5747a8dc48050644b33d41a590524e4269d2d09706b63e69c57575729e",
+          "referenceSha256": "43141ace34483fe7b28e206998bcd66e09422c8d845dd0c1a364023a990bc511",
+          "calendarSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d"
+        }
+      },
+      "sourceHashes": {
+        "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+        "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743"
+      },
+      "scheduleSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d",
+      "outputEnergy": {
+        "reference": 19991.66055859114,
+        "faust": 19991.558504582325
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 18 Hangar.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "macro-joint": {
+          "score": 0.00014776584109404584,
+          "pass": true,
+          "previousScore": 0.0001477658388543938,
+          "previousPass": true,
+          "faustOutputSha256": "0acb82d0fc2af2995ff1163e9e3894c292752ab1fec746792c345c42d88227c2",
+          "previousReferenceSha256": "dc7ba00eeda090c493c8d3ebc8fc2a6706c11158adb8d943ef856e3a1bdb0282",
+          "referenceSha256": "38d673e8e06a17f80ed70a9f58bd5321391726ede7c80277624c115bbba3109d",
+          "calendarSha256": "43624668556a7b30623bb3826e6231461b3500b0fca1b5b49f755ceb851f9d86"
+        }
+      },
+      "sourceHashes": {
+        "faust": "5619659674981aae26a1954da0031be8a38652dc9b9e92da42212f3a4d387696",
+        "synthDef": "4eecfb7754afe6f4773dfe70728fce71e62d0ceed6e5165a133044bb12ea71eb"
+      },
+      "scheduleSha256": "43624668556a7b30623bb3826e6231461b3500b0fca1b5b49f755ceb851f9d86",
+      "outputEnergy": {
+        "reference": 7318.868247168389,
+        "faust": 7318.855780254912
+      }
+    }
+  ],
+  "referenceTiming": {
+    "policy": "Commandes de contrôle NRT au milieu du bloc visé (index * 64 + 32) / 48000, puisque SC_World.cpp applique les bundles <= nextTime avant World_Run.",
+    "upstream": "supercollider/supercollider Version-3.14.1 server/scsynth/SC_World.cpp:687-718",
+    "upstreamBlob": "25682d4997de10c0333a5b409f3b74a89674ea3a",
+    "test": "In.kr(7) -> K2A, 1500 blocs, tolérance float32 2e-6; 17 blocs déplacés avant, aucun après; maximum avant 0.00152613248, après 2.35182556e-7",
+    "faustOutputsUnchanged": true,
+    "staticRendersUnchanged": true
+  },
+  "previousEvidenceSha256": "dda0454543bbe67afdafbaa3722ba8801744b37879b6541929fcc37b2e6f4191",
+  "previousEvidenceCommit": "996afd7b4ae552e337fbe257d6017bbcbfc657af",
+  "correctedHistoricalEvidenceSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+}

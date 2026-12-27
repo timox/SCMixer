@@ -210,7 +210,7 @@ inline QString pointId(const QJsonObject &lane, int at)
     if (at == 256)
         return "entry:" + lane["id"].toString();
     if (at > 256) {
-        for (const auto &band : lane["bands"].toArray())
+        for (const QJsonValue band : lane["bands"].toArray())
             if (at == 256 + band["bus"].toInt())
                 return "entry:" + band["id"].toString();
     } else if (at >= 0 && at < lane["ops"].toArray().size()) {
@@ -227,7 +227,7 @@ inline int pointIndex(const QJsonObject &lane, const QString &id)
         return -1;
     if (id == pointId(lane, 256))
         return 256;
-    for (const auto &band : lane["bands"].toArray()) {
+    for (const QJsonValue band : lane["bands"].toArray()) {
         const int at = 256 + band["bus"].toInt();
         if (pointId(lane, at) == id)
             return at;
