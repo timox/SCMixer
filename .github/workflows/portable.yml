@@ -98,6 +98,8 @@ jobs:
           $env:PYTHONPATH = (Resolve-Path fc).Path
           & $env:PORTABLE_PYTHON -B -m unittest discover -s experiments/qt-faust/portable -p test_bind_direct.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_faust.py win-bench/tools.json fc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Construire puis tester la console
         id: build
         shell: cmd

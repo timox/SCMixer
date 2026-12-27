@@ -14,29 +14,7 @@ import sys
 import tempfile
 
 
-def verify_faust_ui(info, translation):
-    """Check the compiled descriptor against the translator's physical-control contract."""
-    if (info["inputs"], info["outputs"]) != (2, 2):
-        raise ValueError("Faust compiler reported non-stereo I/O")
-
-    def sliders(items):
-        for item in items:
-            if "items" in item:
-                yield from sliders(item["items"])
-            elif item["type"] == "hslider":
-                yield item
-            else:
-                raise ValueError(f"Unexpected Faust UI element: {item['type']}")
-
-    controls = list(sliders(info["ui"]))
-    if len(controls) != len(translation.controls) or {c["label"] for c in controls} != set(translation.controls):
-        raise ValueError("Faust UI controls differ from the translated physical slots")
-    for item in controls:
-        spec = translation.controls[item["label"]]
-        for descriptor, upstream in (("min", "min"), ("max", "max"), ("init", "default")):
-            # Faust's JSON prints decimal values at limited precision.
-            if not math.isclose(item[descriptor], spec[upstream], rel_tol=1e-6, abs_tol=1e-7):
-                raise ValueError(f"Faust UI differs for {item['label']}/{descriptor}")
+from faust_ui import verify_faust_ui
 
 
 def main():
@@ -151,7 +129,7 @@ def main():
                             result["faustError"] = build.stderr
                         else:
                             info = json.loads(dsp.with_suffix(".dsp.json").read_text())
-                            verify_faust_ui(info, translation)
+                            verify_faust_ui(info, translation.inputs, translation.outputs, translation.controls)
                             result["faustCompiled"] = True
                 except (codegen.TranslationError, ValueError) as error:
                     result["translationError"] = str(error)
