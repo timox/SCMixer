@@ -39,7 +39,9 @@ const line = z.string().regex(/^(0|[1-9]\d{0,2})$/);
 // d'une surface ; dans un panneau, ils suivent sa tranche et le vumètre mesure après le traitement.
 const elementKey = z.string().regex(/^#[1-9]\d{0,2}$/);
 const laneKey = z.string().regex(/^[so](0|[1-9]\d{0,2})$/);
-const meterShapes = ['bars', 'leds', 'needle'];
+const meterShapes = ['bars', 'leds', 'needle', 'numeric'];
+const pointKey = name(1024).regex(/^(end|(?:op|entry):.+)$/u);
+const stackKey = name(1030).regex(/^(level|mix|step:.+|probe:(?:end|(?:op|entry):.+))$/u);
 const elements = (width) => {
   const span = z.tuple([z.int().min(1).max(width), z.int().min(1).max(8)]).optional();
   const trimmed = (max) => name(max).refine((s) => s.trim() === s);
@@ -50,13 +52,13 @@ const elements = (width) => {
       z.strictObject({
         kind: z.literal('spectrogram'),
         lane: laneKey.optional(),
-        at: z.int().min(-1).max(511).optional(),
+        at: pointKey.optional(),
         span,
       }),
       z.strictObject({
         kind: z.literal('meter'),
         lane: laneKey.optional(),
-        at: z.int().min(-1).max(511).optional(),
+        at: pointKey.optional(),
         shape: z.enum(meterShapes).optional(),
         span,
       }),
@@ -147,10 +149,8 @@ const brickSchema = z.strictObject({
   theme: z
     .strictObject({ name: name(48), font: name(96), accent: color, surface: color, text: color, track: color })
     .optional(),
-  stacks: z.record(blockKey, z.array(z.string().regex(/^(level|mix|step\d+|probe-?\d+)$/)).max(512)).optional(),
-  probeModes: z
-    .record(laneKey, z.record(z.string().regex(/^(-1|0|[1-9]\d{0,2})$/), z.enum(['spectrogram', 'spectrum', 'meter'])))
-    .optional(),
+  stacks: z.record(blockKey, z.array(stackKey).max(512)).optional(),
+  probeModes: z.record(laneKey, z.record(pointKey, z.enum(['spectrogram', 'spectrum', 'meter']))).optional(),
   knob: z.enum(knobs).optional(),
   fader: z.enum(faders).optional(),
   switch: z.enum(switches).optional(),
@@ -197,11 +197,9 @@ const brickSchema = z.strictObject({
   labels: z.record(familyKey, name(48)).optional(),
   // Forme d'un seul réglage, par clé du catalogue ; les autres suivent leur traitement (dsp) ou la maquette.
   shapes: z.record(familyKey, z.enum([...new Set([...knobs, ...faders, ...switches])])).optional(),
-  // Moments mesurés par les sondes de chaque couloir : rang de l'opération du graphe après laquelle mesurer, ou -1
-  // pour la fin du couloir (choix par défaut). Une liste vide retire les spectres du couloir.
-  probes: z
-    .record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(z.int().min(-1).max(511)).max(MAX_PROBES + 1))
-    .optional(),
+  // Moments mesurés : identifiant stable de l'étape ou de l'entrée, ou end pour la fin du couloir.
+  // Une liste vide retire les spectres du couloir.
+  probes: z.record(z.string().regex(/^[so](0|[1-9]\d{0,2})$/), z.array(pointKey).max(MAX_PROBES + 1)).optional(),
   control: controlSchema.optional(),
   // Titre et couleur d'une bande, d'un bus ou d'une sortie, couleur d'une tranche (son titre reste dans columnLabels).
   blocks: z
@@ -445,6 +443,20 @@ const measurable = (op) =>
   (op.kind === 'laneTap' && !!op.sumId) ||
   (op.kind !== 'laneSplit' && Boolean(op.family));
 
+// Identité d'une sonde, indépendante de l'ordre des opérations et de la numérotation des bus du compilateur.
+const operationPoint = (op) => 'op:' + (op.sumId ?? op.id);
+function pointIds(lane, host) {
+  const points = new Map([['end', 0]]);
+  if (lane.kind !== 'source' || host) points.set('entry:' + lane.id, 0);
+  for (const band of lane.bands ?? []) points.set('entry:' + band.id, band.bus);
+  for (const op of lane.ops.filter(measurable)) {
+    const id = operationPoint(op);
+    if (!(op.sumId ?? op.id) || points.has(id)) fail('Identifiant de mesure absent ou ambigu : ' + id);
+    points.set(id, op.bus);
+  }
+  return points;
+}
+
 /** Mesures en cours de couloir : spectres choisis (probes) et vumètres ajoutés, comptés une fois par moment. */
 function checkProbes(graph, style) {
   let total = 0;
@@ -461,18 +473,23 @@ function checkProbes(graph, style) {
   const measured = Object.entries(style.dsp ?? {}).filter(([, brick]) => meters(brick.elements).length);
   const placed = Object.values(style.pages ?? {}).flatMap((page) => meters(page.elements));
   for (const [key, lane] of lanes) {
+    const available = pointIds(lane, graph.host);
     const points = new Set(style.probes?.[key] ?? []);
-    for (const { lane: shown, at = -1 } of placed) if (shown === key) points.add(at);
-    for (const [family] of measured) lane.ops.forEach((op, i) => op.family === family && points.add(i));
-    points.delete(-1);
-    for (const point of points)
-      if (
-        !(point === 256 && (lane.kind !== 'source' || graph.host)) &&
-        !lane.bands?.some((b) => 256 + b.bus === point) &&
-        (!lane.ops[point] || !measurable(lane.ops[point]))
-      )
-        fail(`« ${lane.name} » · aucun traitement à mesurer au rang ${point}.`);
+    for (const { lane: shown, at = 'end' } of placed) if (shown === key) points.add(at);
+    for (const [family] of measured)
+      for (const op of lane.ops) if (op.family === family) points.add(operationPoint(op));
+    for (const point of [...points, ...Object.keys(style.probeModes?.[key] ?? {})])
+      if (!available.has(point)) fail(`« ${lane.name} » · point de mesure absent : ${point}.`);
+    points.delete('end');
     total += points.size;
+    for (const [block, bus] of [[key, 0], ...(lane.bands ?? []).map((b, i) => [key + '.b' + i, b.bus])]) {
+      const steps = new Set(lane.ops.filter((op) => op.family && op.bus === bus).map((op) => 'step:' + op.id));
+      for (const item of style.stacks?.[block] ?? []) {
+        if (item === 'mix' || item === 'level' || steps.has(item)) continue;
+        if (item.startsWith('probe:') && available.get(item.slice(6)) === bus) continue;
+        fail('Élément de tranche absent : ' + item);
+      }
+    }
   }
   if (total > MAX_PROBES)
     fail(`Le portable accepte ${MAX_PROBES} mesures en cours de couloir au plus (${total} demandées).`);
@@ -498,7 +515,6 @@ export function laneLayout(graph, bricks, saved = [], omitted = []) {
     probeModes = {};
   let count = 0;
   const lanes = lanesByKey(graph);
-  // 0..255 désignent des opérations. 256 + bus désigne une entrée, avant son premier traitement.
   // Deux identifiants peuvent désigner le même signal (entrée et premier étage).
   // Garder l’historique dans ce cas et signaler le doublon au lieu de changer son affichage.
   const ordered = [...saved].sort((a, b) => Number(b.mode === 'history') - Number(a.mode === 'history'));
@@ -509,20 +525,25 @@ export function laneLayout(graph, bricks, saved = [], omitted = []) {
       const band = lane.bands?.find((b) => b.id === owner);
       if (!band && owner !== lane.id) continue;
       const bus = band?.bus ?? 0;
-      let at =
+      const op =
         step === 'entry'
-          ? band || lane.kind !== 'source'
-            ? 256 + bus
-            : lane.ops.findIndex((op) => op.kind === 'input')
-          : lane.ops.findIndex((op) => op.bus === bus && (op.id === step || op.sumId === step) && measurable(op));
+          ? !band && lane.kind === 'source' && !graph.host
+            ? lane.ops.find((op) => op.kind === 'input')
+            : undefined
+          : lane.ops.find((op) => op.bus === bus && (op.id === step || op.sumId === step) && measurable(op));
+      const entry = step === 'entry' && (band || lane.kind !== 'source' || graph.host);
       if (
-        at < 0 ||
+        (!entry && !op) ||
         (channels && channels !== 'all' && (channels.first !== 1 || channels.width !== Math.min(2, lane.width)))
       )
         break;
-      if (['mix', 'output.mix'].includes(lane.ops[at]?.family) && at === lane.ops.length - 1) at = -1;
+      const at = entry
+        ? 'entry:' + owner
+        : ['mix', 'output.mix'].includes(op.family) && op === lane.ops.at(-1)
+          ? 'end'
+          : operationPoint(op);
       if (probeModes[key]?.[at]) break;
-      const list = (probes[key] ??= [-1]);
+      const list = (probes[key] ??= ['end']);
       if (!list.includes(at)) {
         if (count >= MAX_PROBES) break;
         list.push(at);

@@ -1399,20 +1399,20 @@ private:
         int count = 0;
         for (int i = 0; i < lanes.size(); ++i) {
             const auto key = Mixer::blockKey(lanes, i);
-            QSet<int> points;
-            for (const int at : document.probes(key))
+            QSet<QString> points;
+            for (const auto &at : document.probes(key))
                 points << at;
             const auto dsp = ui["dsp"].toObject();
             const auto ops = lanes.at(i)["ops"].toArray();
             for (int op = 0; op < ops.size(); ++op)
                 for (const auto &element : dsp[ops.at(op)["family"].toString()]["elements"].toObject())
                     if ((kindOf(element) == "meter" || kindOf(element) == "spectrogram"))
-                        points << op;
+                        points << Mixer::pointId(lanes.at(i).toObject(), op);
             for (const QJsonValue page : ui["pages"].toObject())
                 for (const QJsonValue element : page["elements"].toObject())
                     if ((kindOf(element) == "meter" || kindOf(element) == "spectrogram") && element["lane"] == key)
-                        points << element["at"].toInt(-1);
-            points.remove(-1);
+                        points << element["at"].toString("end");
+            points.remove("end");
             count += int(points.size());
         }
         return count;
@@ -1567,10 +1567,10 @@ private:
         if (MaquetteDocument::isPage(grid.id)) {
             QList<std::pair<QString, QString>> moments;
             for (const auto &moment : momentsOf(known["lane"].toString()))
-                moments << std::pair{moment.name, QString::number(moment.op)};
-            pickList(into, tr("À quel moment mesurer ?"), "maquette-element-at", moments,
-                     QString::number(known["at"].toInt(-1)), [this, id = grid.id, key = caption](const QString &at) {
-                         document.editCaption(id, key, "at", at == "-1" ? QJsonValue() : QJsonValue(at.toInt()));
+                moments << std::pair{moment.name, moment.point};
+            pickList(into, tr("À quel moment mesurer ?"), "maquette-element-at", moments, known["at"].toString("end"),
+                     [this, id = grid.id, key = caption](const QString &at) {
+                         document.editCaption(id, key, "at", at == "end" ? QJsonValue() : QJsonValue(at));
                          checkMeasures();
                      });
         } else
@@ -1578,8 +1578,9 @@ private:
         if (kindOf(known) == "spectrogram")
             return;
         auto *row = new QHBoxLayout;
-        for (const auto &[value, name] : {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")},
-                                          std::pair{"needle", tr("Aiguilles")}}) {
+        for (const auto &[value, name] :
+             {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")}, std::pair{"needle", tr("Aiguilles")},
+              std::pair{"numeric", tr("Numérique")}}) {
             auto *button = choice(name, known["shape"].toString("bars") == value,
                                   [this, id = grid.id, key = caption, value = QString(value)] {
                                       document.editCaption(id, key, "shape", value == "bars" ? QJsonValue() : value);
@@ -2783,7 +2784,7 @@ private:
     struct Moment
     {
         int op = -1;
-        QString name, sign;
+        QString name, sign, point;
     };
     QList<Moment> momentsOf(const QString &key) const
     {
@@ -2795,10 +2796,11 @@ private:
             const auto ops = lanes.at(i)["ops"].toArray();
             const auto bands = lanes.at(i)["bands"].toArray();
             if (lanes.at(i)["kind"] != "source" || setup.graph.contains("host"))
-                list << Moment{256, tr("Entrée du couloir"), "entry"};
+                list << Moment{256, tr("Entrée du couloir"), "entry", Mixer::pointId(lanes.at(i).toObject(), 256)};
             for (const QJsonValue band : bands)
                 list << Moment{256 + band["bus"].toInt(), tr("%1 · Entrée").arg(band["name"].toString()),
-                               "entry/" + QString::number(band["bus"].toInt())};
+                               "entry/" + QString::number(band["bus"].toInt()),
+                               Mixer::pointId(lanes.at(i).toObject(), 256 + band["bus"].toInt())};
             QHash<QString, int> seen;
             for (int index = 0; index < ops.size(); ++index) {
                 const auto op = ops.at(index).toObject();
@@ -2816,10 +2818,11 @@ private:
                 for (const auto &band : bands)
                     if (band.toObject()["bus"] == op["bus"] && op["bus"].toInt())
                         name = band.toObject()["name"].toString() + " · " + name;
-                list << Moment{index, name, QString("%1/%2").arg(id).arg(rank)};
+                list << Moment{index, name, QString("%1/%2").arg(id).arg(rank),
+                               Mixer::pointId(lanes.at(i).toObject(), index)};
             }
             const bool mix = lanes.at(i)["kind"] == "source" && !setup.graph.contains("host");
-            list << Moment{-1, mix ? tr("Fin, après le Mix") : tr("Fin du couloir"), "end"};
+            list << Moment{-1, mix ? tr("Fin, après le Mix") : tr("Fin du couloir"), "end", "end"};
         }
         return list;
     }
@@ -2831,8 +2834,8 @@ private:
         for (const auto &moment : moments) {
             auto *box = new QCheckBox(moment.name);
             box->setObjectName(QString("maquette-measure-%1").arg(moment.op));
-            box->setChecked(chosen.contains(moment.op));
-            connect(box, &QCheckBox::toggled, this, [this, key, op = moment.op](bool on) {
+            box->setChecked(chosen.contains(moment.point));
+            connect(box, &QCheckBox::toggled, this, [this, key, op = moment.point](bool on) {
                 auto points = document.probes(key);
                 points.removeAll(op);
                 if (on)
@@ -2849,7 +2852,7 @@ private:
                 mode->addItem(tr("Spectrographe"), "spectrogram");
                 mode->addItem(tr("Spectre instantané"), "spectrum");
                 mode->addItem(tr("Vumètre"), "meter");
-                const auto at = QString::number(moment.op);
+                const auto at = moment.point;
                 mode->setCurrentIndex(mode->findData(document.ui()["probeModes"][key][at].toString()));
                 connect(mode, &QComboBox::activated, this, [this, key, at, mode] {
                     document.editUi([&](QJsonObject &ui) {
@@ -2876,20 +2879,20 @@ private:
             into->addLayout(row);
         }
         // Lanes of the same kind that have at least one of these moments.
-        QMap<QString, QList<int>> others;
+        QMap<QString, QStringList> others;
         QSet<QString> signs;
         for (const auto &moment : moments)
-            if (chosen.contains(moment.op))
+            if (chosen.contains(moment.point))
                 signs << moment.sign;
         const auto lanes = setup.graph["lanes"].toArray();
         for (int i = 0; i < lanes.size(); ++i) {
             const auto other = Mixer::blockKey(lanes, i);
             if (other == key || other[0] != key[0])
                 continue;
-            QList<int> points;
+            QStringList points;
             for (const auto &moment : momentsOf(other))
                 if (signs.contains(moment.sign))
-                    points << moment.op;
+                    points << moment.point;
             others[other] = points;
         }
         if (others.isEmpty())
@@ -2900,12 +2903,12 @@ private:
         connect(all, &QPushButton::clicked, this, [this, others] { measureAt(others); });
         into->addWidget(all);
     }
-    void measureAt(const QMap<QString, QList<int>> &points)
+    void measureAt(const QMap<QString, QStringList> &points)
     {
         // The document refuses a choice that is too long for the portable and stays as it was.
         const bool same = std::all_of(points.keyBegin(), points.keyEnd(), [&](const QString &key) {
             const auto now = document.probes(key), wanted = points[key];
-            return QSet<int>(now.begin(), now.end()) == QSet<int>(wanted.begin(), wanted.end());
+            return QSet<QString>(now.begin(), now.end()) == QSet<QString>(wanted.begin(), wanted.end());
         });
         if (!document.setProbes(points) && !same)
             tooManyMeasures();

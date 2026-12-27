@@ -60,8 +60,10 @@ void splitFirstStrip(QJsonObject &model)
     step["bus"] = 1;
     ops[first] = step;
     step["bus"] = 2;
+    step["id"] = step["id"].toString() + "-band2";
     ops.append(step);
     ops.append(QJsonObject{{"kind", "laneSum"},
+                           {"id", "split-first-strip-sum"},
                            {"bus", 0},
                            {"left", 1},
                            {"right", 2},
@@ -711,6 +713,7 @@ private slots:
         eqStep["bus"] = 1;
         ops[eqOp] = eqStep;
         ops.append(QJsonObject{{"kind", "laneSum"},
+                               {"id", "split-first-strip-sum"},
                                {"bus", 0},
                                {"left", 1},
                                {"right", 2},
@@ -718,6 +721,7 @@ private slots:
         const int sum = int(ops.size()) - 1;
         // A filter whose cutoff (0..1) follows minHz and maxHz, as described by the engine.
         ops.append(QJsonObject{{"kind", "hpHPF"},
+                               {"id", "band-conversion-filter"},
                                {"bus", 0},
                                {"family", "hp"},
                                {"familyName", "Passe-haut"},
@@ -1471,9 +1475,9 @@ private slots:
         auto *editor = window.editor;
         editor->document.editUi([](QJsonObject &ui) {
             ui = QJsonDocument::fromJson(
-                     "{\"probe\":\"spectrum\",\"probes\":{\"s0\":[257]},\"probeModes\":{\"s0\":{\"257\":"
+                     "{\"probe\":\"spectrum\",\"probes\":{\"s0\":[\"entry:b0\"]},\"probeModes\":{\"s0\":{\"entry:b0\":"
                      "\"spectrogram\"}},\"pages\":{\"0\":{\"elements\":{\"#1\":{\"kind\":\"spectrogram\",\"lane\":"
-                     "\"s0\",\"at\":257}}}},\"stacks\":{\"s0.b0\":[\"level\",\"probe257\"]}}")
+                     "\"s0\",\"at\":\"entry:b0\"}}}},\"stacks\":{\"s0.b0\":[\"level\",\"probe:entry:b0\"]}}")
                      .object();
         });
         editor->undo();
@@ -1498,7 +1502,7 @@ private slots:
             if (action->text() == "Descendre")
                 action->trigger();
         menu->close();
-        QCOMPARE(editor->document.ui().value("stacks")["s0.b0"][0].toString(), QString("probe257"));
+        QCOMPARE(editor->document.ui().value("stacks")["s0.b0"][0].toString(), QString("probe:entry:b0"));
         QVERIFY(!editor->document.ui()["stacks"].toObject().contains("s0.b1"));
     }
 
@@ -1964,7 +1968,7 @@ private slots:
         for (int i = 0; i < ops.size(); ++i)
             if (ops[i]["family"] == vcf)
                 at = i;
-        QVERIFY(document.setProbes({{"s0", {at, -1}}}));
+        QVERIFY(document.setProbes({{"s0", {Mixer::pointId(portableGraph()["lanes"][0].toObject(), at), "end"}}}));
         editor->undo();
         editor->redo();
         QTRY_VERIFY(editor->surface()->pointScope[0]);
@@ -2004,6 +2008,10 @@ private slots:
         lanes->setCurrentIndex(lanes->findData("o0"));
         emit lanes->activated(lanes->currentIndex());
         QTRY_COMPARE(editor->surface()->laneMeters[4].size(), 1);
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-numeric"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-numeric")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Numeric));
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("numeric"));
     }
 
     // The surface moves the controls, and follows them.
@@ -2052,7 +2060,7 @@ private slots:
         QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
         QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
         // A meter keeps its drawing in a cell of any shape.
-        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle})
+        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric})
             for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);
@@ -2160,7 +2168,8 @@ private slots:
         QTRY_VERIFY(window.preview->findChild<QCheckBox *>(name));
         QVERIFY(window.preview->findChild<QCheckBox *>("maquette-measure--1")->isChecked());
         window.preview->findChild<QCheckBox *>(name)->click();
-        QCOMPARE(document.probes("s0"), (QList<int>{-1, at}));
+        QCOMPARE(document.probes("s0"),
+                 (QStringList{"end", Mixer::pointId(portableGraph()["lanes"][0].toObject(), at)}));
         QTRY_COMPARE(editor->surface()->pointScope.size(), 1);
         QVERIFY(editor->surface()->scope[0]);
         // The end can be left out.
@@ -2176,9 +2185,9 @@ private slots:
         editor->surface()->feedPoint(3, {});
         editor->surface()->feed(0, {});
         // Too many measures are refused.
-        QList<int> many;
+        QStringList many;
         for (int i = 0; i < 33; ++i)
-            many << i;
+            many << "op:" + QString::number(i);
         QVERIFY(!document.setProbes({{"s0", many}}));
     }
 
@@ -2191,9 +2200,11 @@ private slots:
             auto lanes = graph["lanes"].toArray();
             auto lane = lanes[0].toObject();
             auto ops = lane["ops"].toArray();
-            const auto step = ops[opOf(portableGraph(), 0, eq)];
-            for (int i = 0; i < 33; ++i)
+            auto step = ops[opOf(portableGraph(), 0, eq)].toObject();
+            for (int i = 0; i < 33; ++i) {
+                step["id"] = "limit-" + QString::number(i);
                 ops.append(step);
+            }
             lane["ops"] = ops;
             lanes[0] = lane;
             graph["lanes"] = lanes;
@@ -2206,9 +2217,9 @@ private slots:
             said = text;
         };
         const int first = int(portableGraph()["lanes"][0]["ops"].toArray().size());
-        QList<int> points;
+        QStringList points;
         for (int i = 0; i < 32; ++i)
-            points << first + i;
+            points << "op:limit-" + QString::number(i);
         QVERIFY(document.setProbes({{"s0", points}}));
         const auto kept = document.layout();
         editor->choose({MaquettePick::Strip, "0"});
@@ -3022,7 +3033,7 @@ private slots:
         for (const QJsonValue op : ops)
             if (const auto family = op["family"].toString(); !family.isEmpty())
                 document.moveTo(family, 1);
-        QVERIFY(document.setProbes({{"s0", QList<int>{}}}));
+        QVERIFY(document.setProbes({{"s0", QStringList{}}}));
         editor->undo();
         editor->redo();
         QTRY_COMPARE(editor->surface()->blocksOf(0).size(), all - 1);

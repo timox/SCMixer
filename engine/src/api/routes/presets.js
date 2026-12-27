@@ -36,6 +36,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
   const changed = (id, removed) =>
     engine.emit('presets.changed', removed ? { id, revision: ++revision, removed } : { id, revision: ++revision });
   const revisionOf = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  // Nouveau contrat de maquette : les anciennes références positionnelles ne sont pas reprises.
+  const modelRevision = (preset) => revisionOf(['stable-maquette-v1', preset]);
   function layoutFor(id, revision) {
     const saved = presets.mixerLayout(id);
     return saved?.revision === revision
@@ -104,7 +106,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     route((req, res) => {
       const preset = presets.get(req.params.id);
       assertStandalone(preset);
-      const revision = revisionOf(preset);
+      const revision = modelRevision(preset);
       res.json({ ...portableModel(preset), revision });
     }),
   );
@@ -113,7 +115,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     '/presets/:id/mixer-preview',
     route((req, res) => {
       const preset = presets.get(req.params.id);
-      const revision = revisionOf(preset);
+      const revision = modelRevision(preset);
       res.json({ ...portableReview(preset.content), revision });
     }),
   );
@@ -156,7 +158,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     if (standaloneOnly) assertStandalone(preset);
     if (!preset.content.outputDestinations && preset.content.deliveryTarget !== 'vst3')
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
-    const revision = revisionOf(preset);
+    const revision = modelRevision(preset);
     const review = portableReview(preset.content);
     const bricks = review.portable && graphCatalog(review.portable);
     const stored = layoutFor(preset.id, revision);
@@ -166,6 +168,10 @@ export function registerPresetRoutes(api, engine, presets, github) {
     const proposal = bricks && laneLayout(review.portable, bricks, preset.probes, omittedMeasures);
     const layout = bricks && (stored.layoutRevision ? migrateLayout(stored.layout, bricks, review.portable) : proposal);
     const saved = bricks ? { ...stored, layout } : stored;
+    if (stored.layoutRevision && bricks) {
+      const { executable: _executable, ...draft } = saved;
+      validatePortableLayout(review.portable, bricks, parse(LayoutSave, draft, 'Maquette enregistrée'));
+    }
     return {
       preset,
       saved,
@@ -208,9 +214,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
     checkLayoutRevision(request, saved);
     if (!saved.layoutRevision)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Enregistrez la maquette avant de demander son export.');
-    const draft = parse(LayoutSave, model.maquette, 'Maquette enregistrée');
+    const draft = model.maquette;
     const graph = compiled(model);
-    validatePortableLayout(graph, model.bricks, draft);
     return {
       format: 'scmixer.mixer.v3',
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3' }),

@@ -1286,8 +1286,11 @@ public:
 class Meter : public QWidget
 {
 public:
-    enum Style { Bars, Leds, Needle };
-    static Style styleOf(const QString &name) { return name == "leds" ? Leds : name == "needle" ? Needle : Bars; }
+    enum Style { Bars, Leds, Needle, Numeric };
+    static Style styleOf(const QString &name)
+    {
+        return name == "leds" ? Leds : name == "needle" ? Needle : name == "numeric" ? Numeric : Bars;
+    }
 
 private:
     Colors colors;
@@ -1296,7 +1299,8 @@ private:
     int hold[2]{}, clips = 0;
     static constexpr int marks[]{0, -6, -12, -24, -36, -48, -60};
     static double unit(double db) { return std::clamp((db + 60) / 60, 0., 1.); }
-    static double position(double v) { return unit(20 * std::log10(std::max(1e-6, v))); }
+    static double decibels(double v) { return 20 * std::log10(std::max(1e-6, v)); }
+    static double position(double v) { return unit(decibels(v)); }
     QColor zone(double at) const { return at > .95 ? colors.danger : at > .8 ? colors.warn : colors.ok; }
     // Lying down when its cells are wider than high.
     bool flat() const { return width() > height() * 3 / 2; }
@@ -1405,13 +1409,64 @@ private:
             p.drawText(face.adjusted(4, 2, -4, -2), Qt::AlignLeft | Qt::AlignTop, c ? tr("D") : tr("G"));
         }
     }
+    // The existing level and held-peak states, expressed in dBFS.
+    // No new measurement, averaging or hold counter.
+    void paintNumbers(QPainter &p, const QRect &area)
+    {
+        const auto display = [](double value) {
+            if (value <= 0)
+                return QStringLiteral("−∞");
+            if (value < 1e-6)
+                return QStringLiteral("≤−120");
+            return QString::number(decibels(value), 'f', 1);
+        };
+        const QRect face = area.adjusted(2, 2, -2, -2);
+        if (face.width() <= 0 || face.height() <= 0)
+            return;
+        p.save();
+        p.setClipRect(face);
+        p.fillRect(face, colors.inset);
+        const auto font = small();
+        p.setFont(font);
+        const int row = face.height() / 3;
+        const int label = std::min(face.width() / 3, 32);
+        const int column = (face.width() - label) / 2;
+        const auto cell = [&](int c, int r) {
+            const int start = c == 0 ? 0 : label + (c - 1) * column;
+            return QRect(face.left() + start + 1, face.top() + r * row, (c == 0 ? label : column) - 2, row);
+        };
+        p.setPen(colors.muted);
+        p.drawText(cell(0, 0), Qt::AlignCenter, tr("dBFS"));
+        p.drawText(cell(1, 0), Qt::AlignCenter, tr("Niveau"));
+        p.drawText(cell(2, 0), Qt::AlignCenter, tr("Crête"));
+        for (int c = 0; c < 2; ++c) {
+            p.setPen(colors.muted);
+            p.drawText(cell(0, c + 1), Qt::AlignCenter, c ? tr("D") : tr("G"));
+            auto digits = font;
+            digits.setStyleHint(QFont::Monospace);
+            digits.setBold(true);
+            p.setFont(digits);
+            p.setPen(zone(position(level[c])));
+            p.drawText(cell(1, c + 1), Qt::AlignRight | Qt::AlignVCenter, display(level[c]));
+            p.setPen(colors.text);
+            p.drawText(cell(2, c + 1), Qt::AlignRight | Qt::AlignVCenter, display(held[c]));
+            p.setFont(font);
+        }
+        p.restore();
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setFont(small());
         const auto foot = counter();
-        const QRect area = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
-        style == Needle ? paintNeedles(p, area) : paintBars(p, area);
+        const QRect area
+            = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
+        if (style == Numeric)
+            paintNumbers(p, area);
+        else if (style == Needle)
+            paintNeedles(p, area);
+        else
+            paintBars(p, area);
         p.setPen(clips ? colors.danger : colors.muted);
         p.drawText(foot, Qt::AlignCenter, QString::number(clips));
     }
@@ -1422,8 +1477,11 @@ private:
             update();
         }
     }
-    QSize sizeHint() const override { return {52, 160}; }
-    QSize minimumSizeHint() const override { return style == Needle ? QSize(72, 72) : QSize(18, 24); }
+    QSize sizeHint() const override { return style == Numeric ? QSize(156, 80) : QSize(52, 160); }
+    QSize minimumSizeHint() const override
+    {
+        return style == Numeric ? QSize(128, 62) : style == Needle ? QSize(72, 72) : QSize(18, 24);
+    }
 
 public:
     explicit Meter(const Colors &palette, Style drawn = Bars)
