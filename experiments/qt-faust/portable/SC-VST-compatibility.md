@@ -159,3 +159,48 @@ les mesures de coût par cible, et le raccordement des trois contrôles
 de transport à l'hôte réel dans le générateur et le moteur Faust communs.
 Le test ne transforme pas les contrôles de transport en boutons de
 l'atelier. Un seul plan et une seule chaîne Faust restent requis.
+
+## Transport évolutif (troisième scénario)
+
+Le banc existant ajoute un scénario `phase-sweep`, inclus par défaut avec les
+deux scénarios statiques (`--scenario static` ou `--scenario phase-sweep`
+permettent de sélectionner les essais). Le signal et les paramètres des
+presets, la fréquence, le bloc et les seuils restent identiques. La phase
+normalisée progresse de 0 à 1 sur quatre temps à 140 BPM et se replie :
+1 500 valeurs physiques float32, une par bloc de 64 échantillons, pendant
+2 s à 48 kHz. Ce comportement est celui de la phase de SC-VST
+(`dsp/Modulation.h`, `phase += seconds*bpm/240.`, révision ci-dessus).
+Le même fichier alimente le bus 17 de la référence NRT et la zone Faust
+`hostPhase`, et non un deuxième calcul de phase dans le moteur. Le script
+NRT existant émet les événements `c_set`; le renderer amont
+`tests/arch_render.cpp` (FaustCollision épinglé ci-dessus) est étendu
+uniquement sur la lecture de contrôles et les frontières de bloc, dans
+le dossier temporaire du banc. Sa boucle audio, ses I/O, sa fabrique Faust
+et son comparateur ne sont pas recopiés. Une modification inattendue de
+l'architecture amont ou un calendrier invalide provoque un échec explicite.
+
+Qualification locale effectuée sur les DSP déjà générés (mêmes révisions,
+Faust 2.79.3, sclang 3.13.0, g++). Les 51 comparaisons ont produit des
+sorties stéréo finies, sans erreur d'exécution. Les 34 scores statiques
+sont strictement identiques aux résultats précédents. Résultat dynamique :
+10 conformes dans les trois scénarios et 7 non conformes parmi les 17
+compilés ; les 7 refus de traduction restent inchangés.
+
+| Effet non conforme | Seuil amont | Phase évolutive |
+|---|---:|---:|
+| 02 Rafale | 0,0005 | 0,00100449 |
+| 08 Frein | 0,0005 | 0,00640451 |
+| 09 Puzzle | 0,0003 | 0,00301161 |
+| 12 Gorge | 0,0025 | 0,00333449 |
+| 14 Metal | 0,005 | 0,01642086 |
+| 15 Orbite | 0,0003 | 0,63203579 |
+| 17 Pixels | 0,0003 | 0,22778483 |
+
+Metal et Pixels, conformes à phase fixe, ne le sont plus en phase
+évolutive. Restent conformes : Morsure, Trance Gate, Repli, Dub acide,
+Robot, Miroir, Ricochet, Squelch, Corde et Hangar. Ne pas admettre
+les autres ni augmenter les seuils pour les faire passer. Le banc retourne
+1 pour signaler ces écarts ; il ne s'agit pas d'une panne du test.
+Restent à qualifier les changements de tempo, les sauts de position,
+le balayage des macros, et le comportement et coût sur la cible hôte
+réelle. Aucune entrée supplémentaire n'est admise au catalogue à ce stade.
