@@ -31,14 +31,12 @@ def schedule_architecture(upstream, path):
     changes = {
         "    for (int a = 4; a < argc; a++) {": """    FILE* schedule = nullptr;
     FAUSTFLOAT* zone = nullptr;
-    float minimum = 0, maximum = 0;
     int firstControl = 4;
     if (argc >= 6 && std::string(argv[4]) == "--schedule-file") {
         schedule = std::fopen(argv[5], "r");
         int slot;
         char label[128];
-        if (!schedule || std::fscanf(schedule, "%d %127s %f %f", &slot, label, &minimum, &maximum) != 4
-            || slot < 0 || slot > 18 || !std::isfinite(minimum) || !std::isfinite(maximum) || minimum >= maximum)
+        if (!schedule || std::fscanf(schedule, "%d %127s", &slot, label) != 2)
             return 7;
         zone = ui.getParamZone(label);
         if (!zone) return 7;
@@ -48,8 +46,7 @@ def schedule_architecture(upstream, path):
         "    for (long i = 0; i < n; i += 64) {": """    for (long i = 0; i < n; i += 64) {
         if (schedule) {
             float value;
-            if (std::fscanf(schedule, "%f", &value) != 1 || !std::isfinite(value)
-                || value < minimum || value > maximum) return 8;
+            if (std::fscanf(schedule, "%f", &value) != 1) return 8;
             *zone = value;
         }""",
         '    FILE* f = std::fopen(argv[2], "wb");': """    if (schedule) {
@@ -67,17 +64,18 @@ def schedule_architecture(upstream, path):
     return path
 
 
-def schedule_file(path, slot, spec, values):
+def schedule_file(path, slot, spec, values, blocks, initial):
     """One physical slot, one sequence: both reference and candidate consume it."""
     lo, hi = np.float32(spec["min"]), np.float32(spec["max"])
     values = np.asarray(values, dtype=np.float32)
-    if (not 0 <= slot < 19 or not np.isfinite(values).all()
+    if (not 0 <= slot < 19 or values.shape != (blocks,) or not blocks
+            or values[0] != np.float32(initial) or not np.isfinite(values).all()
             or not np.isfinite([lo, hi]).all() or lo >= hi
             or np.any(values < lo) or np.any(values > hi)
             or not spec["id"].isascii() or not spec["id"].replace("_", "a").isalnum()):
         raise ValueError("Invalid physical control schedule")
     with path.open("w", encoding="utf-8") as file:
-        file.write(f"{slot}\n{spec['id']}\n{lo:.9g}\n{hi:.9g}\n")
+        file.write(f"{slot}\n{spec['id']}\n")
         np.savetxt(file, values, fmt="%.9g")
     return path
 
@@ -133,7 +131,7 @@ def main():
     if args.scenario in ("all", "phase-sweep"):
         # SC-VST's phase advances over four beats (bpm / 240 per second).
         phase = ((np.arange(n // 64) * 64 / 48000 * 140 / 240) % 1).astype(np.float32)
-        plan = schedule_file(out / "host-phase.txt", 17, dict(id="hostPhase", min=0, max=1), phase)
+        plan = schedule_file(out / "host-phase.txt", 17, dict(id="hostPhase", min=0, max=1), phase, n // 64, phase[0])
         scenarios.append(("phase-sweep", [140, float(phase[0]), 1], plan))
     command = [args.sclang, "-D"]
     if args.sclang_config:
@@ -164,7 +162,7 @@ def main():
                     if spec["id"] not in row["translated"]:
                         continue
                     key = f"macro-{slot:02d}-{spec['id']}"
-                    plan = schedule_file(test / (key + ".txt"), slot, spec, macro_schedule(spec, n // 64))
+                    plan = schedule_file(test / (key + ".txt"), slot, spec, macro_schedule(spec, n // 64), n // 64, defaults[slot])
                     local_scenarios.append((key, [0, 0, 0], plan))
             if not local_scenarios:
                 raise ValueError("No control scenarios")
