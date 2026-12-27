@@ -137,6 +137,42 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(data), out)
 
+    def test_execution_order_respects_dependencies(self):
+        data = default()
+        graph = data["graph"]
+        first, second = graph["order"][:2]
+        # Independent sources can be reordered; the imported plan is retained.
+        graph["order"][:2] = [second, first]
+        graph["lanes"][0]["sidechain"] = second
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            self.assertEqual(generate(json.dumps(data), out)["order"], graph["order"])
+        edits = [
+            ("destination before source", lambda g: g["order"].reverse(), "doit être calculé avant"),
+            ("self-loop", lambda g: g["lanes"][0]["destinations"].append(dict(lane=first)), "doit être calculé avant"),
+            ("sidechain after source", lambda g: g["lanes"][1].update(sidechain=first), "commande externe .* calculée trop tard"),
+            ("duplicate lane", lambda g: g["order"].__setitem__(1, second), "Ordre de calcul"),
+            ("invalid lane id", lambda g: g["order"].__setitem__(1, []), "Ordre de calcul"),
+        ]
+        for description, edit, message in edits:
+            with self.subTest(description=description), tempfile.TemporaryDirectory() as tmp:
+                invalid = default()
+                invalid["graph"]["order"][:2] = [second, first]
+                edit(invalid["graph"])
+                out = Path(tmp)
+                with self.assertRaisesRegex(ValueError, message):
+                    generate(json.dumps(invalid), out)
+                self.assertEqual(list(out.iterdir()), [])
+
+    def test_recording_is_refused_before_build_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            data = default()
+            data["graph"]["lanes"][0]["ops"].insert(0, dict(kind="laneRecord", bus=0))
+            with self.assertRaisesRegex(ValueError, "enregistrement non disponible"):
+                generate(json.dumps(data), out)
+            self.assertEqual(list(out.iterdir()), [])
+
     def test_spectrogram_at_entry_preserves_control_keys(self):
         graph = default()["graph"]
         layout = dict(interface=dict(
