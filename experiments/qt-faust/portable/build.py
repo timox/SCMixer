@@ -141,11 +141,11 @@ checks = [("FMA", ["--fma"])] if profile else [
     ("AVX2", ["--avx2"]), ("x64", ["--generic"]),
     ("FMA", ["--fma"]) if benchmark_audio else ("native", [])]
 for cpu_profile, option in checks:
-    # The controller contract is independent of CPU dispatch; exercise it once on the reference model.
-    controller_test = ["--test-controllers"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested) else []
+    # Host contracts are independent of CPU dispatch; exercise them once on the reference model.
+    host_tests = ["--test-controllers", "--test-asio-capacity"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested) else []
     report = out/"audio-test.txt"
     try:
-        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*controller_test,env=env,cwd=out)
+        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*host_tests,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)

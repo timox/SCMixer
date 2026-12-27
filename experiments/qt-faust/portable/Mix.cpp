@@ -6,6 +6,7 @@
 #include "DevicePanel.h"
 #include "Timox.h"
 #include "TestPublish.h"
+#include "TestAsio.h"
 #include <QtWidgets>
 #include <QCryptographicHash>
 #include <QWinEventNotifier>
@@ -645,6 +646,10 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         std::fputs("MIDI/OSC: contrat des commandes Faust non validé\n", stderr);
         return 39;
     }
+    if (QCoreApplication::arguments().contains("--test-asio-capacity") && !testAsioCapacity()) {
+        std::fputs("ASIO: contrat d’ouverture unique non validé\n", stderr);
+        return 33;
+    }
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
@@ -721,11 +726,8 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     state["clientRoutings"] = QJsonArray{wrong};
     if (t.inspect(state, true).isEmpty())
         return 29;
-    t.managing = true;
-    if (!t.report()["manageInputs"].toBool())
-        return 33;
     t.reset();
-    if (t.report().contains("manageInputs") || !testPublish(t, inputs, outputs))
+    if (!testPublish(t, inputs, outputs))
         return 28;
     t.active = true;
     t.start = "1234";

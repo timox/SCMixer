@@ -215,8 +215,7 @@ Limites actuelles :
 
 - Sous Windows, choisir une sortie ouvre aussi celles qui la précèdent dans la liste.
 - Il joue en ASIO à 48 kHz. WASAPI reste réservé au portable sans MIDI, ni OSC, ni source fichier.
-- Avec TimoxVasio, il utilise les entrées annoncées par le pilote. La demande automatique de plus de 8 entrées reste réservée
-  au portable sans MIDI ni OSC.
+- Les entrées et sorties logiques sont fixées en mode édition des couloirs dans SCMixer, avant l’atelier design. Le portable ouvre uniquement les canaux physiques affectés, dans la capacité annoncée par le pilote. Une capacité insuffisante refuse l’ouverture, sans redimensionnement automatique. TimoxVasio peut être configuré indépendamment avant ouverture, et sa publication après ouverture reste descriptive.
 - N’importe quel appareil du réseau peut envoyer des commandes au port OSC. Le pare-feu Windows demande votre accord au
   premier démarrage.
 
