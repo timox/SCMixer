@@ -91,8 +91,12 @@ run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2
 pa_inc = wasapi/"_deps/portaudio-src/include"
 pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
-run_native(record, run, [*flags,*(["-DSCMIXER_CPU_FMA_ONLY"] if profile else []),"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mix.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe], "standalone")
+faust_midi = Path(tools["include"])/"faust"/"midi"
+rtmidi = faust_midi/"RtMidi.cpp"
+record["controllerSources"] = {name: hashlib.sha256((faust_midi/name).read_bytes()).hexdigest()
+                               for name in ("RtMidi.cpp", "RtMidi.h", "midi.h")}
+run_native(record, run, [*flags,*(["-DSCMIXER_CPU_FMA_ONLY"] if profile else []),"-D__WINDOWS_MM__","-DUNICODE","-D_UNICODE","-I",tools["include"],"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
+    src/"Mix.cpp",rtmidi,"version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe], "standalone")
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
@@ -108,6 +112,10 @@ shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycach
 # These are build sources for reproducibility, not a runtime cache.
 source_bundle = out/"sources"/"faust"
 source_bundle.mkdir()
+# Preserve the exact Faust MIDI implementation compiled into the standalone (license notices included).
+(source_bundle/"midi").mkdir()
+for name in ("RtMidi.cpp", "RtMidi.h", "midi.h"):
+    shutil.copy2(faust_midi/name, source_bundle/"midi"/name)
 for entry in record["faust"]:
     shutil.copy2(Path(entry["cwd"])/entry["source"], source_bundle/entry["source"])
 for name in record["faustLibraries"]:
@@ -133,9 +141,11 @@ checks = [("FMA", ["--fma"])] if profile else [
     ("AVX2", ["--avx2"]), ("x64", ["--generic"]),
     ("FMA", ["--fma"]) if benchmark_audio else ("native", [])]
 for cpu_profile, option in checks:
+    # The controller contract is independent of CPU dispatch; exercise it once on the reference model.
+    controller_test = ["--test-controllers"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested or benchmark_audio) else []
     report = out/"audio-test.txt"
     try:
-        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,env=env,cwd=out)
+        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*controller_test,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
@@ -196,3 +206,4 @@ if benchmark_requested:
         run(*command)
         commands[target] = [str(arg) for arg in command]
     benchmark(tools,graph,out,20 if generic else 12,commands)
+

@@ -20,6 +20,14 @@ Item {
     }
     property var readProbes: () => []
     property var sources: null
+    property var parameters: ({})
+    readonly property var vstEffects: Object.values(parameters?.source?.lp?.scDsp ?? {}).filter(effect => effect.vst3 === true)
+        .sort((a,b) => a.name.localeCompare(b.name))
+    property var vstChain: []
+    function effectName(id) {
+        const effect = vstEffects.find(e => e.variantId === id)
+        return effect ? effect.name : id
+    }
     property var mixers: []
     function refreshMixers() {
         const choices = []
@@ -66,6 +74,13 @@ Item {
                 maximumLength: 60
                 placeholderText: qsTr("Nom de la session ou du modèle")
             }
+            Label { text: qsTr("Cible"); color: Theme.textSecondary }
+            Styled.ComboBox {
+                id: target
+                objectName: "model-delivery-target"
+                Accessible.name: qsTr("Cible du modèle")
+                model: [qsTr("Standalone"), qsTr("VST3")]
+            }
         }
         Flow {
             Layout.fillWidth: true
@@ -76,12 +91,73 @@ Item {
                 onToggled: tab.pendingSave = tab.resource.save(nameField.text)
             }
             ActionButton {
+                visible: target.currentIndex === 0
                 objectName: "save-model"
                 text: qsTr("Enregistrer comme modèle")
                 onClicked: tab.saveCurrentModel()
             }
         }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: target.currentIndex === 1
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("Bus principal de l’hôte"); color: Theme.textSecondary }
+                Styled.ComboBox {
+                    id: hostWidth
+                    objectName: "vst3-host-width"
+                    model: [qsTr("Mono"), qsTr("Stéréo")]
+                    currentIndex: 1
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Styled.ComboBox {
+                    id: vstDsp
+                    objectName: "vst3-dsp-library"
+                    Layout.fillWidth: true
+                    model: tab.vstEffects.map(effect => effect.name)
+                }
+                ActionButton {
+                    objectName: "vst3-add-dsp"
+                    text: qsTr("Ajouter")
+                    enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
+                    onClicked: tab.vstChain = tab.vstChain.concat([tab.vstEffects[vstDsp.currentIndex].variantId])
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    objectName: "vst3-chain"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: tab.vstChain.length ? tab.vstChain.map(id => tab.effectName(id)).join(" → ") : qsTr("Choisissez les DSP dans l’ordre du traitement.")
+                    textFormat: Text.PlainText
+                }
+                ActionButton {
+                    enabled: tab.vstChain.length > 0
+                    text: qsTr("Retirer le dernier")
+                    onClicked: tab.vstChain = tab.vstChain.slice(0, -1)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
+                    color: Theme.textSecondary
+                }
+                ActionButton {
+                    objectName: "create-vst3-model"
+                    text: qsTr("Créer le modèle VST3")
+                    enabled: nameField.text.trim().length > 0 && tab.vstChain.length > 0
+                    onClicked: tab.pendingSave = tab.resource.saveVst3(nameField.text.trim(), hostWidth.currentIndex + 1, tab.vstChain)
+                }
+            }
+        }
         Label {
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Enregistrer comme modèle conserve les sorties physiques Master et Cue et les sondes de la carte, sans historique. Appliquer remplace la session.")
@@ -89,11 +165,13 @@ Item {
             font.pixelSize: Theme.fontSmall
         }
         Label {
+            visible: target.currentIndex === 0
             text: qsTr("Créer un point de départ DJ")
             color: Theme.textPrimary
             font.weight: Font.DemiBold
         }
         RowLayout {
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             Styled.ComboBox {
                 id: mixer
@@ -117,6 +195,7 @@ Item {
             }
         }
         Label {
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.textSecondary
@@ -138,6 +217,7 @@ Item {
             Styled.ToolTip.text: details
         }
         RowLayout {
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             ActionButton {
                 objectName: "session-render"
@@ -193,17 +273,18 @@ Item {
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    Text { text: modelData.withOutputs ? qsTr("Modèle · %1").arg(modelData.name) : modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: modelData.deliveryTarget === "vst3" ? qsTr("VST3 · %1").arg(modelData.name) : modelData.withOutputs ? qsTr("Standalone · %1").arg(modelData.name) : modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
                     Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
                     ActionButton {
                         objectName: "optimize-model"
-                        visible: !!modelData.withOutputs
+                        visible: !!modelData.withOutputs || modelData.deliveryTarget === "vst3"
                         text: qsTr("Préparer la maquette…")
-                        Accessible.description: qsTr("Vérifier la compatibilité avec le gabarit Mixer Windows")
+                        Accessible.description: qsTr("Ouvrir la maquette de la cible du modèle")
                         onClicked: tab.resource.preparePortable(modelData.id)
                     }
                     ConfirmButton {
                         objectName: "apply"
+                        visible: modelData.deliveryTarget !== "vst3"
                         text: "Appliquer"
                         confirmText: modelData.withOutputs ? qsTr("Remplacer session et sorties") : qsTr("Remplacer la session")
                         onConfirmed: tab.resource.load(modelData.id)

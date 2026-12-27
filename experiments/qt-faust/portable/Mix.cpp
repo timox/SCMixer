@@ -328,16 +328,14 @@ struct Window : PortableWindow
                 timox.edited();
                 if (desk)
                     desk->sync();
-                if (nativeControls)
-                    nativeControls->sync();
             },
             options);
         if (reads)
             link(base);
         else if (controlled) {
-            nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind,
-                [this] { timox.edited(); if (nativeControls) nativeControls->sync(); }, helper(),
+            nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind, helper(),
                 options.modelName.simplified().left(31));
+            surface->valuesEdited = [this](const QStringList &keys) { nativeControls->edited(keys); };
             surface->controlPanel()->changed = [this, base](const QJsonObject &control) {
                 QSaveFile file(choices());
                 const auto bytes = QJsonDocument(QJsonObject{{"layout", base}, {"control", control}}).toJson();
@@ -362,6 +360,10 @@ struct Window : PortableWindow
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
         }
         root->insertWidget(root->indexOf(state), surface);
+    }
+    void refreshControllers() override
+    {
+        if (nativeControls) nativeControls->refreshMidi();
     }
     void updateMeters() override
     {
@@ -635,6 +637,14 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     if (w.sc && QCoreApplication::arguments().contains("--engine"))
         return testEngine(w) ? 0 : 34;
     QApplication::processEvents();
+    if (QCoreApplication::arguments().contains("--test-controllers")
+        && !Mixer::FaustControls::testControllers(*w.surface, [&w](const QString &key) -> std::atomic<float> * {
+            const int i = valueIndex(key);
+            return i < 0 ? nullptr : &w.driver.data.values.at(i);
+        })) {
+        std::fputs("MIDI/OSC: contrat des commandes Faust non validé\n", stderr);
+        return 39;
+    }
     if (w.nativeControls && !w.nativeControls->testOsc()) {
         std::fputs("OSC: commande Faust non appliquée\n", stderr);
         return 38;
@@ -886,3 +896,4 @@ int main(int argc, char **argv)
         return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
     return app.exec();
 }
+

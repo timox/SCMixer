@@ -293,6 +293,26 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=str(bad)):
                     generate(json.dumps(data | dict(layout=dict(interface=good | bad))), out)
 
+    def test_linked_controls_export_exact_operation(self):
+        data = default()
+        lane = data["graph"]["lanes"][0]
+        op = next(op for op in lane["ops"] if op.get("family") == "mix")
+        linked = dict(kind="control", render="fader", shape="marker", lane="s0",
+                      op=op["id"], control="mix.volume")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            for element, valid in ((linked, True), (linked | dict(op="missing"), False),
+                                   (linked | dict(control="mix.mute"), False),
+                                   (linked | dict(shape="center"), False)):
+                layout = dict(interface=dict(pages={"0": dict(elements={"#1": element})}))
+                payload = json.dumps(data | dict(layout=layout))
+                if valid:
+                    generate(payload, out)
+                    self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
+                else:
+                    with self.assertRaises(ValueError):
+                        generate(payload, out)
+
     def test_values_read_by_the_executor(self):
         """Mutes, bypass, Cue sends: announced by the layout, they must be the ones of the graph."""
         with tempfile.TemporaryDirectory() as tmp:

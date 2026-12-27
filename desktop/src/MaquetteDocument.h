@@ -1070,9 +1070,11 @@ public:
                 // A surface keeps its place when both its controls exist here.
                 auto added = style["elements"].toObject();
                 for (const auto &key : added.keys())
-                    if (added[key].toObject()["kind"] == "pad"
-                        && !(known(added[key].toObject()["x"].toString())
-                             && known(added[key].toObject()["y"].toString()))) {
+                    if ((added[key].toObject()["kind"] == "pad"
+                         && !(known(added[key].toObject()["x"].toString())
+                              && known(added[key].toObject()["y"].toString())))
+                        || (added[key].toObject()["kind"] == "control"
+                            && !known(added[key].toObject()["control"].toString()))) {
                         added.remove(key);
                         cells.remove(key);
                     }

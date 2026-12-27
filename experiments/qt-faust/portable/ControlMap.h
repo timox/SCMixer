@@ -27,6 +27,9 @@ struct Binding
     std::function<float(double)> audio;
     // Shows the value written elsewhere.
     std::function<void()> refresh;
+    // Current normalized position and the same mutation used by the visible command.
+    std::function<double()> position;
+    std::function<void(double)> apply;
 };
 
 struct MidiLink
@@ -280,3 +283,4 @@ public:
     }
 };
 } // namespace Mixer
+

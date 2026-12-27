@@ -262,7 +262,7 @@ class Surface : public QWidget
     QTabWidget *tabs;
     QList<QHBoxLayout *> pages;
     QList<QList<QGroupBox *>> titles;
-    QList<QList<std::function<void()>>> resets;
+    QList<QList<std::function<QString()>>> resets;
     // Controls whose display conversion reads other settings of their step (minHz, maxHz, rangeDb): refreshed when
     // such a setting changes, and after a strip reset.
     QHash<QString, QList<std::function<void()>>> dependents;
@@ -541,11 +541,27 @@ private:
         const auto name = control["control"].toString();
         return name.startsWith("mxVar") ? control["label"].toString(name) : name;
     }
+    static bool writeValue(std::atomic<float> *value, float next)
+    {
+        if (!value || value->load() == next)
+            return false;
+        *value = next;
+        return true;
+    }
+    void notifyEdited(const QStringList &keys)
+    {
+        if (keys.isEmpty())
+            return;
+        edited();
+        if (valuesEdited)
+            valuesEdited(keys);
+    }
     void offer(int strip, const QString &key, const QString &title, const QString &control, bool toggle,
-               std::function<float(double)> audio, std::function<void()> refresh)
+               std::function<float(double)> audio, std::function<void()> refresh,
+               std::function<double()> position, std::function<void(double)> apply)
     {
         bindings.append({key, stableName(lane(strip), key), strip, stripName(strip), naming.step, title, control, toggle,
-                         std::move(audio), std::move(refresh)});
+                         std::move(audio), std::move(refresh), std::move(position), std::move(apply)});
     }
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
@@ -587,19 +603,24 @@ private:
                   widget->setValue(conversion->fromAudio(atomic ? atomic->load() : 0));
                   for (const auto &refresh : std::as_const(dependents[key]))
                       refresh();
-              });
+              },
+              [atomic, conversion] { return conversion->scale.toUnit(conversion->fromAudio(atomic->load())); },
+              [widget, conversion](double u) { widget->setValueNotify(conversion->scale.fromUnit(u)); });
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
-            if (atomic)
-                *atomic = conversion->toAudio(v);
+            if (!atomic)
+                return;
+            const float next = conversion->toAudio(v);
+            if (!writeValue(atomic, next))
+                return;
             for (const auto &refresh : std::as_const(dependents[key]))
                 refresh();
-            edited();
+            notifyEdited({key});
         };
-        resets[strip].append([widget, atomic, start, conversion] {
-            if (atomic)
-                *atomic = start;
+        resets[strip].append([widget, atomic, start, conversion, key] {
+            const bool changed = writeValue(atomic, start);
             widget->setValue(conversion->fromAudio(start));
+            return changed ? key : QString();
         });
         if (!bounds.isEmpty()) {
             // The audio value is kept; its display follows the new bounds.
@@ -629,12 +650,13 @@ private:
         const bool now = ((atomic && *atomic != 0) || (also && *also != 0)) != inverted;
         auto control = new Switch(title, on, off, now, colors, look);
         claim(control, strip, key);
-        connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted](bool checked) {
-            if (atomic)
-                *atomic = checked != inverted;
+        connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted, key](bool checked) {
+            const float next = float(checked != inverted);
+            bool changed = writeValue(atomic, next);
             if (also)
-                *also = checked != inverted;
-            edited();
+                changed |= writeValue(also, next);
+            if (changed)
+                notifyEdited({key});
         });
         const auto name = tagged.isEmpty() ? key.section(':', -1) : tagged;
         offer(strip, key, title, name, true, [inverted](double u) { return float((u >= .5) != inverted); },
@@ -644,14 +666,16 @@ private:
                   if (also)
                       *also = on;
                   control->setChecked(on != inverted);
-              });
-        resets[strip].append([control, atomic, start, also, alsoStart, checked] {
+              },
+              [atomic, inverted] { return (*atomic != 0) != inverted ? 1. : 0.; },
+              [control](double u) { control->setChecked(u >= .5); });
+        resets[strip].append([control, atomic, start, also, alsoStart, checked, key] {
             const QSignalBlocker blocker(control);
             control->setChecked(checked);
-            if (atomic)
-                *atomic = start;
+            bool changed = writeValue(atomic, start);
             if (also)
-                *also = alsoStart;
+                changed |= writeValue(also, alsoStart);
+            return changed ? key : QString();
         });
         return control;
     }
@@ -712,6 +736,73 @@ private:
             if (strip >= 0)
                 (at < 0 ? laneMeters[strip] : pointMeters[rankOf(strip, at)]) << added;
             widget = added;
+        } else if (isKind(from, "control")) {
+            auto *box = new QWidget;
+            auto *layout = new QVBoxLayout(box);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(2);
+            const auto palette = colors;
+            // Bind after the original controls have been constructed, like Pad.
+            links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
+                if (!box)
+                    return;
+                ValueControl *primary = nullptr;
+                if (strip >= 0) {
+                    const auto param = from["control"].toString();
+                    const auto ops = lane(strip)["ops"].toArray();
+                    int target = index;
+                    if (index < 0)
+                        for (int i = 0; i < ops.size(); ++i)
+                            if (ops.at(i)["id"] == from["op"]) {
+                                target = i;
+                                break;
+                            }
+                    if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
+                        primary = controls.value(valueKey(laneId(strip), target, param.section('.', -1)));
+                }
+                if (!primary) {
+                    auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
+                    label->setWordWrap(true);
+                    layout->addWidget(label);
+                    return;
+                }
+                const auto title = primary->accessibleName();
+                const auto shape = from["shape"].toString("classic");
+                const bool slider = from["render"] == "fader";
+                ValueControl *view = slider
+                    ? static_cast<ValueControl *>(new Fader(title, primary->range(), primary->value(), palette,
+                                                             Fader::styleOf(shape)))
+                    : new Knob(title, primary->range(), primary->value(), palette, Knob::styleOf(shape));
+                view->setObjectName(slider ? "brick-linked-fader" : "brick-linked-knob");
+                QLabel *value = nullptr;
+                if (slider) {
+                    auto *fader = static_cast<Fader *>(view);
+                    if (!fader->printsName()) {
+                        auto *label = new QLabel(title);
+                        label->setAlignment(Qt::AlignCenter);
+                        layout->addWidget(label);
+                    }
+                    if (!fader->printsValue()) {
+                        value = new QLabel(fader->text());
+                        value->setAlignment(Qt::AlignCenter);
+                    }
+                }
+                layout->addWidget(view, 1);
+                if (value)
+                    layout->addWidget(value);
+                view->changed = [control = QPointer<ValueControl>(primary)](double next) {
+                    if (control)
+                        control->setValueNotify(next);
+                };
+                primary->watchers << [primary, view = QPointer<ValueControl>(view), value = QPointer<QLabel>(value)] {
+                    if (!view)
+                        return;
+                    view->follow(*primary);
+                    if (value)
+                        value->setText(primary->range().text(primary->value()));
+                };
+            };
+            widget = box;
         } else if (isKind(from, "pad")) {
             auto *pad = new Pad(naming.expand(from["text"].toString(), {}), colors);
             // The controls of the lane may be built after this panel: the axes are bound at the end.
@@ -914,7 +1005,7 @@ private:
             meter[strip]->hide();
         auto switches = new QHBoxLayout;
         const auto muteName = muteKey.section(':', -1);
-        if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
+        if (!options.graph.contains("host") && shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             const auto laneKey = id + ":@mute";
@@ -924,7 +1015,7 @@ private:
                 tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family, family + ".mute"), false,
                            lane, laneKey, "mute"),
                     family + ".mute"));
-        } else {
+        } else if (!options.graph.contains("host")) {
             restore(muteKey);
             restore(id + ":@mute");
         }
@@ -941,14 +1032,16 @@ private:
         restore->setObjectName("reset-strip");
         restore->setToolTip(QObject::tr("Rétablir les réglages enregistrés dans le modèle pour cette tranche"));
         connect(restore, &QPushButton::clicked, this, [this, strip] {
+            QStringList keys;
             for (const auto &apply : std::as_const(resets[strip]))
-                apply();
+                if (const auto key = apply(); !key.isEmpty())
+                    keys << key;
             for (const auto &refresh : std::as_const(refreshes[strip]))
                 refresh();
             for (int i = 0; i < editors.size(); ++i)
                 if (editorLane[i] == strip)
                     editors[i]->reset();
-            edited();
+            notifyEdited(keys);
         });
         stack->addWidget(restore);
     }
@@ -956,7 +1049,7 @@ private:
     {
         const auto kind = lane(strip)["kind"].toString();
         QWidget *holder = nullptr;
-        scope[strip] = measure(kind == "source" ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
+        scope[strip] = measure(kind == "source" && !options.graph.contains("host") ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
                                holder, strip, -1);
         stack->addWidget(holder);
     }
@@ -1041,6 +1134,12 @@ private:
                       editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
                       // Refused by the editor (crossovers that would cross): the engine gets the kept value back.
                       *atomic = boolean ? float(editor->state().flag(field)) : float(editor->state().number(field));
+                  },
+                  [atomic, range, boolean] {
+                      return boolean ? double(*atomic != 0) : range.toUnit(atomic->load());
+                  },
+                  [editor, field, range, boolean](double u) {
+                      editor->apply({{field, boolean ? QJsonValue(u >= .5) : QJsonValue(range.fromUnit(u))}});
                   });
         }
         // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
@@ -1062,9 +1161,12 @@ private:
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
         preview->setProperty("portableDsp", "output.eq");
         claim(preview, strip, "output.eq");
-        editor->changed = [preview, this] {
+        editor->changed = [preview, this, id, index](const QStringList &fields) {
             preview->update();
-            edited();
+            QStringList keys;
+            for (const auto &field : fields)
+                keys << valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1));
+            notifyEdited(keys);
         };
         return preview;
     }
@@ -1524,7 +1626,10 @@ private:
         text << QObject::tr("Traitements du modèle");
         for (auto it = families.begin(); it != families.end(); ++it)
             text << "  " + it.value();
-        text << QString() << QObject::tr("Routage")
+        if (options.graph.contains("host"))
+            text << QString() << QObject::tr("Bus d’entrée et de sortie fournis par l’hôte VST3. Les commandes visibles sont les paramètres du circuit.");
+        else
+            text << QString() << QObject::tr("Routage")
              << QObject::tr("Chaque tranche suit le routage du modèle SCMixer : répartitions en bandes, sommes, "
                             "sélecteurs, bus et commande externe des compresseurs. Le fader règle le niveau envoyé "
                             "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
@@ -1645,7 +1750,8 @@ public:
             tabs->setTabVisible(0, false);
             tabs->setCurrentIndex(1);
         }
-        configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
+        if (!options.graph.contains("host"))
+            configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
         auto help = new QTextBrowser;
         help->setObjectName("mixer-notice");
         help->setPlainText(notice());
@@ -1663,8 +1769,10 @@ public:
     }
     // Panel of the controllers, or null (see Options::control).
     ControlPanel *controlPanel() const { return controllers; }
+    const QList<Binding> &controlBindings() const { return bindings; }
     // Told when the bounds of a control changed: its table for the controllers is no longer the same.
     std::function<void(const QString &)> rescaled;
+    std::function<void(const QStringList &)> valuesEdited;
     // Tab of the settings of the base: driver, buffer, inputs and outputs.
     int configurationTab() const { return configured; }
     ~Surface() override { qDeleteAll(eqBindings); }
@@ -1817,3 +1925,4 @@ public:
     EqEditor *equalizer(int index) const { return editors.value(index); }
 };
 } // namespace Mixer
+

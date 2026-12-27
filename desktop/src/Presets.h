@@ -24,6 +24,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE quint64 save(const QString &name);
     Q_INVOKABLE quint64 saveModel(const QString &name, bool decks, const QVariantList &probes = {});
+    Q_INVOKABLE quint64 saveVst3(const QString &name, int width, const QVariantList &effects);
     Q_INVOKABLE quint64 saveMixer(const QString &name, const QString &sourceId);
     Q_INVOKABLE void load(const QString &id);
     Q_INVOKABLE void remove(const QString &id);

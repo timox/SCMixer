@@ -251,13 +251,18 @@ public:
         scale = next;
         setValue(current);
     }
+    void follow(const ValueControl &control)
+    {
+        scale = control.range();
+        setValue(control.value());
+    }
     const Scale &range() const { return scale; }
 };
 
 class Knob : public ValueControl
 {
 public:
-    enum Style { Classic, Drag, Arc, Dots, Needle, Ticks, Cap, Blade, Machined, Halo, Slider, Column };
+    enum Style { Classic, Drag, Arc, Dots, Needle, Ticks, Cap, Blade, Machined, Halo, Slider, Column, Center };
     static Style styleOf(const QString &name)
     {
         return name == "drag"    ? Drag
@@ -271,6 +276,7 @@ public:
             : name == "halo"     ? Halo
             : name == "slider"   ? Slider
             : name == "column"   ? Column
+            : name == "center"   ? Center
                                  : Classic;
     }
     Style drawnAs() const { return style; }
@@ -341,6 +347,24 @@ private:
             p.setFont(valueFont());
             p.drawText(valueBox, Qt::AlignCenter, valueText());
         };
+        if (style == Center) {
+            // Centre visuel de la course, sans modifier l'échelle ni sa conversion.
+            const auto ring = dial.adjusted(4, 4, -4, -4);
+            p.setBrush(colors.surface);
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.track, 1));
+            p.drawEllipse(ring.adjusted(5, 5, -5, -5));
+            p.setPen(QPen(colors.track, 4, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(ring, int(start * 16), int(sweep * 16));
+            p.setPen(QPen(colors.accent, 4, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(ring, int((start + sweep * .5) * 16), int(sweep * (u - .5) * 16));
+            const auto angle = qDegreesToRadians(start + sweep * u);
+            const QPointF dir(std::cos(angle), -std::sin(angle));
+            p.setPen(QPen(colors.text, 2));
+            p.drawLine(ring.center() + dir * (size * .14), ring.center() + dir * (size * .29));
+            p.drawLine(QPointF(ring.center().x(), ring.top() - 3), QPointF(ring.center().x(), ring.top() + 2));
+            caption();
+            return;
+        }
         if (style == Ticks || style == Cap) {
             p.save();
             p.translate(dial.center());
@@ -444,7 +468,7 @@ private:
         p.drawText(style == Arc ? dial : valueBox, Qt::AlignCenter, valueText());
     }
     // ---- Shapes of December 25, 2026: the value is read first, the fill starts from the zero of the scale.
-    bool modern() const { return style >= Blade; }
+    bool modern() const { return style >= Blade && style != Center; }
     int sized(double pixels) const { return qRound(pixels * look.scale); }
     QFont nameText() const
     {
@@ -767,7 +791,7 @@ class Fader : public ValueControl
 {
 public:
     // The shapes from Bars on, except Console and Fill, lie down: they print their name and their value themselves.
-    enum Style { Classic, Wide, Slim, Led, Console, Fill, Bars, FlatSlim, FlatLed, FlatConsole, Blade };
+    enum Style { Classic, Wide, Slim, Led, Console, Fill, Bars, FlatSlim, FlatLed, FlatConsole, Blade, Marker };
     static Style styleOf(const QString &name)
     {
         return name == "wide"      ? Wide
@@ -780,9 +804,10 @@ public:
             : name == "hled"       ? FlatLed
             : name == "hconsole"   ? FlatConsole
             : name == "hblade"     ? Blade
+            : name == "marker"     ? Marker
                                    : Classic;
     }
-    static bool liesDown(Style style) { return style >= Bars; }
+    static bool liesDown(Style style) { return style >= Bars && style != Marker; }
 
 private:
     Style style;
@@ -863,6 +888,19 @@ private:
                 p.setBrush(Qt::NoBrush);
                 p.drawRect(g.adjusted(-3, -3, 3, 3));
             }
+            return;
+        }
+        if (style == Marker) {
+            p.fillRect(g, colors.track);
+            const double y = g.bottom() - g.height() * u;
+            p.fillRect(QRectF(g.left(), y, g.width(), g.bottom() - y), colors.accent);
+            p.setPen(QPen(colors.muted, 1));
+            for (int i = 0; i <= 10; ++i) {
+                const double at = g.bottom() - g.height() * i / 10.;
+                p.drawLine(QPointF(g.left() - 7, at), QPointF(g.left() - 3, at));
+            }
+            p.setPen(QPen(hasFocus() ? colors.accent : colors.text, 3));
+            p.drawLine(QPointF(g.left() - 6, y), QPointF(g.right() + 6, y));
             return;
         }
         if (style == Slim) {
