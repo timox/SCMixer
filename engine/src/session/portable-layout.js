@@ -400,8 +400,7 @@ function checkElements(elements, columns, bricks, lanes, panel) {
         const target = lanes.get(lane).ops.find((step) => step.id === op);
         if (!target || target.family !== family || !Object.hasOwn(target.args ?? {}, argument))
           fail('Commande liée : étape ou argument absent du couloir choisi.');
-      } else if (op !== undefined || family !== panel)
-        fail('Une commande liée de panneau suit son traitement.');
+      } else if (op !== undefined || family !== panel) fail('Une commande liée de panneau suit son traitement.');
     }
     for (const key of kind === 'pad' ? [x, y] : []) {
       const param = bricks.flatMap((family) => family.params).find((p) => p.key === key);
