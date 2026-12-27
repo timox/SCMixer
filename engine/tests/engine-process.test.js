@@ -10,7 +10,14 @@ import path from 'node:path';
 import { EngineProcess } from '../src/runtime/engine-process.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 import { SessionStore } from '../src/session/session-store.js';
-import { addSource, removeSource, patchSource, setOutputStage, setSourceStage } from '../src/session/session-model.js';
+import {
+  addSource,
+  removeSource,
+  patchSource,
+  setOutputStage,
+  setSourceStage,
+  setOutputDestination,
+} from '../src/session/session-model.js';
 import { ApiError } from '../src/contract/errors.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 import { fakeTimoxVasio } from './helpers/api-harness.js';
@@ -831,6 +838,38 @@ test('publication envoyée : seules les routes attendent les buffers ASIO', asyn
   timoxVasio.emit('routingReady');
   await new Promise(setImmediate);
   assert.equal(applied, 1);
+});
+
+test('deux changements de routes en attente ne relisent pas deux fois la dernière session', async (t) => {
+  const applied = [];
+  let release;
+  const first = new Promise((resolve) => (release = resolve));
+  const timoxVasio = Object.assign(new EventEmitter(), fakeTimoxVasio(), {
+    routesReady: false,
+    publishInputs: async () => {},
+    applyRoutes: async (session) => {
+      applied.push(session.outputDestinations.master);
+      if (applied.length === 1) await first;
+      return { feeds: {} };
+    },
+  });
+  const { engine } = setup({ session: sessionWithSource(), timoxVasio });
+  t.after(() => {
+    release();
+    return engine.stop();
+  });
+  await engine.start();
+  timoxVasio.routesReady = true;
+  timoxVasio.emit('routingReady');
+  await new Promise(setImmediate);
+  assert.deepEqual(applied, [null]);
+
+  for (const endpoint of ['physical:rme:output:1', 'physical:rme:output:3'])
+    await engine.mutate((session) => ({ session: setOutputDestination(session, 'master', endpoint), code: '' }));
+  assert.deepEqual(applied, [null]);
+  release();
+  await new Promise(setImmediate);
+  assert.deepEqual(applied, [null, 'physical:rme:output:3']);
 });
 
 test('ASIO direct : choix explicite, quatre paires ou écoute unique, sans contacter TimoxVasio', async () => {

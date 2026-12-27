@@ -1,8 +1,13 @@
 import copy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from translator import scsyndef
-from bind_direct import bind_direct
+from bind_direct import TRANSPORT_SPECS, bind_direct
+from sync_sc_vst import snapshot
 
 C, R, U = scsyndef.Const, scsyndef.Ref, scsyndef.UGen
 
@@ -52,6 +57,49 @@ class DirectBindingTest(unittest.TestCase):
         graph.ugens[2].output_rates = ["kr"] * 16
         with self.assertRaises(ValueError):
             bind_direct(graph, scsyndef, self.specs)
+
+
+class SnapshotSourceTest(unittest.TestCase):
+    def test_qualified_crlf_source_is_preserved(self):
+        # This fixture tests only byte identity during import, not DSP fidelity.
+        def digest(data):
+            return hashlib.sha256(data).hexdigest()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            name = "Acid - 01 Fixture"
+            relative = "examples/direct/" + name + ".scd"
+            original = root / relative
+            original.parent.mkdir(parents=True)
+            original.write_bytes(b"fixture\r\n")
+            program = b"process = _, _;\r\n"
+            synth = b"fixture synthdef"
+            (root / (name + ".dsp")).write_bytes(program)
+            (root / (name + ".scsyndef")).write_bytes(synth)
+            (root / (name + ".dsp.json")).write_text(json.dumps({
+                "inputs": 2, "outputs": 2,
+                "ui": [{"type": "hslider", "label": key, "address": "/" + key,
+                        "min": spec["min"], "max": spec["max"], "init": spec["default"], "step": 0.01}
+                       for key, spec in TRANSPORT_SPECS.items()],
+            }), encoding="utf-8")
+            comparison = {"tolerance": 0.01}
+            report = root / "report.json"
+            report.write_bytes(json.dumps([{"source": relative, "faustCompiled": True, "comparison": comparison,
+                                           "macroSlots": [], "translated": []}]).encode("utf-8"))
+            evidence = root / "evidence.json"
+            evidence.write_bytes(json.dumps({
+                "compiledReportSha256": digest(report.read_bytes()),
+                "scVstCommit": "fixture",
+                "faustCollisionCommit": "fixture",
+                "results": [{"source": relative, "comparison": comparison,
+                             "scenarios": {case: {"pass": True, "score": 0}
+                                           for case in ("free", "positioned", "phase-sweep")},
+                             "sourceHashes": {"faust": digest(program), "synthDef": digest(synth)}}],
+            }).encode("utf-8"))
+            entry = snapshot({"schema": 1, "effects": []}, root, report, evidence, root)["effects"][0]
+            self.assertEqual(entry["source"].encode("utf-8"), program)
+            self.assertEqual(entry["descriptor"]["sourceSha256"], digest(entry["source"].encode("utf-8")))
+            self.assertEqual(entry["provenance"]["originalSha256"], digest(b"fixture\n"))
 
 
 if __name__ == "__main__":

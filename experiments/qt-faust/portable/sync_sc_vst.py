@@ -50,7 +50,9 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
         if not match or Path(path).parent.as_posix() != "examples/direct":
             raise ValueError("Unexpected source identity: " + path)
         dsp = generated / (name + ".dsp")
-        if sha(dsp) != proof["sourceHashes"]["faust"] or sha(generated / (name + ".scsyndef")) != proof["sourceHashes"]["synthDef"]:
+        source_bytes = dsp.read_bytes()
+        source_hash = hashlib.sha256(source_bytes).hexdigest()
+        if source_hash != proof["sourceHashes"]["faust"] or sha(generated / (name + ".scsyndef")) != proof["sourceHashes"]["synthDef"]:
             raise ValueError("Source differs from qualified program: " + path)
         info = json.loads((generated / (name + ".dsp.json")).read_text(encoding="utf-8"))
         specs = {**slots, **TRANSPORT_SPECS}
@@ -65,11 +67,11 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
                 entry["role"] = "transport"
             parameters.append(entry)
         entries.append(dict(id="scvst.acid" + match.group(1), name=name, category="Acid",
-                            descriptor=dict(schema=1, sourceSha256=sha(dsp), inputs=2, outputs=2,
+                            descriptor=dict(schema=1, sourceSha256=source_hash, inputs=2, outputs=2,
                                             parameters=parameters, libraries=["sc.lib", "sctables.lib"],
                                             compilerOptions=["-ftz", "2"]),
                             sourcePath=f"https://github.com/timox/SC-VST/blob/{evidence['scVstCommit']}/{path}",
-                            source=dsp.read_text(encoding="utf-8"), profiles={},
+                            source=source_bytes.decode("utf-8"), profiles={},
                             provenance=dict(repository="timox/SC-VST", commit=evidence["scVstCommit"],
                                             path=path, originalSha256=sha(sc_vst / path, canonical_text=True),
                                             faustCollisionCommit=evidence["faustCollisionCommit"],
