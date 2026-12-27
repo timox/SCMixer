@@ -5,6 +5,11 @@ par la chaîne Faust existante et de ne publier dans le catalogue VST3 SCMixer
 que les traitements dont le contrat est vérifié. Ce test n'ajoute ni moteur,
 ni deuxième catalogue, ni portage des algorithmes SC-VST.
 
+**Correction du 27 décembre 2026 :** les chiffres historiques des rendus à
+contrôles mobiles ci-dessous sont conservés pour retracer les campagnes.
+Le verdict actuel est celui de la section « Correction du calendrier NRT »
+et des audits JSON mis à jour. Les 34 comparaisons statiques restent inchangées.
+
 ## Qualification initiale reproductible
 
 Depuis un environnement contenant les deux dépôts amont et sclang :
@@ -316,7 +321,8 @@ une qualification de toutes les combinaisons de macros.
 
 L'essai `--scenario macro-joint` est une qualification complémentaire,
 pas une nouvelle liste d'admission. La campagne historique `--scenario all`
-reste reproductible à l'identique pour le générateur du catalogue.
+conserve ses scénarios et ses valeurs. La correction du calendrier NRT ci-dessous
+modifie uniquement les instants des commandes de la référence.
 Avec les mêmes révisions de SC-VST et FaustCollision, le même signal, les
 mêmes bornes physiques et seuils, le calendrier existant accepte maintenant
 plusieurs colonnes : chaque ligne représente un bloc de 64 échantillons.
@@ -372,3 +378,86 @@ d'identifiant de modèle existant ni relaxation de seuil dans ce lot.
 Une correction des écarts et une décision explicite sont nécessaires
 avant toute évolution de leur admission (le générateur refuse déjà la
 perte silencieuse d'une admission). Pas de mesure CPU, ni de test hôte.
+
+## Correction du calendrier NRT — qualification actualisée
+
+Le diagnostic Trance Gate / Corde a identifié un défaut du **banc**, pas du
+moteur Faust : sur SuperCollider 3.14.1, [SC_World.cpp:687–718](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/scsynth/SC_World.cpp#L687-L718)
+(blob `25682d4997de10c0333a5b409f3b74a89674ea3a`), la boucle NRT
+exécute les bundles dont `schedTime <= nextTime` avant `World_Run`.
+Une commande horodatée exactement à la frontière peut donc affecter le
+bloc précédent. Les zones de l'architecture Faust étaient, elles, écrites
+avant le bloc prévu. Le premier bloc de la sonde de niveau recevait
+0,4215261 au lieu de 0,419999987. La dérive d'arrondi des horodatages
+produisait aussi des décalages isolés plus tard.
+
+Correction unique dans `render_direct_reference.scd` : envoyer le
+`c_set` au milieu du **bloc de contrôle visé**, `(index*64 + 32)/48000`.
+Le moteur NRT applique toute la commande avant la computation du bloc,
+indépendamment du sample offset : [meth_c_set](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/scsynth/SC_MiscCmds.cpp#L1466-L1484)
+écrit directement dans mControlBus (blob `03a3277902b96a273dd0a933346b5c72db989414`). Aucune interpolation, DSP, valeur ou seuil modifié.
+Le test dédié réutilise le calendrier physique existant et les UGen
+officiels In.kr / K2A pour constater le bloc effectivement reçu :
+
+```sh
+python3 experiments/qt-faust/portable/test_direct_timing.py
+```
+
+Local, SC 3.13 à 48 kHz / bloc 64 : avant, **17/1500 blocs** dépassent
+2e-6 (erreur max 0,00152613223), après **0/1500**, max 2,34693289e-7.
+Le maximum après correction est une erreur d'interpolation float32
+du contrôle, pas un changement du seuil de comparaison des effets.
+
+Réexécution ciblée : 170 références NRT rejouées sur les mêmes calendriers
+et signaux (17 phases, 136 macros individuelles, 17 macros simultanées).
+Les sorties Faust précédentes restent octet pour octet identiques ;
+les 170 scores avant correction ont été recalculés strictement identiques
+aux rapports précédents avant de comparer au nouveau rendu. Pour les
+fichiers unitaires historiques, le même déplacement est appliqué à leur
+ancien format de calendrier ; conversion d'une phase Metal au format
+matriciel actuel et rejeu : référence audio identique à chaque échantillon.
+Les 34 références statiques, sans calendrier, ne sont pas recalculées.
+Faust 2.79.3, SC 3.13.0, g++ 14.2, mêmes programmes et métrique
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`.
+Toutes les 170 références corrigées et sorties Faust sont finies.
+147 scores sont strictement inchangés ; quatre verdicts changent,
+tous de non conforme à conforme :
+
+| Effet/scénario | Seuil | Ancien score | Score corrigé |
+|---|---:|---:|---:|
+| Trance Gate, macros simultanées | 0,0003 | 0,000684588 | 0,000000582884 |
+| Metal, phase mobile | 0,005 | 0,01642086 | 0,00119585 |
+| Metal, macros simultanées | 0,005 | 0,01850190 | 0,000793447 |
+| Pixels, phase mobile | 0,0003 | 0,22778483 | 0,000000615347 |
+
+Bilan : **12/24** passent les trois scénarios de transport, **8/24** les
+onze scénarios précédents, **7/24** passent aussi le scénario interaction.
+Les 89/136 macros indépendantes conformes restent 89/136. Sept effets
+non traduits, neuf effets traduits hors seuil sur les onze scénarios ;
+Corde passe toujours les onze mais pas les macros simultanées
+(0,000806222, inchangé, seuil 0,0003). Les tests ciblés d'interaction
+isolent le couple freq/queue (0,000345523, seuil 0,0003), et retirer
+freq du calendrier complet ramène le score à 0,0000125507 : piste
+à étudier dans le port existant de Pluck, pas preuve d'une cause au
+niveau UGen. Pixels reste hors seuil sur bpm et l'interaction.
+Aucune suppression des identifiants existants.
+
+Le générateur hors ligne existant `sync_sc_vst.py` consomme le rapport
+corrigé des onze scénarios, sans règle d'admission dupliquée. Metal
+(`scvst.acid14`) est la seule entrée supplémentaire : les douze
+scénarios sont conformes. Les sept précédentes sources, descripteurs,
+paramètres et identifiants sont inchangés ; seule leur empreinte de
+preuve est actualisée. Corde conserve son admission historique à onze
+scénarios et sa limite d'interaction est consignée. Rapport historique
+et rapport simultané conservent les scores précédents, les empreintes des
+calendriers, des sorties Faust identiques et des anciennes/nouvelles
+références.
+
+Preuve complémentaire locale via `test_native_faust.py::check_acid` existant :
+huit DSP natifs stéréo dans le graphe Faust commun, dictionnaire et
+8 macros par effet, 1500 blocs de 64 à 48 kHz, transport et automation,
+écart maximal 0, huit énergies non nulles. Temps moyen 62,795 µs/bloc,
+max 784,489 µs sur machine partagée : pas de garantie temps réel ni de
+comparaison CPU avant/après. Quatre tests Direct verts,
+`sync_sc_vst.py --check` vert. Aucun wrapper VST3 modifié, aucun plugin
+VST3 chargé dans Renoise ni qualification multi-fréquence revendiqués.
