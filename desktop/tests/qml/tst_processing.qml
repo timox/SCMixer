@@ -753,6 +753,40 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_libraryNoUnavailableMessageDuringMute() {
+            const offer={type:"processing",stage:"lp",label:"GFX RLPF",category:"Filters",after:["eq"]}
+            const lane={id:"lib-mute",kind:"bus",width:2,name:"Bus",revision:1,canMute:true,
+                steps:[{id:"eq",stage:"eq",type:"processing",custom:true}],library:[offer]}
+            targets.laneData=[lane]; targets.change=null
+            openMap()
+            const view=laneView()
+            try {
+                view.openLane(lane.id)
+                view.libraryOpen=true; view.inspectorOpen=false
+                child(view,"lane-library-search").text="filtres"
+                tryVerify(() => !!child(view,"lane-library-lp") && view.editable)
+                const tile=child(view,"lane-library-lp"), entry=tile.parent.parent
+                compare(entry.reason,""); verify(tile.enabled)
+                waitForPolish(entry)
+                const height=entry.implicitHeight
+
+                view.monitor(view.rows[0],{mute:true},false)
+                const mute=targets.change
+                compare(mute.fields,{mute:true})
+                verify(!view.editable && view.adjustable)
+                verify(!tile.enabled) // Une mutation reste interdite jusqu'à la fin de la précédente.
+                compare(entry.reason,"")
+                waitForPolish(entry)
+                compare(entry.implicitHeight,height)
+
+                const changed=Object.assign({},lane,{revision:2,mute:true})
+                targets.laneData=[changed]
+                mute.done({lane:changed},"")
+                tryVerify(() => view.editable && view.lanes[0].revision===2 && child(view,"lane-library-lp")?.enabled)
+                compare(child(view,"lane-library-lp").parent.parent.reason,"")
+            } finally { root.standalone = true }
+        }
+
         // Bibliothèque : une tuile lâchée sur une carte n'insère rien ; lâchée sur un lien, elle insère à cet endroit.
         function test_libraryOnlyAcceptsExplicitConnection() {
             const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}

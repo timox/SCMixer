@@ -313,10 +313,11 @@ ColumnLayout {
                 if (selector && !(library.targeted ? [after] : offer.after).some(id =>
                         library.references(library.row?.owner, offer, id).length))
                     return qsTr("Placez A/B après un traitement pour le comparer à son entrée.");
-                if ((!offer.tool || offer.type === "fixed") && !library.controller.editable) return qsTr("Modification indisponible");
+                if ((!offer.tool || offer.type === "fixed") && !library.controller.adjustable) return qsTr("Modification indisponible");
                 return "";
             }
-            readonly property bool allowed: !reason
+            // Une commande en cours interdit une nouvelle mutation, sans rendre l'offre indisponible.
+            readonly property bool allowed: !reason && (offer.header || (offer.tool && offer.type !== "fixed") || library.controller.editable)
             property var dropRow: null
             readonly property var targetRow: dropRow || library.row
             readonly property var targetOffer: library.controller.matchingOffer(targetRow, offer)
