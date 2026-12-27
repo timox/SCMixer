@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
@@ -414,7 +415,7 @@ const sc = (value) => JSON.stringify(value);
  * `playedDir` : dossier des SynthDefs d'un portable piloté par SuperCollider. Mêmes fonctions, avec leurs bus, sans
  * télémétrie, plus les opérations des couloirs de largeur `laneWidths` et l'analyseur des sondes.
  */
-export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = []) {
+export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [], emitNative) {
   if (!Array.isArray(defs) || defs.length > 512) fail('Liste de SynthDefs portables invalide.');
   // Barres obliques : chemin identique sous Windows et Linux dans une chaîne sclang.
   const engineDir = fileURLToPath(new URL('../../sc/', import.meta.url)).replaceAll('\\', '/');
@@ -445,9 +446,27 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [])
   const widths = new Set();
   const laneNames = new Set();
   const playedWidths = new Set(playedDir ? laneWidths : []);
-  defs.forEach((d) => {
+  defs.forEach((d, index) => {
     if (!d || typeof d.name !== 'string' || !Number.isInteger(d.width) || d.width < 1 || d.width > 16)
       fail('SynthDef portable invalide.');
+    if (d.faust) {
+      const effect = nativeFaustEffect(d.faust.id);
+      if (
+        !effect ||
+        d.name !== effect.id ||
+        d.variant ||
+        d.fixed ||
+        Object.keys(d.faust).length !== 2 ||
+        d.width !== effect.descriptor.inputs ||
+        d.width !== effect.descriptor.outputs ||
+        d.faust.sourceSha256 !== effect.descriptor.sourceSha256 ||
+        createHash('sha256').update(effect.source, 'utf8').digest('hex') !== effect.descriptor.sourceSha256
+      )
+        fail('Référence Faust native invalide : ' + d.name);
+      if (playedDir || !emitNative) fail('Le DSP Faust natif exige une fabrication Faust : ' + d.name);
+      emitNative(index, effect);
+      return;
+    }
     if (!d.variant) {
       if (!NATIVE_DEF.test(d.name)) fail('Nom de SynthDef portable inconnu : ' + d.name);
       if (!d.name.startsWith('mx_output_') && !d.name.endsWith('_' + d.width))
@@ -478,6 +497,7 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [])
   if (defs.some((d) => !d.variant && d.name.startsWith('mx_output_')))
     lines.push('~mxBuildOutputDefs.(false).do { |def| natives[def.name.asSymbol] = def };');
   defs.forEach((d, index) => {
+    if (d.faust) return;
     const values = toValues(d.fixed);
     if (d.variant) {
       const code = buildVariant(d.variant, d.width);

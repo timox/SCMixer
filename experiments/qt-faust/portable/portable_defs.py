@@ -1,4 +1,4 @@
-"""SynthDefs of a portable model translated by FaustCollision, then compiled by Faust into Dsps.h.
+"""Portable definitions compiled by Faust into Dsps.h, translating only the SC definitions.
 
 Steps (build.py): the engine writes the sclang script (engine/tools/portable-sc.mjs, which validates every
 SynthDef and rebuilds variants from their formula), sclang builds each SynthDef with the mxPortable metadata,
@@ -6,6 +6,7 @@ FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d
 """
 import eq_controls
 from compile_options import run_faust
+from faust_ui import verify_faust_ui
 import stereo_eq
 import lean
 import native_biquads
@@ -81,6 +82,13 @@ def prepare_faust(project, controls):
         dsp = gen / f"{name}.dsp"
         if not dsp.is_file():
             raise RuntimeError(f"FaustCollision n’a pas traduit {name}")
+        descriptor_path = project / "build/synthdefs" / f"{name}.native.json"
+        if descriptor_path.is_file():
+            descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
+            # Native source is already Faust: do not run the SC-specific rewrites.
+            plan.append(dict(name=name, dsp=dsp, ctrl=None, sections=[], count=0,
+                             indices=None, controls=known, descriptor=descriptor))
+            continue
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
         missing = [c for c in used if c not in known]
@@ -122,7 +130,13 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         if ctrl is not None:
             ctrl_header = ctrl.with_suffix(".hpp")
             run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl_header], ctrl, cwd=gen)
-        run_faust(record, run, [*flags, *(["-sts"] if native else []), dsp.name, "-o", header], dsp, cwd=gen)
+        descriptor = entry.get("descriptor")
+        run_faust(record, run, [*flags, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
+                                dsp.name, "-o", header], dsp, cwd=gen)
+        if descriptor:
+            info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
+            verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],
+                            {p["id"]: p for p in descriptor["parameters"]})
         if native:
             bound = header.read_text(encoding="utf-8")
             if sections:
@@ -169,30 +183,44 @@ def write_header(names, controls, out):
 def prepare_dsps(defs, work, sclang, fc, *, played=None, widths=()):
     """Translate the model once; every requested compilation consumes these same inputs."""
     work.mkdir(parents=True, exist_ok=True)
-    (work / "build/synthdefs").mkdir(parents=True, exist_ok=True)
+    stages = work / "build/synthdefs"
+    stages.mkdir(parents=True, exist_ok=True)
+    if any(stages.glob("d*.native.*")):
+        raise RuntimeError("Définitions Faust natives déjà matérialisées : utiliser un nouveau dossier de fabrication")
     defs_json = work / "defs.json"
     defs_json.write_text(json.dumps(defs), encoding="utf-8")
     script = work / "portable.scd"
     run("node", ROOT / "engine/tools/portable-sc.mjs", defs_json, script, work / "build/synthdefs", *([played, ",".join(map(str, sorted(set(widths))))] if played else []))
-    run(sclang, "-l", sclang_config(work), "-D", script, cwd=Path(sclang).parent)
+    native = {f"d{i}" for i, d in enumerate(defs) if d.get("faust")}
+    translated = [f"d{i}" for i in range(len(defs)) if f"d{i}" not in native]
+    if translated or played:
+        run(sclang, "-l", sclang_config(work), "-D", script, cwd=Path(sclang).parent)
     defaults_by_name = write_metas(work)
-    names = list(defaults_by_name)
-    if names != [f"d{i}" for i in range(len(defs))]:
+    if list(defaults_by_name) != translated:
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs portables")
     if played and any(not (played / f"s{i}.scsyndef").is_file() for i in range(len(defs))):
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs jouées")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
-    run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
-    return defaults_by_name
+    if translated:
+        run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
+    gen = work / "build/faust"
+    gen.mkdir(parents=True, exist_ok=True)
+    for name in native:
+        descriptor = json.loads((stages / f"{name}.native.json").read_text(encoding="utf-8"))
+        defaults_by_name[name] = {p["id"]: p["default"] for p in descriptor["parameters"]}
+        (stages / f"{name}.native.dsp").replace(gen / f"{name}.dsp")
+    # Definition IDs are the immutable indices of the shared graph.
+    return {f"d{i}": defaults_by_name[f"d{i}"] for i in range(len(defs))}
 
 
 def compile_dsps(defs, plan, out, faust, lib, *, vectorize=True, record=None, faust_options=()):
     names = [entry["name"] for entry in plan]
     controls = compile_prepared(plan, faust, lib, out, vectorize=vectorize, record=record,
                                 faust_options=faust_options)
-    for name in names:
-        header = out / f"{name}.hpp"
-        header.write_text(lean.once_per_block(header.read_text(encoding="utf-8")), encoding="utf-8")
+    for entry in plan:
+        if not entry.get("descriptor"):
+            header = out / f"{entry['name']}.hpp"
+            header.write_text(lean.once_per_block(header.read_text(encoding="utf-8")), encoding="utf-8")
     for name, definition in zip(names, defs):
         if definition["name"] == "mx_mix_2":
             header = out / f"{name}.hpp"
