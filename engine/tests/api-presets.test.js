@@ -1436,6 +1436,30 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), stateBefore);
 });
 
+test('VST3 : le compresseur natif déclare un seul bus auxiliaire, sans entrée physique', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const effect = (await h.call('GET', '/api/parameters')).body.source.inputCompressor.vst3Effect;
+  const { status, body } = await h.call('POST', '/api/presets', {
+    name: 'Sidechain',
+    template: 'vst3',
+    width: 2,
+    effects: [effect.variantId, effect.variantId],
+  });
+  assert.equal(status, 201);
+  const model = (await h.call('GET', '/api/models/' + body.id)).body;
+  const { host, lanes, defs } = model.portable;
+  const lane = lanes[0];
+  assert.deepEqual(host.sidechain, { lane: lane.id, width: effect.sidechainWidth });
+  assert.equal(lane.inputs, undefined);
+  assert.deepEqual(
+    lane.ops.map((op) => op.def),
+    [0, 0],
+  );
+  assert.equal(defs[0].name, 'mx_inputCompressor_2');
+  assert.equal(defs.length, 1);
+});
+
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());

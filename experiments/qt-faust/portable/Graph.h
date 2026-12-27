@@ -139,7 +139,8 @@ public:
             unit.width = op.kind == Split ? unit.outputs / 2 : op.kind == Mix ? unit.inputs : unit.outputs;
             const int expected = op.kind == Split ? 2 * width : op.kind == Mix ? 2 : unit.width;
             if (unit.outputs != expected || unit.width < 1 || unit.width > width || unit.inputs < unit.width
-                || unit.inputs > unit.width + 1 || ((op.kind == Split || op.kind == Mix) && unit.width != width))
+                || unit.inputs > unit.width + 1 || (op.key >= 0 && unit.inputs != unit.width + 1)
+                || ((op.kind == Split || op.kind == Mix) && unit.width != width))
                 throw std::runtime_error("Canaux inattendus pour l’opération " + std::to_string(i));
             unit.scratch.assign(size_t(unit.outputs) * Frames, 0);
             // Every control the class really reads must come from the model: a missing value is a build error.
@@ -172,6 +173,7 @@ public:
     }
 
     // `in` holds the logical input channels, `out` the logical output channels (Routing maps them to ASIO).
+    // A host supplies all declared logical channel pointers in main/aux order; an inactive auxiliary is nullptr.
     // The host passes the three physical values produced by its Transport::write for this block.
     // Do not store a second transport state or expose it through Values. Missing context is an error.
     bool process(float *const *in, float *const *out, int outputCount, int count, const float *transport = nullptr)
@@ -191,6 +193,12 @@ public:
             constexpr int l = hostLane;
             for (int c = 0; c < lanes[l].width; ++c)
                 std::copy_n(in[c], count, channel(lanesState[l].buses[0], c));
+            if constexpr (inputCount > lanes[l].width) {
+                // The SDK adapter supplies the declared auxiliary channel, or nullptr for an inactive bus.
+                // Keep the external detector selected; an inactive bus carries no command signal.
+                const float *key = in[lanes[l].width];
+                std::copy_n(key ? key : zeros, count, lanesState[l].key.data());
+            }
         }
         // Lanes are computed in graph order: every sender before its target, sidechain keys included.
         // Bound template expansion for large exports.

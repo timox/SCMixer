@@ -52,19 +52,16 @@ flowchart TD
 Dans **Presets**, choisissez **Standalone** pour conserver le circuit SCMixer avec
 les destinations physiques. Pour **VST3**, choisissez la largeur mono ou stéréo
 des bus principaux de l’hôte et ajoutez les DSP dans l’ordre du traitement.
-La liste est issue des fiches SC-DSP admissibles publiées dans `GET /api/parameters`.
+La liste est issue des fiches SC-DSP et des traitements natifs admissibles publiés dans `GET /api/parameters`. L'entrée « Compresseur d'entrée · sidechain externe » utilise le compresseur d'entrée existant, avec son détecteur externe mono. Sa présence dans le circuit déclare un bus auxiliaire mono commun aux compresseurs de ce modèle. Le raccordement et l'activation appartiennent à l'hôte VST3 ; sans signal auxiliaire, aucune commande externe n'est reçue. Le compresseur conserve les réglages et le contournement du catalogue.
 Il n’y a ni lecteur de fichier, ni périphérique, ni Master/Cue artificiels.
 
 Le modèle VST3 utilise les mêmes briques, valeurs, sondes et éditeur de maquette.
 Le JSON enregistré et exporté utilise le graphe commun avec des bus logiques
-`graph.host.input` et `graph.host.output`, et la cible explicite `deliveryTarget: vst3`.
+`graph.host.input`, `graph.host.output` et, si nécessaire, `graph.host.sidechain`, et la cible explicite `deliveryTarget: vst3`.
 Il ne peut être appliqué à la session ni envoyé au workflow standalone.
 
 Périmètre de cette évolution : conception d'une chaîne série d’effets à largeur
-conservée. La fabrication du plugin par le SDK hôte, les bus auxiliaires de
-sidechain, les répartiteurs parallèles dans un modèle VST3, les blocs variables,
-le MIDI et l’automation fournis par l’hôte restent à raccorder au moteur commun.
-Aucune mesure sur un VST3 fabriqué n'est revendiquée.
+conservée et du bus auxiliaire mono transmis au graphe Faust commun. La fabrication du plugin par le SDK Steinberg (dont déclaration et activation réelle de ce bus), les répartiteurs parallèles dans un modèle VST3, les blocs variables, le MIDI et l’automation fournis par l’hôte restent à raccorder. Le [Validator officiel](https://steinbergmedia.github.io/vst3_dev_portal/pages/What%2Bis%2Bthe%2BVST%2B3%2BSDK/Validator.html) est requis pour la livraison d'un plugin. Aucune mesure sur un VST3 fabriqué n'est revendiquée.
 
 ## Préparer le modèle dans SCMixer
 

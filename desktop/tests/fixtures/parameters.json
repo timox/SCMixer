@@ -917,6 +917,11 @@
       }
     },
     "inputCompressor": {
+      "vst3Effect": {
+        "variantId": "inputCompressor",
+        "name": "Compresseur d'entrée · sidechain externe",
+        "sidechainWidth": 1
+      },
       "laneFields": [
         {
           "key": "sidechainSourceId",

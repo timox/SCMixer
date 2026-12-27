@@ -242,27 +242,32 @@ Item {
         function test_vst3CreationUsesFilteredLibrary() {
             const target = child(presets, "model-delivery-target")
             const field = child(presets, "field-preset-name")
-            presets.parameters = {source:{lp:{scDsp:{
-                warm:{name:"Warm Channel",variantId:"warm",vst3:true},
-                low:{name:"Low End",variantId:"faust.lowend",vst3:true,profiles:["Tight Kick","Deep Bass"]},
-                file:{name:"FilePlayer",variantId:"file"}
-            }}}}
+            presets.parameters = {source:{
+                inputCompressor:{vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
+                lp:{scDsp:{
+                    warm:{name:"Warm Channel",variantId:"warm",vst3:true},
+                    low:{name:"Low End",variantId:"faust.lowend",vst3:true,profiles:["Tight Kick","Deep Bass"]},
+                    file:{name:"FilePlayer",variantId:"file"}
+                }}
+            }}
             try {
                 target.currentIndex = 1
                 field.text = "Warm"
                 const library = child(presets, "vst3-dsp-library")
-                compare(library.count, 2)
-                library.currentIndex = 1
+                compare(library.count, 3)
+                library.currentIndex = 2
                 child(presets, "vst3-add-dsp").clicked()
                 library.currentIndex = 0
                 const profile = child(presets, "vst3-dsp-profile")
                 compare(profile.count, 3)
                 profile.currentIndex = 2
                 child(presets, "vst3-add-dsp").clicked()
+                library.currentIndex = 1
+                child(presets, "vst3-add-dsp").clicked()
                 child(presets, "create-vst3-model").clicked()
                 compare(presetModel.vstRequest.name, "Warm")
                 compare(presetModel.vstRequest.width, 2)
-                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}])
+                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, "inputCompressor"])
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})

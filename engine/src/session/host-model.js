@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { nativeFaustEffect, nativeFaustValues } from '../contract/faust-dsp.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, codes } from '../contract/errors.js';
-import { processingLaneStepSchema } from '../contract/lanes.js';
-import { ProcessingVariantSnapshot } from '../contract/schemas.js';
+import { HOST_SIDECHAIN, processingLaneStepSchema } from '../contract/lanes.js';
+import { ProcessingVariantSnapshot, variantSettingsSchema } from '../contract/schemas.js';
 import { laneEffect } from '../contract/sc-dsp.js';
 import { addLaneStep } from './lane-steps.js';
 
@@ -62,20 +62,22 @@ export const HostContent = z
         identities.add(step.id);
         continue;
       }
-      const effect = laneEffect(step.variantId, 'vst3');
-      if (
-        identities.has(step.id) ||
-        !effect ||
-        step.variant?.id !== effect.id ||
-        step.variant.def !== effect.def ||
-        step.stage !== effect.stage ||
-        step.model !== effect.model ||
-        step.scope !== effect.scope ||
-        !isDeepStrictEqual(step.settings, step.variant.settings) ||
-        !step.custom ||
-        step.channels ||
-        step.inputFold
-      ) {
+      const sidechain = step.stage === HOST_SIDECHAIN.stage && !step.variantId;
+      const effect = sidechain ? undefined : laneEffect(step.variantId, 'vst3');
+      const admitted = sidechain
+        ? step.model === HOST_SIDECHAIN.stage &&
+          !step.variant &&
+          !step.scope &&
+          step.settings.inserted === true &&
+          variantSettingsSchema('source', step.stage).safeParse(step.settings).success
+        : effect &&
+          step.variant?.id === effect.id &&
+          step.variant.def === effect.def &&
+          step.stage === effect.stage &&
+          step.model === effect.model &&
+          step.scope === effect.scope &&
+          isDeepStrictEqual(step.settings, step.variant.settings);
+      if (identities.has(step.id) || !admitted || !step.custom || step.channels || step.inputFold) {
         ctx.addIssue({
           code: 'custom',
           path: ['lanes', 0, 'steps', i],
@@ -111,13 +113,14 @@ export function hostModel(width, effects) {
       continue;
     }
     if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
-    const variant = laneEffect(id, 'vst3');
-    if (!variant) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
+    const sidechain = id === HOST_SIDECHAIN.stage;
+    const variant = sidechain ? undefined : laneEffect(id, 'vst3');
+    if (!variant && !sidechain) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
     // Même instanciation des étapes que dans les couloirs. Aucun calcul audio dans l'atelier.
     addLaneStep(
       content,
       lane,
-      { type: 'processing', stage: variant.stage, after: lane.steps.at(-1)?.id },
+      { type: 'processing', stage: sidechain ? HOST_SIDECHAIN.stage : variant.stage, after: lane.steps.at(-1)?.id },
       undefined,
       undefined,
       variant,

@@ -2769,6 +2769,13 @@ components:
                 lane: { type: string }
                 width: { enum: [1, 2] }
             output: *hostBus
+            sidechain:
+              type: object
+              description: Bus audio auxiliaire VST3, dérivé du compresseur d’entrée externe, activé par l’hôte.
+              required: [lane, width]
+              properties:
+                lane: { type: string }
+                width: { const: 1 }
         order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
         lanes:
           type: array
@@ -3531,6 +3538,14 @@ components:
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
         variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        vst3Effect:
+          type: object
+          description: Traitement natif admissible dans la cible VST3 et son bus auxiliaire.
+          required: [variantId, name, sidechainWidth]
+          properties:
+            variantId: { type: string }
+            name: { type: string }
+            sidechainWidth: { const: 1 }
         scDsp:
           type: object
           description: "Fiches SC-DSP indexées par le nom de SynthDef versionné, sous source.lp. Insertion via la bibliothèque de couloir et son variantId."
