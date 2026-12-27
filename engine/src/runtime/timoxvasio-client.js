@@ -251,7 +251,6 @@ export class TimoxVasioClient extends EventEmitter {
   #registry;
   #t;
   #routingSocket = null;
-  #routingReconnect = null;
   #routingPayload = null;
   #manageInputs = false;
   #routingRevision = 0;
@@ -434,8 +433,6 @@ export class TimoxVasioClient extends EventEmitter {
     this.#routingClient = null;
     this.#routingEngine = null;
     this.#published = false;
-    clearTimeout(this.#routingReconnect);
-    this.#routingReconnect = null;
     this.#cancelActivation('Déclaration des entrées TimoxVasio annulée.', true);
     const socket = this.#routingSocket;
     this.#routingSocket = null;
@@ -485,24 +482,10 @@ export class TimoxVasioClient extends EventEmitter {
       this.#routingClient = null;
       this.#routingEngine = null;
       this.#routesReady = false;
-      const wasPublished = this.#published;
       this.#published = false;
       this.#cancelActivation('Connexion de routage TimoxVasio fermée.');
-      // Le serveur retire la déclaration à la fermeture : une nouvelle connexion a son propre état.
-      if (wasPublished) {
-        this.#sendPending = true;
-        this.#scheduleRoutingReconnect();
-      }
+      // La fermeture retire la déclaration : seule une nouvelle action peut la publier.
     });
-  }
-
-  #scheduleRoutingReconnect() {
-    if (!this.#routingPayload || this.#routingReconnect) return;
-    this.#routingReconnect = setTimeout(() => {
-      this.#routingReconnect = null;
-      this.#connectRouting();
-    }, 1000);
-    this.#routingReconnect.unref?.();
   }
 
   #sendRouting() {
