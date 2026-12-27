@@ -172,6 +172,10 @@ if benchmark_requested:
     targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]
     if not generic:
         targets.append(('avx2',out/'sources',['-mavx2','-mprefer-vector-width=256']))
+    commands = {}
     for target,folder,opts in targets:
-        run(*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,'-I',tools['include'],src/'Headless.cpp','-o',target+'.exe')
-    benchmark(exe,tools,graph,out,env,20 if generic else 12)
+        command = [*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,
+                   '-I',tools['include'],src/'Headless.cpp','-o',target+'.exe']
+        run(*command)
+        commands[target] = [str(arg) for arg in command]
+    benchmark(tools,graph,out,20 if generic else 12,commands)
