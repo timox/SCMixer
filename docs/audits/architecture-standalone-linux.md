@@ -214,3 +214,20 @@ Contraintes à qualifier avant implémentation : propriété PID + création, an
 - SCMixer #256 (incluant #257–#263) : HEAD `b3fc574e4e0f2b2d3d97f9b3f8b088f828d7886d`, base `d1ad1c4c4c52189409bf28cfb941e03e1b0f214c` à jour, fusion `c7910a040548ae8ee4302820c71fd1942777762e` à 02:08:58 UTC, arbre identique au HEAD. CI PR 52041163773 verte (style, moteur, Qt, nouveau standalone Windows), Linux Debian/Ubuntu 52041163810 verte. Aucun commentaire bloquant constaté ; revue sans constat terminée après fusion. CI post-fusion 52042382603 et Linux 52042382692 terminées avec succès ; style, moteur et standalone ignorés sur le push, leur preuve reste la CI PR sur arbre identique.
 - Mesures antérieures conservées : SynthDef 1058,495 → 1,411 ms sur 20 passages chauds, 160 → 0 recompilations ; meter −3,19 % sur banc isolé ; aucune extrapolation au CPU audio réel. Pas de nouvelle mesure matérielle ASIO/PipeWire, xrun, latence callback ou parité numérique des transitions. Aucun seuil modifié. Allocation dynamique >8 et choix du moteur standalone non modifiés. Aucune release lancée par cette qualification.
 - Statut : fusions constatées, qualification logicielle SCMixer acquise sur arbre testé ; TimoxVasio qualification d’intégration partielle (GUI au SHA fusionné manquante). Qualification matérielle ouverte. Ce bilan remplace les statuts d’attente antérieurs sans effacer leur historique.
+
+### Protocole de benchmark des modèles Faust (suite)
+
+Voir [le protocole de qualification](../../experiments/qt-faust/portable/BENCHMARK.md).
+Le banc NRT DJ existant est distinct de la qualification du binaire distribué (#262).
+Lot proposé : identité et conditions reproductibles du banc DJ, signal généré une seule
+fois, empreintes et arguments réellement utilisés. Le calcul audio n'est pas modifié.
+L'exploration via faustbench amont et la mesure du moteur réel de chaque modèle restent
+à qualifier ; ARC-01 et la qualification ASIO/PipeWire restent ouverts.
+
+Preuves locales du lot : 24/24 tests Python existants (profil, sélection du modèle,
+catalogue) après récupération des fixtures du dépôt, syntaxe Python et diff --check OK.
+Le contrôle du manifeste et du stimulus partagé est exécuté avec les processus audio
+simulés. NumPy 2.3.5, Python 3.12.16 : préparation du signal de 12 s, sept essais
+alternés 2 contre 1 génération, médiane 42,357 → 18,634 ms ; 1 génération supprimée.
+Il s'agit du coût de préparation du banc, pas du CPU DSP. Aucune exécution Faust,
+scsynth ou ASIO/PipeWire de ce lot (outils et matériel absents) ; qualification Windows ouverte.
