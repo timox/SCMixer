@@ -5,6 +5,7 @@ SynthDef and rebuilds variants from their formula), sclang builds each SynthDef 
 FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d1...).
 """
 import eq_controls
+from compile_options import run_faust
 import stereo_eq
 import lean
 import native_biquads
@@ -66,7 +67,7 @@ def defaults(project, name):
     return result
 
 
-def compile_faust(project, controls, faust, lib, out, *, vectorize=True):
+def compile_faust(project, controls, faust, lib, out, *, vectorize=True, record=None):
     """Per SynthDef: select the compilation path before invoking Faust; any failure is terminal."""
     gen = project / "build/faust"
     entries = []
@@ -91,15 +92,16 @@ def compile_faust(project, controls, faust, lib, out, *, vectorize=True):
                 source, control, count, indices = stereo
         optimized, sections = native_biquads.lower(native_biquads.share_eq_branches(source))
         if not (split or sections):
-            run(*flags, dsp.name, "-o", header, cwd=gen)
+            run_faust(record, run, [*flags, dsp.name, "-o", header], dsp, cwd=gen)
         else:
             if split:
                 ctrl = gen / f"{name}Controls.dsp"
                 ctrl.write_text(control, encoding="utf-8")
-                run(*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp"), cwd=gen)
+                run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl.with_suffix(".hpp")],
+                          ctrl, cwd=gen)
             candidate = gen / f"{name}_native.dsp"
             candidate.write_text(optimized, encoding="utf-8")
-            run(*flags, "-sts", candidate.name, "-o", header, cwd=gen)
+            run_faust(record, run, [*flags, "-sts", candidate.name, "-o", header], candidate, cwd=gen)
             bound = header.read_text(encoding="utf-8")
             if sections:
                 bound = native_biquads.bind(bound, name, sections, vectorize=vectorize and not split)
@@ -136,7 +138,7 @@ def write_header(names, controls, out):
     (out / "Dsps.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=()):
+def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, played=None, widths=(), record=None):
     """defs: list from the exported graph. Returns, per SynthDef, the controls read by its Faust class and their
     default. `played`: folder of the SynthDefs of a portable played by SuperCollider, with the operations of its lanes,
     of these `widths`."""
@@ -155,7 +157,7 @@ def generate_dsps(defs, work, out, sclang, faust, lib, fc, *, vectorize=True, pl
         raise RuntimeError("sclang n’a pas construit toutes les SynthDefs jouées")
     # Same interpreter as the build: numpy is installed there (setup-python), not in the MinGW PATH.
     run(sys.executable, HERE / "translate_portable.py", "--project", work, "--no-sclang", cwd=fc)
-    controls = compile_faust(work, defaults_by_name, faust, lib, out, vectorize=vectorize)
+    controls = compile_faust(work, defaults_by_name, faust, lib, out, vectorize=vectorize, record=record)
     for name in names:
         header = out / f"{name}.hpp"
         header.write_text(lean.once_per_block(header.read_text(encoding="utf-8")), encoding="utf-8")

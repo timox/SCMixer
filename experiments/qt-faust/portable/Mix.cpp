@@ -9,8 +9,10 @@
 #include <QtWidgets>
 #include <QCryptographicHash>
 #include <QWinEventNotifier>
+#include <QSysInfo>
 #include <cstdio>
 #include <limits>
+#include <numeric>
 #include "ScDesk.h"
 #include <tlhelp32.h>
 
@@ -404,7 +406,7 @@ static void audible(Data &data)
             data.values.at(graph::ops[i].b) = 0;
 }
 // Exercise the real DSP, the first fader and every probe in the Windows executable.
-static bool testAudio(Window &w, Audio &audio)
+static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &variant)
 {
     auto &data = w.driver.data;
     // The bricks have no moc: they are found by object name.
@@ -422,36 +424,80 @@ static bool testAudio(Window &w, Audio &audio)
     const auto measured = route ? std::vector<int>{routed} : routedOutputs();
     if (measured.empty())
         return false;
-    audible(data);
     const double initialLevel = route ? (*level)->value() : 0;
-    if (route)
-        (*level)->setValueNotify((*level)->range().max);
     static float source_[graph::inputCount ? graph::inputCount : 1][64],
         in[graph::inputCount ? graph::inputCount : 1][64], output[graph::outputCount ? graph::outputCount : 1][64];
     for (int c = 0; c < graph::inputCount; ++c)
         for (int n = 0; n < 64; ++n)
             source_[c][n] = .08f * std::sin(2 * M_PI * (c % 8 + 1) * n / 64.);
-    auto render = [&] {
+    // Measure the actual packaged Audio implementation, including its probes. This is not a device callback.
+    const int warmup = benchmark ? 750 : 100;
+    constexpr int measuredBlocks = 4500;
+    constexpr double deadlineNs = 64.0 * 1000000000.0 / 48000.0;
+    QJsonArray measurements;
+    struct Result { double energy; bool published; };
+    auto render = [&](const char *scenario, bool moving = false) {
         data.pending = false;
-        for (int block = 0; block < 100; ++block) {
+        std::vector<qint64> times;
+        if (benchmark)
+            times.reserve(measuredBlocks);
+        bool published = false;
+        QElapsedTimer clock;
+        const int blocks = warmup + (benchmark ? measuredBlocks : 0);
+        for (int block = 0; block < blocks; ++block) {
             std::memcpy(in, source_, sizeof in);
+            if (moving) {
+                const int phase = block % 128;
+                const double position = (phase <= 64 ? phase : 128 - phase) / 64.0;
+                (*level)->setValueNotify((*level)->range().fromUnit(position));
+            }
+            if (benchmark && block >= warmup)
+                clock.start();
             audio.process(in, output, 0, 64);
+            if (benchmark && block >= warmup)
+                times.push_back(clock.nsecsElapsed());
+            if (benchmark && data.pending) {
+                // Simulate the existing event consumer between blocks, outside the measured interval.
+                published = true;
+                w.updateMeters();
+                data.pending = false;
+            }
+        }
+        if (benchmark) {
+            std::sort(times.begin(), times.end());
+            auto percentile = [&](double proportion) {
+                return double(times[size_t(std::ceil(times.size() * proportion)) - 1]);
+            };
+            const double total = std::accumulate(times.begin(), times.end(), 0.0);
+            measurements.append(QJsonObject{
+                {"scenario", QString::fromLatin1(scenario)}, {"blocks", measuredBlocks},
+                {"meanNs", total / measuredBlocks}, {"p50Ns", percentile(.5)}, {"p99Ns", percentile(.99)},
+                {"p999Ns", percentile(.999)}, {"maxNs", double(times.back())},
+                {"overBudget", int(std::count_if(times.begin(), times.end(), [](qint64 ns) { return ns > deadlineNs; }))}});
         }
         double energy = 0;
         for (const int out : measured)
             for (float sample : output[out])
                 energy += sample * sample;
-        return energy;
+        return Result{energy, benchmark ? published : data.pending.load()};
     };
-    const auto full = render();
-    const bool received = data.pending && std::all_of(std::begin(data.frame), std::end(data.frame), [](const auto &f) {
+    if (benchmark)
+        render("saved");
+    audible(data);
+    if (route)
+        (*level)->setValueNotify((*level)->range().max);
+    const auto fullResult = render("open");
+    const double full = fullResult.energy;
+    const bool received = fullResult.published && std::all_of(std::begin(data.frame), std::end(data.frame), [](const auto &f) {
                               return std::isfinite(f.left) && std::isfinite(f.right);
                           });
     w.updateMeters();
     double reduced = full;
     if (route) {
         (*level)->setValueNotify((*level)->range().min);
-        reduced = render();
+        reduced = render("fader-min").energy;
+        if (benchmark)
+            render("fader-motion", true);
         (*level)->setValueNotify(initialLevel);
     }
     // Without any physical input, the sources are audio files, silent here: SuperCollider reads them (testEngine).
@@ -468,6 +514,34 @@ static bool testAudio(Window &w, Audio &audio)
             << "Output energy with that fader at minimum: " << reduced << '\n';
     else
         log << "No direct route from a source to an output: fader not qualified. Output energy: " << full << '\n';
+    if (benchmark) {
+        auto digest = [](const QString &name) {
+            QFile file(QCoreApplication::applicationDirPath() + "/" + name);
+            QCryptographicHash hash(QCryptographicHash::Sha256);
+            return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
+        };
+        const auto modelDigest = digest("model.json");
+        const auto optionsDigest = digest("compile-options.json");
+        const auto audioDigest = digest("mix-" + variant.toLower() + ".dll");
+        if (modelDigest.isEmpty() || optionsDigest.isEmpty() || audioDigest.isEmpty()) {
+            std::fputs("Audio benchmark: artefact ou manifeste de compilation absent.\n", stderr);
+            return false;
+        }
+        QFile result("benchmark-audio.json");
+        if (!result.open(QIODevice::WriteOnly | QIODevice::Text))
+            return false;
+        const QJsonObject payload{
+            {"format", "scmixer.benchmark.audio.v1"},
+            {"modelSha256", modelDigest}, {"compileOptionsSha256", optionsDigest}, {"audioSha256", audioDigest},
+            {"hostOs", QSysInfo::prettyProductName()}, {"hostArchitecture", QSysInfo::currentCpuArchitecture()},
+            {"hostCpu", QString::fromLocal8Bit(qgetenv("PROCESSOR_IDENTIFIER"))},
+            {"engine", "Faust"}, {"cpuProfile", variant}, {"sampleRate", 48000}, {"blockFrames", 64},
+            {"warmupBlocks", warmup}, {"blockBudgetNs", deadlineNs}, {"scope", "synthetic-audio-process"},
+            {"scenarios", measurements}};
+        const auto bytes = QJsonDocument(payload).toJson();
+        if (result.write(bytes) != bytes.size() || !result.flush())
+            return false;
+    }
     return received && linked;
 }
 
@@ -527,8 +601,13 @@ static bool testDevice()
     // The program itself must have answered.
     return lines.size() >= 2 && lines[0].startsWith("port ") && (there || lines[1].startsWith("absent "));
 }
-int test(Window &w, bool verifyAudio)
+int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
 {
+    if (benchmark && (w.sc || QCoreApplication::arguments().contains("--engine")
+                      || QCoreApplication::arguments().contains("--midi-device"))) {
+        std::fputs("Audio benchmark: ce modèle doit utiliser exclusivement Faust.\n", stderr);
+        return 37;
+    }
     if (QCoreApplication::arguments().contains("--midi-device"))
         return testDevice() ? 0 : 35;
     if (w.sc && QCoreApplication::arguments().contains("--engine"))
@@ -552,7 +631,7 @@ int test(Window &w, bool verifyAudio)
         static float inputs[Driver::ins][64]{}, outputs[Driver::outs ? Driver::outs : 1][64]{};
         inputs[0][0] = 0.1f;
         audio->process(inputs, outputs, 0, 64);
-        const bool signal = !verifyAudio || testAudio(w, *audio);
+        const bool signal = !(verifyAudio || benchmark) || testAudio(w, *audio, benchmark, variant);
         audio->destroy();
         if (!signal) {
             std::fputs("Audio: fader binding or lane probe validation failed\n", stderr);
@@ -743,10 +822,18 @@ int main(int argc, char **argv)
     journal("Ouverture " + QString::fromUtf8(modelName));
     const bool generic = app.arguments().contains("--generic");
     const bool avx2 = app.arguments().contains("--avx2");
+    const bool fma = app.arguments().contains("--fma");
+    const bool benchmarkAudio = app.arguments().contains("--benchmark-audio");
+    if (benchmarkAudio && (!check || !(generic || avx2 || fma))) {
+        std::fputs("--benchmark-audio exige --test et un profil CPU explicite (--generic, --fma, --avx2).\n", stderr);
+        return 37;
+    }
     const bool fast = __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx");
-    if ((generic && avx2) || (avx2 && (!fast || !__builtin_cpu_supports("avx2")))) {
-        const QString error = generic ? QStringLiteral("Options CPU --generic et --avx2 incompatibles.")
-                                      : QStringLiteral("Ce processeur ne prend pas en charge AVX2 et FMA.");
+    const bool contradictory = int(generic) + int(avx2) + int(fma) > 1;
+    if (contradictory || (fma && !fast) || (avx2 && (!fast || !__builtin_cpu_supports("avx2")))) {
+        const QString error = contradictory ? QStringLiteral("Options CPU incompatibles.")
+                              : avx2 ? QStringLiteral("Ce processeur ne prend pas en charge AVX2 et FMA.")
+                                     : QStringLiteral("Ce processeur ne prend pas en charge FMA et AVX.");
         journal(error);
         std::fprintf(stderr, "%s\n", qPrintable(error));
         if (!check)
@@ -766,6 +853,6 @@ int main(int argc, char **argv)
     Window w(factory, variant);
     w.show();
     if (check)
-        return test(w, app.arguments().contains("--verify-audio"));
+        return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
     return app.exec();
 }

@@ -1,0 +1,62 @@
+"""One record of the compilers actually run for a portable model.
+
+This records a build, not a qualification or a profile selected at runtime.
+The benchmark protocol can qualify the exact record later; normal builds do not.
+"""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def version(*command):
+    result = subprocess.run([str(arg) for arg in command], check=True, timeout=30,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            encoding="utf-8").stdout.strip()
+    if not result:
+        raise RuntimeError(f"Version absente : {command[0]}")
+    return result
+
+
+def new_record(model_path, target, faust, cxx, translator):
+    return dict(format="scmixer.compile-options.v1", modelSha256=sha256(model_path), target=target,
+                toolchain=dict(faustVersion=version(faust, "--version"), cxxVersion=version(cxx, "--version"),
+                               faustCollisionCommit=version("git", "-C", translator, "rev-parse", "HEAD")),
+                qualification=None, faust=[], generated={}, native=[])
+
+
+def run_faust(record, runner, argv, source, *, cwd):
+    # The source is the one actually passed to Faust, not its untranslated or
+    # pre-rewrite ancestor. Capture the bytes before compilation. Never record
+    # a failed invocation as a completed compilation.
+    if record is not None:
+        entry = dict(argv=[str(arg) for arg in argv], source=Path(source).name, sourceSha256=sha256(source),
+                     cwd=str(cwd))
+    runner(*argv, cwd=cwd)
+    if record is not None:
+        record["faust"].append(entry)
+
+
+def run_native(record, runner, argv, target, **kwargs):
+    runner(*argv, **kwargs)
+    record["native"].append(dict(target=target, argv=[str(arg) for arg in argv], cwd=str(kwargs.get("cwd", Path.cwd()))))
+
+
+def record_generated(record, paths):
+    """Record the final C++ inputs once, after all Faust code transformations."""
+    if record["generated"]:
+        raise ValueError("Sources générées déjà enregistrées")
+    paths = [Path(path) for path in paths]
+    if len({path.name for path in paths}) != len(paths):
+        raise ValueError("Noms de sources générées dupliqués")
+    record["generated"] = {path.name: sha256(path) for path in paths}
+
+
+def write_record(record, path):
+    data = (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    Path(path).write_bytes(data)
+    return hashlib.sha256(data).hexdigest()

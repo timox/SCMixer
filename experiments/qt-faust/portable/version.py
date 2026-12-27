@@ -71,6 +71,16 @@ END
     return folder / info["executable"]
 
 
+def verify_compile_options(folder, info):
+    """Bind the generated compilation record to the packaged build/model."""
+    path = folder / "compile-options.json"
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != info.get("compileOptionsSha256"):
+        raise RuntimeError("Empreinte des options de compilation incohérente")
+    if json.loads(data)["modelSha256"] != info["modelSha256"]:
+        raise RuntimeError("Options de compilation d’un autre modèle")
+
+
 def verify():
     import ctypes as c
     info = json.loads(Path("build.json").read_bytes())
@@ -100,6 +110,7 @@ def verify():
     if info["commit"] != os.environ["GITHUB_SHA"] or info["modelSha256"] != hashlib.sha256(Path("model.json").read_bytes()).hexdigest():
         raise RuntimeError("Incorrect commit or model")
     manifest = json.loads(Path("model.json").read_bytes())
+    verify_compile_options(Path("."), info)
     if info.get("model") != manifest.get("model"):
         raise RuntimeError("Références du modèle incohérentes")
     if "iconSha256" in manifest:

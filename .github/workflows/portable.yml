@@ -11,6 +11,9 @@ on:
       verify_audio:
         type: boolean
         default: false
+      benchmark_audio:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       model_name:
@@ -23,6 +26,10 @@ on:
         required: false
       verify_audio:
         description: Qualifier les sondes et le fader d’une source routée avec un signal de test
+        type: boolean
+        default: false
+      benchmark_audio:
+        description: Mesurer le DSP Faust réellement embarqué (profils CPU explicites, sans périphérique)
         type: boolean
         default: false
       request:
@@ -40,6 +47,7 @@ jobs:
       PYTHONUTF8: '1'
       LIBRARY_MODEL: ${{ inputs.library }}
       VERIFY_AUDIO: ${{ inputs.verify_audio }}
+      BENCHMARK_AUDIO: ${{ inputs.benchmark_audio }}
     steps:
       - uses: actions/checkout@v4
         with:
