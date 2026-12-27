@@ -64,7 +64,6 @@ public:
 
 signals:
     void connectedChanged();
-    void initialStateReceived(const QJsonObject &state);
     void parametersReceived(const QJsonObject &catalog);
     void eventReceived(const QString &type, const QJsonObject &data);
     void externalReceived(const QUrl &url, const QVariant &body, const QString &error);

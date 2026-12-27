@@ -696,7 +696,8 @@ test('refus observé de la publication : erreur explicite, sans relecture ni ren
   }
 });
 
-test('mise à jour : changement publié une fois, état identique ignoré et reconnexion distincte', async () => {
+test('mise à jour : changement publié une fois, état identique ignoré et aucune reprise automatique', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const w = world({ state: attached() });
   const mixer = mk(w);
   const session = publicationSession();
@@ -707,7 +708,14 @@ test('mise à jour : changement publié une fois, état identique ignoré et rec
     assert.equal(mixer.updateRouting(session, 42), true);
     assert.equal(w.wsCommands[1].payload.sources[0].gain, 0.8);
     w.socket.readyState = 3;
+    const errors = [];
+    mixer.on('routingError', (reason) => errors.push(reason));
     w.socket.emit('close');
+    assert.match(errors[0], /fermée/);
+    assert.equal(mixer.routesReady, false);
+    t.mock.timers.tick(1001);
+    await new Promise(setImmediate);
+    assert.deepEqual([w.wsUrls.length, w.wsCommands.length], [1, 2], 'aucune connexion ni publication après rupture');
     session.sources[0].processing.mix.cue = 0.7;
     mixer.updateRouting(session, 42);
     await new Promise(setImmediate);

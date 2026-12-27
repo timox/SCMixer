@@ -181,6 +181,5 @@ void StateStore::attach(ApiClient *api)
             clearMeters();
     });
     connect(api, &ApiClient::eventReceived, this, &StateStore::applyEvent);
-    connect(api, &ApiClient::initialStateReceived, this, &StateStore::applyState);
     connect(api, &ApiClient::parametersReceived, this, &StateStore::applyParameters);
 }

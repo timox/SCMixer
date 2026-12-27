@@ -20,10 +20,6 @@ ApiClient::ApiClient(const QUrl &baseUrl, HttpTransport *transport, EventChannel
     connect(m_channel, &EventChannel::connected, this, [this]() {
         m_reconnect.stop();
         m_channelOpen = true;
-        request(ApiRoutes::getState(), this, [this](const Result &result) {
-            if (!m_connected && result.code.isEmpty() && result.body.metaType().id() == QMetaType::QVariantMap)
-                emit initialStateReceived(QJsonObject::fromVariantMap(result.body.toMap()));
-        });
         readParameters();
     });
     connect(m_channel, &EventChannel::disconnected, this, [this]() {
