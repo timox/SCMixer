@@ -472,12 +472,12 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
             }
             if (benchmark && block >= warmup)
                 clock.start();
-            audio.process(in, output, 0, 64);
+            const bool publishedNow = w.driver.process(audio, in, output, 0, 64);
             if (benchmark && block >= warmup)
                 times.push_back(clock.nsecsElapsed());
-            if (benchmark && data.pending) {
+            published |= publishedNow;
+            if (benchmark && publishedNow) {
                 // Simulate the existing event consumer between blocks, outside the measured interval.
-                published = true;
                 w.updateMeters();
                 data.pending = false;
             }
@@ -503,7 +503,7 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
         for (const int out : measured)
             for (float sample : output[out])
                 energy += sample * sample;
-        return Result{energy, benchmark ? published : data.pending.load()};
+        return Result{energy, published};
     };
     if (benchmark)
         render("saved");
@@ -662,7 +662,7 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
             return 2;
         static float inputs[Driver::ins][64]{}, outputs[Driver::outs ? Driver::outs : 1][64]{};
         inputs[0][0] = 0.1f;
-        audio->process(inputs, outputs, 0, 64);
+        d.process(*audio, inputs, outputs, 0, 64);
         const bool signal = !(verifyAudio || benchmark) || testAudio(w, *audio, benchmark, variant);
         audio->destroy();
         if (!signal) {
@@ -879,7 +879,7 @@ int main(int argc, char **argv)
     const QString variant = avx2 ? "AVX2" : fast && !generic ? "FMA" : "x64";
     QLibrary lib(app.applicationDirPath() + "/mix-" + variant.toLower() + ".dll");
     journal("Chargement " + lib.fileName());
-    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFrames"));
+    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFramesV2"));
     if (!factory) {
         journal(lib.errorString());
         if (!check)

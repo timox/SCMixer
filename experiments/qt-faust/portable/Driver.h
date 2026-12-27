@@ -5,6 +5,7 @@
 #include "Routing.h"
 #include <QUuid>
 #include <cstring>
+#include <windows.h>
 // Préfixe de la table COM IASIO x64, dans l'ordre de l'ABI ASIO 2.
 // Les emplacements réservés ne sont jamais appelés.
 struct Asio : IUnknown
@@ -74,13 +75,14 @@ struct Driver
     // Asks the driver for the inputs of the routing, when it can be asked (TimoxVasio).
     std::function<void()> widen;
     Data data;
+    HANDLE event = nullptr;
     Routing routing = defaultRouting();
     std::atomic<int> issue{0};
     static inline Driver *current = nullptr;
     static void signal(int code)
     {
         current->issue = code;
-        SetEvent(current->data.event);
+        SetEvent(current->event);
     }
     static void callback(long page, long)
     {
@@ -106,6 +108,13 @@ struct Driver
                         },
                         message, nullptr};
     static int bytes(long type) { return type == 16 ? 2 : type == 17 ? 3 : 4; }
+    bool process(Audio &audio, float in[][64], float out[][64], int filled, int count)
+    {
+        const bool published = audio.process(in, out, filled, count);
+        if (published)
+            SetEvent(event);
+        return published;
+    }
     void run(int page)
     {
         for (long offset = 0; offset < frames;) {
@@ -144,9 +153,9 @@ struct Driver
         }
         if (!received.load(std::memory_order_relaxed)) {
             received = true;
-            SetEvent(data.event);
+            SetEvent(event);
         }
-        audio->process(input, output, filled, count);
+        process(*audio, input, output, filled, count);
         for (int c = 0; c < outs; c++) {
             if (slot[ins + c] < 0)
                 continue;

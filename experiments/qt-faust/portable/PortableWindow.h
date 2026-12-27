@@ -245,10 +245,10 @@ struct PortableWindow : QWidget
         layout->addWidget(timox.status);
         if (!journal(QString("Pilotes ASIO détectés · %1").arg(devices->count() - 1)))
             message("Journal inaccessible · " + journalPath());
-        driver.data.event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-        if (!driver.data.event)
+        driver.event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+        if (!driver.event)
             qFatal("CreateEvent failed");
-        auto notifier = new QWinEventNotifier(driver.data.event, this);
+        auto notifier = new QWinEventNotifier(driver.event, this);
         connect(notifier, &QWinEventNotifier::activated, this, [this] {
             firstBlock();
             if (driver.data.pending.load(std::memory_order_acquire)) {
@@ -283,7 +283,7 @@ struct PortableWindow : QWidget
         thread.quit();
         thread.wait();
         delete findChild<QWinEventNotifier *>();
-        CloseHandle(driver.data.event);
+        CloseHandle(driver.event);
     }
 };
 

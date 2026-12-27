@@ -27,20 +27,43 @@ inline float *channel(Block &block, int c)
     return block.data() + size_t(c) * Frames;
 }
 
-// Linear ramp over the block, from the previous value to the current one (gains, A/B selection).
+// The native linear transition has always lasted 64 samples (at 48 kHz), not
+// one arbitrary callback. Keep its progress when the processing block is split.
 struct Ramp
 {
-    float last = 0;
+    static constexpr int length = 64;
+    float from = 0, target = 0;
+    int elapsed = length;
     bool first = true;
-    template<class Apply> void run(float next, int count, Apply apply)
+
+    void reset(float value)
     {
-        if (first) {
-            last = next;
-            first = false;
+        from = target = value;
+        elapsed = length;
+        first = false;
+    }
+
+    void setTarget(float next)
+    {
+        if (first)
+            reset(next);
+        else if (next != target) {
+            from = remaining() ? from + (target - from) * (float(elapsed) / length) : target;
+            target = next;
+            elapsed = 0;
         }
-        for (int j = 0; j < count; ++j)
-            apply(j, last + (next - last) * ((j + 1.f) / count));
-        last = next;
+    }
+
+    int remaining() const { return length - elapsed; }
+
+    template<class Apply> void run(int count, Apply apply)
+    {
+        const int span = std::min(count, remaining());
+        for (int j = 0; j < span; ++j)
+            apply(j, from + (target - from) * ((elapsed + j + 1.f) / length));
+        elapsed += span;
+        for (int j = span; j < count; ++j)
+            apply(j, target);
     }
 };
 
@@ -70,7 +93,7 @@ struct Instance
     std::vector<std::pair<float *, int>> links; // Faust zone, value index
     int inputs = 0, outputs = 0, width = 0;
     Block scratch; // outputs
-    float wet = 1;
+    Ramp wet;
 };
 
 class Executor
@@ -125,7 +148,7 @@ public:
                 *zone = v[index];
                 unit.links.emplace_back(zone, index);
             }
-            unit.wet = v[op.bypass] ? 0.f : 1.f;
+            unit.wet.reset(v[op.bypass] ? 0.f : 1.f);
         }
     }
 
@@ -206,8 +229,14 @@ private:
         for (auto &[zone, value] : unit.links)
             *zone = v[value];
         const float target = v[op.bypass] ? 0.f : 1.f;
-        if (op.kind != Split && op.kind != Mix && target == 0 && unit.wet == 0)
-            return; // contourné : le signal passe tel quel
+        if (op.kind != Split && op.kind != Mix) {
+            unit.wet.setTarget(target);
+            // Preserve the frozen DSP state after a fade-out even when its end falls inside a callback.
+            if (target == 0)
+                count = std::min(count, unit.wet.remaining());
+            if (!count)
+                return;
+        }
         float *inputs[17], *outputs[34];
         for (int c = 0; c < width; ++c)
             inputs[c] = channel(bus, c);
@@ -244,28 +273,29 @@ private:
             state.mixed = true;
             return;
         }
-        // Actif / contourné : fondu sur un bloc.
-        const float from = unit.wet;
+        // Active / bypass: the same transition as the selection and sends.
+        if (unit.wet.remaining()) {
+            unit.wet.run(count, [&](int j, float g) {
+                for (int c = 0; c < width; ++c)
+                    inputs[c][j] += (outputs[c][j] - inputs[c][j]) * g;
+            });
+            return;
+        }
         for (int c = 0; c < width; ++c) {
             float *x = inputs[c];
             const float *y = outputs[c];
             int j = 0;
 #ifdef __AVX2__
             // Keep the scalar subtract/add rounding even for a fully wet insert.
-            if (from == target) {
-                for (; j + 8 <= count; j += 8) {
-                    const auto dry = _mm256_loadu_ps(x + j);
-                    const auto delta = _mm256_sub_ps(_mm256_loadu_ps(y + j), dry);
-                    _mm256_storeu_ps(x + j, _mm256_add_ps(dry, _mm256_mul_ps(delta, _mm256_set1_ps(target))));
-                }
+            for (; j + 8 <= count; j += 8) {
+                const auto dry = _mm256_loadu_ps(x + j);
+                const auto delta = _mm256_sub_ps(_mm256_loadu_ps(y + j), dry);
+                _mm256_storeu_ps(x + j, _mm256_add_ps(dry, _mm256_mul_ps(delta, _mm256_set1_ps(target))));
             }
 #endif
-            for (; j < count; ++j) {
-                const float g = from + (target - from) * ((j + 1.f) / count);
-                x[j] += (y[j] - x[j]) * g;
-            }
+            for (; j < count; ++j)
+                x[j] += (y[j] - x[j]) * target;
         }
-        unit.wet = target;
     }
 
 #ifdef MX_GENERIC_GRAPH
@@ -346,8 +376,8 @@ private:
             }
             break;
         case Select:
-            // VarLag de 20 ms sur selectedB : rampe linéaire par bloc (64 échantillons = 1,3 ms).
-            selects[i].run(v[op.values], count, [&](int j, float g) {
+            selects[i].setTarget(v[op.values]);
+            selects[i].run(count, [&](int j, float g) {
                 for (int c = 0; c < width; ++c) {
                     float *a = channel(bus, c);
                     const float b = channel(state.buses[op.a], c)[j];
@@ -420,7 +450,8 @@ private:
                 return send.lane >= 0 ? channel(lanesState[send.lane].buses[0], c) : out[send.physical + c];
             };
             auto &ramp = state.sends[s].gain;
-            if (specialized && send.map < 0 && !ramp.first && gain == ramp.last) {
+            ramp.setTarget(gain);
+            if (specialized && send.map < 0 && !ramp.remaining()) {
                 for (int c = 0; c < send.width; ++c) {
                     const float *x = source(std::min(c, (stereo ? 2 : lane.width) - 1));
                     float *y = target(c);
@@ -429,7 +460,7 @@ private:
                 }
                 continue;
             }
-            ramp.run(gain, count, [&](int j, float g) {
+            ramp.run(count, [&](int j, float g) {
                 if (send.map < 0) {
                     for (int c = 0; c < send.width; ++c)
                         target(c)[j] += source(std::min(c, (stereo ? 2 : lane.width) - 1))[j] * g;

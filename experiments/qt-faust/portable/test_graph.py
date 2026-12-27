@@ -11,10 +11,11 @@ M = lambda pairs: [{"from": a, "to": b} for a, b in pairs]
 GRAPH = {
     "format": "scmixer.graph.v1",
     "order": ["lane-a", "lane-b", "lane-bus", "lane-master", "lane-cue"],
-    "defs": ["mx_mix"],
+    "defs": ["mx_mix", "test_gain"],
     "lanes": [
         dict(id="lane-a", name="A", kind="source", width=2, busCount=0, inputs=[1, 2],
              ops=[dict(kind="input", bus=0, args=dict(mul=1, add=0)),
+                  {"kind": "testGain", "bus": 0, "def": 1, "args": dict(gain=2), "bypass": True},
                   {"kind": "mix", "bus": 0, "def": 0, "args": dict(volume=.5, mute=0, controlLag=0)}],
              destinations=[dict(lane="lane-master", levelDb=0, mute=False),
                            dict(lane="lane-bus", levelDb=-6, mute=False, channelMap=M([(2, 1)]))]),
@@ -40,9 +41,9 @@ GRAPH = {
 
 def prepare_fixture(out):
     """Generate the routing fixture shared by the test and the Meter benchmark."""
-    write_graph_data(GRAPH, [{}], out, [(0, 0), (0, 1), (2, 2), (2, 256), (3, 256)])
+    write_graph_data(GRAPH, [{}, {"gain": 2}], out, [(0, 0), (0, 2), (2, 2), (2, 256), (3, 256)])
     (out / "Dsps.h").write_text(
-        "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 1;\n"
+        "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 2;\n"
         # Mix without processing: the executor applies its volume.
         "struct MixDef : dsp {\n"
         "int getNumInputs() override { return 2; }\nint getNumOutputs() override { return 2; }\n"
@@ -52,9 +53,19 @@ def prepare_fixture(out):
         "dsp *clone() override { return new MixDef; }\nvoid metadata(Meta *) override {}\n"
         "void compute(int n, float **in, float **out) override {\n"
         "for (int c = 0; c < 2; ++c) for (int j = 0; j < n; ++j) out[c][j] = in[c][j]; }\n};\n"
-        "inline dsp *makeDef(int) { return new MixDef; }\n"
+        # The inserted DSP exposes its advancing state so the test observes frozen state in bypass.
+        "struct GainDef : MixDef {\n"
+        "float gain = 2.f; int position = 0;\n"
+        "void buildUserInterface(UI *ui) override { ui->addHorizontalSlider(\"gain\", &gain, 2, 0, 2, .1f); }\n"
+        "dsp *clone() override { return new GainDef; }\n"
+        "void compute(int n, float **in, float **out) override {\n"
+        "for (int j = 0; j < n; ++j) {\n"
+        "for (int c = 0; c < 2; ++c) out[c][j] = in[c][j] * gain + position * .001f;\n"
+        "position = (position + 1) % 127; } }\n};\n"
+        "inline dsp *makeDef(int index) { if (index == 0) return new MixDef; if (index == 1) return new GainDef; return nullptr; }\n"
         'inline constexpr const char *defControls0[] = {""};\n'
-        "inline constexpr const char *const *defControls[] = {defControls0};\n", encoding="utf-8")
+        'inline constexpr const char *defControls1[] = {"gain", ""};\n'
+        "inline constexpr const char *const *defControls[] = {defControls0, defControls1};\n", encoding="utf-8")
 
 
 def main(include, compiler="g++"):
