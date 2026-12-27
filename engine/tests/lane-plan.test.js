@@ -9,8 +9,8 @@ import {
   OPTIONAL_SOURCE_STAGES,
 } from '../src/session/session-model.js';
 import { reorderLane } from '../src/session/session-lanes.js';
-import { lanePlan, planDiff, eqKind } from '../src/sc/lane-plan.js';
-import { library } from '../src/session/lane-steps.js';
+import { planDiff, eqKind, sourceFixedPlan, outputFixedPlan } from '../src/sc/lane-plan.js';
+import { addLaneStep, library } from '../src/session/lane-steps.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const source = () => addSource(emptySession(), { name: 'A', firstChannel: 1, width: 2 }).session;
@@ -21,8 +21,11 @@ const full = () =>
     source(),
   );
 const laneOf = (session, id = 'src-1') => session.lanes.find((l) => l.sourceId === id || l.outputId === id);
-const defs = (session, id) => lanePlan(laneOf(session, id)).map((n) => n.def);
-const plan = (session, id) => lanePlan(laneOf(session, id));
+const plan = (session, id) => {
+  const lane = laneOf(session, id);
+  return lane.kind === 'source' ? sourceFixedPlan(lane) : outputFixedPlan(lane);
+};
+const defs = (session, id) => plan(session, id).map((n) => n.def);
 
 test('couloir vide : une source neuve n’a que la lecture, le gain d’entrée et le mix', () => {
   assert.deepEqual(defs(source()), ['in', 'inputGain', 'mix']);
@@ -85,25 +88,33 @@ test('sortie : un nœud indépendant par traitement, compresseur et limiteur ins
   assert.deepEqual(defs(s, 'master'), [...base, 'mx_output_companderD', 'mx_output_limiter']);
 });
 
-test('deux compresseurs en série : deux nœuds distincts', () => {
-  const s = structuredClone(full());
-  const lane = laneOf(s);
-  const at = lane.steps.findIndex((x) => x.stage === 'bandCompressor');
-  lane.steps.splice(at + 1, 0, {
-    id: 'step-copie',
-    type: 'processing',
-    custom: true,
-    stage: 'bandCompressor',
-    model: 'bandCompressor',
-    bypass: false,
-    settings: { ...defaultSourceProcessing().bandCompressor, inserted: true },
-  });
-  const nodes = plan(s).filter((n) => n.def === 'dyn');
-  assert.deepEqual(
-    nodes.map((n) => n.id),
-    [lane.steps[at].id, 'step-copie'],
-  );
-  assert.equal(plan(s).at(-1).def, 'mix', 'la copie est ancrée avant le mixage');
+test('plan fixe : ne matérialise pas les réglages des étapes installées par le programme de couloir', () => {
+  const session = structuredClone(full());
+  for (const [id, fixedPlan] of [
+    ['src-1', sourceFixedPlan],
+    ['master', outputFixedPlan],
+  ]) {
+    const lane = laneOf(session, id);
+    const expected = fixedPlan(lane);
+    const after = lane.steps[0].id;
+    const custom = addLaneStep(session, lane, { type: 'processing', stage: 'bandCompressor', after }, 24000);
+    const selector = addLaneStep(session, lane, { type: 'selector', after: custom.id, pointB: 'entry' }, 24000);
+    let reads = 0;
+    for (const [step, property] of [
+      [custom, 'settings'],
+      [selector, 'selectedB'],
+    ]) {
+      const value = step[property];
+      Object.defineProperty(step, property, {
+        get() {
+          reads += 1;
+          return value;
+        },
+      });
+    }
+    assert.deepEqual(fixedPlan(lane), expected);
+    assert.equal(reads, 0, id);
+  }
 });
 
 test('diff : plan identique → aucune opération', () => {
