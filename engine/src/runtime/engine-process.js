@@ -574,10 +574,9 @@ export class EngineProcess extends EventEmitter {
     if (!this.#timoxVasio.applyRoutes || !this.#scsynthPid) return Promise.resolve();
     const run = Promise.all([this.#routingRun, after]).then(async ([, confirmed]) => {
       if (this.#ctx !== ctx || confirmed === false || after !== (ctx.activation ?? null)) return;
-      if (this.#timoxVasio.routesReady === false) {
-        ctx.routesPending = true;
-        return;
-      }
+      // Une demande en attente est consommée une seule fois, quand les buffers sont disponibles.
+      // Les autres appels déjà en file ne relisent pas la même session.
+      if (!ctx.routesPending || this.#timoxVasio.routesReady === false) return;
       ctx.routesPending = false;
       // Session lue à l'exécution : une application demandée plus tôt prend la dernière session confirmée.
       const session = this.#session;
@@ -1142,6 +1141,7 @@ export class EngineProcess extends EventEmitter {
       await this.#alive(ctx);
       this.#setStatus('starting');
     }
+    ctx.routesPending = true;
     await this.#applyRoutes(ctx);
     await this.#waitReady(ctx);
     const [companderD, faustRMS] = await this.#ask(ctx, '[~mxModels[\\CompanderD], ~mxModels[\\FaustRMS]]');
