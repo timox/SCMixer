@@ -59,11 +59,11 @@ dans le moteur Faust. Copier les processeurs C++ dans le chemin audio de
 SCMixer créerait une deuxième implémentation de modulation, ce qui n'est
 pas autorisé.
 
-## Décision nécessaire avant intégration
+## Blocages identifiés avant le raccordement
 
-Définir un raccordement explicite du transport et des macros SC-VST au
-contrat de paramètres/bus hôte SCMixer et vérifier ce raccordement avec
-le traducteur existant. Les extensions éventuellement nécessaires
+Un raccordement explicite du transport et des macros SC-VST au
+contrat de paramètres/bus hôte SCMixer est nécessaire ; le second essai ci-dessous
+évalue ce raccordement avec le traducteur existant. Les extensions éventuellement nécessaires
 appartiennent à la chaîne commune, pas à une copie des 24 formules.
 Pour les six effets FFT, qualifier la disponibilité d'un équivalent
 fidèle avant toute admission. Pour la modulation, inventorier les
@@ -73,3 +73,89 @@ qualifier le comportement sans ajouter de moteur C++ parallèle.
 À ce stade, aucune nouvelle entrée Acid ni source de modulation n'est
 déclarée admissible dans la bibliothèque SCMixer. L'échec est explicite ;
 aucune substitution ni import automatique d'un effet incompatible.
+
+## Raccordement du contrat Direct (deuxième essai)
+
+Le compilateur original SC-VST construit le graphe inchangé. Le raccord
+`bind_direct.py` utilise le modèle de données du parseur FaustCollision
+pour remplacer exclusivement les trois lectures de bus de l'ABI Direct :
+entrée stéréo 2 → SoundIn, seize macros physiques → contrôles nommés,
+transport 16..18 → trois contrôles distincts (BPM, phase sur quatre temps,
+position valide). Toute autre topologie de bus, largeur ou contrôle caché
+est refusée. Les UGens du traitement et leurs connexions sont conservés.
+Le traducteur est celui utilisé par SCMixer, avec son réglage MulAdd
+partagé par `translate_portable.py`. Aucun changement du code audio original.
+
+L'installateur SC-VST crée les presets dans un répertoire temporaire de
+fabrication. Les bornes et valeurs par défaut sont lues par ses propres
+`Preset`, `argumentLabels` et `macroRanges` (petit exécutable hors ligne).
+Les contrôles réellement utilisés sont vérifiés dans la description JSON
+produite par le compilateur Faust. Les DSP et leurs bibliothèques générés
+restent hors du dépôt : ils ne deviennent pas des copies à maintenir.
+
+```sh
+python3 experiments/qt-faust/portable/qualify_sc_vst.py \
+  --sc-vst ../SC-VST --faustcollision ../faustcollision \
+  --bind-direct ./acid-build > acid-build-report.json
+PYTHONPATH=../faustcollision python3 -m unittest discover \
+  -s experiments/qt-faust/portable -p test_bind_direct.py
+
+# Linux : l'architecture de référence FaustCollision instancie le DSP sur
+# la pile ; certains délais Acid dépassent les 8 Mio par défaut.
+# Limite explicite pour ce processus de qualification seulement.
+ulimit -s 262144
+python3 experiments/qt-faust/portable/compare_sc_vst.py \
+  --generated ./acid-build --report acid-build-report.json \
+  --faustcollision ../faustcollision --faust-include /usr/include \
+  > acid-fidelity.json
+```
+
+Dépendances du dernier essai : numpy, scipy et outils de compilation de
+FaustCollision ; fournir les chemins sclang/scsynth et plugins si
+nécessaire (voir --help). Le premier script retourne 1 car sept
+traitements ne sont pas traduits, même si les autres résultats sont
+utilisables par l'essai suivant. Le second script rend chaque traitement
+compilé, utilise le comparateur amont et retourne 1 si un seuil est dépassé.
+
+### Résultats mesurés (Faust 2.79.3, même révision des deux dépôts)
+
+| Étape | Résultat |
+|---|---:|
+| SynthDefs directs inchangés | 24/24 |
+| Traduction après raccord du contrat | 17/24 |
+| Compilation Faust C++ stéréo et vérification des contrôles | 17/24 |
+| Fidélité statique : deux scénarios conformes aux seuils amont | 12/24 |
+| Traduits mais seuil de fidélité statique dépassé | 5 |
+| Refus de traduction (PitchShift à dispersion variable, FFT/PV) | 7 |
+
+Rendu à 48 kHz, blocs de 64, deux secondes de sonde déterministe stéréo
+avec deux fréquences distinctes et un bruit faible. Les presets sont à
+leurs valeurs par défaut. Deux scénarios : transport indisponible (phase
+libre) et transport valide, BPM 140, phase **fixe** 0,125 ; ce dernier
+ne simule pas la progression de la position de l'hôte. Certains effets
+sont silencieux à cette phase, ce qui ne démontre pas leur fidélité sur
+tout un cycle. Le comparateur FaustCollision utilise sa métrique et son
+seuil pour chaque graphe, avec ses règles de comparaison de démarrage.
+
+| Effet au-dessus du seuil | Seuil RMS relatif | Phase libre | Phase fixe |
+|---|---:|---:|---:|
+| 02 Rafale | 0,0005 | 0,00100449 | 0,000000706 |
+| 08 Frein | 0,0005 | 0,00077229 | 0,000000644 |
+| 09 Puzzle | 0,0003 | 0,00301162 | 0 |
+| 12 Gorge | 0,0025 | 0,00333449 | 0,00253194 |
+| 15 Orbite | 0,0003 | 0,00256737 | 0,00264097 |
+
+Conformes dans les deux scénarios : Morsure, Trance Gate, Repli, Dub acide,
+Robot, Miroir, Ricochet, Squelch, Corde, Metal, Pixels et Hangar.
+Prisme reste refusé par le traducteur car `pitchDispersion` est une
+entrée variable qui doit être constante nulle dans le port existant.
+Les six effets spectraux restent exclus ; aucun n'a été remplacé.
+
+Les trois tests du raccordement vérifient l'immutabilité du graphe
+original, la remappabilité des références et le rejet des bus/contrôles
+hors contrat. Ce banc n'est pas une admission VST3 : restent notamment
+les transitions temporelles du transport, les balayages des macros,
+les mesures de coût par cible, et le raccordement des trois contrôles
+de transport à l'hôte réel dans le générateur et le moteur Faust communs.
+Le test ne transforme pas les contrôles de transport en boutons de
+l'atelier. Un seul plan et une seule chaîne Faust restent requis.
