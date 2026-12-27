@@ -32,8 +32,6 @@ struct Timox : QObject
     QTimer change;
     int generation = 0, revision = 0;
     bool active = false;
-    // The publication sets the number of inputs announced to this process, before its buffers are open.
-    bool managing = false;
     // Reason of the last refusal, kept for the window until the next publication.
     QString start, description, refusal;
     // Process that opened the driver: this console, or the server of SuperCollider when it plays (follow).
@@ -108,7 +106,7 @@ struct Timox : QObject
     void reset()
     {
         retry->hide();
-        active = managing = false;
+        active = false;
         ++generation;
         change.stop();
         socket.abort();
@@ -133,19 +131,10 @@ struct Timox : QObject
             {"displayName", title},  {"revision", revision},
             {"sources", sources},    {"outputs", outputs},
             {"routes", routes}};
-        if (managing)
-            payload["manageInputs"] = true;
         return payload;
     }
-    // Called while the driver opens with too few inputs.
-    void reserve()
+    void attach()
     {
-        reset();
-        attach(true);
-    }
-    void attach(bool manage = false)
-    {
-        managing = manage;
         ++generation;
         status->show();
         FILETIME created{}, exited{}, kernel{}, user{};
@@ -221,9 +210,6 @@ struct Timox : QObject
             const auto error = inspectRefusal(state);
             if (!error.isEmpty())
                 return error;
-            // The buffers are not open yet: only a refusal can be read.
-            if (managing)
-                return {};
         }
         QJsonObject client;
         for (auto item : state["virtualDrivers"].toArray()) {
@@ -338,8 +324,6 @@ struct Timox : QObject
                 show(description);
                 return;
             }
-            if (verify && managing)
-                return show("Entrées demandées à TimoxVasio…");
             if (verify) {
                 retry->hide();
                 show(description

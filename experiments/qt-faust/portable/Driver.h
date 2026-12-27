@@ -72,8 +72,6 @@ struct Driver
     std::atomic<bool> received{false};
     bool created = false, started = false;
     Audio *audio = nullptr;
-    // Asks the driver for the inputs of the routing, when it can be asked (TimoxVasio).
-    std::function<void()> widen;
     Data data;
     HANDLE event = nullptr;
     Routing routing = defaultRouting();
@@ -209,12 +207,13 @@ struct Driver
             return (n & (n - 1)) == 0;
         return step == 0 || (step > 0 && (n - lo) % step == 0);
     }
+    QString fail(QString reason)
+    {
+        journal(reason);
+        return reason + " " + close();
+    }
     QString open(QUuid id, Factory factory, HWND window, long requested = 0)
     {
-        auto fail = [this](QString reason) {
-            journal(reason);
-            return reason + " " + close();
-        };
         received = false;
         journal("Création DSP");
         audio = factory(&data);
@@ -225,7 +224,12 @@ struct Driver
         auto hr = CoCreateInstance(guid, nullptr, CLSCTX_INPROC_SERVER, guid, reinterpret_cast<void **>(&asio));
         if (FAILED(hr))
             return fail(QString("Ouverture ASIO impossible · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0')));
-        auto failed = [this, &fail](QString where, long code) {
+        return openStream(window, requested);
+    }
+    // The acquired ASIO interface has one opening sequence, independent of the driver.
+    QString openStream(HWND window, long requested)
+    {
+        auto failed = [this](QString where, long code) {
             auto msg = where + " · ASIO " + QString::number(code);
             journal(msg);
             char detail[256]{};
@@ -241,19 +245,15 @@ struct Driver
         journal("ASIO getChannels");
         if (auto code = asio->channels(&in, &out))
             return failed("getChannels", code);
-        // TimoxVasio announces 8 inputs to an application that did not ask for more. The request goes through its API,
-        // then initializing again reads the new count (VASIODriver::init).
-        if (in < routing.last(true) && widen) {
-            journal(QString("ASIO %1 entrées · %2 demandées à TimoxVasio").arg(in).arg(routing.last(true)));
-            widen();
-            for (int wait = 0; wait < 60 && in < routing.last(true); ++wait) {
-                Sleep(50);
-                if (!asio->init(window))
-                    return failed("Nouvelle initialisation impossible", 0);
-                if (auto code = asio->channels(&in, &out))
-                    return failed("getChannels", code);
-            }
-        }
+        const int needIn = routing.last(true);
+        const int needOut = routing.last();
+        if (in < needIn || out < needOut)
+            return fail(QString("Capacité ASIO insuffisante · %1 entrées, %2 sorties annoncées ; "
+                                "canaux requis jusqu’à %3 en entrée et %4 en sortie.")
+                            .arg(in)
+                            .arg(out)
+                            .arg(needIn)
+                            .arg(needOut));
         journal(QString("ASIO %1 in / %2 out · getSampleRate").arg(in).arg(out));
         if (auto code = asio->rate(&rate))
             return failed("getSampleRate", code);
@@ -261,21 +261,8 @@ struct Driver
         if (auto code = asio->buffers(&lo, &hi, &size, &step))
             return failed("getBufferSize", code);
         journal(QString("ASIO tampon %1 · min %2 · max %3 · pas %4").arg(size).arg(lo).arg(hi).arg(step));
-        const int needIn = routing.last(true);
-        const int needOut = routing.last();
-        if (out < needOut)
-            return fail(QString("Pilote · %1 sorties. Choisissez une paire disponible ou désactivez "
-                                "la sortie inutilisée.")
-                            .arg(out));
-        if (in < needIn || rate != 48000)
-            return fail(QString("Pilote · %1 entrées, %2 sorties, %3 Hz, %4 échantillons. Réglez 48 kHz, au moins "
-                                "%5 entrées et %6 sorties.")
-                            .arg(in)
-                            .arg(out)
-                            .arg(rate)
-                            .arg(size)
-                            .arg(needIn)
-                            .arg(needOut));
+        if (rate != 48000)
+            return fail(QString("Pilote · %1 Hz, 48 kHz requis.").arg(rate));
         frames = requested ? requested : size;
         if (!supported(frames, lo, hi, step))
             return fail(QString("Tampon %1 refusé · pilote %2 · plage %3–%4 · %5")

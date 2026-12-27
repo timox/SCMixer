@@ -72,7 +72,8 @@ inline bool testPublish(Timox &t, QJsonArray inputs, QJsonArray outputs)
     QTimer::singleShot(5000, &loop, &QEventLoop::quit);
     t.attach();
     loop.exec();
-    bool ok = explicitRead && posts == 1 && reads == 1 && report == t.report() && t.status->text().contains("confirmée");
+    bool ok = explicitRead && posts == 1 && reads == 1 && !report.contains("manageInputs") && report == t.report()
+        && t.status->text().contains("confirmée");
     t.reset();
     return ok;
 }
