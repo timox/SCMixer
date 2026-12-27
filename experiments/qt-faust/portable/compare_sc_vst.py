@@ -36,7 +36,8 @@ def schedule_architecture(upstream, path):
         schedule = std::fopen(argv[5], "r");
         int slot;
         char label[128];
-        if (!schedule || std::fscanf(schedule, "%d %127s", &slot, label) != 2)
+        float unusedMin, unusedMax; // metadata kept for reproducible evidence
+        if (!schedule || std::fscanf(schedule, "%d %127s %f %f", &slot, label, &unusedMin, &unusedMax) != 4)
             return 7;
         zone = ui.getParamZone(label);
         if (!zone) return 7;
@@ -75,7 +76,7 @@ def schedule_file(path, slot, spec, values, blocks, initial):
             or not spec["id"].isascii() or not spec["id"].replace("_", "a").isalnum()):
         raise ValueError("Invalid physical control schedule")
     with path.open("w", encoding="utf-8") as file:
-        file.write(f"{slot}\n{spec['id']}\n")
+        file.write(f"{slot}\n{spec['id']}\n{lo:.9g}\n{hi:.9g}\n")
         np.savetxt(file, values, fmt="%.9g")
     return path
 

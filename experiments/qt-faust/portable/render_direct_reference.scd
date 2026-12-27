@@ -18,7 +18,7 @@ events = [
 if(args.size == 23) {
     schedule = File.readAllString(args[22]).split(Char.nl).reject(_.isEmpty);
     slot = schedule[0].asInteger;
-    valuesByBlock = schedule.drop(2).collect(_.asFloat);
+    valuesByBlock = schedule.drop(4).collect(_.asFloat);
     if(valuesByBlock.size != (duration * 48000 / 64).asInteger) {
         "Invalid physical control schedule".error; 2.exit
     };
