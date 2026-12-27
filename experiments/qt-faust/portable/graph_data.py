@@ -2,13 +2,14 @@
 
 Each operation owns a contiguous run of values: the arguments the engine exported, then the controls its Faust
 class reads that the model leaves at the SynthDef default. Bypass, volumes and sends are values too, so the
-interface writes one atomic float per setting. Logical channels follow the ports in order (inputs, outputs).
+interface writes one atomic float per setting. Logical channels follow the physical ports in order, or the host buses.
 """
 import json
 import math
 
 OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8}
 LANE_KINDS = {"source": 0, "bus": 1, "output": 2}
+HOST_LANE_KIND = 3
 
 
 def runs(channels):
@@ -38,6 +39,19 @@ def build_tables(graph, def_controls, points=()):
     lanes = graph["lanes"]
     index = {lane["id"]: i for i, lane in enumerate(lanes)}
     order = [index[i] for i in graph["order"]]
+    # The atelier exports logical host buses rather than physical ports.
+    host = graph.get("host")
+    host_lane = -1
+    if host is not None:
+        if len(lanes) != 1 or lanes[0]["kind"] != "source":
+            raise ValueError("Le circuit hôte doit avoir un seul couloir")
+        lane = lanes[0]
+        bus = {"lane": lane["id"], "width": lane["width"]}
+        if (lane["width"] not in (1, 2) or host != {"input": bus, "output": bus}
+                or lane.get("inputs") or lane["destinations"] or lane.get("file")
+                or lane.get("sidechain") or any(op["kind"] in ("input", "mix") for op in lane["ops"])):
+            raise ValueError("Bus hôte incompatibles avec le circuit")
+        host_lane = 0
     values, ops, sends, maps, inputs, ports, controls, families, meters = [], [], [], [], [], [], [], [], []
     family_index = {}
 
@@ -50,14 +64,14 @@ def build_tables(graph, def_controls, points=()):
         keys.append(key or prefix[0] + name)
         return len(values) - 1
 
-    logical_in = 0
+    logical_in = lanes[host_lane]["width"] if host_lane >= 0 else 0
     for i, lane in enumerate(lanes):
-        if lane["kind"] != "source":
+        if i == host_lane or lane["kind"] != "source":
             continue
         for first, width in runs(lane.get("inputs", [])):
             ports.append((i, width, first, True))
     port_base = {}
-    logical_out = 0
+    logical_out = logical_in if host_lane >= 0 else 0
     for i, lane in enumerate(lanes):
         for d, dest in enumerate(lane["destinations"]):
             if "physical" in dest:
@@ -68,8 +82,8 @@ def build_tables(graph, def_controls, points=()):
     point_of = {point: k for k, point in enumerate(points)}
     for i, lane in enumerate(lanes):
         width = lane["width"]
-        first_input = len(inputs)
-        if lane["kind"] == "source":
+        first_input = -1 if i == host_lane else len(inputs)
+        if i != host_lane and lane["kind"] == "source":
             # An audio file is read by SuperCollider: the compiled engine hears a silence.
             if lane.get("file") is not None:
                 inputs.extend([-1] * width)
@@ -180,8 +194,8 @@ def build_tables(graph, def_controls, points=()):
             if not cmap and (lane["kind"] != "source" or lanes[target]["kind"] != "output"):
                 raise ValueError(f"« {lane['name']} » : envoi sans affectation de canaux")
             sends.append((target, -1, 2, gain, mute, first_map, len(cmap)))
-        mute = value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
-        lane_rows.append((LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
+        mute = -1 if i == host_lane else value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
+        lane_rows.append((HOST_LANE_KIND if i == host_lane else LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
                           first_send, len(sends) - first_send, first_input, mute, lane["id"], lane["name"]))
     if len(set(keys)) != len(keys):
         raise ValueError("Clé de valeur répétée dans le graphe")

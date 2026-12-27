@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from portable_defs import ROOT, generate_dsps, prepare_dsps
+from graph_data import build_tables, write_graph_data
 
 
 def main(tools_path, fc):
@@ -30,7 +31,7 @@ console.log(JSON.stringify({graph, descriptor: low.descriptor}));
         ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
     graph, descriptor = data["graph"], data["descriptor"]
     defs, ops = graph["defs"], graph["lanes"][0]["ops"]
-    assert len(defs) == 2 and ops[0]["def"] == ops[2]["def"] == 0
+    assert len(defs) == 2 and len(ops) == 3 and ops[0]["def"] == ops[2]["def"] == 0
     assert ops[0]["args"] != ops[2]["args"] and defs[0]["faust"]["sourceSha256"] == descriptor["sourceSha256"]
 
     with tempfile.TemporaryDirectory() as directory:
@@ -49,43 +50,85 @@ console.log(JSON.stringify({graph, descriptor: low.descriptor}));
         assert (work / "build/synthdefs/d1.scsyndef").is_file()
         assert hashlib.sha256((work / "build/faust/d0.dsp").read_bytes()).hexdigest() == descriptor["sourceSha256"]
 
-        # Build and exercise the real generated Faust factory (not a mock or a VST host).
+        # The real host graph, without physical ports, enters the SAME executor.
+        tables = write_graph_data(graph, controls, out)
+        assert tables["inputCount"] == tables["outputs"] == descriptor["inputs"] == 2
+        assert not tables["ports"] and not tables["sends"]
+        wrong_width = copy.deepcopy(graph)
+        wrong_width["host"]["output"]["width"] = 1
+        physical = copy.deepcopy(graph)
+        physical["lanes"][0]["inputs"] = [1, 2]
+        for invalid in (wrong_width, physical):
+            try:
+                build_tables(invalid, controls)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Invalid host bus accepted")
+
+        # Compare actual graph output against the same compiled Faust classes in
+        # their declared order; automation targets distinct instances, not copies.
+
         cpp = out / "check.cpp"
         settings = []
-        for i in (0, 2):
+        for i, op in enumerate(ops):
+            setting = {key: op["args"].get(key, value) for key, value in controls[op["def"]].items()}
             settings.append("\n".join(f'    *ui{i}.getParamZone("{key}") = {float(value)!r}f;'
-                                     for key, value in ops[i]["args"].items()))
-        cpp.write_text(f'''#include "Dsps.h"
+                                       for key, value in setting.items()))
+        cpp.write_text(f'''#include "Graph.h"
 #include <cmath>
+#include <cstdio>
 #include <memory>
 int main() {{
-    std::unique_ptr<dsp> a(makeDef(0)), b(makeDef(0)), volume(makeDef(1));
+    static_assert(graph::inputCount==2 && graph::outputCount==2 && graph::portCount==0 && graph::sendCount==0);
+    graph::Values shared;
+    graph::Executor executor(shared);
+    std::unique_ptr<dsp> a(makeDef(0)), volume(makeDef(1)), b(makeDef(0));
     if (!a || !b || !volume) return 1;
     if (a->getNumInputs()!=2 || a->getNumOutputs()!=2 || volume->getNumInputs()!=2) return 2;
     a->init(48000); b->init(48000); volume->init(48000);
-    MapUI ui0, ui2; a->buildUserInterface(&ui0); b->buildUserInterface(&ui2);
+    MapUI ui0, ui1, ui2;
+    a->buildUserInterface(&ui0); volume->buildUserInterface(&ui1); b->buildUserInterface(&ui2);
     for (auto name = defControls[0]; **name; ++name)
         if (!ui0.getParamZone(*name) || !ui2.getParamZone(*name)) return 3;
 {settings[0]}
 {settings[1]}
-    if (*ui0.getParamZone("punch") == *ui2.getParamZone("punch")) return 4;
-    float left[64], right[64], a0[64], a1[64], b0[64], b1[64];
-    float* input[] = {{left,right}}; float* outputA[] = {{a0,a1}}; float* outputB[] = {{b0,b1}};
-    float difference = 0;
+{settings[2]}
+    const int first = graph::Values::find(0, "punch"), second = graph::Values::find(2, "punch");
+    if (first < 0 || second < 0 || first == second) return 4;
+    const float warm = *ui0.getParamZone("punch"), deep = *ui2.getParamZone("punch");
+    if (warm == deep) return 5;
+    float input[2][64], stageA[2][64], stageB[2][64], reference[2][64], inplace[2][64], separate[2][64];
+    float* src[] = {{input[0],input[1]}}, *middleA[] = {{stageA[0],stageA[1]}},
+         *middleB[] = {{stageB[0],stageB[1]}}, *expected[] = {{reference[0],reference[1]}},
+         *alias[] = {{inplace[0],inplace[1]}}, *output[] = {{separate[0],separate[1]}};
+    double difference = 0, energy = 0;
     for (int block=0; block<100; ++block) {{
-        for (int i=0;i<64;i++) left[i]=right[i]=0.6f*std::sin((block*64+i)*0.012f);
-        a->compute(64,input,outputA); b->compute(64,input,outputB);
+        if (block == 32) {{shared.at(first)=deep; *ui0.getParamZone("punch")=deep;}}
+        if (block == 64) {{shared.at(second)=warm; *ui2.getParamZone("punch")=warm;}}
         for (int i=0;i<64;i++) {{
-            if (!std::isfinite(a0[i]) || !std::isfinite(a1[i]) || !std::isfinite(b0[i]) || !std::isfinite(b1[i])) return 5;
-            difference += std::abs(a0[i]-b0[i]);
+            input[0][i]=0.6f*std::sin((block*64+i)*0.012f);
+            input[1][i]=0.4f*std::cos((block*64+i)*0.017f);
         }}
+        a->compute(64,src,middleA); volume->compute(64,middleA,middleB); b->compute(64,middleB,expected);
+        const bool same = block % 2;
+        for (int c=0;c<2;++c) std::copy_n(input[c],64,inplace[c]);
+        float** actual = same ? alias : output;
+        executor.process(same ? alias : src, actual, 2, 64);
+        for (int c=0;c<2;++c)
+            for (int i=0;i<64;++i) {{
+                if (!std::isfinite(actual[c][i]) || !std::isfinite(reference[c][i])) return 6;
+                difference=std::max(difference,double(std::abs(actual[c][i]-reference[c][i])));
+                energy+=double(actual[c][i])*actual[c][i];
+            }}
     }}
-    return difference>0.01f ? 0 : 6;
+    std::printf("Host graph maximum error %.9g, output energy %.9g\\n",difference,energy);
+    return difference<=1e-5 && energy>0 ? 0 : 7;
 }}
 ''', encoding="utf-8")
         exe = out / "check.exe"
-        subprocess.run(["g++", "-std=c++17", "-O2", "-I", tools["include"], cpp, "-o", exe],
-                       check=True, timeout=120)
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
         subprocess.run([exe], check=True, timeout=30)
 
         # Pure native generation must not invoke either SC tool or FaustCollision.
@@ -112,7 +155,7 @@ int main() {{
             pass
         else:
             raise AssertionError("Native definition accepted by the legacy SC executor")
-    print("Native Faust: mixed build, factory, independent profiles, pure native and four refusals passed")
+    print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
 
 
 if __name__ == "__main__":
