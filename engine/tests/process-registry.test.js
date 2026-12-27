@@ -42,14 +42,33 @@ test('foreignScsynth : inscrit avec la même commande = connu, sinon étranger',
   );
 });
 
-test('un fichier illisible équivaut à un registre vide', async () => {
+test('seule l’absence de registre autorise un registre initial vide', async () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, 'runtime-processes.json'), '{pas du json');
+  const file = path.join(dir, 'runtime-processes.json');
+  let inventories = 0;
   const reg = new ProcessRegistry({
     dataDir: dir,
-    listProcesses: async () => [{ pid: 1, name: 'scsynth.exe', command: 'x' }],
+    listProcesses: async () => {
+      inventories++;
+      return [{ pid: 1, name: 'scsynth.exe', command: 'x' }];
+    },
   });
-  assert.equal((await reg.foreignScsynth()).length, 1);
+  assert.deepEqual(reg.entries(), []);
+  for (const [source, message] of [
+    ['{pas du json', /Registre des processus JSON invalide/],
+    ['{}', /Registre des processus invalide/],
+    ['[{}]', /identité à l’entrée 0/],
+    ['[{"role":"scsynth","pid":1,"command":"x"},{"role":"sclang","pid":1,"command":"y"}]', /identité à l’entrée 1/],
+  ]) {
+    fs.writeFileSync(file, source);
+    await assert.rejects(reg.foreignScsynth(), message);
+    assert.throws(() => reg.add({ role: 'scsynth', pid: 1, command: 'x' }), message);
+    assert.equal(fs.readFileSync(file, 'utf8'), source);
+  }
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  await assert.rejects(reg.foreignScsynth(), /Lecture du registre des processus impossible/);
+  assert.equal(inventories, 0);
 });
 
 test('le script PowerShell d identification contient la regex exacte du port', () => {
