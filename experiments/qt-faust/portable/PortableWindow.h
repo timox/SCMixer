@@ -65,7 +65,6 @@ struct PortableWindow : QWidget
             if (isTimox()) {
                 if (!error.isEmpty())
                     journal("client.routing.publish non envoyé · ouverture ASIO échouée");
-                timox.read();
             }
         }
         if (!error.isEmpty())
