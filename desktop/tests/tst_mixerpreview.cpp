@@ -254,7 +254,9 @@ private slots:
         QVERIFY(theme);
         const auto profile = QJsonDocument(model).toJson();
         const auto revision = model["revision"].toString();
-        const auto openSheet = [](auto, auto, auto) { return true; };
+        const auto openSheet = [](auto, auto, auto) {
+            return true;
+        };
         MixerPreview preview("Warm Channel", profile, theme, openSheet, revision, {}, [](auto, auto, auto, auto) {});
         preview.show();
         auto *editor = editorOf(preview);
