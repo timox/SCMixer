@@ -2,7 +2,7 @@
 #pragma once
 // Tables of the portable graph, filled by graph_data.py in GraphData.h. Indices are -1 when absent.
 namespace graph {
-enum LaneKind { Source, Bus, Output };
+enum LaneKind { Source, Bus, Output, Host };
 // Input, Tap, Sum, Select, Meter and Skip are computed by the executor; the others run a Faust class.
 enum OpKind { Input, Dsp, Split, Mix, Tap, Sum, Select, Meter, Skip };
 struct Lane
