@@ -1,4 +1,5 @@
 """Regression checks independent of the exported model."""
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -6,6 +7,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import portable_defs
+from compile_options import new_record, record_generated, run_native, sha256, write_record
+from version import verify_compile_options
 
 from native_biquads import bind, lower
 
@@ -133,20 +136,65 @@ with tempfile.TemporaryDirectory() as tmp:
     dsp = gen / "d0.dsp"
     dsp.write_text(source, encoding="utf-8")
     args = (project, known, "faust", ".", project)
+    model = project / "model.json"
+    model.write_text("{}", encoding="utf-8")
+    with patch("compile_options.version", side_effect=["Faust 2.95.5", "g++ 13.1.0", "translator revision"]):
+        record = new_record(model, "windows-x64", "faust", "g++", project)
+    assert record["qualification"] is None and record["modelSha256"] == sha256(model)
     with patch("portable_defs.run", side_effect=subprocess.CalledProcessError(1, ["faust"])) as run:
         with check.assertRaises(subprocess.CalledProcessError):
-            portable_defs.compile_faust(*args)
+            portable_defs.compile_faust(*args, record=record)
         assert run.call_count == 1 and "d0_native.dsp" in run.call_args.args
+        assert record["faust"] == []
 
     def invalid_layout(*args, **kwargs):
         (project / "d0.hpp").write_text("invalid generated C++", encoding="utf-8")
 
     with patch("portable_defs.run", side_effect=invalid_layout) as run:
         with check.assertRaisesRegex(RuntimeError, "d0: disposition"):
-            portable_defs.compile_faust(*args)
+            portable_defs.compile_faust(*args, record=record)
         assert run.call_count == 1 and "d0_native.dsp" in run.call_args.args
+        candidate = gen / "d0_native.dsp"
+        # Faust completed, even though its post-generation binding failed. Such a build cannot be published.
+        assert record["faust"] == [dict(argv=list(map(str, run.call_args.args)), source=candidate.name,
+                                        sourceSha256=sha256(candidate), cwd=str(gen))]
+        assert sha256(candidate) != sha256(dsp)
 
     dsp.write_text('process = hslider("gain", 0.5, 0, 1, 0.1);', encoding="utf-8")
     with patch("portable_defs.run") as run:
-        assert portable_defs.compile_faust(*args) == [{"gain": 0.5}]
+        assert portable_defs.compile_faust(*args, record=record) == [{"gain": 0.5}]
         assert run.call_count == 1 and "d0.dsp" in run.call_args.args
+        assert record["faust"][-1] == dict(argv=list(map(str, run.call_args.args)), source=dsp.name,
+                                          sourceSha256=sha256(dsp), cwd=str(gen))
+
+    # The split EQ compiles two different effective sources: preserve both commands and hashes.
+    dsp.write_text(eq, encoding="utf-8")
+
+    def generated(*args, **kwargs):
+        Path(args[-1]).write_text("generated C++", encoding="utf-8")
+
+    with (patch("portable_defs.run", side_effect=generated) as run,
+          patch("portable_defs.native_biquads.bind", side_effect=lambda code, *args, **kwargs: code),
+          patch("portable_defs.eq_controls.bind", side_effect=lambda code, *args: code)):
+        assert portable_defs.compile_faust(project, {"d0": {"eqBand1Enabled": 0}}, "faust", ".", project,
+                                           record=record) == [{"eqBand1Enabled": 0}]
+        assert run.call_count == 2
+        for entry, name, call in zip(record["faust"][-2:], ("d0Controls.dsp", "d0_native.dsp"), run.call_args_list):
+            assert entry == dict(argv=list(map(str, call.args)), source=name, sourceSha256=sha256(gen / name), cwd=str(gen))
+
+    with patch("portable_defs.run") as run:
+        native_args = ["g++", "-O3", "-ffp-contract=off", "-mavx2", "source.cpp", "-o", project / "mix.dll"]
+        run_native(record, run, native_args, "avx2")
+        assert run.call_args.args == tuple(native_args)
+        assert record["native"][-1]["argv"] == list(map(str, native_args))
+        record_generated(record, [project / "d0.hpp", gen / "d0Controls.hpp"])
+        assert record["generated"] == {"d0.hpp": sha256(project / "d0.hpp"),
+                                       "d0Controls.hpp": sha256(gen / "d0Controls.hpp")}
+        path = project / "compile-options.json"
+        digest = write_record(record, path)
+        assert digest == sha256(path) and json.loads(path.read_bytes()) == record
+        info = dict(compileOptionsSha256=digest, modelSha256=sha256(model))
+        verify_compile_options(project, info)
+        path.write_text("{}", encoding="utf-8")
+        with check.assertRaisesRegex(RuntimeError, "Empreinte des options"):
+            verify_compile_options(project, info)

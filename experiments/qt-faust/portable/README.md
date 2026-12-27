@@ -6,7 +6,21 @@ Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucu
 
 ## Choisir la variante du moteur
 
-Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. Si le processeur ne les accepte pas, la console signale l’erreur et s’arrête (code 36). L’option `--generic` impose la version x64 ; les deux options ne peuvent pas être combinées. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
+Le bandeau indique le moteur chargé. Sur un processeur compatible, le lancement normal utilise FMA. Pour essayer les entrées et les fondus vectorisés, lancer `{{executable}} --avx2`. Cette option exige AVX2 et FMA. `--fma` impose explicitement FMA et AVX. Si le processeur ne les accepte pas, la console signale l’erreur et s’arrête (code 36). L’option `--generic` impose la version x64 ; les deux options ne peuvent pas être combinées. Comparer les variantes sur le même ordinateur avant une utilisation en direct.
+
+## Mesurer le modèle compilé
+
+L’archive contient `compile-options.json` : les appels Faust et C++ effectivement exécutés, versions de la chaîne, empreintes des DSP et du code C++ généré, moteur utilisé, cible et empreinte de model.json. Le manifeste build.json en porte l’empreinte : ne pas recopier les options. `qualification: null` signifie que le fichier est un constat de fabrication et non un profil d’optimisation qualifié.
+
+Pour un modèle exécuté exclusivement avec Faust, ouvrir une console dans l'archive et lancer, par exemple :
+
+```powershell
+.\{{executable}} --test --benchmark-audio --generic
+```
+
+Choisir explicitement `--generic`, `--fma` ou `--avx2`, jamais plusieurs. Tout profil incompatible ou modèle joué par SuperCollider est refusé. Lancer chaque mesure dans un dossier de travail distinct ou conserver son JSON avant la mesure suivante (nom `benchmark-audio.json`). L'option GitHub Actions `benchmark_audio` du workflow ponctuel ou bibliothèque exécute les trois profils compilés et conserve les trois rapports dans l'artefact sans second lancement de la console pour vérifier l'audio.
+
+Le banc existant de vérification audio mesure alors le moteur de l'archive (DSP, calcul des sondes, émission de leurs notifications), à 48 kHz, blocs de 64 échantillons, 750 blocs de chauffe et 4500 mesures par scénario. Scénarios : valeurs enregistrées, chemins ouverts, fader au minimum et fader en mouvement si la maquette fournit un chemin et un fader directs. Les 4500 durées brutes de chaque scénario sont conservées en nanosecondes dans blockTimesNs, dans leur ordre d'acquisition, puis moyenne, P50, P99, P99,9, maximum et dépassements du budget théorique du bloc ; fréquence, CPU/OS et empreintes du modèle, des options et de la DLL. L'interface consomme synthétiquement les sondes entre blocs, hors temps mesuré. Aucune mesure de pilote, de callback matériel, de latence MIDI, de continuité numérique ou de xrun ; un résultat ne qualifie pas encore un profil de production. Les bancs de transitions et de référence restent distincts.
 
 ## Piloter en MIDI ou en OSC
 

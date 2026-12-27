@@ -11,6 +11,10 @@ on:
         description: Qualifier les sondes et le fader avec un signal de test
         type: boolean
         default: false
+      benchmark_audio:
+        description: Mesurer chaque modèle Faust compilé sans périphérique
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,3 +45,4 @@ jobs:
     with:
       library: ${{ matrix.model }}
       verify_audio: ${{ inputs.verify_audio }}
+      benchmark_audio: ${{ inputs.benchmark_audio }}

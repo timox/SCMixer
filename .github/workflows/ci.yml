@@ -84,6 +84,7 @@ jobs:
     with:
       qualify_sources: true
       verify_audio: true
+      benchmark_audio: true
 
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)

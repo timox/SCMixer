@@ -3,12 +3,14 @@ import subprocess as sp
 import shutil
 import os
 import json
+import hashlib
 from bench_model import prepare_model
 from portable_defs import generate_dsps
 from graph_data import write_graph_data
 from profile_data import probe_points
 from lean import narrow
 from version import stamp
+from compile_options import new_record, record_generated, run_native, write_record
 from sc_plan import write_plan, embed
 import midi_device
 
@@ -22,12 +24,20 @@ event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf
 library = os.environ.get("LIBRARY_MODEL")
 inputs = {"library": library} if library else event.get("inputs", {})
 benchmark_requested = inputs.get("request") in ('stages', 'generic')
+benchmark_audio = os.environ.get("BENCHMARK_AUDIO") == "true"
+if benchmark_requested and benchmark_audio:
+    raise ValueError("Choisir le banc historique ou la mesure de la console, pas les deux")
 graph = prepare_model(inputs, out, benchmark_requested)
 layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
 # MIDI or OSC in the base of the maquette: SuperCollider plays, embedded with the graph and its SynthDefs.
 # A source that is an audio file too: SuperCollider reads it, as in SCMixer.
 controlled = (bool(layout.get("interface", {}).get("control", {}).get("engines"))
               or any("file" in lane for lane in graph["lanes"]))
+if controlled and (benchmark_requested or benchmark_audio):
+    raise ValueError("Mesure Faust impossible : ce modèle est actuellement exécuté par SuperCollider")
+record = new_record(out/"model.json", "windows-x64", tools["faust"], "g++", Path("fc"))
+record["engine"] = "SuperCollider" if controlled else "Faust"
+record["scope"] = "faust-and-native-console"
 player = out.resolve()/"supercollider"/"portable"
 if controlled:
     embed(Path(tools["sclang"]).parent, player.parent)
@@ -43,8 +53,12 @@ if not benchmark_requested:
 controls = generate_dsps(graph["defs"], Path("win-bench/portable").resolve(), out.resolve(), tools["sclang"],
                          tools["faust"], tools["lib"], Path("fc").resolve(), vectorize=not benchmark_requested,
                          played=player/"defs" if controlled else None,
-                         widths=[lane["width"] for lane in graph["lanes"]])
+                         widths=[lane["width"] for lane in graph["lanes"]], record=record)
 write_graph_data(graph, controls, out, probe_points(graph, layout))
+record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
+faust_sources = Path("win-bench/portable/build/faust").resolve()
+record["faustLibraries"] = {name: hashlib.sha256((faust_sources/name).read_bytes()).hexdigest()
+                            for name in ("sc.lib", "sctables.lib")}
 if controlled:
     write_plan(graph, controls, player/"plan.scd", probe_points(graph, layout))
 exe = stamp(out)
@@ -55,24 +69,34 @@ def run(*args, **kwargs):
 flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
 for target,cpu in [("fma",["-mfma"]), ("avx2",["-mfma","-mavx2","-mprefer-vector-width=256"]),
                    ("x64",["-march=x86-64"])]:
-    run(*flags,*cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll")
+    run_native(record, run, [*flags,*cpu,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll"], target)
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
 pa_inc = wasapi/"_deps/portaudio-src/include"
 pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
-run(*flags,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mix.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe)
+run_native(record, run, [*flags,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
+    src/"Mix.cpp","version.o","-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe], "standalone")
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 info = json.loads((out/"build.json").read_bytes())
+info["compileOptionsSha256"] = write_record(record, out/"compile-options.json")
+(out/"build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
+# Preserve only the sources actually passed to Faust and the local translator libraries.
+# These are build sources for reproducibility, not a runtime cache.
+source_bundle = out/"sources"/"faust"
+source_bundle.mkdir()
+for entry in record["faust"]:
+    shutil.copy2(Path(entry["cwd"])/entry["source"], source_bundle/entry["source"])
+for name in record["faustLibraries"]:
+    shutil.copy2(faust_sources/name, source_bundle/name)
 shutil.copy2("engine/src/contract/sc-dsp.json",out/"sources")
 shutil.copytree("engine/sc",out/"sources"/"engine-sc")
 shutil.copy2("engine/src/contract/portable-eq.json",out/"sources")
@@ -87,15 +111,33 @@ shutil.copy2(".github/workflows/portable.yml",out/"sources")
 env=dict(os.environ,PATH=r"C:\Windows\System32;C:\Windows",QT_QPA_PLATFORM="windows")
 env.pop("QT_PLUGIN_PATH", None)
 env.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
-verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" else []
-for option in [["--avx2"],["--generic"],[]]:
+verify = ["--verify-audio"] if os.environ.get("VERIFY_AUDIO") == "true" or benchmark_audio else []
+benchmark_args = ["--benchmark-audio"] if benchmark_audio else []
+# Explicit CPU selection for benchmark: a missing CPU feature is an error, never a different profile.
+for profile, option in [("AVX2", ["--avx2"]), ("x64", ["--generic"]),
+                        ("FMA", ["--fma"]) if benchmark_audio else ("native", [])]:
     report = out/"audio-test.txt"
     try:
-        run(exe.resolve(),"--test",*verify,*option,env=env,cwd=out)
+        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
-            report.replace(out/("audio-avx2.txt" if "--avx2" in option else "audio-x64.txt" if option else "audio-native.txt"))
+            report.replace(out/f"audio-{profile.lower()}.txt")
+    if verify and not (out/f"audio-{profile.lower()}.txt").is_file():
+        raise ValueError(f"Rapport de vérification audio absent : {profile}")
+    if benchmark_audio:
+        report = out/"benchmark-audio.json"
+        result = json.loads(report.read_bytes())
+        if (result["cpuProfile"] != profile or result["modelSha256"] != info["modelSha256"]
+                or result["compileOptionsSha256"] != info["compileOptionsSha256"]
+                or result["audioSha256"] != hashlib.sha256((out/f"mix-{profile.lower()}.dll").read_bytes()).hexdigest()):
+            raise ValueError("Mesure audio incohérente avec le modèle, le binaire ou le profil CPU demandé")
+        if result["engine"] != "Faust" or result["scope"] != "synthetic-audio-process" or not result["scenarios"]:
+            raise ValueError("Rapport de mesure audio incomplet")
+        for scenario in result["scenarios"]:
+            if len(scenario["blockTimesNs"]) != scenario["blocks"]:
+                raise ValueError(f"Mesures brutes incomplètes : {profile}/{scenario['scenario']}")
+        report.replace(out/f"benchmark-audio-{profile.lower()}.json")
 if controlled:
     # The embedded SuperCollider reads the player and the plan without a driver. Its messages explain a failure.
     try:
