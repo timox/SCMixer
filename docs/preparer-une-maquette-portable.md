@@ -513,3 +513,8 @@ Voir la [commande de compilation et le format de l’export](console-mix.md#comp
 ### Sidechain et modulation (extension à concevoir)
 
 Le sidechain actuel du portable commande les compresseurs d'entrée via un couloir source. Il reste à généraliser : un bus auxiliaire audio, un traitement de commande (par exemple une enveloppe), puis une liaison explicite à un paramètre DSP compatible (volume, coupure, dosage, etc.). Le volume d'une basse piloté par l'enveloppe d'un kick est un cas de test cible. Le paramètre de base et sa modulation ne sont pas deux écritures concurrentes : le plan DSP effectue la composition une seule fois. La compression parallèle est deux branches du même graphe et une somme/dosage explicite, pas un composant graphique spécial. Réutiliser le routage, les sommes et Faust déjà disponibles ; la maquette ne crée aucun signal et n'invente aucune courbe ni mesure. Le bus auxiliaire VST3 doit être déclaré à l'hôte ; ce contrat n'est pas implémenté par la présente extension des commandes.
+
+
+### Maquettes enregistrées avant le contrat d'identité stable (#287)
+
+Les modèles sonores restent disponibles. Les anciennes maquettes ne sont plus reprises : ouvrez le modèle, refaites sa présentation et enregistrez-la avant de fabriquer un nouvel exécutable. Les points de mesure et les panneaux désignent désormais les traitements par leur identifiant stable, indépendamment de l'ordre interne du graphe. Les anciens exports avec des références numériques aux traitements ne sont pas acceptés.

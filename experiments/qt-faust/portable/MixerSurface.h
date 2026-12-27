@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <stdexcept>
 
 namespace Mixer {
 inline QString style()
@@ -194,6 +195,48 @@ inline QString blockKey(const QJsonArray &lanes, int lane, int band = -1)
         rank += (lanes.at(i)["kind"] == "source") == source;
     const auto key = QString("%1%2").arg(source ? "s" : "o").arg(rank);
     return band < 0 ? key : QString("%1.b%2").arg(key).arg(band);
+}
+// Persistent identities; numerical operation and bus addresses belong only to the generated graph.
+inline bool measurable(const QJsonValue &op)
+{
+    return op["kind"] == "input" || op["kind"] == "laneSum"
+        || (op["kind"] == "laneTap" && op["sumId"].isString())
+        || (op["kind"] != "laneSplit" && op["family"].isString());
+}
+inline QString pointId(const QJsonObject &lane, int at)
+{
+    if (at == -1)
+        return "end";
+    if (at == 256)
+        return "entry:" + lane["id"].toString();
+    if (at > 256) {
+        for (const QJsonValue band : lane["bands"].toArray())
+            if (at == 256 + band["bus"].toInt())
+                return "entry:" + band["id"].toString();
+    } else if (at >= 0 && at < lane["ops"].toArray().size()) {
+        const auto op = lane["ops"][at];
+        const auto id = op["sumId"].toString(op["id"].toString());
+        if (measurable(op) && !id.isEmpty())
+            return "op:" + id;
+    }
+    throw std::runtime_error("Invalid graph measure address");
+}
+inline int pointIndex(const QJsonObject &lane, const QString &id)
+{
+    if (id == "end")
+        return -1;
+    if (id == pointId(lane, 256))
+        return 256;
+    for (const QJsonValue band : lane["bands"].toArray()) {
+        const int at = 256 + band["bus"].toInt();
+        if (pointId(lane, at) == id)
+            return at;
+    }
+    const auto ops = lane["ops"].toArray();
+    for (int i = 0; i < ops.size(); ++i)
+        if (measurable(ops[i]) && pointId(lane, i) == id)
+            return i;
+    throw std::runtime_error("Unknown measure identity: " + id.toStdString());
 }
 // Values of the variables a title may contain: « {tranche} · {nom} {n} ».
 struct Naming
@@ -725,16 +768,18 @@ private:
             added->setMaximumHeight(QWIDGETSIZE_MAX);
             added->setMinimumSize(125, 84);
             added->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-            const int at = index >= 0 ? index : from["at"].toInt(-1);
-            if (strip >= 0)
+            if (strip >= 0) {
+                const int at = index >= 0 ? index : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
                 (at < 0 ? laneHistory[strip] : pointHistory[rankOf(strip, at)]) << added;
+            }
             widget = added;
         } else if (isKind(from, "meter")) {
             auto *added = new Meter(colors, Meter::styleOf(from["shape"].toString()));
             added->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-            const int at = index >= 0 ? index : from["at"].toInt(-1);
-            if (strip >= 0)
+            if (strip >= 0) {
+                const int at = index >= 0 ? index : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
                 (at < 0 ? laneMeters[strip] : pointMeters[rankOf(strip, at)]) << added;
+            }
             widget = added;
         } else if (isKind(from, "control")) {
             auto *box = new QWidget;
@@ -1001,7 +1046,7 @@ private:
             stack->addLayout(row, 1);
         }
         // An explicitly chosen display at the end of the lane takes the place of the stock meter.
-        if (pointsOf(strip).contains(-1) && bricks["probeModes"][blockKey(lanes, strip)]["-1"].isString())
+        if (pointsOf(strip).contains(-1) && bricks["probeModes"][blockKey(lanes, strip)]["end"].isString())
             meter[strip]->hide();
         auto switches = new QHBoxLayout;
         const auto muteName = muteKey.section(':', -1);
@@ -1184,7 +1229,7 @@ private:
             return {-1};
         QList<int> points;
         for (const auto &at : all[key].toArray())
-            points << at.toInt();
+            points << pointIndex(lane(strip), at.toString());
         std::sort(points.begin(), points.end());
         return points;
     }
@@ -1205,7 +1250,7 @@ private:
             for (const QJsonValue element : page["elements"].toObject())
                 if ((isKind(element, "meter") || isKind(element, "spectrogram"))
                     && element["lane"].toString() == blockKey(lanes, strip))
-                    points << element["at"].toInt(-1);
+                    points << pointIndex(lane(strip), element["at"].isUndefined() ? QString("end") : element["at"].toString());
         return points;
     }
     // Operations of a lane whose signal is read, for a spectrum or a meter.
@@ -1230,13 +1275,13 @@ private:
     }
     Scope *measure(const QString &where, QWidget *&holder, int strip, int index)
     {
-        const auto mode = bricks["probeModes"][blockKey(lanes, strip)][QString::number(index)].toString(
+        const auto mode = bricks["probeModes"][blockKey(lanes, strip)][pointId(lane(strip), index)].toString(
             bricks["probe"].toString("spectrogram"));
         const bool instant = mode == "spectrum";
         const int height = options.theme ? 4 * options.theme->property("compactHeight").toInt() : 104;
         Scope *scope = nullptr;
         holder = new QWidget;
-        holder->setProperty("stackItem", QString("probe%1").arg(index));
+        holder->setProperty("stackItem", "probe:" + pointId(lane(strip), index));
         auto column = new QVBoxLayout(holder);
         column->setContentsMargins(0, 0, 0, 0);
         column->setSpacing(4);
@@ -1375,7 +1420,7 @@ private:
             const int tab = movable(family) && tabOf(family) ? tabOf(family) : home;
             auto *frame = stepPanel(strip, index, op, skip);
             if (frame)
-                frame->setProperty("stackItem", QString("step%1").arg(index));
+                frame->setProperty("stackItem", "step:" + op["id"].toString());
             if (frame && band >= 0)
                 static_cast<QVBoxLayout *>(bandColumn(band, tab)->layout())->addWidget(frame);
             else

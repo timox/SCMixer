@@ -175,11 +175,12 @@ class ProfileTest(unittest.TestCase):
 
     def test_spectrogram_at_entry_preserves_control_keys(self):
         graph = default()["graph"]
+        entry = "entry:" + next(lane["id"] for lane in graph["lanes"] if lane["kind"] != "source")
         layout = dict(interface=dict(
             theme=dict(name="Nuit", font="Verdana", text="#ffffff", track="#445566", surface="#112233", accent="#22ddff"),
-            stacks={"s0": ["mix", "step1"]}, knob="ticks",
-            pages={"0": dict(elements={"#1": dict(kind="spectrogram", lane="o0", at=256)})},
-            probes={"o0": [256]}, probeModes={"o0": {"256": "spectrogram"}}))
+            stacks={"s0": ["mix", "step:" + graph["lanes"][0]["ops"][1]["id"]]}, knob="ticks",
+            pages={"0": dict(elements={"#1": dict(kind="spectrogram", lane="o0", at=entry)})},
+            probes={"o0": [entry]}, probeModes={"o0": {entry: "spectrogram"}}))
         points = probe_points(graph, layout)
         self.assertEqual(len(points), 1)
         original = build_tables(graph, controls_of(graph))
@@ -190,6 +191,15 @@ class ProfileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             generate(json.dumps(default() | dict(layout=layout)), Path(tmp))
             self.assertEqual(hex_field(Path(tmp), "layoutJsonHex"), layout)
+
+    def test_measure_identity_survives_compiler_order(self):
+        graph = default()["graph"]
+        ops = graph["lanes"][0]["ops"]
+        step = ops[2]["id"]
+        layout = dict(interface=dict(probes={"s0": ["op:" + step]}))
+        self.assertEqual(probe_points(graph, layout), [(0, 2)])
+        ops[1], ops[2] = ops[2], ops[1]
+        self.assertEqual(probe_points(graph, layout), [(0, 1)])
 
     def test_layout_follows_the_families_of_the_graph(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,7 +246,7 @@ class ProfileTest(unittest.TestCase):
                         dsp={eq: dict(columns=2, cells={high: 3}, labelSize=20, scale="small", fader="hblade", rowHeights={"0": 60},
                                       columnWidths={"1": 90})})
             # Lane tabs, elements, a shape for one setting and the moments measured.
-            good.update(tabs=["Platine", "Sortie"], shapes={high: "needle", "mix.volume": "led"}, probes={"s0": [0, -1], "s1": []})
+            good.update(tabs=["Platine", "Sortie"], shapes={high: "needle", "mix.volume": "led"}, probes={"s0": ["op:" + data["graph"]["lanes"][0]["ops"][0]["id"], "end"], "s1": []})
             good["blocks"]["s0"]["tab"] = 1
             good["dsp"][eq].update(elements={"#1": dict(text="Aigus · {tranche}", span=[2, 1], align="center")})
             good["dsp"][eq]["cells"]["#1"] = 6
@@ -244,7 +254,7 @@ class ProfileTest(unittest.TestCase):
             # A meter and a surface with two axes, in a panel then on a page.
             good["dsp"][eq]["elements"]["#2"] = dict(kind="meter", shape="leds")
             good["dsp"][eq]["elements"]["#3"] = dict(kind="pad", x=high, y="mix.volume", text="Aigus", span=[2, 2])
-            good["pages"]["2"]["elements"]["#2"] = dict(kind="meter", lane="s1", at=0)
+            good["pages"]["2"]["elements"]["#2"] = dict(kind="meter", lane="s1", at="op:" + data["graph"]["lanes"][1]["ops"][0]["id"])
             good["pages"]["2"]["elements"]["#3"] = dict(kind="pad", lane="o0", x="output.mix.mixVolume", y="output.mix.mixVolume")
             step = next(i for i, op in enumerate(data["graph"]["lanes"][0]["ops"]) if op.get("family") == eq)
             points = probe_points(data["graph"], dict(interface=good))
@@ -277,14 +287,14 @@ class ProfileTest(unittest.TestCase):
                         dict(pages={"3": dict(columns=2)}), dict(pages={"0": dict(cells={"s99": 1})}),
                         dict(pages={"0": dict(columns=1, spans={"s0": [2, 1]})}),
                         dict(shapes={high: "led"}), dict(shapes={"output.eq.eqLow": "needle"}), dict(shapes={eq + ".missing": "needle"}),
-                        dict(probes={"s99": [0]}), dict(probes={"s0": [400]}), dict(probes={"s0": [0, 0]}), dict(probes={"s0": 0}),
+                        dict(probes={"s99": ["end"]}), dict(probes={"s0": ["op:absent"]}), dict(probes={"s0": ["end", "end"]}), dict(probes={"s0": [0]}),
                         dict(blocks={"s0": dict(tab=3)}), dict(blocks={"s0": dict(tab=True)}),
                         dict(pages={"1": dict(columns=1, elements={"#1": dict(text="A", span=[2, 1])})}),
                         dict(pages={"1": dict(elements={"#1": dict(text=" ")})}), dict(pages={"1": dict(cells={"#2": 1})}),
                         dict(pages={"1": dict(elements={"1": dict(text="A")})}),
                         dict(dsp={"output.eq": dict(elements={"#1": dict(text="A")})}),
                         *(dict(pages={"0": dict(elements={"#1": bad})}) for bad in (
-                            dict(kind="meter"), dict(kind="meter", lane="s99"), dict(kind="meter", lane="s0", at=400),
+                            dict(kind="meter"), dict(kind="meter", lane="s99"), dict(kind="meter", lane="s0", at="op:absent"),
                             dict(kind="meter", lane="s0", shape="round"), dict(kind="pad", lane="s0", x="mix.volume"),
                             dict(kind="pad", lane="s0", x="mix.volume", y="mix.mute"),
                             dict(kind="pad", lane="s0", x="mix.volume", y="output.mix.mixVolume"), dict(kind="clock", lane="s0"))),
