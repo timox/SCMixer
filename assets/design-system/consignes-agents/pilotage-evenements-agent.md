@@ -12,8 +12,8 @@ La règle du 27 décembre 2026 dans [AGENTS.md](../../../AGENTS.md#règles-impé
 2. **Un événement dit ce qui a changé** : un type, l'identifiant de l'objet et une **révision** croissante. Exemple déjà en place : `lanes.changed { laneId, revision }`, `response.changed { target, revision }`.
 3. **L'interface applique, elle ne rafraîchit pas.** Elle met à jour l'objet désigné et ignore une révision déjà connue. Elle ne relit pas tout pour un changement local.
 4. **Une commande ne met pas l'affichage à jour par sa réponse.** Après un `POST` / `PATCH` / `DELETE`, la réponse sert à afficher un refus ou à préparer l'annulation ; l'affichage change à l'arrivée de l'événement. Ainsi, une modification faite ailleurs (autre fenêtre, API, preset, TimoxVasio) s'affiche de la même façon.
-5. **Aucune interrogation périodique de l'état.** Un minuteur n'est permis que pour : regrouper des événements rapprochés (anti-rebond), limiter la fréquence d'affichage, faire vieillir un affichage (fraîcheur d'une mesure), reconnecter, ou attendre une ressource extérieure qui ne publie pas d'événement (à documenter sur la ligne, avec la raison).
-6. **Reconnexion** : une seule relecture complète (l'état initial déjà envoyé à la connexion), puis retour aux événements.
+5. **Aucune interrogation périodique de l'état.** Un minuteur n'est permis que pour : regrouper des événements rapprochés (anti-rebond), limiter la fréquence d'affichage, faire vieillir un affichage (fraîcheur d'une mesure), ou attendre une ressource extérieure qui ne publie pas d'événement (à documenter sur la ligne, avec la raison).
+6. **Reconnexion** (décision du 27 décembre 2026, `AGENTS.md`) : une ouverture par demande explicite ; l'échec est terminal et sa cause est affichée. Aucun minuteur de reconnexion. L'état initial est envoyé par le WebSocket, sans GET état ; le catalogue initial est chargé une fois. Le flux d'onde ouvre à la première vue abonnée et ferme au dernier désabonnement ; si une ouverture ou le flux échoue, seule une nouvelle demande explicite (reconnexion ou nouvel abonnement) ouvre le socket.
 7. **Ce qui ne change pas** : les algorithmes DSP, les SynthDefs, le contrat des routes existantes. On ajoute des événements, on ne casse pas les lectures, qui restent utiles à la reconnexion et aux tests.
 
 ## Ce qui existe déjà (relevé sur `main@5c5fc7c`, à confirmer à l'étape 0)
@@ -72,7 +72,7 @@ Vérifie chaque écart ci-dessous dans le code et, quand c'est possible, dans l'
 
 ### Minuteurs légitimes (à confirmer, pas à changer)
 
-Anti-rebonds : `StripChainMap.qml` (150 ms), `ProcessingOverview.qml` (120 ms), `ProcessingWorkspace.qml` (150 ms). Fraîcheur des mesures : `GraphActivity.qml` (`expiry`). Reconnexion : `ApiClient` (`m_reconnect`), `WaveformView` (`m_retry`). Outil de capture : `desktop/src/main.cpp` `captureTabs`. Confirme pour chacun qu'il ne relit pas l'état.
+Anti-rebonds : `StripChainMap.qml` (150 ms), `ProcessingOverview.qml` (120 ms), `ProcessingWorkspace.qml` (150 ms). Fraîcheur des mesures : `GraphActivity.qml` (`expiry`). Outil de capture : `desktop/src/main.cpp` `captureTabs`. Confirme pour chacun qu'il ne relit pas l'état.
 
 Termine l'étape 0 par la **liste complète** des endroits qui relisent l'état (recherche de `refresh(`, `request(` hors commandes, `Timer`, `QTimer`, `setInterval`, `sleep(`), même hors de ce tableau, et par un verdict **GO / NO-GO** pour chaque lot.
 

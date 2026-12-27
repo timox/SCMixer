@@ -487,9 +487,11 @@ int main(int argc, char *argv[])
         fprintf(stdout, "Qt/QML : fenêtre chargée\n");
         return 0;
     }
-    QObject::connect(&api, &ApiClient::connectedChanged, &app, [&api]() {
-        startupLog(api.isConnected() ? QStringLiteral("API Node : connexion établie")
-                                     : QStringLiteral("API Node : connexion perdue, nouvelle tentative prévue"));
+    QObject::connect(&api, &ApiClient::connectionStatusChanged, &app, [&api]() {
+        if (api.isConnected())
+            startupLog(QStringLiteral("API Node : connexion établie"));
+        else if (!api.connectionError().isEmpty())
+            startupLog(QStringLiteral("API Node : ") + api.connectionError());
     });
     api.start();
     if (parser.isSet(capture))

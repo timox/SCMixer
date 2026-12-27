@@ -15,6 +15,10 @@ TestCase {
     QtObject {
         id: api
         property bool connected: true
+        property bool connecting: false
+        property string connectionError: ""
+        property int connectionRequests: 0
+        function start() { ++connectionRequests; connecting = true }
         property string baseUrl: "http://127.0.0.1:3100"
         property var mutations: []
         signal responseReceived(string method, string path, var body)
@@ -65,6 +69,28 @@ TestCase {
         testBridge.applyState(etat)
         fenetre.choisir(fenetre.onglets.indexOf("Session"))
         wait(80)
+    }
+    function test_reconnecterApiParActionExplicite() {
+        api.connected = false
+        api.connectionError = "Connexion refusée"
+        api.connectionRequests = 0
+        try {
+            const barre = findChild(fenetre, "status-bar")
+            const action = findChild(barre, "reconnect-api")
+            verify(action)
+            tryVerify(() => action.visible && action.enabled && action.width > 0)
+            verify(waitForRendering(action))
+            const p = action.mapToItem(barre, 0, 0)
+            verify(p.x >= 0 && p.x + action.width <= barre.width)
+            verify(p.y >= 0 && p.y + action.height <= barre.height)
+            mouseClick(action)
+            compare(api.connectionRequests, 1)
+            tryCompare(action, "visible", false)
+        } finally {
+            api.connecting = false
+            api.connectionError = ""
+            api.connected = true
+        }
     }
     function test_raccourcisDansChaqueFamilleEtSatellite() {
         demarrerPriseSimulee()

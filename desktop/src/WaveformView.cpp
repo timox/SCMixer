@@ -155,16 +155,13 @@ WaveformStream::WaveformStream(const QUrl &baseUrl, QObject *parent)
     m_url.setPath(QStringLiteral("/api/ws/viz"));
     m_socket.setMaxAllowedIncomingFrameSize(MaxFrameBytes);
     m_socket.setMaxAllowedIncomingMessageSize(MaxFrameBytes);
-    m_retry.setInterval(2000);
-    m_retry.setSingleShot(true);
-    connect(&m_retry, &QTimer::timeout, this, &WaveformStream::open);
-    connect(&m_socket, &QWebSocket::errorOccurred, this, &WaveformStream::reconnect);
-    connect(&m_socket, &QWebSocket::disconnected, this, [this] {
-        for (WaveformView *view : m_views)
-            if (!view->frozen())
-                view->clear();
-        reconnect();
+    connect(&m_socket, &QWebSocket::stateChanged, this, &WaveformStream::statusChanged);
+    connect(&m_socket, &QWebSocket::errorOccurred, this, [this] {
+        connectionLost(tr("Échec du flux d’onde : %1").arg(m_socket.errorString()));
+        if (m_socket.state() != QAbstractSocket::UnconnectedState)
+            m_socket.abort();
     });
+    connect(&m_socket, &QWebSocket::disconnected, this, [this] { connectionLost(tr("Flux d’onde interrompu.")); });
     connect(&m_socket, &QWebSocket::binaryMessageReceived, this, [this](const QByteArray &bytes) {
         if (const auto frame = WaveformFrame::decode(bytes))
             for (WaveformView *view : m_views)
@@ -190,21 +187,32 @@ void WaveformStream::unsubscribe(WaveformView *view)
 {
     m_views.remove(view);
     if (m_views.isEmpty()) {
-        m_retry.stop();
-        m_socket.abort();
+        m_error.clear();
+        if (m_socket.state() != QAbstractSocket::UnconnectedState)
+            m_socket.abort();
+        else
+            emit statusChanged();
     }
 }
 
 void WaveformStream::open()
 {
-    if (!m_views.isEmpty() && m_socket.state() == QAbstractSocket::UnconnectedState)
-        m_socket.open(m_url);
+    if (!canOpen())
+        return;
+    m_error.clear();
+    m_socket.open(m_url);
 }
 
-void WaveformStream::reconnect()
+void WaveformStream::connectionLost(const QString &message)
 {
-    if (!m_views.isEmpty() && !m_retry.isActive())
-        m_retry.start();
+    // A closure without subscribers is intentional. An error and its closure are one failure.
+    if (m_views.isEmpty() || !m_error.isEmpty())
+        return;
+    m_error = message;
+    for (WaveformView *view : m_views)
+        if (!view->frozen())
+            view->clear();
+    emit statusChanged();
 }
 
 WaveformView::WaveformView(QQuickItem *parent)

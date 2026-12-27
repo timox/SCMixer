@@ -1,5 +1,8 @@
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QUuid>
 #include <QtTest>
 
@@ -117,7 +120,7 @@ private slots:
         QCOMPARE(store.parameters().value("revision").toInt(), 2);
     }
 
-    void reconnectsAndReloadsState()
+    void reconnectsOnlyOnExplicitRequest()
     {
         FakeTransport transport;
         FakeChannel channel;
@@ -129,6 +132,7 @@ private slots:
         QCOMPARE(channel.opened[0].toString(), QString("ws://127.0.0.1:3100/api/ws?client=") + api.clientId());
         QVERIFY(!QUuid::fromString(api.clientId()).isNull());
         QVERIFY(!api.isConnected());
+        QVERIFY(api.isConnecting());
 
         emit channel.connected();
         QVERIFY(!api.isConnected());
@@ -144,11 +148,40 @@ private slots:
         QVERIFY(!api.isConnected());
         QVERIFY(api.retained("laneBeat").isEmpty());
         QCOMPARE(changed.size(), 2);
-        // Nouvel essai après ReconnectMs.
-        QTRY_COMPARE_WITH_TIMEOUT(channel.opened.size(), 2, ApiClient::ReconnectMs + 1000);
+        QVERIFY(!api.isConnecting());
+        QVERIFY(!api.connectionError().isEmpty());
+        QTest::qWait(2100); // Longer than the former retry interval: no opening without a new request.
+        QCOMPARE(channel.opened.size(), 1);
+        api.start();
+        QCOMPARE(channel.opened.size(), 2);
+        QVERIFY(api.isConnecting());
+        QVERIFY(api.connectionError().isEmpty());
         emit channel.connected();
         QCOMPARE(transport.requests.size(), 2);
         QCOMPARE(transport.requests[1].url.path(), QString("/api/parameters"));
+    }
+
+    void failedOpeningReportsCauseWithoutConnecting()
+    {
+        // A real HTTP rejection of the WebSocket handshake, before the state stream exists.
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            auto *peer = server.nextPendingConnection();
+            peer->write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            peer->disconnectFromHost();
+        });
+        FakeTransport transport;
+        WebSocketChannel channel;
+        ApiClient api(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())), &transport, &channel);
+        QSignalSpy failure(&channel, &EventChannel::failed);
+        api.start();
+        QTRY_COMPARE(failure.size(), 1);
+        QCOMPARE(api.connectionError(), failure.first().first().toString());
+        QVERIFY(!api.connectionError().isEmpty());
+        QVERIFY(!api.isConnected());
+        QVERIFY(!api.isConnecting());
+        QVERIFY(transport.requests.isEmpty());
     }
 
     void retainedTempoEndsWithTheEngine()
