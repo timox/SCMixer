@@ -60,3 +60,48 @@ def write_record(record, path):
     data = (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     Path(path).write_bytes(data)
     return hashlib.sha256(data).hexdigest()
+
+
+def model_options(path, supplied):
+    """Read the selected model's measured flags and check their recorded provenance."""
+    data = json.loads(Path(path).read_bytes())
+    original = supplied.encode("utf-8").replace(b"\r\n", b"\n")
+    if data["modelSourceSha256"] != hashlib.sha256(original).hexdigest():
+        raise ValueError("compile-options.json ne correspond pas au modèle")
+    profile = data["targets"].get("windows-x64-fma")
+    if not profile:
+        raise ValueError("Options de compilation absentes pour windows-x64-fma")
+    for field in ("faustOptions", "cxxFlags"):
+        if not isinstance(profile.get(field), list) or not all(isinstance(arg, str) for arg in profile[field]):
+            raise ValueError(f"Options invalides : {field}")
+    for field, length in (("sourceCommit", 40), ("manifestSha256", 64), ("modelSha256", 64)):
+        value = profile.get(field)
+        if not isinstance(value, str) or len(value) != length or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError(f"Identité de mesure absente ou invalide : {field}")
+    measured = profile.get("measurement")
+    if (not isinstance(measured, dict) or measured.get("candidate") != profile.get("candidate")
+            or not isinstance(measured.get("blocks"), int) or measured["blocks"] <= 0):
+        raise ValueError("Mesure du candidat absente ou incohérente")
+    sources = profile.get("benchmarkSources")
+    names = ("bench_faust.py", "Headless.cpp", "portable_defs.py", "bench.py")
+    if not isinstance(sources, dict) or set(sources) != set(names):
+        raise ValueError("Identité des sources du banc absente")
+    for name in names:
+        if sources[name] != sha256(Path(__file__).with_name(name)):
+            raise ValueError(f"Source du générateur ou du banc modifiée : {name}")
+    if not profile.get("faustInvocations") or not profile.get("generated") or not profile.get("toolchain"):
+        raise ValueError("Preuve de compilation incomplète")
+    return profile
+
+
+def validate_model_compilation(profile, record, plan):
+    """Compare the actual model, tools and prepared DSPs before the first Faust invocation."""
+    if profile["modelSha256"] != record["modelSha256"]:
+        raise ValueError("Modèle généré différent du modèle mesuré")
+    if profile["toolchain"] != record["toolchain"]:
+        raise ValueError("Chaîne de compilation différente de celle mesurée")
+    actual = [(path.name, sha256(path)) for entry in plan
+              for path in (entry["ctrl"], entry["dsp"]) if path is not None]
+    expected = [(entry["source"], entry["sourceSha256"]) for entry in profile["faustInvocations"]]
+    if actual != expected:
+        raise ValueError("Sources Faust effectives différentes de celles mesurées")

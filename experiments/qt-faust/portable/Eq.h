@@ -509,7 +509,7 @@ class EqEditor : public QWidget
     void store(QJsonObject change)
     {
         for (const auto &key : change.keys())
-            if (isLocked(key))
+            if (isLocked(key) || model.value.value(key) == change.value(key))
                 change.remove(key);
         if (change.isEmpty()) {
             for (const auto &refresh : std::as_const(sync))
@@ -552,7 +552,7 @@ class EqEditor : public QWidget
                 this, [this, points] { points ? rebuildPoints() : rebuildEditor(); }, Qt::QueuedConnection);
         curve->update();
         if (changed)
-            changed();
+            changed(change.keys());
     }
     Scale scaleOf(const QString &key) const
     {
@@ -764,7 +764,7 @@ public:
     }
     // Values tried in a preview before it was redrawn: the origin stays the model's.
     void apply(const QJsonObject &change) { store(change); }
-    std::function<void()> changed;
+    std::function<void(const QStringList &)> changed;
     const EqModel &state() const { return model; }
 };
 
@@ -819,3 +819,4 @@ public:
     }
 };
 } // namespace Mixer
+

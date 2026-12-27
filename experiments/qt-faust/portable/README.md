@@ -24,11 +24,11 @@ Le banc existant de vérification audio mesure alors le moteur de l'archive (DSP
 
 ## Piloter en MIDI ou en OSC
 
-Si la maquette contient MIDI, OSC ou une source fichier, SuperCollider joue le modèle. Il est embarqué dans le dossier `supercollider` et n’utilise pas une installation présente sur l’ordinateur. Garder ce dossier à côté de l’exécutable. Le choix FMA, AVX2 ou x64 ne concerne alors pas le son.
+MIDI et OSC pilotent les paramètres du modèle sans changer le moteur audio. Pour les modèles Faust, les ports physiques MIDI utilisent RtMidi fourni avec Faust et le choix FMA, AVX2 ou x64 s’applique au DSP. Les modèles contenant une source fichier utilisent encore le lecteur historique SuperCollider, embarqué dans le dossier `supercollider` à garder à côté de l’exécutable ; le choix CPU Faust ne concerne pas leur son.
 
 Avec l’option **Se présenter comme un périphérique MIDI**, le dossier `midi` contient `midi-device.exe` et l’interface de Windows MIDI Services (Microsoft, licence MIT). Le programme vérifie le service, publie le périphérique et relaie les messages. S’il échoue, l’onglet **Configuration** dit pourquoi et le son joue.
 
-Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées et les sorties MIDI. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal reçoit aussi les messages de SuperCollider.
+Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées et les sorties MIDI. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal signale les erreurs de contrôleurs ; pour les modèles au lecteur historique, il reçoit aussi les messages de SuperCollider.
 
 Dans cette version, le portable joue en ASIO à 48 kHz. Il utilise les ports MIDI de l’ordinateur sans en créer. Après un branchement, arrêter puis relancer l’audio.
 

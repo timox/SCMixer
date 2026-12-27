@@ -14,6 +14,7 @@
 #include <limits>
 #include <numeric>
 #include "ScDesk.h"
+#include "FaustControls.h"
 #include <tlhelp32.h>
 
 static QJsonDocument hexJson(const char *hex)
@@ -149,7 +150,8 @@ static int serverOf(qint64 language)
 struct Window : PortableWindow
 {
     Mixer::Surface *surface;
-    // SuperCollider plays when the maquette gives its base an engine of controllers (MIDI or OSC).
+    // The file-reader path is independent of controller I/O.
+    std::unique_ptr<Mixer::FaustControls> nativeControls;
     std::unique_ptr<ScEngine> sc;
     std::unique_ptr<Mixer::ScDesk> desk;
     // Closed with the console, even by a crash: SuperCollider goes with it and gives the driver back.
@@ -328,8 +330,21 @@ struct Window : PortableWindow
                     desk->sync();
             },
             options);
-        if (controlled || reads)
+        if (reads)
             link(base);
+        else if (controlled) {
+            nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind, helper(),
+                options.modelName.simplified().left(31));
+            surface->valuesEdited = [this](const QStringList &keys) { nativeControls->edited(keys); };
+            surface->controlPanel()->changed = [this, base](const QJsonObject &control) {
+                QSaveFile file(choices());
+                const auto bytes = QJsonDocument(QJsonObject{{"layout", base}, {"control", control}}).toJson();
+                if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit())
+                    surface->controlPanel()->notice(file.errorString());
+                nativeControls->configure();
+            };
+            if (!syntheticTest) nativeControls->configure();
+        }
         // Nothing plays before the driver is chosen: the portable opens on its settings.
         surface->tabWidget()->setCurrentIndex(surface->configurationTab());
         for (int i = 0; i < driver.routing.size(); i++) {
@@ -345,6 +360,10 @@ struct Window : PortableWindow
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
         }
         root->insertWidget(root->indexOf(state), surface);
+    }
+    void refreshControllers() override
+    {
+        if (nativeControls) nativeControls->refreshMidi();
     }
     void updateMeters() override
     {
@@ -618,6 +637,14 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     if (w.sc && QCoreApplication::arguments().contains("--engine"))
         return testEngine(w) ? 0 : 34;
     QApplication::processEvents();
+    if (QCoreApplication::arguments().contains("--test-controllers")
+        && !Mixer::FaustControls::testControllers(*w.surface, [&w](const QString &key) -> std::atomic<float> * {
+            const int i = valueIndex(key);
+            return i < 0 ? nullptr : &w.driver.data.values.at(i);
+        })) {
+        std::fputs("MIDI/OSC: contrat des commandes Faust non validé\n", stderr);
+        return 39;
+    }
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
@@ -827,7 +854,11 @@ int main(int argc, char **argv)
     journal("Ouverture " + QString::fromUtf8(modelName));
     const bool generic = app.arguments().contains("--generic");
     const bool avx2 = app.arguments().contains("--avx2");
+    #ifdef SCMIXER_CPU_FMA_ONLY
+    const bool fma = true;
+#else
     const bool fma = app.arguments().contains("--fma");
+#endif
     const bool benchmarkAudio = app.arguments().contains("--benchmark-audio");
     if (benchmarkAudio && (!check || !(generic || avx2 || fma))) {
         std::fputs("--benchmark-audio exige --test et un profil CPU explicite (--generic, --fma, --avx2).\n", stderr);
@@ -861,3 +892,4 @@ int main(int argc, char **argv)
         return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
     return app.exec();
 }
+

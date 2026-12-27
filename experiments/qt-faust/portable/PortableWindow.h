@@ -26,6 +26,7 @@ struct PortableWindow : QWidget
             message(QString("Premier bloc audio reçu · 48 kHz · %1 échantillons").arg(driver.frames));
         }
     }
+    virtual void refreshControllers() = 0;
     virtual void resetMeters() = 0;
     virtual void updateMeters() = 0;
     QComboBox *devices = panel->devices;
@@ -93,6 +94,7 @@ struct PortableWindow : QWidget
                 message(reason);
                 return;
             }
+            refreshControllers();
             for (int i = 0; i < driver.routing.size(); i++)
                 journal(QString("Port %1 · %2").arg(i + 1).arg(panel->pairs[i]->currentText()));
         }
@@ -284,3 +286,4 @@ struct PortableWindow : QWidget
         CloseHandle(driver.data.event);
     }
 };
+
