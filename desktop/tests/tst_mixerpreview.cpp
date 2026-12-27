@@ -2033,7 +2033,10 @@ private slots:
         const auto op = graph["lanes"].toArray().at(0)["ops"].toArray().at(opIndex).toObject();
         const QJsonObject element{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
                                   {"lane", "s0"},      {"op", op["id"]},    {"control", param}};
-        const QJsonObject page{{"elements", QJsonObject{{"#1", element}}}};
+        auto knob = element;
+        knob["render"] = "knob";
+        knob["shape"] = "center";
+        const QJsonObject page{{"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
         const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
         int edits = 0;
@@ -2053,6 +2056,12 @@ private slots:
         original->setValueNotify(second);
         QCOMPARE(view->value(), second);
         QCOMPARE(edits, 2);
+        if (const auto path = qEnvironmentVariable("MIXER_LINKED_GRAB"); !path.isEmpty()) {
+            mixer.resize(1600, 900);
+            mixer.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&mixer));
+            QVERIFY(mixer.grab().save(path));
+        }
     }
 
     // A page keeps its captions when its last lane leaves, and stays valid when its table goes back to its lanes.
