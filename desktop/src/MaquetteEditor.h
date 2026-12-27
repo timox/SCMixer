@@ -1574,8 +1574,9 @@ private:
         if (kindOf(known) == "spectrogram")
             return;
         auto *row = new QHBoxLayout;
-        for (const auto &[value, name] : {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")},
-                                          std::pair{"needle", tr("Aiguilles")}}) {
+        for (const auto &[value, name] :
+             {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")}, std::pair{"needle", tr("Aiguilles")},
+              std::pair{"numeric", tr("Numérique")}}) {
             auto *button = choice(name, known["shape"].toString("bars") == value,
                                   [this, id = grid.id, key = caption, value = QString(value)] {
                                       document.editCaption(id, key, "shape", value == "bars" ? QJsonValue() : value);

@@ -792,7 +792,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
           cells: { '#1': 1 },
           elements: {
             '#1': { text: 'Platine B' },
-            '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]) },
+            '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'numeric' },
           },
         },
       },
@@ -801,6 +801,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       sheets: false,
     },
   };
+  const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'meter',
+  );
+  assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements['#2'].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },

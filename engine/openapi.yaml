@@ -2635,7 +2635,7 @@ components:
               kind: { const: meter }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               at: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024, description: 'Identifiant stable du point mesuré, end par défaut.' }
-              shape: { enum: [bars, leds, needle], description: Barres graduées (par défaut), segments ou aiguilles. }
+              shape: { enum: [bars, leds, needle, numeric], description: Barres graduées (par défaut), segments, aiguilles ou niveaux et crêtes numériques en dBFS. }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
