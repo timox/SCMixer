@@ -27,7 +27,9 @@ if(args.size == 23) {
     };
     valuesByBlock.do { |row, index|
         if(index > 0) {
-            events = events.add([index * 64 / 48000, [\c_set] ++ slots.collect { |slot, c| [slot, row[c]] }.flat]);
+            // NRT executes bundles up to and including the end of the current block
+            // before World_Run. Use the interior of the intended control block.
+            events = events.add([(index * 64 + 32) / 48000, [\c_set] ++ slots.collect { |slot, c| [slot, row[c]] }.flat]);
         }
     };
     events = events.sortBy(0);
