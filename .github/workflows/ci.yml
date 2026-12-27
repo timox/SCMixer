@@ -206,9 +206,17 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_CONTROLS_STYLE: Basic
+          MIXER_LINKED_GRAB: ${{ github.workspace }}/desktop/build/ci/linked-control.png
         run: |
           export QT_QPA_FONTDIR="$(cygpath -m "$SYSTEMROOT")/Fonts"
           ctest --test-dir desktop/build/ci --output-on-failure
+      - name: Rendu des commandes liées
+        if: steps.qt_tests.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maquette-commandes-liees
+          path: desktop/build/ci/linked-control.png
+          if-no-files-found: error
       # ctest ne rapporte rien de la sortie de ces tests sur ce poste : leur journal est lu sur disque. Sans relance, un
       # échec qui ne se reproduit pas garde sa cause.
       - name: Détail des tests d'interface en échec

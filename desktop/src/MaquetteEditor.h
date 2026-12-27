@@ -136,7 +136,8 @@ private:
             {"classic", tr("Classique")}, {"blade", tr("Lame")},      {"machined", tr("Machine")},
             {"halo", tr("Halo")},         {"slider", tr("Réglette")}, {"column", tr("Colonne")},
             {"drag", tr("À glisser")},    {"arc", tr("Grand arc")},   {"dots", tr("Points")},
-            {"needle", tr("Aiguille")},   {"ticks", tr("Gradué")},    {"cap", tr("Sélecteur")}};
+            {"needle", tr("Aiguille")},   {"ticks", tr("Gradué")},    {"cap", tr("Sélecteur")},
+            {"center", tr("Centre")}};
         return shapes;
     }
     static const QList<std::pair<QString, QString>> &faderShapes()
@@ -147,7 +148,7 @@ private:
             {"console", tr("Console")},   {"fill", tr("Colonne")},
             {"bars", tr("Barre ↔")},      {"hslim", tr("Fin ↔")},
             {"hled", tr("LED ↔")},        {"hconsole", tr("Console ↔")},
-            {"hblade", tr("Lame ↔")}};
+            {"hblade", tr("Lame ↔")},     {"marker", tr("Repère")}};
         return shapes;
     }
     static const QList<std::pair<QString, QString>> &switchShapes()
@@ -1273,8 +1274,10 @@ private:
             const auto text = kind == "text" ? captions[key]["text"].toString()
                 : kind == "spectrogram"      ? tr("Spectrographe")
                 : kind == "meter"            ? tr("Vumètre")
+                : kind == "control"          ? document.nameOf(captions[key]["control"].toString())
                                              : captions[key]["text"].toString(tr("X/Y"));
             const auto told = kind == "text"               ? tr("Étiquette · %1").arg(text)
+                : kind == "control"                        ? tr("Commande liée · %1").arg(text)
                 : kind == "meter" || kind == "spectrogram" ? text
                                                            : tr("Surface · %1 et %2")
                                                                  .arg(document.nameOf(captions[key]["x"].toString()),
@@ -1426,6 +1429,43 @@ private:
                        "Retirez-en un, ou mesurez à la fin.")
                         .arg(document.maxProbes));
     }
+    // A panel names its own parameter; a page names a specific operation, even when a family occurs twice.
+    QList<std::pair<QString, QString>> linkedTargets(const QString &table, const QString &laneKey) const
+    {
+        QList<std::pair<QString, QString>> result;
+        const bool page = MaquetteDocument::isPage(table);
+        const auto lanes = setup.graph["lanes"].toArray();
+        for (int i = 0; i < lanes.size(); ++i) {
+            if (Mixer::blockKey(lanes, i) != laneKey)
+                continue;
+            for (const auto &item : lanes.at(i)["ops"].toArray()) {
+                const auto op = item.toObject();
+                const auto familyId = op["family"].toString();
+                if ((!page && familyId != table) || familyId == "output.eq")
+                    continue;
+                const auto *family = document.family(familyId);
+                if (!family)
+                    continue;
+                for (const auto &param : family->params) {
+                    if ((param.brick != "knob" && param.brick != "fader") || document.frozen(param.key)
+                        || !op["args"].toObject().contains(param.key.section('.', -1)))
+                        continue;
+                    const auto id = page ? op["id"].toString() + ":" + param.key : param.key;
+                    const auto title = document.titleOf(familyId) + " · " + document.nameOf(param.key);
+                    result << std::pair{page ? title + " (" + op["id"].toString() + ")" : title, id};
+                }
+                if (!page)
+                    break;
+            }
+        }
+        return result;
+    }
+    static void setLinkedTarget(QJsonObject &element, const QString &target, bool page)
+    {
+        element["control"] = page ? target.section(':', -1) : target;
+        if (page)
+            element["op"] = target.section(':', 0, -2);
+    }
     // A new element of the library, ready to be placed.
     QJsonObject newElement(const QString &kind, const QString &table) const
     {
@@ -1437,6 +1477,15 @@ private:
             return {{"text", tr("Étiquette")}};
         if (kind == "meter" || kind == "spectrogram")
             return element;
+        if (kind == "control" || kind == "linked-knob" || kind == "linked-fader") {
+            const auto targets = linkedTargets(table, laneFor(table));
+            if (targets.isEmpty())
+                return {};
+            element["kind"] = "control";
+            element["render"] = kind == "linked-knob" ? "knob" : "fader";
+            setLinkedTarget(element, targets.first().second, page);
+            return element;
+        }
         const auto axes = axesOf(laneFor(table));
         // The processing of the panel first.
         QStringList keys;
@@ -1483,10 +1532,20 @@ private:
         for (int i = 0; i < lanes.size(); ++i)
             entries << std::pair{shortName(Mixer::blockKey(lanes, i)), Mixer::blockKey(lanes, i)};
         pickList(into, tr("Couloir"), "maquette-element-lane", entries, known["lane"].toString(),
-                 [this, grid, key = caption, kind = kindOf(known)](const QString &lane) {
+                 [this, grid, key = caption, known, kind = kindOf(known)](const QString &lane) {
                      // The moments and the controls are those of a lane: another one starts from its own.
-                     auto next = newElement(kind, grid.id);
+                     auto next = kind == "control" ? known : newElement(kind, grid.id);
                      next["lane"] = lane;
+                     if (kind == "control") {
+                         const auto targets = linkedTargets(grid.id, lane);
+                         if (targets.isEmpty()) {
+                             if (message)
+                                 message(tr("Ce couloir n’a pas de réglage continu à lier."));
+                             refresh();
+                             return;
+                         }
+                         setLinkedTarget(next, targets.first().second, true);
+                     }
                      if (kind == "pad") {
                          const auto axes = axesOf(lane);
                          if (axes.isEmpty())
@@ -1544,6 +1603,38 @@ private:
                      });
         }
     }
+    void linkedProperties(QVBoxLayout *into, const Grid &grid, const QJsonObject &known)
+    {
+        laneProperty(into, grid, known);
+        const bool page = MaquetteDocument::isPage(grid.id);
+        auto targets = linkedTargets(grid.id, page ? known["lane"].toString() : laneFor(grid.id));
+        const auto current
+            = page ? known["op"].toString() + ":" + known["control"].toString() : known["control"].toString();
+        if (std::none_of(targets.begin(), targets.end(), [&](const auto &target) { return target.second == current; }))
+            targets.prepend({tr("Réglage figé ou absent"), current});
+        pickList(into, tr("Paramètre DSP"), "maquette-linked-target", targets, current,
+                 [this, grid, known, key = caption, page](const QString &target) {
+                     auto next = known;
+                     setLinkedTarget(next, target, page);
+                     document.replaceCaption(grid.id, key, next);
+                     refresh();
+                 });
+        const auto render = known["render"].toString();
+        pickList(into, tr("Présentation"), "maquette-linked-render",
+                 {{tr("Potentiomètre"), "knob"}, {tr("Fader"), "fader"}}, render,
+                 [this, grid, known, key = caption](const QString &render) {
+                     auto next = known;
+                     next["render"] = render;
+                     next.remove("shape");
+                     document.replaceCaption(grid.id, key, next);
+                     refresh();
+                 });
+        shapes(into, tr("Forme"), render, known["shape"].toString("classic"), colors.accent, {},
+               [this, grid, key = caption](const QString &shape) {
+                   document.editCaption(grid.id, key, "shape", shape);
+                   refresh();
+               });
+    }
     void captionProperties(QVBoxLayout *into, const Grid &grid)
     {
         const auto known = document.captions(grid.id)[caption].toObject();
@@ -1553,7 +1644,8 @@ private:
         auto *kinds = new QGridLayout;
         for (const auto &[value, name] :
              {std::pair{"text", tr("Étiquette")}, std::pair{"meter", tr("Vumètre")},
-              std::pair{"spectrogram", tr("Spectrographe")}, std::pair{"pad", tr("Surface X/Y")}}) {
+              std::pair{"spectrogram", tr("Spectrographe")}, std::pair{"pad", tr("Surface X/Y")},
+              std::pair{"control", tr("Commande liée")}}) {
             auto *button = choice(name, kind == value, [this, grid, key = caption, value = QString(value)] {
                 if (const auto next = newElement(value, grid.id); !next.isEmpty())
                     document.replaceCaption(grid.id, key, next);
@@ -1568,7 +1660,9 @@ private:
             meterProperties(into, grid, known);
         if (kind == "pad")
             padProperties(into, grid, known);
-        if (kind != "meter" && kind != "spectrogram") {
+        if (kind == "control")
+            linkedProperties(into, grid, known);
+        if (kind != "meter" && kind != "spectrogram" && kind != "control") {
             auto *field = new QLineEdit(known["text"].toString());
             field->setObjectName("maquette-caption-text");
             field->setMaxLength(120);
@@ -1699,7 +1793,11 @@ private:
             {"spectrogram", tr("+ Spectrographe"), "maquette-spectrogram-add",
              tr("Historique des fréquences au point choisi"), QSize(2, page ? 1 : 2)},
             {"pad", tr("+ Surface X/Y"), "maquette-pad-add",
-             tr("Une surface qui règle deux commandes à la fois, une par axe"), page ? QSize(1, 1) : QSize(2, 2)}};
+             tr("Une surface qui règle deux commandes à la fois, une par axe"), page ? QSize(1, 1) : QSize(2, 2)},
+            {"linked-knob", tr("+ Knob lié"), "maquette-linked-knob-add", tr("Représentation d’un réglage existant"),
+             QSize(1, 1)},
+            {"linked-fader", tr("+ Fader lié"), "maquette-linked-fader-add", tr("Représentation d’un réglage existant"),
+             QSize(1, 2)}};
         for (const auto &[kind, name, object, tip, wanted] : kinds) {
             auto *add = new QPushButton(name);
             add->setObjectName(object);

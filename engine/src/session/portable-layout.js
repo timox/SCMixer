@@ -21,9 +21,10 @@ const knobs = [
   'halo',
   'slider',
   'column',
+  'center',
 ];
 const faders = [
-  ...['classic', 'wide', 'bars', 'slim', 'led', 'console', 'fill'],
+  ...['classic', 'wide', 'bars', 'slim', 'led', 'console', 'fill', 'marker'],
   // Formes horizontales, avec bars.
   ...['hslim', 'hled', 'hconsole', 'hblade'],
 ];
@@ -57,6 +58,15 @@ const elements = (width) => {
         lane: laneKey.optional(),
         at: z.int().min(-1).max(511).optional(),
         shape: z.enum(meterShapes).optional(),
+        span,
+      }),
+      z.strictObject({
+        kind: z.literal('control'),
+        lane: laneKey.optional(),
+        op: name(512).optional(),
+        control: familyKey,
+        render: z.enum(['knob', 'fader']),
+        shape: z.enum([...new Set([...knobs, ...faders])]).optional(),
         span,
       }),
       z.strictObject({
@@ -281,11 +291,17 @@ export function migrateLayout(layout, bricks, graph) {
     const alive = Object.fromEntries(
       Object.entries(table.elements ?? {}).map(([key, element]) => [
         key,
-        element.kind === 'pad' ? { ...element, x: param(element.x), y: param(element.y) } : element,
+        element.kind === 'pad'
+          ? { ...element, x: param(element.x), y: param(element.y) }
+          : element.kind === 'control'
+            ? { ...element, control: param(element.control) }
+            : element,
       ]),
     );
-    for (const [key, element] of Object.entries(alive))
+    for (const [key, element] of Object.entries(alive)) {
       if (element.kind === 'pad' && !(element.x && element.y)) delete alive[key];
+      if (element.kind === 'control' && !element.control) delete alive[key];
+    }
     return {
       ...table,
       ...(table.elements && { elements: alive }),
@@ -366,12 +382,26 @@ function blockKeys(graph) {
 }
 
 /** `lanes` : couloirs du modèle par clé (s0, o1) dans un onglet, absent dans un panneau. */
-function checkElements(elements, columns, bricks, lanes) {
-  for (const { kind, span = [1, 1], lane, at, x, y } of Object.values(elements)) {
+function checkElements(elements, columns, bricks, lanes, panel) {
+  for (const { kind, span = [1, 1], lane, at, x, y, control, op, render, shape } of Object.values(elements)) {
     if (span[0] > columns) fail('Un élément est plus large que son tableau.');
     if (!kind) continue;
     if (lanes ? !lanes.has(lane) : lane !== undefined || at !== undefined)
       fail(lanes ? 'Choisissez le couloir d’un vumètre ou d’une surface.' : 'Un élément de panneau suit sa tranche.');
+    if (kind === 'control') {
+      const field = bricks.flatMap((family) => family.params).find((p) => p.key === control);
+      const family = control.slice(0, control.lastIndexOf('.'));
+      const argument = control.slice(control.lastIndexOf('.') + 1);
+      const shapes = render === 'knob' ? knobs : faders;
+      if (!field || !['knob', 'fader'].includes(field.brick) || /^(output\.eq|band)\./.test(control))
+        fail('Commande liée : réglage continu absent du modèle : ' + control);
+      if (shape && !shapes.includes(shape)) fail('Forme incompatible avec la commande liée.');
+      if (lanes) {
+        const target = lanes.get(lane).ops.find((step) => step.id === op);
+        if (!target || target.family !== family || !Object.hasOwn(target.args ?? {}, argument))
+          fail('Commande liée : étape ou argument absent du couloir choisi.');
+      } else if (op !== undefined || family !== panel) fail('Une commande liée de panneau suit son traitement.');
+    }
     for (const key of kind === 'pad' ? [x, y] : []) {
       const param = bricks.flatMap((family) => family.params).find((p) => p.key === key);
       if (!param || !['knob', 'fader'].includes(param.brick) || /^(output\.eq|band)\./.test(key))
@@ -593,7 +623,7 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
     if (new Set(brick.order).size !== (brick.order ?? []).length)
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
-    checkElements(brick.elements ?? {}, brick.columns ?? 4, bricks);
+    checkElements(brick.elements ?? {}, brick.columns ?? 4, bricks, undefined, dsp);
     if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key) && !Object.hasOwn(brick.elements ?? {}, key)))
       fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
     if ((brick.columns || brick.rowHeights || brick.columnWidths || brick.elements) && !placed.size)

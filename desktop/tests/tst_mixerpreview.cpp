@@ -2054,6 +2054,58 @@ private slots:
             }
     }
 
+    // A freely placed knob/fader is only a view of the existing control, not a second DSP binding.
+    void linkedControlUsesOriginalParameter()
+    {
+        const auto graph = portableGraph();
+        const auto family = familyOf("DJ VCF");
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A"});
+        const auto param = plain.order(family).first();
+        const auto opIndex = opOf(graph, 0, family);
+        const auto op = graph["lanes"].toArray().at(0)["ops"].toArray().at(opIndex).toObject();
+        const QJsonObject element{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
+                                  {"lane", "s0"},      {"op", op["id"]},    {"control", param}};
+        auto knob = element;
+        knob["render"] = "knob";
+        knob["shape"] = "center";
+        const QJsonObject page{{"columns", 8},
+                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}},
+                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
+        const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
+        Bench bench(graph, QJsonObject{{"interface", ui}});
+        int edits = 0;
+        Mixer::Surface mixer([&] { ++edits; }, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto key = Mixer::valueKey(laneId(graph, 0), opIndex, param.section('.', -1));
+        auto *original = control<Mixer::ValueControl>(&mixer, 0, key);
+        const auto views = bricks<Mixer::Fader>(&mixer, "brick-linked-fader");
+        const auto knobs = bricks<Mixer::Knob>(&mixer, "brick-linked-knob");
+        QCOMPARE(views.size(), 1);
+        QCOMPARE(knobs.size(), 1);
+        QVERIFY(original);
+        auto *view = views.first();
+        const auto first = original->range().fromUnit(.25);
+        view->setValueNotify(first);
+        QCOMPARE(original->value(), first);
+        QCOMPARE(knobs.first()->value(), first);
+        QCOMPARE(edits, 1);
+        const auto second = original->range().fromUnit(.75);
+        original->setValueNotify(second);
+        QCOMPARE(view->value(), second);
+        QCOMPARE(knobs.first()->value(), second);
+        QCOMPARE(edits, 2);
+        knobs.first()->setValueNotify(first);
+        QCOMPARE(original->value(), first);
+        QCOMPARE(view->value(), first);
+        QCOMPARE(edits, 3);
+        if (const auto path = qEnvironmentVariable("MIXER_LINKED_GRAB"); !path.isEmpty()) {
+            mixer.resize(1600, 900);
+            mixer.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&mixer));
+            QVERIFY(mixer.grab().save(path));
+        }
+    }
+
     // A page keeps its captions when its last lane leaves, and stays valid when its table goes back to its lanes.
     void captionsOutliveTheLanes()
     {
