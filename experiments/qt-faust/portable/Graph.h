@@ -96,6 +96,13 @@ struct Instance
     Ramp wet;
 };
 
+inline constexpr int hostLane = [] {
+    for (int i = 0; i < laneCount; ++i)
+        if (lanes[i].kind == Host)
+            return i;
+    return -1;
+}();
+
 class Executor
 {
 public:
@@ -155,11 +162,18 @@ public:
     // `in` holds the logical input channels, `out` the logical output channels (Routing maps them to ASIO).
     void process(float *const *in, float *const *out, int outputCount, int count)
     {
-        for (int c = 0; c < outputCount; ++c)
-            std::fill_n(out[c], count, 0.f);
+        if constexpr (hostLane < 0)
+            for (int c = 0; c < outputCount; ++c)
+                std::fill_n(out[c], count, 0.f);
         for (auto &state : lanesState)
             for (auto &block : state.buses)
                 std::fill(block.begin(), block.end(), 0.f);
+        if constexpr (hostLane >= 0) {
+            // Read the logical input before writing any output, also for in-place host buffers.
+            constexpr int l = hostLane;
+            for (int c = 0; c < lanes[l].width; ++c)
+                std::copy_n(in[c], count, channel(lanesState[l].buses[0], c));
+        }
         // Lanes are computed in graph order: every sender before its target, sidechain keys included.
         // Bound template expansion for large exports.
         if constexpr (specialized) {
@@ -431,6 +445,12 @@ private:
     {
         const auto &lane = lanes[l];
         auto &state = lanesState[l];
+        if constexpr (hostLane >= 0) {
+            // The one host lane has a logical output bus, not a physical send or gain control.
+            for (int c = 0; c < lane.width; ++c)
+                std::copy_n(channel(state.buses[0], c), count, out[c]);
+            return;
+        }
         const bool laneMuted = v[lane.mute] != 0;
         for (int s = 0; s < lane.sendCount; ++s) {
             const auto &send = sends[lane.sends + s];
