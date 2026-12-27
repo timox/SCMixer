@@ -142,7 +142,7 @@ checks = [("FMA", ["--fma"])] if profile else [
     ("FMA", ["--fma"]) if benchmark_audio else ("native", [])]
 for cpu_profile, option in checks:
     # The controller contract is independent of CPU dispatch; exercise it once on the reference model.
-    controller_test = ["--test-controllers"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested or benchmark_audio) else []
+    controller_test = ["--test-controllers"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested) else []
     report = out/"audio-test.txt"
     try:
         run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*controller_test,env=env,cwd=out)
