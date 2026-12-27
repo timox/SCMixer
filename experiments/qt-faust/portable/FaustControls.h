@@ -238,7 +238,7 @@ class FaustControls : public QObject, private midi
                                       QHostAddress::LocalHost, quint16(device.sendPort())) < 0)
             error("MIDI virtuel · " + virtualPort.errorString());
     }
-    void publish(const Binding &b)
+    void publish(const Binding &b, bool midiFeedback = true)
     {
         if (!bind(b.key)) { error("Contrôle absent · " + b.key); return; }
         const auto link = panel.controls().at(b.name);
@@ -246,7 +246,7 @@ class FaustControls : public QObject, private midi
             if (osc.writeDatagram(ScEngine::encode(link.osc.toUtf8(), {b.position()}), reply, replyPort) < 0)
                 error("OSC · " + osc.errorString());
         }
-        if (!on("midi")) return;
+        if (!midiFeedback || !on("midi")) return;
         for (auto it = out.begin(); it != out.end();) {
             try {
                 sendMidi(**it, b);
@@ -309,7 +309,8 @@ public:
             if (!osc.bind(QHostAddress::AnyIPv4, quint16(now["port"].toInt(9000))))
                 error("OSC · " + osc.errorString());
         }
-        if (now["reply"] != configured["reply"]) {
+        const bool replyChanged = now["reply"] != configured["reply"];
+        if (replyChanged) {
             auto target = now["reply"].toObject();
             replyPort = quint16(target["port"].toInt());
             reply = QHostAddress(target["host"].toString());
@@ -334,57 +335,68 @@ public:
                 } else { device.stop(); virtualPort.close(); }
             }
         }
-        if (!configured.isEmpty() && now["map"] != configured["map"]) {
+        const bool mapChanged = !configured.isEmpty() && now["map"] != configured["map"];
+        if (replyChanged || mapChanged) {
             const auto prior = configured["map"].toObject(), next = now["map"].toObject();
             const QScopedValueRollback<Origin> local(origin, Origin{});
-            for (const auto &b : panel.controls().bindings())
-                if (prior.value(b.name) != next.value(b.name)) publish(b);
+            for (const auto &b : panel.controls().bindings()) {
+                const bool changed = mapChanged && prior.value(b.name) != next.value(b.name);
+                if (replyChanged || changed) publish(b, changed);
+            }
         }
         configured = now;
     }
-    bool testOsc()
+    // A transport test uses one explicit admissible command from the reference fixture.
+    bool testOsc(const Binding &one, double amount)
     {
-        if (!on("osc")) return true;
-        const auto &map = panel.controls();
-        for (const auto &one : map.bindings()) {
-            auto *v = bind(one.key);
-            const auto path = map.at(one.name).osc;
-            if (path.isEmpty()) continue;
-            if (!v) return false;
-            const float old = *v;
-            const double previous = one.position();
-            const double amount = one.toggle ? (previous < .5 ? 1. : 0.) : (previous < .5 ? .9 : .1);
-            const float target = one.audio(amount);
-            if (old == target) return false;
-            if (!osc.bind(QHostAddress::LocalHost, quint16(0))) return false;
-            QUdpSocket sender;
-            sender.writeDatagram(ScEngine::encode(path.toUtf8(), {amount}), QHostAddress::LocalHost, osc.localPort());
-            QElapsedTimer clock; clock.start();
-            while (*v == old && clock.elapsed() < 1000)
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
-            const bool ok = std::abs(*v - target) <= 1e-5f * std::max(1.f, std::abs(target));
-            one.apply(previous); osc.close();
-            return ok;
-        }
-        return true;
+        auto *v = bind(one.key);
+        const auto path = panel.controls().at(one.name).osc;
+        if (!v || path.isEmpty() || osc.state() != QAbstractSocket::BoundState) return false;
+        const float old = *v;
+        const double previous = one.position();
+        const float target = one.audio(amount);
+        if (old == target) return false;
+        QUdpSocket sender;
+        if (sender.writeDatagram(ScEngine::encode(path.toUtf8(), {amount}), QHostAddress::LocalHost, osc.localPort()) < 0)
+            return false;
+        QElapsedTimer clock; clock.start();
+        while (*v == old && clock.elapsed() < 1000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+        const bool ok = std::abs(*v - target) <= 1e-5f * std::max(1.f, std::abs(target));
+        one.apply(previous);
+        return ok;
     }
     // One controller-contract test on the existing reference executable, without claiming physical MIDI I/O.
     static bool testControllers(Surface &surface, decltype(bind) bind)
     {
         const auto &bindings = surface.controlBindings();
-        const Binding *cc = nullptr, *bend = nullptr, *note = nullptr;
+        const Binding *cc = nullptr, *bend = nullptr, *note = nullptr, *crossover = nullptr;
         QJsonObject rows;
         for (const auto &b : bindings) {
             rows[b.name] = QJsonObject{{"midi", QJsonValue::Null}, {"osc", ""}};
             if (b.toggle && !note) note = &b;
+            if (b.key.endsWith(":eqLowMidFreq") && !crossover) crossover = &b;
             if (!b.toggle && !cc) cc = &b;
             else if (!b.toggle && !bend) bend = &b;
         }
-        if (!cc || !bend || !note) return false;
+        if (!cc || !bend || !note || !crossover) return false;
         rows[cc->name] = QJsonObject{{"midi", MidiLink{"cc", "absolute", 1, 101}.json()}, {"osc", ""}};
         rows[bend->name] = QJsonObject{{"midi", MidiLink{"bend", "absolute", 1, 0}.json()}, {"osc", ""}};
         rows[note->name] = QJsonObject{{"midi", MidiLink{"note", "toggle", 1, 36}.json()}, {"osc", "/scmixer/test-toggle"}};
-        ControlPanel controls(bindings, QJsonObject{{"engines", QJsonArray{"midi", "osc"}}, {"map", rows}}, "MIDI", false);
+        // The reference output EQ has 250/4000 Hz crossovers. An explicit low-frequency command is valid.
+        auto row = rows[crossover->name].toObject();
+        row["osc"] = "/scmixer/test-crossover";
+        rows[crossover->name] = row;
+        QUdpSocket first, second, listen;
+        if (!first.bind(QHostAddress::LocalHost, quint16(0))
+            || !second.bind(QHostAddress::LocalHost, quint16(0))
+            || !listen.bind(QHostAddress::LocalHost, quint16(0))) return false;
+        const int listenPort = listen.localPort();
+        listen.close();
+        // Direct decoded MIDI input below does not require opening physical ports in CI.
+        ControlPanel controls(bindings, QJsonObject{{"engines", QJsonArray{"osc"}}, {"map", rows},
+            {"port", listenPort}, {"reply", QJsonObject{{"host", "127.0.0.1"}, {"port", int(first.localPort())}}}},
+            "MIDI/OSC", false);
         FaustControls fixture(controls, bind, {}, {});
         QStringList observed;
         const QScopedValueRollback<std::function<void(const QStringList &)>> events(
@@ -424,8 +436,29 @@ public:
                 || !fixture.feedbackTo(Source::Virtual, {}, continuous)
                 || !fixture.feedbackTo(Source::Physical, "A", lamp)) return false;
         }
-        // The same mapped toggle, without a continuous OSC mapping, must use the existing OSC command test.
-        return fixture.testOsc();
+        // Each destination receives exactly the current mapped values, once on configuration.
+        auto snapshot = [&](QUdpSocket &receiver) {
+            QHash<QByteArray, double> expected{{"/scmixer/test-toggle", note->position()},
+                                               {"/scmixer/test-crossover", crossover->position()}};
+            while (!expected.isEmpty()) {
+                if (!receiver.hasPendingDatagrams() && !receiver.waitForReadyRead(1000)) return false;
+                QByteArray path; QVariantList args;
+                if (!ScEngine::decode(receiver.receiveDatagram().data(), path, args) || args.size() != 1
+                    || !expected.contains(path) || float(args[0].toDouble()) != float(expected.take(path))) return false;
+            }
+            return !receiver.hasPendingDatagrams();
+        };
+        fixture.configure();
+        if (!snapshot(first)) return false;
+        auto *destination = controls.findChild<QSpinBox *>("control-reply-port");
+        if (!destination) return false;
+        controls.changed = [&fixture](const QJsonObject &) { fixture.configure(); };
+        destination->setValue(second.localPort());
+        if (!QMetaObject::invokeMethod(destination, "editingFinished") || !snapshot(second)
+            || first.hasPendingDatagrams()) return false;
+        // The actual toggle and relational EQ binding are exercised once, with known admissible values.
+        return fixture.testOsc(*note, note->position() < .5 ? 1. : 0.)
+            && fixture.testOsc(*crossover, .1);
     }
     void edited(const QStringList &keys)
     {

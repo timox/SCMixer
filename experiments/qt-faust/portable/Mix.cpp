@@ -645,10 +645,6 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         std::fputs("MIDI/OSC: contrat des commandes Faust non validé\n", stderr);
         return 39;
     }
-    if (w.nativeControls && !w.nativeControls->testOsc()) {
-        std::fputs("OSC: commande Faust non appliquée\n", stderr);
-        return 38;
-    }
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
