@@ -316,6 +316,7 @@ public:
             problems.append(problem.toString());
         setStyleSheet(skin(theme));
         const auto graph = circuit["portable"].toObject();
+        const bool vst3 = circuit["deliveryTarget"] == "vst3";
         auto layout = new QVBoxLayout(this);
 
         // Top bar: what is edited, how it is shown, history, export, and one main action.
@@ -325,6 +326,9 @@ public:
         title->setTextFormat(Qt::PlainText);
         title->setProperty("strong", true);
         bar->addWidget(title);
+        auto delivery = new QLabel(vst3 ? tr("VST3") : tr("Standalone"));
+        delivery->setObjectName("maquette-delivery-target");
+        bar->addWidget(delivery);
         auto state = new QLabel;
         state->setObjectName("maquette-state");
         bar->addWidget(state);
@@ -439,7 +443,7 @@ public:
         exports->setMenu(actions);
         auto save = actions->addAction(tr("Exporter le JSON…"));
         save->setObjectName("export-portable-json");
-        actions->addSection(tr("GitHub Actions"));
+        auto githubSection = actions->addSection(tr("GitHub Actions"));
         // The engine launches the build through the GitHub API with a compact model: the workflow form accepts at
         // most 65,535 characters, less than an indented export.
         auto launch = actions->addAction(tr("Lancer la compilation Windows"));
@@ -495,6 +499,8 @@ public:
         };
         showTarget({});
         connect(actions, &QMenu::aboutToShow, this, [=] {
+            if (vst3)
+                return;
             destination->setText(tr("Lecture de la destination…"));
             requestModel(ModelAction::Github, this, {}, [=](const ApiClient::Result &result) {
                 // Saved elsewhere since this read left: the event already gave the newer destination.
@@ -507,11 +513,15 @@ public:
             });
         });
         auto import = actions->addAction(tr("Associer un build…"));
-        actions->addSection(tr("Portables publiés"));
+        auto releaseSection = actions->addSection(tr("Portables publiés"));
         actions->addAction(published);
-        actions->addSeparator();
+        auto githubSeparator = actions->addSeparator();
         auto github = actions->addAction(tr("Réglages GitHub…"), this, [this, theme] { openGithub(theme); });
         github->setObjectName("github-settings");
+        if (vst3)
+            for (auto *action : {githubSection, destination, launch, verifyAudio, opened, import, releaseSection,
+                                 published, githubSeparator, github})
+                action->setVisible(false);
 
         auto foot = new QHBoxLayout;
         layout->addLayout(foot);
@@ -524,6 +534,10 @@ public:
         build->setObjectName("maquette-build");
         foot->addWidget(build);
         const auto showBuild = [this, build] {
+            if (circuit["deliveryTarget"] == "vst3") {
+                build->setText(tr("VST3 · fabrication non raccordée"));
+                return;
+            }
             build->setText(executable.isEmpty()
                                ? tr("Exécutable · aucun build associé")
                                : tr("Exécutable · %1 · %2%3")
@@ -563,8 +577,9 @@ public:
                 const bool fits = size.height() <= place.height() && size.width() <= place.width();
                 room->setStyleSheet(fits ? okColor : warnColor);
                 room->ensurePolished();
-                room->setText(tr("%1 · %2 × %3 px · place dans le portable %4 × %5%6")
-                                  .arg(editor->pageName())
+                const auto roomText = vst3 ? tr("%1 · %2 × %3 px · place dans l’éditeur %4 × %5%6")
+                                           : tr("%1 · %2 × %3 px · place dans le portable %4 × %5%6");
+                room->setText(roomText.arg(editor->pageName())
                                   .arg(size.width())
                                   .arg(size.height())
                                   .arg(place.width())
@@ -631,6 +646,7 @@ public:
                     [=](const QJsonObject &value) {
                         const auto ref = value["model"].toObject();
                         if (value["format"].toString() != "scmixer.mixer.v3"
+                            || (value["deliveryTarget"] == "vst3") != vst3
                             || ref["revision"].toString() != modelRevision
                             || ref["layoutRevision"].toString() != layoutRevision || !value["graph"].isObject()) {
                             errorMessage(tr("Le moteur n’a pas renvoyé un export validé pour cette révision."));
@@ -715,12 +731,12 @@ public:
                     });
         });
         connect(save, &QAction::triggered, this, [=] {
-            auto dialog = new QFileDialog(this, tr("Exporter le modèle portable"));
+            auto dialog = new QFileDialog(this, tr("Exporter le modèle"));
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->setAcceptMode(QFileDialog::AcceptSave);
             dialog->setDefaultSuffix("json");
             dialog->setNameFilter(tr("Fichier Mixer (*.json)"));
-            dialog->selectFile("Mixer.scmixer.json");
+            dialog->selectFile(vst3 ? "VST3.scmixer.json" : "Mixer.scmixer.json");
             connect(dialog, &QFileDialog::fileSelected, this, [=](const QString &path) {
                 validated([=](const QByteArray &bytes) {
                     const auto error = writeBytes(path, bytes);
@@ -773,7 +789,7 @@ public:
                     choices->setAttribute(Qt::WA_DeleteOnClose);
                     for (const auto &item : answer["models"].toArray()) {
                         const auto id = item.toObject()["id"].toString(), other = item.toObject()["name"].toString();
-                        if (id != modelId)
+                        if (id != modelId && (item.toObject()["deliveryTarget"] == "vst3") == vst3)
                             choices->addAction(other, this, [=] { adopt(id, other); });
                     }
                     if (choices->isEmpty()) {

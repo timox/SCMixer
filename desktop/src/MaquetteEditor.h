@@ -380,6 +380,10 @@ private:
             if (surface->scope[i])
                 surface->scope[i]->setProperty("numeric", true);
             const auto lane = lanes.at(i).toObject();
+            if (setup.graph.contains("host")) {
+                surface->pair(i, tr("Bus hôte · %1 voies").arg(lane["width"].toInt()));
+                continue;
+            }
             QList<int> inputs;
             for (const auto &channel : lane["inputs"].toArray())
                 inputs << channel.toInt();
@@ -2786,7 +2790,7 @@ private:
                 continue;
             const auto ops = lanes.at(i)["ops"].toArray();
             const auto bands = lanes.at(i)["bands"].toArray();
-            if (lanes.at(i)["kind"] != "source")
+            if (lanes.at(i)["kind"] != "source" || setup.graph.contains("host"))
                 list << Moment{256, tr("Entrée du couloir"), "entry"};
             for (const QJsonValue band : bands)
                 list << Moment{256 + band["bus"].toInt(), tr("%1 · Entrée").arg(band["name"].toString()),
@@ -2810,7 +2814,8 @@ private:
                         name = band.toObject()["name"].toString() + " · " + name;
                 list << Moment{index, name, QString("%1/%2").arg(id).arg(rank)};
             }
-            list << Moment{-1, lanes.at(i)["kind"] == "source" ? tr("Fin, après le Mix") : tr("Fin du couloir"), "end"};
+            const bool mix = lanes.at(i)["kind"] == "source" && !setup.graph.contains("host");
+            list << Moment{-1, mix ? tr("Fin, après le Mix") : tr("Fin du couloir"), "end"};
         }
         return list;
     }

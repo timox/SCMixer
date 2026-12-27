@@ -42,6 +42,8 @@ def fail(message):
 def validate_graph(graph):
     if type(graph) is not dict or graph.get("format") != "scmixer.graph.v1":
         fail("Graphe portable attendu (scmixer.graph.v1)")
+    if "host" in graph:
+        fail("Graphe VST3 : le générateur standalone ne traite pas les bus hôte.")
     lanes, defs, order = graph.get("lanes"), graph.get("defs"), graph.get("order")
     if type(lanes) is not list or not 1 <= len(lanes) <= LIMITS["lanes"]:
         fail("Couloirs du graphe invalides")
@@ -605,6 +607,8 @@ def generate(payload, folder, model_name="", require_export=False):
     data = json.loads(raw)
     if type(data) is not dict or data.get("format") != "scmixer.mixer.v3":
         fail("Le workflow attend un JSON exporté depuis le modèle SCMixer (scmixer.mixer.v3)")
+    if data.get("deliveryTarget") == "vst3":
+        fail("Modèle VST3 : le workflow standalone ne fabrique pas ce format.")
     if set(data) - {"format", "modelName", "model", "graph", "layout", "icon", "scmixerVersion"}:
         fail("Champ inconnu dans le modèle exporté")
     display_name = data.get("modelName", "")

@@ -31,10 +31,8 @@ try {
   await ok('POST', '/api/sources', { name: 'Source cinq canaux', firstChannel: 4, width: 5 });
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'state.json'), `${JSON.stringify(await ok('GET', '/api/state'), null, 2)}\n`);
-  fs.writeFileSync(
-    path.join(out, 'parameters.json'),
-    `${JSON.stringify(await ok('GET', '/api/parameters'), null, 2)}\n`,
-  );
+  const parameters = await ok('GET', '/api/parameters');
+  fs.writeFileSync(path.join(out, 'parameters.json'), `${JSON.stringify(parameters, null, 2)}\n`);
   const graphs = { sources: {}, outputs: {} };
   for (const id of ['src-1', 'src-2', 'src-3'])
     graphs.sources[id] = await ok('GET', `/api/sources/${id}/processing-graph`);
@@ -48,6 +46,16 @@ try {
   const model = await ok('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   const { graph: _graph, ...portable } = await ok('GET', `/api/models/${model.id}`);
   fs.writeFileSync(path.join(out, 'portable-model.json'), `${JSON.stringify(portable, null, 2)}\n`);
+  const effects = Object.values(parameters.source.lp.scDsp);
+  const warm = effects.find((effect) => effect.id === 'scmixer.mixwarmchannel');
+  const vst = await ok('POST', '/api/presets', {
+    name: 'Warm Channel',
+    template: 'vst3',
+    width: 2,
+    effects: [warm.variantId],
+  });
+  const { graph: _host, ...host } = await ok('GET', `/api/models/${vst.id}`);
+  fs.writeFileSync(path.join(out, 'vst3-model.json'), `${JSON.stringify(host, null, 2)}\n`);
   console.log(`Données de test écrites dans ${out}.`);
 } finally {
   await h.close();

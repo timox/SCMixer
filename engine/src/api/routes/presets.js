@@ -58,7 +58,13 @@ export function registerPresetRoutes(api, engine, presets, github) {
   api.post(
     '/presets',
     route(async (req, res) => {
-      const { name, template, sourceId, probes } = parse(PresetCreate, req.body, 'Preset');
+      const data = parse(PresetCreate, req.body, 'Preset');
+      const { name, template, sourceId, probes } = data;
+      if (template === 'vst3') {
+        const { id, createdAt } = presets.createVst3(name, data.width, data.effects);
+        changed(id);
+        return res.status(201).json({ id, name, createdAt, deliveryTarget: 'vst3' });
+      }
       const current = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
       const session = template === 'pairStrips' ? pairStripsSession(current, sourceId) : current;
       const generatedSources =
@@ -88,7 +94,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         createdAt,
         ...(reused && { reused }),
         ...(omittedProbes?.length && { omittedProbes }),
-        ...(template && { withOutputs: true }),
+        ...(template && { withOutputs: true, deliveryTarget: 'standalone' }),
       });
     }),
   );
@@ -97,6 +103,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     '/presets/:id/portable',
     route((req, res) => {
       const preset = presets.get(req.params.id);
+      assertStandalone(preset);
       const revision = revisionOf(preset);
       res.json({ ...portableModel(preset), revision });
     }),
@@ -135,12 +142,19 @@ export function registerPresetRoutes(api, engine, presets, github) {
 
   api.get(
     '/models',
-    route((req, res) => res.json(presets.list().filter((preset) => preset.withOutputs))),
+    route((req, res) => res.json(presets.list().filter((preset) => preset.deliveryTarget))),
   );
 
-  function modelFor(id) {
+  // Le workflow Windows et l'application de session ne doivent jamais interpréter des bus hôte comme des ports physiques.
+  function assertStandalone(preset) {
+    if (preset.content.deliveryTarget === 'vst3')
+      throw new ApiError('VALIDATION', codes.VALIDATION, 'Modèle VST3 : cette action est réservée aux standalones.');
+  }
+
+  function modelFor(id, standaloneOnly = false) {
     const preset = presets.get(id);
-    if (!preset.content.outputDestinations)
+    if (standaloneOnly) assertStandalone(preset);
+    if (!preset.content.outputDestinations && preset.content.deliveryTarget !== 'vst3')
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = revisionOf(preset);
     const review = portableReview(preset.content);
@@ -158,6 +172,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
       model: {
         ...modelMetadata(preset.id, saved),
         name: preset.name,
+        deliveryTarget: preset.content.deliveryTarget === 'vst3' ? 'vst3' : 'standalone',
         graph: preset.content,
         ...review,
         ...(bricks && { bricks, portableEq: portableEqContract(), proposal, omittedMeasures }),
@@ -198,6 +213,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     validatePortableLayout(graph, model.bricks, draft);
     return {
       format: 'scmixer.mixer.v3',
+      ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3' }),
       modelName: preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
       graph: graphWithValues(graph, draft.layout.interface?.values),
@@ -220,7 +236,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
     '/models/:id/build',
     route(async (req, res) => {
       const { verifyAudio, target, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
-      const exported = validatedExport(req.params.id, request);
+      const current = modelFor(req.params.id, true);
+      const exported = validatedExport(req.params.id, request, current);
       res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }, github.forTarget(target)));
     }),
   );
@@ -249,7 +266,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
       const id = req.params.id;
       if (executable.model.id !== id)
         throw new ApiError('VALIDATION', codes.VALIDATION, 'Cet exécutable appartient à un autre modèle.');
-      const current = modelFor(id);
+      const current = modelFor(id, true);
       validatedExport(id, executable.model, current);
       const { saved } = current;
       const updated = { ...saved, executable };
@@ -272,7 +289,9 @@ export function registerPresetRoutes(api, engine, presets, github) {
   api.post(
     '/presets/:id/apply',
     route(async (req, res) => {
-      const { content, probes } = presets.get(req.params.id);
+      const preset = presets.get(req.params.id);
+      assertStandalone(preset);
+      const { content, probes } = preset;
       const session = await engine.mutate((current, { meterIdFor }) => {
         const next = applyPreset(current, content);
         assertModelsAvailable(next, engine.state().models);

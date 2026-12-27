@@ -216,7 +216,7 @@ const fail = (message) => {
 
 function laneWidth(session, lane) {
   if (lane.kind === 'output') return 2;
-  if (lane.kind === 'bus') return lane.width;
+  if (lane.kind === 'bus' || lane.kind === 'host') return lane.width;
   return session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
 }
 
@@ -336,7 +336,7 @@ export function portableGraph(session) {
     const entry = {
       id: lane.id,
       name: label,
-      kind: lane.kind,
+      kind: lane.kind === 'host' ? 'source' : lane.kind,
       width,
       ...(lane.sourceId && { sourceId: lane.sourceId }),
       ...(lane.outputId && { outputId: lane.outputId }),
@@ -380,7 +380,16 @@ export function portableGraph(session) {
     result.push(entry);
   }
   if (problems.length) return { problems };
-  return { format: 'scmixer.graph.v1', order: computeOrder(lanes), lanes: result, defs };
+  const host = session.deliveryTarget === 'vst3' && lanes[0];
+  return {
+    format: 'scmixer.graph.v1',
+    order: computeOrder(lanes),
+    lanes: result,
+    defs,
+    ...(host && {
+      host: { input: { lane: host.id, width: host.width }, output: { lane: host.id, width: host.width } },
+    }),
+  };
 }
 
 const NATIVE_DEF = /^mx_(?:[A-Za-z][A-Za-z0-9]*_(?:[1-9]|1[0-6])|output_[A-Za-z]+)$/;

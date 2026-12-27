@@ -47,6 +47,25 @@ flowchart TD
     Zip --> Association["Associer build.json dans SCMixer<br/>L’objet modèle indique l’exécutable et sa version pour ces révisions"]
 ```
 
+## Choisir la cible du modèle
+
+Dans **Presets**, choisissez **Standalone** pour conserver le circuit SCMixer avec
+les destinations physiques. Pour **VST3**, choisissez la largeur mono ou stéréo
+des bus principaux de l’hôte et ajoutez les DSP dans l’ordre du traitement.
+La liste est issue des fiches SC-DSP admissibles publiées dans `GET /api/parameters`.
+Il n’y a ni lecteur de fichier, ni périphérique, ni Master/Cue artificiels.
+
+Le modèle VST3 utilise les mêmes briques, valeurs, sondes et éditeur de maquette.
+Le JSON enregistré et exporté utilise le graphe commun avec des bus logiques
+`graph.host.input` et `graph.host.output`, et la cible explicite `deliveryTarget: vst3`.
+Il ne peut être appliqué à la session ni envoyé au workflow standalone.
+
+Périmètre de cette évolution : conception d'une chaîne série d’effets à largeur
+conservée. La fabrication du plugin par le SDK hôte, les bus auxiliaires de
+sidechain, les répartiteurs parallèles dans un modèle VST3, les blocs variables,
+le MIDI et l’automation fournis par l’hôte restent à raccorder au moteur commun.
+Aucune mesure sur un VST3 fabriqué n'est revendiquée.
+
 ## Préparer le modèle dans SCMixer
 
 Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Le

@@ -242,6 +242,38 @@ class TestMixerPreview : public QObject
 {
     Q_OBJECT
 private slots:
+    void vst3UsesCommonMaquette()
+    {
+        QFile file(DESKTOP_FIXTURES "/vst3-model.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto model = QJsonDocument::fromJson(file.readAll()).object();
+        QQmlEngine engine;
+        const auto uri = QUrl::fromLocalFile(DESKTOP_SOURCES "/qml/theme/Theme.qml");
+        const int id = qmlRegisterSingletonType(uri, "Test.VstModel.Theme", 1, 0, "Theme");
+        auto *theme = engine.singletonInstance<QObject *>(id);
+        QVERIFY(theme);
+        const auto profile = QJsonDocument(model).toJson();
+        const auto revision = model["revision"].toString();
+        const auto openSheet = [](auto, auto, auto) {
+            return true;
+        };
+        MixerPreview preview("Warm Channel", profile, theme, openSheet, revision, {}, [](auto, auto, auto, auto) {});
+        preview.show();
+        auto *editor = editorOf(preview);
+        QVERIFY(editor);
+        QCOMPARE(preview.findChild<QLabel *>("maquette-delivery-target")->text(), QString("VST3"));
+        QVERIFY(editor->surface()->coversControls());
+        QVERIFY(!preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QCOMPARE(editor->surface()->configurationTab(), -1);
+        const auto graph = model["portable"].toObject();
+        const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();
+        const auto op = opOf(graph, 0, family);
+        QVERIFY(op >= 0);
+        const auto bass = variantControl(graph, 0, op, "bassDb");
+        QVERIFY(!bass.isEmpty());
+        QVERIFY(control<Mixer::Knob>(&preview, 0, Mixer::valueKey(laneId(graph, 0), op, bass)));
+    }
+
     void fixedLayoutAndExport()
     {
         QQmlEngine engine;
@@ -2036,7 +2068,9 @@ private slots:
         auto knob = element;
         knob["render"] = "knob";
         knob["shape"] = "center";
-        const QJsonObject page{{"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
+        const QJsonObject page{{"columns", 8},
+                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}},
+                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
         const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
         int edits = 0;
@@ -2045,17 +2079,25 @@ private slots:
         const auto key = Mixer::valueKey(laneId(graph, 0), opIndex, param.section('.', -1));
         auto *original = control<Mixer::ValueControl>(&mixer, 0, key);
         const auto views = bricks<Mixer::Fader>(&mixer, "brick-linked-fader");
+        const auto knobs = bricks<Mixer::Knob>(&mixer, "brick-linked-knob");
         QCOMPARE(views.size(), 1);
+        QCOMPARE(knobs.size(), 1);
         QVERIFY(original);
         auto *view = views.first();
         const auto first = original->range().fromUnit(.25);
         view->setValueNotify(first);
         QCOMPARE(original->value(), first);
+        QCOMPARE(knobs.first()->value(), first);
         QCOMPARE(edits, 1);
         const auto second = original->range().fromUnit(.75);
         original->setValueNotify(second);
         QCOMPARE(view->value(), second);
+        QCOMPARE(knobs.first()->value(), second);
         QCOMPARE(edits, 2);
+        knobs.first()->setValueNotify(first);
+        QCOMPARE(original->value(), first);
+        QCOMPARE(view->value(), first);
+        QCOMPARE(edits, 3);
         if (const auto path = qEnvironmentVariable("MIXER_LINKED_GRAB"); !path.isEmpty()) {
             mixer.resize(1600, 900);
             mixer.show();

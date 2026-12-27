@@ -1712,7 +1712,7 @@ paths:
   /api/models:
     get:
       tags: [Modèles]
-      summary: Lister les modèles enregistrés avec leurs sorties
+      summary: Lister les modèles enregistrés standalone et VST3
       responses:
         "200":
           description: Identifiants et noms disponibles.
@@ -1722,11 +1722,12 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [id, name]
+                  required: [id, name, deliveryTarget]
                   properties:
                     id: { type: string }
                     name: { type: string }
                     createdAt: { type: string }
+                    deliveryTarget: { enum: [standalone, vst3] }
                     withOutputs: { const: true }
   /api/models/{id}:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
@@ -2663,29 +2664,50 @@ components:
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     PortableModel:
       type: object
-      required: [id, name, revision, eventRevision, graph, columns, buses, outputs, maquette, executable]
+      required: [id, name, revision, eventRevision, deliveryTarget, graph, columns, buses, outputs, maquette, executable]
       properties:
         id: { type: string }
         name: { type: string }
         revision: { type: string }
         eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
+        deliveryTarget: { enum: [standalone, vst3] }
         graph:
-          type: object
-          description: Graphe sonore sauvegardé. Les instances DSP sont les étapes ordonnées de chaque couloir, y compris les instances contournées. Ce graphe local ne fait pas partie du JSON de compilation.
-          required: [sources, lanes, outputChannels, outputDestinations]
-          properties:
-            lanes: { type: array, items: { $ref: "#/components/schemas/Lane" } }
-            sources: { type: array, items: { type: object } }
-            outputChannels:
-              type: object
+          oneOf:
+            - type: object
+              description: Graphe sonore sauvegardé. Les instances DSP sont les étapes ordonnées de chaque couloir, y compris les instances contournées. Ce graphe local ne fait pas partie du JSON de compilation.
+              required: [sources, lanes, outputChannels, outputDestinations]
               properties:
-                master: { type: integer, minimum: 1 }
-                cue: { type: integer, minimum: 1 }
-            outputDestinations:
-              type: object
+                lanes: { type: array, items: { $ref: "#/components/schemas/Lane" } }
+                sources: { type: array, items: { type: object } }
+                outputChannels:
+                  type: object
+                  properties:
+                    master: { type: integer, minimum: 1 }
+                    cue: { type: integer, minimum: 1 }
+                outputDestinations:
+                  type: object
+                  properties:
+                    master: { type: [string, 'null'] }
+                    cue: { type: [string, 'null'] }
+            - type: object
+              required: [deliveryTarget, lanes]
               properties:
-                master: { type: [string, 'null'] }
-                cue: { type: [string, 'null'] }
+                deliveryTarget: { const: vst3 }
+                lanes:
+                  type: array
+                  minItems: 1
+                  maxItems: 1
+                  items:
+                    type: object
+                    required: [kind, id, name, revision, width, steps, destinations]
+                    properties:
+                      kind: { const: host }
+                      id: { const: host-main }
+                      name: { type: string }
+                      revision: { const: 1 }
+                      width: { enum: [1, 2] }
+                      steps: { type: array, items: { type: object } }
+                      destinations: { type: array, maxItems: 0 }
         portableEq:
           type: object
           description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.
@@ -2731,6 +2753,18 @@ components:
       description: Couloirs du modèle et programme complet de chacun pour l’exécutable portable. Chaque traitement désigne une SynthDef de SCMixer, construite avec la métadonnée mxPortable et traduite par FaustCollision. Aucun code SuperCollider n’y figure ; une variante porte sa formule validée.
       properties:
         format: { const: scmixer.graph.v1 }
+        host:
+          type: object
+          description: Bus logiques VST3, absents des standalones. Aucun numéro de port physique.
+          required: [input, output]
+          properties:
+            input: &hostBus
+              type: object
+              required: [lane, width]
+              properties:
+                lane: { type: string }
+                width: { enum: [1, 2] }
+            output: *hostBus
         order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
         lanes:
           type: array
@@ -2786,6 +2820,7 @@ components:
       required: [format, modelName, model, graph, layout]
       properties:
         format: { const: scmixer.mixer.v3 }
+        deliveryTarget: { const: vst3, description: Présent uniquement pour un modèle VST3 à bus hôte. Le workflow autonome ne le fabrique pas. }
         modelName: { type: string }
         model: { $ref: "#/components/schemas/ModelReference" }
         graph: { $ref: "#/components/schemas/PortableGraph" }
@@ -3245,6 +3280,9 @@ components:
       allOf:
         - if: { required: [probes] }
           then: { required: [template], properties: { template: { const: session } } }
+        - if: { required: [template], properties: { template: { const: vst3 } } }
+          then: { required: [width, effects] }
+          else: { not: { anyOf: [{ required: [width] }, { required: [effects] }] } }
       additionalProperties: false
       required: [name]
       properties:
@@ -3252,9 +3290,11 @@ components:
         probes: { $ref: '#/components/schemas/ModelProbes' }
         template:
           type: string
-          enum: [session, fourStereo, pairStrips]
+          enum: [session, fourStereo, pairStrips, vst3]
           description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle. pairStrips remplace la source sélectionnée dans une copie de session par une tranche DJ par paire, avec Master et Cue."
         sourceId: { type: string, minLength: 1, description: "Source à plusieurs paires stéréo pour pairStrips." }
+        width: { enum: [1, 2], description: Largeur des bus principaux VST3. }
+        effects: { type: array, minItems: 1, maxItems: 256, items: { type: string }, description: Identifiants de variantes admises pour VST3, dans l’ordre du traitement. }
       if: { required: [template], properties: { template: { const: pairStrips } } }
       then: { required: [sourceId] }
       else: { not: { required: [sourceId] } }
@@ -3268,6 +3308,7 @@ components:
         omittedProbes: { type: array, items: { type: string }, description: Points absents ou incompatibles signalés à la création du modèle. }
         reused: { type: boolean, description: Le modèle de départ existe déjà et son identifiant est réutilisé. }
         withOutputs: { type: boolean, description: "Restaure aussi les destinations physiques Master et Cue." }
+        deliveryTarget: { enum: [standalone, vst3], description: Cible des modèles uniquement. }
     EqBench:
       type: object
       additionalProperties: false
@@ -3475,6 +3516,7 @@ components:
             required: [id, label, def, parameters, functions, calls, code, summary]
             properties:
               category: { type: string }
+              vst3: { const: true, description: DSP admis pour la conception d’un modèle VST3 à bus hôte. Ne préjuge pas de la mesure de l’exécutable. }
               variantId: { type: string }
               id: { type: string }
               def: { type: string }

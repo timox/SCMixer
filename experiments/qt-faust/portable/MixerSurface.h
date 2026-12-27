@@ -981,7 +981,7 @@ private:
             meter[strip]->hide();
         auto switches = new QHBoxLayout;
         const auto muteName = muteKey.section(':', -1);
-        if (shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
+        if (!options.graph.contains("host") && shown(laneMute ? QString(family + ".mute") : family + "." + muteName)) {
             expect(strip, muteKey);
             // The Mix mute also carries the lane mute saved in the model: one switch, both states.
             const auto laneKey = id + ":@mute";
@@ -991,7 +991,7 @@ private:
                 tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family, family + ".mute"), false,
                            lane, laneKey, "mute"),
                     family + ".mute"));
-        } else {
+        } else if (!options.graph.contains("host")) {
             restore(muteKey);
             restore(id + ":@mute");
         }
@@ -1023,7 +1023,7 @@ private:
     {
         const auto kind = lane(strip)["kind"].toString();
         QWidget *holder = nullptr;
-        scope[strip] = measure(kind == "source" ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
+        scope[strip] = measure(kind == "source" && !options.graph.contains("host") ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
                                holder, strip, -1);
         stack->addWidget(holder);
     }
@@ -1591,7 +1591,10 @@ private:
         text << QObject::tr("Traitements du modèle");
         for (auto it = families.begin(); it != families.end(); ++it)
             text << "  " + it.value();
-        text << QString() << QObject::tr("Routage")
+        if (options.graph.contains("host"))
+            text << QString() << QObject::tr("Bus d’entrée et de sortie fournis par l’hôte VST3. Les commandes visibles sont les paramètres du circuit.");
+        else
+            text << QString() << QObject::tr("Routage")
              << QObject::tr("Chaque tranche suit le routage du modèle SCMixer : répartitions en bandes, sommes, "
                             "sélecteurs, bus et commande externe des compresseurs. Le fader règle le niveau envoyé "
                             "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
@@ -1712,7 +1715,8 @@ public:
             tabs->setTabVisible(0, false);
             tabs->setCurrentIndex(1);
         }
-        configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
+        if (!options.graph.contains("host"))
+            configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
         auto help = new QTextBrowser;
         help->setObjectName("mixer-notice");
         help->setPlainText(notice());
