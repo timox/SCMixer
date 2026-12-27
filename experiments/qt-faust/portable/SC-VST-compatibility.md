@@ -311,3 +311,64 @@ l'environnement partagé (pas une garantie temps réel ; 1,333 ms par bloc). Le 
 et Low End, vérifie le refus mono et les paramètres internes non
 automatisables. Ce test n'est pas une validation VST3 dans Renoise ni
 une qualification de toutes les combinaisons de macros.
+
+## Interaction des macros physiques (balayage simultané)
+
+L'essai `--scenario macro-joint` est une qualification complémentaire,
+pas une nouvelle liste d'admission. La campagne historique `--scenario all`
+reste reproductible à l'identique pour le générateur du catalogue.
+Avec les mêmes révisions de SC-VST et FaustCollision, le même signal, les
+mêmes bornes physiques et seuils, le calendrier existant accepte maintenant
+plusieurs colonnes : chaque ligne représente un bloc de 64 échantillons.
+Les deux lecteurs consomment les mêmes valeurs float32 ; le score NRT
+applique les huit contrôles en un seul message `c_set` au même instant,
+et l'architecture FaustCollision les écrit avant l'appel `compute`.
+Le générateur du calendrier reste seul responsable des bornes, valeurs
+initiales et identités. Aucun chemin d'exécution audio n'est modifié.
+
+Chaque macro évolue sur les six segments de 250 blocs déjà définis
+(défaut, minimum, maximum, retour au défaut) ; les trajectoires des slots
+impairs sont parcourues en sens inverse pour éviter que toutes les macros
+atteignent simultanément le même bout de leur plage. Transport libre.
+Une seule trajectoire combinée par effet : ce n'est pas une exploration
+exhaustive des combinaisons. Reproduction, en réutilisant les artefacts
+de la compilation précédente :
+
+```sh
+ulimit -s 262144
+python3 experiments/qt-faust/portable/compare_sc_vst.py \
+  --generated ./acid-build --report acid-build-report.json \
+  --faustcollision ../faustcollision --faust-include /usr/include \
+  --output ./acid-joint --scenario macro-joint > acid-joint.json
+```
+
+Qualification locale sur les 17 programmes compilés, dont les SHA-256
+DSP et SynthDef sont strictement identiques à ceux de #282 : 17 sorties
+stéréo finies et d'énergie non nulle pour les deux rendus, 5 conformes,
+12 au-dessus de leur seuil. Les sept refus de traduction restent hors
+périmètre. Rejeu des onze scénarios historiques de Morsure : scores
+strictement identiques. Les premiers échecs de six instanciations sous
+une pile Linux de 8 Mio sont dus à la pile du renderer de référence
+(AddressSanitizer : stack-overflow à l'entrée de main pour Dub acide),
+pas à une transition DSP ; les six rendus ont été exécutés avec la
+limite de pile du protocole existant, 256 Mio.
+
+| Effet déjà admis | Seuil | Score simultané | Résultat |
+|---|---:|---:|---|
+| Morsure | 0,034 | 0,000542748 | conforme |
+| Trance Gate | 0,0003 | 0,000684588 | hors seuil |
+| Repli | 0,034 | 0,001495977 | conforme |
+| Dub acide | 0,034 | 0,005429373 | conforme |
+| Squelch | 0,02 | 0,003905952 | conforme |
+| Corde | 0,0003 | 0,000806222 | hors seuil |
+| Hangar | 0,0003 | 0,000147766 | conforme |
+
+Résultats complets, empreintes des programmes et calendriers, énergie
+des sorties : [audit JSON](../../../docs/audits/sc-vst-acid-macro-joint-20261227.json).
+Les deux effets hors seuil ne sont pas qualifiés pour cette interaction ;
+les autres effets restent soumis aux limites du scénario et du transport.
+Aucune admission supplémentaire, modification du DSP, suppression
+d'identifiant de modèle existant ni relaxation de seuil dans ce lot.
+Une correction des écarts et une décision explicite sont nécessaires
+avant toute évolution de leur admission (le générateur refuse déjà la
+perte silencieuse d'une admission). Pas de mesure CPU, ni de test hôte.
