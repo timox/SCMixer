@@ -50,6 +50,48 @@ int main()
     for (int block = 0; block < 2; ++block)
         executor.process(inputs, outputs, graph::outputCount, 64);
     expect("Master gauche, bus muet", out[0][63], .5f * mix);
+    // Change the same controls at the same sample positions, including a retarget mid-transition.
+    // The alternate partition ends a fade-out inside a callback; reactivation must see the same DSP state.
+    constexpr int transitionFrames = 400;
+    float trace[2][graph::outputCount][transitionFrames]{};
+    const int events[] = {0, 64, 128, 160, 192, 272, 336, transitionFrames};
+    const float bypass[] = {1, 0, 1, 0, 1, 0, 0};
+    const float selected[] = {1, 0, 1, .5f, 1, .25f, .25f};
+    const float direct[] = {1, .3f, .75f, .2f, 1, .9f, .9f};
+    const float mapped[] = {bus, .25f, .9f, .1f, .2f, bus, bus};
+    const int blocks[] = {7, 25, 16, 9, 60};
+    for (int partition = 0; partition < 2; ++partition) {
+        graph::Values controls;
+        graph::Executor render(controls);
+        int part = 0;
+        for (int event = 0; event + 1 < int(sizeof(events) / sizeof(*events)); ++event) {
+            controls.at(graph::ops[1].bypass) = bypass[event];
+            controls.at(graph::ops[graph::lanes[1].ops + 3].values) = selected[event];
+            controls.at(graph::sends[graph::lanes[0].sends].gain) = direct[event];
+            controls.at(graph::sends[graph::lanes[0].sends + 1].gain) = mapped[event];
+            for (int offset = events[event]; offset < events[event + 1];) {
+                const int limit = partition ? blocks[part++ % (sizeof(blocks) / sizeof(*blocks))] : 64;
+                const int count = std::min(limit, events[event + 1] - offset);
+                render.process(inputs, outputs, graph::outputCount, count);
+                for (int c = 0; c < graph::outputCount; ++c)
+                    std::copy_n(outputs[c], count, trace[partition][c] + offset);
+                offset += count;
+            }
+        }
+    }
+    // Reference endpoints: A/B needs all 64 samples to reach A and then starts its reverse.
+    expect("Select avant la fin", trace[0][2][126], .1f / 64);
+    expect("Select fin de transition", trace[0][2][127], 0);
+    float maxError = 0;
+    for (int c = 0; c < graph::outputCount; ++c)
+        for (int j = 0; j < transitionFrames; ++j) {
+            const float error = std::abs(trace[0][c][j] - trace[1][c][j]);
+            if (!std::isfinite(error))
+                throw std::runtime_error("Signal non fini pendant la transition");
+            maxError = std::max(maxError, error);
+        }
+    std::printf("Écart maximal des transitions suivant le découpage : %.9g\n", maxError);
+    expect("Transitions indépendantes de la taille de bloc", maxError, 0);
     std::puts(failures ? "ÉCHEC" : "OK");
     return failures != 0;
 }

@@ -19,7 +19,7 @@ struct Console final : Audio
         , executor(d.values)
     { }
     void destroy() override { delete this; }
-    void process(float in[][64], float out[][64], int filled, int count) override
+    bool process(float in[][64], float out[][64], int filled, int count) override
     {
         unsigned saved = _mm_getcsr();
         _mm_setcsr(saved | 0x8040);
@@ -37,22 +37,26 @@ struct Console final : Audio
             for (int side = 0; side < 2; ++side)
                 std::copy_n(executor.point(p, side), count, pointSamples[p][side] + filled);
         filled += count;
+        bool publish = false;
         if (filled == 64) {
-            bool publish = (++block % 50 == 0) && !data.pending.load(std::memory_order_acquire);
+            publish = (++block % 50 == 0) && !data.pending.load(std::memory_order_acquire);
             for (int l = 0; l < graph::laneCount; ++l)
                 probe[l].process(meterSamples[l][0], meterSamples[l][1], publish ? &data.frame[l] : nullptr, nullptr);
             for (int p = 0; p < graph::pointCount; ++p)
                 pointProbe[p].process(pointSamples[p][0], pointSamples[p][1], publish ? &data.point[p] : nullptr,
                                       nullptr);
-            if (publish) {
+            if (publish)
                 data.pending.store(true, std::memory_order_release);
-                SetEvent(data.event);
-            }
         }
         _mm_setcsr(saved);
+        return publish;
     }
 };
-extern "C" __declspec(dllexport) Audio *createAudioFrames(Data *d)
+extern "C"
+#ifdef _WIN32
+__declspec(dllexport)
+#endif
+Audio *createAudioFramesV2(Data *d)
 {
     d->error[0] = 0;
     try {

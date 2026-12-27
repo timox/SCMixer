@@ -3,7 +3,6 @@
 #include "Routing.h"
 #include "GraphValues.h"
 #include <atomic>
-#include <windows.h>
 using Routing = PortRouting;
 // Ports of the model with the channels saved in SCMixer.
 inline Routing defaultRouting()
@@ -26,14 +25,14 @@ struct Data
     // Probes placed on the way of a lane, in the order of graph::opPoint.
     StereoProbe::Frame point[graph::pointCount ? graph::pointCount : 1]{};
     std::atomic<bool> pending{false};
-    HANDLE event;
     // Cause of the last DSP creation failure, written by the audio DLL (empty on success).
     char error[256]{};
 };
 static_assert(std::atomic<float>::is_always_lock_free);
 struct Audio
 {
-    virtual void process(float in[][64], float out[][64], int offset, int frames) = 0;
+    // True only when this call publishes a new probe frame.
+    virtual bool process(float in[][64], float out[][64], int offset, int frames) = 0;
     virtual void destroy() = 0;
 
 protected:

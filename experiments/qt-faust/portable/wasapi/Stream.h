@@ -31,14 +31,14 @@ struct Stream
         int empty = 0;
         if (!d.issue.compare_exchange_strong(empty, issue))
             return false;
-        SetEvent(d.data.event);
+        SetEvent(d.event);
         return true;
     }
 
     void render(const float *in, float *out, unsigned long frames)
     {
         if (!d.received.exchange(true, std::memory_order_relaxed))
-            SetEvent(d.data.event);
+            SetEvent(d.event);
         bool invalidSample = false;
         for (unsigned long offset = 0; offset < frames;) {
             const int count = int(std::min<unsigned long>(64 - d.filled, frames - offset));
@@ -53,7 +53,7 @@ struct Stream
                     d.input[c][j] = value;
                 }
             }
-            d.audio->process(d.input, d.output, d.filled, count);
+            d.process(*d.audio, d.input, d.output, d.filled, count);
             std::fill_n(out + offset * renderChannels, count * renderChannels, 0.f);
             for (int c = 0; c < Driver::outs; ++c) {
                 const int channel = d.routing.physical(false, c);
