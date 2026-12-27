@@ -792,7 +792,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
           cells: { '#1': 1 },
           elements: {
             '#1': { text: 'Platine B' },
-            '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]) },
+            '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'numeric' },
           },
         },
       },

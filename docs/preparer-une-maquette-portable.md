@@ -282,7 +282,7 @@ Deux tableaux donnent leur place aux éléments :
 - **Écrire une étiquette** : tracez plusieurs cases vides ou utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
 - **Ajouter un vumètre** : **+ Vumètre** affiche les niveaux gauche et droit, leurs crêtes et le nombre
-  de dépassements. Choisissez des barres, des segments ou des aiguilles. Dans un panneau, il mesure
+  de dépassements. Choisissez des barres, des segments, des aiguilles ou un affichage numérique des niveaux et crêtes en dBFS. Dans un panneau, il mesure
   après le traitement, sur chaque tranche. Dans un onglet, vous choisissez le couloir et le moment.
 - **Ajouter une surface X/Y** : **+ Surface X/Y** règle deux commandes en glissant un point, une par axe.
   Les axes acceptent tout potentiomètre ou fader du couloir. Les commandes d’origine restent affichées

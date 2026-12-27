@@ -2008,6 +2008,10 @@ private slots:
         lanes->setCurrentIndex(lanes->findData("o0"));
         emit lanes->activated(lanes->currentIndex());
         QTRY_COMPARE(editor->surface()->laneMeters[4].size(), 1);
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-numeric"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-numeric")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Numeric));
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("numeric"));
     }
 
     // The surface moves the controls, and follows them.
@@ -2056,7 +2060,7 @@ private slots:
         QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
         QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
         // A meter keeps its drawing in a cell of any shape.
-        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle})
+        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric})
             for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);

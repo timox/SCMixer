@@ -246,7 +246,7 @@ def valid_element(key, element, widest):
         return set(element) <= {"kind", "lane", "at", "span"} and valid_point(element.get("at", "end"))
     if kind == "meter":
         return (set(element) <= {"kind", "lane", "at", "shape", "span"} and valid_point(element.get("at", "end"))
-                and element.get("shape", "bars") in ("bars", "leds", "needle"))
+                and element.get("shape", "bars") in ("bars", "leds", "needle", "numeric"))
     if kind == "control":
         return (set(element) <= {"kind", "lane", "op", "control", "render", "shape", "span"}
                 and type(element.get("control")) is str and KEY.fullmatch(element["control"])
