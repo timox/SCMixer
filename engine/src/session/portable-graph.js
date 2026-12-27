@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
 import { inputChannels } from './source-inputs.js';
@@ -42,6 +43,15 @@ let catalog;
 // (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
+  if (op.faust) {
+    const effect = nativeFaustEffect(op.faust.id);
+    return {
+      id: effect.id,
+      label: effect.name,
+      fields: nativeFaustFields(effect),
+      sheet: { scope: 'lane', stage: effect.id },
+    };
+  }
   if (variant) {
     const hex = variant.def.match(/^mx_(?:output_)?variant_([0-9a-f]+)_/)?.[1] ?? variant.def;
     // Fiche d'une variante SC-DSP : son effet dans le catalogue (même uuid que l'identifiant de la variante).
@@ -265,8 +275,8 @@ export function portableGraph(session) {
     }
   };
   for (const lane of session.lanes) collect(lane.steps);
-  const useDef = (name, fixed, width, variant) => {
-    const key = name + JSON.stringify(fixed);
+  const useDef = (name, fixed, width, variant, faust) => {
+    const key = name + JSON.stringify(faust ? [width, faust] : fixed);
     if (!defIndex.has(key)) {
       defIndex.set(key, defs.length);
       defs.push({
@@ -274,6 +284,7 @@ export function portableGraph(session) {
         width,
         ...(Object.keys(fixed).length && { fixed }),
         ...(variant && { variant: portableVariant(variant, width) }),
+        ...(faust && { faust }),
       });
     }
     return defIndex.get(key);
@@ -300,15 +311,16 @@ export function portableGraph(session) {
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
-      const name = synthDefName(op, width);
+      const name = op.faust?.id ?? synthDefName(op, width);
       for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
       const variant = op.definition && variants.get(op.definition);
       const family = familyOf(op, variant);
+      const { faust, ...operation } = op;
       return {
-        ...op,
+        ...operation,
         args,
         // Les SynthDefs de sortie sont stéréo, même insérées dans un couloir plus large (deux premières voies).
-        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant),
+        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, faust),
         ...(family && {
           family: family.id,
           familyName: family.label,

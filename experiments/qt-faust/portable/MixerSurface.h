@@ -667,7 +667,7 @@ private:
                       *also = on;
                   control->setChecked(on != inverted);
               },
-              [atomic, inverted] { return (*atomic != 0) != inverted ? 1. : 0.; },
+              [atomic, also, inverted] { return ((*atomic != 0) || (also && *also != 0)) != inverted ? 1. : 0.; },
               [control](double u) { control->setChecked(u >= .5); });
         resets[strip].append([control, atomic, start, also, alsoStart, checked, key] {
             const QSignalBlocker blocker(control);

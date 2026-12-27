@@ -59,7 +59,7 @@ function rows(parameters, query, personal = []) {
         const words = [effect.label, categoryLabel(effect.category), effect.category, effect.id, ...effect.parameters.map(p => p.name),
                        ...effect.calls.map(c => c.name)]
         if (search && !words.some(word => word.toLocaleLowerCase().includes(search))) continue
-        extra.push({section: sectionName(effect.category) || "SC-DSP", scope: "lane", stage: effect.id, key: "sc-dsp." + effect.id,
+        extra.push({section: effect.engine === "faust" ? "Faust · " + categoryLabel(effect.category) : sectionName(effect.category) || "SC-DSP", scope: "lane", stage: effect.id, key: "sc-dsp." + effect.id,
                      descriptor: effectDescriptor(effect)})
     }
     for (const entry of personal) {
@@ -76,5 +76,5 @@ function rows(parameters, query, personal = []) {
 
 // The host envelope owns routing and bypass. Do not expose unrelated filter controls.
 function effectDescriptor(effect) {
-    return {label: effect.label, fields: [], implementation: effect, effect: effect, variants: !!effect.variantId}
+    return {label: effect.label, fields: [], implementation: effect, effect: effect, variants: !!effect.variantId && effect.engine !== "faust"}
 }

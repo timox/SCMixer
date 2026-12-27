@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { scDspSheets } from './sc-dsp.js';
+import { nativeFaustSheets } from './faust-dsp.js';
 import { controlKey } from './variant-controls.js';
 import {
   BeatCue,
@@ -1067,7 +1068,7 @@ export function graphStages(name, controls, nodes, variant) {
 /** Copie du catalogue : la route et les tests ne peuvent pas le modifier. */
 export function buildParameterCatalog(models) {
   const catalog = structuredClone(CATALOG);
-  catalog.source.lp.scDsp = structuredClone(scDspSheets);
+  catalog.source.lp.scDsp = structuredClone({ ...scDspSheets, ...nativeFaustSheets });
   if (models) {
     const available = new Set(
       Object.entries(models)

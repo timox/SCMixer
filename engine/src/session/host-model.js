@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+import { nativeFaustEffect, nativeFaustValues } from '../contract/faust-dsp.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, codes } from '../contract/errors.js';
 import { processingLaneStepSchema } from '../contract/lanes.js';
@@ -10,6 +12,16 @@ import { addLaneStep } from './lane-steps.js';
 // Les étapes sont les mêmes instantanés que dans les couloirs SCMixer : ni source physique,
 // ni Master/Cue artificiels. La largeur est celle des deux bus principaux.
 const processing = processingLaneStepSchema(ProcessingVariantSnapshot);
+const native = z.strictObject({
+  type: z.literal('faust'),
+  id: z.string().min(1),
+  effect: z.string().min(1),
+  sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  profile: z.string().optional(),
+  values: z.record(z.string(), z.number()),
+  bypass: z.boolean(),
+  custom: z.literal(true),
+});
 export const HostContent = z
   .strictObject({
     deliveryTarget: z.literal('vst3'),
@@ -20,7 +32,10 @@ export const HostContent = z
         name: z.string().min(1),
         revision: z.literal(1),
         width: z.union([z.literal(1), z.literal(2)]),
-        steps: z.array(processing).min(1).max(256),
+        steps: z
+          .array(z.union([processing, native]))
+          .min(1)
+          .max(256),
         destinations: z.tuple([]),
       }),
     ]),
@@ -28,6 +43,25 @@ export const HostContent = z
   .superRefine(({ lanes: [lane] }, ctx) => {
     const identities = new Set();
     for (const [i, step] of lane.steps.entries()) {
+      if (step.type === 'faust') {
+        const effect = nativeFaustEffect(step.effect);
+        if (
+          identities.has(step.id) ||
+          !effect ||
+          effect.descriptor.inputs !== lane.width ||
+          effect.descriptor.outputs !== lane.width ||
+          effect.descriptor.sourceSha256 !== step.sourceSha256 ||
+          !isDeepStrictEqual(step.values, nativeFaustValues(effect, step.profile))
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['lanes', 0, 'steps', i],
+            message: 'DSP Faust natif ou profil invalide.',
+          });
+        }
+        identities.add(step.id);
+        continue;
+      }
       const effect = laneEffect(step.variantId, 'vst3');
       if (
         identities.has(step.id) ||
@@ -55,7 +89,28 @@ export const HostContent = z
 export function hostModel(width, effects) {
   const lane = { kind: 'host', id: 'host-main', name: 'Signal hôte', revision: 1, width, steps: [], destinations: [] };
   const content = { deliveryTarget: 'vst3', lanes: [lane] };
-  for (const id of effects) {
+  for (const selection of effects) {
+    const id = typeof selection === 'string' ? selection : selection.id;
+    const profile = typeof selection === 'string' ? undefined : selection.profile;
+    const nativeEffect = nativeFaustEffect(id);
+    if (nativeEffect) {
+      const values = nativeFaustValues(nativeEffect, profile);
+      const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
+      if (!values || inputs !== width || outputs !== width)
+        throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
+      lane.steps.push({
+        type: 'faust',
+        id: 'step-' + randomUUID(),
+        effect: id,
+        sourceSha256,
+        ...(profile !== undefined && { profile }),
+        values,
+        bypass: false,
+        custom: true,
+      });
+      continue;
+    }
+    if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
     const variant = laneEffect(id, 'vst3');
     if (!variant) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
     // Même instanciation des étapes que dans les couloirs. Aucun calcul audio dans l'atelier.
