@@ -4,6 +4,8 @@ import { emptySession, addSource } from '../src/session/session-model.js';
 import { materialize } from '../src/session/session-lanes.js';
 import { laneSplitterCode } from '../src/sc/lane-splitters.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
+import { laneEffects, laneEffect } from '../src/contract/sc-dsp.js';
+import { buildVariant } from '../src/sc/variant-code.js';
 
 // Source avec une copie utilisateur d'un étage, insérée avant le mixage.
 function withCopy(stage) {
@@ -59,4 +61,28 @@ test('source fichier : un autre fichier reconstruit la source, donc son programm
   const played = structuredClone(s);
   played.sources.find((x) => x.id === 'src-1').file.playing = true;
   assert.equal(laneSplitterCode(played, s), '');
+});
+
+test('variantes de couloir : chargement paresseux unique et uniquement pour les étapes actives', () => {
+  const s = withCopy('lp');
+  const lane = s.lanes.find((l) => l.sourceId === 'src-1');
+  const step = lane.steps.find((x) => x.id === 'step-copie');
+  const variant = laneEffect(laneEffects()[0].id);
+  const inactive = laneEffect(laneEffects()[1].id);
+  Object.assign(step, { variantId: variant.id, variant, model: variant.model, settings: variant.settings });
+  lane.steps.splice(
+    lane.steps.indexOf(step) + 1,
+    0,
+    { ...structuredClone(step), id: 'step-double' },
+    { ...structuredClone(step), id: 'step-inactif', bypass: true, variant: inactive, variantId: inactive.id },
+  );
+  const code = laneSplitterCode(s, undefined, true);
+  assert.match(code, /~mxLaneInstall\./);
+  assert.equal(code.split(buildVariant(variant, 2)).length - 1, 1);
+  assert.ok(!code.includes(inactive.def.replace('{width}', 2)));
+  assert.doesNotMatch(code, /\)\.add|~mxSync/);
+  const invalid = structuredClone(s);
+  delete invalid.lanes.find((l) => l.sourceId === 'src-1').steps.find((x) => x.id === 'step-copie').variant;
+  invalid.variants = [variant]; // Une autre bibliothèque ne répare pas une étape incohérente.
+  assert.throws(() => laneSplitterCode(invalid), /Définition de variante absente ou incohérente/);
 });

@@ -424,8 +424,8 @@ export function processingModelsCode(ids, includeOutputs) {
   return `~mxProcessingModelSnapshot.([${ids.map(sourceId).join(', ')}], ${includeOutputs})`;
 }
 
-/** Rétablit les réglages précédents même si sclang s'est interrompu au milieu d'un preset. */
-export function restoreSessionCode(previous, attempted, meterIds, viz) {
+/** Rétablit uniquement les plans susceptibles d’avoir été modifiés par la commande. */
+export function restoreSessionCode(previous, attempted, meterIds, viz, rebuilt = false) {
   const wanted = new Map(previous.sources.map((source) => [source.id, source]));
   const statements = [];
   for (const { id } of attempted.sources) {
@@ -435,21 +435,33 @@ export function restoreSessionCode(previous, attempted, meterIds, viz) {
   for (const source of previous.sources) {
     const { id } = source;
     const other = attemptedSources.get(id);
-    if (!other || !sameInputRouting(source, other)) {
+    const replaced = rebuilt || !other || !sameInputRouting(source, other);
+    if (replaced) {
       statements.push(
         `if(~mxSources.includesKey(${sourceId(id)})) { ${replaceSourceCode(source, meterIds.get(id))} } { ${addSourceCode(source, meterIds.get(id))} }`,
       );
       if (viz?.has(id)) statements.push(setSourceVizCode(id, true));
     }
-    // Mise en conformité absolue : sclang a pu s'interrompre au milieu des opérations.
-    statements.push(sourceConvergeCode(previous, id));
-    if (source.file) statements.push(sourceFileSetCode(source));
+    if (
+      replaced ||
+      !isDeepStrictEqual(sourceFixedPlan(sourceLaneOf(previous, id)), sourceFixedPlan(sourceLaneOf(attempted, id)))
+    )
+      statements.push(sourceConvergeCode(previous, id));
+    if (!replaced && source.file && !isDeepStrictEqual(source.file, other.file))
+      statements.push(sourceFileSetCode(source));
   }
   for (const output of OUTPUTS) {
-    if (previous.outputChannels[output] !== attempted.outputChannels[output]) {
-      statements.push(outputChannelsCode(output, previous.outputChannels[output]));
-    }
-    statements.push(outputConvergeCode(previous, output));
+    const moved = previous.outputChannels[output] !== attempted.outputChannels[output];
+    if (moved) statements.push(outputChannelsCode(output, previous.outputChannels[output]));
+    if (
+      rebuilt ||
+      moved ||
+      !isDeepStrictEqual(
+        outputFixedPlan(outputLaneOf(previous, output)),
+        outputFixedPlan(outputLaneOf(attempted, output)),
+      )
+    )
+      statements.push(outputConvergeCode(previous, output));
   }
   return statements.join('; ');
 }
@@ -565,11 +577,10 @@ export function sourceLaneCode(session, previous, rebuilt = false) {
       commands.push(sourceConvergeCode(session, source.id));
       continue;
     }
-    const code = sourceDiffCode(
-      source.id,
-      sourceFixedPlan(sourceLaneOf(previous, source.id)),
-      sourceFixedPlan(sourceLaneOf(session, source.id)),
-    );
+    const before = sourceLaneOf(previous, source.id),
+      after = sourceLaneOf(session, source.id);
+    if (before.revision === after.revision) continue;
+    const code = sourceDiffCode(source.id, sourceFixedPlan(before), sourceFixedPlan(after));
     if (code) commands.push(code);
   }
   return commands.join('; ');
@@ -623,8 +634,11 @@ export function outputLaneCode(session, previous, rebuilt = false) {
       commands.push(outputConvergeCode(session, output));
       continue;
     }
-    const after = outputFixedPlan(outputLaneOf(session, output));
-    const ops = diffOps(outputFixedPlan(outputLaneOf(previous, output)), after, outputNodeControls);
+    const before = outputLaneOf(previous, output),
+      lane = outputLaneOf(session, output);
+    if (before.revision === lane.revision) continue;
+    const after = outputFixedPlan(lane);
+    const ops = diffOps(outputFixedPlan(before), after, outputNodeControls);
     if (ops.length) commands.push(applyCode('~mxOutputApply', oneOf(OUTPUTS, output, 'Sortie'), ops, after));
   }
   return commands.join('; ');

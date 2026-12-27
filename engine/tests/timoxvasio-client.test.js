@@ -55,6 +55,13 @@ function world({ reachable = () => true, state = body(), hosts = [], startFlipsT
         setImmediate(() => {
           this.readyState = this.constructor.OPEN;
           this.emit('open');
+          if (url.includes('events=devices.changed,engine.status')) {
+            this.emit('message', JSON.stringify({ event: 'engine.status', payload: w.state.engine }));
+            this.emit(
+              'message',
+              JSON.stringify({ event: 'devices.changed', payload: { virtualDrivers: w.state.virtualDrivers ?? [] } }),
+            );
+          }
         });
       }
       send(text) {
@@ -123,146 +130,11 @@ const mk = (w, extra = {}) =>
     listHostProcesses: w.listHostProcesses,
     engineExe: EXE,
     existsImpl: w.existsImpl,
-    timeouts: { publicationDelay: 0, read: 50, ready: 60, command: 200, running: 150, reconfiguring: 100, poll: 5 },
+    timeouts: { read: 50, ready: 60, command: 200, running: 150, reconfiguring: 100, poll: 5 },
     ...extra,
   });
 const tmpRegistry = () =>
   new ProcessRegistry({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'mx-tv-')), listProcesses: async () => [] });
-
-test(
-  'publication des entrées : attend les canaux alloués et des callbacks actifs après envoi',
-  { timeout: 2000 },
-  async () => {
-    const w = world({ startFlipsTo: null });
-    const client = {
-      pid: 42,
-      processStart: '777',
-      inputChannels: [13, 14],
-      outputChannels: [1, 2],
-      announcedInputChannels: 16,
-      announcedOutputChannels: 8,
-      activity: { state: 'running', callbackCount: 1 },
-    };
-    const devices = { virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
-    let reads = 0;
-    const mixer = mk(w, {
-      fetchImpl: async () => {
-        ++reads;
-        const reports = w.wsCommands.map((c) => c.payload);
-        return { ok: true, json: async () => structuredClone({ ...body(), clientRoutings: reports, ...devices }) };
-      },
-    });
-    const notify = (event, payload) => w.socket.emit('message', Buffer.from(JSON.stringify({ event, payload })));
-    const activity = () => notify('clients.activity', { clients: [{ pid: 42, activity: client.activity }] });
-    const diagnostics = [];
-    mixer.on('routingError', (message) => diagnostics.push(message));
-    try {
-      const sources = [
-        {
-          id: 'src-1',
-          name: 'Renoise',
-          firstChannel: 13,
-          width: 4,
-          inputs: [
-            { id: 'src-1.in1', first: 13, width: 2, name: 'Batterie' },
-            { id: 'src-1.in2', first: 9, width: 2 },
-          ],
-        },
-        { id: 'src-2', name: 'Enregistreur', firstChannel: 13, width: 2 },
-      ];
-      const session = { sources, outputChannels: { master: 5, cue: 1 } };
-      const pending = mixer.publishInputs(session, 42);
-      await new Promise(setImmediate);
-      await new Promise(setImmediate);
-      assert.equal(reads, 2);
-      await pending;
-      assert.equal(mixer.routesReady, false);
-      assert.equal(diagnostics.length, 1);
-      assert.match(diagnostics[0], /PID 42 .*non ouvertes : 9, 10.*TimoxVasio : 16/);
-      assert.match(diagnostics[0], /sorties ASIO non ouvertes : 5, 6/);
-      client.inputChannels = [9, 10, 13, 14];
-      client.activity.callbackCount++;
-      notify('devices.changed', devices);
-      assert.match(diagnostics.at(-1), /sorties ASIO non ouvertes/);
-      client.outputChannels = [1, 2, 5, 6];
-      notify('devices.changed', devices);
-      client.activity.callbackCount++;
-      activity();
-      assert.equal(mixer.routesReady, true);
-      assert.equal(reads, 2);
-      assert.equal(w.wsCommands[0].command, 'client.routing.publish');
-      assert.equal(w.wsCommands[0].payload.processStart, '777');
-      assert.deepEqual(
-        w.wsCommands[0].payload.sources.map((s) => [s.id, s.name, s.inputChannels]),
-        [
-          ['src-1.in1', 'Renoise · Batterie', [13, 14]],
-          ['src-1.in2', 'Renoise · Entrées 9–10', [9, 10]],
-          ['src-2.in1', 'Enregistreur', [13, 14]],
-        ],
-      );
-      assert.deepEqual(
-        w.wsCommands[0].payload.outputs.map((output) => output.outputChannels),
-        [
-          [5, 6],
-          [1, 2],
-        ],
-      );
-      assert.equal(w.wsCommands[0].payload.routes.length, 6);
-      sources[1].inputs = [{ id: 'src-2.in1', first: 13, width: 2, name: 'Retour' }];
-      sources[0].inputs[0].name = 'Basse';
-      const second = mixer.publishInputs(session, 42);
-      await new Promise(setImmediate);
-      await new Promise(setImmediate);
-      let done = false;
-      second.then(() => {
-        done = true;
-      });
-      notify('client.routing.changed', { clientRoutings: [w.wsCommands[0].payload] });
-      client.activity.callbackCount++;
-      activity();
-      await new Promise(setImmediate);
-      assert.equal(done, true); // La révision périmée ne remplace pas le GET plus récent.
-      notify('client.routing.changed', { clientRoutings: [w.wsCommands[1].payload] });
-      client.activity.callbackCount++;
-      activity();
-      await second;
-      assert.equal(w.wsCommands[1].payload.sources[0].id, 'src-1.in1');
-      assert.equal(w.wsCommands[1].payload.sources[0].name, 'Renoise · Basse');
-      assert.equal(w.wsCommands[1].payload.sources[2].name, 'Enregistreur · Retour');
-      assert.equal(w.wsCommands[1].payload.revision, w.wsCommands[0].payload.revision + 1);
-    } finally {
-      mixer.clearRouting();
-    }
-  },
-);
-
-test('publication des entrées : clearRouting interrompt la vérification après envoi', { timeout: 2000 }, async () => {
-  const w = world({ startFlipsTo: null });
-  let polled;
-  const firstPoll = new Promise((resolve) => {
-    polled = resolve;
-  });
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      if (w.wsCommands.length) polled();
-      return {
-        ok: true,
-        json: async () => ({
-          ...body(),
-          virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }],
-        }),
-      };
-    },
-  });
-  const publishing = mixer.publishInputs(
-    { sources: [{ id: 'src-1', firstChannel: 1, width: 1 }], outputChannels: { master: 1, cue: 3 } },
-    42,
-  );
-  const cancelled = assert.rejects(publishing, notReady(/annulée/));
-  await firstPoll;
-  mixer.clearRouting();
-  await cancelled;
-});
 
 test('hôte présent et running : horloge et informations, aucune commande, aucun lancement', async () => {
   const w = world({ hosts: [{ pid: 4242, name: 'TimoxVirtualAsioEngine.exe', command: `"${EXE}"` }] });
@@ -316,28 +188,7 @@ test('paires : capacité et applications proviennent des routes configurées du 
     applicationByChannel: { 9: 'Renoise', 13: 'mixxx' },
   });
   w.reachable = () => false;
-  assert.equal((await mixer.inputDevice(42)).inputChannelCount, null);
-});
-
-test('refus INVALID_CLIENT_ROUTING journalisé et transmis au demandeur', async () => {
-  const w = world({ state: { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42 }] }] } });
-  w.wsFail = true;
-  w.failureCode = 'INVALID_CLIENT_ROUTING';
-  const mixer = mk(w);
-  const errors = [];
-  mixer.on('routingError', (msg) => errors.push(msg));
-  try {
-    await assert.rejects(
-      mixer.publishInputs(
-        { sources: [{ id: 'src-2', firstChannel: 3, width: 2 }], outputChannels: { master: 1, cue: 3 } },
-        42,
-      ),
-      /INVALID_CLIENT_ROUTING/,
-    );
-    assert.match(errors[0], /INVALID_CLIENT_ROUTING/);
-  } finally {
-    mixer.clearRouting();
-  }
+  await assert.rejects(mixer.inputDevice(42), notReady(/injoignable/));
 });
 
 test('API 2.0 exigée, API 1.0 et 1.1 refusées', async () => {
@@ -411,6 +262,7 @@ test('transport arrêté avec pilote : engine.start envoyé une fois sur vasio.a
   });
   const res = await mk(w).prepare();
   assert.equal(w.wsCommands.length, 1);
+  assert.equal(w.urls.length, 2);
   assert.equal(w.wsCommands[0].command, 'engine.start');
   assert.equal(typeof w.wsCommands[0].id, 'string');
   assert.deepEqual(w.wsUrls, [['ws://127.0.0.1:52525/api/v1/ws', 'vasio.api.v1']]);
@@ -446,19 +298,15 @@ test('aucun pilote physique : refus nommant Timox VASIO Control, sans commande',
   assert.equal(w.wsCommands.length, 0);
 });
 
-test('état error : refus avec lastError ; reconfiguring : attente puis relecture', async () => {
+test('état error ou reconfiguring : refus immédiat, sans relecture', async () => {
   await assert.rejects(
     mk(world({ state: body({ state: 'error', lastError: 'PHYSICAL_DRIVER_OPEN_FAILED' }) })).prepare(),
     notReady(/PHYSICAL_DRIVER_OPEN_FAILED/),
   );
   const w = world({ state: body({ state: 'reconfiguring' }) });
-  setTimeout(() => {
-    w.state = body();
-  }, 30);
-  const res = await mk(w).prepare();
-  assert.equal(res.info.state, 'running');
+  await assert.rejects(mk(w).prepare(), notReady(/« reconfiguring »/));
+  assert.equal(w.urls.length, 1);
   assert.equal(w.wsCommands.length, 0);
-  await assert.rejects(mk(world({ state: body({ state: 'reconfiguring' }) })).prepare(), notReady(/« reconfiguring »/));
 });
 
 test('horloge invalide, statut HTTP, corps illisible', async () => {
@@ -596,7 +444,7 @@ test('routes de sortie : remplace les siennes, garde celles des autres, signale 
   assert.deepEqual(cleared.routes, [foreign]);
 });
 
-test('routes de sortie : configuration.apply avec la révision attendue, relecture après un conflit', async () => {
+test('routes de sortie : configuration.apply avec la révision attendue, refus immédiat du conflit', async () => {
   const w = world({ startFlipsTo: null, state: routedState([foreign]) });
   let conflicts = 1;
   const Base = w.WebSocketImpl;
@@ -624,16 +472,16 @@ test('routes de sortie : configuration.apply avec la révision attendue, relectu
       super.send(text);
     }
   };
-  const status = await mk(w, { WebSocketImpl }).applyRoutes(outSession('physical:rme:output:1'), 4242);
-  assert.deepEqual(status, { master: 'routed', cue: 'unassigned', feeds: {} });
+  await assert.rejects(
+    mk(w, { WebSocketImpl }).applyRoutes(outSession('physical:rme:output:1'), 4242),
+    notReady(/CONFIGURATION_CONFLICT/),
+  );
+  assert.equal(w.urls.length, 1);
   assert.deepEqual(
     w.wsCommands.map((c) => [c.command, c.payload.expectedConfigurationRevision]),
-    [
-      ['configuration.apply', 7],
-      ['configuration.apply', 8],
-    ],
+    [['configuration.apply', 7]],
   );
-  const payload = w.wsCommands[1].payload;
+  const payload = w.wsCommands[0].payload;
   assert.deepEqual(Object.keys(payload).sort(), ['expectedConfigurationRevision', 'routes']);
   assert.deepEqual(payload.routes[0], foreign);
   assert.equal(payload.routes.length, 3);
@@ -780,51 +628,95 @@ test('publication mirrors owning strip controls for each input and preserves 128
   assert.deepEqual(multiple.routes[3], { sourceId: 'src-1.in2', outputId: 'cue', gain: 0.3 });
 });
 
-test('declarative updates coalesce before connection, skip unchanged controls and report asynchronous refusal', async () => {
-  const w = world({ startFlipsTo: null });
+const attached = (engine = {}, client = {}) => ({
+  ...body(engine),
+  virtualDrivers: [
+    {
+      id: 'TimoxVasio',
+      clients: [
+        {
+          pid: 42,
+          processStart: '777',
+          inputChannels: [1, 2],
+          outputChannels: [1, 2, 3, 4],
+          ...client,
+        },
+      ],
+    },
+  ],
+});
+const notify = (w, event, payload) => w.socket.emit('message', JSON.stringify({ event, payload }));
+
+test('publish : un envoi sans id, sans réponse et sans GET ; state uniquement sur demande', async () => {
+  const w = world({ state: attached() });
   const mixer = mk(w);
-  const errors = [];
-  mixer.on('routingError', (error) => errors.push(error));
-  const session = publicationSession();
-  mixer.updateRouting(session, 42);
-  session.sources[0].processing.mix.volume = 0.4;
-  mixer.updateRouting(session, 42);
-  await new Promise(setImmediate);
-  assert.equal(w.wsCommands.length, 1);
-  assert.equal(w.wsCommands[0].payload.sources[0].gain, 0.8);
-  mixer.updateRouting(session, 42);
-  assert.equal(w.wsCommands.length, 1);
-  w.wsFail = true;
-  session.sources[0].name = 'Renamed';
-  mixer.updateRouting(session, 42);
-  await new Promise(setImmediate);
-  assert.match(errors[0], /AUDIO_ENGINE_UNAVAILABLE/);
-  assert.equal(w.urls.length, 2);
-  mixer.clearRouting();
+  try {
+    await mixer.publishInputs(publicationSession(), 42);
+    assert.equal(w.wsCommands.length, 1);
+    const message = w.wsCommands[0];
+    assert.equal(message.command, 'client.routing.publish');
+    assert.equal(Object.hasOwn(message, 'id'), false);
+    assert.equal(message.payload.processStart, '777');
+    notify(w, 'client.routing.changed', { clientRoutings: [message.payload] });
+    notify(w, 'devices.changed', w.state);
+    assert.equal(w.urls.length, 0);
+    assert.equal(w.wsCommands.length, 1);
+    await mixer.routingState();
+    assert.equal(w.urls.length, 1);
+  } finally {
+    mixer.clearRouting();
+  }
 });
 
-test('reconnection republishes the latest declarative controls', async () => {
-  const w = world({ startFlipsTo: null });
-  const sockets = [];
-  class Socket extends w.WebSocketImpl {
-    constructor(...args) {
-      super(...args);
-      sockets.push(this);
-    }
+test('refus observé de la publication : erreur explicite, sans relecture ni renvoi', async () => {
+  const w = world({ state: attached() });
+  const mixer = mk(w);
+  const errors = [];
+  mixer.on('routingError', (reason) => errors.push(reason));
+  try {
+    await mixer.publishInputs(publicationSession(), 42);
+    const report = w.wsCommands[0].payload;
+    notify(w, 'client.routing.changed', {
+      clientRoutingErrors: [
+        {
+          clientId: report.clientId,
+          processId: report.processId,
+          processStart: report.processStart,
+          revision: report.revision,
+          error: { code: 'STALE_CLIENT_ROUTING', message: 'Révision obsolète' },
+        },
+      ],
+    });
+    notify(w, 'devices.changed', w.state);
+    assert.deepEqual(errors, ['Publication TimoxVasio refusée : Révision obsolète']);
+    assert.equal(w.urls.length, 0);
+    assert.equal(w.wsCommands.length, 1);
+  } finally {
+    mixer.clearRouting();
   }
-  const mixer = mk(w, { WebSocketImpl: Socket });
+});
+
+test('mise à jour : changement publié une fois, état identique ignoré et reconnexion distincte', async () => {
+  const w = world({ state: attached() });
+  const mixer = mk(w);
   const session = publicationSession();
-  mixer.updateRouting(session, 42);
-  await new Promise(setImmediate);
-  sockets[0].readyState = 3;
-  sockets[0].emit('close');
-  session.sources[0].processing.mix.cue = 0.7;
-  mixer.updateRouting(session, 42);
-  await new Promise(setImmediate);
-  assert.equal(w.wsCommands.length, 2);
-  assert.equal(w.wsCommands[1].payload.routes[1].gain, 0.7);
-  assert.ok(w.wsCommands[1].payload.revision > w.wsCommands[0].payload.revision);
-  mixer.clearRouting();
+  try {
+    await mixer.publishInputs(session, 42);
+    assert.equal(mixer.updateRouting(session, 42), false);
+    session.sources[0].processing.mix.volume = 0.4;
+    assert.equal(mixer.updateRouting(session, 42), true);
+    assert.equal(w.wsCommands[1].payload.sources[0].gain, 0.8);
+    w.socket.readyState = 3;
+    w.socket.emit('close');
+    session.sources[0].processing.mix.cue = 0.7;
+    mixer.updateRouting(session, 42);
+    await new Promise(setImmediate);
+    assert.equal(w.wsCommands.length, 3);
+    assert.equal(w.wsCommands[2].payload.routes[1].gain, 0.7);
+    assert.equal(w.urls.length, 0);
+  } finally {
+    mixer.clearRouting();
+  }
 });
 
 test('préparation par lanceur sans configuration globale', async () => {
@@ -835,296 +727,56 @@ test('préparation par lanceur sans configuration globale', async () => {
   assert.deepEqual(w.wsCommands[0].payload, { sclangPid: 11, inputs: 16, outputs: 8 });
 });
 
-test('erreur avant attachement depuis le snapshot et depuis le WebSocket', async () => {
-  for (const initial of [true, false]) {
-    const error = { state: 'error', lastError: { message: 'pilote indisponible' } };
-    const w = world({ state: body(initial ? error : {}) });
-    const mixer = mk(w);
-    const rejected = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/pilote indisponible/));
-    if (!initial) {
-      await new Promise(setImmediate);
-      w.socket.emit('message', JSON.stringify({ event: 'engine.status', payload: error }));
-    }
-    await rejected;
+test('attachement absent : échec de l’envoi sans interrogation et sans tentative tardive', async () => {
+  const w = world({ state: body() });
+  const mixer = mk(w, { timeouts: { command: 30 } });
+  try {
+    await assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/attachement/));
+    notify(w, 'devices.changed', attached());
+    assert.equal(w.wsCommands.length, 0);
+    assert.equal(w.urls.length, 0);
+  } finally {
     mixer.clearRouting();
   }
 });
 
-test('publication gérée : retrait de la dernière paire confirmé par lecture de l’état', async () => {
-  const w = world({ startFlipsTo: null });
+test('publication gérée : retrait de la dernière paire sur la même connexion', async () => {
+  const w = world({ startFlipsTo: null, state: attached() });
   w.manageInputs = true;
-  let reads = 0;
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      const reports = w.wsCommands.filter((c) => c.command === 'client.routing.publish').map((c) => c.payload);
-      if (reads === 1)
-        setImmediate(() =>
-          w.socket.emit(
-            'message',
-            JSON.stringify({
-              event: 'client.routing.changed',
-              payload: { clientRoutings: reports },
-            }),
-          ),
-        );
-      const client = {
-        pid: 42,
-        processStart: '777',
-        inputChannels: [9, 10],
-        outputChannels: [1, 2, 3, 4],
-        activity: { state: 'running', callbackCount: ++reads },
-      };
-      return {
-        ok: true,
-        json: async () => ({
-          ...body(),
-          clientRoutings: reads === 2 ? [] : reports,
-          virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
-        }),
-      };
-    },
-  });
+  const mixer = mk(w);
   try {
     await mixer.prepareChannels(11, 256, 8);
-    const outputChannels = { master: 1, cue: 3 };
-    await mixer.publishInputs(
-      { sources: [{ id: 'src-1', name: 'Mixxx', firstChannel: 9, width: 2 }], outputChannels },
-      42,
-    );
-    await mixer.publishInputs({ sources: [], outputChannels }, 42);
-    assert.equal(reads, 5);
+    const session = publicationSession();
+    await mixer.publishInputs(session, 42);
+    await mixer.publishInputs({ ...session, sources: [] }, 42);
     const [, add, remove] = w.wsCommands;
-    assert.ok(!('id' in add) && !('id' in remove));
-    assert.equal(add.payload.manageInputs, true);
+    assert.equal(remove.payload.revision, add.payload.revision + 1);
     assert.equal(remove.payload.manageInputs, true);
-    assert.equal(remove.payload.processStart, '777');
     assert.deepEqual(remove.payload.sources, []);
     assert.deepEqual(remove.payload.routes, []);
-    assert.ok(remove.payload.revision > add.payload.revision);
+    assert.equal(w.urls.length, 0);
   } finally {
     mixer.clearRouting();
   }
 });
 
-test('une lecture d’état retardée ne court-circuite pas la publication suivante', { timeout: 2000 }, async () => {
-  const w = world({ startFlipsTo: null });
-  const client = { pid: 42, processStart: '777' };
-  const state = { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
-  let release;
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      if (w.wsCommands.length === 1)
-        await new Promise((resolve) => {
-          release = resolve;
-        });
-      return { ok: true, json: async () => state };
-    },
-  });
-  const first = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/remplacée/));
-  await new Promise(setImmediate);
-  assert.equal(w.wsCommands.length, 1);
-  const second = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/annulée/));
-  await first;
-  await new Promise(setImmediate);
-  release();
-  await new Promise(setImmediate);
-  assert.equal(w.wsCommands.length, 2);
-  mixer.clearRouting();
-  await second;
-});
-
-test('configuration sans événement : un envoi, une lecture différée puis une erreur explicite', async () => {
-  const w = world({
-    state: { ...body(), virtualDrivers: [{ id: 'TimoxVasio', clients: [{ pid: 42, processStart: '777' }] }] },
-  });
-  const mixer = mk(w, { timeouts: { publicationDelay: 10, command: 100, poll: 1 } });
-  try {
-    const pending = assert.rejects(mixer.publishInputs(publicationSession(), 42), notReady(/Révision absente/));
-    await new Promise(setImmediate);
-    assert.equal(w.urls.length, 1);
-    await pending;
-    assert.equal(w.wsCommands.length, 1);
-    assert.equal(w.urls.length, 2);
-  } finally {
-    mixer.clearRouting();
-  }
-});
-
-test('refus sans id et remplacement du processus pendant le contrôle', async () => {
-  for (const replaced of [false, true]) {
-    const w = world({ startFlipsTo: null });
-    w.manageInputs = true;
-    const mixer = mk(w, {
-      fetchImpl: async () => {
-        const report = w.wsCommands.find((c) => c.command === 'client.routing.publish')?.payload;
-        const client = { pid: 42, processStart: replaced && report ? '888' : '777' };
-        return {
-          ok: true,
-          json: async () => ({
-            ...body(),
-            virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
-            clientRoutingErrors: report
-              ? [
-                  { ...report, revision: 0, error: { message: 'ancien' } },
-                  { ...report, error: { code: 'CLIENT_NOT_ATTACHED', message: 'ASIO input resize failed' } },
-                ]
-              : [],
-          }),
-        };
-      },
-    });
-    try {
-      await mixer.prepareChannels(11, 256, 8);
-      await assert.rejects(
-        mixer.publishInputs(publicationSession(), 42),
-        notReady(replaced ? /remplacée/ : /ASIO input resize failed/),
-      );
-      assert.equal(w.wsCommands.length, 2);
-      assert.ok(!('id' in w.wsCommands[1]));
-    } finally {
-      mixer.clearRouting();
-    }
-  }
-});
-
-test('un événement pendant le GET invalide une lecture périmée avant activation', async () => {
-  for (const disconnect of [true, false]) {
-    const w = world({ startFlipsTo: null });
-    let reads = 0;
-    const mixer = mk(w, {
-      fetchImpl: async () => {
-        ++reads;
-        const client = {
-          pid: 42,
-          processStart: '777',
-          inputChannels: [1, 2],
-          outputChannels: [1, 2, 3, 4],
-          activity: { state: 'running', callbackCount: reads },
-        };
-        const snapshot = {
-          ...body({ state: !disconnect && reads === 2 ? 'idle' : 'running' }),
-          virtualDrivers: [{ id: 'TimoxVasio', clients: disconnect && reads === 3 ? [] : [client] }],
-          clientRoutings: w.wsCommands.map((c) => c.payload),
-        };
-        if (reads === 2)
-          w.socket.emit(
-            'message',
-            JSON.stringify(
-              disconnect
-                ? { event: 'devices.changed', payload: { virtualDrivers: [] } }
-                : { event: 'engine.status', payload: { state: 'running' } },
-            ),
-          );
-        return { ok: true, json: async () => snapshot };
-      },
-    });
-    try {
-      const result = mixer.publishInputs(publicationSession(), 42);
-      if (disconnect) await assert.rejects(result, notReady(/déconnectée/));
-      else await result;
-      assert.equal(reads, 3);
-      assert.equal(w.wsCommands.length, 1);
-    } finally {
-      mixer.clearRouting();
-    }
-  }
-});
-
-test('arrêt des callbacks pendant le GET puis reprise sans nouvelle publication', async () => {
-  const w = world({ startFlipsTo: null });
-  const activity = (state, callbackCount) =>
-    w.socket.emit(
-      'message',
-      JSON.stringify({
-        event: 'clients.activity',
-        payload: { clients: [{ pid: 42, activity: { state, callbackCount } }] },
-      }),
-    );
-  let reads = 0;
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      ++reads;
-      const client = {
-        pid: 42,
-        processStart: '777',
-        inputChannels: [1, 2],
-        outputChannels: [1, 2, 3, 4],
-        activity: { state: reads === 3 ? 'stopped' : 'running', callbackCount: reads },
-      };
-      if (reads >= 2) activity('stopped', 3);
-      return {
-        ok: true,
-        json: async () => ({
-          ...body(),
-          virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }],
-          clientRoutings: w.wsCommands.map((c) => c.payload),
-        }),
-      };
-    },
-  });
-  try {
-    let confirmed = false;
-    const pending = mixer.publishInputs(publicationSession(), 42).then(() => {
-      confirmed = true;
-    });
-    await new Promise(setImmediate);
-    assert.equal(confirmed, true);
-    assert.equal(mixer.routesReady, false);
-    assert.equal(reads, 2);
-    activity('running', 4);
-    await pending;
-    assert.equal(w.wsCommands.length, 1);
-    assert.equal(mixer.routesReady, true);
-    assert.equal(reads, 2);
-  } finally {
-    mixer.clearRouting();
-  }
-});
-
-test('configuration à l’arrêt puis ouverture des buffers et reprise sans republier', async () => {
-  const w = world({ startFlipsTo: null });
-  const client = {
-    pid: 42,
-    processStart: '777',
-    announcedInputChannels: 8,
-    announcedOutputChannels: 8,
-    inputChannels: [],
-    outputChannels: [],
-    activity: { state: 'stopped', callbackCount: 0 },
-  };
-  const devices = { virtualDrivers: [{ id: 'TimoxVasio', clients: [client] }] };
-  let reads = 0;
-  const mixer = mk(w, {
-    fetchImpl: async () => {
-      reads++;
-      return {
-        ok: true,
-        json: async () =>
-          structuredClone({
-            ...body({ state: 'stopped' }),
-            ...devices,
-            clientRoutings: w.wsCommands.map((c) => c.payload),
-          }),
-      };
-    },
-  });
-  const notify = (event, payload) => w.socket.emit('message', JSON.stringify({ event, payload }));
-  let resumed = 0;
-  mixer.on('routingActive', () => resumed++);
+test('buffers indisponibles : déclaration indépendante, disponibilité sur événement réel', async () => {
+  const w = world({ state: attached({ state: 'stopped' }, { inputChannels: [], outputChannels: [] }) });
+  const mixer = mk(w);
+  let ready = 0;
+  mixer.on('routingReady', () => ready++);
   try {
     await mixer.publishInputs(publicationSession(), 42);
     assert.equal(mixer.routesReady, false);
-    notify('engine.status', { state: 'running' });
-    client.inputChannels = [1, 2];
-    client.outputChannels = [1, 2, 3, 4];
-    notify('devices.changed', devices);
+    notify(w, 'engine.status', { state: 'running' });
     assert.equal(mixer.routesReady, false);
-    for (const callbackCount of [1, 2])
-      notify('clients.activity', { clients: [{ pid: 42, activity: { state: 'running', callbackCount } }] });
+    notify(w, 'devices.changed', attached());
     assert.equal(mixer.routesReady, true);
-    assert.equal(resumed, 1);
+    assert.equal(ready, 1);
+    notify(w, 'devices.changed', { virtualDrivers: [] });
+    assert.equal(mixer.routesReady, false);
     assert.equal(w.wsCommands.length, 1);
-    assert.equal(reads, 2);
+    assert.equal(w.urls.length, 0);
   } finally {
     mixer.clearRouting();
   }

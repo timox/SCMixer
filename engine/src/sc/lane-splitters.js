@@ -275,11 +275,9 @@ function compiler(session, portable = false, laneKind = 'source') {
         let definition = step.scope === 'output' ? outputSynthDefEntry(stage, step.model)?.def : undefined;
         if (step.scope === 'output' && !definition) throw Error('Modèle de sortie inconnu.');
         if (step.variantId) {
-          const variant =
-            step.variant ??
-            session.variants?.find?.((v) => v.id === step.variantId) ??
-            session.sources.flatMap((s) => Object.values(s.variants ?? {})).find((v) => v.id === step.variantId);
-          if (!variant?.def) throw Error('Définition de variante inconnue : ' + step.variantId);
+          const variant = step.variant;
+          if (!variant?.def || variant.id !== step.variantId)
+            throw Error('Définition de variante absente ou incohérente : ' + step.variantId);
           definition = variant.def;
         }
         const controls =
@@ -424,25 +422,36 @@ function sc(value) {
  * Programmes de couloir (répartiteurs, sélecteurs, étapes insérées). Les couloirs de bande sont compilés dans
  * le programme du couloir qui porte leur répartiteur. `only` limite le calcul à un couloir.
  */
-export function laneSplitterCode(session, previous, force = false, only) {
+export function laneSplitterCode(session, previous, force = false, only, installed) {
   const commands = [];
+  const before = new Map((previous?.lanes ?? []).map((lane) => [lane.id, lane]));
+  const after = new Map(session.lanes.map((lane) => [lane.id, lane]));
+  const changedRoots = new Set();
+  if (!force && previous) {
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+      const old = before.get(id),
+        lane = after.get(id);
+      if (old && lane && old.revision === lane.revision) continue;
+      if (old) changedRoots.add(rootLane(previous.lanes, old)?.id);
+      if (lane) changedRoots.add(rootLane(session.lanes, lane)?.id);
+    }
+  }
   for (const lane of session.lanes ?? []) {
     if (lane.kind === 'band' || (only && lane.id !== only)) continue;
-    const current = plan(lane, session),
-      prior = previous?.lanes?.find((l) => l.id === lane.id);
-    const old = prior && plan(prior, previous);
-    if (!current.blocks.length && !old?.blocks.length) continue;
+    const prior = before.get(lane.id);
     const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
     const priorSource = lane.kind === 'source' && previous?.sources.find((s) => s.id === lane.sourceId);
+    const sameRouting =
+      lane.kind !== 'source' ||
+      (isDeepStrictEqual(source?.inputs, priorSource?.inputs) &&
+        source?.width === priorSource?.width &&
+        source?.file?.path === priorSource?.file?.path);
+    if (!force && prior && sameRouting && !changedRoots.has(lane.id)) continue;
+    const current = plan(lane, session);
+    const old = prior && plan(prior, previous);
+    if (!current.blocks.length && !old?.blocks.length) continue;
     // Une source reconstruite (entrées, largeur, fichier lu) perd son programme : il est réinstallé.
-    if (
-      !force &&
-      old &&
-      (lane.kind !== 'source' ||
-        (isDeepStrictEqual(source?.inputs, priorSource?.inputs) &&
-          source?.width === priorSource?.width &&
-          source?.file?.path === priorSource?.file?.path))
-    ) {
+    if (!force && old && sameRouting) {
       if (isDeepStrictEqual(current, old)) continue;
       // Structure identique, seuls des réglages changent : réglage des nœuds en place, sans reconstruire
       // le programme du couloir (le choix A/B a sa commande confirmée).
@@ -476,18 +485,24 @@ export function laneSplitterCode(session, previous, force = false, only) {
       }
     }
     const width = lane.width ?? session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
+    const used = new Set(current.blocks.flatMap((block) => block.ops.map((op) => op.definition)));
     const definitions = new Map();
     function collect(steps) {
       for (const step of steps) {
-        if (step.variant) definitions.set(step.variant.def, step.variant);
+        if (step.variant && used.has(step.variant.def)) definitions.set(step.variant.def, step.variant);
         if (step.type === 'splitter') for (const b of step.bands) collect(bandLane(session.lanes, b).steps);
       }
     }
     collect(lane.steps);
-    for (const variant of definitions.values()) commands.push('(' + buildVariant(variant, width) + ').add');
-    if (definitions.size) commands.push('~mxSync.(~mxServer)');
+    const factories = [...definitions.values()].map(
+      (variant) => `[${sc(variant.def.replace('{width}', width))}, { ${buildVariant(variant, width)} }]`,
+    );
+    installed?.add(lane.id);
     commands.push(
-      '~mxLaneInstall.(' + [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, current].map(sc).join(', ') + ')',
+      '~mxLaneInstall.(' +
+        [lane.kind, lane.sourceId ?? lane.outputId ?? lane.id, current].map(sc).join(', ') +
+        (factories.length ? ', [' + factories.join(', ') + ']' : '') +
+        ')',
     );
   }
   return commands.join('; ');

@@ -12,7 +12,6 @@ import {
   laneSpectrumCode,
   laneProbeEntries,
 } from '../sc/commands.js';
-import { materialize } from '../session/session-lanes.js';
 import { sameInputRouting } from '../session/source-inputs.js';
 import { assertSessionFitsSizing, inputChannelsNeeded } from './server-options.js';
 import { vstChains } from './vst-rack.js';
@@ -60,11 +59,10 @@ export class MutationTransaction {
       rollbackCode,
       strictVst,
     } = fn(structuredClone(this.#host.session()), { meterIdFor });
-    if (unchanged) {
-      this.#host.retryInputs(ctx);
+    if (unchanged || (!code && !replaceAllSources && isDeepStrictEqual(requested, this.#host.session())))
       return structuredClone(this.#host.session());
-    }
-    const session = materialize(requested, this.#host.session());
+    // Le modèle de session a déjà matérialisé sa mutation. Ne pas recalculer une seconde fois.
+    const session = requested;
     // Vérifier avant toute commande audio : une instance ouverte peut être réutilisée.
     if (ctx.vst && !replaceAllSources)
       for (const chain of vstChains(session)) {
@@ -86,14 +84,15 @@ export class MutationTransaction {
             );
         }
       }
+    const installedLanes = new Set();
     const processingCode = [
       code,
       sourceLaneCode(session, this.#host.session(), replaceAllSources),
       outputLaneCode(session, this.#host.session(), replaceAllSources),
-      variantSessionCode(session, this.#host.session()),
+      variantSessionCode(session, this.#host.session(), replaceAllSources),
       laneVstOrderCode(session, this.#host.session()),
       laneSendCode(session, this.#host.session()),
-      laneSplitterCode(session, this.#host.session(), replaceAllSources),
+      laneSplitterCode(session, this.#host.session(), replaceAllSources, undefined, installedLanes),
     ]
       .filter(Boolean)
       .join('; ');
@@ -105,11 +104,16 @@ export class MutationTransaction {
     const spectrumCode = processingCode && ctx.laneSpectrum?.size ? laneSpectrumCode(session, spectrumPoints) : '';
     // Les options de scsynth sont figées au boot : une mutation au-delà du dimensionnement est refusée.
     assertSessionFitsSizing(session, this.#host.sizing());
-    // Les entrées de scsynth sont fixées au boot : au-delà, la session est enregistrée et le moteur redémarre.
+    // Les entrées de scsynth sont fixées au boot : refuser sans toucher à la session ni au signal.
     this.#host.validateAudio?.(session);
     const inputs = inputChannelsNeeded(session);
     const capacity = this.#host.inputCapacity?.();
-    if (Number.isInteger(capacity) && inputs > capacity) return this.#host.restartForInputs(session, inputs);
+    if (Number.isInteger(capacity) && inputs > capacity)
+      throw new ApiError(
+        'ENGINE_RESTART_REQUIRED',
+        409,
+        'Arrêtez le moteur avant de modifier le nombre de canaux ouverts.',
+      );
     const routing = (s) => s.sources.map(({ id, name, inputs }) => ({ id, name, inputs }));
     const portsChanged =
       !isDeepStrictEqual(routing(session), routing(this.#host.session())) ||
@@ -125,10 +129,7 @@ export class MutationTransaction {
         for (const chain of vstChains(this.#host.session())) {
           const next = nextChains.get(chain.sourceId);
           const rebuilt =
-            replaceAllSources ||
-            !next ||
-            next.lane?.id !== chain.lane?.id ||
-            laneSplitterCode(session, this.#host.session(), false, chain.lane.id).includes('~mxLaneInstall.');
+            replaceAllSources || !next || next.lane?.id !== chain.lane?.id || installedLanes.has(chain.lane.id);
           for (const record of ctx.vst.list(chain.sourceId)) {
             const index = next?.steps.findIndex((s) => s.id === record.instanceId) ?? -1;
             const oldIndex = chain.steps.findIndex((s) => s.id === record.instanceId);
@@ -187,8 +188,8 @@ export class MutationTransaction {
         if (dispatched && this.#host.ctx() === ctx) {
           const restore = [
             rollbackCode,
-            restoreSessionCode(this.#host.session(), session, this.#host.meterIds(), ctx.viz),
-            variantSessionCode(this.#host.session(), session),
+            restoreSessionCode(this.#host.session(), session, this.#host.meterIds(), ctx.viz, replaceAllSources),
+            variantSessionCode(this.#host.session(), session, replaceAllSources),
             laneVstOrderCode(this.#host.session(), session),
             laneSendCode(this.#host.session(), session),
             laneSplitterCode(this.#host.session(), session, replaceAllSources),

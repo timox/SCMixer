@@ -403,6 +403,7 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [])
     '(',
     `var dir = ${sc(engineDir)}, out = ${sc(outDir)};`,
     'var natives = IdentityDictionary.new, write, played;',
+    'try {',
     '~mxPortableValues = ();',
     '(dir +/+ "graph.scd").load;',
     'played = { |name, def|',
@@ -421,23 +422,46 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [])
     '};',
   ];
   const widths = new Set();
+  const laneNames = new Set();
+  const playedWidths = new Set(playedDir ? laneWidths : []);
   defs.forEach((d) => {
     if (!d || typeof d.name !== 'string' || !Number.isInteger(d.width) || d.width < 1 || d.width > 16)
       fail('SynthDef portable invalide.');
-    if (!d.variant) widths.add(d.width);
+    if (!d.variant) {
+      if (!NATIVE_DEF.test(d.name)) fail('Nom de SynthDef portable inconnu : ' + d.name);
+      if (!d.name.startsWith('mx_output_') && !d.name.endsWith('_' + d.width))
+        fail('Largeur incohérente de SynthDef : ' + d.name);
+      if (d.name.startsWith('mx_lane')) laneNames.add(d.name);
+      else if (!d.name.startsWith('mx_output_')) widths.add(d.width);
+    }
   });
-  for (const w of widths)
+  for (const w of widths) lines.push(`~mxBuildSourceDefs.(${w}).do { |def| natives[def.name.asSymbol] = def };`);
+  for (const w of playedWidths) {
+    if (!Number.isInteger(w) || w < 1 || w > 16) fail('Largeur de couloir portable invalide.');
+    for (const kind of ['laneTap', 'laneSum', 'laneSelect']) laneNames.add(`mx_${kind}_${w}`);
+  }
+  // Catalogue unique : ne construire que les opérations de couloir utilisées, y compris les sondes jouées.
+  for (const w of new Set([...laneNames].map((name) => Number(name.split('_').at(-1))))) {
+    const kinds = [...laneNames].filter((name) => name.endsWith('_' + w));
     lines.push(
-      `(~mxBuildSourceDefs.(${w}) ++ ~mxLaneDefs.(${w}) ++ [~mxLaneClipDef.(${w}, false), ~mxLaneClipDef.(${w}, true)]).do { |def| natives[def.name.asSymbol] = def };`,
+      `~mxLaneFactories.(${w}).do { |entry| var name = ~mxDefName.(entry[0],${w}); if([${kinds.map((name) => '\\' + name).join(', ')}].includes(name)) { natives[name] = entry[1].value } };`,
     );
-  lines.push('~mxBuildOutputDefs.(false).do { |def| natives[def.name.asSymbol] = def };');
+    for (const [kind, twice] of [
+      ['laneClip', false],
+      ['laneClip2x', true],
+    ]) {
+      const name = `mx_${kind}_${w}`;
+      if (laneNames.has(name)) lines.push(`natives[\\${name}] = ~mxLaneClipDef.(${w}, ${twice});`);
+    }
+  }
+  if (defs.some((d) => !d.variant && d.name.startsWith('mx_output_')))
+    lines.push('~mxBuildOutputDefs.(false).do { |def| natives[def.name.asSymbol] = def };');
   defs.forEach((d, index) => {
     const values = toValues(d.fixed);
     if (d.variant) {
       const code = buildVariant(d.variant, d.width);
       lines.push(`write.(${index}, ${code}, ${values});`);
     } else {
-      if (!NATIVE_DEF.test(d.name)) fail('Nom de SynthDef portable inconnu : ' + d.name);
       lines.push(
         `if(natives[\\${d.name}].isNil) { Error(${sc('SynthDef inconnue : ' + d.name)}).throw };`,
         `write.(${index}, natives[\\${d.name}], ${values});`,
@@ -446,16 +470,17 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [])
   });
   if (playedDir) {
     // Opérations que l'exécuteur C++ calcule lui-même : ici, les SynthDefs du moteur.
-    for (const w of new Set(laneWidths))
-      lines.push(
-        `~mxLaneDefs.(${w}).select { |def| ["laneTap", "laneSum", "laneSelect"].any { |kind| def.name.asString.contains(kind) } }.do { |def| played.(def.name.asString, def) };`,
-      );
+    for (const w of playedWidths)
+      for (const kind of ['laneTap', 'laneSum', 'laneSelect']) {
+        const name = `mx_${kind}_${w}`;
+        lines.push(`played.(${sc(name)}, natives[\\${name}]);`);
+      }
     // Mêmes tiers d'octave et même rythme que les sondes du portable compilé (Probe.h, Audio.cpp).
     lines.push(
       'played.("mx_laneSpectrum_2", ~mxLaneSpectrumDef.(2, Array.fill(31, { |i| 1000 * (2 ** ((i - 17) / 3)) }), 15, 48000, 64));',
     );
   }
-  lines.push('0.exit;', ')', '');
+  lines.push('0.exit;', '} { |error| error.reportError; 1.exit };', ')', '');
   return lines.join('\n');
 }
 

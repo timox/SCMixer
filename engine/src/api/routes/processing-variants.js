@@ -1,7 +1,7 @@
 import { VariantControls, VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffect } from '../../contract/sc-dsp.js';
-import { ownerLane } from '../../session/session-lanes.js';
+import { ownerLane, materialize } from '../../session/session-lanes.js';
 import { z } from 'zod';
 import { ApiError } from '../../contract/errors.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -143,12 +143,13 @@ export function registerProcessingVariantRoutes(api, engine, variants) {
       const { target, values, def } = parse(Values, req.body, 'Réglages de variante');
       const session = await engine.mutate((current) => {
         // La copie appliquée reste autonome même après suppression de la bibliothèque.
-        const lane = ownerLane(current, target.startsWith('src-') ? 'source' : 'output', target);
+        const next = structuredClone(current);
+        const lane = ownerLane(next, target.startsWith('src-') ? 'source' : 'output', target);
         const step = lane?.steps.find((s) => !s.custom && s.variant?.id === req.params.id);
         if (!step || (def && step.variant.def !== def))
           throw new ApiError('LANE_CHANGED', 409, 'La variante appliquée a changé.');
         setVariantValues(step, values);
-        return { session: current };
+        return { session: materialize(next, current) };
       });
       res.json(statePayload(engine, session));
     }),

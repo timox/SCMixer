@@ -5,6 +5,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { excitation, warmupFrames, impulseFrames } from './impulse-spectrum.js';
 import { computeServerOptions } from './server-options.js';
 
@@ -53,8 +54,13 @@ function waitForPackets(worker, packets, signal) {
   }).finally(() => worker.clear());
 }
 
-async function start(spec, bundledOnly) {
+async function start(spec) {
   const { sampleRate, blockSize, executable, buses, wires, memory } = spec;
+  // Même sélection explicite de modules que le moteur audio. Aucun rechargement sans -U.
+  const standard = standardPlugins(executable);
+  if (!standard || !(await fs.stat(standard).catch(() => null))?.isDirectory())
+    throw Error('Répertoire des UGens standard indisponible : ' + standard);
+  const plugins = [standard, fileURLToPath(new URL('../../sc/plugins', import.meta.url))].join(path.delimiter);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-response-'));
   const input = path.join(dir, 'input.wav'),
     file = path.join(dir, 'output.raw');
@@ -69,14 +75,6 @@ async function start(spec, bundledOnly) {
     repeated.writeUInt32LE(repeated.length - 44, 40);
     for (let i = 0; i < slots; i++) wave.copy(repeated, 44 + i * stride * 8, 44);
     await fs.writeFile(input, repeated);
-    const plugins = standardPlugins(executable);
-    const bundled =
-      bundledOnly &&
-      plugins &&
-      (await fs.stat(plugins).then(
-        (s) => s.isDirectory(),
-        () => false,
-      ));
     // scsynth opens a named score in binary mode. On Windows stdin treats byte 0x1a as EOF.
     const scorePath = streaming ? '\\\\.\\pipe\\scmixer-response-' + randomUUID() : '_';
     let connected;
@@ -91,7 +89,8 @@ async function start(spec, bundledOnly) {
     child = spawn(
       executable,
       [
-        ...(bundled ? ['-U', plugins] : []),
+        '-U',
+        plugins,
         '-i',
         '2',
         '-o',
@@ -124,7 +123,6 @@ async function start(spec, bundledOnly) {
       file,
       child,
       stream: child.stdin,
-      bundled,
       index: 0,
       stride,
       wave,
@@ -286,7 +284,7 @@ export function createImpulseRenderer() {
       spec.memory > capacity.memory ||
       spec.buses > capacity.buses
     )
-      return start(spec, true);
+      return start(spec);
     const ready = spare.ready;
     spare = null;
     return ready;
@@ -302,36 +300,19 @@ export function createImpulseRenderer() {
       const frames = (warmupFrames + impulseFrames) * (output ? 2 : 1);
       if ((await prepare(score, (frames + blockSize) / sampleRate)) !== 'ok') throw Error('Partition non confirmée.');
       const bytes = await fs.readFile(score);
-      let result = worker,
-        wave;
-      try {
-        wave = await run(worker, spec, bytes, output, signal);
-      } catch (error) {
-        if (signal?.aborted || !worker.bundled || !missingUGen.test(error.log)) throw error;
-        // The score references SynthDefs in the first worker's private directory.
-        const fallback = start(spec, false);
-        try {
-          result = await fallback;
-          wave = await run(result, spec, bytes, output, signal);
-        } catch (cause) {
-          await release(fallback);
-          throw cause;
-        }
-        await release(ready);
-        ready = fallback;
-      }
+      const wave = await run(worker, spec, bytes, output, signal);
       signal?.throwIfAborted();
       if (streaming) {
-        if (result.index === slots / 2) {
-          result.next = start(result.spec, result.bundled);
-          result.next.catch(() => {});
+        if (worker.index === slots / 2) {
+          worker.next = start(worker.spec);
+          worker.next.catch(() => {});
         }
-        if (result.index < slots) {
-          put(result.spec, ready);
+        if (worker.index < slots) {
+          put(worker.spec, ready);
           ready = null;
         } else {
-          put(result.spec, result.next);
-          result.next = null;
+          put(worker.spec, worker.next);
+          worker.next = null;
         }
       }
       return wave;
@@ -342,7 +323,7 @@ export function createImpulseRenderer() {
   render.warm = async (settings) => {
     if (!streaming) return;
     const spec = specification(settings),
-      ready = start(spec, true);
+      ready = start(spec);
     put(spec, ready);
     try {
       await ready;

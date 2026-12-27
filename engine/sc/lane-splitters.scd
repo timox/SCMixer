@@ -1,6 +1,7 @@
 // Construites à la demande : un raccord et une somme binaires se composent pour 2 à 6 bandes.
-~mxLaneDefs = { |width|
+~mxLaneFactories = { |width|
   [
+    [\laneSplit, {
     // dsp:begin mx_laneSplit_{width}
     SynthDef(~mxDefName.(\laneSplit,width), { |bus,low,high,hz|
       var input = ~mxIn.(bus,width);
@@ -10,18 +11,24 @@
         ReplaceOut.ar(low, lowSig);
         ReplaceOut.ar(high, highSig);
       };
-    }),
+    })
     // dsp:end mx_laneSplit_{width}
+    }],
+    [\lanePhase, {
     // dsp:begin mx_lanePhase_{width}
     SynthDef(~mxDefName.(\lanePhase,width), { |bus,hz|
       ~mxReplaceOut.(bus,BAllPass.ar(~mxIn.(bus,width),hz,2.sqrt))
-    }),
+    })
     // dsp:end mx_lanePhase_{width}
+    }],
+    [\laneSum, {
     // dsp:begin mx_laneSum_{width}
     SynthDef(~mxDefName.(\laneSum,width), { |bus,left,right,leftGain=1,rightGain=1|
       ReplaceOut.ar(bus,(In.ar(left,width)*leftGain) + (In.ar(right,width)*rightGain))
-    }),
+    })
     // dsp:end mx_laneSum_{width}
+    }],
+    [\laneTap, {
     // dsp:begin mx_laneTap_{width}
     SynthDef(~mxDefName.(\laneTap,width), { |bus,left|
       var input = In.ar(bus,width).asArray;
@@ -36,14 +43,18 @@
         })
       } { input };
       ReplaceOut.ar(left,output)
-    }),
+    })
     // dsp:end mx_laneTap_{width}
+    }],
+    [\laneSelect, {
     // dsp:begin mx_laneSelect_{width}
     SynthDef(~mxDefName.(\laneSelect,width), { |bus,left,selectedB=0|
       var a = In.ar(bus,width), b = In.ar(left,width);
       ReplaceOut.ar(bus,a + ((b-a) * VarLag.kr(selectedB,0.02,warp:\linear)))
-    }),
+    })
     // dsp:end mx_laneSelect_{width}
+    }],
+    [\laneTone, {
     // dsp:begin mx_laneTone_{width}
     SynthDef(~mxDefName.(\laneTone,width), { |bus,frequency=1000,replace=0,fade=0,emitting=0|
       var input = ~mxIn.(bus,width);
@@ -52,22 +63,29 @@
       var gains = gates + ((smooth-gates) * fade);
       var tone = SinOsc.ar(frequency,0,(-30).dbamp);
       ~mxReplaceOut.(bus,(input * (1-gains[1])) + (tone * gains[0]))
-    }),
+    })
     // dsp:end mx_laneTone_{width}
+    }],
+    [\laneRecord, {
     // dsp:begin mx_laneRecord_{width}
     // Enregistreur de fichier : écrit le signal du bus dans le fichier WAV ouvert sur `buf`, sans rien écrire
     // sur le bus. Le nœud reste suspendu tant qu'aucun enregistrement n'est démarré.
     SynthDef(~mxDefName.(\laneRecord,width), { |bus,buf|
       DiskOut.ar(buf,In.ar(bus,width))
-    }),
+    })
     // dsp:end mx_laneRecord_{width}
+    }],
+    [\laneMeter, {
     // dsp:begin mx_laneMeter_{width}
     SynthDef(~mxDefName.(\laneMeter,width), { |bus|
       SendPeakRMS.kr(In.ar(bus,width),10,0.25,'/mx/lane-meter',-1)
     })
     // dsp:end mx_laneMeter_{width}
+    }]
   ]
 };
+// Même catalogue pour l'introspection et l'export hors serveur.
+~mxLaneDefs = { |width| ~mxLaneFactories.(width).collect { |entry| entry[1].value } };
 // dsp:begin mxLaneClip
 // Deux phases de la même non-linéarité, sans modifier la fréquence du serveur.
 ~mxLaneClipDef = { |width, twice|
@@ -131,21 +149,21 @@
 // dsp:end mxLaneFile
 // Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name) ; échoue si le fichier est illisible.
 ~mxLaneFileCue = { |path, width|
-  var server = ~mxServer, file = SoundFile.openRead(path), channels, def, buffer;
+  var server = ~mxServer, file = SoundFile.openRead(path), channels, name, added, buffer;
   if(file.isNil) { Error("Fichier audio illisible (WAV, AIFF ou FLAC attendu) : " ++ path).throw };
   channels = file.numChannels; file.close;
   if(channels < 1) { Error("Fichier audio sans canal : " ++ path).throw };
-  def = ~mxLaneFileDef.(width, channels);
-  // Une source fichier peut ouvrir un lecteur avant tout programme de couloir.
-  if(~mxLaneLoadedWidths.isNil) { ~mxLaneLoadedWidths = Set.new };
-  if(~mxLaneLoadedWidths.includes(def.name).not) {
-    def.add; ~mxSync.(server);
-    if(~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw };
-    ~mxLaneLoadedWidths.add(def.name);
+  name = ~mxDefName.(("laneFile" ++ channels).asSymbol, width);
+  added = ~mxLoadDefs.([[name, { ~mxLaneFileDef.(width, channels) }]]);
+  // La création d'une source fichier ne relit pas son nœud : confirmer la première définition seulement.
+  if(added.notEmpty) {
+    try {
+      if(~mxSynthDefLoaded.(server,name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw }
+    } { |error| ~mxForgetDefs.(added); error.throw };
   };
   buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
   ~mxSync.(server);
-  (buffer: buffer, name: def.name, channels: channels)
+  (buffer: buffer, name: name, channels: channels)
 };
 // Tampons de lecture : fermés et libérés après la libération des nœuds qui les lisent.
 ~mxLaneFileRelease = { |buffers|
@@ -339,14 +357,14 @@
   }
 };
 
-~mxLaneInstall = { |scope,id,plan|
+~mxLaneInstall = { |scope,id,plan,variants|
   var server = ~mxServer, owner = switch(scope.asSymbol,
     \source,{ ~mxSource.(id) }, \output,{ ~mxOutputs[id.asSymbol] }, \bus,{ ~mxLaneBuses[id] });
   var width = owner[\width] ? 2, group = owner[\group] ?? { ~mxOutputGroup };
   var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new,buffers:List.new,files:Dictionary.new);
   var entries = Dictionary.new, anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
   var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
-  var tree, prepare = List.new, switched = false;
+  var tree, prepare = List.new, switched = false, added = [], confirmed = false, dispatched = false;
   // Enregistreurs en cours dans l'ancien programme : le même nœud DiskOut est déplacé dans le nouveau, pour
   // que le fichier continue sans coupure. Il ne fait pas partie des nœuds suspendus ou libérés à la bascule.
   // Seuls les enregistreurs encore présents dans le nouveau plan sont repris ; les autres sont suspendus et
@@ -368,26 +386,21 @@
   program[\records] = Dictionary.new;
   try {
     if(plan[\blocks].notEmpty) {
-      ~mxEnsureWidth.(width);
-      if(~mxLaneLoadedWidths.isNil) { ~mxLaneLoadedWidths = Set.new };
-      if(~mxLaneLoadedWidths.includes(width).not) {
-        var defs = ~mxLaneDefs.(width);
-        defs.do(_.add);
-        ~mxSync.(server);
-        if(defs.any { |def| ~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not }) {
-          Error("SynthDef de couloir absente dans scsynth").throw
-        };
-        ~mxLaneLoadedWidths.add(width);
-      }
-    };
-    // Ne construire que les versions réellement employées par le programme.
-    plan[\blocks].collect { |block| block[\ops].collect { |op| op[\kind].asSymbol } }.flat.asSet.do { |kind|
-      if([\laneClip,\laneClip2x].includes(kind) and: { ~mxLaneLoadedWidths.includes(~mxDefName.(kind,width)).not }) {
-        var def = ~mxLaneClipDef.(width,kind == \laneClip2x);
-        def.add; ~mxSync.(server);
-        if(~mxSynthDefLoaded.(server,def.name,~mxSynthDefTimeout).not) { Error("Écrêteur absent dans scsynth").throw };
-        ~mxLaneLoadedWidths.add(def.name);
-      }
+      var kinds = plan[\blocks].collect { |block|
+        block[\ops].select { |op| op[\definition].isNil }.collect { |op| op[\kind].asSymbol }
+      }.flat.asSet;
+      var factories = ~mxLaneFactories.(width).select { |entry| kinds.includes(entry[0]) }
+        .collect { |entry| [~mxDefName.(entry[0],width), entry[1]] };
+      if(kinds.includes(\laneClip)) {
+        factories = factories.add([~mxDefName.(\laneClip,width), { ~mxLaneClipDef.(width,false) }])
+      };
+      if(kinds.includes(\laneClip2x)) {
+        factories = factories.add([~mxDefName.(\laneClip2x,width), { ~mxLaneClipDef.(width,true) }])
+      };
+      // Les autres traitements natifs viennent de la banque source déjà chargée par la source.
+      if(kinds.any { |kind| kind.asString.beginsWith("lane").not }) { ~mxEnsureWidth.(width) };
+      // Les vrais nœuds candidats seront vérifiés ensemble ci-dessous : aucune instanciation de test.
+      added = ~mxLoadDefs.(factories ++ (variants ? []));
     };
     // Lecteurs de fichier : tampon ouvert et SynthDef à la largeur du fichier, avant la création des nœuds.
     plan[\blocks].do { |block| block[\ops].do { |op|
@@ -453,7 +466,10 @@
       }
     };
     // Les candidats sont suspendus jusqu'à confirmation de leur identité et de leur place.
-    tree = query.(prepare.asArray);
+    if(prepare.notEmpty) {
+      dispatched = true;
+      tree = query.(prepare.asArray);
+    };
     builds.do { |row|
       var i = tree.detectIndex { |item| item[0] == row[0].nodeID };
       var j = tree.detectIndex { |item| item[0] == row[2].nodeID };
@@ -461,7 +477,9 @@
         Error("Nœud de couloir non confirmé : " ++ row[1]).throw
       }
     };
+    confirmed = true;
     // Déplacements dans l'ordre inverse : le successeur d'un enregistreur repris est déjà à sa place.
+    dispatched = true;
     tree = query.(oldNodes.collect(_.runMsg(false)).asArray
       ++ moves.reverse.collect { |move| [['/n_before', move[\node].nodeID, (move[\successor] ?? { move[\target] }).nodeID],
         ['/n_set', move[\node].nodeID, \bus, move[\bus]]] }.flatten(1).asArray
@@ -486,11 +504,15 @@
       if([\dyn,\inputCompressor,\laneClip,\laneClip2x].includes(info[\kind])) { ~mxLaneGainTargets[node] = info[\step] };
     };
   } { |error|
+    if(confirmed.not) { ~mxForgetDefs.(added) };
     if(switched.not) {
       // Un enregistreur repris retrouve son bus d'origine si la bascule n'a pas abouti.
-      query.(moves.collect { |move| ['/n_set', move[\node].nodeID, \bus, move[\oldBus]] }.asArray
-        ++ program[\nodes].collect(_.freeMsg).asArray
-        ++ oldNodes.reject { |n| oldIdle.includes(n) }.collect(_.runMsg(true)).asArray);
+      // Avant le premier envoi de nœuds, le serveur n'a rien à rétablir.
+      if(dispatched) {
+        query.(moves.collect { |move| ['/n_set', move[\node].nodeID, \bus, move[\oldBus]] }.asArray
+          ++ program[\nodes].collect(_.freeMsg).asArray
+          ++ oldNodes.reject { |n| oldIdle.includes(n) }.collect(_.runMsg(true)).asArray)
+      };
       ~mxLaneForget.(program)
     };
     error.throw;

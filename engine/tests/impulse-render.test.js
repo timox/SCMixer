@@ -559,6 +559,13 @@ test('flux NRT autonome : 35 partitions, données binaires, relève et refus SC'
       times[32].toFixed(1),
   );
   await assert.rejects(render(score(synth('mxAbsentFromCapturedScore'))), /SynthDef|FAILURE IN SERVER/);
+  // UGen inconnu : le rendu doit échouer sur le jeu de modules sélectionné, pas redémarrer sans -U.
+  const unknown = Buffer.from(load);
+  const position = unknown.indexOf(Buffer.from('Out'));
+  assert.ok(position >= 0);
+  unknown.write('ZZZ', position);
+  await assert.rejects(render(score(unknown, synth('mxNrtWire'))), /UGen ZZZ|unknown UGen|SynthDef|FAILURE IN SERVER/i);
+
   const recovered = responsePoints(await render(score(load, synth('mxNrtWire'))), sampleRate, true, 32);
   assert.ok(recovered.every((p) => Math.abs(p.mid) < 0.001 && Math.abs(p.side) < 0.001));
 });

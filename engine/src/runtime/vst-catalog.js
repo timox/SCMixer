@@ -248,10 +248,17 @@ export class VstCatalog {
   }
 
   /** Disposition apprise d'un refus de SuperCollider : publiée dans le catalogue et gardée dans l'inventaire. */
-  learnLayout(location, layout) {
-    const effect = this.effects.find((entry) => key(entry.path) === key(location));
-    if (!effect || JSON.stringify(effect.layout) === JSON.stringify(layout)) return;
-    effect.layout = layout;
+  learnLayout(location, layout, discovered) {
+    if (this.blocked(location)) return;
+    let entry = this.effects.find((candidate) => key(candidate.path) === key(location));
+    if (!entry) {
+      // Une insertion par chemin peut découvrir un module avant le premier inventaire.
+      if (!discovered) return;
+      entry = { ...discovered };
+      this.effects.push(entry);
+    }
+    if (JSON.stringify(entry.layout) === JSON.stringify(layout)) return;
+    entry.layout = layout;
     this.saveCache();
     this.changed();
   }

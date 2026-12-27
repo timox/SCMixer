@@ -151,20 +151,7 @@ export class VstInserts {
     this.opening.add(record);
     this.publish(record, 'opening');
     try {
-      try {
-        await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
-      } catch (error) {
-        // Effet plus étroit que la source : disposition apprise, puis réouverture sur les canaux choisis.
-        const layout = error.message.includes('VST3_LAYOUT') ? parseVstLayout(error.message) : null;
-        if (!layout || known) throw error;
-        const { width, ...io } = layout;
-        this.catalog.learnLayout?.(resolved, io);
-        if (needsChoice(io) || !vstLayoutFits(io, routeWidth ?? width, firstChannel) || record.status !== 'opening')
-          throw error;
-        record.pluginWidth = io.inputs[0];
-        record.generation = nextGeneration++;
-        await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
-      }
+      await this.attach(record, revision, sameClass ? saved.plugin : undefined, anchor);
       if (this.closed || !['opening', 'unresponsive'].includes(record.status))
         throw new Error('Ouverture interrompue.');
       if (record.status === 'opening') this.publish(record, 'active');
@@ -178,10 +165,17 @@ export class VstInserts {
         const layout = parseVstLayout(error.message);
         if (!layout) throw new ApiError('VST3_LAYOUT', 409, error.message);
         const { width, ...io } = layout;
-        this.catalog.learnLayout?.(resolved, io);
+        if (!revision.aborted) this.catalog.learnLayout?.(resolved, io, effect);
         if (needsChoice(io)) throw pairError();
+        if (vstLayoutFits(io, routeWidth ?? width, firstChannel))
+          throw new ApiError(
+            'VST3_LAYOUT',
+            409,
+            `${effect.name} : disposition découverte (${io.inputs[0]} canaux). Relancez explicitement l’insertion.`,
+          );
         throw new ApiError('VST3_LAYOUT', 409, vstLayoutProblem(effect.name, io, routeWidth ?? width));
       }
+      if (error instanceof ApiError) throw error;
       throw new ApiError('SC_COMMAND_FAILED', 502, `Ouverture VST3 : ${error.message}`);
     } finally {
       this.opening.delete(record);
@@ -194,7 +188,7 @@ export class VstInserts {
       .map((value) => JSON.stringify(value))
       .join(',');
     if (this.closed || !['opening', 'unresponsive'].includes(record.status)) throw new Error('Ouverture interrompue.');
-    if (revision.aborted) await this.catalog.resolve(pluginPath);
+    if (revision.aborted) throw new ApiError('ENGINE_BUSY', 409, 'Le catalogue VST3 a changé pendant l’insertion.');
     this.openCommands.add(record);
     const run = (file) =>
       this.run(

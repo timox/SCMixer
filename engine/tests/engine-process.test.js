@@ -10,7 +10,7 @@ import path from 'node:path';
 import { EngineProcess } from '../src/runtime/engine-process.js';
 import { ProcessRegistry } from '../src/runtime/process-registry.js';
 import { SessionStore } from '../src/session/session-store.js';
-import { addSource, setOutputStage, setSourceStage } from '../src/session/session-model.js';
+import { addSource, removeSource, patchSource, setOutputStage, setSourceStage } from '../src/session/session-model.js';
 import { ApiError } from '../src/contract/errors.js';
 import { defaultOutput } from '../src/contract/schemas.js';
 import { fakeTimoxVasio } from './helpers/api-harness.js';
@@ -324,7 +324,7 @@ test('mutate valide, enregistre puis émet session ; meterIds alloués et libér
   assert.equal(store.load().sources.length, 1);
   assert.equal(events.length, 1);
   assert.equal(events[0].session.sources.length, 1);
-  await engine.mutate((s) => ({ session: { ...s, sources: [] }, code: 'rm' }));
+  await engine.mutate((s) => ({ session: removeSource(s, id), code: 'rm' }));
   assert.equal(engine.resolveSourceId(0), undefined);
   await engine.mutate((s, { meterIdFor }) => {
     const r = addSource(s, { name: 'B', firstChannel: 1, width: 2 });
@@ -795,8 +795,7 @@ test('persisted DSP controls and names refresh metadata without activation; refu
     assert.equal(updates.length, 1);
     assert.equal(updates[0].pid, 7003);
     await engine.mutate((session) => {
-      session.sources[0].name = 'Renamed';
-      return { session, code: '' };
+      return { session: patchSource(session, session.sources[0].id, { name: 'Renamed' }), code: '' };
     });
     assert.equal(updates.length, 2);
     assert.equal(updates[1].session.sources[0].name, 'Renamed');
@@ -814,7 +813,7 @@ test('persisted DSP controls and names refresh metadata without activation; refu
   }
 });
 
-test('configuration confirmée sans son : seules les routes attendent la reprise ASIO', async (t) => {
+test('publication envoyée : seules les routes attendent les buffers ASIO', async (t) => {
   let applied = 0;
   const timoxVasio = Object.assign(new EventEmitter(), fakeTimoxVasio(), {
     routesReady: false,
@@ -829,7 +828,7 @@ test('configuration confirmée sans son : seules les routes attendent la reprise
   await engine.start();
   assert.equal(applied, 0);
   timoxVasio.routesReady = true;
-  timoxVasio.emit('routingActive');
+  timoxVasio.emit('routingReady');
   await new Promise(setImmediate);
   assert.equal(applied, 1);
 });

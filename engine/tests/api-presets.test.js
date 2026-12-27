@@ -1181,7 +1181,9 @@ test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à tradui
   assert.match(script, /"C:\/b" \+\/\+ name/);
   assert.match(script, /mxPlayed: true/);
   assert.match(script, /mx_laneSpectrum_2/);
-  assert.equal(script.match(/~mxLaneDefs\.\([12]\)\.select/g).length, 2);
+  assert.equal(script.match(/~mxLaneFactories\.\([12]\)/g).length, 2);
+  assert.doesNotMatch(script, /~mxLaneDefs\./);
+  assert.match(script, /played\.\("mx_laneTap_2", natives\[\\mx_laneTap_2\]\)/);
 });
 
 test('Valeurs figées : états, Cue, sourdines et niveaux des branches écrits dans une copie du graphe', () => {
