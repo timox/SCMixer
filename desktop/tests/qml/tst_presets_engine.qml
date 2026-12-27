@@ -45,6 +45,8 @@ Item {
         function saveMixer(name,id) { mixerId = id; modelName = name; return 9 }
         function save(name) { return 7 }
         function saveModel(name, dj) { modelName = name; decks = dj; return 8 }
+        property var vstRequest: ({})
+        function saveVst3(name, width, effects) { vstRequest = {name:name, width:width, effects:effects}; return 10 }
         function load(id) { loaded = id }
         function refresh() {}
     }
@@ -235,6 +237,32 @@ Item {
             verify(!presetModel.decks);
             compare(presetModel.modelName, "Soirée");
             compare(presetModel.loaded, "");
+        }
+
+        function test_vst3CreationUsesFilteredLibrary() {
+            const target = child(presets, "model-delivery-target")
+            const field = child(presets, "field-preset-name")
+            presets.parameters = {source:{lp:{scDsp:{
+                warm:{name:"Warm Channel",variantId:"warm",vst3:true},
+                file:{name:"FilePlayer",variantId:"file"}
+            }}}}
+            try {
+                target.currentIndex = 1
+                field.text = "Warm"
+                const library = child(presets, "vst3-dsp-library")
+                compare(library.count, 1)
+                library.currentIndex = 0
+                child(presets, "vst3-add-dsp").clicked()
+                child(presets, "create-vst3-model").clicked()
+                compare(presetModel.vstRequest.name, "Warm")
+                compare(presetModel.vstRequest.width, 2)
+                compare(presetModel.vstRequest.effects, ["warm"])
+            } finally {
+                presets.vstChain = []
+                presets.parameters = ({})
+                target.currentIndex = 0
+                field.clear()
+            }
         }
 
         function test_optimiserSansAppliquer() {

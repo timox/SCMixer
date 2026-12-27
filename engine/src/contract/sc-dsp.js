@@ -44,8 +44,10 @@ export function effectCategory(id) {
   return id && catalog.effects.find((effect) => 'variant-' + effect.uuid === id)?.category;
 }
 
-export function laneEffect(id) {
-  const match = entries.find((entry) => entry.id === id);
+export function laneEffect(id, deliveryTarget) {
+  const match = entries.find(
+    (entry, i) => entry.id === id && (deliveryTarget !== 'vst3' || catalog.effects[i].vst3 === true),
+  );
   return match && structuredClone(match);
 }
 
@@ -184,6 +186,7 @@ export const scDspSheets = Object.fromEntries(
         summary: entry.note,
         label: entry.name,
         category: effect.category,
+        ...(effect.vst3 === true && { vst3: true }),
         parameters: effect.parameters,
         functions,
         calls,

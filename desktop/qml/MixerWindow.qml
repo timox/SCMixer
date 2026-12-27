@@ -751,6 +751,7 @@ FenetrePanneaux {
                     anchors.fill: parent
                     readProbes: () => traitements.modelProbes()
                     resource: win.presetsResource
+                    parameters: win.store.parameters
                     sources: win.store.sources
                     enabled: win.client.connected
                     running: win.store.engine.status === "running"

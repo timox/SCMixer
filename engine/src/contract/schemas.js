@@ -474,6 +474,12 @@ export const PresetCreate = z.union([
   z.strictObject({ name: name(), template: z.literal('session'), probes: ModelProbes.optional() }),
   z.strictObject({ name: name(), template: z.literal('fourStereo').optional() }),
   z.strictObject({ name: name(), template: z.literal('pairStrips'), sourceId: z.string().min(1) }),
+  z.strictObject({
+    name: name(),
+    template: z.literal('vst3'),
+    width: z.union([z.literal(1), z.literal(2)]),
+    effects: z.array(z.string().min(1)).min(1).max(256),
+  }),
 ]);
 
 /** Bancs de mesure : méthodes du banc EQ (bruit rose à la place de Master) et durée du banc compresseur. */

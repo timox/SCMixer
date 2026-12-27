@@ -123,21 +123,25 @@ export function canRouteChannels(lane, step) {
   );
 }
 /** Composition du schéma des couloirs à partir du contrat des instantanés de variante. */
-export function lanesSchema(variantSnapshot) {
-  const LaneStep = z.discriminatedUnion('type', [
-    z.strictObject({
-      ...base,
-      type: z.literal('processing'),
-      channels: LaneChannels.optional(),
-      inputFold: pairGain.optional(),
-      stage: id,
-      model: id,
-      variantId: id.optional(),
-      settings: z.record(z.string(), z.json()),
-      custom: z.literal(true).optional(),
-      scope: z.enum(['output', 'source']).optional(),
-      variant: variantSnapshot.optional(),
-    }),
+export function processingLaneStepSchema(variantSnapshot) {
+  return z.strictObject({
+    ...base,
+    type: z.literal('processing'),
+    channels: LaneChannels.optional(),
+    inputFold: pairGain.optional(),
+    stage: id,
+    model: id,
+    variantId: id.optional(),
+    settings: z.record(z.string(), z.json()),
+    custom: z.literal(true).optional(),
+    scope: z.enum(['output', 'source']).optional(),
+    variant: variantSnapshot.optional(),
+  });
+}
+
+export function laneStepSchema(variantSnapshot) {
+  return z.discriminatedUnion('type', [
+    processingLaneStepSchema(variantSnapshot),
     z.strictObject({
       ...base,
       type: z.literal('vst3'),
@@ -155,6 +159,10 @@ export function lanesSchema(variantSnapshot) {
     z.strictObject({ ...base, type: z.literal('sum'), splitterId: id }),
     z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
   ]);
+}
+
+export function lanesSchema(variantSnapshot) {
+  const LaneStep = laneStepSchema(variantSnapshot);
   const common = {
     id,
     name: id,

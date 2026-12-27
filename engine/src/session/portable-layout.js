@@ -437,7 +437,7 @@ function checkProbes(graph, style) {
     points.delete(-1);
     for (const point of points)
       if (
-        !(point === 256 && lane.kind !== 'source') &&
+        !(point === 256 && (lane.kind !== 'source' || graph.host)) &&
         !lane.bands?.some((b) => 256 + b.bus === point) &&
         (!lane.ops[point] || !measurable(lane.ops[point]))
       )
@@ -530,8 +530,10 @@ function tabLayout(graph, bricks) {
     if (lane.kind === 'output') outputs.push(key);
     else blocks[key] = { tab: add(lane.name) };
   }
-  const exit = add('Sortie');
-  for (const key of outputs) blocks[key] = { tab: exit };
+  if (!graph.host || outputs.length) {
+    const exit = add('Sortie');
+    for (const key of outputs) blocks[key] = { tab: exit };
+  }
   return { interface: { tabs, blocks, ...(input && { dsp: { input: { tab: entry } } }) } };
 }
 
@@ -543,6 +545,10 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
   if (Object.keys(layout.columnLabels ?? {}).some((key) => Number(key) >= inputs))
     fail('Un libellé de tranche ne correspond à aucune entrée.');
   const style = layout.interface ?? {};
+  if (graph.host && style.control !== undefined)
+    fail(
+      'VST3 : les ports et les contrôles MIDI/OSC autonomes ne sont pas disponibles ; utilisez les paramètres de l’hôte.',
+    );
   const blocks = blockKeys(graph);
   for (const [key, order] of Object.entries(style.stacks ?? {}))
     if (!blocks.has(key) || new Set(order).size !== order.length) fail('Ordre de tranche invalide : ' + key);

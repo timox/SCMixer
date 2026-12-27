@@ -21,8 +21,9 @@ function preview(session) {
   const lanes = session.lanes ?? [];
   return {
     columns: lanes
-      .filter((lane) => lane.kind === 'source')
+      .filter((lane) => lane.kind === 'source' || lane.kind === 'host')
       .map((lane) => {
+        if (lane.kind === 'host') return { name: lane.name, steps: chain(lane.steps, 'source') };
         const source = session.sources.find((s) => s.id === lane.sourceId);
         return {
           name: lane.name || source?.name || lane.id,
@@ -42,9 +43,11 @@ function preview(session) {
 export function portableReview(session) {
   const view = preview(session);
   const problems = [];
-  if (!session.outputDestinations) problems.push('Enregistrez comme modèle pour conserver les sorties.');
-  if (!['master', 'cue'].every((id) => session.lanes.some((l) => l.outputId === id)))
-    problems.push('Les sorties Master et Cue sont requises.');
+  if (session.deliveryTarget !== 'vst3') {
+    if (!session.outputDestinations) problems.push('Enregistrez comme modèle pour conserver les sorties.');
+    if (!['master', 'cue'].every((id) => session.lanes.some((l) => l.outputId === id)))
+      problems.push('Les sorties Master et Cue sont requises.');
+  }
   const graph = portableGraph(session);
   problems.push(...(graph.problems ?? []));
   if (problems.length) return { ...view, problems };
