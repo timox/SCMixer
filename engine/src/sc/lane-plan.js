@@ -40,58 +40,95 @@ function node(id, def, values, fixed, key) {
 /** Étages facultatifs d'une source : absents de scsynth quand `inserted` vaut false (couloir vide). */
 const SOURCE_OPTIONAL = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
 
-function sourceStageNodes(step) {
+function sourceStagePresent(step) {
+  return (
+    (!SOURCE_OPTIONAL.has(step.stage) || step.settings?.inserted !== false) &&
+    (!['hp', 'lp'].includes(step.stage) || step.settings?.inserted === true)
+  );
+}
+
+/** La prise et son gain interne partagent les mêmes réglages d'entrée. */
+export function sourceInputParts(values) {
+  const { gain, dcBlock = false, controlLag, ...read } = values;
+  return { input: { ...read, controlLag }, inputGain: { gain, dcBlock, controlLag } };
+}
+
+function sourceStageNode({ step, key }, input) {
   const values = SOURCE_OPTIONAL.has(step.stage)
     ? { ...step.settings, mxFirst: (step.channels?.first ?? 1) - 1, mxCount: step.channels?.width ?? 256 }
     : step.settings;
-  if (SOURCE_OPTIONAL.has(step.stage) && values.inserted === false) return [];
-  switch (step.stage) {
-    case 'input': {
-      const { gain, dcBlock = false, controlLag, ...read } = values;
-      return [
-        node(step.id + '/read', 'in', { ...read, controlLag }, {}, 'input'),
-        node(step.id + '/gain', 'inputGain', { gain, dcBlock, controlLag }, {}, 'inputGain'),
-      ];
+  switch (key) {
+    case 'input':
+    case 'inputGain': {
+      return key === 'input'
+        ? node(step.id + '/read', 'in', input.input, {}, key)
+        : node(step.id + '/gain', 'inputGain', input.inputGain, {}, key);
     }
     case 'eq':
-      return [node(step.id, eqKind(values), values, {}, 'eq')];
+      return node(step.id, eqKind(values), values, {}, key);
     case 'hp':
     case 'lp':
-      if (values.inserted !== true) return [];
-      return [node(step.id, step.stage + values.model, values, {}, step.stage)];
+      return node(step.id, step.stage + values.model, values, {}, key);
     case 'pitch':
-      return [node(step.id, 'pitch', values, { windowSize: values.windowSize }, 'pitch')];
-    case 'bandCompressor':
-      return [node(step.id, 'dyn', values, {}, 'dyn')];
+      return node(step.id, 'pitch', values, { windowSize: values.windowSize }, key);
     default:
-      return [node(step.id, step.stage, values, {}, step.stage)];
+      return node(step.id, key, values, {}, key);
   }
 }
 
-/**
- * Nœuds fixes d'une source, dans l'ordre d'exécution.
- * La lecture des entrées vient en tête, le gain d'entrée juste avant le premier étage fixe
- * qui n'est ni la prise ni un étage déplaçable (lissage, compresseur d'entrée).
- */
-export function sourceFixedPlan(lane) {
-  const nodes = [];
-  let gain = null;
+/** Ordre des nœuds fixes, y compris le gain interne. Il ne contient pas les réglages des traitements. */
+export function sourceFixedOrder(lane) {
+  const order = [];
+  let input;
   for (const step of lane.steps) {
     if (step.type !== 'processing' || step.custom) continue;
     if (step.stage === 'input') {
-      const [read, gainNode] = sourceStageNodes(step);
-      nodes.push(read);
-      gain = gainNode;
+      order.push({ step, key: 'input' });
+      input = step;
       continue;
     }
-    if (gain && !SOURCE_MOVABLE.has(step.stage)) {
-      nodes.push(gain);
-      gain = null;
+    if (input && !SOURCE_MOVABLE.has(step.stage)) {
+      order.push({ step: input, key: 'inputGain' });
+      input = undefined;
     }
-    nodes.push(...sourceStageNodes(step));
+    if (sourceStagePresent(step)) order.push({ step, key: step.stage === 'bandCompressor' ? 'dyn' : step.stage });
   }
-  if (gain) nodes.push(gain);
-  return nodes;
+  if (input) order.push({ step: input, key: 'inputGain' });
+  return order;
+}
+
+/** Nœuds fixes d'une source, dans l'ordre d'exécution. */
+export function sourceFixedPlan(lane) {
+  let input;
+  return sourceFixedOrder(lane).map((entry) => {
+    if (entry.key === 'input') input = sourceInputParts(entry.step.settings);
+    return sourceStageNode(entry, input);
+  });
+}
+
+/**
+ * Insérer les traitements du couloir (y compris les taps) avant le prochain nœud fixe
+ * effectivement présent. Le gain interne n'est pas une ancre éditable : il garde
+ * sa place dans l'ordre fixe, telle que l'exécute le graphe live.
+ */
+export function sourceRootOrder(lane, chain) {
+  const fixed = sourceFixedOrder(lane);
+  const anchors = new Map(fixed.filter(({ key }) => key !== 'inputGain').map(({ step, key }) => [step, key]));
+  const inserted = new Map();
+  let before;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const step = chain[i];
+    if (step.type === 'processing' && !step.custom) {
+      if (anchors.has(step)) before = anchors.get(step);
+      continue;
+    }
+    if (!inserted.has(before)) inserted.set(before, []);
+    inserted.get(before).push({ step, before });
+  }
+  return [
+    ...fixed.flatMap((entry) => [...(inserted.get(entry.key) ?? []).reverse(), entry]),
+    ...(inserted.get(undefined) ?? []).reverse(),
+  ];
 }
 
 /** Nœuds fixes d'une sortie : un nœud par traitement. */

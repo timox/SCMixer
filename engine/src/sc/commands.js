@@ -6,7 +6,7 @@ import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
 import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
-import { planDiff, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
+import { planDiff, sourceFixedOrder, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
 import { parseSpectrumPoint, rootLane } from '../contract/lanes.js';
 
 function laneSends(session, lane) {
@@ -396,10 +396,7 @@ export function laneProbeEntries(session, laneIds) {
     // Le gain se situe après les étages mobiles. S'ils sont présents, le point de
     // sortie d'Entrée précède ces traitements et ne doit pas déjà les inclure.
     if (key === 'input') {
-      const next = steps
-        .slice(index + 1)
-        .find((s) => s.type === 'processing' && !s.custom && s.settings?.inserted !== false);
-      if (!['smoothing', 'inputCompressor'].includes(next?.stage)) key = 'inputGain';
+      if (sourceFixedOrder(root)[1]?.key === 'inputGain') key = 'inputGain';
     }
     return [location(root, symbol(key))];
   });

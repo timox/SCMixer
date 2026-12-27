@@ -709,10 +709,14 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     vcfId = family('DJ VCF');
   assert.deepEqual(
     model.bricks.map(({ id }) => id),
-    [eqId, vcfId, 'input', 'mix', 'output.eq', 'output.mix'],
+    ['input', eqId, vcfId, 'mix', 'output.eq', 'output.mix'],
   );
-  assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.active', name: 'Actif', brick: 'switch' });
-  assert.ok(!model.bricks[1].params.some((p) => p.key === vcfId + '.enabled'));
+  assert.deepEqual(model.bricks.find((brick) => brick.id === vcfId).params[0], {
+    key: vcfId + '.active',
+    name: 'Actif',
+    brick: 'switch',
+  });
+  assert.ok(!model.bricks.find((brick) => brick.id === vcfId).params.some((p) => p.key === vcfId + '.enabled'));
   assert.equal(model.portableEq.controls.lowFreq.default, 200);
   // Un modèle sans maquette enregistrée : Entrée, un onglet par couloir, Sortie.
   const { interface: organized } = initial.layout;
@@ -736,7 +740,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     interface: {
       knob: 'ticks',
       theme: { name: 'Mer', font: 'Verdana', text: '#ffffff', surface: '#112233', track: '#334455', accent: '#55eeff' },
-      stacks: { s0: ['mix', 'step1'] },
+      stacks: { s0: ['mix', 'step2'] },
       fader: 'wide',
       probe: 'spectrum',
       tabs: ['Filtre'],
