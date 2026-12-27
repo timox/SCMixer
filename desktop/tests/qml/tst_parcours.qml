@@ -75,9 +75,14 @@ TestCase {
         api.connectionError = "Connexion refusée"
         api.connectionRequests = 0
         try {
-            const action = findChild(fenetre, "reconnect-api")
+            const barre = findChild(fenetre, "status-bar")
+            const action = findChild(barre, "reconnect-api")
             verify(action)
-            tryCompare(action, "visible", true)
+            tryVerify(() => action.visible && action.enabled && action.width > 0)
+            verify(waitForRendering(action))
+            const p = action.mapToItem(barre, 0, 0)
+            verify(p.x >= 0 && p.x + action.width <= barre.width)
+            verify(p.y >= 0 && p.y + action.height <= barre.height)
             mouseClick(action)
             compare(api.connectionRequests, 1)
             tryCompare(action, "visible", false)
