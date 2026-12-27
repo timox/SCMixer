@@ -1,7 +1,9 @@
+import { nativeFaustEffect } from '../contract/faust-dsp.js';
 import { STAGE_LABELS } from '../contract/descriptors.js';
 
 export function mixerStepLabel(step, kind) {
   return (
+    (step.type === 'faust' && nativeFaustEffect(step.effect)?.name) ||
     step.variant?.name ||
     step.plugin?.name ||
     STAGE_LABELS[kind]?.[step.stage] ||

@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "effects": [
+    {
+      "id": "faust.lowend",
+      "name": "Low End",
+      "category": "Dynamics",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "af7f1aac02a80eff5356ac36e030999cc2a702c2da1c6496b1022d29b77664e7",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "crossover",
+            "address": "/Low_End/crossover",
+            "min": 50,
+            "max": 300,
+            "default": 120,
+            "step": 1,
+            "unit": "Hz",
+            "scale": "log"
+          },
+          {
+            "id": "detectorAttack",
+            "address": "/Low_End/detectorAttack",
+            "min": 15,
+            "max": 100,
+            "default": 45,
+            "step": 1,
+            "unit": "ms",
+            "scale": "linear"
+          },
+          {
+            "id": "detectorRelease",
+            "address": "/Low_End/detectorRelease",
+            "min": 50,
+            "max": 300,
+            "default": 120,
+            "step": 1,
+            "unit": "ms",
+            "scale": "linear"
+          },
+          {
+            "id": "mix",
+            "address": "/Low_End/mix",
+            "min": 0,
+            "max": 100,
+            "default": 100,
+            "step": 1,
+            "unit": "%",
+            "scale": "linear"
+          },
+          {
+            "id": "punch",
+            "address": "/Low_End/punch",
+            "min": -6,
+            "max": 9,
+            "default": 0,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear"
+          },
+          {
+            "id": "ratio",
+            "address": "/Low_End/ratio",
+            "min": 1,
+            "max": 6,
+            "default": 1,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sustain",
+            "address": "/Low_End/sustain",
+            "min": -6,
+            "max": 6,
+            "default": 0,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear"
+          },
+          {
+            "id": "threshold",
+            "address": "/Low_End/threshold",
+            "min": -48,
+            "max": 0,
+            "default": -24,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear"
+          }
+        ]
+      },
+      "sourcePath": "LowEnd/LowEnd.dsp",
+      "source": "declare name \"Low End\";\ndeclare description \"Stereo-linked low-band envelope shaping with offline-calibrated profiles\";\nimport(\"stdfaust.lib\");\n\nsmooth = si.smoo;\ncutoff = hslider(\"crossover[unit:Hz][scale:log]\",120,50,300,1) : smooth : max(50);\npunch = hslider(\"punch[unit:dB]\",0,-6,9,0.1) : smooth;\nsustain = hslider(\"sustain[unit:dB]\",0,-6,6,0.1) : smooth;\nthreshold = hslider(\"threshold[unit:dB]\",-24,-48,0,0.1) : smooth;\nratio = hslider(\"ratio\",1,1,6,0.1) : smooth : max(1);\nattack = hslider(\"detectorAttack[unit:ms]\",45,15,100,1) : smooth : max(15);\nrelease = hslider(\"detectorRelease[unit:ms]\",120,50,300,1) : smooth : max(50);\nmix = hslider(\"mix[unit:%]\",100,0,100,1) : *(0.01) : smooth;\nmeterDb(x) = 20 * log10(max(1e-6,x));\nclamp(lo,hi,x) = max(lo,min(hi,x));\n\nshape(l,r) = l*g,r*g with {\n    peak = max(abs(l),abs(r));\n    fast = peak : an.amp_follower_ar(0.002,0.035);\n    slow = peak : an.amp_follower_ar(attack*0.001,release*0.001);\n    onset = clamp(0,1,(meterDb(fast)-meterDb(slow))/12);\n    // Suppress onset detection near silence.\n    activity = clamp(0,1,(meterDb(fast)+75)/20);\n    transient = onset*activity;\n    reduction = min(12,max(0,meterDb(slow)-threshold)*(1-1/ratio));\n    db = (punch*transient+sustain*(1-transient)-reduction) : si.smooth(ba.tau2pole(0.003));\n    g = 1+mix*(ba.db2linear(db)-1);\n};\n\nprocess = fi.crossover2LR4(cutoff),fi.crossover2LR4(cutoff)\n    : route(4,4,(1,1),(3,2),(2,3),(4,4))\n    : shape,_,_\n    : route(4,2,(1,1),(3,1),(2,2),(4,2));\n",
+      "profiles": {
+        "Tight Kick": {
+          "parameters": {
+            "crossover": 120,
+            "punch": 3,
+            "sustain": -3,
+            "threshold": -12,
+            "ratio": 2,
+            "detectorAttack": 45,
+            "detectorRelease": 120,
+            "mix": 100
+          },
+          "target_db": [
+            3,
+            -2,
+            -4
+          ],
+          "measured_db": [
+            2.175,
+            -2.143,
+            -4.02
+          ],
+          "rmse_db": 0.483
+        },
+        "Deep Bass": {
+          "parameters": {
+            "crossover": 100,
+            "punch": 0,
+            "sustain": 4,
+            "threshold": -12,
+            "ratio": 4,
+            "detectorAttack": 65,
+            "detectorRelease": 180,
+            "mix": 100
+          },
+          "target_db": [
+            0,
+            3,
+            0
+          ],
+          "measured_db": [
+            0.228,
+            3.292,
+            0.712
+          ],
+          "rmse_db": 0.463
+        },
+        "Acid": {
+          "parameters": {
+            "crossover": 180,
+            "punch": 3,
+            "sustain": 0,
+            "threshold": -12,
+            "ratio": 4,
+            "detectorAttack": 25,
+            "detectorRelease": 85,
+            "mix": 100
+          },
+          "target_db": [
+            2,
+            1,
+            -3
+          ],
+          "measured_db": [
+            1.997,
+            0.302,
+            -3.102
+          ],
+          "rmse_db": 0.407
+        },
+        "Punch & Sustain": {
+          "parameters": {
+            "crossover": 140,
+            "punch": 3,
+            "sustain": 2,
+            "threshold": -12,
+            "ratio": 2,
+            "detectorAttack": 65,
+            "detectorRelease": 150,
+            "mix": 100
+          },
+          "target_db": [
+            4,
+            2,
+            0
+          ],
+          "measured_db": [
+            2.885,
+            2.093,
+            0.152
+          ],
+          "rmse_db": 0.652
+        },
+        "Clean Low End": {
+          "parameters": {
+            "crossover": 120,
+            "punch": 0,
+            "sustain": 0,
+            "threshold": -12,
+            "ratio": 4,
+            "detectorAttack": 45,
+            "detectorRelease": 120,
+            "mix": 100
+          },
+          "target_db": [
+            0,
+            0,
+            -3
+          ],
+          "measured_db": [
+            0.0,
+            0.0,
+            -2.851
+          ],
+          "rmse_db": 0.086
+        },
+        "Warm Low End": {
+          "parameters": {
+            "crossover": 150,
+            "punch": 0,
+            "sustain": 2,
+            "threshold": -30,
+            "ratio": 1,
+            "detectorAttack": 80,
+            "detectorRelease": 200,
+            "mix": 100
+          },
+          "target_db": [
+            0,
+            2,
+            1
+          ],
+          "measured_db": [
+            0.055,
+            1.728,
+            1.7
+          ],
+          "rmse_db": 0.435
+        }
+      }
+    }
+  ]
+}

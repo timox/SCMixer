@@ -1435,3 +1435,46 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   assert.equal((await h.call('POST', '/api/presets/' + id + '/apply')).status, 400);
   assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), stateBefore);
 });
+
+test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const low = sheets.find((sheet) => sheet.id === 'faust.lowend');
+  assert.equal(low.engine, 'faust');
+  assert.equal(low.parameters.length, 8);
+  const volume = sheets.find((sheet) => sheet.id === 'scmixer.volume').variantId;
+  const effects = [{ id: low.id, profile: 'Tight Kick' }, volume, { id: low.id, profile: 'Deep Bass' }];
+  const request = { name: 'Low end', template: 'vst3', width: 2, effects };
+  assert.equal((await h.call('POST', '/api/presets', { ...request, width: 1 })).status, 400);
+  assert.equal(
+    (await h.call('POST', '/api/presets', { ...request, effects: [{ id: low.id, profile: 'unknown' }] })).status,
+    400,
+  );
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const url = '/api/models/' + created.body.id;
+  const result = await h.call('GET', url);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const model = result.body;
+  const ops = model.portable.lanes[0].ops;
+  assert.equal(ops.length, 3);
+  assert.equal(ops[0].def, ops[2].def);
+  assert.notDeepEqual(ops[0].args, ops[2].args);
+  assert.equal(ops[0].controls.length, 8);
+  assert.equal(model.portable.defs[ops[0].def].faust.id, low.id);
+  assert.match(model.portable.defs[ops[0].def].faust.sourceSha256, /^[0-9a-f]{64}$/);
+  const saved = await h.call('PUT', url + '/layout', {
+    revision: model.revision,
+    layoutRevision: '',
+    layout: model.proposal,
+    icon: '',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200);
+  assert.deepEqual(exported.body.graph, model.portable);
+});

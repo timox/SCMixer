@@ -478,7 +478,10 @@ export const PresetCreate = z.union([
     name: name(),
     template: z.literal('vst3'),
     width: z.union([z.literal(1), z.literal(2)]),
-    effects: z.array(z.string().min(1)).min(1).max(256),
+    effects: z
+      .array(z.union([z.string().min(1), z.strictObject({ id: z.string().min(1), profile: z.string().min(1) })]))
+      .min(1)
+      .max(256),
   }),
 ]);
 
