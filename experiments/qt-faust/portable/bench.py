@@ -1,7 +1,9 @@
 """Offline Windows benchmark for the four stereo DJ lanes, EQ and VCF on, Cue sends muted."""
-import json, os, struct, subprocess, time, wave
+import hashlib, json, os, platform, struct, subprocess, time, wave
 from pathlib import Path
 import numpy as np
+
+RATE, BLOCK, INPUTS, OUTPUTS, SEED, TRIALS = 48000, 64, 8, 4, 42, 6
 
 
 def string(s):
@@ -60,11 +62,22 @@ def controls(nodes):
             for op,key,value in items:
                 print(tick,op,key,value,file=f)
                 msgs+=osc('/n_set',nodes[op],key,value)
-            score+=packet(b'#bundle\0'+struct.pack('>Q',round((tick+.125)/750*2**32))+msgs)
+            score+=packet(b'#bundle\0'+struct.pack('>Q',round((tick+.125)/(RATE/BLOCK)*2**32))+msgs)
     return score
 
 
-def benchmark(exe, tools, graph, out, env, duration):
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def prepare_input(seconds):
+    pcm = np.random.default_rng(SEED).integers(-1800,1800,(RATE*seconds,INPUTS),dtype='<i2')
+    with wave.open('input.wav','wb') as f:
+        f.setparams((INPUTS,2,RATE,0,'NONE','NONE'))
+        f.writeframes(pcm.tobytes())
+
+
+def benchmark(tools, graph, out, duration, compile_commands):
     lang = Path(tools['sclang']).resolve()
     work = Path('win-bench/portable').resolve()
     defs = work / 'reference'
@@ -78,8 +91,20 @@ def benchmark(exe, tools, graph, out, env, duration):
     subprocess.run([lang, '-D', sc], cwd=lang.parent, check=True, timeout=90)
     for dsp in (work/'build/faust').glob('d*.dsp'):
         (out/'sources'/dsp.name).write_bytes(dsp.read_bytes())
+    prepare_input(duration)
+    manifest = dict(scope="offline-dj-headless", sampleRate=RATE, blockFrames=BLOCK,
+                    inputChannels=INPUTS, outputChannels=OUTPUTS, seconds=duration, seed=SEED,
+                    inputSha256=digest('input.wav'), trials=TRIALS,
+                    host=platform.platform(), cpu=platform.processor(), python=platform.python_version(),
+                    numpy=np.__version__, compiler=subprocess.check_output(
+                        ['g++','--version'],text=True,timeout=30).strip(),
+                    faust=subprocess.check_output([tools['faust'],'--version'],
+                                                  text=True,stderr=subprocess.STDOUT,timeout=30).strip(),
+                    binaries={name:dict(command=command, sha256=digest(name+'.exe'))
+                              for name,command in compile_commands.items()}, cases={})
     for mode in ('full','motion'):
-        run_case(lang, graph, defs, mode, out, duration)
+        manifest['cases'][mode] = run_case(lang, graph, defs, mode, out, duration)
+    (out/'benchmark.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
 
 
 def run_case(lang, graph, defs, mode, out, duration):
@@ -107,16 +132,12 @@ def run_case(lang, graph, defs, mode, out, duration):
     assert ident == (124 if mode=="noeq" else 126) and len(list(defs.glob('*.scsyndef'))) == 9
     results = []
     for seconds in (duration,):
-        pcm = np.random.default_rng(42).integers(-1800,1800,(48000*seconds,8),dtype='<i2')
-        with wave.open('input.wav','wb') as f:
-            f.setparams((8,2,48000,0,'NONE','NONE'))
-            f.writeframes(pcm.tobytes())
         Path('score.osc').write_bytes(packet(b'#bundle\0'+bytes(8)+nodes)+(controls(ids) if mode=="motion" else b"")+
             packet(b'#bundle\0'+struct.pack('>II',seconds,0)+osc('/c_set',0,0)))
-        commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i','8','-o','4','-z','64','-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
-                     'score.osc','input.wav','out.raw','48000','RAW','float'],
+        commands = {'scsynth':[lang.with_name('scsynth.exe'),'-i',str(INPUTS),'-o',str(OUTPUTS),'-z',str(BLOCK),'-Z','256','-U',lang.parent/'plugins','-w','2048','-m','131072','-N',
+                     'score.osc','input.wav','out.raw',str(RATE),'RAW','float'],
                     **{v:[Path(v+'.exe').resolve(),mode] for v in stages}}
-        for n in range(6):
+        for n in range(TRIALS):
             row = dict(mode=mode,seconds=seconds, trial=n)
             order = list(commands)
             for name in order[n%len(order):]+order[:n%len(order)]:
@@ -140,17 +161,21 @@ def run_case(lang, graph, defs, mode, out, duration):
                     Path(name+".raw").write_bytes(Path("portable.raw").read_bytes())
             print(row,flush=True)
             results.append(row)
-            a = np.fromfile('out.raw','<f4').reshape(-1,4)
-            assert seconds*48000 <= len(a) <= seconds*48000+256
-            a = a[48000:48000*seconds]
+            a = np.fromfile('out.raw','<f4').reshape(-1,OUTPUTS)
+            assert seconds*RATE <= len(a) <= seconds*RATE+256
+            a = a[RATE:RATE*seconds]
             assert np.isfinite(a).all() and np.abs(a[:,:2]).max(axis=0).min()>0.01
             for name in stages:
-                b=np.fromfile(name+'.raw','<f4').reshape(-1,4)[48000:]
+                b=np.fromfile(name+'.raw','<f4').reshape(-1,OUTPUTS)[RATE:]
                 assert a.shape==b.shape and np.isfinite(b).all()
                 row[name+'_peak']=float(np.max(np.abs(a-b)))
                 row[name+'_rms']=float(np.sqrt(np.mean((a[:,:2]-b[:,:2])**2)))
                 row[name+'_identical']=Path('baseline.raw').read_bytes()==Path(name+'.raw').read_bytes()
                 if mode=='motion':
-                    row[name+'_segments']=[float(np.max(np.abs(a[int((l-1)*48000):int((h-1)*48000),:2]-b[int((l-1)*48000):int((h-1)*48000),:2]))) for l,h in [(1,2),(2,5),(5,7),(7,8.5),(8.5,10.5),(10.5,12)]]
+                    row[name+'_segments']=[float(np.max(np.abs(a[int((l-1)*RATE):int((h-1)*RATE),:2]-b[int((l-1)*RATE):int((h-1)*RATE),:2]))) for l,h in [(1,2),(2,5),(5,7),(7,8.5),(8.5,10.5),(10.5,12)]]
             print('MATRIX',json.dumps(row),flush=True)
         (out/(mode+'.json')).write_text(json.dumps(results,indent=2))
+        return dict(scoreSha256=digest('score.osc'),
+                    commands={name:[str(arg) for arg in command] for name,command in commands.items()},
+                    changesSha256=digest('changes.txt') if mode=='motion' else None,
+                    report=mode+'.json')
