@@ -712,6 +712,73 @@ private:
             if (strip >= 0)
                 (at < 0 ? laneMeters[strip] : pointMeters[rankOf(strip, at)]) << added;
             widget = added;
+        } else if (isKind(from, "control")) {
+            auto *box = new QWidget;
+            auto *layout = new QVBoxLayout(box);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->setSpacing(2);
+            const auto palette = colors;
+            // Bind after the original controls have been constructed, like Pad.
+            links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
+                if (!box)
+                    return;
+                ValueControl *primary = nullptr;
+                if (strip >= 0) {
+                    const auto param = from["control"].toString();
+                    const auto ops = lane(strip)["ops"].toArray();
+                    int target = index;
+                    if (index < 0)
+                        for (int i = 0; i < ops.size(); ++i)
+                            if (ops.at(i)["id"] == from["op"]) {
+                                target = i;
+                                break;
+                            }
+                    if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
+                        primary = controls.value(valueKey(laneId(strip), target, param.section('.', -1)));
+                }
+                if (!primary) {
+                    auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
+                    label->setWordWrap(true);
+                    layout->addWidget(label);
+                    return;
+                }
+                const auto title = primary->accessibleName();
+                const auto shape = from["shape"].toString("classic");
+                const bool slider = from["render"] == "fader";
+                ValueControl *view = slider
+                    ? static_cast<ValueControl *>(new Fader(title, primary->range(), primary->value(), palette,
+                                                             Fader::styleOf(shape)))
+                    : new Knob(title, primary->range(), primary->value(), palette, Knob::styleOf(shape));
+                view->setObjectName(slider ? "brick-linked-fader" : "brick-linked-knob");
+                QLabel *value = nullptr;
+                if (slider) {
+                    auto *fader = static_cast<Fader *>(view);
+                    if (!fader->printsName()) {
+                        auto *label = new QLabel(title);
+                        label->setAlignment(Qt::AlignCenter);
+                        layout->addWidget(label);
+                    }
+                    if (!fader->printsValue()) {
+                        value = new QLabel(fader->text());
+                        value->setAlignment(Qt::AlignCenter);
+                    }
+                }
+                layout->addWidget(view, 1);
+                if (value)
+                    layout->addWidget(value);
+                view->changed = [control = QPointer<ValueControl>(primary)](double next) {
+                    if (control)
+                        control->setValueNotify(next);
+                };
+                primary->watchers << [primary, view = QPointer<ValueControl>(view), value = QPointer<QLabel>(value)] {
+                    if (!view)
+                        return;
+                    view->follow(*primary);
+                    if (value)
+                        value->setText(primary->range().text(primary->value()));
+                };
+            };
+            widget = box;
         } else if (isKind(from, "pad")) {
             auto *pad = new Pad(naming.expand(from["text"].toString(), {}), colors);
             // The controls of the lane may be built after this panel: the axes are bound at the end.

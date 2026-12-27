@@ -2022,6 +2022,39 @@ private slots:
             }
     }
 
+    // A freely placed knob/fader is only a view of the existing control, not a second DSP binding.
+    void linkedControlUsesOriginalParameter()
+    {
+        const auto graph = portableGraph();
+        const auto family = familyOf("DJ VCF");
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A"});
+        const auto param = plain.order(family).first();
+        const auto opIndex = opOf(graph, 0, family);
+        const auto op = graph["lanes"].toArray().at(0)["ops"].toArray().at(opIndex).toObject();
+        const QJsonObject element{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
+                                  {"lane", "s0"}, {"op", op["id"]}, {"control", param}};
+        const QJsonObject page{{"elements", QJsonObject{{"#1", element}}}};
+        const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
+        Bench bench(graph, QJsonObject{{"interface", ui}});
+        int edits = 0;
+        Mixer::Surface mixer([&] { ++edits; }, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto key = Mixer::valueKey(laneId(graph, 0), opIndex, param.section('.', -1));
+        auto *original = control<Mixer::ValueControl>(&mixer, 0, key);
+        const auto views = bricks<Mixer::Fader>(&mixer, "brick-linked-fader");
+        QCOMPARE(views.size(), 1);
+        QVERIFY(original);
+        auto *view = views.first();
+        const auto first = original->range().fromUnit(.25);
+        view->setValueNotify(first);
+        QCOMPARE(original->value(), first);
+        QCOMPARE(edits, 1);
+        const auto second = original->range().fromUnit(.75);
+        original->setValueNotify(second);
+        QCOMPARE(view->value(), second);
+        QCOMPARE(edits, 2);
+    }
+
     // A page keeps its captions when its last lane leaves, and stays valid when its table goes back to its lanes.
     void captionsOutliveTheLanes()
     {

@@ -273,6 +273,8 @@ Deux tableaux donnent leur place aux éléments :
 
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
+- **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte. Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
+
 ![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 
 Un coin coloré signale un élément placé. Sans tableau, les tranches se suivent sur une ligne. À
@@ -488,3 +490,8 @@ Le JSON inclut l’icône personnalisée lorsqu’elle est fournie (.ico, 40 Kio
 maximum).
 
 Voir la [commande de compilation et le format de l’export](console-mix.md#compiler-une-console-windows-depuis-scmixer).
+
+
+### Sidechain et modulation (extension à concevoir)
+
+Le sidechain actuel du portable commande les compresseurs d'entrée via un couloir source. Il reste à généraliser : un bus auxiliaire audio, un traitement de commande (par exemple une enveloppe), puis une liaison explicite à un paramètre DSP compatible (volume, coupure, dosage, etc.). Le volume d'une basse piloté par l'enveloppe d'un kick est un cas de test cible. Le paramètre de base et sa modulation ne sont pas deux écritures concurrentes : le plan DSP effectue la composition une seule fois. La compression parallèle est deux branches du même graphe et une somme/dosage explicite, pas un composant graphique spécial. Réutiliser le routage, les sommes et Faust déjà disponibles ; la maquette ne crée aucun signal et n'invente aucune courbe ni mesure. Le bus auxiliaire VST3 doit être déclaré à l'hôte ; ce contrat n'est pas implémenté par la présente extension des commandes.

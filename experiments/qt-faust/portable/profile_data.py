@@ -15,8 +15,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "default-model.json"
-KNOBS = {"classic", "ticks", "cap", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column"}
-FADERS = {"classic", "wide", "bars", "slim", "led", "console", "fill", "hslim", "hled", "hconsole", "hblade"}
+KNOBS = {"classic", "ticks", "cap", "drag", "arc", "dots", "needle", "blade", "machined", "halo", "slider", "column", "center"}
+FADERS = {"classic", "wide", "bars", "slim", "led", "console", "fill", "hslim", "hled", "hconsole", "hblade", "marker"}
 SWITCHES = {"slide", "lamp", "segments", "key", "rocker", "power"}
 SCALES = {"small", "normal", "medium", "large"}
 SIZES = {"small", "wide", "huge"}
@@ -220,6 +220,13 @@ def valid_element(key, element, widest):
     if kind == "meter":
         return (set(element) <= {"kind", "lane", "at", "shape", "span"} and between(element.get("at", -1), -1, 511)
                 and element.get("shape", "bars") in ("bars", "leds", "needle"))
+    if kind == "control":
+        return (set(element) <= {"kind", "lane", "op", "control", "render", "shape", "span"}
+                and type(element.get("control")) is str and KEY.fullmatch(element["control"])
+                and element.get("render") in ("knob", "fader")
+                and type(element.get("shape", "classic")) is str
+                and element.get("shape", "classic") in (KNOBS if element["render"] == "knob" else FADERS)
+                and ("op" not in element or printable(element["op"], 512)))
     return (kind == "pad" and set(element) <= {"kind", "lane", "x", "y", "text", "span"}
             and ("text" not in element or printable(element["text"], 120))
             and all(type(element.get(axis)) is str and KEY.fullmatch(element[axis]) for axis in "xy"))
@@ -234,7 +241,7 @@ def lanes_by_key(graph):
     return lanes
 
 
-def check_elements(table, graph, page):
+def check_elements(table, graph, page, panel=None):
     """Lanes and controls of the meters and surfaces: checkElements of portable-layout.js."""
     lanes, known = lanes_by_key(graph), families(graph)
     turned = {key for keys in grid_params(graph).values() for key, knob in keys.items() if knob}
@@ -245,6 +252,17 @@ def check_elements(table, graph, page):
         lane = element.get("lane")
         if lane not in lanes if page else lane is not None or "at" in element:
             fail("Couloir d’un vumètre ou d’une surface invalide")
+        if element["kind"] == "control":
+            key = element["control"]
+            family, _, argument = key.rpartition(".")
+            if key not in turned:
+                fail(f"Commande liée : réglage continu absent : {key}")
+            if page:
+                target = next((op for op in lanes[lane]["ops"] if op.get("id") == element.get("op")), None)
+                if not target or target.get("family") != family or argument not in target.get("args", {}):
+                    fail("Commande liée : étape ou argument absent du couloir")
+            elif "op" in element or family != panel:
+                fail("Une commande liée de panneau suit son traitement")
         for axis in "xy" if element["kind"] == "pad" else "":
             family = element[axis].rpartition(".")[0]
             if element[axis] not in turned or (page and family not in {op.get("family") for op in lanes[lane]["ops"]}):
@@ -496,7 +514,7 @@ def validate_layout(layout, graph, inputs):
             fail(f"Colonnes de {family} invalides")
         if not valid_table(style, grid.get(family, {}), 8, 255, 400):
             fail(f"Cases de {family} invalides")
-        check_elements(style, graph, False)
+        check_elements(style, graph, False, family)
         tab = style.get("tab", 0)
         if (type(tab) is not int or not 0 <= tab <= len(tabs) or (tab and FIXED_FAMILIES.fullmatch(family))
                 or style.get("knob", "classic") not in KNOBS or style.get("fader", "classic") not in FADERS):
