@@ -37,7 +37,7 @@ int main()
     expect("Master droite", out[1][63], .25f * mix + .1f);
     // Cue receives only B.
     expect("Cue gauche", out[2][63], .1f);
-    // Measured on the way: the input of A, its Mix, and the bus after its sum. Reading them changes no output.
+    // Measured on the way: the input of A, its Mix, and the bus at its laneMeter after the sum. Reading them changes no output.
     expect("Mesure entrée A gauche", executor.point(0, 0)[63], .5f);
     expect("Mesure entrée A droite", executor.point(0, 1)[63], .25f);
     expect("Mesure du Mix de A", executor.point(1, 0)[63], .5f * mix);

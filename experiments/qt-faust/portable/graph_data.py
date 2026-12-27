@@ -122,8 +122,6 @@ def build_tables(graph, def_controls, points=()):
                 row["kind"] = OP_KINDS["Meter"]
                 row["a"] = len(meters)
                 meters.append(op.get("meter", ""))
-            elif kind == "laneRecord":
-                row["kind"] = OP_KINDS["Skip"]  # l'enregistrement de fichier n'existe pas dans le portable
             else:
                 if "def" not in op:
                     raise ValueError(f"Opération sans SynthDef : {kind}")

@@ -124,7 +124,8 @@ if benchmark_requested:
     shutil.copytree(out/"sources", base)
     assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 8
     native_biquads.share_eq_branches = lambda source: source
-    portable_defs.compile_faust(Path("win-bench/portable").resolve(), ["d0"], tools["faust"], tools["lib"], base, vectorize=False)
+    work = Path("win-bench/portable").resolve()
+    portable_defs.compile_faust(work, {"d0": portable_defs.defaults(work, "d0")}, tools["faust"], tools["lib"], base, vectorize=False)
     assert (base/"d0.hpp").read_text().count("mxbiquad::Section") == 14
     generic = inputs["request"] == "generic"
     targets = [('baseline',base,['-DPREVIOUS_GRAPH']), ('dj',out/'sources',['-DPREVIOUS_GRAPH']), ('graph',out/'sources',[])]
