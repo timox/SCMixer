@@ -891,7 +891,9 @@ private slots:
         auto *muted = control<Mixer::Switch>(first, 0, mute);
         QVERIFY(muted && muted->isChecked());
         const auto &bindings = mixer.controlBindings();
-        auto match = [&mute](const Mixer::Binding &one) { return one.key == mute; };
+        auto match = [&mute](const Mixer::Binding &one) {
+            return one.key == mute;
+        };
         const auto binding = std::find_if(bindings.cbegin(), bindings.cend(), match);
         QVERIFY(binding != bindings.cend());
         QCOMPARE(binding->position(), 1.);
