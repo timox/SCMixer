@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -150,8 +151,19 @@ public:
                         index = k;
                 if (!zone)
                     throw std::runtime_error(std::string("Contrôle Faust introuvable : ") + *name);
-                if (index < 0)
+                if (index < 0) {
+                    if constexpr (hostLane >= 0) {
+                        // ABI from SC-VST direct/Transport.h: BPM, four-beat phase, position validity.
+                        const int count = sizeof(transportControls) / sizeof(*transportControls);
+                        int slot = 0;
+                        while (slot < count && std::strcmp(transportControls[slot], *name)) ++slot;
+                        if (slot < count) {
+                            transportLinks.emplace_back(zone, slot);
+                            continue;
+                        }
+                    }
                     throw std::runtime_error(std::string("Valeur du modèle absente : ") + *name);
+                }
                 *zone = v[index];
                 unit.links.emplace_back(zone, index);
             }
@@ -160,8 +172,14 @@ public:
     }
 
     // `in` holds the logical input channels, `out` the logical output channels (Routing maps them to ASIO).
-    void process(float *const *in, float *const *out, int outputCount, int count)
+    // The host passes the three physical values produced by its Transport::write for this block.
+    // Do not store a second transport state or expose it through Values. Missing context is an error.
+    bool process(float *const *in, float *const *out, int outputCount, int count, const float *transport = nullptr)
     {
+        if constexpr (hostLane >= 0) {
+            if (!transportLinks.empty() && !transport) return false;
+            for (const auto &[zone, slot] : transportLinks) *zone = transport[slot];
+        }
         if constexpr (hostLane < 0)
             for (int c = 0; c < outputCount; ++c)
                 std::fill_n(out[c], count, 0.f);
@@ -178,13 +196,14 @@ public:
         // Bound template expansion for large exports.
         if constexpr (specialized) {
             processFixed(in, out, count, std::make_index_sequence<laneCount>{});
-            return;
+            return true;
         }
         for (int o = 0; o < laneCount; ++o) {
             const int l = order[o];
             runLane(l, in, count);
             sendLane(l, out, count);
         }
+        return true;
     }
 
     // Signal shown by the lane's probe: the stereo after Mix for a source, the first two channels otherwise.
@@ -215,6 +234,7 @@ private:
     Values &v;
     std::vector<LaneState> lanesState;
     std::vector<Instance> instances;
+    std::vector<std::pair<float *, int>> transportLinks; // resolved once, host-only
     Ramp selects[opCount ? opCount : 1];
     float pointSignal[pointCount ? pointCount : 1][2][Frames]{};
 

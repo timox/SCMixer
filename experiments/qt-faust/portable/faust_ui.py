@@ -2,19 +2,20 @@
 import math
 
 
+def sliders(items):
+    for item in items:
+        if "items" in item:
+            yield from sliders(item["items"])
+        elif item["type"] == "hslider":
+            yield item
+        else:
+            raise ValueError(f"Unexpected Faust UI element: {item['type']}")
+
+
 def verify_faust_ui(info, inputs, outputs, specs):
     """Check the compiled descriptor against the translator's physical-control contract."""
     if (info["inputs"], info["outputs"]) != (inputs, outputs):
         raise ValueError("Faust compiler reported incompatible I/O")
-
-    def sliders(items):
-        for item in items:
-            if "items" in item:
-                yield from sliders(item["items"])
-            elif item["type"] == "hslider":
-                yield item
-            else:
-                raise ValueError(f"Unexpected Faust UI element: {item['type']}")
 
     controls = list(sliders(info["ui"]))
     if len(controls) != len(specs) or {c["label"] for c in controls} != set(specs):

@@ -9,9 +9,10 @@ import tempfile
 
 from portable_defs import ROOT, generate_dsps, prepare_dsps
 from graph_data import build_tables, write_graph_data
+from sync_sc_vst import sha
 
 
-def main(tools_path, fc):
+def main(tools_path, fc, sc_vst):
     tools = json.loads(Path(tools_path).read_text(encoding="utf-8"))
     fc = Path(fc).resolve()
     # Use the same model -> portable plan path as the atelier, no fixture DSP.
@@ -156,6 +157,135 @@ int main() {{
         else:
             raise AssertionError("Native definition accepted by the legacy SC executor")
     print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
+    check_acid(tools, fc, Path(sc_vst).resolve())
+
+def check_acid(tools, fc, sc_vst):
+    """The admitted direct sources compile and run through the one host graph."""
+    catalogue = json.loads((ROOT / "engine/src/contract/faust-dsp.json").read_text(encoding="utf-8"))
+    proof = sha(ROOT / "docs/audits/sc-vst-acid-macro-20261227.json", canonical_text=True)
+    for fx in catalogue["effects"]:
+        origin = fx.get("provenance", {})
+        if origin.get("repository") == "timox/SC-VST":
+            assert sha(sc_vst / origin["path"], canonical_text=True) == origin["originalSha256"], origin["path"]
+            assert proof == origin["qualificationSha256"], fx["id"]
+    js = """
+import { hostModel } from './engine/src/session/host-model.js';
+import { portableModel } from './engine/src/session/portable.js';
+import { nativeFaustEffect, nativeFaustFields } from './engine/src/contract/faust-dsp.js';
+import catalog from './engine/src/contract/faust-dsp.json' with {type:'json'};
+import { buildParameterCatalog } from './engine/src/contract/descriptors.js';
+const effects = catalog.effects.filter(e => e.provenance?.repository === 'timox/SC-VST');
+if (!effects.length) throw Error('No qualified Acid entries');
+const ids = effects.map(e => e.id);
+const sheets = buildParameterCatalog().source.lp.scDsp;
+for (const id of ids) {
+  const fields = nativeFaustFields(nativeFaustEffect(id));
+  if (fields.length !== 8 || fields.some(p => p.role === 'transport')) throw Error('Transport leaked into atelier');
+  const sheet = sheets[id];
+  if (!sheet?.vst3 || sheet.engine !== 'faust' || sheet.parameters.map(p=>p.name).join() !== fields.map(p=>p.id).join())
+    throw Error('DSP absent or incompatible in shared dictionary');
+  try { hostModel(1,[id]); throw Error('mono accepted'); } catch(e) { if(e.message === 'mono accepted') throw e; }
+}
+const {graph} = portableModel({content: hostModel(2,ids)});
+console.log(JSON.stringify({graph, ids}));
+"""
+    data = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    graph, ids = data["graph"], data["ids"]
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        record = {"faust": []}
+        controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
+        assert len(controls) == len(ids) == len(record["faust"])
+        assert all("hostBpm" in c and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
+        assert all(len(c) == 11 for c in controls)
+        points = [(0, i) for i in range(len(ids))]
+        tables = write_graph_data(graph, controls, out, points)
+        assert not any(n in {"hostBpm", "hostPhase", "hostPositioned"} for n, _ in tables["values"])
+        assert len(tables["controls"]) == 8 * len(ids)
+        invalid = copy.deepcopy(graph)
+        invalid["lanes"][0]["ops"][0]["args"]["hostBpm"] = 140
+        try:
+            build_tables(invalid, controls)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Transport accepted as a model parameter")
+        cpp = out / "acid.cpp"
+        cpp.write_text(r'''#include "Graph.h"
+#include "direct/Transport.h"
+#include <array>
+#include <chrono>
+#include <cstdio>
+int main() {
+    graph::Values shared;
+    graph::Executor executor(shared);
+    std::array<std::unique_ptr<dsp>, defCount> ref;
+    std::array<MapUI, defCount> ui;
+    for (int i=0;i<defCount;++i) {
+        ref[i].reset(makeDef(i)); ref[i]->init(48000); ref[i]->buildUserInterface(&ui[i]);
+        if(graph::Values::find(i,"hostBpm")>=0 || graph::Values::find(i,"hostPhase")>=0 || graph::Values::find(i,"hostPositioned")>=0) return 1;
+    }
+    float a[2][64]{}, b[2][64]{}, input[2][64]{}, output[2][64]{};
+    float* src[]={input[0],input[1]}, *out[]={output[0],output[1]};
+    if(executor.process(src,out,2,64)) return 2; // Missing context must not silently run free.
+    std::array<double,defCount> energy{};
+    double error=0, elapsed=0, slowest=0;
+    for(int block=0;block<1500;++block) {
+        float transport[3];
+        // Actual SC-VST ABI conversion, not a local clock implementation.
+        timox::scfx::Transport clock;
+        int offset=block*64;
+        if(block>=100 && block<750) clock={140,-1,true};
+        if(block>=750) {clock={170,7.5,true}; offset=(block-750)*64;}
+        clock.write(transport,offset,48000);
+        if(block==300 || block==900) {
+            int i=block==300 ? 0 : defCount-1;
+            int value=graph::Values::find(i,"bpm");
+            if(value<0) return 3;
+            shared.at(value)=120;
+        }
+        for(int j=0;j<64;++j) {
+            input[0][j]=0.2f*std::sin((block*64+j)*0.0109f);
+            input[1][j]=0.15f*std::cos((block*64+j)*0.0166f);
+        }
+        const auto start=std::chrono::steady_clock::now();
+        if(!executor.process(src,out,2,64,transport)) return 4;
+        const auto us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count();
+        elapsed+=us;slowest=std::max(slowest,us);
+        for(int i=0;i<defCount;++i) {
+            for(const auto*name=defControls[i]; **name; ++name) {
+                auto *zone=ui[i].getParamZone(*name);
+                const int v=graph::Values::find(i,*name);
+                if(v>=0) *zone=shared[v];
+                else if(std::strcmp(*name,"hostBpm")==0) *zone=transport[0];
+                else if(std::strcmp(*name,"hostPhase")==0) *zone=transport[1];
+                else if(std::strcmp(*name,"hostPositioned")==0) *zone=transport[2];
+                else return 5;
+            }
+            float* from[]={i==0?input[0]:i%2? a[0]:b[0], i==0?input[1]:i%2?a[1]:b[1]};
+            float* to[]={i%2?b[0]:a[0],i%2?b[1]:a[1]};
+            ref[i]->compute(64,from,to);
+            // Same existing fully-wet insert mixing arithmetic (not raw DSP-only output).
+            for(int c=0;c<2;++c) for(int j=0;j<64;++j) to[c][j]=from[c][j]+(to[c][j]-from[c][j]);
+            for(int c=0;c<2;++c) for(int j=0;j<64;++j) {
+                const float v=executor.point(i,c)[j], expected=to[c][j];
+                if(!std::isfinite(v)||!std::isfinite(expected)) return 6;
+                error=std::max(error,double(std::abs(v-expected)));
+                energy[i]+=double(v)*v;
+            }
+        }
+    }
+    std::printf("Acid host graph max error %.9g, average %.3f us/block, maximum %.3f us/block\n",error,elapsed/1500,slowest);
+    for(double e:energy) {std::printf("stage energy %.9g\n",e); if(!(e>0)) return 7;}
+    return error<=1e-5 ? 0 : 8;
+}
+''', encoding="utf-8")
+        exe = out / "acid.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
+        subprocess.run([exe], check=True, timeout=60)
 
 
 if __name__ == "__main__":

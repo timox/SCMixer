@@ -267,3 +267,47 @@ sortie 1 du banc signale les écarts mesurés. Les séquences trop courtes
 pour établir le régime permanent d'un effet long, les macro-mouvements
 simultanés, les changements et sauts de transport et l'exécution hôte
 VST3 réelle restent des limites ; aucun DSP n'est admis à ce stade.
+
+## Admission de sept sources au catalogue natif de l'atelier
+
+Après la campagne précédente, les sept effets conformes aux onze scénarios
+sont importés dans le fichier existant `engine/src/contract/faust-dsp.json`,
+à côté de Low End, sous des identifiants stables `scvst.acidNN`. Le
+générateur hors ligne `sync_sc_vst.py` consomme le rapport de traduction,
+les sources Faust générées et l'audit complet, vérifie les empreintes des
+programmes et refuse toute admission incomplète. Les auteurs restent dans
+SC-VST ; aucune nouvelle formule ni bibliothèque DSP d'exécution.
+Exemple après régénération du rapport par `qualify_sc_vst.py` :
+
+```sh
+python experiments/qt-faust/portable/sync_sc_vst.py \
+  --catalogue engine/src/contract/faust-dsp.json \
+  --generated /path/to/generated --report /path/to/generated.json \
+  --evidence docs/audits/sc-vst-acid-macro-20261227.json \
+  --sc-vst /path/to/SC-VST
+```
+
+Les empreintes de provenance des textes versionnés sont calculées avec
+les fins de ligne LF canoniques (checkout Windows CRLF accepté) ; celles
+des programmes générés restent des empreintes octet pour octet.
+Utiliser le commit SC-VST et FaustCollision consignés dans l'audit ;
+`--check` vérifie la reproductibilité du snapshot. La synchronisation
+SC-DSP préserve ces imports externes (PR SC-DSP #11).
+Les huit macros physiques lues sont les seuls paramètres éditables ;
+les trois zones de transport sont écrites par l'hôte à chaque bloc
+avec les valeurs issues de `Transport::write` de SC-VST, pas via Values.
+Le graphe refuse un transport absent pour un effet qui l'exige.
+Les librairies FaustCollision et les options de compilation de la
+qualification sont réutilisées par le compilateur natif existant.
+
+Essai local du graphe hôte : 7 effets en série, 48 kHz, blocs de 64,
+1500 blocs (transport libre, puis 140 BPM et position négative, puis
+170 BPM avec saut de position, deux modifications de macro). Les 7
+sorties d'étage sont finies, non nulles, et identiques à la chaîne
+de classes Faust correspondantes avec le mixage d'insert existant.
+Écart maximum : 0 ; deux mesures locales successives : moyenne
+56,547 à 70,544 µs/bloc, maximum 397,668 à 2913,948 µs/bloc sur
+l'environnement partagé (pas une garantie temps réel ; 1,333 ms par bloc). Le banc compile aussi les sources mixtes
+et Low End, vérifie le refus mono et les paramètres internes non
+automatisables. Ce test n'est pas une validation VST3 dans Renoise ni
+une qualification de toutes les combinaisons de macros.

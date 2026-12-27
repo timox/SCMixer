@@ -6,6 +6,7 @@ interface writes one atomic float per setting. Logical channels follow the physi
 """
 import json
 import math
+from bind_direct import TRANSPORT_SPECS
 
 OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8}
 LANE_KINDS = {"source": 0, "bus": 1, "output": 2}
@@ -147,10 +148,15 @@ def build_tables(graph, def_controls, points=()):
                     row["key"] = index[lane["sidechain"]]
                     args["keyBus"] = 1
                 used = def_controls[op["def"]]
+                # The host's SC-VST ABI is input data, never a model parameter.
+                transport = set(used) & TRANSPORT_SPECS.keys()
+                if transport and (i != host_lane or not graph["defs"][op["def"]].get("faust")
+                                  or transport != TRANSPORT_SPECS.keys() or transport & args.keys()):
+                    raise ValueError("Transport hôte incompatible avec le circuit")
                 for name, initial in args.items():
                     value(name, initial)
                 for name, default in used.items():
-                    if name not in args:
+                    if name not in args and name not in transport:
                         value(name, default)
                 if kind == "mix":
                     names = [n for n, _ in values[row["values"]:]]
@@ -230,6 +236,7 @@ def write_graph_data(graph, def_controls, out, points=()):
     lines.append(array("int", "channelMap", [f"{{{a},{b}}}" for a, b in t["maps"]], "{0,0}", "[2]"))
     lines.append(array("int", "inputChannels", [str(i) for i in t["inputs"]], "0"))
     lines.append(array("Value", "values", [f"{{{c_string(n)},{c_float(v)}}}" for n, v in t["values"]], '{"",0}'))
+    lines.append(array("const char *", "transportControls", [c_string(n) for n in TRANSPORT_SPECS], '""'))
     lines.append(array("const char *", "valueKeys", [c_string(k) for k in t["keys"]], '""'))
     lines.append(array("Family", "families", [f"{{{c_string(i)},{c_string(n)}}}" for i, n in t["families"]],
                        "{nullptr,nullptr}"))

@@ -58,6 +58,13 @@ jobs:
           ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
           path: fc
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.qualify_sources
+        with:
+          repository: timox/SC-VST
+          ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
+          path: sc-vst
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -98,7 +105,7 @@ jobs:
           $env:PYTHONPATH = (Resolve-Path fc).Path
           & $env:PORTABLE_PYTHON -B -m unittest discover -s experiments/qt-faust/portable -p test_bind_direct.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_faust.py win-bench/tools.json fc
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_faust.py win-bench/tools.json fc sc-vst
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Construire puis tester la console
         id: build
