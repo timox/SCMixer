@@ -23,6 +23,7 @@ jobs:
     outputs:
       engine: ${{ steps.filter.outputs.engine }}
       desktop: ${{ steps.filter.outputs.desktop }}
+      portable: ${{ steps.filter.outputs.portable }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +33,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
-          all() { echo "engine=true" >> "$GITHUB_OUTPUT"; echo "desktop=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          all() { echo "engine=true" >> "$GITHUB_OUTPUT"; echo "desktop=true" >> "$GITHUB_OUTPUT"; echo "portable=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # Lancement manuel, premier push d'une branche ou base introuvable : tout lancer.
           if [ "$EVENT" = workflow_dispatch ] || [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then all; fi
@@ -42,6 +43,8 @@ jobs:
           if echo "$files" | grep -qE '^\.github/(workflows/ci\.yml|timox-ci\.cjs)$'; then all; fi
           # npm test lance aussi les tests de l'installateur.
           echo "engine=$(echo "$files" | grep -qE '^(engine|installer)/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Le générateur utilise les contrats, SynthDefs et scripts portables du moteur.
+          echo "portable=$(echo "$files" | grep -qE '^(experiments/qt-faust/|models/|engine/(sc/|tools/portable|src/(contract/|sc/|session/portable)|package(-lock)?\.json$)|\.github/workflows/portable(-library)?\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # Les tests Qt lisent le contrat OpenAPI et les données de test exportées par le moteur.
           echo "desktop=$(echo "$files" | grep -qE '^(desktop/|experiments/qt-faust/(portable/(MixerSurface|ControlMap|ControlPanel|ScEngine|Strip|Bricks|Eq|Multiband)|Probe)\.h$|engine/openapi\.yaml$|engine/package-lock\.json$|\.clang-format$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
@@ -72,6 +75,15 @@ jobs:
             | xargs clang-format-18 --dry-run --Werror
       - name: Routes Qt générées à jour
         run: node desktop/tools/gen-routes.mjs --check
+
+  portable:
+    name: Console autonome (Windows, modèle de référence)
+    needs: [changes, style]
+    if: github.event_name != 'push' && needs.changes.outputs.portable == 'true'
+    uses: ./.github/workflows/portable.yml
+    with:
+      qualify_sources: true
+      verify_audio: true
 
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)

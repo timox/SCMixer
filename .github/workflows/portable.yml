@@ -3,8 +3,11 @@ on:
   workflow_call:
     inputs:
       library:
-        required: true
         type: string
+        default: ''
+      qualify_sources:
+        type: boolean
+        default: false
       verify_audio:
         type: boolean
         default: false
@@ -59,9 +62,7 @@ jobs:
       - name: SuperCollider, Faust et moteur
         shell: cmd
         run: |
-          cd experiments/qt-faust/portable || exit /b 1
-          python -B test_profile.py || exit /b 1
-          cd ../../../engine || exit /b 1
+          cd engine || exit /b 1
           call npm ci --no-audit --no-fund || exit /b 1
           cd .. || exit /b 1
           python -m pip install numpy==2.2.6 || exit /b 1
@@ -76,12 +77,30 @@ jobs:
           cache: true
       # build.py tourne avec l'interpréteur qui a reçu numpy pour FaustCollision : install-qt-action installe
       # son propre Python, qui remplace pythonLocation.
+      - name: Qualifier les invariants C++ du générateur une fois en CI
+        if: inputs.qualify_sources
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:QT_ROOT_DIR\..\..\Tools\mingw1310_64\bin;$env:PATH"
+          $include = Get-Content -Raw win-bench/include.txt
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_graph.py $include
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_biquads.py
       - name: Construire puis tester la console
         id: build
         shell: cmd
         run: |
           set "PATH=%QT_ROOT_DIR%\..\..\Tools\mingw1310_64\bin;%PATH%"
           "%PORTABLE_PYTHON%" experiments/qt-faust/portable/build.py
+      - name: Refus des options CPU contradictoires
+        if: inputs.qualify_sources
+        shell: pwsh
+        working-directory: Mix
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $exe = (Get-Content -Raw build.json | ConvertFrom-Json).executable
+          $result = Start-Process -FilePath ".\$exe" -ArgumentList "--test", "--generic", "--avx2" -NoNewWindow -Wait -PassThru
+          if ($result.ExitCode -ne 36) { throw "Options CPU contradictoires : code $($result.ExitCode), attendu 36" }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
@@ -91,7 +110,7 @@ jobs:
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
           path: verified-zip
-      - name: Vérifier la version Windows et tester les trois modes de lancement sans Qt dans le PATH
+      - name: Vérifier les ressources et le manifeste de l’artefact Windows
         working-directory: verified-zip
         shell: cmd
         run: '"%PORTABLE_PYTHON%" sources/portable/version.py'
