@@ -204,3 +204,66 @@ les autres ni augmenter les seuils pour les faire passer. Le banc retourne
 Restent à qualifier les changements de tempo, les sauts de position,
 le balayage des macros, et le comportement et coût sur la cible hôte
 réelle. Aucune entrée supplémentaire n'est admise au catalogue à ce stade.
+
+## Balayage indépendant des macros physiques (quatrième essai)
+
+Le rapport de génération expose désormais `macroSlots` (ordre des seize
+emplacements, nom, bornes et défaut extraits par le décodeur SC-VST existant),
+en remplacement de `macroDefaults`. Régénérer le rapport de fabrication
+avec `qualify_sc_vst.py` avant de lancer ce banc ; les anciens rapports
+ne contiennent pas l'identité ni les bornes nécessaires. Aucun second
+référentiel de macros. Le calendrier déjà utilisé pour la phase est
+étendu à un emplacement physique et à une zone Faust identifiés ; les
+mêmes scripts de rendu, le même compilateur et les mêmes seuils servent
+aux deux types de contrôles. `--scenario macro-sweep` ne joue que les
+macros, `--scenario all` (défaut) conserve les trois essais précédents.
+
+Pour chaque macro effectivement lue par le DSP, un essai indépendant
+part du défaut, le tient, rampe jusqu'au minimum, tient le minimum,
+rampe jusqu'au maximum, tient le maximum puis revient au défaut. Les six
+segments durent chacun 250 blocs de 64 échantillons ; les 1500 valeurs
+float32 sont identiques dans les deux rendus. Les autres contrôles sont
+aux valeurs du preset ; le transport est libre pour ce scénario. Ces
+bornes sont celles de `direct/MacroRanges.h` et du preset SC-VST obtenu
+par son propre installateur, pas des limites ajoutées par SCMixer.
+
+Qualification locale : 24 SynthDefs recompilés, 17 traductions et sources
+DSP/SynthDef strictement identiques aux 17 précédentes. Faust 2.79.3,
+sclang 3.13.0, g++ 14.2.0 (Linux x86_64), 187 comparaisons réelles (51 de
+transport et 136 de macros), aucune erreur d'exécution ou sortie non
+finie. Les 51 résultats antérieurs sont identiques ; 89/136 balayages
+respectent les seuils. Sept effets passent les onze scénarios, dix effets
+compilés échouent à au moins un seuil, sept ne sont toujours pas traduits.
+
+| Effet | Macros conformes (sur 8) | Macros hors seuil |
+|---|---:|---|
+| 01 Morsure | 8 | — |
+| 02 Rafale | 0 | bpm, sync, divisions, longueur, accent, drive, filtre, niveau |
+| 03 Trance Gate | 8 | — |
+| 04 Repli | 8 | — |
+| 05 Dub acide | 8 | — |
+| 06 Robot | 7 | grain |
+| 07 Miroir | 5 | bpm, tranches, vitesse |
+| 08 Frein | 0 | bpm, sync, cycles, chute, debut, ombre, drive, niveau |
+| 09 Puzzle | 0 | bpm, sync, cycles, ordre, largeur, accent, drive, niveau |
+| 10 Ricochet | 6 | bpm, pas |
+| 11 Squelch | 8 | — |
+| 12 Gorge | 0 | bpm, sync, bouche, cycles, largeur, glisse, drive, niveau |
+| 13 Corde | 8 | — |
+| 14 Metal | 8 | — |
+| 15 Orbite | 0 | bpm, sync, centre, excursion, cycles, stereo, drive, niveau |
+| 17 Pixels | 7 | bpm |
+| 18 Hangar | 8 | — |
+
+Restent conformes aux onze scénarios : Morsure, Trance Gate, Repli, Dub
+acide, Squelch, Corde et Hangar. Robot (grain), Miroir (bpm, tranches,
+vitesse) et Ricochet (bpm, pas) ne répondent plus à la qualification une
+fois leurs macros parcourues. Metal passe ses huit macros mais échoue
+toujours à la progression du transport. Aucun seuil n'est modifié.
+Les résultats bruts et les empreintes des programmes/calendriers sont
+conservés dans [le rapport d'audit JSON](../../../docs/audits/sc-vst-acid-macro-20261227.json),
+qui n'est pas une liste positive ni une source de fabrication. Le code de
+sortie 1 du banc signale les écarts mesurés. Les séquences trop courtes
+pour établir le régime permanent d'un effet long, les macro-mouvements
+simultanés, les changements et sauts de transport et l'exécution hôte
+VST3 réelle restent des limites ; aucun DSP n'est admis à ce stade.

@@ -21,7 +21,7 @@ def run(cmd, **kwargs):
     return proc
 
 
-def phase_architecture(upstream, path):
+def schedule_architecture(upstream, path):
     """Extend the upstream offline renderer only at its control and block boundaries.
 
     No alternate DSP, I/O loop or compiler: fail if the pinned architecture changes.
@@ -29,27 +29,33 @@ def phase_architecture(upstream, path):
     """
     code = upstream.read_text(encoding="utf-8")
     changes = {
-        "    for (int a = 4; a < argc; a++) {": """    FILE* phases = nullptr;
-    FAUSTFLOAT* phase = nullptr;
+        "    for (int a = 4; a < argc; a++) {": """    FILE* schedule = nullptr;
+    FAUSTFLOAT* zone = nullptr;
+    float minimum = 0, maximum = 0;
     int firstControl = 4;
-    if (argc >= 6 && std::string(argv[4]) == "--phase-file") {
-        phases = std::fopen(argv[5], "r");
-        phase = ui.getParamZone("hostPhase");
-        if (!phases || !phase) return 7;
+    if (argc >= 6 && std::string(argv[4]) == "--schedule-file") {
+        schedule = std::fopen(argv[5], "r");
+        int slot;
+        char label[128];
+        if (!schedule || std::fscanf(schedule, "%d %127s %f %f", &slot, label, &minimum, &maximum) != 4
+            || slot < 0 || slot > 18 || !std::isfinite(minimum) || !std::isfinite(maximum) || minimum >= maximum)
+            return 7;
+        zone = ui.getParamZone(label);
+        if (!zone) return 7;
         firstControl = 6;
     }
     for (int a = firstControl; a < argc; a++) {""",
         "    for (long i = 0; i < n; i += 64) {": """    for (long i = 0; i < n; i += 64) {
-        if (phases) {
+        if (schedule) {
             float value;
-            if (std::fscanf(phases, "%f", &value) != 1 || !std::isfinite(value)
-                || value < 0 || value >= 1) return 8;
-            *phase = value;
+            if (std::fscanf(schedule, "%f", &value) != 1 || !std::isfinite(value)
+                || value < minimum || value > maximum) return 8;
+            *zone = value;
         }""",
-        '    FILE* f = std::fopen(argv[2], "wb");': """    if (phases) {
+        '    FILE* f = std::fopen(argv[2], "wb");': """    if (schedule) {
         float extra;
-        if (std::fscanf(phases, "%f", &extra) != EOF) return 9;
-        std::fclose(phases);
+        if (std::fscanf(schedule, "%f", &extra) != EOF) return 9;
+        std::fclose(schedule);
     }
     FILE* f = std::fopen(argv[2], "wb");""",
     }
@@ -59,6 +65,31 @@ def phase_architecture(upstream, path):
         code = code.replace(before, after)
     path.write_text(code, encoding="utf-8")
     return path
+
+
+def schedule_file(path, slot, spec, values):
+    """One physical slot, one sequence: both reference and candidate consume it."""
+    lo, hi = np.float32(spec["min"]), np.float32(spec["max"])
+    values = np.asarray(values, dtype=np.float32)
+    if (not 0 <= slot < 19 or not np.isfinite(values).all()
+            or not np.isfinite([lo, hi]).all() or lo >= hi
+            or np.any(values < lo) or np.any(values > hi)
+            or not spec["id"].isascii() or not spec["id"].replace("_", "a").isalnum()):
+        raise ValueError("Invalid physical control schedule")
+    with path.open("w", encoding="utf-8") as file:
+        file.write(f"{slot}\n{spec['id']}\n{lo:.9g}\n{hi:.9g}\n")
+        np.savetxt(file, values, fmt="%.9g")
+    return path
+
+
+def macro_schedule(spec, blocks):
+    """Hold, ramp to minimum, hold, ramp to maximum, hold, ramp to default."""
+    if blocks % 6:
+        raise ValueError("Macro scenario requires six equal segments")
+    k = blocks // 6
+    lo, hi, default = (spec[key] for key in ("min", "max", "default"))
+    return np.concatenate((np.full(k, default), np.linspace(default, lo, k), np.full(k, lo),
+                           np.linspace(lo, hi, k), np.full(k, hi), np.linspace(hi, default, k)))
 
 
 def main():
@@ -74,7 +105,7 @@ def main():
     parser.add_argument("--sclang-config", type=Path)
     parser.add_argument("--scsynth", default="scsynth")
     parser.add_argument("--sc-plugins", type=Path)
-    parser.add_argument("--scenario", choices=("all", "static", "phase-sweep"), default="all")
+    parser.add_argument("--scenario", choices=("all", "static", "phase-sweep", "macro-sweep"), default="all")
     args = parser.parse_args()
     generated = args.generated.resolve()
     upstream = args.faustcollision.resolve()
@@ -93,18 +124,17 @@ def main():
     x = x.astype(np.float32)
     wavfile.write(out / "input.wav", 48000, x)
     x.T.tofile(out / "input.f32")
-    scenarios = [("free", [0, 0, 0]), ("positioned", [140, 0.125, 1])]
+    scenarios = []
+    if args.scenario in ("all", "static"):
+        scenarios.extend((("free", [0, 0, 0], None), ("positioned", [140, 0.125, 1], None)))
     architecture = upstream / "tests/arch_render.cpp"
-    phase_file = out / "host-phase.txt"
     if args.scenario != "static":
+        architecture = schedule_architecture(architecture, out / "arch_render_schedule.cpp")
+    if args.scenario in ("all", "phase-sweep"):
         # SC-VST's phase advances over four beats (bpm / 240 per second).
-        # Send identical, physical float32 values on the same 64-frame boundaries.
         phase = ((np.arange(n // 64) * 64 / 48000 * 140 / 240) % 1).astype(np.float32)
-        np.savetxt(phase_file, phase, fmt="%.9g")
-        architecture = phase_architecture(architecture, out / "arch_render_phase.cpp")
-        if args.scenario == "phase-sweep":
-            scenarios = []
-        scenarios.append(("phase-sweep", [140, float(phase[0]), 1]))
+        plan = schedule_file(out / "host-phase.txt", 17, dict(id="hostPhase", min=0, max=1), phase)
+        scenarios.append(("phase-sweep", [140, float(phase[0]), 1], plan))
     command = [args.sclang, "-D"]
     if args.sclang_config:
         command += ["-l", args.sclang_config.resolve()]
@@ -124,15 +154,28 @@ def main():
             run([args.faust, "-I", generated, "-single", "-ftz", "2",
                  "-a", architecture, generated / (name + ".dsp"), "-o", cpp])
             run([args.cxx, "-O2", "-std=c++17", "-I", args.faust_include.resolve(), cpp, "-o", exe])
-            for scenario, host in scenarios:
+            slots = row["macroSlots"]
+            if len(slots) != 16 or len({p["id"] for p in slots}) != 16:
+                raise ValueError("Expected sixteen distinct physical macro slots")
+            defaults = [f"{np.float32(p['default']):.9g}" for p in slots]
+            local_scenarios = list(scenarios)
+            if args.scenario in ("all", "macro-sweep"):
+                for slot, spec in enumerate(slots):
+                    if spec["id"] not in row["translated"]:
+                        continue
+                    key = f"macro-{slot:02d}-{spec['id']}"
+                    plan = schedule_file(test / (key + ".txt"), slot, spec, macro_schedule(spec, n // 64))
+                    local_scenarios.append((key, [0, 0, 0], plan))
+            if not local_scenarios:
+                raise ValueError("No control scenarios")
+            for scenario, host, plan in local_scenarios:
                 score = test / (scenario + ".osc")
                 ref = test / (scenario + "-sc.wav")
                 actual = test / (scenario + "-faust.f32")
-                phased = scenario == "phase-sweep"
-                if phased and "hostPhase" not in row["translated"]:
+                if scenario == "phase-sweep" and "hostPhase" not in row["translated"]:
                     raise ValueError("Transport phase missing from the translated physical slots")
                 run([*command, generated / (name + ".scsyndef"), score, n/48000,
-                     *row["macroDefaults"], *host, *([phase_file] if phased else [])])
+                     *defaults, *host, *([plan] if plan else [])])
                 sc = [args.scsynth, "-N", score, out / "input.wav", ref, 48000, "WAV",
                       "float", "-i", 2, "-o", 2, "-z", 64, "-w", 1024, "-m", 131072]
                 if args.sc_plugins:
@@ -140,10 +183,11 @@ def main():
                 rendered = run(sc)
                 if any(word in rendered.stdout + rendered.stderr for word in ("FAILURE", "ERROR", "exceeded")):
                     raise RuntimeError(f"scsynth failed: {rendered.stdout[-1000:]}")
-                run([exe, out / "input.f32", actual, n, *(["--phase-file", phase_file] if phased else []), *(
+                run([exe, out / "input.f32", actual, n, *(["--schedule-file", plan] if plan else []), *(
                     f"{control}={value}" for control, value in zip(
                         ("hostBpm", "hostPhase", "hostPositioned"), host)
-                    if control in row["translated"])])
+                    if control in row["translated"]), *(f"{spec['id']}={value}"
+                    for spec, value in zip(slots, defaults) if spec["id"] in row["translated"])])
                 sr, a = wavfile.read(ref)
                 b = np.fromfile(actual, dtype=np.float32).reshape(2, n).T
                 if sr != 48000 or a.shape[0] < n or a.shape[1:] != (2,) or not np.isfinite(a).all() or not np.isfinite(b).all():

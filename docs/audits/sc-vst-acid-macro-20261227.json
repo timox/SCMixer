@@ -1,0 +1,1166 @@
+{
+  "purpose": "Offline qualification evidence, not an admission list or runtime catalogue",
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faustVersion": "2.79.3",
+  "sclangVersion": "3.13.0",
+  "cxx": "g++ Debian 14.2.0-19",
+  "platform": "Linux x86_64",
+  "sampleRate": 48000,
+  "blockFrames": 64,
+  "frames": 96000,
+  "compilerFlags": [
+    "-single",
+    "-ftz",
+    "2"
+  ],
+  "cxxFlags": [
+    "-O2",
+    "-std=c++17"
+  ],
+  "compiledReportSha256": "0eaba5b92bee6c0eb1cdf360599e4298b588054156e1372c7c9fd671f4ab38cb",
+  "qualificationReportSha256": "248b22648e41cc520f0789fee27bfce94a58cf4eda385f74141a48b89db29373",
+  "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+  "phaseScheduleSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+  "results": [
+    {
+      "source": "examples/direct/Acid - 01 Morsure.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.00041804010711692075,
+          "pass": true
+        },
+        "positioned": {
+          "score": 5.520045699097359e-05,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.0045882171768868146,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.0004191404080889415,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 0.00041804010711692075,
+          "pass": true
+        },
+        "macro-02-base": {
+          "score": 0.0005508570697191576,
+          "pass": true
+        },
+        "macro-03-resonance": {
+          "score": 0.00042846529250563397,
+          "pass": true
+        },
+        "macro-04-drive": {
+          "score": 0.00045350736205656216,
+          "pass": true
+        },
+        "macro-05-octaves": {
+          "score": 0.0004148041799856241,
+          "pass": true
+        },
+        "macro-06-decay": {
+          "score": 0.0004229352784984299,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.0003576402893711926,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e",
+        "synthDef": "7282529b767dbadc3ceb61cab5f3f285d0aef2d5c1744152ac5c73caa8314814"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-base": "27f49cce366699d2aafc35c9bddd1fa2fa22d58d4bfb81d5593f83ed7fe4f11a",
+        "macro-03-resonance": "17cbb68c4e453417ba99fe2a0de851062b8484268c2b9b5a9b1d69427e105b89",
+        "macro-04-drive": "999ec82f95cb5903a3deb49c5f82cfa382571da3f3a25a2acacc3427a2e64798",
+        "macro-05-octaves": "80601b8a84b1413a1966d7b8be904419c86eb72b12b966c5bebe7ca1e01ce859",
+        "macro-06-decay": "808dc6f6150c2826f5d9a1beb779b52157329ba45572257e19fac7fe32f7cde7",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 02 Rafale.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0010044934080436787,
+          "pass": false
+        },
+        "positioned": {
+          "score": 7.057329388557949e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.0010044934080436787,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.0017632108600806572,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.0010044934080436787,
+          "pass": false
+        },
+        "macro-02-divisions": {
+          "score": 0.0011468830229356944,
+          "pass": false
+        },
+        "macro-03-longueur": {
+          "score": 0.0010248447779304534,
+          "pass": false
+        },
+        "macro-04-accent": {
+          "score": 0.0010140570625565674,
+          "pass": false
+        },
+        "macro-05-drive": {
+          "score": 0.00098210257875342,
+          "pass": false
+        },
+        "macro-06-filtre": {
+          "score": 0.0013668929294989196,
+          "pass": false
+        },
+        "macro-07-niveau": {
+          "score": 0.0010389226577704935,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "2582552491045d8ed113e4c47e9e94c6341f8f5af170d89136260bb0fd6d1767",
+        "synthDef": "acbdf382c4d7f67d3bf38be2892945a593454b8ed818cbbb0c9baf236d3dd519"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-divisions": "cbce54bfd58f2ad8cfd24873134767a5b8cdfc34aec647e23241aaa6b8c48900",
+        "macro-03-longueur": "41ad01909fec14348738c57d6daea097e633c7bf109e759cb865afe4261e18e1",
+        "macro-04-accent": "a1a66a6c7feb21255327b7a299254d4ad437cf84b1aa1fde51cd75983c9b6b4f",
+        "macro-05-drive": "d96f078e744c4d5d9addfd8de8206fa48a98a5595602a919297acb1a2851adfa",
+        "macro-06-filtre": "93d91fc57e6096603f4d552a6b5b906133babd03f819ef1c204df61d43877e1a",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 03 Trance Gate.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 5.9178307319316e-07,
+          "pass": true
+        },
+        "positioned": {
+          "score": 5.641507505549831e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 5.9178307319316e-07,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 5.434735149002311e-07,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 5.9178307319316e-07,
+          "pass": true
+        },
+        "macro-02-largeur": {
+          "score": 5.958860787841235e-07,
+          "pass": true
+        },
+        "macro-03-profondeur": {
+          "score": 6.228387817601647e-07,
+          "pass": true
+        },
+        "macro-04-releaseMs": {
+          "score": 6.055756518845785e-07,
+          "pass": true
+        },
+        "macro-05-stereo": {
+          "score": 6.504569127143514e-07,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 5.605319905101861e-07,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 6.358423198299946e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "b7dfc36d62238f818165dac8cd4a5b8358149ca7531c117f1596502a60f00333",
+        "synthDef": "ed3b5b36e697bf741dfbae4f5fcbd74e5b8abc3ec753b2b360cef3e7653a2eff"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-largeur": "01bfbaf172960094552f02e5969bb90d89129d76a09047c457c1bbe9961ae98e",
+        "macro-03-profondeur": "380d7d58e7c4cb4637f9cee3346489340d3422040e98243026b8e98b74e16764",
+        "macro-04-releaseMs": "3d5fbfb411eb8dd7b122f13329ddeef84f62ca6aa2726103debf2fcb412a4242",
+        "macro-05-stereo": "009af81cc48f74a120ad77b3612c9dd33423d26dc94269db8e43b6cad6a59d91",
+        "macro-06-drive": "c762ae54dc2c24df40de52296918ef6e63aea93a507eec19f28e64637c106e6b",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 04 Repli.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.00022910650690514153,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.00034111647581333164,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.0021120927611506853,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.00022894939794461004,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 0.00022910650690514153,
+          "pass": true
+        },
+        "macro-02-plis": {
+          "score": 0.0002576842190955611,
+          "pass": true
+        },
+        "macro-03-pulses": {
+          "score": 0.00022396935352871617,
+          "pass": true
+        },
+        "macro-04-modulation": {
+          "score": 0.00022858647354369777,
+          "pass": true
+        },
+        "macro-05-resonance": {
+          "score": 0.00022853820528584225,
+          "pass": true
+        },
+        "macro-06-filtre": {
+          "score": 0.00022438269878505756,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.00019405536738051931,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "691da4e3a4ff69f7c340395b9e2eaea5d954890e2b861c59f8395e56a35dd124",
+        "synthDef": "089925785b7e65eb17a93d27dc2cac2e71e82f87f0476444a2aba82a87aaaeac"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-plis": "0d83e27609574ec7410cf5d8b8f1a93a59cbccf3c069d38f4fde301f03a34a74",
+        "macro-03-pulses": "419d5b8d545367d1b956420009744b602b68ebee42fe233c1630d6488db33371",
+        "macro-04-modulation": "874e7868e045cdea75cd62965df27d432b16ee676ecef5ac7a17cdf04f64741e",
+        "macro-05-resonance": "b4819ed9e078287bdad014de2fb1d03cf3323b866b153913275a2f93fce0a239",
+        "macro-06-filtre": "7a3dff24f76d796bba80ffe293e29954e46effd72dedca81f2a45c5fad6dc53d",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 05 Dub acide.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.034
+      },
+      "scenarios": {
+        "free": {
+          "score": 2.5567194234846835e-05,
+          "pass": true
+        },
+        "positioned": {
+          "score": 7.111774737000007e-05,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 9.70092164437317e-05,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.0024688903143415303,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 2.5567194234846835e-05,
+          "pass": true
+        },
+        "macro-02-temps": {
+          "score": 0.0034579645885344577,
+          "pass": true
+        },
+        "macro-03-queue": {
+          "score": 2.4992232732079953e-05,
+          "pass": true
+        },
+        "macro-04-drive": {
+          "score": 2.6966000179993945e-05,
+          "pass": true
+        },
+        "macro-05-balayage": {
+          "score": 2.493659645467109e-05,
+          "pass": true
+        },
+        "macro-06-base": {
+          "score": 0.00011638796213750859,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 2.201847547573917e-05,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "a0cda86bfc95b1dbdc3b4c0a13b9cc752bc112adbb647f5239eb6a052af28911",
+        "synthDef": "c79a75746ba1b95003e61d0d28c02869fab5bfe432c43c3d25d08e6062556371"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-temps": "b341ec214111bc1a1531b5d15ae691f9165d2f1d3f6eace30c04529ed7d1394d",
+        "macro-03-queue": "c879448bfbac130aacd1014c32474f537c2ce937ca19d0aa84bdc6895656b45a",
+        "macro-04-drive": "355cdea5eaf37c5a85cb87f169985e5f4146c6fe68b5dd86eb41efa6a2626137",
+        "macro-05-balayage": "7f411223d76393e05d17f9495809ef89a969f60e2c6ccbc09094810c453ed746",
+        "macro-06-base": "d5420641d6893f845b196da79197075a73842352aa09ddce7109b807012aa0c0",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 06 Robot.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 1.0585725833008279e-06,
+          "pass": true
+        },
+        "positioned": {
+          "score": 7.079283943162859e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 1.0585725833008279e-06,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 1.050774034620902e-06,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 1.0585725833008279e-06,
+          "pass": true
+        },
+        "macro-02-porteuse": {
+          "score": 3.012634875787429e-06,
+          "pass": true
+        },
+        "macro-03-octaves": {
+          "score": 1.4888831124175536e-06,
+          "pass": true
+        },
+        "macro-04-grain": {
+          "score": 0.0062354814343817825,
+          "pass": false
+        },
+        "macro-05-drive": {
+          "score": 1.1032664169283083e-06,
+          "pass": true
+        },
+        "macro-06-stereo": {
+          "score": 1.0298864978643005e-06,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 1.0583573915711706e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "c7fe51aed28f95306eaa6687e306083b4c96439a078525a2bc4b3c69e0932bf6",
+        "synthDef": "d80243307ca55aaf129cb5d2a7d93d0acf3fd0b56777cc238821927eedea0d54"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-porteuse": "d0965774881e00cf280debeb0b059bb0a2797ef2f4d6ec7e824968d513ce9fe6",
+        "macro-03-octaves": "5885d50c1a1356a0ee72439ea0e0dc0f98c59f851e0e6183f5db34ce21b1e357",
+        "macro-04-grain": "36e641b943c85620f31bf26397ade993c6fabc34adc45ef0a2739484a08af50b",
+        "macro-05-drive": "717fdd8aee72341e8d276236b5a9232cf6c5dd7e2af924f75491d35a40f01a44",
+        "macro-06-stereo": "0aa7bd57da8e279a1556ff532aa1e55261388595f67d19f0eb391ad6a0d7de6f",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 07 Miroir.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0003014623748365104,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.0,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.0003010320819615127,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.0018301558858272626,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.0003014623748365104,
+          "pass": true
+        },
+        "macro-02-tranches": {
+          "score": 0.0013741230693586138,
+          "pass": false
+        },
+        "macro-03-vitesse": {
+          "score": 0.0018762319917359858,
+          "pass": false
+        },
+        "macro-04-bord": {
+          "score": 0.00028562384019059325,
+          "pass": true
+        },
+        "macro-05-filtre": {
+          "score": 0.0004759000456331434,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 0.00035033765614274066,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.00040210230287301426,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "92e6fc60941381665dce03f6809f68a4864b17302f3e84ea2562088debcd9678",
+        "synthDef": "930d1e975760aa6b44b37a835a43cf5a72ce6896d05779a30a9fc0845ae564a1"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-tranches": "7e6e93c161ec658062e464fe451643ac960254c8a3e5876434810ba19fe7bd5f",
+        "macro-03-vitesse": "365beb4c0c5f28c698b76aff11f3f4dc3fb926679af74ef8a1aebe6d34a9cfd4",
+        "macro-04-bord": "a76055f2b9deb9c7cb074530f84dc1b0a8883fa77b84cb422236822861097982",
+        "macro-05-filtre": "13326180b1c9a36264150aee345e562f4c154403424afe5cd04f00d936059614",
+        "macro-06-drive": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 08 Frein.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0007722886981293891,
+          "pass": false
+        },
+        "positioned": {
+          "score": 6.4399440755501e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.00640451257154723,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.000645321271059356,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.0007722886981293891,
+          "pass": false
+        },
+        "macro-02-cycles": {
+          "score": 0.0012340320520716416,
+          "pass": false
+        },
+        "macro-03-chute": {
+          "score": 0.0005658843579166348,
+          "pass": false
+        },
+        "macro-04-debut": {
+          "score": 0.0006704266556215582,
+          "pass": false
+        },
+        "macro-05-ombre": {
+          "score": 0.0007747137072540567,
+          "pass": false
+        },
+        "macro-06-drive": {
+          "score": 0.0009315455901156396,
+          "pass": false
+        },
+        "macro-07-niveau": {
+          "score": 0.0008361776414411596,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "7f6678ba34d67798839510bb7477bf8a467c504cd0c7470de8bf213f0c43b4fe",
+        "synthDef": "d0034e253bd0a35605028f1f91fc29541e87c0d9c8984278dcfeec1c43a53313"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-cycles": "4b936becadb959da5025debff5681bcf24bf4dfc572e5a16ad7d9f13fd5d2284",
+        "macro-03-chute": "7c45b4026e892f144e8c94a475892739fe136ff14b4dfd04dcd663b3119892ab",
+        "macro-04-debut": "7c17954e082d2f582cb45710fb4cbab365b26672f09ab4263fd66379c54b1055",
+        "macro-05-ombre": "168b415379d57fcd8935bc3fac31eac91a2e81fae3f4ec0d4f53e9b93eec0228",
+        "macro-06-drive": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 09 Puzzle.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0030116151231880614,
+          "pass": false
+        },
+        "positioned": {
+          "score": 0.0,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.003011614443528632,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.003597983718767102,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.0030116151231880614,
+          "pass": false
+        },
+        "macro-02-cycles": {
+          "score": 0.002009264631028641,
+          "pass": false
+        },
+        "macro-03-ordre": {
+          "score": 0.004350512711059969,
+          "pass": false
+        },
+        "macro-04-largeur": {
+          "score": 0.0029743952253826365,
+          "pass": false
+        },
+        "macro-05-accent": {
+          "score": 0.0031276066611893873,
+          "pass": false
+        },
+        "macro-06-drive": {
+          "score": 0.0029862530274491813,
+          "pass": false
+        },
+        "macro-07-niveau": {
+          "score": 0.002753948983348076,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "f7d9307ffa4a935b5b600f14968914f5662daf053020fc52ac5c003220f7ca2d",
+        "synthDef": "291e5a2e3ba5b837c5980aa7b2e27f295afea3f6e602ad39064ae0a89d84ec6a"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-cycles": "f0e15182407c374fdc2a93219e735d337fa9e47c126b6da0f6c5417968b1dcc6",
+        "macro-03-ordre": "2707e356ffc47953a88371b51d85ae347dc9e6c78b8020b6651d28e2b4449022",
+        "macro-04-largeur": "a21af016f60c5ff47e020d5de034adff0d1388b931c92dd49414dd7f385a921c",
+        "macro-05-accent": "044f1a832af4a5f900ebc75269e9b4b0961e8e084a62f533ba90159fd083b0e7",
+        "macro-06-drive": "f0b1f6cb1beb6143c98a10855faa34a50198c9c47f48b32232bb69cb1e16dbd4",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 10 Ricochet.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 6.329483696788165e-07,
+          "pass": true
+        },
+        "positioned": {
+          "score": 6.232814412617191e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 6.313887826147072e-07,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.0006981894790638231,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 6.329483696788165e-07,
+          "pass": true
+        },
+        "macro-02-pas": {
+          "score": 0.0012287237302555367,
+          "pass": false
+        },
+        "macro-03-panoramique": {
+          "score": 6.207239737136957e-07,
+          "pass": true
+        },
+        "macro-04-retour": {
+          "score": 5.909016027629338e-07,
+          "pass": true
+        },
+        "macro-05-filtre": {
+          "score": 6.156988756359432e-06,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 6.77482386158486e-07,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 6.773621844541384e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "44102764bf3ccda9187f7d2add0a022cf3f7aae56ba24dbcf0af1f74a87c6463",
+        "synthDef": "bffefb994292dda3eb53b6b2e0bb69eba6673999019bad1e12ccca03499149cc"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-pas": "3bb9e2aace8116b330e9edac80fd27c4aec672047a96b2019e942be4c454ee0d",
+        "macro-03-panoramique": "2cd85be88dc4032379695340ce8dcb16dfbef5c3a9f43e1f5b1b3575b19ef4f4",
+        "macro-04-retour": "2391e728464bd639566a36fa1c8550b2568da58ed8978e8a5feca746a65b959c",
+        "macro-05-filtre": "e35a6a4b2427374ca8d8d172e65fa2bb18b47203f13562b01cd69c62c5e4e151",
+        "macro-06-drive": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 11 Squelch.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.02
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.00025872514928460287,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.00027673056361093704,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.01728300262922027,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.0002588587462216546,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 0.00025872514928460287,
+          "pass": true
+        },
+        "macro-02-base": {
+          "score": 0.00024944887813592,
+          "pass": true
+        },
+        "macro-03-pic": {
+          "score": 0.0022492072468850042,
+          "pass": true
+        },
+        "macro-04-balayage": {
+          "score": 0.0002558988659408442,
+          "pass": true
+        },
+        "macro-05-pulses": {
+          "score": 0.0002606346134391832,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 0.0002807178635993503,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.00021920125429849527,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "1b1f5837313f3326198808d82766bc9c21bebc22ffc06f0d778869822f3cfc12",
+        "synthDef": "7b2e5fd282e30a80f80b0bc935afbe99385cb0181e3656bb033cc99def09d4d3"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-base": "580eedd2392f3fb1891b0593ccd248efb4067db89dcdb92e2517381af239a466",
+        "macro-03-pic": "8db47e8ade23eb9548fa03853ad2ab6641d0386a8b98e30afc6d3e37175a74dc",
+        "macro-04-balayage": "edd2dccd8eec49de242d9f42be99e049859a4152b8dceab561daf2ddc4620cb3",
+        "macro-05-pulses": "724e17019d7a53412b5013eed28bd74b5e2fa4c0caee36e217fb908998dcff9b",
+        "macro-06-drive": "a38cbd84e3a06cbb16485d174d136d469c8d7ad2fa60e01fa962335d623d1b28",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 12 Gorge.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0025
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.003334486392437085,
+          "pass": false
+        },
+        "positioned": {
+          "score": 0.002531936022767838,
+          "pass": false
+        },
+        "phase-sweep": {
+          "score": 0.003334486392437085,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.003315683234601293,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.003334486392437085,
+          "pass": false
+        },
+        "macro-02-bouche": {
+          "score": 0.0028596753956259416,
+          "pass": false
+        },
+        "macro-03-cycles": {
+          "score": 0.003338193141129076,
+          "pass": false
+        },
+        "macro-04-largeur": {
+          "score": 0.002915744764611238,
+          "pass": false
+        },
+        "macro-05-glisse": {
+          "score": 0.0033426616683172733,
+          "pass": false
+        },
+        "macro-06-drive": {
+          "score": 0.0032491117272450652,
+          "pass": false
+        },
+        "macro-07-niveau": {
+          "score": 0.0028240349780243247,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "626beb1cddb257a64a59fb9e2a8a391f3fa6f2c55b928c22186f63478d5bebe6",
+        "synthDef": "5c5788ba3035915341cdd2c5b4e21d3d38bd9ae43ff88167fb9d8824853c32bf"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-bouche": "459df0011488beac165504948f78df6cee3263a177ece4a68fa53485f718c99d",
+        "macro-03-cycles": "0841f59bfbb67780e4d7a86bedb76fe0419f806521ff3c77a23d09cd43c4ffcb",
+        "macro-04-largeur": "07112bb5c537b3c3938906ffb6ccedb3b36d825e1f313cf5401d49eb9b4d7ac2",
+        "macro-05-glisse": "0cc143b7e0db23b8cca493b02bb6fceeab5ab97856c2ce0209b12db88baee3f4",
+        "macro-06-drive": "0d42a2fb42846bb4e795ef89dfe2686a97f1f42245273bd1e75235f27b8c50bd",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 13 Corde.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 7.690424075054662e-06,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.0,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 7.690424075054662e-06,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 5.55814312188836e-06,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 7.690424075054662e-06,
+          "pass": true
+        },
+        "macro-02-freq": {
+          "score": 0.00011343094953112539,
+          "pass": true
+        },
+        "macro-03-pulses": {
+          "score": 5.802970892234418e-06,
+          "pass": true
+        },
+        "macro-04-queue": {
+          "score": 1.503240587309155e-05,
+          "pass": true
+        },
+        "macro-05-amorti": {
+          "score": 9.088751043220825e-06,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 6.776249847377212e-06,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 6.55462999675218e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "ba579fe891d0ffb62614678992372195f434dd0e09552c4e4e9a3dd1d12d045d",
+        "synthDef": "2c2ed48a799e2ff40115246689a355864fffe89f45871794d55ac178914c4370"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-freq": "768dda9463cef65cb9a4407f246b741d06119d2688eb7daaa8bc628974a91f93",
+        "macro-03-pulses": "e1e51511f7f1fa2fc160f5eac2784c244f8cd03338b7996b131ebbea5a98dd79",
+        "macro-04-queue": "81aae2bbdd2cbaaa9375a9e59c93cbdadea66878697cc4d6b319227f1bd4b836",
+        "macro-05-amorti": "759f884311b3d13de703ff13edb8f13d929a7cdb320892932d4a543aa4e78169",
+        "macro-06-drive": "120b245839faae5f67bc91997a20eaec35e8cc59749315e8fdd61b20349e54a4",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 14 Metal.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.005
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.001196496827468905,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.0004765360806291347,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.016420856859957023,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.0011765114901767075,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 0.001196496827468905,
+          "pass": true
+        },
+        "macro-02-freq": {
+          "score": 0.0014319050807704277,
+          "pass": true
+        },
+        "macro-03-rapport": {
+          "score": 0.0011811890561806762,
+          "pass": true
+        },
+        "macro-04-decay": {
+          "score": 0.0010375503939056814,
+          "pass": true
+        },
+        "macro-05-pulses": {
+          "score": 0.0010379620700509398,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 0.0011022873515180714,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.0010230257358956058,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "77b62ed6f7f33c0a1d235a38d68b80414715aa4b6f102b26056ab936248530a2",
+        "synthDef": "afe23878704243d4b757fbdf6c60a5dda3cc9c418fd802e52becd8dfdafba219"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-freq": "fabd6dc855d1a3b834ebdc1df5d43c82ee92ffff4f32fd62251ca03350d89e9c",
+        "macro-03-rapport": "c552bd2b59f94947145c77dd3158557876b30ecc386a57d76347a9291b0d8ce8",
+        "macro-04-decay": "bd56c6c75bd789f8791fc48de24de4d3b4b3088e505e94e4948aa456bcc95fdc",
+        "macro-05-pulses": "041b3e2c1755d325f570596f56534b880ba6cf86e086fdb995215e4b8aec2b68",
+        "macro-06-drive": "14091e86238cfe3d29f4fe605a621d082e176c47bae1b81ec43b26ac9eabb271",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 15 Orbite.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0025673747635692593,
+          "pass": false
+        },
+        "positioned": {
+          "score": 0.002640972794329485,
+          "pass": false
+        },
+        "phase-sweep": {
+          "score": 0.6320357871288845,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.0025730074208499152,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 0.0025673747635692593,
+          "pass": false
+        },
+        "macro-02-centre": {
+          "score": 0.0025796896523769446,
+          "pass": false
+        },
+        "macro-03-excursion": {
+          "score": 0.00258200220329957,
+          "pass": false
+        },
+        "macro-04-cycles": {
+          "score": 0.002556840598033778,
+          "pass": false
+        },
+        "macro-05-stereo": {
+          "score": 0.002702347126497368,
+          "pass": false
+        },
+        "macro-06-drive": {
+          "score": 0.002357074880395451,
+          "pass": false
+        },
+        "macro-07-niveau": {
+          "score": 0.002175120554360193,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "bf65e50c22a46ecfb57ae59768a8bd90ed8349330f1ab0a8318d8c2e48e2ec52",
+        "synthDef": "d342d1ef4c6961ab949734072a7d9a87e58f79aebba66c8df5241fd1d1539840"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-centre": "d9695e30378eeeab490c52abf1cd9294f2177772fc1cd4ece5001d5780f7c2fa",
+        "macro-03-excursion": "d595226b4f91a4e003590305d65c5708e76d4c2b0f4a2b99c68e0764811e9058",
+        "macro-04-cycles": "75df8458fccbbcc5853b766ab579c60181a408eaf874356b4c721239ec2312a1",
+        "macro-05-stereo": "d566ae51ab66c6b643781e9abc0bcfdda9df9b185552128bd28c0a9b9b2b4703",
+        "macro-06-drive": "9040270639087b237c52e5c5a4cb86b7649d75f0aa46ecbcee0286063bfe7266",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 17 Pixels.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 6.155784113979436e-07,
+          "pass": true
+        },
+        "positioned": {
+          "score": 7.074921293729727e-07,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.2277848312705084,
+          "pass": false
+        },
+        "macro-00-bpm": {
+          "score": 0.002770399387280541,
+          "pass": false
+        },
+        "macro-01-sync": {
+          "score": 6.155784113979436e-07,
+          "pass": true
+        },
+        "macro-02-bits": {
+          "score": 7.0987703470286e-07,
+          "pass": true
+        },
+        "macro-03-horloge": {
+          "score": 6.44892395319515e-07,
+          "pass": true
+        },
+        "macro-04-cycles": {
+          "score": 6.479328311331381e-07,
+          "pass": true
+        },
+        "macro-05-profondeur": {
+          "score": 6.644642046713577e-07,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 6.162003100840207e-07,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 6.115228200963789e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+        "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-bits": "7733cefe229b834a76cc5757510f0891b84340a18b93b901ce739006e9868dd9",
+        "macro-03-horloge": "46263eb253caf0329ee8716a93dbb3a27ddaeadd3966ecf781f516f2a00c2e00",
+        "macro-04-cycles": "52cc86e2f8871bfdc2a1e1b4166c5435d652063ea9a23117b65c053d186755f0",
+        "macro-05-profondeur": "336f98d63603737a9c50f2d6272bb01f346186cfe741eb3a256f85d26255a871",
+        "macro-06-drive": "2987698d4de916d6b6766c57cf586eb38a419d63ce2698650a01af953122b671",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 18 Hangar.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.00019211913770047568,
+          "pass": true
+        },
+        "positioned": {
+          "score": 0.0002904003214528755,
+          "pass": true
+        },
+        "phase-sweep": {
+          "score": 0.00019211781348274048,
+          "pass": true
+        },
+        "macro-00-bpm": {
+          "score": 0.00018458431247678434,
+          "pass": true
+        },
+        "macro-01-sync": {
+          "score": 0.00019211913770047568,
+          "pass": true
+        },
+        "macro-02-taille": {
+          "score": 0.0001951214856121225,
+          "pass": true
+        },
+        "macro-03-sombre": {
+          "score": 0.00019604361713662267,
+          "pass": true
+        },
+        "macro-04-cycles": {
+          "score": 0.00019388896896339658,
+          "pass": true
+        },
+        "macro-05-remontee": {
+          "score": 0.00019677525088288757,
+          "pass": true
+        },
+        "macro-06-drive": {
+          "score": 0.00016076778813960894,
+          "pass": true
+        },
+        "macro-07-niveau": {
+          "score": 0.00014927997039470984,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "5619659674981aae26a1954da0031be8a38652dc9b9e92da42212f3a4d387696",
+        "synthDef": "4eecfb7754afe6f4773dfe70728fce71e62d0ceed6e5165a133044bb12ea71eb"
+      },
+      "schedulesSha256": {
+        "macro-00-bpm": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+        "macro-01-sync": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+        "macro-02-taille": "1abb51bc59f5bd855c0d077c4602cafefdfa860851aaf72b2e2fae1cb14c2663",
+        "macro-03-sombre": "1a3451338b9e48e16d5c88c8adabf72b25eb21a34c92ed6cbd078f2f2728bb80",
+        "macro-04-cycles": "52cc86e2f8871bfdc2a1e1b4166c5435d652063ea9a23117b65c053d186755f0",
+        "macro-05-remontee": "c7213e3879733f51fa75cb982d9fdef3251281214e13a9a44cc2b9720564f69b",
+        "macro-06-drive": "b82c7541d34038a9b226bc7ec09ecd6cc9cf6af937cdaa545421e219d832748c",
+        "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      }
+    }
+  ]
+}
