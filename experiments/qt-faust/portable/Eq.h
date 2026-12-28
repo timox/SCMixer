@@ -98,6 +98,27 @@ inline std::pair<Section, Section> point(int shape, double hz, double bw, double
 }
 } // namespace EqMath
 
+// Trace bornée en dB sur une échelle logarithmique. Le moteur du filtre fournit la réponse,
+// tandis que la vue choisit l'intervalle, l'échelle verticale et la résolution du tracé.
+template<class Response>
+QPainterPath frequencyTrace(const QRectF &area, double lowHz, double highHz, double bottomDb, double topDb, int steps,
+                            Response response)
+{
+    QPainterPath path;
+    for (int i = 0; i <= steps; ++i) {
+        const double ratio = double(i) / steps;
+        const double hz = lowHz * std::pow(highHz / lowHz, ratio);
+        const double db = std::clamp(20 * std::log10(std::max(1e-9, std::abs(response(hz)))), bottomDb, topDb);
+        const QPointF point(area.left() + area.width() * ratio,
+                            area.top() + area.height() * (topDb - db) / (topDb - bottomDb));
+        if (i == 0)
+            path.moveTo(point);
+        else
+            path.lineTo(point);
+    }
+    return path;
+}
+
 // Field descriptions published by the API (engine/src/contract/portable-eq.json) and the current values.
 struct EqModel
 {
@@ -123,6 +144,17 @@ struct EqModel
         return list;
     }
     static constexpr const char *shapes[] = {"", "Notch", "BandPass", "HighPass", "LowPass", "LowShelf", "HighShelf"};
+    static QStringList shapeLabels()
+    {
+        return {QObject::tr("Cloche"),      QObject::tr("Coupe-bande"), QObject::tr("Passe-bande"),
+                QObject::tr("Passe-haut"),  QObject::tr("Passe-bas"),   QObject::tr("Plateau grave"),
+                QObject::tr("Plateau aigu")};
+    }
+    static void setShapeFields(QJsonObject &change, const QString &band, int shape)
+    {
+        for (int i = 1; i < 7; ++i)
+            change[band + shapes[i]] = i == shape;
+    }
     int shape(const QString &band) const
     {
         for (int i = 1; i < 7; ++i)
@@ -246,16 +278,8 @@ class EqCurve : public QWidget
     }
     void curve(QPainter &p, const std::function<std::complex<double>(double)> &response, QPen pen)
     {
-        QPainterPath path;
-        const auto area = plot();
-        for (int i = 0; i <= 160; ++i) {
-            const double x = area.left() + area.width() * i / 160., hz = hzAt(x);
-            const double db = 20 * std::log10(std::max(1e-9, std::abs(response(hz))));
-            const QPointF point(x, yOf(db));
-            i ? path.lineTo(point) : path.moveTo(point);
-        }
         p.setPen(pen);
-        p.drawPath(path);
+        p.drawPath(frequencyTrace(plot(), 20, 20000, bottom(), span(), 160, response));
     }
     void paintEvent(QPaintEvent *) override
     {
@@ -320,9 +344,20 @@ class EqCurve : public QWidget
     void mousePressEvent(QMouseEvent *event) override
     {
         setFocus(Qt::MouseFocusReason);
-        const auto band = hit(event->position());
-        if (band.isEmpty())
+        const auto at = event->position();
+        const auto band = hit(at);
+        if (band.isEmpty()) {
+            if (event->button() == Qt::RightButton && plot().contains(at) && !freeBand().isEmpty()) {
+                const double hz = hzAt(at.x()), db = dbAt(at.y());
+                QMenu menu(this);
+                menu.setObjectName("eq-add-point-menu");
+                const auto labels = EqModel::shapeLabels();
+                for (int i = 0; i < labels.size(); ++i)
+                    menu.addAction(labels[i], this, [this, hz, db, i] { addPoint(hz, db, i); });
+                menu.exec(event->globalPosition().toPoint());
+            }
             return;
+        }
         selected = band;
         if (select)
             select(band);
@@ -357,7 +392,8 @@ class EqCurve : public QWidget
     }
     void mouseDoubleClickEvent(QMouseEvent *event) override
     {
-        if (!hit(event->position()).isEmpty() || !plot().contains(event->position()))
+        if (event->button() != Qt::LeftButton || !hit(event->position()).isEmpty()
+            || !plot().contains(event->position()))
             return;
         addPoint(hzAt(event->position().x()), dbAt(event->position().y()));
     }
@@ -398,7 +434,7 @@ public:
         setMinimumSize(320, 180);
         setAccessibleName(QObject::tr("Réponse en fréquence de l’égaliseur"));
         setToolTip(QObject::tr("Glisser une poignée : fréquence et gain. Double-clic : poser un point. Molette sur un "
-                               "point : largeur ou Q. Clic droit ou touche Menu : menu du point. Suppr : retirer."));
+                               "point : largeur ou Q. Clic droit : choisir une forme. Suppr : retirer le point."));
     }
     QString name(const QString &band) const
     {
@@ -417,7 +453,7 @@ public:
                 return band;
         return {};
     }
-    void addPoint(double hz, double db)
+    void addPoint(double hz, double db, int shape = 0)
     {
         const auto band = freeBand();
         if (band.isEmpty())
@@ -432,6 +468,7 @@ public:
             }
         next[band + "Freq"] = clamp(band + "Freq", hz);
         next[band + "Gain"] = clamp(band + "Gain", db);
+        EqModel::setShapeFields(next, band, shape);
         next[band + "Enabled"] = true;
         selected = band;
         apply(next);
@@ -454,17 +491,14 @@ public:
     void setShape(const QString &band, int shape)
     {
         QJsonObject change;
-        for (int i = 1; i < 7; ++i)
-            change[band + EqModel::shapes[i]] = i == shape;
+        EqModel::setShapeFields(change, band, shape);
         apply(change);
     }
     void menu(const QString &band, QPoint at)
     {
         QMenu menu(this);
         menu.setObjectName("eq-point-menu");
-        const QStringList labels{QObject::tr("Cloche"),      QObject::tr("Coupe-bande"), QObject::tr("Passe-bande"),
-                                 QObject::tr("Passe-haut"),  QObject::tr("Passe-bas"),   QObject::tr("Plateau grave"),
-                                 QObject::tr("Plateau aigu")};
+        const auto labels = EqModel::shapeLabels();
         auto group = new QActionGroup(&menu);
         const int current = model.shape(band);
         for (int i = 0; i < labels.size(); ++i) {
@@ -676,9 +710,7 @@ class EqEditor : public QWidget
         auto shapes = new QComboBox;
         shapes->setObjectName("eq-point-shape");
         shapes->setAccessibleName(QObject::tr("Forme du point"));
-        shapes->addItems({QObject::tr("Cloche"), QObject::tr("Coupe-bande"), QObject::tr("Passe-bande"),
-                          QObject::tr("Passe-haut"), QObject::tr("Passe-bas"), QObject::tr("Plateau grave"),
-                          QObject::tr("Plateau aigu")});
+        shapes->addItems(EqModel::shapeLabels());
         shapes->setCurrentIndex(shape);
         const auto band = current;
         connect(shapes, &QComboBox::activated, this, [this, band](int index) { curve->setShape(band, index); });
@@ -785,16 +817,8 @@ class EqPreview : public QWidget
         const double span = std::max(12., std::ceil((model.range() + 3) / 6) * 6);
         p.setPen(QPen(colors.track, 1));
         p.drawLine(QPointF(area.left(), area.center().y()), QPointF(area.right(), area.center().y()));
-        QPainterPath path;
-        for (int i = 0; i <= 80; ++i) {
-            const double hz = 20 * std::pow(1000., i / 80.);
-            const double db = 20 * std::log10(std::max(1e-9, std::abs(model.total(hz))));
-            const QPointF at(area.left() + area.width() * i / 80.,
-                             area.center().y() - std::clamp(db, -span, span) / span * area.height() / 2);
-            i ? path.lineTo(at) : path.moveTo(at);
-        }
         p.setPen(QPen(model.flag("bypass") ? colors.muted : colors.accent, 1.5));
-        p.drawPath(path);
+        p.drawPath(frequencyTrace(area, 20, 20000, -span, span, 80, [this](double hz) { return model.total(hz); }));
     }
     void mousePressEvent(QMouseEvent *) override { open(); }
     void keyPressEvent(QKeyEvent *event) override
@@ -819,4 +843,3 @@ public:
     }
 };
 } // namespace Mixer
-

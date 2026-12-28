@@ -72,9 +72,12 @@ struct Instance
 class Executor
 {
 public:
-    explicit Executor(Values &shared)
+    explicit Executor(Values &shared, int sampleRate)
         : v(shared)
     {
+        // Historical comparison is defined only for the original 48 kHz reference.
+        if (sampleRate != 48000)
+            throw std::invalid_argument("La référence historique nécessite 48 kHz");
         lanesState.resize(laneCount);
         for (int l = 0; l < laneCount; ++l) {
             const auto &lane = lanes[l];

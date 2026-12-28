@@ -1443,7 +1443,7 @@ private:
             if (Mixer::blockKey(lanes, i) != laneKey)
                 continue;
             if (page && document.family("band") && !document.frozen("band.level"))
-                for (const auto &band : lanes.at(i)["bands"].toArray()) {
+                for (const QJsonValue band : lanes.at(i)["bands"].toArray()) {
                     const auto id = band["id"].toString();
                     if (!id.isEmpty())
                         result << std::pair{document.nameOf("band.level") + " · " + band["name"].toString() + " (" + id
