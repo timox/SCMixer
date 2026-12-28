@@ -769,7 +769,7 @@ private:
         QWidget *widget = nullptr;
         const auto tinted = tint(family);
         if (isKind(from,"link-player")) {
-            if(strip<0 || !lane(strip)["file"]["link"].toBool())throw std::runtime_error("Source Link de la brique absente");
+            if(strip<0 || !lane(strip)["file"].toObject()["link"].toBool())throw std::runtime_error("Source Link de la brique absente");
             widget=fileWidget(strip);
         } else if (isKind(from, "spectrogram")) {
             auto *added = new Scope(colors, false, 104);

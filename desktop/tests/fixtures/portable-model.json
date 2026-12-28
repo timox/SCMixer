@@ -1,10 +1,46 @@
 {
   "id": "preset-1",
-  "revision": "2d4299eabfddb73f90d1be4f12cfda4ecf1741ce14ade7529acc7c37cd6ae9a8",
+  "revision": "7fdef21e500961fe23c9b5b42fa7f8a97feae3d71229806a79088818692056e2",
   "maquette": {
-    "revision": "2d4299eabfddb73f90d1be4f12cfda4ecf1741ce14ade7529acc7c37cd6ae9a8",
+    "revision": "7fdef21e500961fe23c9b5b42fa7f8a97feae3d71229806a79088818692056e2",
     "layoutRevision": "",
-    "layout": {},
+    "layout": {
+      "interface": {
+        "tabs": [
+          "Entrée",
+          "Platine 1",
+          "Platine 2",
+          "Platine 3",
+          "Platine 4",
+          "Sortie"
+        ],
+        "blocks": {
+          "s0": {
+            "tab": 2
+          },
+          "s1": {
+            "tab": 3
+          },
+          "s2": {
+            "tab": 4
+          },
+          "s3": {
+            "tab": 5
+          },
+          "o0": {
+            "tab": 6
+          },
+          "o1": {
+            "tab": 6
+          }
+        },
+        "dsp": {
+          "input": {
+            "tab": 1
+          }
+        }
+      }
+    },
     "icon": ""
   },
   "executable": null,
@@ -179,8 +215,52 @@
             }
           },
           {
+            "kind": "inputGain",
+            "id": "step-lane-src-4-input/gain",
+            "bus": 0,
+            "args": {
+              "gain": 1,
+              "dcBlock": 0,
+              "controlLag": 0
+            },
+            "def": 0,
+            "family": "input",
+            "familyName": "Entrée",
+            "sheet": {
+              "scope": "source",
+              "stage": "input"
+            },
+            "controls": [
+              {
+                "control": "gain",
+                "label": "Gain d'entrée",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "unit": "dB",
+                "display": "db",
+                "group": "main"
+              },
+              {
+                "control": "dcBlock",
+                "label": "Filtre anti-DC · 5 Hz",
+                "type": "boolean",
+                "group": "main"
+              },
+              {
+                "control": "controlLag",
+                "label": "Lissage",
+                "type": "number",
+                "min": 0,
+                "max": 2,
+                "unit": "s",
+                "group": "advanced"
+              }
+            ]
+          },
+          {
             "kind": "lpLPF",
-            "id": "step-eed49632-d80e-4d39-9725-8b29978904d9",
+            "id": "step-ba739ba0-6191-4592-a7d1-62e439713870",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -199,7 +279,7 @@
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
             "inserted": true,
-            "def": 0,
+            "def": 1,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
             "sheet": {
@@ -243,7 +323,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-97e01723-df5b-425b-9b95-e395889f8697",
+            "id": "step-9ff0ad33-1825-417d-83cc-8cd404de42f5",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -266,7 +346,7 @@
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
             "inserted": true,
             "bypass": true,
-            "def": 1,
+            "def": 2,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
             "familyName": "SC-DSP - DJ VCF",
             "sheet": {
@@ -329,50 +409,6 @@
                 "min": 0,
                 "max": 4,
                 "group": "main"
-              }
-            ]
-          },
-          {
-            "kind": "inputGain",
-            "id": "step-lane-src-4-input/gain",
-            "args": {
-              "gain": 1,
-              "dcBlock": 0,
-              "controlLag": 0
-            },
-            "bus": 0,
-            "def": 2,
-            "family": "input",
-            "familyName": "Entrée",
-            "sheet": {
-              "scope": "source",
-              "stage": "input"
-            },
-            "controls": [
-              {
-                "control": "gain",
-                "label": "Gain d'entrée",
-                "type": "number",
-                "min": 0,
-                "max": 1,
-                "unit": "dB",
-                "display": "db",
-                "group": "main"
-              },
-              {
-                "control": "dcBlock",
-                "label": "Filtre anti-DC · 5 Hz",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "controlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
               }
             ]
           },
@@ -532,8 +568,52 @@
             }
           },
           {
+            "kind": "inputGain",
+            "id": "step-lane-src-5-input/gain",
+            "bus": 0,
+            "args": {
+              "gain": 1,
+              "dcBlock": 0,
+              "controlLag": 0
+            },
+            "def": 0,
+            "family": "input",
+            "familyName": "Entrée",
+            "sheet": {
+              "scope": "source",
+              "stage": "input"
+            },
+            "controls": [
+              {
+                "control": "gain",
+                "label": "Gain d'entrée",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "unit": "dB",
+                "display": "db",
+                "group": "main"
+              },
+              {
+                "control": "dcBlock",
+                "label": "Filtre anti-DC · 5 Hz",
+                "type": "boolean",
+                "group": "main"
+              },
+              {
+                "control": "controlLag",
+                "label": "Lissage",
+                "type": "number",
+                "min": 0,
+                "max": 2,
+                "unit": "s",
+                "group": "advanced"
+              }
+            ]
+          },
+          {
             "kind": "lpLPF",
-            "id": "step-c942bc26-ae02-42f9-8655-298e58bdea13",
+            "id": "step-f6913dcb-f0a2-4c57-9f60-241205f11f35",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -552,7 +632,7 @@
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
             "inserted": true,
-            "def": 0,
+            "def": 1,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
             "sheet": {
@@ -596,7 +676,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-8548d76a-c914-42fc-912a-5eb0102b26ab",
+            "id": "step-cd60708b-a436-475c-819f-8a81b29ccbba",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -619,7 +699,7 @@
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
             "inserted": true,
             "bypass": true,
-            "def": 1,
+            "def": 2,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
             "familyName": "SC-DSP - DJ VCF",
             "sheet": {
@@ -682,50 +762,6 @@
                 "min": 0,
                 "max": 4,
                 "group": "main"
-              }
-            ]
-          },
-          {
-            "kind": "inputGain",
-            "id": "step-lane-src-5-input/gain",
-            "args": {
-              "gain": 1,
-              "dcBlock": 0,
-              "controlLag": 0
-            },
-            "bus": 0,
-            "def": 2,
-            "family": "input",
-            "familyName": "Entrée",
-            "sheet": {
-              "scope": "source",
-              "stage": "input"
-            },
-            "controls": [
-              {
-                "control": "gain",
-                "label": "Gain d'entrée",
-                "type": "number",
-                "min": 0,
-                "max": 1,
-                "unit": "dB",
-                "display": "db",
-                "group": "main"
-              },
-              {
-                "control": "dcBlock",
-                "label": "Filtre anti-DC · 5 Hz",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "controlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
               }
             ]
           },
@@ -885,8 +921,52 @@
             }
           },
           {
+            "kind": "inputGain",
+            "id": "step-lane-src-6-input/gain",
+            "bus": 0,
+            "args": {
+              "gain": 1,
+              "dcBlock": 0,
+              "controlLag": 0
+            },
+            "def": 0,
+            "family": "input",
+            "familyName": "Entrée",
+            "sheet": {
+              "scope": "source",
+              "stage": "input"
+            },
+            "controls": [
+              {
+                "control": "gain",
+                "label": "Gain d'entrée",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "unit": "dB",
+                "display": "db",
+                "group": "main"
+              },
+              {
+                "control": "dcBlock",
+                "label": "Filtre anti-DC · 5 Hz",
+                "type": "boolean",
+                "group": "main"
+              },
+              {
+                "control": "controlLag",
+                "label": "Lissage",
+                "type": "number",
+                "min": 0,
+                "max": 2,
+                "unit": "s",
+                "group": "advanced"
+              }
+            ]
+          },
+          {
             "kind": "lpLPF",
-            "id": "step-e4b5187f-4004-4270-9685-27bd664e154b",
+            "id": "step-dfa9b9f6-4911-4a55-9ee3-178e4a14521c",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -905,7 +985,7 @@
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
             "inserted": true,
-            "def": 0,
+            "def": 1,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
             "sheet": {
@@ -949,7 +1029,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-8a2aa7bb-934b-4396-8f14-e45251d5a30c",
+            "id": "step-02242071-6e16-47f9-b70d-e02dc898d5c8",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -972,7 +1052,7 @@
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
             "inserted": true,
             "bypass": true,
-            "def": 1,
+            "def": 2,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
             "familyName": "SC-DSP - DJ VCF",
             "sheet": {
@@ -1035,50 +1115,6 @@
                 "min": 0,
                 "max": 4,
                 "group": "main"
-              }
-            ]
-          },
-          {
-            "kind": "inputGain",
-            "id": "step-lane-src-6-input/gain",
-            "args": {
-              "gain": 1,
-              "dcBlock": 0,
-              "controlLag": 0
-            },
-            "bus": 0,
-            "def": 2,
-            "family": "input",
-            "familyName": "Entrée",
-            "sheet": {
-              "scope": "source",
-              "stage": "input"
-            },
-            "controls": [
-              {
-                "control": "gain",
-                "label": "Gain d'entrée",
-                "type": "number",
-                "min": 0,
-                "max": 1,
-                "unit": "dB",
-                "display": "db",
-                "group": "main"
-              },
-              {
-                "control": "dcBlock",
-                "label": "Filtre anti-DC · 5 Hz",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "controlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
               }
             ]
           },
@@ -1238,8 +1274,52 @@
             }
           },
           {
+            "kind": "inputGain",
+            "id": "step-lane-src-7-input/gain",
+            "bus": 0,
+            "args": {
+              "gain": 1,
+              "dcBlock": 0,
+              "controlLag": 0
+            },
+            "def": 0,
+            "family": "input",
+            "familyName": "Entrée",
+            "sheet": {
+              "scope": "source",
+              "stage": "input"
+            },
+            "controls": [
+              {
+                "control": "gain",
+                "label": "Gain d'entrée",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "unit": "dB",
+                "display": "db",
+                "group": "main"
+              },
+              {
+                "control": "dcBlock",
+                "label": "Filtre anti-DC · 5 Hz",
+                "type": "boolean",
+                "group": "main"
+              },
+              {
+                "control": "controlLag",
+                "label": "Lissage",
+                "type": "number",
+                "min": 0,
+                "max": 2,
+                "unit": "s",
+                "group": "advanced"
+              }
+            ]
+          },
+          {
             "kind": "lpLPF",
-            "id": "step-68fe1aed-16b7-4d19-bc83-fb5a7b792561",
+            "id": "step-f9ee57e1-1a4c-45a8-bceb-dda8b8df1b63",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1258,7 +1338,7 @@
             },
             "definition": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_{width}",
             "inserted": true,
-            "def": 0,
+            "def": 1,
             "family": "variant.ecb5345943964e1aa3d51c274d1d93d4",
             "familyName": "SC-DSP - DJ EQ 4",
             "sheet": {
@@ -1302,7 +1382,7 @@
           },
           {
             "kind": "lpLPF",
-            "id": "step-b2aa1e7f-1cca-4f54-b437-9e2aa918a894",
+            "id": "step-94f5a3dd-2d2a-412e-b897-6a4bfdefd9c1",
             "bus": 0,
             "args": {
               "enabled": 1,
@@ -1325,7 +1405,7 @@
             "definition": "mx_variant_9f0d3317390c4ba9bba5ab6f8b86548f_64db877f1a92_{width}",
             "inserted": true,
             "bypass": true,
-            "def": 1,
+            "def": 2,
             "family": "variant.9f0d3317390c4ba9bba5ab6f8b86548f",
             "familyName": "SC-DSP - DJ VCF",
             "sheet": {
@@ -1388,50 +1468,6 @@
                 "min": 0,
                 "max": 4,
                 "group": "main"
-              }
-            ]
-          },
-          {
-            "kind": "inputGain",
-            "id": "step-lane-src-7-input/gain",
-            "args": {
-              "gain": 1,
-              "dcBlock": 0,
-              "controlLag": 0
-            },
-            "bus": 0,
-            "def": 2,
-            "family": "input",
-            "familyName": "Entrée",
-            "sheet": {
-              "scope": "source",
-              "stage": "input"
-            },
-            "controls": [
-              {
-                "control": "gain",
-                "label": "Gain d'entrée",
-                "type": "number",
-                "min": 0,
-                "max": 1,
-                "unit": "dB",
-                "display": "db",
-                "group": "main"
-              },
-              {
-                "control": "dcBlock",
-                "label": "Filtre anti-DC · 5 Hz",
-                "type": "boolean",
-                "group": "main"
-              },
-              {
-                "control": "controlLag",
-                "label": "Lissage",
-                "type": "number",
-                "min": 0,
-                "max": 2,
-                "unit": "s",
-                "group": "advanced"
               }
             ]
           },
@@ -3741,6 +3777,10 @@
     ],
     "defs": [
       {
+        "name": "mx_inputGain_2",
+        "width": 2
+      },
+      {
         "name": "mx_variant_ecb5345943964e1aa3d51c274d1d93d4_2420fa2f9b98_2",
         "width": 2,
         "variant": {
@@ -3835,10 +3875,6 @@
         }
       },
       {
-        "name": "mx_inputGain_2",
-        "width": 2
-      },
-      {
         "name": "mx_mix_2",
         "width": 2
       },
@@ -3853,6 +3889,28 @@
     ]
   },
   "bricks": [
+    {
+      "id": "input",
+      "name": "Entrée",
+      "movable": true,
+      "params": [
+        {
+          "key": "input.gain",
+          "name": "Gain d'entrée",
+          "brick": "knob"
+        },
+        {
+          "key": "input.dcBlock",
+          "name": "Filtre anti-DC · 5 Hz",
+          "brick": "switch"
+        },
+        {
+          "key": "input.controlLag",
+          "name": "Lissage",
+          "brick": "knob"
+        }
+      ]
+    },
     {
       "id": "variant.ecb5345943964e1aa3d51c274d1d93d4",
       "name": "SC-DSP - DJ EQ 4",
@@ -3928,28 +3986,6 @@
         {
           "key": "variant.9f0d3317390c4ba9bba5ab6f8b86548f.mxVar6",
           "name": "sweepOct",
-          "brick": "knob"
-        }
-      ]
-    },
-    {
-      "id": "input",
-      "name": "Entrée",
-      "movable": true,
-      "params": [
-        {
-          "key": "input.gain",
-          "name": "Gain d'entrée",
-          "brick": "knob"
-        },
-        {
-          "key": "input.dcBlock",
-          "name": "Filtre anti-DC · 5 Hz",
-          "brick": "switch"
-        },
-        {
-          "key": "input.controlLag",
-          "name": "Lissage",
           "brick": "knob"
         }
       ]
@@ -5905,5 +5941,43 @@
       }
     }
   },
+  "proposal": {
+    "interface": {
+      "tabs": [
+        "Entrée",
+        "Platine 1",
+        "Platine 2",
+        "Platine 3",
+        "Platine 4",
+        "Sortie"
+      ],
+      "blocks": {
+        "s0": {
+          "tab": 2
+        },
+        "s1": {
+          "tab": 3
+        },
+        "s2": {
+          "tab": 4
+        },
+        "s3": {
+          "tab": 5
+        },
+        "o0": {
+          "tab": 6
+        },
+        "o1": {
+          "tab": 6
+        }
+      },
+      "dsp": {
+        "input": {
+          "tab": 1
+        }
+      }
+    }
+  },
+  "omittedMeasures": [],
   "eventRevision": 0
 }

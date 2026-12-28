@@ -244,6 +244,40 @@ class TestMixerPreview : public QObject
 {
     Q_OBJECT
 private slots:
+    void linkPlayerLibraryKeepsItsLane()
+    {
+        Window window([](QJsonObject &model) {
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            auto lane = lanes.at(0).toObject();
+            lane["file"] = QJsonObject{{"link", true}, {"loop", true}};
+            lanes[0] = lane;
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        auto *editor = window.editor;
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-link-player-add"));
+        auto *add = window.preview->findChild<QPushButton *>("maquette-link-player-add");
+        QVERIFY(add->isEnabled());
+        add->click();
+        const auto element = editor->document.captions("page:0")["#1"].toObject();
+        QCOMPARE(element["kind"].toString(), QString("link-player"));
+        QCOMPARE(element["lane"].toString(), QString("s0"));
+        QTRY_VERIFY(window.preview->findChild<QComboBox *>("maquette-element-lane"));
+        auto *lanes = window.preview->findChild<QComboBox *>("maquette-element-lane");
+        QCOMPARE(lanes->count(), 1);
+        emit lanes->activated(lanes->currentIndex());
+        QCOMPARE(editor->document.captions("page:0")["#1"].toObject(), element);
+        QTRY_VERIFY(!window.preview->findChild<QPushButton *>("maquette-link-player-add")->isEnabled());
+        int players = 0;
+        for (auto *widget : editor->surface()->findChildren<QWidget *>())
+            if (dynamic_cast<LinkPlayer *>(widget))
+                ++players;
+        QCOMPARE(players, 1);
+        QVERIFY(editor->surface()->coversControls());
+    }
+
     void vst3UsesCommonMaquette()
     {
         QFile file(DESKTOP_FIXTURES "/vst3-model.json");

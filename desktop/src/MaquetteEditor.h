@@ -1595,7 +1595,7 @@ private:
         pickList(into, tr("Couloir"), "maquette-element-lane", entries, known["lane"].toString(),
                  [this, grid, key = caption, known, kind = kindOf(known)](const QString &lane) {
                      // The moments and the controls are those of a lane: another one starts from its own.
-                     auto next = kind == "control" ? known : newElement(kind, grid.id);
+                     auto next = kind == "control" || kind == "link-player" ? known : newElement(kind, grid.id);
                      next["lane"] = lane;
                      if (kind == "control") {
                          const auto targets = linkedTargets(grid.id, lane, known["render"] == "switch");
@@ -1880,8 +1880,8 @@ private:
             const auto element = newElement(kind, grid.id);
             add->setEnabled(!element.isEmpty());
             if (QString(kind) == "link-player" && element.isEmpty())
-                add->setToolTip(tr("Aucune source fichier Link compatible : créez-la avant d’ouvrir le Studio. La topologie "
-                                   "du modèle est figée ici."));
+                add->setToolTip(tr("Aucune source fichier Link compatible : créez-la avant d’ouvrir le Studio. La "
+                                   "topologie du modèle est figée ici."));
             const QSize size(std::min(wanted.width(), grid.columns), wanted.height());
             connect(add, &QPushButton::clicked, this, [grid, write, element, size] {
                 for (int cell = 0;; ++cell) {

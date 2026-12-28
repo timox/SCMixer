@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QWinEventNotifier>
 #include <QSysInfo>
+#include <QScopeGuard>
 #include <cstdio>
 #include <limits>
 #include <numeric>
@@ -481,6 +482,70 @@ static bool testDevice()
     // The program itself must have answered.
     return lines.size() >= 2 && lines[0].startsWith("port ") && (there || lines[1].startsWith("absent "));
 }
+#if SCMIXER_LINK_FILES
+static bool testLinkFile(Window &w, Audio &audio)
+{
+    auto &d=w.driver;
+    d.data.link.enable(false);
+    auto *player=static_cast<LinkPlayer*>(nullptr);
+    for(auto *widget:w.surface->findChildren<QWidget*>())
+        if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {player=linked;break;}
+    if(!player || !w.files)return false;
+    d.audio=&audio;
+    const auto reset=qScopeGuard([&]{d.audio=nullptr;});
+    w.files->settled(true);
+    float inputs[Driver::ins][64]{},outputs[Driver::outs ? Driver::outs : 1][64]{};
+    int64_t time=d.renderTime();
+    auto render=[&] {
+        QCoreApplication::processEvents();
+        QMetaObject::invokeMethod(&w.worker,[]{},Qt::BlockingQueuedConnection);
+        if(d.data.pending.load(std::memory_order_acquire))w.files->observed();
+        d.data.pending.store(false,std::memory_order_release);
+        for(int block=0;block<50;++block) {
+            audio.process(inputs,outputs,0,64,time);
+            time+=1333;
+        }
+        w.files->consume();w.files->observed();
+        d.data.pending.store(false,std::memory_order_release);
+    };
+    // Accepted Link commands must be reversible before any file is loaded.
+    for(const char *name:{"file-link-leader","file-link-publish"}) {
+        auto *toggle=player->findChild<QCheckBox*>(name);
+        if(!toggle || toggle->isChecked())return false;
+        toggle->click();render();
+        if(!toggle->isChecked())return false;
+        toggle->click();render();
+        if(toggle->isChecked())return false;
+    }
+    QTemporaryDir directory;
+    if(!directory.isValid())return false;
+    const auto path=directory.filePath("reference.wav");
+    SF_INFO info{};info.channels=2;info.samplerate=48000;info.format=SF_FORMAT_WAV|SF_FORMAT_PCM_16;
+    auto *file=sf_wchar_open(reinterpret_cast<const wchar_t*>(path.utf16()),SFM_WRITE,&info);
+    if(!file)return false;
+    std::vector<float> pcm(48000*2);
+    for(int i=0;i<48000;++i)pcm[i*2]=pcm[i*2+1]=float(.1*std::sin(i*440.*6.283185307179586/48000));
+    const bool written=sf_writef_float(file,pcm.data(),48000)==48000;
+    const int closed=sf_close(file);
+    if(!written || closed)return false;
+    player->chosen(path);
+    QElapsedTimer deadline;deadline.start();
+    while(player->file()!=path && deadline.elapsed()<5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents,10);
+        render();
+    }
+    if(player->file()!=path)return false;
+    auto *play=player->findChild<QPushButton*>("file-play");
+    if(!play || !play->isEnabled())return false;
+    play->click();render();
+    double peak=0;
+    for(const auto &channel:outputs)for(float sample:channel)peak=std::max(peak,std::abs(double(sample)));
+    if(!(peak>0) || !std::isfinite(peak))return false;
+    play->click();render();
+    std::puts("Link file: exported widget, unloaded commands, PCM load and shared transport passed");
+    return true;
+}
+#endif
 int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
 {
     if (benchmark && (QCoreApplication::arguments().contains("--engine")
@@ -555,7 +620,13 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         inputs[0][0] = 0.1f;
         d.process(*audio, inputs, outputs, 0, 64,d.renderTime());
         const bool signal = !(verifyAudio || benchmark) || testAudio(w, *audio, benchmark, variant);
+#if SCMIXER_LINK_FILES
+        const bool linked=testLinkFile(w,*audio);
+#else
+        const bool linked=true;
+#endif
         audio->destroy();
+        if(!linked)return 41;
         if (!signal) {
             std::fputs("Audio: fader binding or lane probe validation failed\n", stderr);
             return 32;

@@ -230,10 +230,10 @@ public:
         for (auto &one:entries) {
             if (one->pending) continue;
             const auto state=data.file[one->op];
+            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->observed(state.leader,state.published,state.bpm,state.phase);
             if (state.resource!=one->resource.get()) continue; // queued observation of the previous file
             one->ended=state.ended>0;
             one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
-            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->observed(state.leader,state.published,state.bpm,state.phase);
             if(state.error)one->widget->fail(QString::fromUtf8(state.error));
         }
     }
