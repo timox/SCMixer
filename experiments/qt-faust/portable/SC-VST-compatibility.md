@@ -1568,3 +1568,119 @@ Prisme restent exclus, neuf Acid présents (catalogue inchangé,
 des paramètres, du wrapper, de la fabrication, ni qualification VST3,
 hôte, matériel ou temps réel. Aucun test de qualification historique
 déjà acquis n'a été rejoué.
+
+## 29 décembre 2026 — Composition des contre-épreuves, FreqShift à la fréquence réelle
+
+Ce bilan est établi sur le catalogue SCMixer `4f1cb89bff0982057c3e1c0641c04852a63e3a2c`. **Aucun DSP nouveau n'est admis par ce rapport.** Les cinq correctifs du traducteur commun
+[ControlDur](https://github.com/vanderaalle/faustcollision/pull/1),
+[DelayC](https://github.com/vanderaalle/faustcollision/pull/2),
+[Pluck](https://github.com/vanderaalle/faustcollision/pull/3),
+[LeakDC/constructeur](https://github.com/vanderaalle/faustcollision/pull/4) et
+[Lag](https://github.com/vanderaalle/faustcollision/pull/5) restent ouverts en amont.
+Les diagnostics FreeVerb2 et Ringz ont été consignés dans
+[#310](https://github.com/timox/SCMixer/pull/310#issuecomment-8157489588) et
+[la mesure Ringz R2](https://github.com/timox/SCMixer/pull/310#issuecomment-8167673003).
+Le correctif FreeVerb2 n'a pas de PR amont ; une tentative d'ouverture a été refusée.
+Ne pas embarquer une bibliothèque divergente, ni contourner ce refus.
+
+### Orbite : une classe pour les trois fréquences
+
+Les coefficients Hilbert de FreqShift étaient calculés en Python à la fréquence
+de traduction. Le diagnostic utilise les mêmes douze constantes `_HILBERT_K`,
+la paire `_pair(15*pi)` du dérivateur existant, les opérations double-single
+`ddivf`, `dmulf`, `daddB`, `fadd` et `fsub` de la bibliothèque commune, et
+`ma.SR` dans le calcul des coefficients du constructeur. Aucun remplacement
+du filtre ni du décalage de fréquence : on calcule le même
+coefficient (gamma - 1)/(gamma + 1), avec le même arrondi float.
+Le résultat est calculé dans `instanceConstants` de la classe Faust, pas dans
+une boucle de contrôle ajoutée au graphe.
+
+Faust officiel libfaust 2.95.5, g++ C++17 -O2 : 96/96 coefficients strictement
+identiques aux valeurs f32 du dérivateur historique pour 22,05, 32, 44,1,
+48, 88,2, 96, 176,4 et 192 kHz (12 chacun). La première tentative avait
+inversé l'ordre d'application des arguments des primitives Faust ; elle a
+été corrigée avant qualification et ne constitue pas un résultat audio.
+
+La même classe Orbite, compilée une seule fois avec `FAUST_SIG_NO_NORM`,
+est initialisée aux trois fréquences par le renderer offline existant
+(seul `d.init` reçoit le taux choisi pour ce banc). Les 36 sorties f32
+sont **bit-identiques** aux 36 rendus qualifiés précédemment avec
+les coefficients calculés séparément pour chaque fréquence : mêmes références,
+calendriers et seuil .0003. Pire écart 2,49560979e-6.
+
+Le banc Faust de débit isolé O3, 48 kHz/blocs de 64, cœur logique 2,
+deux passages alternés par version et trois mesures par passage,
+compare les mêmes classes à coefficients figés 48 kHz et à coefficients
+calculés à l'initialisation, toutes deux avec la même option NO_NORM :
+médianes 0,2966795 → 0,2958095 Mframes/s à contrôles fixes (-0,29 %),
+0,2925765 → 0,2934555 Mframes/s à contrôles aléatoires (+0,30 %).
+Les variations entre passages sont plus importantes ; aucun gain CPU
+ni garantie temps réel revendiqués.
+
+### Vérification de composition sans requalifications redondantes
+
+Composition locale sans conflit des deux diffs Ringz R2 et FreeVerb2
+sur les cinq correctifs communs, plus le calcul runtime de FreqShift indiqué
+ci-dessus. Pour les seize autres sources traduites, le C++ généré à 48 kHz
+est byte à byte celui de leurs contre-épreuves individuelles (16/16).
+Les 32 comparaisons aux deux autres fréquences sont identiques en dehors
+du chemin de l'architecture du banc (en-tête et métadonnée compile_options)
+et de la valeur passée à d.init ; aucune différence de classe ou de calcul.
+Options FAUST_SIG_NO_NORM limitées à Miroir, Frein, Orbite et Pixels sur
+cette composition. La qualification de ces options et modifications reste
+distincte de leur admission au catalogue. Les seuils de chaque effet
+et les douze scénarios Direct historiques sont strictement conservés.
+
+Le tableau est une **consolidation de preuves**, pas 612 nouvelles exécutions :
+36 nouveaux rendus Orbite, 576 résultats antérieurs réutilisés grâce à
+l'identité des classes et des conditions de mesure (1500 blocs de 64,
+12 scénarios par taux et effet). Chaque cellule indique le nombre de
+scénarios conformes, puis le pire score, dans la métrique historique de
+l'effet.
+
+| Effet | Seuil historique | 44,1 kHz | 48 kHz | 96 kHz |
+| --- | ---: | ---: | ---: | ---: |
+| 01 Morsure | 0.034 | 12/12 (0.00055565506) | 12/12 (0.00057024766) | 12/12 (0.001266907) |
+| 02 Rafale | 0.0005 | 12/12 (2.3758583e-06) | 12/12 (5.8774482e-06) | 12/12 (7.0919433e-06) |
+| 03 Trance Gate | 0.0003 | 12/12 (7.2030197e-07) | 12/12 (6.5071978e-07) | 12/12 (7.0533001e-07) |
+| 04 Repli | 0.034 | 12/12 (0.00039548049) | 12/12 (0.00034111699) | 12/12 (0.00010593135) |
+| 05 Dub acide | 0.034 | 12/12 (0.0043199906) | 12/12 (0.0054226279) | 12/12 (0.0079224551) |
+| 06 Robot | 0.0003 | 12/12 (8.8051108e-07) | 12/12 (1.0985051e-06) | 12/12 (1.0200029e-06) |
+| 07 Miroir | 0.0005 | 12/12 (1.9114287e-06) | 12/12 (5.4105069e-06) | 12/12 (8.7744153e-06) |
+| 08 Frein | 0.0005 | 12/12 (6.473978e-07) | 12/12 (5.9275508e-07) | 12/12 (1.0710483e-06) |
+| 09 Puzzle | 0.0003 | 12/12 (9.3341998e-06) | 12/12 (7.4134063e-06) | 12/12 (4.5612878e-06) |
+| 10 Ricochet | 0.0005 | 12/12 (2.1186312e-05) | 12/12 (6.7094965e-06) | 12/12 (0.00016760437) |
+| 11 Squelch | 0.02 | 12/12 (0.0049575512) | 12/12 (0.0037887738) | 12/12 (0.0035695336) |
+| 12 Gorge | 0.0025 | 12/12 (8.6259126e-05) | 12/12 (0.00012684228) | 12/12 (0.00046036311) |
+| 13 Corde | 0.0003 | 12/12 (3.4133896e-05) | 12/12 (3.1045287e-05) | 12/12 (5.5790105e-05) |
+| 14 Metal | 0.005 | 12/12 (0.0012492684) | 12/12 (0.0011935511) | 12/12 (0.002551416) |
+| 15 Orbite | 0.0003 | 12/12 (9.2626016e-07) | 12/12 (2.4956098e-06) | 12/12 (1.0745806e-06) |
+| 17 Pixels | 0.0003 | 12/12 (2.6415043e-07) | 12/12 (2.6181751e-07) | 12/12 (2.5818495e-07) |
+| 18 Hangar | 0.0003 | 12/12 (1.1115557e-06) | 12/12 (7.634939e-07) | 12/12 (8.0543904e-07) |
+
+Total : 612/612 sur cette composition de contre-épreuves locales (17 effets
+traduisibles). La preuve de composition et les empreintes des programmes
+compilés sont disponibles dans le dossier local `freqshift-runtime-proof`.
+Empreintes SHA256 :
+
+- bibliothèque composée : `56d666c05c80e6907d672b114409d8c4c685584778bf9136a958d4bddfa9ee69` ;
+- programme Orbite runtime : `a6dc075c4fef57eab5806cc2d62a498ecb4fdcf2a1f7a24176fcd5421e912ca1` ;
+- résultats Orbite (36) : `78ef613e743585dda20c78eec51fd2b50a8e4794a92e8f90d19274d73a0d601d` ;
+- identités 16 C++ : `a5db8d520bf78b050c1e09d44916af029610c8b7b58387087d80ebf136c06f59` ;
+- identités 32 multirate : `1813d9e502edb9d1df05c5c110241f5228cbd96cbc153126d70a6993287ce175` ;
+- synthèse 17 × 3 : `f73ae3344b682f18c6057112ec60891efffeafcbff60ddb313164df6d99b39d8` ;
+- débit Orbite : `d2ab77721904f2d87827a4e400d80a2f51c4b78232d8ae81a5d59096e235545e`.
+
+**Périmètre réel inchangé :** 30 DSP Faust natifs dans le catalogue
+(9 Acid, 19 Direct, Low End et LowEnd Boost Extended). Corde reste admis
+sur sa preuve historique 11/12 à 48 kHz et sa fréquence modulée a encore
+une divergence sur le traducteur épinglé
+[qualification des 118 cibles](https://github.com/timox/SCMixer/pull/328#issuecomment-8167711025).
+Huit Acid traduisibles supplémentaires demeurent exclus, tout comme les
+six FFT/PV et Prisme (sept non traduisibles dans le chemin actuellement
+admis). Les preuves locales ne valent ni fusion des correctifs amont,
+ni qualification de l'ensemble des modèles avec SDK/Validator, ni
+qualification d'hôte ou matérielle. Aucun changement de source originale,
+d'identité, de seuil, de bibliothèque épinglée, de runtime ou de catalogue
+dans cette PR.
+
