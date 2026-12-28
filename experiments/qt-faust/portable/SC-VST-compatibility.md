@@ -695,3 +695,67 @@ fréquences ou un hôte. Il faut vérifier cette option sur le compilateur
 toute intégration au profil de compilation concerné ; aucune
 modification du générateur ou des options actuelles ici. Les
 rapports d'admission distribués n'ont pas changé : Pixels reste exclu.
+
+### Vérification avec Faust 2.95.5 et scsynth 3.14.1 (28 décembre 2026)
+
+Le banc Direct de SCMixer (scripts compare_sc_vst.py et
+render_direct_reference.scd au commit f7a928d) a été rejoué pour Pixels
+avec la libfaust Linux x86-64 officielle 2.95.5 (LLVM 23.1.3).
+L'API C publique generateCAuxFilesFromFile a émis le C++ à partir du
+programme traduit inchangé, avec -lang cpp -single -ftz 2, l’architecture
+du banc, les bibliothèques de la version 2.95.5 et les sc.lib/sctables.lib
+épinglées. Les programmes de rendu ont été compilés avec g++ 14.2 -O2.
+Les deux fabrications diffèrent par FAUST_OPT=FAUST_SIG_NO_NORM.
+
+Les SynthDefs et calendriers du banc Direct ont été produits avec
+sclang 3.13.0. Leur rendu NRT a été rejoué avec scsynth 3.14.1 compilé
+depuis le tarball officiel et les modules d'origine utilisés par Pixels,
+à 48 kHz, blocs 64, sur 96 000 frames stéréo par scénario. Les douze
+références audio 3.14.1 sont identiques échantillon par échantillon aux
+références 3.13.0. Le sclang 3.14.1 compilé depuis le même paquet a
+échoué à l'initialisation sur getifaddrs() (EPERM dans l'environnement
+d'exécution). La compilation du SynthDef avec sclang 3.14.1 reste à
+vérifier sur le runner Windows.
+
+| Mesure (seuil 0,0003) | Par défaut | FAUST_SIG_NO_NORM |
+|---|---:|---:|
+| Scénario BPM | 0,002770399385 | 2,065171511e-7 |
+| Macros conjointes | 0,005087366642 | 2,685902224e-7 |
+| Scénarios conformes | 10/12 | 12/12 |
+
+Les douze scores obtenus avec l'option sont exactement ceux de la
+qualification locale 2.79.3 ci-dessus. Les SHA-256 des deux sorties
+f32 BPM et conjointes correspondent également au contrôle 2.79.3.
+Le programme Faust effectif a pour SHA-256
+ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134.
+Le SynthDef de référence issu de sclang 3.13.0 a pour SHA-256
+f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743.
+Le SHA-256 de la libfaust.so utilisée est
+6a383966f2c6b32014b5fde561fa646d02777cdcd5c767172a56f0d6c0cbb402.
+
+Coût indicatif sur Pixels seul avec l’architecture officielle Faust
+bench.cpp et son banc dsp-bench.h, ajustés localement à 48 kHz et à
+une seconde par mesure. Le mode variation transmet le paramètre
+control au constructeur du banc. g++ 14.2 -O3 -ffp-contract=off,
+AMD EPYC 9V74, affinité logique 2, blocs 64, ordre ABBA et deux
+mesures par invocation. Priorité ordinaire sur ce runner partagé.
+Les valeurs médianes de débit (Mframes/s) sont calculées sur quatre
+mesures par configuration.
+
+| Contrôles | Par défaut (min–max) | Option (min–max) |
+|---|---:|---:|
+| Fixes | 12,730 (12,713–12,754) | 12,622 (12,598–12,662) |
+| Aléatoires par bloc | 11,879 (11,843–11,997) | 11,572 (11,546–11,615) |
+
+Le débit médian observé baisse de 0,85 % à contrôles fixes et de
+2,59 % avec variations. Cette mesure porte sur le DSP isolé et
+ne mesure ni le callback complet du mixeur ni les xruns.
+
+Pour intégrer Pixels, l'option doit cibler sa compilation et être
+consignée dans la preuve et l'identité de fabrication. Le contrat
+actuel compilerOptions n'accepte que des arguments CLI, et le
+FilePlayer modifie déjà le générateur commun dans la PR #294.
+Pixels reste absent du catalogue dans ce lot documentaire.
+
+- [Librairie officielle Faust 2.95.5](https://github.com/grame-cncm/faust/releases/tag/2.95.5)
+- [Sources officielles SuperCollider 3.14.1](https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1)
