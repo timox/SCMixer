@@ -8,6 +8,7 @@ import { inputChannels } from './source-inputs.js';
 import { ApiError } from '../contract/errors.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 import { controlName } from '../contract/controls.js';
+import { HOST_SIDECHAIN } from '../contract/lanes.js';
 import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
 
 /*
@@ -411,7 +412,13 @@ export function portableGraph(session) {
     lanes: result,
     defs,
     ...(host && {
-      host: { input: { lane: host.id, width: host.width }, output: { lane: host.id, width: host.width } },
+      host: {
+        input: { lane: host.id, width: host.width },
+        output: { lane: host.id, width: host.width },
+        ...(result[0].ops.some((op) => op.kind === HOST_SIDECHAIN.stage) && {
+          sidechain: { lane: host.id, width: HOST_SIDECHAIN.width },
+        }),
+      },
     }),
   };
 }

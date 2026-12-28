@@ -48,7 +48,10 @@ def build_tables(graph, def_controls, points=()):
             raise ValueError("Le circuit hôte doit avoir un seul couloir")
         lane = lanes[0]
         bus = {"lane": lane["id"], "width": lane["width"]}
-        if (lane["width"] not in (1, 2) or host != {"input": bus, "output": bus}
+        expected = {"input": bus, "output": bus}
+        if any(op["kind"] == "inputCompressor" for op in lane["ops"]):
+            expected["sidechain"] = {"lane": lane["id"], "width": 1}
+        if (lane["width"] not in (1, 2) or host != expected
                 or lane.get("inputs") or lane["destinations"] or lane.get("file")
                 or lane.get("sidechain") or any(op["kind"] in ("input", "mix") for op in lane["ops"])):
             raise ValueError("Bus hôte incompatibles avec le circuit")
@@ -73,6 +76,8 @@ def build_tables(graph, def_controls, points=()):
             ports.append((i, width, first, True))
     port_base = {}
     logical_out = logical_in if host_lane >= 0 else 0
+    if host_lane >= 0 and "sidechain" in host:
+        logical_in += host["sidechain"]["width"]
     for i, lane in enumerate(lanes):
         for d, dest in enumerate(lane["destinations"]):
             if "physical" in dest:
@@ -144,9 +149,13 @@ def build_tables(graph, def_controls, points=()):
                 row["kind"] = OP_KINDS["Split" if kind == "laneSplit" else "Mix" if kind == "mix" else "Dsp"]
                 if kind == "laneSplit":
                     row["a"], row["b"] = op["low"], op["high"]
-                if kind == "inputCompressor" and lane.get("sidechain"):
-                    row["key"] = index[lane["sidechain"]]
-                    args["keyBus"] = 1
+                if kind == "inputCompressor":
+                    if i == host_lane:
+                        row["key"] = host_lane
+                    elif lane.get("sidechain"):
+                        row["key"] = index[lane["sidechain"]]
+                    if row["key"] >= 0:
+                        args["keyBus"] = 1
                 used = def_controls[op["def"]]
                 # The host's SC-VST ABI is input data, never a model parameter.
                 transport = set(used) & TRANSPORT_SPECS.keys()

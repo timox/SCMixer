@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { once } from 'node:events';
@@ -332,7 +333,7 @@ test('Modèle avec spectrogrammes sur les quatre paires séparées, sur la somme
   assert.equal(
     Object.values(ui.probes)
       .flat()
-      .filter((x) => x >= 256).length,
+      .filter((x) => x.startsWith('entry:')).length,
     5,
   );
   assert.equal(Object.values(ui.probeModes.s0).filter((x) => x === 'spectrum').length, 1);
@@ -709,10 +710,14 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     vcfId = family('DJ VCF');
   assert.deepEqual(
     model.bricks.map(({ id }) => id),
-    [eqId, vcfId, 'input', 'mix', 'output.eq', 'output.mix'],
+    ['input', eqId, vcfId, 'mix', 'output.eq', 'output.mix'],
   );
-  assert.deepEqual(model.bricks[1].params[0], { key: vcfId + '.active', name: 'Actif', brick: 'switch' });
-  assert.ok(!model.bricks[1].params.some((p) => p.key === vcfId + '.enabled'));
+  assert.deepEqual(model.bricks.find((brick) => brick.id === vcfId).params[0], {
+    key: vcfId + '.active',
+    name: 'Actif',
+    brick: 'switch',
+  });
+  assert.ok(!model.bricks.find((brick) => brick.id === vcfId).params.some((p) => p.key === vcfId + '.enabled'));
   assert.equal(model.portableEq.controls.lowFreq.default, 200);
   // Un modèle sans maquette enregistrée : Entrée, un onglet par couloir, Sortie.
   const { interface: organized } = initial.layout;
@@ -732,11 +737,25 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal(model.executable, null);
   const revisions = { revision: model.revision, layoutRevision: initial.layoutRevision };
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 400);
+  const sourceLanes = model.portable.lanes.filter((lane) => lane.kind === 'source');
+  const inputPoint = (lane) => 'op:' + lane.ops.find((op) => op.kind === 'input').id;
+  const eqStep = sourceLanes[0].ops.find((op) => op.family === eqId);
+  // A pre-contract maquette is obsolete even when the preset itself has not changed.
+  const legacyRevision = createHash('sha256')
+    .update(JSON.stringify(h.presets.get(created.id)))
+    .digest('hex');
+  h.presets.saveMixerLayout(created.id, {
+    revision: legacyRevision,
+    layoutRevision: 'a'.repeat(64),
+    layout: { interface: { stacks: { s0: ['step2'] }, probes: { s0: [2] } } },
+    icon: '',
+  });
+  assert.deepEqual((await h.call('GET', modelPath)).body.maquette, initial);
   const layout = {
     interface: {
       knob: 'ticks',
       theme: { name: 'Mer', font: 'Verdana', text: '#ffffff', surface: '#112233', track: '#334455', accent: '#55eeff' },
-      stacks: { s0: ['mix', 'step1'] },
+      stacks: { s0: ['mix', 'step:' + eqStep.id] },
       fader: 'wide',
       probe: 'spectrum',
       tabs: ['Filtre'],
@@ -765,13 +784,16 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       large: [vcfId + '.mxVar0', 'mix.balance'],
       sizes: { [vcfId + '.mxVar1']: 'wide' },
       shapes: { [vcfId + '.mxVar0']: 'needle', 'mix.volume': 'led', [eqId + '.active']: 'power' },
-      probes: { s0: [0, -1], s1: [] },
+      probes: { s0: [inputPoint(sourceLanes[0]), 'end'], s1: [] },
       blocks: { s1: { tab: 1 } },
       pages: {
         1: {
           columns: 2,
           cells: { '#1': 1 },
-          elements: { '#1': { text: 'Platine B' }, '#2': { kind: 'meter', lane: 's1', at: 0 } },
+          elements: {
+            '#1': { text: 'Platine B' },
+            '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'numeric' },
+          },
         },
       },
       labelSize: 14,
@@ -779,6 +801,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       sheets: false,
     },
   };
+  const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'meter',
+  );
+  assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements['#2'].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
@@ -840,11 +866,11 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     { ...layout.interface, shapes: { [vcfId + '.mxVar0']: 'led' } },
     { ...layout.interface, shapes: { 'output.eq.eqLow': 'needle' } },
     { ...layout.interface, shapes: { [vcfId + '.missing']: 'needle' } },
-    { ...layout.interface, probes: { s9: [0] } },
+    { ...layout.interface, probes: { s9: ['end'] } },
     ...[
       { kind: 'meter' },
       { kind: 'meter', lane: 's9' },
-      { kind: 'meter', lane: 's0', at: 400 },
+      { kind: 'meter', lane: 's0', at: 'op:absent' },
       { kind: 'meter', lane: 's0', shape: 'round' },
       { kind: 'pad', lane: 's0', x: 'mix.volume' },
       { kind: 'pad', lane: 's0', x: 'mix.volume', y: 'mix.mute' },
@@ -853,8 +879,13 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       { kind: 'clock', lane: 's0' },
     ].map((element) => ({ ...layout.interface, pages: { 1: { elements: { '#1': element } } } })),
     { ...layout.interface, dsp: { [vcfId]: { elements: { '#1': { kind: 'meter', lane: 's0' } } } } },
-    { ...layout.interface, probes: { s0: [400] } },
-    { ...layout.interface, probes: { s0: [0, 0] } },
+    { ...layout.interface, probes: { s0: ['op:absent'] } },
+    { ...layout.interface, probes: { s0: [0] } },
+    { ...layout.interface, stacks: { s0: ['step2'] } },
+    { ...layout.interface, stacks: { s0: ['step:absent'] } },
+    { ...layout.interface, probeModes: { s0: { 'op:absent': 'meter' } } },
+    { ...layout.interface, probeModes: { s0: { 0: 'meter' } } },
+    { ...layout.interface, probes: { s0: ['end', 'end'] } },
     { ...layout.interface, blocks: { s0: { tab: 2 } } },
     { ...layout.interface, pages: { 1: { columns: 1, elements: { '#1': { text: 'Large', span: [2, 1] } } } } },
     { ...layout.interface, pages: { 1: { elements: { '#1': { text: ' ' } } } } },
@@ -1368,7 +1399,7 @@ test('Une sonde de niveau ne remplace jamais un spectrographe au même point por
     omitted,
   ).interface;
   assert.deepEqual(omitted, ['src@in']);
-  assert.deepEqual(ui.probeModes.s0, { 0: 'spectrogram', '-1': 'meter' });
+  assert.deepEqual(ui.probeModes.s0, { 'op:in': 'spectrogram', end: 'meter' });
 });
 
 test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni fabrication physique', async (t) => {
@@ -1434,6 +1465,30 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
   assert.equal((await h.call('POST', '/api/presets/' + id + '/apply')).status, 400);
   assert.deepEqual(snapshot((await h.call('GET', '/api/state')).body), stateBefore);
+});
+
+test('VST3 : le compresseur natif déclare un seul bus auxiliaire, sans entrée physique', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const effect = (await h.call('GET', '/api/parameters')).body.source.inputCompressor.vst3Effect;
+  const { status, body } = await h.call('POST', '/api/presets', {
+    name: 'Sidechain',
+    template: 'vst3',
+    width: 2,
+    effects: [effect.variantId, effect.variantId],
+  });
+  assert.equal(status, 201);
+  const model = (await h.call('GET', '/api/models/' + body.id)).body;
+  const { host, lanes, defs } = model.portable;
+  const lane = lanes[0];
+  assert.deepEqual(host.sidechain, { lane: lane.id, width: effect.sidechainWidth });
+  assert.equal(lane.inputs, undefined);
+  assert.deepEqual(
+    lane.ops.map((op) => op.def),
+    [0, 0],
+  );
+  assert.equal(defs[0].name, 'mx_inputCompressor_2');
+  assert.equal(defs.length, 1);
 });
 
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {

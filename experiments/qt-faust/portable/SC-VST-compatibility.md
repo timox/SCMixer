@@ -461,3 +461,81 @@ max 784,489 µs sur machine partagée : pas de garantie temps réel ni de
 comparaison CPU avant/après. Quatre tests Direct verts,
 `sync_sc_vst.py --check` vert. Aucun wrapper VST3 modifié, aucun plugin
 VST3 chargé dans Renoise ni qualification multi-fréquence revendiqués.
+
+
+## Corde — écart du délai interpolé dans Pluck (28 décembre 2026)
+
+La correction du calendrier #290 ne changeait pas le score conjoint
+0,000806222. Le diagnostic isole maintenant une cause dans la traduction
+commune (pas dans le routage, la maquette ou la sonde).
+
+Sources vérifiées :
+
+- SC 3.14.1 [DelayUGens.cpp, Pluck_next_kk](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/DelayUGens.cpp#L5851-L5943),
+  blob `4dbdc61e73bc936b8495abd12e388b71b31881e8` : lorsque délai,
+  décroissance ou coefficient changent, le délai en échantillons est
+  incrémenté **en float à chaque échantillon** (`dsamp += dsamp_slope`),
+  puis la valeur réellement accumulée est conservée. Le bloc suivant
+  repart de cette valeur, pas du délai cible mathématique.
+- FaustCollision
+  [sc.lib à df1fc95](https://github.com/vanderaalle/faustcollision/blob/df1fc95e8ffc453b85e6a56276a56f494c8bd22e/translator/faust/sc.lib#L1179-L1181),
+  blob `8fd419c0c478179bf689a7550bef09e0170e4e40` :
+  `pluck_g` appelle `dsampm_k`, qui calcule directement la rampe
+  du précédent objectif vers le nouveau. Cette formule ne conserve pas
+  l'arrondi accumulé du délai SC. Le fichier sur la branche amont
+  consultée le 28/12 contient encore cette formule.
+
+Diagnostic local, SC 3.13 NRT / Faust 2.79.3 / g++ 14.2 -O2,
+48 kHz, blocs 64, 96000 échantillons/canal, mêmes calendriers, entrées,
+comparateur FaustCollision et seuils que #290. Uniquement pour localiser
+l'écart, une copie de la source Corde expose la sortie de Pluck avant
+drive/LeakDC/tanh/niveau et passe par le compilateur Direct et le
+traducteur existants. L'écart est déjà présent à la sortie de Pluck.
+Avec une correction **locale** de l'expression de délai dans la
+fonction existante `pluck_g` (accumulateur float et pente conservés,
+cible et pente recalculées à la frontière de bloc uniquement si les
+contrôles kk changent, initialisation à la valeur de départ), les trois
+comparaisons de cette sortie donnent :
+
+| Calendrier | NRMSE avant | NRMSE après |
+|---|---:|---:|
+| freq + queue | 0,000201626186 | 0,000045481289 |
+| freq + amorti | 0,000093178684 | 0,000011074643 |
+| freq + pulses | 0,000138090989 | 0,000014214711 |
+
+Le même changement local, sans modifier le **programme Corde original**
+ni les références SC de #290, ramène le scénario conjoint de
+0,000806222254 à **0,0000310447705** (seuil inchangé 0,0003,
+max absolu 0,000056135934, tous les échantillons finis).
+Les onze scénarios historiques ont également été rejoués avec cette
+seule modification : 11/11 conformes, score maximal 0,000009714633
+contre 0,000113430950 avant ; le scénario positioned donne toujours 0.
+Les références statiques sont les WAV historiques, les références
+automatisées les WAV corrigés de #290 ; les calendriers unitaires
+sont lus par le format matriciel déjà vérifié, en ajoutant l'en-tête
+d'une colonne. Les sorties Faust, et non les références, sont recalculées.
+
+Empreintes SHA-256 du scénario conjoint :
+
+| Élément | SHA-256 |
+|---|---|
+| Programme Corde original | `ba579fe891d0ffb62614678992372195f434dd0e09552c4e4e9a3dd1d12d045d` |
+| sc.lib épinglée, inchangée dans SCMixer | `dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892` |
+| sc.lib modifiée localement pour la mesure kk | `f90748b1b9061f14eca9d26917e91d2520e83982fcc717978c1d89eefd10a04f` |
+| Calendrier conjoint | `66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9` |
+| Référence corrigée | `d6be76d61d7a24a796c7d3a2cc463fffd4430110cdd7e8390acfbd2e784a45f8` |
+| Sortie Faust précédente | `5a79917d2dcf14c7b7e21ce857461780338e658bf96e3579d339f4b3ee689807` |
+| Sortie avec la correction locale | `71c47f81ca9df1851fb6f621dac2bde63201a7a8f9d8d1f9d049292b1a99fa2b` |
+
+Conclusion : la sémantique du délai accumulé explique une part
+déterminante de l'écart de Corde (réduction du score d'un facteur ~26),
+mais pas toute l'erreur résiduelle. **Aucune modification de sc.lib
+n'est intégrée à SCMixer**, aucune seconde implémentation ou règle
+d'admission. La correction doit être portée et qualifiée dans
+FaustCollision, notamment avec ses tests existants `case_Pluck`
+pour les quatre taux trigger/coef, avant épinglage d'une révision
+corrigée et requalification des seuls DSP affectés. Le résultat
+local ne qualifie ni ces quatre variantes ni les autres fréquences
+d'échantillonnage, le CPU ou un VST3. Le catalogue et les rapports
+d'admission restent inchangés : Corde demeure qualifié sur onze
+scénarios et non conforme au douzième avec la dépendance actuelle.

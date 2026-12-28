@@ -4,11 +4,11 @@ import { sourceControls, outputControls, bandCompressorControls } from '../contr
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
+import { sourceInputParts, sourceRootOrder } from './lane-plan.js';
 import { rootLane } from '../contract/lanes.js';
 import { inputGroups } from '../session/source-inputs.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
-const SOURCE_MOVABLE = new Set(['smoothing', 'inputCompressor']);
 const OUTPUT_COMPRESSORS = {
   Compander: 'mx_output_compander',
   CompanderD: 'mx_output_companderD',
@@ -61,9 +61,6 @@ function compiler(session, portable = false, laneKind = 'source') {
   const sums = new Map(lanes.flatMap((l) => l.steps.filter((s) => s.type === 'sum').map((s) => [s.splitterId, s.id])));
   let busCount = 0;
   const memories = new Map();
-  let pendingGain = null;
-  // Étapes insérées en attente : placées avant l'étage fixe qui les suit, comme dans lane-plan.js.
-  let pendingSteps = [];
   function withTaps(chain, entry) {
     const taps = new Map();
     for (const step of chain.filter((s) => s.type === 'selector')) {
@@ -87,11 +84,10 @@ function compiler(session, portable = false, laneKind = 'source') {
       // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
       // leur état contourné, réactivable dans le portable.
       if (skipped && !['processing', 'faust'].includes(step.type)) continue;
-      const target = portable && bus === 0 && laneKind === 'source' ? pendingSteps : ops;
-      const before = target.length;
-      compileStep(step, bus, target);
+      const before = ops.length;
+      compileStep(step, bus, ops);
       // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
-      for (const op of target.slice(before)) {
+      for (const op of ops.slice(before)) {
         if (portable && ['processing', 'faust'].includes(step.type)) op.inserted = true;
         if (skipped) op.bypass = true;
       }
@@ -101,14 +97,6 @@ function compiler(session, portable = false, laneKind = 'source') {
   function portableFixed(step, bus, ops) {
     const values = step.settings;
     const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
-    const flushGain = () => {
-      if (pendingGain) ops.push({ ...pendingGain, bus });
-      pendingGain = null;
-    };
-    const flushSteps = () => {
-      ops.push(...pendingSteps);
-      pendingSteps = [];
-    };
     if (laneKind === 'output') {
       if (step.stage === 'compressor' || step.stage === 'limiter') {
         if (values.inserted !== true) return true;
@@ -135,21 +123,11 @@ function compiler(session, portable = false, laneKind = 'source') {
       });
       return true;
     }
-    if (step.stage === 'input') {
-      flushSteps();
-      const { gain, dcBlock = false, controlLag, ...read } = sourceControls('input', values);
-      ops.push({ kind: 'input', id: step.id, bus, args: numeric({ ...read, controlLag }) });
-      pendingGain = { kind: 'inputGain', id: step.id + '/gain', args: numeric({ gain, dcBlock, controlLag }) };
-      return true;
-    }
-    if (!SOURCE_MOVABLE.has(step.stage)) flushGain();
-    flushSteps();
     if (step.stage === 'mix') {
       ops.push({ kind: 'mix', id: step.id, bus, args: numeric(sourceControls('mix', values)) });
       return true;
     }
     if (!stages.has(step.stage)) return false;
-    if (values.inserted === false || (['hp', 'lp'].includes(step.stage) && values.inserted !== true)) return true;
     compileStep(step, bus, ops);
     if (Object.keys(range).length === 0) Object.assign(ops.at(-1).args, { mxFirst: 0, mxCount: 256 });
     return true;
@@ -158,12 +136,7 @@ function compiler(session, portable = false, laneKind = 'source') {
     compile,
     withTaps,
     buses: () => busCount,
-    finish: (bus, ops) => {
-      if (pendingGain) ops.push({ ...pendingGain, bus });
-      ops.push(...pendingSteps);
-      pendingGain = null;
-      pendingSteps = [];
-    },
+    portableFixed,
   };
   function compileStep(step, bus, ops) {
     {
@@ -178,7 +151,13 @@ function compiler(session, portable = false, laneKind = 'source') {
           faust: { id: step.effect, sourceSha256: step.sourceSha256 },
         });
       } else if (step.type === 'tap') {
-        ops.push({ kind: 'laneTap', bus, left: step.left });
+        ops.push({
+          kind: 'laneTap',
+          bus,
+          left: step.left,
+          ...(step.id && { id: step.id }),
+          ...(step.args && { args: step.args }),
+        });
       } else if (step.type === 'selector') {
         ops.push({
           kind: 'laneSelect',
@@ -304,41 +283,39 @@ function compiler(session, portable = false, laneKind = 'source') {
   }
 }
 
+function sourceChain(lane, session, withTaps) {
+  const input = lane.steps.find((s) => !s.custom && s.stage === 'input');
+  const chain = withTaps(lane.steps, input.id);
+  if (input.inputFold) {
+    const count = session.sources.find((s) => s.id === lane.sourceId).inputs.length;
+    chain.splice(chain.indexOf(input) + 1, 0, {
+      type: 'tap',
+      id: input.id,
+      left: 0,
+      args: { pairIndex: -1, pairGain: input.inputFold === 'average' ? 1 / count : 1 },
+    });
+  }
+  return sourceRootOrder(lane, chain);
+}
+
 function plan(lane, session) {
   const { compile, withTaps, buses } = compiler(session);
   const blocks = [];
-  const root = withTaps(
-    lane.steps,
-    lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null,
-  );
-  const fold = lane.steps[0]?.inputFold;
-  if (fold) {
-    const count = session.sources.find((s) => s.id === lane.sourceId).inputs.length;
-    const anchors = lane.steps
-      .slice(1)
-      .filter((s) => s.type === 'processing' && !s.custom)
-      .map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
-    blocks.push({
-      anchors,
-      ops: [
-        {
-          kind: 'laneTap',
-          id: lane.steps[0].id,
-          bus: 0,
-          left: 0,
-          args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 },
-        },
-      ],
-    });
-  }
-  root.forEach((step, i) => {
-    if (!(['splitter', 'tap', 'selector'].includes(step.type) || (step.custom && step.type === 'processing'))) return;
+  const source = lane.kind === 'source';
+  const root = source ? sourceChain(lane, session, withTaps) : withTaps(lane.steps, null).map((step) => ({ step }));
+  root.forEach(({ step, before, key }, i) => {
+    if (key || !(['splitter', 'tap', 'selector'].includes(step.type) || (step.custom && step.type === 'processing')))
+      return;
     if (step.bypass && step.type !== 'selector') return;
-    const before = root.slice(0, i).filter((s) => s.type === 'processing' && !s.custom);
-    const after = root.slice(i + 1).filter((s) => s.type === 'processing' && !s.custom);
-    if (lane.kind === 'source' && (!before.some((s) => s.stage === 'input') || !after.some((s) => s.stage === 'mix')))
+    if (source && (!before || before === 'input'))
       throw Error('L’étape doit être située entre la prise et le mixage de source.');
-    const anchors = after.map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
+    const anchors = source
+      ? [before]
+      : root
+          .slice(i + 1)
+          .map((entry) => entry.step)
+          .filter((s) => s.type === 'processing' && !s.custom)
+          .map((s) => (s.stage === 'bandCompressor' ? 'dyn' : s.stage));
     const ops = [];
     compile([step], 0, ops);
     blocks.push({ anchors, ops });
@@ -352,23 +329,23 @@ function plan(lane, session) {
  * d'exécution sur le bus 0 du couloir et ses bus internes. Les VST3 et le lecteur de fichier sont refusés.
  */
 export function portableLaneProgram(lane, session) {
-  const { compile, withTaps, buses, finish } = compiler(session, true, lane.kind);
+  const { compile, withTaps, buses, portableFixed } = compiler(session, true, lane.kind);
   const ops = [];
-  const fold = lane.steps[0]?.inputFold;
-  const entry = lane.kind === 'source' ? lane.steps.find((s) => !s.custom && s.stage === 'input')?.id : null;
-  compile(withTaps(lane.steps, entry), 0, ops);
-  finish(0, ops);
-  if (fold) {
-    const count = session.sources.find((s) => s.id === lane.sourceId).inputs.length;
-    const at = ops.findIndex((op) => op.kind === 'input') + 1;
-    ops.splice(at, 0, {
-      kind: 'laneTap',
-      id: lane.steps[0].id,
-      bus: 0,
-      left: 0,
-      args: { pairIndex: -1, pairGain: fold === 'average' ? 1 / count : 1 },
-    });
-  }
+  if (lane.kind === 'source') {
+    let input;
+    for (const { step, key, before } of sourceChain(lane, session, withTaps)) {
+      if (key === 'input') input = sourceInputParts(sourceControls('input', step.settings));
+      if (key === 'input' || key === 'inputGain') {
+        ops.push({ kind: key, id: step.id + (key === 'inputGain' ? '/gain' : ''), bus: 0, args: numeric(input[key]) });
+      } else if (key) {
+        if (!portableFixed(step, 0, ops)) throw Error('Étape fixe non prise en charge : ' + key);
+      } else {
+        if (!before || before === 'input')
+          throw Error('L’étape doit être située entre la prise et le mixage de source.');
+        compile([step], 0, ops);
+      }
+    }
+  } else compile(withTaps(lane.steps, null), 0, ops);
   // Côtés des voies au Mix : mêmes rôles que mixSides (commands.js), une paire déclarée gauche/droite, une
   // entrée mono au centre ; le portable ne les déduit pas de la parité des canaux.
   const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);

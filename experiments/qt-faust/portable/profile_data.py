@@ -204,6 +204,31 @@ def between(value, low, high):
     return type(value) is int and low <= value <= high
 
 
+def valid_point(value):
+    return printable(value, 1024) and re.fullmatch(r"end|(?:op|entry):.+", value) is not None
+
+
+def operation_point(op):
+    return "op:" + op.get("sumId", op.get("id", ""))
+
+
+def point_addresses(lane, host=False):
+    """Stable measure IDs resolve only against the current graph; ranks are executor-local addresses."""
+    points = {"end": -1}
+    if lane["kind"] != "source" or host:
+        points["entry:" + lane["id"]] = 256
+    for band in lane.get("bands", []):
+        points["entry:" + band["id"]] = 256 + band["bus"]
+    for i, op in enumerate(lane["ops"]):
+        if (op["kind"] in ("input", "laneSum") or (op["kind"] == "laneTap" and op.get("sumId"))
+                or (op["kind"] != "laneSplit" and op.get("family"))):
+            key = operation_point(op)
+            if key == "op:" or key in points:
+                fail(f"Identifiant de mesure absent ou ambigu : {key}")
+            points[key] = i
+    return points
+
+
 def valid_element(key, element, widest):
     """Text, meter or surface with two axes added to a table (elements of portable-layout.js)."""
     if not re.fullmatch(r"#[1-9][0-9]{0,2}", key) or type(element) is not dict:
@@ -218,10 +243,10 @@ def valid_element(key, element, widest):
     if "lane" in element and (type(element["lane"]) is not str or not re.fullmatch(r"[so][0-9]{1,3}", element["lane"])):
         return False
     if kind == "spectrogram":
-        return set(element) <= {"kind", "lane", "at", "span"} and between(element.get("at", -1), -1, 511)
+        return set(element) <= {"kind", "lane", "at", "span"} and valid_point(element.get("at", "end"))
     if kind == "meter":
-        return (set(element) <= {"kind", "lane", "at", "shape", "span"} and between(element.get("at", -1), -1, 511)
-                and element.get("shape", "bars") in ("bars", "leds", "needle"))
+        return (set(element) <= {"kind", "lane", "at", "shape", "span"} and valid_point(element.get("at", "end"))
+                and element.get("shape", "bars") in ("bars", "leds", "needle", "numeric"))
     if kind == "control":
         return (set(element) <= {"kind", "lane", "op", "control", "render", "shape", "span"}
                 and type(element.get("control")) is str and KEY.fullmatch(element["control"])
@@ -297,12 +322,12 @@ def check_blocks(bricks, graph, tabs):
         fail("Thème du portable invalide")
     stacks = bricks.get("stacks", {})
     if type(stacks) is not dict or any(key not in keys or type(order) is not list or len(order) > 512
-            or any(type(item) is not str or not re.fullmatch(r"level|mix|step[0-9]+|probe-?[0-9]+", item) for item in order)
+            or any(type(item) is not str or not re.fullmatch(r"level|mix|step:.+|probe:(?:end|(?:op|entry):.+)", item) for item in order)
             or len(set(order)) != len(order) for key, order in stacks.items()):
         fail("Ordre de tranche invalide")
     modes = bricks.get("probeModes", {})
     if type(modes) is not dict or any(key not in lanes_by_key(graph) or type(row) is not dict
-            or any(not re.fullmatch(r"-1|0|[1-9][0-9]{0,2}", at) or mode not in ("spectrogram", "spectrum", "meter")
+            or any(not valid_point(at) or mode not in ("spectrogram", "spectrum", "meter")
                    for at, mode in row.items()) for key, row in modes.items()):
         fail("Affichage des sondes invalide")
     blocks, pages = bricks.get("blocks", {}), bricks.get("pages", {})
@@ -398,20 +423,27 @@ def probe_points(graph, layout):
     points, lanes = [], lanes_by_key(graph)
     for index, (key, lane) in enumerate(lanes.items()):
         wanted = chosen.get(key, [])
-        entries = {256 + b["bus"] for b in lane.get("bands", [])}
-        if lane.get("kind") != "source":
-            entries.add(256)
-        if type(wanted) is not list or any(not between(at, -1, len(lane["ops"]) - 1) and (type(at) is not int or at not in entries) for at in wanted) or len(
-                set(wanted)) != len(wanted):
+        available = point_addresses(lane, graph.get("host"))
+        if (type(wanted) is not list or any(not valid_point(at) for at in wanted)
+                or len(set(wanted)) != len(wanted)):
             fail(f"Mesures de {lane['name']} invalides")
-        wanted = set(wanted) | {e.get("at", -1) for e in placed if e["lane"] == key} | {
-            i for i, op in enumerate(lane["ops"]) if op.get("family") in panels}
-        for at in sorted(at for at in wanted if at >= 0):
-            op = lane["ops"][at] if at < len(lane["ops"]) else {"kind": "none"}
-            if (at not in entries and not (op["kind"] == "laneTap" and op.get("sumId"))
-                    and op["kind"] not in ("input", "laneSum") and ("family" not in op or op["kind"] == "laneSplit")):
-                fail(f"{lane['name']} : aucun traitement à mesurer au rang {at}")
-            points.append((index, at))
+        wanted = set(wanted) | {e.get("at", "end") for e in placed if e["lane"] == key} | {
+            operation_point(op) for op in lane["ops"] if op.get("family") in panels}
+        for at in wanted | set(bricks.get("probeModes", {}).get(key, {})):
+            if at not in available:
+                fail(f"{lane['name']} : point de mesure absent : {at}")
+        points.extend((index, at) for at in sorted(available[point] for point in wanted if point != "end"))
+        for block, bus in [(key, 0)] + [(f"{key}.b{i}", b["bus"]) for i, b in enumerate(lane.get("bands", []))]:
+            steps = {"step:" + op["id"] for op in lane["ops"] if op.get("family") and op["bus"] == bus}
+            for item in bricks.get("stacks", {}).get(block, []):
+                if item in ("mix", "level") or item in steps:
+                    continue
+                address = available.get(item[6:]) if item.startswith("probe:") else None
+                if address is not None:
+                    point_bus = address - 256 if address >= 256 else lane["ops"][address]["bus"] if address >= 0 else 0
+                    if point_bus == bus:
+                        continue
+                fail(f"Élément de tranche absent : {item}")
     if set(chosen) - set(lanes) or len(points) > 32:
         fail("Mesures du portable invalides")
     return points

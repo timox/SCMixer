@@ -2522,9 +2522,21 @@ components:
           additionalProperties: { type: string, description: 'Une forme du même genre que le réglage : potentiomètre (knob), PortableFader ou PortableSwitch.' }
         probes:
           type: object
-          description: Moments mesurés par les spectres, par couloir (s0, o1). Rang de l’opération après laquelle mesurer, -1 pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle, vumètres ajoutés compris.
+          description: Moments mesurés par les spectres, par couloir (s0, o1). Identifiant stable op:<étape>, entry:<couloir ou bande>, ou end pour la fin du couloir (seule mesure par défaut). Une liste vide retire les spectres. 32 mesures en cours de couloir au plus par modèle, vumètres ajoutés compris.
           propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})$' }
-          additionalProperties: { type: array, maxItems: 33, uniqueItems: true, items: { type: integer, minimum: -1, maximum: 511 } }
+          additionalProperties: { type: array, maxItems: 33, uniqueItems: true, items: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024 } }
+        stacks:
+          type: object
+          description: Ordre des éléments de la tranche, identifiants step:<étape>, probe:<point>, level ou mix.
+          propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})(\.b(0|[1-9][0-9]{0,2}))?$' }
+          additionalProperties: { type: array, maxItems: 512, uniqueItems: true, items: { type: string, pattern: '^(level|mix|step:.+|probe:(end|(op|entry):.+))$', maxLength: 1030 } }
+        probeModes:
+          type: object
+          propertyNames: { pattern: '^[so](0|[1-9][0-9]{0,2})$' }
+          additionalProperties:
+            type: object
+            propertyNames: { pattern: '^(end|(op|entry):.+)$', maxLength: 1024 }
+            additionalProperties: { enum: [spectrogram, spectrum, meter] }
         control: { $ref: "#/components/schemas/PortableControl" }
         labels:
           type: object
@@ -2622,8 +2634,8 @@ components:
             properties:
               kind: { const: meter }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
-              at: { type: integer, minimum: -1, maximum: 511, description: 'Rang de l’opération après laquelle mesurer, -1 (par défaut) pour la fin du couloir.' }
-              shape: { enum: [bars, leds, needle], description: Barres graduées (par défaut), segments ou aiguilles. }
+              at: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024, description: 'Identifiant stable du point mesuré, end par défaut.' }
+              shape: { enum: [bars, leds, needle, numeric], description: Barres graduées (par défaut), segments, aiguilles ou niveaux et crêtes numériques en dBFS. }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
@@ -2769,6 +2781,13 @@ components:
                 lane: { type: string }
                 width: { enum: [1, 2] }
             output: *hostBus
+            sidechain:
+              type: object
+              description: Bus audio auxiliaire VST3, dérivé du compresseur d’entrée externe, activé par l’hôte.
+              required: [lane, width]
+              properties:
+                lane: { type: string }
+                width: { const: 1 }
         order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
         lanes:
           type: array
@@ -3531,6 +3550,14 @@ components:
         channels: { type: string, description: "Largeur de canal prise en charge." }
         structural: { type: array, items: { type: string }, description: "Contrôles de câblage gérés par SCMixer, sans widget DSP (par exemple bus)." }
         variants: { const: true, description: Cet étage permet de dupliquer sa SynthDef et de modifier la formule. }
+        vst3Effect:
+          type: object
+          description: Traitement natif admissible dans la cible VST3 et son bus auxiliaire.
+          required: [variantId, name, sidechainWidth]
+          properties:
+            variantId: { type: string }
+            name: { type: string }
+            sidechainWidth: { const: 1 }
         scDsp:
           type: object
           description: "Fiches SC-DSP indexées par le nom de SynthDef versionné, sous source.lp. Insertion via la bibliothèque de couloir et son variantId."
