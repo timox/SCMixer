@@ -506,6 +506,39 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
     }
+    // Qualify the actual file-insert widgets and binding path in an exported
+    // file model, rather than a second UI implementation or a fake DSP.
+    for(auto *widget:w.surface->findChildren<QWidget*>()) {
+        auto *player=dynamic_cast<FilePlayer*>(widget);
+        if(!player || player->property("fileOpId").toString().isEmpty())continue;
+        const auto laneId=player->property("fileLaneId").toString();
+        const auto opId=player->property("fileOpId").toString();
+        for(const auto &row:hexJson(graphJsonHex)["lanes"].toArray()) {
+            if(row["id"]!=laneId)continue;
+            const auto ops=row["ops"].toArray();
+            for(int i=0;i<ops.size();++i) {
+                const auto op=ops[i].toObject();
+                if(op["id"]!=opId)continue;
+                if(player->loops()!=(op["args"]["loop"].toDouble()!=0))return 38;
+                if(!op["inserted"].toBool())continue;
+                const auto constants=hexJson(layoutJsonHex)["interface"]["constants"].toArray();
+                for(const auto &control:QStringList{"@bypass","replace","level"}) {
+                    const auto catalog=QString("laneFile.")+(control=="@bypass" ? "active" : control);
+                    if(constants.contains(catalog))continue;
+                    const auto key=Mixer::valueKey(laneId,i,control);
+                    const auto &bindings=w.surface->controlBindings();
+                    const auto found=std::find_if(bindings.begin(),bindings.end(),[&](const auto &binding){return binding.key==key;});
+                    if(found==bindings.end())return 39;
+                    if(control=="@bypass") {
+                        auto &value=w.driver.data.values.at(valueIndex(key));const float before=value;
+                        found->apply(1);if(value!=0)return 40;
+                        found->apply(0);if(value!=1)return 40;
+                        value=before;found->refresh();
+                    }
+                }
+            }
+        }
+    }
     auto &d = w.driver;
     auto &t = w.timox;
     if (!w.panel->apply(d.routing).isEmpty())
