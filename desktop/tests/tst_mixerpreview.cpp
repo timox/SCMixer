@@ -2161,9 +2161,11 @@ private slots:
         auto knob = element;
         knob["render"] = "knob";
         knob["shape"] = "center";
+        const QJsonObject active{{"kind", "control"}, {"render", "switch"}, {"shape", "power"},
+                                 {"lane", "s0"},      {"op", op["id"]},     {"control", family + ".active"}};
         const QJsonObject page{{"columns", 8},
-                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}},
-                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
+                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}, {"#3", 2}}},
+                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}, {"#3", active}}}};
         const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
         int edits = 0;
@@ -2191,6 +2193,51 @@ private slots:
         QCOMPARE(original->value(), first);
         QCOMPARE(view->value(), first);
         QCOMPARE(edits, 3);
+        const auto bypass = Mixer::valueKey(laneId(graph, 0), opIndex, "@bypass");
+        auto *primarySwitch = control<Mixer::Switch>(&mixer, 0, bypass);
+        const auto switches = bricks<Mixer::Switch>(&mixer, "brick-linked-switch");
+        QCOMPARE(switches.size(), 1);
+        QVERIFY(primarySwitch);
+        auto *linkedSwitch = switches.first();
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
+        linkedSwitch->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(edits, 4);
+        const auto &bindings = mixer.controlBindings();
+        QCOMPARE(std::count_if(bindings.cbegin(), bindings.cend(),
+                               [&](const Mixer::Binding &one) { return one.key == bypass; }),
+                 1);
+        const auto binding = std::find_if(bindings.cbegin(), bindings.cend(),
+                                          [&](const Mixer::Binding &one) { return one.key == bypass; });
+        binding->apply(1.);
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(edits, 5);
+        // An external value refresh must also update the view without writing or another notification.
+        bench.store.bind(bypass)->store(1.f);
+        binding->refresh();
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(edits, 5);
+        mixer.findChildren<QPushButton *>("reset-strip").first()->click();
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(edits, 6);
+        Window window;
+        auto *editor = window.editor;
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-linked-switch-add"));
+        auto *add = window.preview->findChild<QPushButton *>("maquette-linked-switch-add");
+        QVERIFY(add->isEnabled());
+        add->click();
+        QCOMPARE(editor->document.captions("page:0")["#1"].toObject()["render"].toString(), QString("switch"));
+        QTRY_VERIFY(window.preview->findChild<QComboBox *>("maquette-linked-target"));
+        auto *target = window.preview->findChild<QComboBox *>("maquette-linked-target");
+        const int chosen = target->findData(op["id"].toString() + ":" + family + ".active");
+        QVERIFY(chosen >= 0);
+        target->setCurrentIndex(chosen);
+        emit target->activated(chosen);
+        QCOMPARE(editor->document.captions("page:0")["#1"].toObject()["control"].toString(), family + ".active");
         if (const auto path = qEnvironmentVariable("MIXER_LINKED_GRAB"); !path.isEmpty()) {
             mixer.resize(1600, 900);
             mixer.show();

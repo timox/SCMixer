@@ -794,6 +794,14 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
             '#1': { text: 'Platine B' },
             '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'numeric' },
             '#3': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'peak' },
+            '#4': {
+              kind: 'control',
+              lane: 's1',
+              op: sourceLanes[1].ops.find((op) => op.family === 'input').id,
+              control: 'input.dcBlock',
+              render: 'switch',
+              shape: 'lamp',
+            },
           },
         },
       },
@@ -1571,12 +1579,22 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   const linkedSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
     (element) => element.properties.kind?.const === 'control',
   );
-  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader']);
+  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader', 'switch']);
   const layout = structuredClone(model.proposal);
   const pages = (layout.interface.pages ??= {});
   const linked = { kind: 'control', lane: 's0', op: dry.id, control: 'band.level', render: 'fader', shape: 'marker' };
+  const effect = lane.ops.find((op) => op.def !== undefined);
+  const active = {
+    kind: 'control',
+    lane: 's0',
+    op: effect.id,
+    control: effect.family + '.active',
+    render: 'switch',
+    shape: 'power',
+  };
+  assert.ok(effect.inserted);
   const page = layout.interface.blocks?.s0?.tab ?? 0;
-  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id } } };
+  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id }, '#3': active } };
   pages[page] = { ...pages[page], selector: ['s0.b0', 's0.b1'] };
   const save = (layout) =>
     h.call('PUT', url + '/layout', {
@@ -1590,6 +1608,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
     invalid.interface.pages['0'].elements['#2'].op = op;
     assert.equal((await save(invalid)).status, 400);
   }
+  const incorrectSwitch = structuredClone(layout);
+  incorrectSwitch.interface.pages['0'].elements['#3'] = { ...active, control: 'band.level', op: dry.id };
+  assert.equal((await save(incorrectSwitch)).status, 400);
   const duplicate = structuredClone(layout);
   duplicate.interface.pages[page].selector = ['s0.b0', 's0.b0'];
   assert.equal((await save(duplicate)).status, 400);

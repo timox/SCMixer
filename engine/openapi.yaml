@@ -2652,13 +2652,16 @@ components:
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               op: { type: string, minLength: 1, maxLength: 512, description: 'Dans un onglet, identifiant stable de l’étape, ou de la branche pour band.level.' }
               control: { type: string, maxLength: 96, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
-              render: { enum: [knob, fader] }
+              render: { enum: [knob, fader, switch] }
               shape: { type: string }
               span: { $ref: "#/components/schemas/PortableSpan" }
             allOf:
               - if: { properties: { render: { const: knob } } }
                 then: { properties: { shape: { enum: [classic, ticks, cap, drag, arc, dots, needle, blade, machined, halo, slider, column, center] } } }
-                else: { properties: { shape: { enum: [classic, wide, bars, slim, led, console, fill, marker, hslim, hled, hconsole, hblade] } } }
+              - if: { properties: { render: { const: fader } } }
+                then: { properties: { shape: { enum: [classic, wide, bars, slim, led, console, fill, marker, hslim, hled, hconsole, hblade] } } }
+              - if: { properties: { render: { const: switch } } }
+                then: { properties: { shape: { enum: [slide, lamp, segments, key, rocker, power] } } }
           - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
             additionalProperties: false

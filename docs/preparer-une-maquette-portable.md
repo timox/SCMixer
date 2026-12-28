@@ -287,6 +287,7 @@ Deux tableaux donnent leur place aux éléments :
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
 - **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte, ou la branche (niveau Sec, Traité ou bande issue d’un séparateur). Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
+- **Ajouter un interrupteur lié** : utilise les six formes existantes des interrupteurs sur un paramètre booléen DSP. Dans un onglet, il peut aussi commander Actif/Contourné d’une étape insérée précise. Les commandes originale et liée suivent le même état, y compris le MIDI/OSC et la remise à zéro ; elles ne créent pas un deuxième réglage. Les départs et sourdines qui ne sont pas des arguments DSP restent dans leurs commandes d’origine.
 
 ![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 

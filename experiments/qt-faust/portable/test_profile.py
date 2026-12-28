@@ -331,6 +331,11 @@ class ProfileTest(unittest.TestCase):
         lane["bands"] = [dict(id="dry-branch", name="Sec", bus=1, gain=dict(op=sum_index, control="leftGain")),
                          dict(id="wet-branch", name="Traité", bus=2, gain=dict(op=sum_index, control="rightGain"))]
         branch = linked | dict(op="dry-branch", control="band.level")
+        effect = next(op for op in lane["ops"] if op.get("inserted"))
+        active = dict(kind="control", render="switch", shape="power", lane="s0",
+                      op=effect["id"], control=effect["family"] + ".active")
+        input_op = next(op for op in lane["ops"] if op.get("family") == "input")
+        dc = dict(kind="control", render="switch", lane="s0", op=input_op["id"], control="input.dcBlock")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             for element, valid in ((linked, True), (linked | dict(op="missing"), False),
@@ -338,7 +343,10 @@ class ProfileTest(unittest.TestCase):
                                    (linked | dict(shape="center"), False), (branch, True),
                                    (branch | dict(op="wet-branch"), True),
                                    (branch | dict(op="sum"), False),
-                                   (branch | dict(op="missing-branch"), False)):
+                                   (branch | dict(op="missing-branch"), False),
+                                   (active, True), (dc, True), (dc | dict(control="input.gain"), False), (active | dict(op=op["id"]), False),
+                                   (active | dict(shape="marker"), False),
+                                   (branch | dict(render="switch", shape="power"), False)):
                 layout = dict(interface=dict(pages={"0": dict(elements={"#1": element})}))
                 payload = json.dumps(data | dict(layout=layout))
                 if valid:
