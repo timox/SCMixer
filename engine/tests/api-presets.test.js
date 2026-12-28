@@ -1495,6 +1495,32 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   const exported = await h.call('POST', url + '/export', revisions);
   assert.equal(exported.status, 200);
   assert.equal(exported.body.deliveryTarget, 'vst3');
+  assert.deepEqual(exported.body.hostContent, model.graph);
+  const target = { repository: 'timox/Essai', ref: 'essais' };
+  await h.call('PUT', '/api/github', { ...target, token: 'jeton_enregistre' });
+  const realFetch = globalThis.fetch;
+  let sent;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = (path, options) => {
+    if (!String(path).startsWith('https://api.github.com/')) return realFetch(path, options);
+    sent = JSON.parse(options.body);
+    assert.equal(String(path), 'https://api.github.com/repos/timox/Essai/actions/workflows/vst3.yml/dispatches');
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  assert.equal((await h.call('POST', url + '/build', { ...revisions, target, verifyAudio: true })).status, 400);
+  assert.equal(
+    (await h.call('POST', url + '/build', { ...revisions, target: { ...target, ref: 'main' } })).status,
+    409,
+  );
+  assert.equal(sent, undefined);
+  const launched = await h.call('POST', url + '/build', { ...revisions, target });
+  assert.equal(launched.status, 202, JSON.stringify(launched.body));
+  assert.equal(launched.body.runs, 'https://github.com/timox/Essai/actions/workflows/vst3.yml');
+  assert.equal(sent.ref, 'essais');
+  assert.equal(sent.inputs.model_name, request.name);
+  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported.body);
   assert.deepEqual(exported.body.graph, model.portable);
   assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
   assert.equal((await h.call('POST', '/api/presets/' + id + '/apply')).status, 400);
@@ -1690,5 +1716,82 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
     layoutRevision: saved.body.layoutRevision,
   });
   assert.equal(exported.status, 200);
+  assert.deepEqual(exported.body.graph, model.portable);
+});
+
+test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transport exclu', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const m = (parameter, rateHz, depth) => ({ source: 'lfo', parameter, rateHz, depth });
+  const a = { id: 'faust.lowend', modulation: [m('mix', 2, 80), m('punch', 3, -10)] };
+  const b = { id: 'faust.lowend', modulation: [m('punch', 3, 2), m('mix', 2, 0)] };
+  const acid = { id: 'scvst.acid17', modulation: [m('niveau', 2, 0.2)] };
+  const request = { name: 'LFO', template: 'vst3', width: 2, effects: [a, b, acid] };
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  const selection = spec.components.schemas.PresetCreate.properties.effects.items.oneOf.find(
+    (item) => item.type === 'object',
+  );
+  assert.deepEqual(selection.properties.modulation.items.required, ['source', 'parameter', 'rateHz', 'depth']);
+  const sheets = (await h.call('GET', '/api/parameters')).body.source.lp.scDsp;
+  assert.deepEqual(
+    sheets['faust.lowend'].lfoTargets.find((target) => target.parameter === 'mix'),
+    {
+      parameter: 'mix',
+      depthControl: 'modDepth_mix',
+      min: -100,
+      max: 100,
+      unit: '%',
+    },
+  );
+  assert.ok(!sheets['scvst.acid17'].lfoTargets.some((target) => target.parameter === 'hostPhase'));
+  const depth = sheets['faust.lowend'].functions.find(
+    (fn) => fn.name === 'hslider' && fn.parameters[0].controls.includes('modDepth_mix'),
+  );
+  assert.ok(depth.parameters[0].impact.includes('/Low_End/modDepth_mix'));
+
+  for (const invalid of [
+    { ...a, modulation: [m('absent', 2, 1)] },
+    { ...a, modulation: [m('mix', 2, 1), m('mix', 3, 2)] },
+    { ...a, modulation: [m('mix', 2, 101)] },
+    { ...a, modulation: [m('mix', 0, 1)] },
+    { ...acid, modulation: [m('hostPhase', 2, 0.1)] },
+    { ...a, id: 'inputCompressor' },
+  ])
+    assert.equal((await h.call('POST', '/api/presets', { ...request, effects: [invalid] })).status, 400);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const url = '/api/models/' + created.body.id;
+  const result = await h.call('GET', url);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const model = result.body,
+    { defs, lanes } = model.portable;
+  const [first, second, pixels] = lanes[0].ops;
+  assert.equal(defs.length, 2);
+  assert.equal(first.def, second.def);
+  assert.deepEqual(defs[first.def].faust.modulation, [
+    { source: 'lfo', parameter: 'mix', rateHz: 2 },
+    { source: 'lfo', parameter: 'punch', rateHz: 3 },
+  ]);
+  assert.equal(first.args.mix, second.args.mix);
+  assert.equal(first.args.modDepth_mix, 80);
+  assert.equal(second.args.modDepth_mix, 0);
+  assert.equal(first.args.modDepth_punch, -10);
+  assert.equal(pixels.args.modDepth_niveau, 0.2);
+  assert.equal(first.controls.length, 10);
+  assert.equal(pixels.controls.length, 9);
+  assert.equal(first.controls.find((c) => c.control === 'modDepth_mix').min, -100);
+  assert.ok(!pixels.controls.some((c) => c.control.startsWith('host')));
+  const saved = await h.call('PUT', url + '/layout', {
+    revision: model.revision,
+    layoutRevision: '',
+    layout: model.proposal,
+    icon: '',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.graph, model.portable);
 });

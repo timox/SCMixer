@@ -265,7 +265,8 @@ private slots:
         QVERIFY(editor);
         QCOMPARE(preview.findChild<QLabel *>("maquette-delivery-target")->text(), QString("VST3"));
         QVERIFY(editor->surface()->coversControls());
-        QVERIFY(!preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QVERIFY(preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QVERIFY(!preview.findChild<QAction *>("verify-portable-audio")->isVisible());
         QCOMPARE(editor->surface()->configurationTab(), -1);
         const auto graph = model["portable"].toObject();
         const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { nativeFaustEffect, nativeFaustValues } from '../contract/faust-dsp.js';
+import {
+  nativeFaustEffect,
+  nativeFaustValues,
+  nativeFaustModulation,
+  NativeFaustModulations,
+} from '../contract/faust-dsp.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, codes } from '../contract/errors.js';
 import {
@@ -26,6 +31,7 @@ const native = z.strictObject({
   effect: z.string().min(1),
   sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
   profile: z.string().optional(),
+  modulation: NativeFaustModulations.optional(),
   values: z.record(z.string(), z.number()),
   bypass: z.boolean(),
   custom: z.literal(true),
@@ -72,7 +78,8 @@ export const HostContent = z
             effect.descriptor.inputs !== width ||
             effect.descriptor.outputs !== width ||
             effect.descriptor.sourceSha256 !== step.sourceSha256 ||
-            !isDeepStrictEqual(step.values, nativeFaustValues(effect, step.profile))
+            !isDeepStrictEqual(step.values, nativeFaustValues(effect, step.profile)) ||
+            !nativeFaustModulation(effect, step.modulation)
           ) {
             ctx.addIssue({
               code: 'custom',
@@ -122,6 +129,7 @@ export function hostModel(width, effects) {
   for (const selection of effects) {
     const id = typeof selection === 'string' ? selection : selection.id;
     const profile = typeof selection === 'string' ? undefined : selection.profile;
+    const modulation = typeof selection === 'string' ? undefined : selection.modulation;
     let target = lane;
     if (typeof selection !== 'string' && selection.parallel) {
       // La copie transmet le spectre entier. L’intervalle est celui du modèle de référence à 48 kHz.
@@ -142,18 +150,22 @@ export function hostModel(width, effects) {
       const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
       if (!values || inputs !== width || outputs !== width)
         throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
+      if (!nativeFaustModulation(nativeEffect, modulation))
+        throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation Faust invalide : ' + id);
       target.steps.push({
         type: 'faust',
         id: 'step-' + randomUUID(),
         effect: id,
         sourceSha256,
         ...(profile !== undefined && { profile }),
+        ...(modulation !== undefined && { modulation }),
         values,
         bypass: false,
         custom: true,
       });
       continue;
     }
+    if (modulation !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation non admise : ' + id);
     if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
     if (id === HOST_EQUALIZER.id) {
       if (width !== HOST_EQUALIZER.width)
