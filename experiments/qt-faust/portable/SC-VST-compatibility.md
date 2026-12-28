@@ -1300,3 +1300,80 @@ dépendance de SCMixer ; Robot reste exclu, les neuf DSP présents sont
 inchangés. Autorisation externe nécessaire pour traiter Lag dans le
 traducteur amont, en plus de ControlDur, Pluck et DelayC. Aucune
 qualification multirate, matérielle, VST3/hôte ou livraison.
+
+### LeakDC — valeur du constructeur distincte du premier échantillon (28/12/2026)
+
+Gorge et Orbite restent exclus (0/12 scénarios historiques chacun).
+Leurs erreurs libres diminuent exponentiellement : à 64, 256, 1024
+échantillons, le problème n'a pas la même allure qu'une divergence
+persistante de fréquence ou de filtre. Les confronter au chemin
+réel avant de modifier le traducteur.
+
+**Cause observée.** Dans SuperCollider 3.14.1, [FilterUGens.cpp,
+`LeakDC_Ctor`, `LeakDC_next_1`, L1244–1276](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FilterUGens.cpp#L1244-L1276),
+le constructeur mémorise la valeur d'entrée disponible à sa
+construction, puis le premier calcul produit la différence avec cette
+valeur. Les constructeurs de BPF (L2290–2305) et FreqShift
+(L3779–3831) exécutent déjà un calcul avant leur premier bloc audio.
+Le `leakdc` audio de `sc.lib` (FaustCollision épinglé `df1fc95`)
+initialise au contraire `x1` avec le premier échantillon du traitement
+courant, donc force le premier résultat à zéro. Ces deux valeurs
+ne sont pas nécessairement identiques.
+
+Probe NRT SC 3.13.0 / Faust officiel 2.95.5, 48 kHz, blocs 64,
+96000 frames, même entrée et valeurs libres historiques, g++ 14.2 -O2.
+Sur des copies de diagnostic seulement, rendre les deux voies du
+signal existant **avant** LeakDC, les deux voies **après**, puis les
+deux sorties habituelles. Le compilateur Direct et le corps musical
+restent identiques ; pour ce rendu six voies, l'entrée physique est
+déplacée de 2 à 6 selon le nombre de sorties du serveur. L'instrumentation
+SC et Faust reproduit chacune sa sortie originale bit pour bit
+(96000 frames stéréo). Rien n'est ajouté au graphe livré.
+
+| DSP | Signal avant LeakDC, première frame G/D (SC) | État précédent inféré de SC, G/D | Première frame après LeakDC, G/D (SC) |
+| --- | --- | --- | --- |
+| Gorge | 0,02449968 / −0,08242396 | 0,00851656 / −0,02865215 | 0,01598312 / −0,05377181 |
+| Orbite | −0,01679718 / 0,05732794 | 0,00207166 / −0,00707047 | −0,01886884 / 0,06439841 |
+
+L'état inféré est la différence du premier signal d'entrée et de
+sortie de LeakDC, pas une lecture directe de sa mémoire interne.
+Dans les deux cas, la première frame avant LeakDC correspond à Faust
+à 7,46e-9 près ; après LeakDC, Faust émet zéro sur les deux voies.
+Sur tout le rendu libre, erreur absolue maximale avant/après LeakDC :
+Gorge 0,00012809038 / 0,05377180874 ; Orbite 2,20537186e-6 /
+0,06439840794. En retranchant analytiquement à l'erreur observée sa
+composante initiale décroissante `erreur[0] * float32(0.995)^n`,
+RMS résiduelle 2,27188502e-5 et 6,78105068e-7, contre RMS brute
+0,00128204 et 0,00153339 respectivement. Cela isole le transitoire
+dominant ; ce n'est pas un traitement de correction du signal.
+
+**Contre-épreuve et refus.** Dans une copie locale du seul
+`leakdc` audio du traducteur, remplacer son historique initial
+forcé au premier échantillon par le retard déjà existant (initialisé
+à zéro). Aucun programme Acid ni seuil changé, mêmes 24 références
+et calendriers historiques vérifiés, sorties de référence et
+Faust initiales réutilisées, compilation du seul candidat avec
+Faust 2.95.5 `-single -ftz 2`. Résultat : Gorge 0/12 → 12/12
+(pire 0,00185259451, seuil 0,0025) ; Orbite 0/12 → 12/12
+(pire 0,00029602829, seuil 0,0003). Cela ne rend pas cet historique
+nul correct : les états inférés ci-dessus sont non nuls.
+
+Le cas amont existant `case_LeakDC` du
+`tests/cases/case_direct.scd` (entrée + 0,3) est précisément
+un contre-exemple. 15 rendus réels (5 signaux × 3 réglages) du
+batch de référence SC 3.13.0, même définition traduite, architecture
+C++ officielle, Faust 2.95.5 `-single -ftz 2 -inpl`, g++ 14.2 -O2.
+15/15 conformes avant (max 3,69662327e-6), seulement 3/15 après
+(max 302,72517731, seuil 0,0001). L'entrée silencieuse avec offset
+constant produit un transitoire erroné ; référence et original restent
+silencieux. **Ne pas intégrer ce changement global**, ni le spécialiser
+par effet ou masquer le transitoire dans les seuils. Pas de benchmark
+de coût d'un candidat déjà refusé numériquement. Il faut modéliser la
+valeur réelle de construction dans le traducteur commun (notamment
+BPF/FreqShift) sans dupliquer les calculs ; ce correctif n'est pas
+qualifié ni autorisé hors du périmètre actuel.
+
+[Preuves structurées, empreintes et contre-exemple](../../../docs/audits/sc-vst-acid-leakdc-20261228.json).
+Neuf Acid présents inchangés, Gorge et Orbite toujours exclus,
+aucun nouveau DSP/catalogue, profil, moteur, modification amont,
+qualification multirate, matérielle, hôte ou VST3.
