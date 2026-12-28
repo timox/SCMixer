@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
-// Fixed 48 kHz / 64-frame measurements. See engine/sc/lane-spectrum.scd.
+// 64-frame measurements at the host rate (48 kHz by default). See engine/sc/lane-spectrum.scd.
 struct Biquad
 {
     double a, b, c, d, e, x = 0, y = 0;
@@ -37,13 +37,17 @@ struct StereoProbe
     struct Weight
     {
         Biquad shelf, hp;
-        Weight()
+        explicit Weight(int rate)
         {
-            double k = tan(pi * 1681.974450955533 / 48000), t = k / 0.7071752369554196,
+            if (rate <= 2 * 1681.974450955533) {
+                shelf = hp = {1, 0, 0, 0, 0};
+                return;
+            }
+            double k = tan(pi * 1681.974450955533 / rate), t = k / 0.7071752369554196,
                    h = pow(10., 3.999843853973347 / 20), b = pow(h, 0.4996667741545416), d = 1 + t + k * k;
             shelf = {(h + b * t + k * k) / d, 2 * (k * k - h) / d, (h - b * t + k * k) / d, 2 * (1 - k * k) / d,
                      (t - 1 - k * k) / d};
-            k = tan(pi * 38.13547087602444 / 48000);
+            k = tan(pi * 38.13547087602444 / rate);
             t = k / 0.5003270373238773;
             d = 1 + t + k * k;
             hp = {1, -2, 1, 2 * (1 - k * k) / d, (t - 1 - k * k) / d};
@@ -59,15 +63,21 @@ struct StereoProbe
     {
         double a[32]{}, b[32]{}, c[32]{}, x[32]{}, y[32]{}, u[32]{}, v[32]{}, z[32]{}, w[32]{};
         double g, d, e;
-        Bank()
+        explicit Bank(int rate)
         {
             for (int i = 0; i < 31; i++) {
-                double p = 2 * pi * 1000 * exp2((i - 17) / 3.) / 48000, k = 1 / tan(p * 0.2316 / 2);
+                double p = 2 * pi * 1000 * exp2((i - 17) / 3.) / rate, k = 1 / tan(p * 0.2316 / 2);
+                if (p >= pi)
+                    continue; // This band is outside the host Nyquist range.
                 a[i] = 1 / (1 + k);
                 b[i] = 2 * k * cos(p) * a[i];
                 c[i] = (1 - k) * a[i];
             }
-            double k = 1 / tan(pi * 8 / 48000);
+            if (rate <= 16) {
+                g = d = e = 0;
+                return;
+            }
+            double k = 1 / tan(pi * 8 / rate);
             g = 1 / (1 + sqrt(2.) * k + k * k);
             d = 2 * (k * k - 1) * g;
             e = (sqrt(2.) * k - 1 - k * k) * g;
@@ -90,13 +100,17 @@ struct StereoProbe
         }
     } bank;
     float history[2][15]{}, coeff[3][16]{};
-    explicit StereoProbe(int channels = 2)
-        : width(channels)
+    explicit StereoProbe(int channels = 2, int sampleRate = 48000)
+        : weight{Weight(sampleRate), Weight(sampleRate)}
+        , bank(sampleRate > 0 ? sampleRate : throw std::invalid_argument("Fréquence de sonde invalide"))
+        , width(channels)
+        , window(std::max(1, int(std::round(sampleRate / 160.)))) // 400 ms, nearest complete block
+        , rate(sampleRate)
         , stride(2 * channels + (channels == 2) + (channels <= 2))
     {
         if (width < 1 || width > maxChannels)
             throw std::invalid_argument("Largeur de sonde invalide");
-        ring.resize(300 * stride);
+        ring.resize(size_t(window) * stride);
         for (int p = 0; p < 3; p++) {
             double sum = 0;
             for (int i = 0; i < 16; i++) {
@@ -108,7 +122,7 @@ struct StereoProbe
         }
     }
     double peak = 0, tp = 0, invalid = 0;
-    const int width, stride;
+    const int width, window, rate, stride;
     using Stats = std::array<double, 2 * maxChannels + 2>;
     Stats previous{}, total{};
     std::vector<double> ring;
@@ -117,7 +131,23 @@ struct StereoProbe
     {
         double ring[2250]{}, sum = 0;
     };
-    unsigned block = 0;
+    unsigned long long block = 0;
+    // Clear observations on reconnection without allocating or recomputing coefficients.
+    void reset()
+    {
+        block = 0;
+        previous = total = {};
+        peak = tp = invalid = 0;
+        std::fill(ring.begin(), ring.end(), 0.);
+        for (auto &side : history)
+            std::fill_n(side, 15, 0.f);
+        for (auto *state : {bank.x, bank.y, bank.u, bank.v, bank.z, bank.w})
+            std::fill_n(state, 32, 0.);
+        for (auto &side : weight) {
+            side.shelf.x = side.shelf.y = 0;
+            side.hp.x = side.hp.y = 0;
+        }
+    }
     template<int FixedWidth> double processWidth(const float *const *src, Frame *frame)
     {
         const int channels = FixedWidth ? FixedWidth : width;
@@ -169,7 +199,7 @@ struct StereoProbe
                 dest[2] += weight[0].power(mid) / 64;
             }
         }
-        auto *last = ring.data() + (block % 300) * fields;
+        auto *last = ring.data() + (block % window) * fields;
         for (int k = 0; k < fields; k++) {
             total[k] += previous[k] - last[k];
             last[k] = previous[k];
@@ -182,9 +212,9 @@ struct StereoProbe
             double energy = 0;
             frame->offset = 0;
             for (int c = 0; c < channels; ++c) {
-                const double mean = total[channels + c] / 300;
+                const double mean = total[channels + c] / window;
                 energy += total[c];
-                frame->levels[c] = sqrt(std::max(0., total[c] / 300 - (channels == 2 ? mean * mean : 0.)));
+                frame->levels[c] = sqrt(std::max(0., total[c] / window - (channels == 2 ? mean * mean : 0.)));
                 frame->offset = std::max(frame->offset, std::abs(mean));
             }
             frame->correlation = -2.;
@@ -192,10 +222,10 @@ struct StereoProbe
                 const double norm = frame->levels[0] * frame->levels[1];
                 if (norm > 0)
                     frame->correlation
-                        = std::clamp((total[4] / 300 - (total[2] / 300) * (total[3] / 300)) / norm, -1., 1.);
+                        = std::clamp((total[4] / window - (total[2] / window) * (total[3] / window)) / norm, -1., 1.);
             }
-            frame->rms = sqrt(std::max(0., energy / (300 * channels)));
-            frame->power = interSample ? total[fields - 1] / 300 : -1;
+            frame->rms = sqrt(std::max(0., energy / (window * channels)));
+            frame->power = interSample && rate > 2 * 1681.974450955533 ? total[fields - 1] / window : -1;
             frame->invalid = invalid;
             frame->peak = peak;
             frame->truePeak = interSample ? std::max(tp, peak) : -1;
@@ -213,14 +243,19 @@ struct StereoProbe
         return process(src, frame);
     }
     size_t bytes() const { return sizeof(*this) + ring.capacity() * sizeof(double); }
-    // A loudness reader owns one history for the lifetime of this probe and feeds every block.
+    // The standalone 48 kHz loudness reader owns a three-second history and feeds every block.
     void process(const float *left, const float *right, Frame *frame, LoudnessHistory &history, Loudness *loud)
     {
         const double power = process(left, right, frame);
+        if (rate != 48000) {
+            if (loud)
+                *loud = {-1, -1};
+            return;
+        }
         auto &old = history.ring[(block - 1) % 2250];
         history.sum += power - old;
         old = power;
         if (loud)
-            *loud = {total[stride - 1] / 300, history.sum / 2250};
+            *loud = {total[stride - 1] / window, history.sum / 2250};
     }
 };
