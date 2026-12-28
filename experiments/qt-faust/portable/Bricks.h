@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 
 namespace Mixer {
 struct Colors
@@ -1303,14 +1304,19 @@ public:
     }
 };
 
-// Levels, maxima of levels or measured global peaks, with a counter of reports above full scale.
+// Readings of the same probe frame, with a counter of reports above full scale.
 class Meter : public QWidget
 {
 public:
-    enum Style { Bars, Leds, Needle, Numeric, Peak };
+    enum Style { Bars, Leds, Needle, Numeric, Peak, Signal };
     static Style styleOf(const QString &name)
     {
-        return name == "leds" ? Leds : name == "needle" ? Needle : name == "numeric" ? Numeric : name == "peak" ? Peak : Bars;
+        return name == "leds"   ? Leds
+            : name == "needle"  ? Needle
+            : name == "numeric" ? Numeric
+            : name == "peak"    ? Peak
+            : name == "signal"  ? Signal
+                                : Bars;
     }
 
 private:
@@ -1319,6 +1325,7 @@ private:
     double level[StereoProbe::maxChannels]{}, held[StereoProbe::maxChannels]{};
     int channels = 2;
     double sample = -1, interSample = -1;
+    double rms = -1, offset = -1, correlation = -2, invalid = -1;
     int hold[StereoProbe::maxChannels]{}, clips = 0;
     static constexpr int marks[]{0, -6, -12, -24, -36, -48, -60};
     static double unit(double db) { return std::clamp((db + 60) / 60, 0., 1.); }
@@ -1494,8 +1501,12 @@ private:
         }
         p.restore();
     }
-    // Two global peak values already reported by the same probe frame. No new audio measurement.
-    void paintPeaks(QPainter &p, const QRect &area)
+    struct Reading
+    {
+        QString label, value;
+        QColor ink;
+    };
+    void paintReadings(QPainter &p, const QRect &area, std::initializer_list<Reading> readings)
     {
         const QRect face = area.adjusted(2, 2, -2, -2);
         if (face.width() <= 0 || face.height() <= 0)
@@ -1504,23 +1515,44 @@ private:
         p.setClipRect(face);
         p.fillRect(face, colors.inset);
         const auto font = small();
-        const int row = face.height() / 2;
+        const int row = face.height() / int(readings.size());
         const int figures = std::min(face.width() / 2, 54);
-        const auto draw = [&](int i, const QString &label, double value) {
-            const QRect line(face.left() + 3, face.top() + i * row, face.width() - 6, row);
+        int i = 0;
+        for (const auto &reading : readings) {
+            const QRect line(face.left() + 3, face.top() + i++ * row, face.width() - 6, row);
             p.setFont(font);
             p.setPen(colors.muted);
-            p.drawText(line.adjusted(0, 0, -figures, 0), Qt::AlignLeft | Qt::AlignVCenter, label);
+            p.drawText(line.adjusted(0, 0, -figures, 0), Qt::AlignLeft | Qt::AlignVCenter, reading.label);
             auto digits = font;
             digits.setStyleHint(QFont::Monospace);
             digits.setBold(true);
             p.setFont(digits);
-            p.setPen(value < 0 ? colors.muted : value >= 1 ? colors.danger : colors.text);
-            p.drawText(line.adjusted(line.width() - figures, 0, 0, 0), Qt::AlignRight | Qt::AlignVCenter, display(value));
-        };
-        draw(0, tr("Crête dBFS"), sample);
-        draw(1, tr("Estim. dBTP"), interSample);
+            p.setPen(reading.ink);
+            p.drawText(line.adjusted(line.width() - figures, 0, 0, 0), Qt::AlignRight | Qt::AlignVCenter,
+                       reading.value);
+        }
         p.restore();
+    }
+    void paintPeaks(QPainter &p, const QRect &area)
+    {
+        const auto ink = [&](double value) {
+            return value < 0 ? colors.muted : value >= 1 ? colors.danger : colors.text;
+        };
+        paintReadings(p, area,
+                      {{tr("Crête dBFS"), display(sample), ink(sample)},
+                       {tr("Estim. dBTP"), display(interSample), ink(interSample)}});
+    }
+    void paintSignal(QPainter &p, const QRect &area)
+    {
+        const auto values = signalReadings();
+        const auto ink = [&](int i) {
+            return values[i] == QStringLiteral("—") ? colors.muted : colors.text;
+        };
+        paintReadings(p, area,
+                      {{tr("RMS dBFS"), values[0], ink(0)},
+                       {tr("DC %"), values[1], ink(1)},
+                       {tr("Corr. stéréo"), values[2], ink(2)},
+                       {tr("Invalide"), values[3], std::isfinite(invalid) && invalid > 0 ? colors.warn : ink(3)}});
     }
     void paintEvent(QPaintEvent *) override
     {
@@ -1531,6 +1563,8 @@ private:
             = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
         if (style == Peak)
             paintPeaks(p, area);
+        else if (style == Signal)
+            paintSignal(p, area);
         else if (style == Numeric)
             paintNumbers(p, area);
         else if (style == Needle)
@@ -1547,10 +1581,20 @@ private:
             update();
         }
     }
-    QSize sizeHint() const override { return style == Peak ? QSize(180, 68) : style == Numeric ? QSize(156, 80) : QSize(52, 160); }
+    QSize sizeHint() const override
+    {
+        return style == Signal ? QSize(180, 100)
+            : style == Peak    ? QSize(180, 68)
+            : style == Numeric ? QSize(156, 80)
+                               : QSize(52, 160);
+    }
     QSize minimumSizeHint() const override
     {
-        return style == Peak ? QSize(160, 62) : style == Numeric ? QSize(128, 62) : style == Needle ? QSize(72, 72) : QSize(18, 24);
+        return style == Signal ? QSize(160, 84)
+            : style == Peak    ? QSize(160, 62)
+            : style == Numeric ? QSize(128, 62)
+            : style == Needle  ? QSize(72, 72)
+                               : QSize(18, 24);
     }
 
 public:
@@ -1559,11 +1603,20 @@ public:
         , style(drawn)
     {
         setObjectName("brick-meter");
-        setAccessibleName(style == Peak ? QObject::tr("Crêtes du point de mesure") : QObject::tr("Niveaux des canaux mesurés"));
-        setToolTip(style == Peak
-                       ? QObject::tr("Crête d’échantillon (dBFS) et estimation inter-échantillons (dBTP), sur les canaux mesurés. "
-                                     "Tiret : mesure indisponible. Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro.")
-                       : QObject::tr("Niveaux des canaux mesurés, maxima de ces niveaux. Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro."));
+        setAccessibleName(style == Signal     ? QObject::tr("Diagnostic du signal")
+                              : style == Peak ? QObject::tr("Crêtes du point de mesure")
+                                              : QObject::tr("Niveaux des canaux mesurés"));
+        const auto detail = style == Signal
+            ? QObject::tr("RMS (dBFS) et maximum des composantes continues absolues des canaux (%) sur 400 ms à 48 "
+                          "kHz, corrélation "
+                          "stéréo et signal invalide détecté depuis la dernière lecture. Tiret : mesure indisponible.")
+            : style == Peak ? QObject::tr("Crête d’échantillon (dBFS) et estimation inter-échantillons (dBTP), sur les "
+                                          "canaux mesurés. Tiret : mesure indisponible.")
+                            : QObject::tr("Niveaux des canaux mesurés, maxima de ces niveaux.");
+        setToolTip(
+            detail + " "
+            + QObject::tr(
+                "Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro."));
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     }
     void feed(const StereoProbe::Frame &frame)
@@ -1575,6 +1628,11 @@ public:
         if (style == Peak) {
             sample = frame.peak;
             interSample = frame.truePeak;
+        } else if (style == Signal) {
+            rms = frame.rms;
+            offset = frame.offset;
+            correlation = frame.correlation;
+            invalid = frame.invalid;
         } else {
             for (int c = 0; c < channels; ++c) {
                 level[c] = frame.levels[c];
@@ -1593,9 +1651,20 @@ public:
         std::fill(std::begin(level), std::end(level), 0.);
         std::fill(std::begin(held), std::end(held), 0.);
         std::fill(std::begin(hold), std::end(hold), 0);
-        sample = interSample = -1;
+        sample = interSample = rms = offset = invalid = -1;
+        correlation = -2;
         clips = 0;
         update();
+    }
+    QStringList signalReadings() const
+    {
+        const auto unavailable = QStringLiteral("—");
+        return {display(rms).replace('-', QChar(0x2212)),
+                std::isfinite(offset) && offset >= 0 ? QString::number(offset * 100, 'f', 2) : unavailable,
+                channels == 2 && std::isfinite(correlation) && correlation >= -1 && correlation <= 1
+                    ? QString::number(correlation, 'f', 2).replace('-', QChar(0x2212))
+                    : unavailable,
+                std::isfinite(invalid) && invalid >= 0 ? (invalid > 0 ? tr("Oui") : tr("Non")) : unavailable};
     }
     double samplePeak() const { return sample; }
     double estimatedPeak() const { return interSample; }
