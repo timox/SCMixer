@@ -1,6 +1,8 @@
 import { MAX_CHANNELS } from './channel-limits.js';
 import { z } from 'zod';
 
+// The existing input compressor reads exactly one external key channel in its portable SynthDef.
+export const HOST_SIDECHAIN = Object.freeze({ stage: 'inputCompressor', width: 1 });
 const id = z.string().min(1);
 export const LANE_LIMITS = Object.freeze({
   minBands: 2,

@@ -3,6 +3,7 @@ import { scDspSheets } from './sc-dsp.js';
 import { nativeFaustSheets } from './faust-dsp.js';
 import { controlKey } from './variant-controls.js';
 import {
+  HOST_SIDECHAIN,
   BeatCue,
   BeatBpm,
   LaneTone,
@@ -697,6 +698,11 @@ function buildCatalog() {
       mix: stage(src.mix, SOURCE_META.mix, srcDefaults.mix, 'mix', STAGE_LABELS.source.mix, SOURCE_APPLIES),
       input: stage(src.input, SOURCE_META.input, srcDefaults.input, 'input', STAGE_LABELS.source.input),
       inputCompressor: {
+        vst3Effect: {
+          variantId: HOST_SIDECHAIN.stage,
+          name: STAGE_LABELS.source.inputCompressor + ' · sidechain externe',
+          sidechainWidth: HOST_SIDECHAIN.width,
+        },
         laneFields: [{ key: 'sidechainSourceId', label: 'Source de commande avant fader' }],
         ...stage(
           src.inputCompressor,

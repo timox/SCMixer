@@ -381,7 +381,11 @@ private:
                 surface->scope[i]->setProperty("numeric", true);
             const auto lane = lanes.at(i).toObject();
             if (setup.graph.contains("host")) {
-                surface->pair(i, tr("Bus hôte · %1 voies").arg(lane["width"].toInt()));
+                const auto auxiliary = setup.graph["host"]["sidechain"].toObject();
+                auto label = tr("Bus hôte · %1 voies").arg(lane["width"].toInt());
+                if (auxiliary["lane"] == lane["id"])
+                    label += tr(" · Sidechain %1 voie(s)").arg(auxiliary["width"].toInt());
+                surface->pair(i, label);
                 continue;
             }
             QList<int> inputs;

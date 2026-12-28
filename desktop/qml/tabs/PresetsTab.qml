@@ -22,8 +22,11 @@ Item {
     property var sources: null
     property var parameters: ({})
     readonly property var vstEffects: Object.values(parameters?.source?.lp?.scDsp ?? {}).filter(effect => effect.vst3 === true)
+        .concat(Object.values(parameters?.source ?? {}).filter(stage => stage.vst3Effect).map(stage => stage.vst3Effect))
         .sort((a,b) => a.name.localeCompare(b.name))
     property var vstChain: []
+    readonly property var vstSidechain: vstEffects.find(effect => effect.sidechainWidth &&
+        vstChain.some(id => effect.variantId === (typeof id === "string" ? id : id.id)))
     function effectName(id) {
         const key = typeof id === "string" ? id : id.id
         const effect = vstEffects.find(e => e.variantId === key)
@@ -156,7 +159,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
+                    text: tab.vstSidechain
+                        ? qsTr("Bus auxiliaire · %1 voie(s) · raccordement du sidechain par l’hôte.").arg(tab.vstSidechain.sidechainWidth)
+                        : qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
                     color: Theme.textSecondary
                 }
                 ActionButton {

@@ -158,6 +158,41 @@ int main() {{
             raise AssertionError("Native definition accepted by the legacy SC executor")
     print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
     check_acid(tools, fc, Path(sc_vst).resolve())
+    check_sidechain(tools, fc)
+
+def check_sidechain(tools, fc):
+    """External key routing with the existing input compressor; SDK activation is a separate host test."""
+    js = """
+import { hostModel } from './engine/src/session/host-model.js';
+import { portableModel } from './engine/src/session/portable.js';
+const content = hostModel(Number(process.argv[1]), ['inputCompressor']);
+content.lanes[0].steps[0].settings.bypass = false;
+console.log(JSON.stringify(portableModel({content}).graph));
+"""
+    for width in (1, 2):
+        graph = json.loads(subprocess.check_output(
+            ["node", "--input-type=module", "-e", js, str(width)], cwd=ROOT, text=True, timeout=60))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            out = root / "out"
+            out.mkdir()
+            controls = generate_dsps(graph["defs"], root / "work", out, tools["sclang"], tools["faust"], tools["lib"], fc)
+            write_graph_data(graph, controls, out)
+            if width == 1:  # Same topology invariant for both main arrangements.
+                invalid = copy.deepcopy(graph)
+                del invalid["host"]["sidechain"]
+                try:
+                    build_tables(invalid, controls)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Missing external key accepted")
+            exe = out / "check.exe"
+            cpp = ROOT / "experiments/qt-faust/portable/test_host_sidechain.cpp"
+            subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                            "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+            subprocess.run([exe], check=True, timeout=30)
+
 
 def check_acid(tools, fc, sc_vst):
     """The admitted direct sources compile and run through the one host graph."""
