@@ -2618,6 +2618,89 @@ private slots:
         QVERIFY(editor->surface()->coversControls());
     }
 
+    // Existing branch columns share one cell; the parent and its controls stay outside the selector.
+    void branchViewSelector()
+    {
+        const auto vcf = familyOf("DJ VCF");
+        Window window([&](QJsonObject &model) {
+            splitFirstStrip(model);
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            auto lane = lanes.at(0).toObject();
+            auto ops = lane["ops"].toArray();
+            auto filter = ops.at(opOf(graph, 0, vcf)).toObject();
+            filter["bus"] = 2;
+            ops[opOf(graph, 0, vcf)] = filter;
+            lane["ops"] = ops;
+            lanes[0] = lane;
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
+        auto *editor = window.editor;
+        editor->choose({MaquettePick::Strip, "0"});
+        editor->choose({MaquettePick::All, {}});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-selector"));
+        const int before = editor->surface()->pageBlocksOf(0).size();
+        QTimer::singleShot(0, window.preview.get(), [&] {
+            auto *dialog = window.preview->findChild<QDialog *>("maquette-selector-dialog");
+            QVERIFY(dialog);
+            auto *list = dialog->findChild<QListWidget *>("maquette-selector-members");
+            QVERIFY(list);
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->data(Qt::UserRole).toString().startsWith("s0.b"))
+                    list->item(i)->setCheckState(Qt::Checked);
+            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        QTest::mouseClick(window.preview->findChild<QPushButton *>("maquette-selector"), Qt::LeftButton);
+        QTRY_VERIFY(editor->surface()->findChild<QStackedWidget *>("mixer-view-stack"));
+        auto *surface = editor->surface();
+        QCOMPARE(editor->document.selector(0), (QStringList{"s0.b0", "s0.b1"}));
+        QCOMPARE(surface->pageBlocksOf(0).size(), before - 1);
+        auto *stack = surface->findChild<QStackedWidget *>("mixer-view-stack");
+        auto *choice = surface->findChild<QTabBar *>("mixer-view-choice");
+        QCOMPARE(stack->count(), 2);
+        auto *first = stack->widget(0);
+        auto *second = stack->widget(1);
+        QGroupBox *common = nullptr;
+        for (auto *box : surface->blocksOf(0))
+            if (box->property("blockKey") == "s0")
+                common = box;
+        QVERIFY(common && common->isVisibleTo(surface));
+        QVERIFY(!stack->isAncestorOf(common));
+        QVERIFY(surface->coversControls());
+        const auto layout = editor->document.layout();
+        int edited = 0;
+        surface->valuesEdited = [&edited](const QStringList &) {
+            ++edited;
+        };
+        QTest::mouseClick(editor->marks(), Qt::LeftButton, {},
+                          editor->marks()->mapFromGlobal(choice->mapToGlobal(choice->tabRect(1).center())));
+        QCOMPARE(stack->currentWidget(), second);
+        QVERIFY(common->isVisibleTo(surface));
+        QCOMPARE(stack->widget(0), first);
+        choice->setFocus();
+        QTest::keyClick(choice, Qt::Key_Left);
+        QCOMPARE(stack->currentWidget(), first);
+        // Selecting a processing or setting located exclusively in a hidden view must reveal its column.
+        const MaquettePick family{MaquettePick::Family, vcf};
+        QVERIFY(!editor->marks()->shows(family));
+        editor->choose(family);
+        QCOMPARE(stack->currentWidget(), second);
+        QVERIFY(editor->marks()->shows(family));
+        choice->setCurrentIndex(0);
+        const MaquettePick setting{MaquettePick::Setting, vcf + ".mxVar0"};
+        QVERIFY(!editor->marks()->shows(setting));
+        editor->choose(setting);
+        QCOMPARE(stack->currentWidget(), second);
+        QVERIFY(editor->marks()->shows(setting));
+        QCOMPARE(editor->document.layout(), layout);
+        QCOMPARE(edited, 0);
+        QVERIFY(!window.reply);
+        editor->undo();
+        QTRY_VERIFY(!editor->surface()->findChild<QStackedWidget *>("mixer-view-stack"));
+        QCOMPARE(editor->surface()->pageBlocksOf(0).size(), before);
+    }
+
     // Strips, bands and outputs of a page in a table of several rows.
     void blocksOfAPage()
     {
