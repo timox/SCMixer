@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // Player of a source that is an audio file, at the head of its strip. The file is chosen on the computer that plays;
-// SuperCollider reads it from the disk (scengine/player.scd).
+// The native Faust reader owns playback; decoding/allocation happens outside the audio callback.
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -28,7 +28,7 @@ class FilePlayer : public QWidget
         const int all = std::max(0, int(seconds));
         return QString("%1:%2").arg(all / 60).arg(all % 60, 2, 10, QChar('0'));
     }
-    // Formats read by SuperCollider, as in SCMixer.
+    // Formats decoded by the existing libsndfile dependency.
     static bool readable(const QString &file)
     {
         return QStringList{"wav", "wave", "aif", "aiff", "flac"}.contains(QFileInfo(file).suffix().toLower());
@@ -45,7 +45,7 @@ class FilePlayer : public QWidget
         name->setText(path.isEmpty()
                           ? QObject::tr("Choisir un fichier…")
                           : name->fontMetrics().elidedText(file, Qt::ElideMiddle, std::max(60, name->width() - 16)));
-        name->setToolTip(path.isEmpty() ? QObject::tr("WAV, AIFF ou FLAC. Un fichier peut aussi être déposé ici.")
+        name->setToolTip(path.isEmpty() ? QObject::tr("WAV, AIFF ou FLAC chargé en RAM. Un fichier peut aussi être déposé ici.")
                                         : path);
         start->setText(on ? QStringLiteral("❚❚") : QStringLiteral("▶"));
         start->setAccessibleName(on ? QObject::tr("Pause") : QObject::tr("Lecture"));
@@ -124,7 +124,7 @@ public:
             if (looped)
                 looped(wanted);
         });
-        // One move of the reader at the end of a drag: each one opens the file again. Keys, wheel and groove move at
+        // One seek at the end of a drag. Keys, wheel and groove move at
         // once.
         place->setSingleStep(10);
         place->setPageStep(50);

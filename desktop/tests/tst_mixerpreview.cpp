@@ -2199,10 +2199,12 @@ private slots:
         QCOMPARE(switches.size(), 1);
         QVERIFY(primarySwitch);
         auto *linkedSwitch = switches.first();
-        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
-        linkedSwitch->click();
+        // The reference DJ VCF starts bypassed; both views must reflect that state.
         QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
         QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        linkedSwitch->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
         QCOMPARE(edits, 4);
         const auto &bindings = mixer.controlBindings();
         QCOMPARE(std::count_if(bindings.cbegin(), bindings.cend(),
@@ -2210,18 +2212,19 @@ private slots:
                  1);
         const auto binding = std::find_if(bindings.cbegin(), bindings.cend(),
                                           [&](const Mixer::Binding &one) { return one.key == bypass; });
-        binding->apply(1.);
-        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
-        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        binding->apply(0.);
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
         QCOMPARE(edits, 5);
         // An external value refresh must also update the view without writing or another notification.
-        bench.store.bind(bypass)->store(1.f);
+        bench.store.bind(bypass)->store(0.f);
         binding->refresh();
-        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
-        QCOMPARE(edits, 5);
-        mixer.findChildren<QPushButton *>("reset-strip").first()->click();
         QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
         QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(edits, 5);
+        mixer.findChildren<QPushButton *>("reset-strip").first()->click();
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
         QCOMPARE(edits, 6);
         Window window;
         auto *editor = window.editor;
