@@ -1828,11 +1828,12 @@ public:
 // Probe: scrolling spectrogram or instant spectrum of the 31 third-octave bands.
 class Scope : public QWidget
 {
-    QImage image{200, 31, QImage::Format_RGB32};
+    QImage image;
     double bands[31]{}, lr[2]{}, rms = 0;
     int channels = 2;
     int clips = 0;
-    bool spectrum, received = false;
+    const bool spectrum;
+    bool received = false;
     Colors colors;
     void paintEvent(QPaintEvent *) override
     {
@@ -1867,24 +1868,28 @@ class Scope : public QWidget
 
 public:
     Scope(const Colors &palette, bool instant, int height)
-        : spectrum(instant)
+        : image(instant ? QImage() : QImage(200, 31, QImage::Format_RGB32))
+        , spectrum(instant)
         , colors(palette)
     {
         setObjectName(instant ? "brick-spectrum" : "brick-spectrogram");
         setFixedHeight(height);
-        received = false;
-        image.fill(colors.inset);
+        if (!spectrum)
+            image.fill(colors.inset);
         setAccessibleName(instant ? QObject::tr("Spectre instantané") : QObject::tr("Spectrographe"));
     }
     void feed(const StereoProbe::Frame &f)
     {
-        received = true;
-        std::copy(std::begin(f.bands), std::end(f.bands), std::begin(bands));
-        for (int j = 0; j < 31; j++) {
-            auto row = (QRgb *)image.scanLine(30 - j);
-            std::memmove(row, row + 1, 199 * sizeof(QRgb));
-            double x = std::clamp((20 * std::log10(std::max(1e-6, f.bands[j])) + 90) / 90, 0., 1.);
-            row[199] = qRgb(14 + 125 * x, 22 + 198 * x, 27 + 193 * x);
+        if (spectrum) {
+            std::copy(std::begin(f.bands), std::end(f.bands), std::begin(bands));
+        } else {
+            received = true;
+            for (int j = 0; j < 31; j++) {
+                auto row = (QRgb *)image.scanLine(30 - j);
+                std::memmove(row, row + 1, 199 * sizeof(QRgb));
+                double x = std::clamp((20 * std::log10(std::max(1e-6, f.bands[j])) + 90) / 90, 0., 1.);
+                row[199] = qRgb(14 + 125 * x, 22 + 198 * x, 27 + 193 * x);
+            }
         }
         channels = f.channels;
         rms = f.rms;
@@ -1896,9 +1901,12 @@ public:
     }
     void reset()
     {
-        received = false;
-        image.fill(colors.inset);
-        std::fill(std::begin(bands), std::end(bands), 0.);
+        if (spectrum) {
+            std::fill(std::begin(bands), std::end(bands), 0.);
+        } else {
+            received = false;
+            image.fill(colors.inset);
+        }
         lr[0] = lr[1] = rms = 0;
         clips = 0;
         update();

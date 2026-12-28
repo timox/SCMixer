@@ -1555,6 +1555,42 @@ private slots:
         QVERIFY(!editor->document.ui()["stacks"].toObject().contains("s0.b1"));
     }
 
+    // Each Scope keeps its own presentation: last spectrum, or successive
+    // spectrogram columns.
+    void scopeViewsReadTheirOwnData()
+    {
+        const Mixer::Colors colors;
+        Mixer::Scope spectrum(colors, true, 104), history(colors, false, 104);
+        spectrum.setFixedSize(310, 31 + spectrum.fontMetrics().height() + 4);
+        history.setFixedSize(200, 31 + history.fontMetrics().height() + 4);
+        const auto draw = [](Mixer::Scope &scope) {
+            QImage image(scope.size(), QImage::Format_RGB32);
+            scope.render(&image);
+            return image;
+        };
+        StereoProbe::Frame frame{};
+        frame.bands[0] = 1.;
+        spectrum.feed(frame);
+        history.feed(frame);
+        QCOMPARE(draw(spectrum).pixelColor(5, 15), colors.accent);
+        QCOMPARE(draw(history).pixelColor(199, 30), QColor(139, 220, 220));
+        frame.bands[0] = 0.;
+        frame.bands[1] = 1.;
+        spectrum.feed(frame);
+        history.feed(frame);
+        const auto latest = draw(spectrum);
+        QCOMPARE(latest.pixelColor(5, 15), colors.inset);
+        QCOMPARE(latest.pixelColor(15, 15), colors.accent);
+        const auto trace = draw(history);
+        QCOMPARE(trace.pixelColor(198, 30), QColor(139, 220, 220));
+        QCOMPARE(trace.pixelColor(199, 30), QColor(14, 22, 27));
+        QCOMPARE(trace.pixelColor(199, 29), QColor(139, 220, 220));
+        spectrum.reset();
+        history.reset();
+        QCOMPARE(draw(spectrum).pixelColor(15, 15), colors.inset);
+        QCOMPARE(draw(history).pixelColor(199, 30), colors.inset);
+    }
+
     void removingATabKeepsTheOneShown()
     {
         Window window;
