@@ -117,17 +117,6 @@ def validate_model_compilation(profile, record, plan):
         raise ValueError("Sources Faust effectives différentes de celles mesurées")
 
 
-def faust_environment(option):
-    """Scope the reviewed signal normalization switch to this compiler child only."""
-    if option not in (None, "FAUST_SIG_NO_NORM"):
-        raise ValueError("Option FAUST_OPT inconnue")
-    env = os.environ.copy()
-    env.pop("FAUST_OPT", None)
-    if option:
-        env["FAUST_OPT"] = option
-    return env
-
-
 def faust_precision(descriptor):
     precision = (descriptor or {}).get("precision", "single")
     if precision not in ("single", "double"):

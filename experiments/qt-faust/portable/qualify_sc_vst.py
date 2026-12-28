@@ -15,7 +15,7 @@ import tempfile
 
 
 from faust_ui import verify_faust_ui
-from compile_options import faust_environment, faust_precision
+from compile_options import faust_precision
 
 
 def main():
@@ -49,7 +49,7 @@ def main():
         parser.error("FaustCollision checkout required")
     sys.path.insert(0, str(translator))
     from translator import codegen, scsyndef
-    from bind_direct import bind_direct, direct_table, direct_program, rounded_controls
+    from bind_direct import bind_direct
 
     command = [args.sclang, "-D"]
     if args.sclang_config:
@@ -58,7 +58,7 @@ def main():
     output = args.bind_direct.resolve() if args.bind_direct else None
     if output:
         from translate_portable import portable_table
-        table = direct_table(portable_table())
+        table = portable_table()
     else:
         table = codegen.load_table()
     if output:
@@ -131,17 +131,12 @@ def main():
                         result["translated"] = list(translation.controls)
                         result["comparison"] = {"metric": translation.compare, "tolerance": translation.tol}
                         dsp = output / (source.stem + ".dsp")
-                        program = direct_program(translation.code, source.stem)
+                        program = translation.code
                         profile = settings.get(result["source"], {})
-                        if faust_precision(profile) == "-double":
-                            program = rounded_controls(program, source.stem)
                         dsp.write_bytes(program.encode("utf-8"))
-                        if "faustOpt" in profile:
-                            result["faustOpt"] = profile["faustOpt"]
                         build = subprocess.run([args.faust, "-I", str(output), "-lang", "cpp",
                                                 faust_precision(profile), "-ftz", "2", "-json", dsp.name,
                                                 "-o", dsp.with_suffix(".hpp").name],
-                                               env=faust_environment(result.get("faustOpt")),
                                                cwd=output, capture_output=True, text=True, timeout=120)
                         if build.returncode:
                             result["faustError"] = build.stderr

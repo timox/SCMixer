@@ -2,63 +2,26 @@
 
 **27 décembre 2026 — audit en cours.** Finalité : produire depuis SCMixer un standalone natif Linux et Windows sans fork de logique, sans traitement de secours et sans redondance. Les constats ci-dessous constituent un registre de suivi, non une attestation de conformité.
 
-## SC-VST dans l’atelier · FAUST natif · 28 décembre 2026
+## [PR #320](https://github.com/timox/SCMixer/pull/320) · Direct natif · 28 décembre 2026
 
-Branche locale `codex/direct-faust` rapprochée de `23ff96c`. Le catalogue
-`engine/src/contract/faust-dsp.json` contient désormais 26 Direct, 17 Acid et
-Low End. Les 44 variantes du dictionnaire SC-DSP restent inchangées.
+Sur la base `23ff96c`, les 40 Direct ont été traduits avec FaustCollision
+`df1fc95`. Le [relevé de fidélité](sc-vst-direct-native.json) conserve
+126 réussites sur 140 scénarios à 48 kHz, blocs de 64. Les 14 écarts
+concernent neuf effets exclus. Parmi les 31 conformes, 12 correspondent à
+des fonctions déjà disponibles dans SC-DSP et 19 rejoignent le catalogue
+FAUST. Les équivalences fonctionnelles ne garantissent pas la même course
+de réglage. Par exemple, Division douce règle le volume à 1/diviseur.
 
-| Banque | Ajouts natifs | Réutilisation | En attente |
-| --- | ---: | --- | --- |
-| [Direct, 40 exemples](sc-vst-direct-native.json) | 26 | 12 correspondances SC-DSP et un doublon Direct | Passe-bas quatre pôles |
-| [Acid, 15 restants](sc-vst-acid-native.json) | 8 | Les 9 admissions antérieures sont conservées | 7 traductions refusées |
+Les neuf Acid de main et Low End sont inchangés. Les adaptations locales
+des primitives ont été retirées. Les résultats des essais sur ces adaptations
+restent dans l’historique de la branche et ne justifient aucune admission.
+La suite Acid dépend des corrections acceptées dans FaustCollision.
 
-Les correspondances fonctionnelles figurent sous `equivalents` dans le relevé Direct.
-Elles évitent une seconde entrée et ne garantissent pas la même course de curseur.
-Par exemple, Division douce règle le volume à 1/diviseur. Le délai normalisé
-correspond à 0,004 + 0,006 × commande en secondes. Le décalage fréquentiel
-correspond au mélange entièrement traité. Les fonctions qui changent le
-comportement restent distinctes. Le filtre avec gain linéaire peut couper le
-signal, le compresseur atteint le ratio 12 et le trémolo Direct module au
-rythme de contrôle. Les 12 variantes communes gardent leur chemin de traduction.
-
-Les huit ajouts Acid sont Rafale, Robot, Miroir, Frein, Puzzle, Ricochet,
-Gorge et Orbite. Pixels a déjà été intégré dans main. Les onze commandes physiques des Acid comprennent
-trois valeurs réservées à l’hôte. Les Direct exposent uniquement leurs macros.
-Un insert exige une paire stéréo et produit une paire stéréo. Les autres
-largeurs sont refusées par le modèle hôte.
-
-**Preuve locale.** SC-VST `bc1a4df`, FaustCollision `df1fc95`, SuperCollider
-3.13.0 et FAUST 2.79.3 sur Linux x86-64. Rendus hors ligne de 96 000 trames
-à 48 kHz, blocs de 64. Les 140 scénarios Direct comprennent un rendu fixe,
-les macros séparées et leur interaction quand il existe plusieurs macros.
-Les 96 scénarios Acid incluent le transport libre, positionné et évolutif,
-chaque macro isolée et le balayage simultané. Les seuils de FaustCollision
-sont inchangés. Pour le délai en secondes, le score du balayage est passé
-de 5,51 × 10⁻⁵ à moins de 10⁻⁵. Pour Repliement, le score conjoint est passé
-de 4,34 × 10⁻⁶ à 1,35 × 10⁻⁷. Les preuves individuelles incluent les empreintes
-du fichier SC-VST, de la SynthDef et du programme FAUST.
-
-**Graphe exporté.** Les deux circuits de test en série (26 Direct et
-17 Acid) ont produit un signal fini et non nul à chaque étape. Écart maximum
-nul entre chaque point du graphe et les classes FAUST appliquées dans le même
-ordre. Sur 1 500 blocs par circuit, moyenne et maximum de 63 et 3 065 µs
-pour Direct, 474 et 4 995 µs pour Acid. Les deux maxima dépassent le budget
-de 1 333 µs sur cette machine partagée. Ces mesures hors ligne ne permettent
-pas de conclure à l'absence de décrochages. Tests ciblés du moteur, 63 réussis
-et un ignoré (hôte VST3 isolé absent). Tests Python, 32 réussis.
-Régénération des deux rapports de compilation et contrôle du catalogue réussis.
-
-**Limites.** Le passe-bas quatre pôles dépasse 10⁻⁵ lors des balayages
-(maximum 7,74 × 10⁻⁴). Prisme exige une dispersion variable de PitchShift.
-Banquise, Éclats, Portail, Peigne, Brume et Silhouette exigent les tampons
-FFT et des opérations PV exclus par le traducteur. Aucun substitut publié.
-L’écart antérieur de Corde en balayage conjoint reste ouvert. La comparaison
-du graphe aux classes FAUST vérifie le câblage, indépendamment de la fidélité
-à SuperCollider. Ces essais ne qualifient ni les autres fréquences, ni les
-échéances temps réel, ni un binaire VST3 chargé en station audio, ni Windows.
-
-[Références et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#campagnes-direct-et-acid-complémentaires)
+Le test du graphe stéréo Direct sous Linux donne une erreur maximale nulle
+face aux classes FAUST en série. Sur 1 500 blocs, moyenne 47,5 µs et maximum
+806 µs. Essai hors ligne sur machine partagée, sans hôte VST3 matériel.
+Les autres fréquences et les échéances en conditions réelles restent à qualifier.
+[Sources et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#banque-direct).
 
 ## PR et livraisons associées
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from compile_options import faust_environment, faust_precision
+from compile_options import faust_precision
 
 import numpy as np
 from scipy.io import wavfile
@@ -179,8 +179,7 @@ def main():
             cpp = test / "render.cpp"
             exe = test / "render"
             run([args.faust, "-I", generated, faust_precision(row), "-ftz", "2",
-                 "-a", architecture, generated / (name + ".dsp"), "-o", cpp],
-                env=faust_environment(row.get("faustOpt")))
+                 "-a", architecture, generated / (name + ".dsp"), "-o", cpp])
             run([args.cxx, "-O2", "-std=c++17", "-I", args.faust_include.resolve(), cpp, "-o", exe])
             slots = row["macroSlots"]
             if len(slots) != 16 or len({p["id"] for p in slots}) != 16:

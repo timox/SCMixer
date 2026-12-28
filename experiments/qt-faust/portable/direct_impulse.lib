@@ -1,7 +1,0 @@
-mxImpulse(freq) = sc.impulse_core(r,0.0,1)
-with {
-    j = ba.time % sc.blocksize;
-    t = mxRound(freq * mxRound(1.0 / ma.SR));
-    p = sc.pp(t);
-    r = p + (t - p) * float(j + 1) / sc.blocksize;
-};

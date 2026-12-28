@@ -33,13 +33,11 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
     if len(verified) != len(evidence["results"]) or set(rows) != set(verified):
         raise ValueError("Incomplete qualification evidence")
     entries = []
-    # The original Acid campaign predates simultaneous sweeps.
-    legacy = evidence.get("campaign") is None
 
     for path, row in rows.items():
         proof = verified[path]
         if (proof["comparison"] != row["comparison"] or "error" in proof
-                or any(proof.get(k) != row.get(k) for k in ("precision", "faustOpt"))):
+                or proof.get("precision") != row.get("precision")):
             raise ValueError("Inconsistent comparison: " + path)
         slots = {p["id"]: p for p in row["macroSlots"] if p["id"] in row["translated"]}
         name = Path(path).stem
@@ -48,13 +46,13 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
                     for i, p in enumerate(row["macroSlots"]) if p["id"] in slots)}
         if not direct:
             required.update(("positioned", "phase-sweep"))
-        if len(slots) > 1 and (direct or not legacy):
+        if len(slots) > 1 and direct:
             required.add("macro-joint")
         if required != proof["scenarios"].keys():
             raise ValueError("Incomplete scenarios: " + path)
         qualification = proof.get("compilerQualification")
         scenarios = proof["scenarios"]
-        environment = {"FAUST_OPT": row["faustOpt"]} if "faustOpt" in row else {}
+        environment = {}
         if qualification is not None:
             if (qualification["sourceHashes"] != proof["sourceHashes"]
                     or qualification["compilerFlags"] != evidence["compilerFlags"]
@@ -73,7 +71,7 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
             raise ValueError("Unexpected source identity: " + path)
         if path in evidence.get("equivalents", {}):
             continue
-        if not legacy and sha(sc_vst / path, canonical_text=True) != proof["sourceHashes"]["original"]:
+        if direct and sha(sc_vst / path, canonical_text=True) != proof["sourceHashes"]["original"]:
             raise ValueError("Original source differs from qualified SC-VST example: " + path)
         dsp = generated / (name + ".dsp")
         source_bytes = dsp.read_bytes()

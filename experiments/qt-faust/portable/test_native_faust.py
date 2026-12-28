@@ -203,7 +203,7 @@ def check_sc_vst(tools, fc, sc_vst):
     sc = json.loads((ROOT / "engine/src/contract/sc-dsp.json").read_text(encoding="utf-8"))
     available = {fx["id"] for fx in sc["effects"] if fx["vst3"]} | {fx["id"] for fx in catalogue["effects"]}
     proofs = {}
-    for bank in ("acid-macro-20261227", "direct-native", "acid-native"):
+    for bank in ("acid-macro-20261227", "direct-native"):
         file = ROOT / f"docs/audits/sc-vst-{bank}.json"
         digest = sha(file, canonical_text=True)
         evidence = json.loads(file.read_text(encoding="utf-8"))
