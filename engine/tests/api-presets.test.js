@@ -1596,7 +1596,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   const layout = structuredClone(model.proposal);
   const pages = (layout.interface.pages ??= {});
   const linked = { kind: 'control', lane: 's0', op: dry.id, control: 'band.level', render: 'fader', shape: 'marker' };
+  const page = layout.interface.blocks?.s0?.tab ?? 0;
   pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id } } };
+  pages[page] = { ...pages[page], selector: ['s0.b0', 's0.b1'] };
   const save = (layout) =>
     h.call('PUT', url + '/layout', {
       revision: model.revision,
@@ -1609,6 +1611,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
     invalid.interface.pages['0'].elements['#2'].op = op;
     assert.equal((await save(invalid)).status, 400);
   }
+  const duplicate = structuredClone(layout);
+  duplicate.interface.pages[page].selector = ['s0.b0', 's0.b0'];
+  assert.equal((await save(duplicate)).status, 400);
   const saved = await save(layout);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const exported = await h.call('POST', url + '/export', {
@@ -1618,6 +1623,7 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   assert.equal(exported.status, 200);
   assert.deepEqual(exported.body.graph, model.portable);
   assert.deepEqual(exported.body.layout, layout);
+  assert.deepEqual((await h.call('GET', url)).body.maquette.layout, layout);
 });
 
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {

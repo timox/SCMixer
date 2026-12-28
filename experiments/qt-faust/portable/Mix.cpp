@@ -167,6 +167,8 @@ struct Window : PortableWindow
     Window(Factory make, FilePreparationFactory preparation, const QString &variant)
         : PortableWindow(make, variant, modelName, portNames(), modelPorts)
     {
+        // Compiled topology is the authority for both device selection and routing.
+        panel->inputless=graph::inputCount==0;
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(Mixer::portableWindow);
         setStyleSheet(Mixer::style());
@@ -228,7 +230,6 @@ struct Window : PortableWindow
                 });
             audioChanged=[this] {files->consume();};
             audioSettled=[this](bool active) {files->settled(active);};
-            panel->inputless=true;
         }
         // Nothing plays before the driver is chosen: the portable opens on its settings.
         surface->tabWidget()->setCurrentIndex(surface->configurationTab());
@@ -688,16 +689,28 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     other.first[1] = 6;
     if (!other.overlap(true))
         return 24;
-    // The real panel accepts an output-only endpoint for a graph without inputs.
-    if (!graph::inputCount) {
-        DevicePanel<PortRouting> outputOnly(defaultRouting(),portNames());
-        outputOnly.inputless=true;
-        outputOnly.listWasapi(QJsonObject{{"inputs",QJsonArray{}},{"outputs",QJsonArray{QJsonObject{
-            {"id","output-only"},{"name","Output only"},{"interface",""},{"channels",4},{"sampleRate",48000}}}}});
-        outputOnly.devices->setCurrentIndex(outputOnly.devices->findData(QStringLiteral("wasapi")));
-        outputOnly.wasapiOutput->setCurrentIndex(1);outputOnly.wasapiMode->setCurrentIndex(1);
+    // Exercise the actual Window's topology-derived panel in both fixtures:
+    // mixed physical/file models require a matching capture; file-only do not.
+    {
+        const bool captureNeeded=graph::inputCount>0;
+        auto *panel=w.panel;
+        const QSignalBlocker noHardwareDiscovery(panel->devices);
+        const int previous=panel->devices->currentIndex();
+        const QJsonObject endpoint{{"id","output"},{"name","Output"},
+            {"interface",captureNeeded ? "same-device" : ""},{"channels",4},{"sampleRate",48000}};
+        const QJsonArray inputs{
+            QJsonObject{{"id","foreign"},{"name","Other device"},{"interface","foreign-device"},{"channels",8}},
+            QJsonObject{{"id","capture"},{"name","Capture"},{"interface","same-device"},{"channels",8}}};
+        panel->listWasapi(QJsonObject{{"inputs",inputs},{"outputs",QJsonArray{endpoint}}});
+        panel->devices->setCurrentIndex(panel->devices->findData(QStringLiteral("wasapi")));
+        panel->wasapiOutput->setCurrentIndex(1);panel->wasapiMode->setCurrentIndex(1);
+        if(captureNeeded) {
+            if(!panel->wasapiInput->isEnabled() || panel->wasapiInput->count()!=2 || panel->ready())return 41;
+            panel->wasapiInput->setCurrentIndex(1);
+        } else if(panel->wasapiInput->isEnabled() || panel->wasapiInput->currentIndex()!=0)return 41;
         auto route=defaultRouting();
-        if(!outputOnly.ready() || !outputOnly.apply(route).isEmpty() || route.count(true)!=0)return 41;
+        if(!panel->ready() || !panel->apply(route).isEmpty() || (route.count(true)>0)!=captureNeeded)return 41;
+        panel->devices->setCurrentIndex(previous);
     }
     // Exercise the actual interleaved render path, including a null capture for
     // file-only models, without claiming a physical WASAPI device was opened.

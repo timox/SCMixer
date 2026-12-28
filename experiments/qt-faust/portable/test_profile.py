@@ -230,6 +230,20 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(json.dumps(default() | dict(layout=bad)), out)
 
+    def test_selector_is_embedded_as_presentation_only(self):
+        data = default()
+        layout = dict(interface=dict(pages={"0": dict(selector=["s0", "s1"])}))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            generate(json.dumps(data | dict(layout=layout)), out)
+            self.assertEqual(hex_field(out, "layoutJsonHex"), layout)
+            self.assertEqual(hex_field(out, "graphJsonHex"), data["graph"])
+            # A standalone import cannot refer to a block from another tab.
+            layout["interface"]["tabs"] = ["Autre"]
+            layout["interface"]["blocks"] = {"s1": {"tab": 1}}
+            with self.assertRaisesRegex(ValueError, "Sélecteur de tranches"):
+                generate(json.dumps(data | dict(layout=layout)), out)
+
     def test_values_sizes_and_cells(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
