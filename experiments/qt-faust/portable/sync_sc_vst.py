@@ -33,13 +33,21 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
     if len(verified) != len(evidence["results"]) or set(rows) != set(verified):
         raise ValueError("Incomplete qualification evidence")
     entries = []
+
     for path, row in rows.items():
         proof = verified[path]
-        if proof["comparison"] != row["comparison"] or "error" in proof:
+        if (proof["comparison"] != row["comparison"] or "error" in proof
+                or proof.get("precision") != row.get("precision")):
             raise ValueError("Inconsistent comparison: " + path)
         slots = {p["id"]: p for p in row["macroSlots"] if p["id"] in row["translated"]}
-        required = {"free", "positioned", "phase-sweep", *(f"macro-{i:02d}-{p['id']}"
+        name = Path(path).stem
+        direct = name.startswith("Direct - ")
+        required = {"free", *(f"macro-{i:02d}-{p['id']}"
                     for i, p in enumerate(row["macroSlots"]) if p["id"] in slots)}
+        if not direct:
+            required.update(("positioned", "phase-sweep"))
+        if len(slots) > 1 and direct:
+            required.add("macro-joint")
         if required != proof["scenarios"].keys():
             raise ValueError("Incomplete scenarios: " + path)
         qualification = proof.get("compilerQualification")
@@ -58,17 +66,20 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
         if not all(s["pass"] and s["score"] is not None and 0 <= s["score"] <= row["comparison"]["tolerance"]
                    for s in scenarios.values()):
             continue
-        name = Path(path).stem
         match = re.fullmatch(r"Acid - (\d{2}) .+", name)
-        if not match or Path(path).parent.as_posix() != "examples/direct":
+        if (not direct and not match) or Path(path).parent.as_posix() != "examples/direct":
             raise ValueError("Unexpected source identity: " + path)
+        if path in evidence.get("equivalents", {}):
+            continue
+        if direct and sha(sc_vst / path, canonical_text=True) != proof["sourceHashes"]["original"]:
+            raise ValueError("Original source differs from qualified SC-VST example: " + path)
         dsp = generated / (name + ".dsp")
         source_bytes = dsp.read_bytes()
         source_hash = hashlib.sha256(source_bytes).hexdigest()
         if source_hash != proof["sourceHashes"]["faust"] or sha(generated / (name + ".scsyndef")) != proof["sourceHashes"]["synthDef"]:
             raise ValueError("Source differs from qualified program: " + path)
         info = json.loads((generated / (name + ".dsp.json")).read_text(encoding="utf-8"))
-        specs = {**slots, **TRANSPORT_SPECS}
+        specs = slots if direct else {**slots, **TRANSPORT_SPECS}
         verify_faust_ui(info, 2, 2, specs)
         parameters = []
         for control in sliders(info["ui"]):
@@ -79,10 +90,13 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
             if key in TRANSPORT_SPECS:
                 entry["role"] = "transport"
             parameters.append(entry)
-        entries.append(dict(id="scvst.acid" + match.group(1), name=name, category="Acid",
+        effect_id = ("scvst.direct." + re.sub("[^a-z0-9]+", "-", name[9:].lower())
+                     if direct else "scvst.acid" + match.group(1))
+        entries.append(dict(id=effect_id, name=name, category="Direct" if direct else "Acid",
                             descriptor=dict(schema=1, sourceSha256=source_hash, inputs=2, outputs=2,
                                             parameters=parameters, libraries=["sc.lib", "sctables.lib"],
                                             compilerOptions=["-ftz", "2"],
+                                            **({"precision": row["precision"]} if "precision" in row else {}),
                                             **({"compilerEnvironment": environment} if environment else {})),
                             sourcePath=f"https://github.com/timox/SC-VST/blob/{evidence['scVstCommit']}/{path}",
                             source=source_bytes.decode("utf-8"), profiles={},
@@ -93,10 +107,20 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
     if not entries:
         raise ValueError("No effects passed all qualification scenarios")
     previous = catalogue["effects"]
-    owned = [fx for fx in previous if fx.get("provenance", {}).get("repository") != "timox/SC-VST"]
-    if not {fx["id"] for fx in previous if fx not in owned} <= {fx["id"] for fx in entries}:
-        raise ValueError("An existing admission lost qualification; explicit review required")
-    merged = owned + entries
+    # Each campaign owns only the sources it examined, including refusals.
+    paths = {r["source"] for r in report}
+    replacements = {fx["id"]: fx for fx in entries}
+    if len(replacements) != len(entries):
+        raise ValueError("Duplicate SC-VST identifier")
+    for fx in previous:
+        origin = fx.get("provenance", {})
+        candidate = replacements.get(fx["id"])
+        if candidate and (origin.get("repository") != "timox/SC-VST"
+                          or origin.get("path") != candidate["provenance"]["path"]):
+            raise ValueError("Catalogue collision: " + fx["id"])
+        if origin.get("repository") == "timox/SC-VST" and origin["path"] in paths and not candidate:
+            raise ValueError("An existing admission lost qualification; explicit review required")
+    merged = [replacements.pop(fx["id"], fx) for fx in previous] + list(replacements.values())
     for key in ("id", "name"):
         if len({fx[key] for fx in merged}) != len(merged):
             raise ValueError("Catalogue collision: " + key)

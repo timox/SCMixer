@@ -2,6 +2,27 @@
 
 **27 décembre 2026 — audit en cours.** Finalité : produire depuis SCMixer un standalone natif Linux et Windows sans fork de logique, sans traitement de secours et sans redondance. Les constats ci-dessous constituent un registre de suivi, non une attestation de conformité.
 
+## [PR #320](https://github.com/timox/SCMixer/pull/320) · Direct natif · 28 décembre 2026
+
+Sur la base `23ff96c`, les 40 Direct ont été traduits avec FaustCollision
+`df1fc95`. Le [relevé de fidélité](sc-vst-direct-native.json) conserve
+126 réussites sur 140 scénarios à 48 kHz, blocs de 64. Les 14 écarts
+concernent neuf effets exclus. Parmi les 31 conformes, 12 correspondent à
+des fonctions déjà disponibles dans SC-DSP et 19 rejoignent le catalogue
+FAUST. Les équivalences fonctionnelles ne garantissent pas la même course
+de réglage. Par exemple, Division douce règle le volume à 1/diviseur.
+
+Les neuf Acid de main et Low End sont inchangés. Les adaptations locales
+des primitives ont été retirées. Les résultats des essais sur ces adaptations
+restent dans l’historique de la branche et ne justifient aucune admission.
+La suite Acid dépend des corrections acceptées dans FaustCollision.
+
+Le test du graphe stéréo Direct sous Linux donne une erreur maximale nulle
+face aux classes FAUST en série. Sur 1 500 blocs, moyenne 47,5 µs et maximum
+806 µs. Essai hors ligne sur machine partagée, sans hôte VST3 matériel.
+Les autres fréquences et les échéances en conditions réelles restent à qualifier.
+[Sources et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#banque-direct).
+
 ## PR et livraisons associées
 
 | PR | Périmètre | État |

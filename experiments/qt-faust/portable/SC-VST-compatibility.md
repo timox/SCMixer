@@ -1401,3 +1401,40 @@ Le connecteur refuse la création de PR sur le dépôt amont (403) ;
 la branche du fork est publiée, mais aucun changement d'épingle de
 SCMixer ni fusion du fork n'est effectué. La correction doit être
 qualifiée et acceptée en amont avant régénération du catalogue.
+
+## Banque Direct
+
+Les exemples de SC-VST `bc1a4df` utilisent les deux entrées à partir du bus
+2 et les 16 emplacements de macros à partir du bus de contrôle 0, sans
+le bus de transport Acid. Seules les commandes présentes dans le DSP sont
+exposées. Le modèle hôte exige une paire stéréo. Les sources proviennent de
+`direct/compile.scd` et de la table portable existante de FaustCollision
+`df1fc95`, sans remplacement local des UGen. Les sources, identifiants
+et paramètres du catalogue existant restent inchangés.
+
+Le banc reprend les mesures Linux 48 kHz de SuperCollider 3.13 et FAUST
+2.79.3 sur 96 000 trames, avec les mêmes seuils. Coupe-bande utilise la
+double précision interne de FAUST pour la récurrence de BRF, comme
+`BRF_next` dans `server/plugins/FilterUGens.cpp` de SuperCollider.
+La mesure à paramètres fixes passe de 0,004846 en simple précision à
+moins de 1e-8 en double pour un seuil de 0,004. Les bus restent en float.
+
+Depuis la racine avec les deux dépôts voisins aux révisions indiquées,
+les outils sur le PATH et les modules SC standard installés, reproduire
+le rapport et vérifier le catalogue avec les commandes suivantes.
+
+```bash
+p=experiments/qt-faust/portable
+work=$(mktemp -d)
+audit=docs/audits/sc-vst-direct-native.json
+python3 "$p/qualify_sc_vst.py" --sc-vst ../SC-VST --faustcollision ../faustcollision --bank Direct --campaign "$audit" --bind-direct "$work/direct" > "$work/direct.json"
+python3 "$p/sync_sc_vst.py" --catalogue engine/src/contract/faust-dsp.json --sc-vst ../SC-VST --generated "$work/direct" --report "$work/direct.json" --evidence "$audit" --check
+python3 "$p/compare_sc_vst.py" --generated "$work/direct" --report "$work/direct.json" --faustcollision ../faustcollision --faust-include /usr/include > "$work/scores.json"
+```
+
+Le dernier appel mesure le son. Il signale les refus par le code 1.
+Le catalogue exclut les quatre délais 4–10 ms, la chaîne Guitare,
+Diffusion, Flanger, le passe-bas quatre pôles et Repliement.
+Les comparaisons couvrent chaque macro isolée et les balayages simultanés
+des effets à plusieurs macros. Les douze correspondances SC-DSP sont
+consignées dans `equivalents`.
