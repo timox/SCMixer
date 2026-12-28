@@ -17,6 +17,20 @@ Column {
     readonly property var lane: row?.lane
     readonly property var step: controller.currentStep
     readonly property bool insertedMultiband: step?.custom === true && step.stage === "bandCompressor"
+    readonly property bool insertedEqualizer: step?.custom === true && !step.variant && step.stage === "eq"
+        && controller.stepDescriptor(lane, step)?.ui?.graph === "eqResponse"
+    QtObject {
+        id: insertedDsp
+        readonly property string scope: "lane"
+        readonly property string targetId: inspector.row?.owner.id ?? ""
+        signal failed(string stage, string message)
+        function setVariantValues(stage, id, def, values) {
+            inspector.controller.edit(inspector.row, inspector.step, {values}, false);
+        }
+        function setFields(stage, settings) {
+            inspector.controller.edit(inspector.row, inspector.step, {settings}, false);
+        }
+    }
     spacing: 6
     ColumnLayout {
         id: pairControls
@@ -356,7 +370,7 @@ Column {
             LaneChannelChoice {
                 id: channelChoice
                 readonly property var dsp: fixedWidth ? null : inspector.step?.custom
-                    ? (multibandControls.item?.stageDsp || customControls.item?.dspView) : inspector.controller.stageDsp
+                    ? (multibandControls.item?.stageDsp || equalizerControls.item?.stageDsp || customControls.item?.dspView) : inspector.controller.stageDsp
                 readonly property bool highlightedBySheet: dsp?.highlightedKeys.includes("channels") ?? false
                 palette.buttonText: highlightedBySheet ? Theme.focusRing : Theme.textPrimary
                 HoverHandler {
@@ -479,9 +493,30 @@ Column {
         }
     }
     Loader {
+        id: equalizerControls
+        width: parent.width
+        active: inspector.insertedEqualizer
+        sourceComponent: EqPage {
+            objectName: "lane-equalizer-controls"
+            enabled: inspector.controller.adjustable
+            insertedStep: true
+            stepBypass: inspector.step.bypass
+            stage: inspector.step.stage
+            stageContext: inspector.row?.title ?? ""
+            client: inspector.controller.client
+            curves: inspector.controller.curves
+            dspLibrary: inspector.controller.dspLibrary
+            sampleRate: inspector.controller.runtime?.sampleRateActual ?? 0
+            descriptors: inspector.controller.stepDescriptor(inspector.lane, inspector.step)
+            value: inspector.step.settings
+            context: ({width: inspector.step.routedWidth ?? inspector.lane.width, targetLabel: inspector.row.title})
+            dspTarget: insertedDsp
+        }
+    }
+    Loader {
         width: parent.width
         id: customControls
-        active: inspector.step?.custom === true && inspector.step.type === "processing" && !inspector.insertedMultiband
+        active: inspector.step?.custom === true && inspector.step.type === "processing" && !inspector.insertedMultiband && !inspector.insertedEqualizer
         sourceComponent: StageControls {
             objectName: "lane-custom-controls"
             readonly property var current: inspector.step
@@ -499,19 +534,7 @@ Column {
             appliedVariant:current?.variant || null
             resettable: false
             enabled: inspector.controller.adjustable
-            dspTarget: QtObject {
-                readonly property string scope: "lane"
-                readonly property string targetId: inspector.row.owner.id
-                signal failed(string stage, string message)
-                function setVariantValues(stage, id, def, values) {
-                    inspector.controller.edit(inspector.row, inspector.step, {values}, false);
-                }
-                function setFields(stage, body) {
-                    inspector.controller.edit(inspector.row, inspector.step, {
-                        settings: body
-                    }, false);
-                }
-            }
+            dspTarget: insertedDsp
         }
     }
     Dialogs.FileDialog {

@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 // The existing input compressor reads exactly one external key channel in its portable SynthDef.
 export const HOST_SIDECHAIN = Object.freeze({ stage: 'inputCompressor', width: 1 });
+// Le même étage stéréo que Master et Cue, insérable sur le bus hôte.
+export const HOST_EQUALIZER = Object.freeze({ id: 'output.eq', stage: 'eq', scope: 'output', width: 2 });
 const id = z.string().min(1);
 export const LANE_LIMITS = Object.freeze({
   minBands: 2,

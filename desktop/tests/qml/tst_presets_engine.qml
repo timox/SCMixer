@@ -242,32 +242,43 @@ Item {
         function test_vst3CreationUsesFilteredLibrary() {
             const target = child(presets, "model-delivery-target")
             const field = child(presets, "field-preset-name")
-            presets.parameters = {source:{
-                inputCompressor:{vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
-                lp:{scDsp:{
-                    warm:{name:"Warm Channel",variantId:"warm",vst3:true},
-                    low:{name:"Low End",variantId:"faust.lowend",vst3:true,profiles:["Tight Kick","Deep Bass"]},
-                    file:{name:"FilePlayer",variantId:"file"}
-                }}
-            }}
+            presets.parameters = {
+                source: {
+                    inputCompressor: {vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
+                    lp: {scDsp: {
+                        warm:{name:"Warm Channel",variantId:"warm",vst3:true},
+                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,profiles:["Tight Kick","Deep Bass"]},
+                        file:{name:"FilePlayer",variantId:"file"}
+                    }}
+                },
+                output: {eq:{vst3Effect:{name:"Égaliseur paramétrique",variantId:"output.eq",width:2}}}
+            }
             try {
                 target.currentIndex = 1
                 field.text = "Warm"
                 const library = child(presets, "vst3-dsp-library")
-                compare(library.count, 3)
-                library.currentIndex = 2
+                compare(library.count, 4)
+                library.currentIndex = library.find("Warm Channel")
                 child(presets, "vst3-add-dsp").clicked()
-                library.currentIndex = 0
+                library.currentIndex = library.find("Low End")
                 const profile = child(presets, "vst3-dsp-profile")
                 compare(profile.count, 3)
                 profile.currentIndex = 2
                 child(presets, "vst3-add-dsp").clicked()
-                library.currentIndex = 1
+                library.currentIndex = library.find("Sidechain")
                 child(presets, "vst3-add-parallel-dsp").clicked()
-                child(presets, "create-vst3-model").clicked()
+                library.currentIndex = library.find("Égaliseur paramétrique")
+                child(presets, "vst3-add-dsp").clicked()
+                const width = child(presets, "vst3-host-width")
+                const save = child(presets, "create-vst3-model")
+                width.currentIndex = 0
+                compare(library.find("Égaliseur paramétrique"), -1)
+                verify(!save.enabled)
+                width.currentIndex = 1
+                save.clicked()
                 compare(presetModel.vstRequest.name, "Warm")
                 compare(presetModel.vstRequest.width, 2)
-                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, {id:"inputCompressor",parallel:true}])
+                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, {id:"inputCompressor",parallel:true}, "output.eq"])
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})
