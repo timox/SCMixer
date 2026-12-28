@@ -1956,6 +1956,123 @@
         "macro-05-profondeur": "336f98d63603737a9c50f2d6272bb01f346186cfe741eb3a256f85d26255a871",
         "macro-06-drive": "2987698d4de916d6b6766c57cf586eb38a419d63ce2698650a01af953122b671",
         "macro-07-niveau": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c"
+      },
+      "compilerQualification": {
+        "faustVersion": "2.95.5",
+        "sclangVersion": "3.13.0",
+        "scsynthVersion": "3.14.1",
+        "platform": "Linux x86_64",
+        "cxx": "g++ Debian 14.2.0-19",
+        "compilerFlags": [
+          "-single",
+          "-ftz",
+          "2"
+        ],
+        "compilerEnvironment": {
+          "FAUST_OPT": "FAUST_SIG_NO_NORM"
+        },
+        "sourceHashes": {
+          "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+          "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743"
+        },
+        "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+        "faustLibrarySha256": "6a383966f2c6b32014b5fde561fa646d02777cdcd5c767172a56f0d6c0cbb402",
+        "scenarios": {
+          "free": {
+            "score": 2.1128041284476307e-07,
+            "referenceF32Sha256": "5bb57496c62cdcaea8b3c7981b2bdf0c14ed16759d8fe9e9af455bf39bdf5c98",
+            "faustOutputSha256": "4b4e9ac07334099c72a9edf5e7e4180ca16daf6ed43cb5ad9d71a15a30f78423",
+            "scReferenceIdentical": true,
+            "pass": true
+          },
+          "macro-00-bpm": {
+            "score": 2.0651715112692528e-07,
+            "referenceF32Sha256": "2265b52932ea7825fc2002693dbb2a6309c2925e4608a44b4744c5ae84c08344",
+            "faustOutputSha256": "b89aed0af995f3211fd0ff1cb9bff6acd2edc1402a33ef8b1da14a5db19274d7",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f"
+          },
+          "macro-01-sync": {
+            "score": 2.1128041284476307e-07,
+            "referenceF32Sha256": "5bb57496c62cdcaea8b3c7981b2bdf0c14ed16759d8fe9e9af455bf39bdf5c98",
+            "faustOutputSha256": "4b4e9ac07334099c72a9edf5e7e4180ca16daf6ed43cb5ad9d71a15a30f78423",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb"
+          },
+          "macro-02-bits": {
+            "score": 2.0943353604399842e-07,
+            "referenceF32Sha256": "0feb76671d2f9d9456bf1a46f0c2f1bfa8c7fd9006bc917dfd964d0e64e0114b",
+            "faustOutputSha256": "2dda7a5f3a2e374fd3bb56168e1a4db2073caf86f8fa21a8812cb0f4be6a353d",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "8ec565b5c197872e768a6a93e558678f1a42123c5eace1f000e2ff94889eceba"
+          },
+          "macro-03-horloge": {
+            "score": 2.031881553870581e-07,
+            "referenceF32Sha256": "107bc3c3e504e21a28ed81d87daa078fa59e34d507c6c43e66cb9c5e83419ba0",
+            "faustOutputSha256": "1aeeda401eb20d241a83fecba03af55d7b39b61955d3c89d21e7310e8bff37c4",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "93fd929ab90c6ec2bdaf73165e12a6ae56e6b8cee20339ed5b8b0a8336724702"
+          },
+          "macro-04-cycles": {
+            "score": 2.1044676060796254e-07,
+            "referenceF32Sha256": "68b65e74a2d2bd28f67fa698c82ad7319e5f314b7ee92a4b483fbb5ff2b357e6",
+            "faustOutputSha256": "7f7b4ac8799cd6a4324132fe91c939f4128272bcf0b746204b793c7726b8264c",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "3d5c94a5faed6632898cb597edfcf7779ee4af5d3857fc31774bae0d6fb1029b"
+          },
+          "macro-05-profondeur": {
+            "score": 1.995165640680646e-07,
+            "referenceF32Sha256": "f702ef62ef06a733f7c52cf6131e4fb3c3bcedefe88cb8f46ca31074b14bd5fc",
+            "faustOutputSha256": "b66a8c77fe567d3801f21289721e9d90701ee7824d39236bc364d6b0ded1a5ff",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "acd2e9865f930288e2f6686e067963c1edf8f63fdd693757d3529416da15f00b"
+          },
+          "macro-06-drive": {
+            "score": 1.9341462730355566e-07,
+            "referenceF32Sha256": "c20f875370a8ef0db12c7d1f2a773cbae317d7c463dfd7efaf41d887d7753f62",
+            "faustOutputSha256": "22f04731a4d435f804c336b15b68351cc4a133986a5f38620bc941841eab949a",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "68980beb983385655b1039979e9305c47d29e53a2d305bc2d9e34ab5d01aa8e3"
+          },
+          "macro-07-niveau": {
+            "score": 2.5668612830277234e-07,
+            "referenceF32Sha256": "2da112e21fdc953860a25e7c311ee1a8adaf45341fd27cba32506cd7dc67b439",
+            "faustOutputSha256": "f8ce58df2e855d72573577c88a8d578c4dfc1bb1a324de8ed0a80d75c1ec0b0a",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd"
+          },
+          "phase-sweep": {
+            "score": 2.0764795350488976e-07,
+            "referenceF32Sha256": "995b23e1a6e7dc5df3043c081d1540c82f516e00562149375718af5585a58ec7",
+            "faustOutputSha256": "e03a9aea662c5f1951ac1f010f670d71fa99b32d05193871a7fc59e0bfe3c809",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9"
+          },
+          "positioned": {
+            "score": 1.970577603781724e-07,
+            "referenceF32Sha256": "02646e7aa2aa5701481fe5911bfcf76a52268ec0fcae0ef15a249ddd70fa132b",
+            "faustOutputSha256": "675e0c9be4968f27438e08daa4c3b3440ad16fca653e20fe4f2ddb6bd1df8d52",
+            "scReferenceIdentical": true,
+            "pass": true
+          },
+          "macro-joint": {
+            "score": 2.6859022238031314e-07,
+            "referenceF32Sha256": "5597569e41c6dd5e8d0996d486feb53c0859f7f70a7684b266925ba667e78eea",
+            "faustOutputSha256": "728a5e268532212ec79c3f515d2ac216a282754809b348ad12ae7264f3257a7a",
+            "scReferenceIdentical": true,
+            "pass": true,
+            "calendarSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d"
+          }
+        }
       }
     },
     {

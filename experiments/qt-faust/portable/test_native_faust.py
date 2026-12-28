@@ -236,6 +236,9 @@ console.log(JSON.stringify({graph, ids}));
         controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
         assert len(controls) == len(ids) == len(record["faust"])
         assert all("hostBpm" in c and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
+        by_id = {fx["id"]: fx for fx in catalogue["effects"]}
+        assert all(call.get("environment", {}) == by_id[id]["descriptor"].get("compilerEnvironment", {})
+                   for id, call in zip(ids, record["faust"]))
         assert all(len(c) == 11 for c in controls)
         points = [(0, i) for i in range(len(ids))]
         tables = write_graph_data(graph, controls, out, points)

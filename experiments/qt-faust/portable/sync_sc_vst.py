@@ -42,8 +42,21 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
                     for i, p in enumerate(row["macroSlots"]) if p["id"] in slots)}
         if required != proof["scenarios"].keys():
             raise ValueError("Incomplete scenarios: " + path)
+        qualification = proof.get("compilerQualification")
+        scenarios = proof["scenarios"]
+        environment = {}
+        if qualification is not None:
+            if (qualification["sourceHashes"] != proof["sourceHashes"]
+                    or qualification["compilerFlags"] != evidence["compilerFlags"]
+                    or qualification["inputSha256"] != evidence["inputSha256"]
+                    or qualification["scenarios"].keys() != required | {"macro-joint"}):
+                raise ValueError("Inconsistent compiler qualification: " + path)
+            scenarios = qualification["scenarios"]
+            environment = qualification["compilerEnvironment"]
+            if not isinstance(environment, dict) or not environment:
+                raise ValueError("Missing qualified compiler environment: " + path)
         if not all(s["pass"] and s["score"] is not None and 0 <= s["score"] <= row["comparison"]["tolerance"]
-                   for s in proof["scenarios"].values()):
+                   for s in scenarios.values()):
             continue
         name = Path(path).stem
         match = re.fullmatch(r"Acid - (\d{2}) .+", name)
@@ -69,7 +82,8 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
         entries.append(dict(id="scvst.acid" + match.group(1), name=name, category="Acid",
                             descriptor=dict(schema=1, sourceSha256=source_hash, inputs=2, outputs=2,
                                             parameters=parameters, libraries=["sc.lib", "sctables.lib"],
-                                            compilerOptions=["-ftz", "2"]),
+                                            compilerOptions=["-ftz", "2"],
+                                            **({"compilerEnvironment": environment} if environment else {})),
                             sourcePath=f"https://github.com/timox/SC-VST/blob/{evidence['scVstCommit']}/{path}",
                             source=source_bytes.decode("utf-8"), profiles={},
                             provenance=dict(repository="timox/SC-VST", commit=evidence["scVstCommit"],

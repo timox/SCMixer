@@ -759,3 +759,41 @@ Pixels reste absent du catalogue dans ce lot documentaire.
 
 - [Librairie officielle Faust 2.95.5](https://github.com/grame-cncm/faust/releases/tag/2.95.5)
 - [Sources officielles SuperCollider 3.14.1](https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1)
+
+### Raccordement ciblé de Pixels (Faust 2.95.5)
+
+Le programme Acid 17 et les bibliothèques du traducteur restent inchangés.
+La preuve par compilateur dans le rapport de macros conserve les résultats
+historiques par défaut et les douze résultats qualifiés avec
+`FAUST_OPT=FAUST_SIG_NO_NORM`. Le générateur de catalogue existant sélectionne
+cette preuve explicite, et le descripteur de Pixels transmet l'environnement
+au seul processus Faust qui compile ce programme. Une valeur ambiante de
+FAUST_OPT est refusée : aucune normalisation globale implicite. Le manifeste
+de compilation consigne l'environnement effectif et le contrôle de profil
+le compare au modèle préparé. Les profils antérieurs ne sont pas déclarés
+requalifiés après modification du générateur.
+
+Vérification locale du compilateur commun, avec libfaust officielle 2.95.5
+et un adaptateur local C API reproduisant le nom du descripteur JSON de la CLI :
+séquence réelle Morsure / Pixels / Morsure, en compilation par défaut puis
+avec l'option du seul Pixels. Les deux classes Morsure restent identiques
+octet pour octet ; seule la classe Pixels change (division flottante par 240
+au lieu de la multiplication par le réciproque). Les deux sorties de la
+classe intégrée, tempo mobile et macros conjointes, 96 000 frames stéréo à
+48 kHz par blocs de 64, sont identiques octet pour octet aux sorties de la
+qualification précédente (SHA-256 respectifs
+`b89aed0af995f3211fd0ff1cb9bff6acd2edc1402a33ef8b1da14a5db19274d7` et
+`728a5e268532212ec79c3f515d2ac216a282754809b348ad12ae7264f3257a7a`).
+Les dix autres scénarios déjà qualifiés ne sont pas rejoués sans changement
+du programme. Les bibliothèques sc.lib et sctables.lib ont les mêmes hashes
+que ceux de la qualification.
+
+Le test de graphe Acid existant compile neuf classes, vérifie les contrôles
+et le dictionnaire, exécute 1 500 blocs à 48 kHz / 64 frames et confirme un
+écart maximal de zéro entre le graphe hôte et les mêmes classes directes,
+neuf énergies non nulles. Temps indicatifs de 63,770 µs/bloc de moyenne et
+2 914,322 µs maximum sur le runner partagé ; aucun gain, délai garanti ou
+qualification temps réel revendiqué. La génération du snapshot et son
+`--check` utilisent les sources et les rapports existants. La CI avec la
+CLI distribuée reste requise ; pas de VST3 fabriqué, Validator, essai hôte
+ou qualification matérielle dans cette étape.

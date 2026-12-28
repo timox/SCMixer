@@ -86,9 +86,12 @@ def prepare_faust(project, controls):
         descriptor_path = project / "build/synthdefs" / f"{name}.native.json"
         if descriptor_path.is_file():
             descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
+            environment = descriptor.get("compilerEnvironment", {})
+            if environment not in ({}, {"FAUST_OPT": "FAUST_SIG_NO_NORM"}):
+                raise ValueError("Environnement de compilation Faust natif non admis")
             # Native source is already Faust: do not run the SC-specific rewrites.
             plan.append(dict(name=name, dsp=dsp, ctrl=None, sections=[], count=0,
-                             indices=None, controls=known, descriptor=descriptor))
+                             indices=None, controls=known, descriptor=descriptor, environment=environment))
             continue
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
@@ -140,7 +143,7 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         if extra not in ([], ["-ftz", "2"], ["-double"]):
             raise ValueError("Options de compilation natives non admises")
         run_faust(record, run, [*flags, *extra, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
-                                dsp.name, "-o", header], dsp, cwd=gen)
+                                dsp.name, "-o", header], dsp, cwd=gen, environment=entry.get("environment"))
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
             verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],
