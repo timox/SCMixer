@@ -62,6 +62,13 @@ Il ne peut être appliqué à la session ni envoyé au workflow standalone.
 
 Le studio affiche les modèles de la cible sélectionnée. Pour VST3, la bibliothèque propose les traitements compatibles avec la largeur du bus. Choisissez **Créer le modèle VST3**, puis **Ouvrir le studio…** et enregistrez la maquette. L’export contient aussi `hostContent` pour permettre à Builder de vérifier le graphe, y compris les branches parallèles.
 
+Pour un DSP Faust qui affiche **Configurer un LFO**, sélectionnez le paramètre, saisissez la fréquence
+en Hz et la profondeur signée dans l’unité indiquée, puis choisissez **Ajouter le LFO**. Vous pouvez
+configurer plusieurs paramètres distincts avant d’ajouter le DSP à la chaîne. Le traitement conserve
+sa valeur de base et borne le résultat à son domaine. Une profondeur de zéro laisse la valeur de base
+intacte. Dans la maquette, la profondeur se règle comme les autres valeurs de l’étage. Fabriquer un
+modèle modulé nécessite une révision de Builder qui accepte le contrat introduit par SCMixer #317.
+
 Dans **Exporter → Réglages GitHub…**, vérifiez le dépôt et la branche. Pour un modèle confidentiel, choisissez une copie privée. **Déposer ou mettre à jour le modèle et compiler le VST3…** lance `vst3.yml` et demande confirmation avant l’envoi. Le workflow vérifie le rendu et le bundle avec le Validator Steinberg avant d’écrire `vst/<nom>/model.json` dans l’historique de la branche. Le suivi dans GitHub Actions distingue la compilation et le dépôt. Le plugin expose les paramètres dans l’éditeur générique du DAW. Voir le [guide Builder](https://github.com/timox/SCMixer-Builder/blob/main/vst/README.md).
 
 Le chemin standalone conserve le workflow `portable.yml` et ses options de vérification audio.

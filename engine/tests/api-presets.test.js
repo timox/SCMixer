@@ -1733,6 +1733,17 @@ test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transp
   );
   assert.deepEqual(selection.properties.modulation.items.required, ['source', 'parameter', 'rateHz', 'depth']);
   const sheets = (await h.call('GET', '/api/parameters')).body.source.lp.scDsp;
+  assert.deepEqual(
+    sheets['faust.lowend'].lfoTargets.find((target) => target.parameter === 'mix'),
+    {
+      parameter: 'mix',
+      depthControl: 'modDepth_mix',
+      min: -100,
+      max: 100,
+      unit: '%',
+    },
+  );
+  assert.ok(!sheets['scvst.acid17'].lfoTargets.some((target) => target.parameter === 'hostPhase'));
   const depth = sheets['faust.lowend'].functions.find(
     (fn) => fn.name === 'hslider' && fn.parameters[0].controls.includes('modDepth_mix'),
   );

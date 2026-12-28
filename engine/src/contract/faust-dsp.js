@@ -135,6 +135,12 @@ export const nativeFaustSheets = Object.fromEntries(
       inputs: effect.descriptor.inputs,
       outputs: effect.descriptor.outputs,
       profiles: Object.keys(effect.profiles),
+      lfoTargets: userParameters(effect).flatMap((p) => {
+        const depth = depthField(effect, p);
+        return depth
+          ? [{ parameter: p.id, depthControl: depth.id, min: depth.min, max: depth.max, unit: depth.unit ?? '' }]
+          : [];
+      }),
       summary:
         'DSP Faust natif · ' + effect.sourcePath + ' · Fonctions LFO uniquement si la modulation est configurée.',
       parameters: userParameters(effect).map((p) => ({
