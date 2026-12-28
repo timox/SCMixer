@@ -1438,3 +1438,133 @@ Diffusion, Flanger, le passe-bas quatre pôles et Repliement.
 Les comparaisons couvrent chaque macro isolée et les balayages simultanés
 des effets à plusieurs macros. Les douze correspondances SC-DSP sont
 consignées dans `equivalents`.
+
+
+## Acid 19–24 : contrat de trames spectrales (28/12/2026)
+
+Le refus FFT/PV de FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`
+ne doit pas être levé sur la seule présence de FFT dans Faust. Les six
+SynthDefs originaux SC-VST `bc1a4dfa` utilisent `FFT(LocalBuf(1024), channel)`
+et `IFFT`, avec fenêtre sinus et hop 512 par défaut. Les opérateurs
+intermédiaires diffèrent : MagFreeze/MagSmear (Banquise), BinScramble/MagSmear
+(Éclats), BinShift (Portail), MagSmear/RectComb (Peigne), MagSmear (Brume),
+LocalMax/MagSmear/BinShift (Silhouette). Le traducteur exclut aussi les
+buffers serveur. Aucun remplacement par un autre effet n'est valide.
+
+### Analyse FFT : qualification locale du principe, pas de nouveau DSP
+
+Sources officielles : [Faust 2.95.5, `analyzers.lib`](https://github.com/grame-cncm/faustlibraries/blob/master/analyzers.lib)
+(l'exemplaire local exact, fonctions `rtocv_chrono`, `fft`, `c_select_pos_freqs`,
+`ifft`) ; [SC 3.14.1, FFT_UGens.cpp](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FFT_UGens.cpp),
+`FFT_next` et `IFFT_next`, ainsi que
+[`SC_fftlib.cpp`](https://github.com/supercollider/supercollider/blob/Version-3.14.1/common/SC_fftlib.cpp)
+(fenêtre sinus `sin(pi*i/N)`). Les analyseurs Faust glissants calculent
+une FFT par échantillon. SC conserve l'historique à chaque bloc de
+64 frames, ne transforme que tous les 512 échantillons, puis applique
+l'IFFT avec recouvrement dès le bloc de réception de la trame.
+
+Une condition `control` seule autour des sorties FFT ne suffit pas :
+dans le C++ effectivement généré, l'écriture du tampon d'entrée est
+elle aussi conditionnée. Contre-épreuve avec la primitive officielle
+`attach` pour maintenir le délai d'entrée actif ; le tampon unique de
+1024 valeurs est alimenté **avant** la condition, les papillons restent
+conditionnés. Prototype local mono uniquement, 1026 sorties de mesure
+(513 paires complexes, DC et Nyquist inclus), sans IFFT/PV ni chemin audio
+SCMixer :
+
+```faust
+import("stdfaust.lib");
+N=1024;
+tick=(ba.time%512)==511;
+spectrum(x)= an.rtocv_chrono(N,x)
+ : par(i,N,(*(sin(ma.PI*i/N)),_))
+ : an.fft(N)
+ : (par(i,N/2+1,(_,_)), par(i,N/2-1,(!,!)))
+ : par(i,N+2,control(_,tick));
+process(x)=spectrum(x) : (attach(_,x@(N-1)), par(i,N+1,_));
+```
+
+La sélection des fréquences positives est celle de
+`an.c_select_pos_freqs(N)` ; utiliser la fonction officielle lors d'une
+éventuelle extension du traducteur. Génération réelle Faust 2.95.5
+`-single -scal -cn framed`. Le header de 5,3 Mio a été généré, mais
+g++ 14.2 `-O2 -ffp-contract=off` a été tué par l'environnement
+(`cc1plus: Killed`). Compilation diagnostique à `-O0` réussie, instance
+de 127120 octets ; **aucune conclusion de performance ou d'aptitude
+temps réel**, aucune modification des options de fabrication distribuée.
+
+Entrée mono 16384 frames, 48 kHz, bruit synthétique déterministe
+`np.random.default_rng(20261228).uniform(-.5,.5,16384).astype("float32")`,
+1024 premiers échantillons nuls puis échantillon 1024 à 0,5.
+Faust traite les mêmes entrées par blocs de 64 puis par appel
+17+1+29+17. SC 3.13 NRT : SynthDef de mesure `SoundIn.ar(0)`,
+`FFT(LocalBuf(1024), x)`, `BufRd.kr` sur les indices packed
+0,1,2,3,46,47,200,201,1022,1023, `K2A.ar` puis `IFFT`.
+L'ordre du graphe est assuré par la dépendance au chain FFT.
+Le dernier échantillon de K2A est interpolé à 63/64 : extrapolation
+depuis le premier et dernier échantillons de chaque bloc de mesure,
+hors boucle audio. Oracle indépendant NumPy rfft avec la fenêtre sinus,
+zéro avant le début de l'entrée ; ce n'est pas un moteur de fabrication.
+
+| Épreuve exécutée | Résultat |
+|---|---:|
+| Trames SC et Faust (indices 511, 1023, …, 16383) | 32/32 |
+| FFT Faust vs NumPy, toutes les 513 paires par trame, erreur complexe max | 1,258761e-5 |
+| FFT SC vs NumPy, dix composantes par trame, erreur absolue max | 2,800864e-6 |
+| FFT Faust vs SC, dix composantes, erreur absolue max | 1,074776e-5 |
+| Faust 64 vs 17+1+29+17, aux trames | 0 |
+| Valeurs maintenues entre trames, erreur max | 0 |
+| FFT/IFFT SC sans modification spectrale, erreur max après délai 960 frames | 1,788139e-7 |
+
+Le dernier test concerne uniquement le vrai SC (impulsion d'entrée à
+1024, crête 0,5 à 1984, préfixe 960 nul). Aucun IFFT Faust encore qualifié.
+SHA-256 de l'entrée f32 `fd9196c7750658bf4b26d3543628f4dc8b15f837ff4b28f691ebbc69d8300a8a`,
+du WAV SC de mesure `e85ee7cd5c9dc8d4ef0187384bad03cde74a27f6d859d070585df3eaef2c29c1`,
+des 32 trames Faust f32 `d61f0c7b1f5c91ef4d02c17d92dd30984ed83c5f0baa3c2f88ef36f5a492ad99`.
+
+### Obstacle causal démontré avec les six effets d'origine
+
+Réutilisation du renderer existant `render_direct_reference.scd`,
+avec les SynthDefs originaux de `qualify_sc_vst.py`, 16 valeurs de
+macros par défaut du rapport, transport libre [0,0,0].
+Deux rendus NRT de 2048 frames stéréo, 48 kHz, bloc 64, par effet :
+entrée silencieuse contre la même entrée avec seule modification
+à l'indice 511 (+0,5 / -0,5). Le préfixe des entrées est donc identique
+jusqu'à 510 inclus. Pour Silhouette, le premier couple sur silence
+ne produit pas de différence avant 511 ; second couple avec préfixe
+commun de 511 valeurs stéréo déterministes
+`default_rng(20261228).uniform(-.1,.1,(511,2)).astype("float32")`
+et même modification à 511. Les rendus réutilisent le même score par
+couple, pile 256 Mio du banc offline, pas de changement des sources.
+
+| Effet | Première sortie différente > 1e-7 (indice zéro-based) | Écart max avant la modification à 511 |
+|---|---:|---:|
+| Banquise | 451 | 1,796321e-6 |
+| Éclats | 449 | 2,172956e-5 |
+| Portail | 449 | 5,528558e-6 |
+| Peigne | 450 | 2,333939e-5 |
+| Brume | 449 | 6,355876e-6 |
+| Silhouette (préfixe non nul) | 449 | 3,006316e-4 |
+
+Les six sorties sont finies ; les six références silencieuses sont
+nulles. Éclats utilise un opérateur aléatoire : la comparaison sur
+silence ne constitue pas une preuve de parité du tirage aléatoire.
+Les indices démontrent une dépendance au futur **dans le bloc SC** :
+un processeur causal appelé sur des partitions arbitraires ne peut
+restituer exactement ces échantillons aux mêmes indices sans avoir
+déjà reçu la fin du bloc. Ce n'est pas une nouvelle valeur de seuil
+d'admission (1e-7 est seulement le seuil de détection de ce probe).
+Un alignement temporel explicitement défini serait nécessaire ; la
+suite doit qualifier un contrat de latence et de partitions commun
+avec l'hôte et le traducteur avant tout portage, puis l'IFFT et les
+opérateurs PV sur les sources originales. Ne pas ajouter un tampon
+de repli, une compensation silencieuse, une seconde implémentation,
+ni décaler les références pour faire passer les tests sans contrat.
+
+**Bilan :** l'analyse FFT est une piste numériquement vérifiée dans
+cet essai local, pas une traduction de chaîne PV. Six Acid FFT et
+Prisme restent exclus, neuf Acid présents (catalogue inchangé,
+29 natifs au total). Pas de modification du moteur, du traducteur,
+des paramètres, du wrapper, de la fabrication, ni qualification VST3,
+hôte, matériel ou temps réel. Aucun test de qualification historique
+déjà acquis n'a été rejoué.
