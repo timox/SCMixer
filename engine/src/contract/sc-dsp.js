@@ -4,6 +4,7 @@ import { formulaFunctions } from '../sc/formula-functions.js';
 import catalog from './sc-dsp.json' with { type: 'json' };
 import { defaultSourceProcessing, ProcessingVariantSnapshot } from './schemas.js';
 import { variantDefName } from './variant-identity.js';
+import { HostGainMax } from './variant-controls.js';
 import { argument } from './synthdef-catalog.js';
 import { catalogCalls } from './dsp-calls.js';
 
@@ -36,6 +37,8 @@ function variant(effect) {
 }
 
 const entries = catalog.effects.map(variant);
+const volumeId = 'variant-' + catalog.effects.find((effect) => effect.id === 'scmixer.volume').uuid;
+export const supportsHostGainMax = (id) => id === volumeId;
 export function laneEffects() {
   return entries.map(({ id, stage, name, scope }) => ({ id, stage, name, scope }));
 }
@@ -49,6 +52,17 @@ export function laneEffect(id, deliveryTarget) {
     (entry, i) => entry.id === id && (deliveryTarget !== 'vst3' || catalog.effects[i].vst3 === true),
   );
   return match && structuredClone(match);
+}
+
+// Le modèle hôte fixe la plage de l'unique gain existant. Les anciennes sélections
+// gardent la même définition ; une nouvelle plage change son empreinte uniquement.
+export function hostLaneEffect(id, gainMax) {
+  const match = laneEffect(id, 'vst3');
+  if (gainMax === undefined) return match;
+  if (!match || !supportsHostGainMax(id) || !HostGainMax.safeParse(gainMax).success) return undefined;
+  match.controls[0].max = gainMax;
+  match.def = variantDefName(match.id, match.scope, match.formula, match.controls);
+  return match;
 }
 
 const fn = (name, ...parameters) => ({ name, parameters });
@@ -187,6 +201,7 @@ export const scDspSheets = Object.fromEntries(
         label: entry.name,
         category: effect.category,
         ...(effect.vst3 === true && { vst3: true }),
+        ...(supportsHostGainMax(entry.id) && { hostGainMax: true }),
         parameters: effect.parameters,
         functions,
         calls,

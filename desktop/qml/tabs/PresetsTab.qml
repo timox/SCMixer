@@ -37,10 +37,13 @@ Item {
     property bool configuringLfo: false
     readonly property var lfoChoices: (vstEffect?.lfoTargets ?? [])
         .filter(target => !vstLfos.some(lfo => lfo.parameter === target.parameter))
-    readonly property bool canAddVstDsp: !!vstEffect && !configuringLfo && vstChain.length < 256
+    readonly property bool gainRangeValid: !vstEffect?.hostGainMax
+        || (!!gainMax && gainMax.acceptableInput && Number(gainMax.text) >= 1 && Number.isFinite(Math.fround(Number(gainMax.text))))
+    readonly property bool canAddVstDsp: !!vstEffect && !configuringLfo && gainRangeValid && vstChain.length < 256
     onVstEffectChanged: {
         configuringLfo = false
         vstLfos = []
+        if (gainMax) gainMax.text = "1"
     }
     property var vstChain: []
     readonly property bool vstWidthMismatch: vstChain.some(selection => {
@@ -55,6 +58,7 @@ Item {
         const effect = vstEffects.find(e => e.variantId === key)
         const lfos = id.modulation ?? []
         return (effect ? effect.name : key) + (id.profile ? " · " + id.profile : "")
+            + (id.gainMax !== undefined ? qsTr(" · gain 0–%1×").arg(id.gainMax) : "")
             + (id.parallel ? qsTr(" · en parallèle") : "")
             + (lfos.length ? qsTr(" · LFO %1").arg(lfos.map(lfo => lfo.parameter).join(", ")) : "")
     }
@@ -63,6 +67,7 @@ Item {
         if (vstProfile.currentIndex > 0) selection.profile = vstProfile.currentText
         if (parallel) selection.parallel = true
         if (vstLfos.length) selection.modulation = vstLfos
+        if (vstEffect.hostGainMax) selection.gainMax = Number(gainMax.text)
         vstChain = vstChain.concat([Object.keys(selection).length === 1 ? selection.id : selection])
         vstLfos = []
     }
@@ -190,6 +195,27 @@ Item {
                     text: qsTr("Ajouter en parallèle")
                     enabled: tab.canAddVstDsp
                     onClicked: tab.addVstDsp(true)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !!tab.vstEffect?.hostGainMax
+                Label {
+                    text: qsTr("Gain maximal (×)")
+                    color: Theme.textSecondary
+                }
+                Styled.TextField {
+                    id: gainMax
+                    objectName: "vst3-gain-max"
+                    Accessible.name: qsTr("Gain maximal linéaire du modèle")
+                    text: "1"
+                    Layout.fillWidth: true
+                    validator: DoubleValidator { locale: "C"; bottom: 1 }
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                }
+                Label {
+                    text: qsTr("1 = 0 dB ; 10 = +20 dB")
+                    color: Theme.textSecondary
                 }
             }
             Flow {
