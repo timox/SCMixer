@@ -1585,17 +1585,19 @@ private:
             into->addWidget(text(tr("Mesure le signal après ce traitement, sur chaque tranche.")));
         if (kindOf(known) == "spectrogram")
             return;
-        auto *row = new QHBoxLayout;
+        auto *row = new QGridLayout;
+        int index = 0;
         for (const auto &[value, name] :
              {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")}, std::pair{"needle", tr("Aiguilles")},
-              std::pair{"numeric", tr("Numérique")}}) {
+              std::pair{"numeric", tr("Numérique")}, std::pair{"peak", tr("Crêtes")}}) {
             auto *button = choice(name, known["shape"].toString("bars") == value,
                                   [this, id = grid.id, key = caption, value = QString(value)] {
                                       document.editCaption(id, key, "shape", value == "bars" ? QJsonValue() : value);
                                       refresh();
                                   });
             button->setObjectName(QString("maquette-meter-%1").arg(value));
-            row->addWidget(button);
+            row->addWidget(button, index / 3, index % 3);
+            ++index;
         }
         into->addLayout(row);
     }
