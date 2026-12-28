@@ -755,9 +755,14 @@ private slots:
                                                {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
         lanes[0] = lane;
         graph["lanes"] = lanes;
+        const QJsonObject linked{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
+                                 {"lane", "s0"},      {"op", "b2"},        {"control", "band.level"}};
+        const QJsonObject page{
+            {"columns", 8}, {"cells", QJsonObject{{"#1", 0}}}, {"elements", QJsonObject{{"#1", linked}}}};
         Bench bench(graph,
                     QJsonObject{{"interface",
-                                 QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}},
+                                 QJsonObject{{"pages", QJsonObject{{"0", page}}},
+                                             {"constants", QJsonArray{"output.eq.eqLowSolo"}},
                                              {"labels", QJsonObject{{"band.level", "Branche"}}},
                                              {"dsp", QJsonObject{{"band", QJsonObject{{"color", "#aa2266"}}}}}}}});
         Mixer::Surface mixer([] {}, bench.options);
@@ -777,6 +782,17 @@ private slots:
         auto level = control<Mixer::Fader>(bandColumns.at(1), 0, Mixer::valueKey(id, sum, "rightGain"));
         QVERIFY(level);
         QVERIFY(std::abs(level->value() + 6.0206) < .001);
+        const auto linkedFaders = bricks<Mixer::Fader>(&mixer, "brick-linked-fader");
+        QCOMPARE(linkedFaders.size(), 1);
+        auto *view = linkedFaders.first();
+        QCOMPARE(view->accessibleName(), QString("Branche · Paire 3–4"));
+        QCOMPARE(view->value(), level->value());
+        view->setValueNotify(0);
+        QCOMPARE(level->value(), 0.);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "leftGain"))->load(), 1.f);
+        const auto lower = level->range().fromUnit(.25);
+        level->setValueNotify(lower);
+        QCOMPARE(view->value(), lower);
         level->setValueNotify(0);
         QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), 1.f);
         // Frozen in the editor while it was being tried: back to the level of the model.
