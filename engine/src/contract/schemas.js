@@ -477,7 +477,7 @@ export const PresetCreate = z.union([
   z.strictObject({ name: name(), template: z.literal('pairStrips'), sourceId: z.string().min(1) }),
   z.strictObject({
     name: name(),
-    template: z.literal('vst3'),
+    template: z.enum(['vst3', 'standaloneEffects']),
     width: z.union([z.literal(1), z.literal(2)]),
     effects: z
       .array(

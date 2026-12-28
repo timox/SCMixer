@@ -198,15 +198,16 @@ public:
                 if (!zone)
                     throw std::runtime_error(std::string("Contrôle Faust introuvable : ") + *name);
                 if (index < 0) {
-                    if constexpr (hostLane >= 0) {
-                        // ABI from SC-VST direct/Transport.h: BPM, four-beat phase, position validity.
-                        const int count = sizeof(transportControls) / sizeof(*transportControls);
-                        int slot = 0;
-                        while (slot < count && std::strcmp(transportControls[slot], *name)) ++slot;
-                        if (slot < count) {
+                    // ABI from SC-VST direct/Transport.h: BPM, four-beat phase, position validity.
+                    const int count = sizeof(transportControls) / sizeof(*transportControls);
+                    int slot = 0;
+                    while (slot < count && std::strcmp(transportControls[slot], *name)) ++slot;
+                    if (slot < count) {
+                        if constexpr (hostLane >= 0)
                             transportLinks.emplace_back(zone, slot);
-                            continue;
-                        }
+                        else
+                            *zone = 0.f; // No host clock: SC-VST runs from the internal BPM control.
+                        continue;
                     }
                     throw std::runtime_error(std::string("Valeur du modèle absente : ") + *name);
                 }

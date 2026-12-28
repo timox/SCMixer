@@ -43,7 +43,7 @@ function preview(session) {
 export function portableReview(session) {
   const view = preview(session);
   const problems = [];
-  if (session.deliveryTarget !== 'vst3') {
+  if (!session.deliveryTarget) {
     if (!session.outputDestinations) problems.push('Enregistrez comme modèle pour conserver les sorties.');
     if (!['master', 'cue'].every((id) => session.lanes.some((l) => l.outputId === id)))
       problems.push('Les sorties Master et Cue sont requises.');

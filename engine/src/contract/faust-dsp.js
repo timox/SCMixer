@@ -117,7 +117,7 @@ export function modulatedNativeFaust(effect, selections) {
     return `"${parameter}" : (${sum} : min(${target.max}) : max(${target.min}))`;
   });
   const external = modulation.plan.filter(({ source }) => source === 'envelope').length;
-  const inputs = effect.descriptor.inputs;
+  const inputs = effect.descriptor.spectral ? 0 : effect.descriptor.inputs;
   const route = external
     ? `route(${inputs + 1},${inputs + external},${[
         ...Array.from({ length: external }, (_, i) => `(${inputs + 1},${i + 1})`),
@@ -131,7 +131,7 @@ export function modulatedNativeFaust(effect, selections) {
     source,
     descriptor: {
       ...effect.descriptor,
-      inputs: inputs + Number(external > 0),
+      inputs: effect.descriptor.inputs + Number(external > 0),
       sourceSha256: createHash('sha256').update(source).digest('hex'),
       parameters: [...effect.descriptor.parameters, ...modulation.descriptors],
     },
@@ -176,7 +176,10 @@ export const nativeFaustSheets = Object.fromEntries(
           : [];
       }),
       summary:
-        'DSP Faust natif · ' +
+        (effect.descriptor.spectral
+          ? 'PFFFT + Faust natif · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+          : 'DSP Faust natif · ') +
+        (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
         effect.sourcePath +
         ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.',
       parameters: userParameters(effect).map((p) => ({

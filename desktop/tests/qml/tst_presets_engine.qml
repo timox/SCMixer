@@ -46,7 +46,7 @@ Item {
         function save(name) { return 7 }
         function saveModel(name, dj) { modelName = name; decks = dj; return 8 }
         property var vstRequest: ({})
-        function saveVst3(name, width, effects) { vstRequest = {name:name, width:width, effects:effects}; return 10 }
+        function saveEffects(name, width, effects, standalone) { vstRequest = {name:name, width:width, effects:effects, standalone:standalone}; return 10 }
         function load(id) { loaded = id }
         function refresh() {}
     }
@@ -331,6 +331,13 @@ Item {
                     {source:"lfo",parameter:"mix",rateHz:0.5,depth:-20},
                     {source:"envelope",parameter:"punch",attackMs:3.25,releaseMs:100.25,depth:-5.5}
                 ]}, {id:"inputCompressor",parallel:true}, "output.eq", {id:"volume",gainMax:8.5}])
+                compare(presetModel.vstRequest.standalone, false)
+                target.currentIndex = 2
+                verify(!save.enabled)
+                presets.vstChain = ["faust.lowend"]
+                verify(save.enabled)
+                save.clicked()
+                compare(presetModel.vstRequest.standalone, true)
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})

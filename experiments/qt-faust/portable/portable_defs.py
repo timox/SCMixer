@@ -10,6 +10,7 @@ from faust_ui import verify_faust_ui
 import stereo_eq
 import lean
 import native_biquads
+import spectral_build
 import json
 import math
 import os
@@ -124,6 +125,7 @@ def prepare_faust(project, controls):
 def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faust_options=()):
     """One explicit Faust compilation per prepared definition. An error is terminal."""
     entries = []
+    kernels_ready = False
     for entry in plan:
         name, dsp, ctrl = entry["name"], entry["dsp"], entry["ctrl"]
         sections, count, indices = entry["sections"], entry["count"], entry["indices"]
@@ -131,6 +133,14 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         descriptor = entry.get("descriptor")
         flags = [faust, "-I", lib, "-lang", "cpp", faust_precision(descriptor), *faust_options, "-cn", name]
         gen = dsp.parent
+        spectral = descriptor.get("spectral") if descriptor else None
+        if spectral is not None:
+            if spectral not in spectral_build.EFFECTS or (descriptor["inputs"], descriptor["outputs"]) not in ((2, 2), (3, 2)):
+                raise ValueError("Invalid spectral stereo binding")
+            if not kernels_ready:
+                spectral_build.compile_kernels(record, run, faust, lib, gen, out)
+                kernels_ready = True
+            flags[-1] = name + "Buses"
         native = ctrl is not None or bool(sections)
         if ctrl is not None:
             ctrl_header = ctrl.with_suffix(".hpp")
@@ -146,9 +156,13 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
                                 dsp.name, "-o", header], dsp, cwd=gen, environment=entry.get("environment"))
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
-            verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],
+            io = (descriptor["inputs"] - 2, 11) if spectral else (descriptor["inputs"], descriptor["outputs"])
+            verify_faust_ui(info, *io,
                             {p["id"]: p for p in descriptor["parameters"]},
                             resources=descriptor.get("resources", []), observations=descriptor.get("observations", []))
+        if spectral:
+            with header.open("a", encoding="utf-8") as stream:
+                stream.write(f'\n#include "dAcid.hpp"\nusing {name} = acid::Stereo<{name}Buses, acid::{spectral}>;\n')
         if native:
             bound = header.read_text(encoding="utf-8")
             if sections:

@@ -71,7 +71,7 @@ export class PresetStore {
       throw invalid(r.error.issues.map((i) => `${i.path.join('.') || '(racine)'} : ${i.message}`).join(' ; '));
     }
     if (r.data.id !== id) throw invalid(`identifiant ${r.data.id} différent du nom de fichier`);
-    if (r.data.content.deliveryTarget === 'vst3') return r.data;
+    if (r.data.content.deliveryTarget) return r.data;
     const ids = new Set(r.data.content.sources.map((s) => s.id));
     if (ids.size !== r.data.content.sources.length) throw invalid('identifiants de source en double');
     try {
@@ -96,7 +96,8 @@ export class PresetStore {
           name,
           createdAt,
           ...(content.outputDestinations && { withOutputs: true, deliveryTarget: 'standalone' }),
-          ...(content.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3' }),
+          ...(content.deliveryTarget && { deliveryTarget: content.deliveryTarget }),
+          ...(content.deliveryTarget === 'standalone' && { withOutputs: true, effectsOnly: true }),
         });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
@@ -168,8 +169,8 @@ export class PresetStore {
     return this.insert(parsed.data.name, content.data, savedProbes);
   }
 
-  createVst3(name, width, effects) {
-    return this.insert(name, hostModel(width, effects));
+  createEffects(name, width, effects, target) {
+    return this.insert(name, hostModel(width, effects, target));
   }
 
   insert(name, content, probes) {

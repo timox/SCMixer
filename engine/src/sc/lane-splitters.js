@@ -152,7 +152,7 @@ function compiler(session, portable = false, laneKind = 'source') {
     {
       const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
       if (step.type === 'faust') {
-        if (!portable || laneKind !== 'host') throw Error('DSP Faust natif réservé au modèle hôte VST3.');
+        if (!portable || laneKind !== 'host') throw Error('DSP Faust natif réservé aux chaînes portables.');
         const { plan, args, fields } = nativeFaustModulation(nativeFaustEffect(step.effect), step.modulation);
         ops.push({
           kind: 'faust',

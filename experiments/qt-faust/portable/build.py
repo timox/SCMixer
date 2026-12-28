@@ -98,7 +98,13 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
-shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
+# Kernel .dsp files are archived once below with the other compiler inputs.
+shutil.copytree(src.parent, out/"sources", ignore=shutil.ignore_patterns("__pycache__", "spectral"))
+if "dAcid.hpp" in record["generated"]:
+    spectral = out/"sources"/"portable"/"spectral"
+    shutil.copytree(src/"spectral", spectral, ignore=shutil.ignore_patterns("*.dsp"))
+    record["spectralSources"] = {path.relative_to(spectral).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                                 for path in sorted(spectral.rglob("*")) if path.is_file()}
 if codec:
     record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())

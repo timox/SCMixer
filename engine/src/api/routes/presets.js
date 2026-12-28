@@ -62,10 +62,11 @@ export function registerPresetRoutes(api, engine, presets, github) {
     route(async (req, res) => {
       const data = parse(PresetCreate, req.body, 'Preset');
       const { name, template, sourceId, probes } = data;
-      if (template === 'vst3') {
-        const { id, createdAt } = presets.createVst3(name, data.width, data.effects);
+      if (template === 'vst3' || template === 'standaloneEffects') {
+        const deliveryTarget = template === 'vst3' ? 'vst3' : 'standalone';
+        const { id, createdAt } = presets.createEffects(name, data.width, data.effects, deliveryTarget);
         changed(id);
-        return res.status(201).json({ id, name, createdAt, deliveryTarget: 'vst3' });
+        return res.status(201).json({ id, name, createdAt, deliveryTarget });
       }
       const current = template === 'fourStereo' ? fourStereoSession(engine.session()) : await engine.presetSession();
       const session = template === 'pairStrips' ? pairStripsSession(current, sourceId) : current;
@@ -156,7 +157,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
   function modelFor(id, standaloneOnly = false) {
     const preset = presets.get(id);
     if (standaloneOnly) assertStandalone(preset);
-    if (!preset.content.outputDestinations && preset.content.deliveryTarget !== 'vst3')
+    if (!preset.content.outputDestinations && !preset.content.deliveryTarget)
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = modelRevision(preset);
     const review = portableReview(preset.content);
@@ -302,6 +303,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
     route(async (req, res) => {
       const preset = presets.get(req.params.id);
       assertStandalone(preset);
+      if (preset.content.deliveryTarget === 'standalone')
+        throw new ApiError('VALIDATION', codes.VALIDATION, 'Chaîne autonome sans session SuperCollider.');
       const { content, probes } = preset;
       const session = await engine.mutate((current, { meterIdFor }) => {
         const next = applyPreset(current, content);
