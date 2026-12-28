@@ -52,7 +52,7 @@ Item {
             const search = findChild(dictionary, "dictionary-search")
             search.text = "DiskOut.ar"
             tryVerify(() => dictionary.rows.some(row => row.stage === "mx_record"))
-            verify(!dictionary.rows.some(row => row.stage === "hp"))
+            tryVerify(() => !dictionary.rows.some(row => row.stage === "hp"))
             search.clear()
             dictionary.selectedKey = recording.key
             dictionary.visible = true

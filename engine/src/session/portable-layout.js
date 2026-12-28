@@ -49,6 +49,7 @@ const elements = (width) => {
     elementKey,
     z.union([
       z.strictObject({ text: trimmed(120), span, align: z.enum(['left', 'center', 'right']).optional() }),
+      z.strictObject({ kind: z.literal('link-player'), lane: laneKey, span }),
       z.strictObject({
         kind: z.literal('spectrogram'),
         lane: laneKey.optional(),
@@ -388,6 +389,12 @@ function checkElements(elements, columns, bricks, lanes, panel, graph) {
     if (!kind) continue;
     if (lanes ? !lanes.has(lane) : lane !== undefined || at !== undefined)
       fail(lanes ? 'Choisissez le couloir d’un vumètre ou d’une surface.' : 'Un élément de panneau suit sa tranche.');
+    if (kind === 'link-player') {
+      const source = lanes?.get(lane);
+      if (!lanes || !source?.file?.link || source.width > 2 || graph.host)
+        fail('La brique Lecteur Link Audio exige une source fichier Link mono ou stéréo existante.');
+      continue;
+    }
     if (kind === 'control') {
       const field = bricks.flatMap((family) => family.params).find((p) => p.key === control);
       const family = control.slice(0, control.lastIndexOf('.'));
@@ -637,6 +644,11 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
   for (const [key, order] of Object.entries(style.stacks ?? {}))
     if (!blocks.has(key) || new Set(order).size !== order.length) fail('Ordre de tranche invalide : ' + key);
   const lanes = lanesByKey(graph);
+  const fileBricks = Object.values(style.pages ?? {})
+    .flatMap((page) => Object.values(page.elements ?? {}))
+    .filter((element) => element.kind === 'link-player');
+  if (new Set(fileBricks.map((element) => element.lane)).size !== fileBricks.length)
+    fail('Une source Link ne peut avoir qu’une brique lecteur.');
   for (const [key, block] of Object.entries(style.blocks ?? {})) {
     if (!blocks.has(key)) fail('Titre ou couleur d’une tranche ou d’une bande absente du modèle : ' + key + '.');
     if (block.tab > (style.tabs ?? []).length) fail('Onglet inexistant pour ' + key + '.');
@@ -657,7 +669,7 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       if (!blocks.has(key) && !Object.hasOwn(elements, key))
         fail('Une case d’onglet désigne une tranche ou une bande absente du modèle : ' + key + '.');
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
-    checkElements(elements, columns, bricks, lanes);
+    checkElements(elements, columns, bricks, lanes, undefined, graph);
   }
   if (style.control?.device && !style.control.engines?.includes('midi'))
     fail('Le périphérique MIDI demande le moteur MIDI.');

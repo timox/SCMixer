@@ -161,15 +161,18 @@ TestCase {
         compare(d.invalid, "Choisissez un fichier audio (WAV, AIFF ou FLAC).")
         d.filePath = "C:/Musique/boucle.wav"
         compare(d.invalid, "")
-        compare(d.fields(), {name: "", width: 2, file: {loop: true, path: "C:/Musique/boucle.wav"}})
+        compare(d.fields(), {name: "", width: 2, file: {loop: true, link: false, path: "C:/Musique/boucle.wav"}})
         d.submit()
-        compare(commands.saved, {name: "", width: 2, file: {loop: true, path: "C:/Musique/boucle.wav"}})
+        compare(commands.saved, {name: "", width: 2, file: {loop: true, link: false, path: "C:/Musique/boucle.wav"}})
         commands.reply(true, "")
         // Modification : le mode n'est plus proposé et un chemin inchangé n'est pas renvoyé.
-        const e = openEditor({id: "src-3", width: 1, inputs: [], file: {path: "C:/Musique/boucle.wav", playing: true, loop: false}}).dialog
+        const e = openEditor({id: "src-3", width: 1, inputs: [], file: {path: "C:/Musique/boucle.wav", playing: true, loop: false, link: true}}).dialog
         verify(e.fileMode)
         verify(!findChild(e.contentItem, "source-mode-file").visible)
-        compare(e.fields(), {name: "", width: 1, file: {loop: false}})
+        verify(e.fileLink)
+        compare(e.fields(), {name: "", width: 1, file: {loop: false, link: true}})
+        e.fileLink = false
+        compare(e.fields(), {name: "", width: 1, file: {loop: false, link: false}})
     }
     function test_applicationFeed() {
         commands.apps = [{application:"reaper.exe", pid:515, outputChannels:[1, 2, 3]}]

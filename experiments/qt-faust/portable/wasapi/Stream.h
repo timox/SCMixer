@@ -37,6 +37,7 @@ struct Stream
 
     void render(const float *in, float *out, unsigned long frames)
     {
+        const auto start=d.renderTime();
         if (!d.received.exchange(true, std::memory_order_relaxed))
             SetEvent(d.event);
         bool invalidSample = false;
@@ -53,7 +54,7 @@ struct Stream
                     d.input[c][j] = value;
                 }
             }
-            d.process(*d.audio, d.input, d.output, d.filled, count);
+            d.process(*d.audio, d.input, d.output, d.filled, count,start+int64_t(offset)*1000000/48000);
             std::fill_n(out + offset * renderChannels, count * renderChannels, 0.f);
             for (int c = 0; c < Driver::outs; ++c) {
                 const int channel = d.routing.physical(false, c);

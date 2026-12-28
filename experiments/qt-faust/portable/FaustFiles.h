@@ -14,6 +14,9 @@ class FaustFiles : public QObject {
     struct Entry {
         int op, width, playing, loop;
         FilePlayer *widget;
+#if SCMIXER_LINK_FILES
+        std::unique_ptr<timox_link::Send> publication;
+#endif
         QString key, path, error;
         std::unique_ptr<Soundfile> resource;
         std::unique_ptr<graph::FileChange> pending;
@@ -41,7 +44,7 @@ class FaustFiles : public QObject {
     void submit(Entry &one) {
         auto change=one.pending.get();
         QMetaObject::invokeMethod(&control,[this,&one,change] {
-            if (!running() && change->kind==graph::FileChange::Seek) {
+            if (!running() && change->kind!=graph::FileChange::Load) {
                 QMetaObject::invokeMethod(this,[this,&one] {refused(one,"Position refusée : flux audio arrêté");});
                 return;
             }
@@ -57,9 +60,22 @@ class FaustFiles : public QObject {
     bool begin(Entry &one) {
         if (one.pending) {one.widget->fail("Une opération sur ce fichier est déjà en cours");return false;}
         one.pending=std::make_unique<graph::FileChange>(one.op);
-        one.widget->setEnabled(false);one.error.clear();
+        if(!dynamic_cast<LinkPlayer*>(one.widget))one.widget->setEnabled(false);
+        one.error.clear();one.widget->fail({});
         return true;
     }
+#if SCMIXER_LINK_FILES
+    void linkCommand(Entry &one,graph::FileChange::Kind kind,double value=0) {
+        if(!running()){one.widget->fail("Commande Link refusée : flux audio arrêté");return;}
+        if(!begin(one))return;
+        one.pending->kind=kind;one.pending->play=value!=0;one.pending->seconds=value;
+        if(kind==graph::FileChange::LinkPublication && value!=0) {
+            try {one.pending->publication=std::make_unique<timox_link::Send>(data.link,one.key.toStdString(),unsigned(one.width));}
+            catch(const std::exception &error){refused(one,QString::fromUtf8(error.what()));return;}
+        }
+        submit(one);
+    }
+#endif
     void seek(Entry &one,double seconds,bool play=false) {
         if (!running()) {one.widget->fail("Position refusée : flux audio arrêté");return;}
         if (!std::isfinite(seconds) || seconds<0 || seconds>one.duration()) {
@@ -130,7 +146,19 @@ public:
                 else entry->widget->fail(why); // retain resources until the real block ends
             });
             widget->chosen=[this,entry](const QString &file) {load(*entry,file);};
+#if SCMIXER_LINK_FILES
+            if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+                linked->modeChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkMode,on);};
+                linked->publicationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkPublication,on);};
+                linked->gridRequested=[this,entry]{linkCommand(*entry,graph::FileChange::LinkGrid);};
+                linked->gridResetRequested=[this,entry]{linkCommand(*entry,graph::FileChange::LinkResetGrid);};
+                linked->nudged=[this,entry](double bpm){data.values.at(graph::Values::find(entry->op,"@linkNudge"))=float(bpm);};
+            }
+#endif
             widget->played=[this,entry](bool play) {
+#if SCMIXER_LINK_FILES
+                if(dynamic_cast<LinkPlayer*>(entry->widget))return linkCommand(*entry,graph::FileChange::LinkTransport,play);
+#endif
                 if (play && entry->ended) return seek(*entry,0,true);
                 data.values.at(entry->playing)=play ? 1.f : 0.f;
             };
@@ -160,12 +188,21 @@ public:
                 if (!one->error.isEmpty()) one->widget->fail(one->error);
                 save();
             }
+#if SCMIXER_LINK_FILES
+            if(done->kind==graph::FileChange::LinkPublication && !done->refusal)
+                one->publication=std::move(done->publication);
+#endif
+            const auto refusal=done->refusal;
             one->pending.reset();one->widget->setEnabled(true);
+            if(refusal)one->widget->fail(QString::fromUtf8(refusal));
         }
     }
     void settled(bool active) {
         consume();
         for (auto &one:entries) {
+#if SCMIXER_LINK_FILES
+            if(!active)one->publication.reset(); // callback joined: retire the actually engaged sink off RT
+#endif
             one->widget->setEngine(active);
             one->widget->at(0,one->duration(),false);
         }
@@ -175,7 +212,7 @@ public:
             for (auto &one:entries) {
                 auto &request=data.files.requested[one->op];
                 auto change=request.load(std::memory_order_acquire);
-                if (change && change->kind==graph::FileChange::Seek) {
+                if (change && change->kind!=graph::FileChange::Load) {
                     request.store(nullptr,std::memory_order_release);
                     auto entry=one.get();
                     QMetaObject::invokeMethod(this,[this,entry] {refused(*entry,"Position refusée : flux audio arrêté");});
@@ -193,9 +230,11 @@ public:
         for (auto &one:entries) {
             if (one->pending) continue;
             const auto state=data.file[one->op];
+            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->observed(state.leader,state.published,state.bpm,state.phase);
             if (state.resource!=one->resource.get()) continue; // queued observation of the previous file
             one->ended=state.ended>0;
             one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
+            if(state.error)one->widget->fail(QString::fromUtf8(state.error));
         }
     }
 };

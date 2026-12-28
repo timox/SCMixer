@@ -87,7 +87,7 @@ def validate_graph(graph):
             # A source that is an audio file, chosen in the portable: no physical input.
             file = lane.get("file")
             if file is not None:
-                if type(file) is not dict or set(file) != {"loop"} or type(file["loop"]) is not bool or inputs:
+                if type(file) is not dict or not {"loop"} <= set(file) <= {"loop", "link"} or type(file["loop"]) is not bool or ("link" in file and type(file["link"]) is not bool) or (file.get("link") and width not in (1,2)) or inputs:
                     fail(f"{label} : source fichier invalide")
                 inputs = []
             elif (type(inputs) is not list or len(inputs) != width
@@ -242,6 +242,8 @@ def valid_element(key, element, widest):
                 and element.get("align", "left") in ("left", "center", "right"))
     if "lane" in element and (type(element["lane"]) is not str or not re.fullmatch(r"[so][0-9]{1,3}", element["lane"])):
         return False
+    if kind == "link-player":
+        return set(element) <= {"kind","lane","span"} and "lane" in element
     if kind == "spectrogram":
         return set(element) <= {"kind", "lane", "at", "span"} and valid_point(element.get("at", "end"))
     if kind == "meter":
@@ -284,6 +286,9 @@ def check_elements(table, graph, page, panel=None):
         lane = element.get("lane")
         if lane not in lanes if page else lane is not None or "at" in element:
             fail("Couloir d’un vumètre ou d’une surface invalide")
+        if element["kind"] == "link-player":
+            if not page or not lanes[lane].get("file",{}).get("link") or lanes[lane]["width"]>2 or graph.get("host"):
+                fail("La brique Lecteur Link Audio exige une source fichier Link mono ou stéréo existante")
         if element["kind"] == "control":
             key = element["control"]
             family, _, argument = key.rpartition(".")
@@ -360,6 +365,8 @@ def check_blocks(bricks, graph, tabs):
                 or ("label" in block and (re.fullmatch(r"s[0-9]+", key) or not printable(block["label"], 64)))
                 or ("color" in block and (type(block["color"]) is not str or not COLOR.fullmatch(block["color"])))):
             fail(f"Titre ou couleur de {key} invalide")
+    file_bricks=[element["lane"] for table in pages.values() for element in table.get("elements",{}).values() if element.get("kind")=="link-player"]
+    if len(set(file_bricks))!=len(file_bricks):fail("Une source Link ne peut avoir qu’une brique lecteur")
     for page, table in pages.items():
         if (not re.fullmatch(r"[0-9]|1[0-9]|2[0-4]", page) or int(page) > len(tabs) or type(table) is not dict
                 or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "elements", "selector"}

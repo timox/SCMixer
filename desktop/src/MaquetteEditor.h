@@ -1295,6 +1295,7 @@ private:
         for (const auto &key : Mixer::Table::order(captions)) {
             const auto kind = kindOf(captions[key]);
             const auto text = kind == "text" ? captions[key]["text"].toString()
+                : kind == "link-player"      ? tr("Lecteur Link Audio")
                 : kind == "spectrogram"      ? tr("Spectrographe")
                 : kind == "meter"            ? tr("Vumètre")
                 : kind == "control"          ? document.nameOf(captions[key]["control"].toString())
@@ -1516,6 +1517,22 @@ private:
         QJsonObject element{{"kind", kind}};
         if (page)
             element["lane"] = laneFor(table);
+        if (kind == "link-player") {
+            if (!page)
+                return {};
+            const auto lanes = setup.graph["lanes"].toArray();
+            QSet<QString> placed;
+            for (const QJsonValue page : document.ui()["pages"].toObject())
+                for (const QJsonValue item : page["elements"].toObject())
+                    if (kindOf(item) == "link-player")
+                        placed.insert(item["lane"].toString());
+            for (int i = 0; i < lanes.size(); ++i)
+                if (lanes.at(i)["file"]["link"].toBool() && !placed.contains(Mixer::blockKey(lanes, i))) {
+                    element["lane"] = Mixer::blockKey(lanes, i);
+                    return element;
+                }
+            return {};
+        }
         if (kind == "text")
             return {{"text", tr("Étiquette")}};
         if (kind == "meter" || kind == "spectrogram")
@@ -1573,11 +1590,12 @@ private:
         QList<std::pair<QString, QString>> entries;
         const auto lanes = setup.graph["lanes"].toArray();
         for (int i = 0; i < lanes.size(); ++i)
-            entries << std::pair{shortName(Mixer::blockKey(lanes, i)), Mixer::blockKey(lanes, i)};
+            if (kindOf(known) != "link-player" || lanes.at(i)["file"]["link"].toBool())
+                entries << std::pair{shortName(Mixer::blockKey(lanes, i)), Mixer::blockKey(lanes, i)};
         pickList(into, tr("Couloir"), "maquette-element-lane", entries, known["lane"].toString(),
                  [this, grid, key = caption, known, kind = kindOf(known)](const QString &lane) {
                      // The moments and the controls are those of a lane: another one starts from its own.
-                     auto next = kind == "control" ? known : newElement(kind, grid.id);
+                     auto next = kind == "control" || kind == "link-player" ? known : newElement(kind, grid.id);
                      next["lane"] = lane;
                      if (kind == "control") {
                          const auto targets = linkedTargets(grid.id, lane, known["render"] == "switch");
@@ -1705,13 +1723,15 @@ private:
             kinds->addWidget(button, kinds->count() / 2, kinds->count() % 2);
         }
         into->addLayout(kinds);
+        if (kind == "link-player")
+            laneProperty(into, grid, known);
         if (kind == "meter" || kind == "spectrogram")
             meterProperties(into, grid, known);
         if (kind == "pad")
             padProperties(into, grid, known);
         if (kind == "control")
             linkedProperties(into, grid, known);
-        if (kind != "meter" && kind != "spectrogram" && kind != "control") {
+        if (kind != "meter" && kind != "spectrogram" && kind != "control" && kind != "link-player") {
             auto *field = new QLineEdit(known["text"].toString());
             field->setObjectName("maquette-caption-text");
             field->setMaxLength(120);
@@ -1833,6 +1853,10 @@ private:
         library->setSpacing(4);
         const bool page = MaquetteDocument::isPage(grid.id);
         const std::tuple<const char *, QString, const char *, QString, QSize> kinds[]{
+            {"link-player", tr("+ Lecteur Link Audio"), "maquette-link-player-add",
+             tr("Lie une source fichier Link existante. Créez cette source avant le Studio ; sa largeur et son routage "
+                "restent figés."),
+             QSize(2, 2)},
             {"text", tr("+ Étiquette"), "maquette-caption-add",
              tr("Pose un texte sur la première case libre. Dans le tableau, un tracé sur des cases vides choisit "
                 "sa place et sa taille."),
@@ -1856,6 +1880,9 @@ private:
             add->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             const auto element = newElement(kind, grid.id);
             add->setEnabled(!element.isEmpty());
+            if (QString(kind) == "link-player" && element.isEmpty())
+                add->setToolTip(tr("Aucune source fichier Link compatible : créez-la avant d’ouvrir le Studio. La "
+                                   "topologie du modèle est figée ici."));
             const QSize size(std::min(wanted.width(), grid.columns), wanted.height());
             connect(add, &QPushButton::clicked, this, [grid, write, element, size] {
                 for (int cell = 0;; ++cell) {

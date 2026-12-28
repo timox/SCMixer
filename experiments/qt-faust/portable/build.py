@@ -13,6 +13,7 @@ from version import stamp
 from compile_options import new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
 import midi_device
 import file_codec
+import link_sources
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
@@ -31,7 +32,8 @@ profile_path = os.environ.get("SCMIXER_COMPILE_OPTIONS")
 profile = model_options(profile_path, inputs.get("model", "")) if profile_path else None
 graph = prepare_model(inputs, out, benchmark_requested)
 layout = json.loads((out/"model.json").read_text(encoding="utf-8"))["layout"]
-has_files = any(d["name"].startswith("scmixer.file-player.") for d in graph["defs"])
+has_files = any(d["name"].startswith(("scmixer.file-player.","scmixer.file-source.")) for d in graph["defs"])
+has_link = any(d["name"].startswith("scmixer.file-source.") for d in graph["defs"])
 if has_files and benchmark_audio:
     raise ValueError("La mesure du lecteur exige un fichier de référence explicite ; aucun PCM n’est chargé par le banc synthétique")
 record = new_record(out/"model.json", "windows-x64", tools["faust"], "g++", Path("fc"))
@@ -67,14 +69,19 @@ def run(*args, **kwargs):
     print(*args,flush=True)
     sp.run(args,check=True,timeout=600,**kwargs)
 
-flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES"]
+link_flags=[]
+if has_link:
+    dependencies=json.loads(Path(os.environ["SCMIXER_LINK_SOURCES"]).read_text(encoding="utf-8")) if "SCMIXER_LINK_SOURCES" in os.environ else link_sources.prepare(Path("win-bench/link-file-sources"))
+    link_flags=link_sources.flags(dependencies,Path("win-bench/link-file-requirements"))
+    record["linkFileReader"]={"dependencies":dependencies,"timestamp":"host-render-time","phaseLock":False,"automaticGrid":False}
+flags=["g++","-std=c++17","-O3","-ffp-contract=off","-DNOMINMAX","-D_USE_MATH_DEFINES",*link_flags]
 targets = [("fma", ["-mfma"]), ("avx2", ["-mfma", "-mavx2", "-mprefer-vector-width=256"]),
            ("x64", ["-march=x86-64"])]
 if profile:
     targets = [("fma", [])]
 for target, cpu in targets:
-    native_flags = ["g++", *profile["cxxFlags"], "-DNOMINMAX", "-D_USE_MATH_DEFINES"] if profile else [*flags, *cpu]
-    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp","-o",out/f"mix-{target}.dll"], target)
+    native_flags = ["g++", *profile["cxxFlags"], "-DNOMINMAX", "-D_USE_MATH_DEFINES",*link_flags] if profile else [*flags, *cpu]
+    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp",*(["-lws2_32","-liphlpapi","-lavrt","-lwinmm"] if has_link else []),"-o",out/f"mix-{target}.dll"], target)
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
@@ -92,13 +99,24 @@ rtmidi = faust_midi/"RtMidi.cpp"
 record["controllerSources"] = {name: hashlib.sha256((faust_midi/name).read_bytes()).hexdigest()
                                for name in ("RtMidi.cpp", "RtMidi.h", "midi.h")}
 run_native(record, run, [*flags,*(["-DSCMIXER_CPU_FMA_ONLY"] if profile else []),"-D__WINDOWS_MM__","-DUNICODE","-D_UNICODE","-I",tools["include"],"-I",sndfile_include,"-I",out,"-I",src,"-I",pa_inc,"-mwindows","-I",inc,"-I",inc/"QtCore","-I",inc/"QtGui","-I",inc/"QtWidgets","-I",inc/"QtNetwork","-I",inc/"QtWebSockets",
-    src/"Mix.cpp",rtmidi,"version.o",*file_flags,"-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm","-o",exe], "standalone")
+    src/"Mix.cpp",rtmidi,"version.o",*file_flags,"-L",qt/"lib","-lQt6WebSockets","-lQt6Network","-lQt6Widgets","-lQt6Gui","-lQt6Core",pa_lib,"-lole32","-luuid","-lwinmm",*(["-lws2_32","-liphlpapi","-lavrt"] if has_link else []),"-o",exe], "standalone")
 run("windeployqt","--release","--no-translations","--compiler-runtime",exe)
 for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
 shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
+if has_link:
+    for name,spec in dependencies.items():
+        destination=out/"sources"/"link-file"/name
+        if name=="timox":
+            destination.mkdir(parents=True)
+            for path in ("link-audio/audio.h","link-audio/REFERENCES.md","LICENSE","vendor/nlohmann"):
+                origin=Path(spec["root"])/path;target=destination/path;target.parent.mkdir(parents=True,exist_ok=True)
+                if origin.is_dir():shutil.copytree(origin,target)
+                else:shutil.copy2(origin,target)
+        else:shutil.copytree(spec["root"],destination,ignore=shutil.ignore_patterns(".git"))
+    shutil.copy2(src/"link-file-dependencies.json",out/"sources"/"link-file")
 if codec:
     record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())
