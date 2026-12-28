@@ -199,7 +199,8 @@ inline QString blockKey(const QJsonArray &lanes, int lane, int band = -1)
 // Persistent identities; numerical operation and bus addresses belong only to the generated graph.
 inline bool measurable(const QJsonValue &op)
 {
-    return op["kind"] == "input" || op["kind"] == "laneSum" || (op["kind"] == "laneTap" && op["sumId"].isString())
+    return op["kind"] == "input" || op["kind"] == "laneSum"
+        || (op["kind"] == "laneTap" && op["sumId"].isString())
         || (op["kind"] != "laneSplit" && op["family"].isString());
 }
 inline QString pointId(const QJsonObject &lane, int at)
@@ -476,8 +477,7 @@ class Surface : public QWidget
     // A setting frozen while its value was being tried goes back to the model's.
     void restore(const QString &key)
     {
-        const float saved
-            = options.keepValues ? graphValue(options.graph, key) : std::numeric_limits<float>::quiet_NaN();
+        const float saved = options.keepValues ? graphValue(options.graph, key) : std::numeric_limits<float>::quiet_NaN();
         if (auto *atomic = std::isnan(saved) ? nullptr : options.bind(key))
             *atomic = saved;
     }
@@ -600,11 +600,11 @@ private:
             valuesEdited(keys);
     }
     void offer(int strip, const QString &key, const QString &title, const QString &control, bool toggle,
-               std::function<float(double)> audio, std::function<void()> refresh, std::function<double()> position,
-               std::function<void(double)> apply)
+               std::function<float(double)> audio, std::function<void()> refresh,
+               std::function<double()> position, std::function<void(double)> apply)
     {
-        bindings.append({key, stableName(lane(strip), key), strip, stripName(strip), naming.step, title, control,
-                         toggle, std::move(audio), std::move(refresh), std::move(position), std::move(apply)});
+        bindings.append({key, stableName(lane(strip), key), strip, stripName(strip), naming.step, title, control, toggle,
+                         std::move(audio), std::move(refresh), std::move(position), std::move(apply)});
     }
     ValueControl *knob(int strip, const QString &key, const QString &family, const QJsonObject &control,
                        const QJsonObject &args, std::atomic<float> *atomic, bool fader = false)
@@ -635,21 +635,20 @@ private:
         const auto brick = control["labelKey"].toString(family + "." + control["control"].toString());
         ValueControl *widget = fader
             ? static_cast<ValueControl *>(new Fader(title, scale, conversion->fromAudio(now), colors,
-                                                    Fader::styleOf(shapeOf(family, brick, "fader")), lookOf(family)))
+                                                       Fader::styleOf(shapeOf(family, brick, "fader")), lookOf(family)))
             : new Knob(title, scale, conversion->fromAudio(now), colors, Knob::styleOf(shapeOf(family, brick, "knob")),
                        lookOf(family, brick));
         claim(tag(widget, brick), strip, key);
         controls[key] = widget;
-        offer(
-            strip, key, title, spoken(control), false,
-            [conversion](double u) { return conversion->toAudio(conversion->scale.fromUnit(u)); },
-            [this, widget, atomic, conversion, key] {
-                widget->setValue(conversion->fromAudio(atomic ? atomic->load() : 0));
-                for (const auto &refresh : std::as_const(dependents[key]))
-                    refresh();
-            },
-            [atomic, conversion] { return conversion->scale.toUnit(conversion->fromAudio(atomic->load())); },
-            [widget, conversion](double u) { widget->setValueNotify(conversion->scale.fromUnit(u)); });
+        offer(strip, key, title, spoken(control), false,
+              [conversion](double u) { return conversion->toAudio(conversion->scale.fromUnit(u)); },
+              [this, widget, atomic, conversion, key] {
+                  widget->setValue(conversion->fromAudio(atomic ? atomic->load() : 0));
+                  for (const auto &refresh : std::as_const(dependents[key]))
+                      refresh();
+              },
+              [atomic, conversion] { return conversion->scale.toUnit(conversion->fromAudio(atomic->load())); },
+              [widget, conversion](double u) { widget->setValueNotify(conversion->scale.fromUnit(u)); });
         widget->setProperty("portableFamily", family);
         widget->changed = [this, atomic, conversion, key](double v) {
             if (!atomic)
@@ -703,17 +702,16 @@ private:
                 notifyEdited({key});
         });
         const auto name = tagged.isEmpty() ? key.section(':', -1) : tagged;
-        offer(
-            strip, key, title, name, true, [inverted](double u) { return float((u >= .5) != inverted); },
-            [control, atomic, also, inverted] {
-                const QSignalBlocker blocker(control);
-                const bool on = atomic && *atomic != 0;
-                if (also)
-                    *also = on;
-                control->setChecked(on != inverted);
-            },
-            [atomic, also, inverted] { return ((*atomic != 0) || (also && *also != 0)) != inverted ? 1. : 0.; },
-            [control](double u) { control->setChecked(u >= .5); });
+        offer(strip, key, title, name, true, [inverted](double u) { return float((u >= .5) != inverted); },
+              [control, atomic, also, inverted] {
+                  const QSignalBlocker blocker(control);
+                  const bool on = atomic && *atomic != 0;
+                  if (also)
+                      *also = on;
+                  control->setChecked(on != inverted);
+              },
+              [atomic, also, inverted] { return ((*atomic != 0) || (also && *also != 0)) != inverted ? 1. : 0.; },
+              [control](double u) { control->setChecked(u >= .5); });
         resets[strip].append([control, atomic, start, also, alsoStart, checked, key] {
             const QSignalBlocker blocker(control);
             control->setChecked(checked);
@@ -771,9 +769,7 @@ private:
             added->setMinimumSize(125, 84);
             added->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
             if (strip >= 0) {
-                const int at = index >= 0
-                    ? index
-                    : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
+                const int at = index >= 0 ? index : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
                 (at < 0 ? laneHistory[strip] : pointHistory[rankOf(strip, at)]) << added;
             }
             widget = added;
@@ -781,9 +777,7 @@ private:
             auto *added = new Meter(colors, Meter::styleOf(from["shape"].toString()));
             added->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
             if (strip >= 0) {
-                const int at = index >= 0
-                    ? index
-                    : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
+                const int at = index >= 0 ? index : pointIndex(lane(strip), from.contains("at") ? from["at"].toString() : QString("end"));
                 (at < 0 ? laneMeters[strip] : pointMeters[rankOf(strip, at)]) << added;
             }
             widget = added;
@@ -821,8 +815,8 @@ private:
                 const auto shape = from["shape"].toString("classic");
                 const bool slider = from["render"] == "fader";
                 ValueControl *view = slider
-                    ? static_cast<ValueControl *>(
-                          new Fader(title, primary->range(), primary->value(), palette, Fader::styleOf(shape)))
+                    ? static_cast<ValueControl *>(new Fader(title, primary->range(), primary->value(), palette,
+                                                             Fader::styleOf(shape)))
                     : new Knob(title, primary->range(), primary->value(), palette, Knob::styleOf(shape));
                 view->setObjectName(slider ? "brick-linked-fader" : "brick-linked-knob");
                 QLabel *value = nullptr;
@@ -891,9 +885,7 @@ private:
         label->setTextFormat(Qt::PlainText);
         label->setWordWrap(true);
         const auto align = from["align"].toString();
-        label->setAlignment((align == "center"      ? Qt::AlignHCenter
-                                 : align == "right" ? Qt::AlignRight
-                                                    : Qt::AlignLeft)
+        label->setAlignment((align == "center" ? Qt::AlignHCenter : align == "right" ? Qt::AlignRight : Qt::AlignLeft)
                             | Qt::AlignVCenter);
         label->setStyleSheet(QString("QLabel{font-weight:600;%1}").arg(lookOf(family).styleSheet()));
         return label;
@@ -912,8 +904,7 @@ private:
             expect(strip, valueKey(id, index, "@bypass"));
             frame->addHeader(tag(toggle(strip, valueKey(id, index, "@bypass"),
                                         labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
-                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")),
-                                        lookOf(family, family + ".active"), true, nullptr, {}, "active"),
+                                        QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family, family + ".active"), true, nullptr, {}, "active"),
                                  family + ".active"));
             any = true;
         } else if (op["inserted"].toBool()) {
@@ -940,9 +931,8 @@ private:
             if (control["type"] == "boolean") {
                 // The switch shows its setting's name next to it; its position gives the state.
                 const auto title = labelOf(family, name, control["label"].toString());
-                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family, family + "." + name),
-                                    false, nullptr, {}, spoken(control)),
-                             family + "." + name);
+                widget = tag(toggle(strip, key, title, title, title, value(key), lookOf(family, family + "." + name), false,
+                                    nullptr, {}, spoken(control)), family + "." + name);
             } else
                 widget = knob(strip, key, family, control, op["args"].toObject(), value(key));
             placed << widget;
@@ -1066,9 +1056,10 @@ private:
             const auto laneKey = id + ":@mute";
             auto *lane = laneMute || !options.bind ? nullptr : options.bind(laneKey);
             const auto muteTitle = labelOf(family, "mute", QObject::tr("Muet"));
-            switches->addWidget(tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey),
-                                           lookOf(family, family + ".mute"), false, lane, laneKey, "mute"),
-                                    family + ".mute"));
+            switches->addWidget(
+                tag(toggle(strip, muteKey, muteTitle, muteTitle, muteTitle, value(muteKey), lookOf(family, family + ".mute"), false,
+                           lane, laneKey, "mute"),
+                    family + ".mute"));
         } else if (!options.graph.contains("host")) {
             restore(muteKey);
             restore(id + ":@mute");
@@ -1078,9 +1069,7 @@ private:
             const auto key = sendKey(id, cue, "mute");
             expect(strip, key);
             const auto cueTitle = labelOf("mix", "cue", QObject::tr("Cue"));
-            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key),
-                                           lookOf("mix", "mix.cue"), true, nullptr, {}, "cue"),
-                                    "mix.cue"));
+            switches->addWidget(tag(toggle(strip, key, cueTitle, cueTitle, cueTitle, value(key), lookOf("mix", "mix.cue"), true, nullptr, {}, "cue"), "mix.cue"));
         } else if (cue >= 0)
             restore(sendKey(id, cue, "mute"));
         stack->addLayout(switches);
@@ -1105,8 +1094,7 @@ private:
     {
         const auto kind = lane(strip)["kind"].toString();
         QWidget *holder = nullptr;
-        scope[strip] = measure(kind == "source" && !options.graph.contains("host") ? QObject::tr("Après le Mix · dBFS")
-                                                                                   : QObject::tr("Sortie · dBFS"),
+        scope[strip] = measure(kind == "source" && !options.graph.contains("host") ? QObject::tr("Après le Mix · dBFS") : QObject::tr("Sortie · dBFS"),
                                holder, strip, -1);
         stack->addWidget(holder);
     }
@@ -1159,7 +1147,7 @@ private:
                     restore(valueKey(id, index, name));
                 else if (auto *atomic = binding->find(it.key().toStdString()))
                     tried[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(*atomic != 0)
-                                                                                : QJsonValue(double(*atomic));
+                                                                              : QJsonValue(double(*atomic));
             }
             // A restored crossover may cross the one being tried, which the editor refuses as a whole: both go back.
             const auto *low = binding->find("lowMidFreq"), *high = binding->find("midHighFreq");
@@ -1183,20 +1171,21 @@ private:
             Scale range{spec["min"].toDouble(), spec["max"].toDouble(1), spec["warp"] == "exp"};
             const auto key = valueKey(id, index, name);
             auto *atomic = value(key);
-            offer(
-                strip, key, eqLabels[field].toObject()["label"].toString(field), name, boolean,
-                [range, boolean](double u) { return boolean ? float(u >= .5) : float(range.fromUnit(u)); },
-                [editor, atomic, field, boolean] {
-                    if (!atomic)
-                        return;
-                    editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
-                    // Refused by the editor (crossovers that would cross): the engine gets the kept value back.
-                    *atomic = boolean ? float(editor->state().flag(field)) : float(editor->state().number(field));
-                },
-                [atomic, range, boolean] { return boolean ? double(*atomic != 0) : range.toUnit(atomic->load()); },
-                [editor, field, range, boolean](double u) {
-                    editor->apply({{field, boolean ? QJsonValue(u >= .5) : QJsonValue(range.fromUnit(u))}});
-                });
+            offer(strip, key, eqLabels[field].toObject()["label"].toString(field), name, boolean,
+                  [range, boolean](double u) { return boolean ? float(u >= .5) : float(range.fromUnit(u)); },
+                  [editor, atomic, field, boolean] {
+                      if (!atomic)
+                          return;
+                      editor->apply({{field, boolean ? QJsonValue(*atomic != 0) : QJsonValue(double(*atomic))}});
+                      // Refused by the editor (crossovers that would cross): the engine gets the kept value back.
+                      *atomic = boolean ? float(editor->state().flag(field)) : float(editor->state().number(field));
+                  },
+                  [atomic, range, boolean] {
+                      return boolean ? double(*atomic != 0) : range.toUnit(atomic->load());
+                  },
+                  [editor, field, range, boolean](double u) {
+                      editor->apply({{field, boolean ? QJsonValue(u >= .5) : QJsonValue(range.fromUnit(u))}});
+                  });
         }
         // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
         const auto controls = op["controls"].toArray();
@@ -1245,10 +1234,7 @@ private:
         return points;
     }
     // Meters added to the tables: after the step of their panel, or at the moment chosen on a page (-1, the end).
-    static bool isKind(const QJsonValue &element, const char *kind)
-    {
-        return element["kind"].toString() == QLatin1String(kind);
-    }
+    static bool isKind(const QJsonValue &element, const char *kind) { return element["kind"].toString() == QLatin1String(kind); }
     QSet<int> metersOf(int strip) const
     {
         QSet<int> points;
@@ -1264,8 +1250,7 @@ private:
             for (const QJsonValue element : page["elements"].toObject())
                 if ((isKind(element, "meter") || isKind(element, "spectrogram"))
                     && element["lane"].toString() == blockKey(lanes, strip))
-                    points << pointIndex(lane(strip),
-                                         element["at"].isUndefined() ? QString("end") : element["at"].toString());
+                    points << pointIndex(lane(strip), element["at"].isUndefined() ? QString("end") : element["at"].toString());
         return points;
     }
     // Operations of a lane whose signal is read, for a spectrum or a meter.
@@ -1397,8 +1382,8 @@ private:
             const auto op = ops.at(index).toObject();
             const int band = bandOf.value(op["bus"].toInt(), -1);
             if (!op.contains("family")) {
-                measureAfter(index, op["kind"] == "input" ? QObject::tr("Signal reçu") : QObject::tr("Après la somme"),
-                             band, home);
+                measureAfter(index, op["kind"] == "input" ? QObject::tr("Signal reçu") : QObject::tr("Après la somme"), band,
+                             home);
                 continue;
             }
             const auto family = op["family"].toString();
@@ -1487,8 +1472,7 @@ private:
         naming.band.clear();
         naming.step = faderStep;
         // The foot of the lane follows its Mix. Without one, it stays in the tab of the lane.
-        const int foot
-            = movable(faderFamily) && !faderFamily.isEmpty() && tabOf(faderFamily) ? tabOf(faderFamily) : home;
+        const int foot = movable(faderFamily) && !faderFamily.isEmpty() && tabOf(faderFamily) ? tabOf(faderFamily) : home;
         if (foot != home) {
             if (!boxes[foot]) {
                 boxes[foot] = column(strip, output);
@@ -1706,8 +1690,7 @@ private:
                 };
                 return a.strip != b.strip ? a.strip < b.strip : rank(a) < rank(b);
             });
-            controllers
-                = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
+            controllers = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
             controllers->changed = options.control;
             column->addWidget(controllers, 1);
             // A portable without MIDI nor OSC may still be played by SuperCollider: nothing to say about controllers.
@@ -1736,28 +1719,25 @@ private:
         for (auto it = families.begin(); it != families.end(); ++it)
             text << "  " + it.value();
         if (options.graph.contains("host"))
-            text << QString()
-                 << QObject::tr("Bus d’entrée et de sortie fournis par l’hôte VST3. Les commandes visibles sont les "
-                                "paramètres du circuit.");
+            text << QString() << QObject::tr("Bus d’entrée et de sortie fournis par l’hôte VST3. Les commandes visibles sont les paramètres du circuit.");
         else
             text << QString() << QObject::tr("Routage")
-                 << QObject::tr("Chaque tranche suit le routage du modèle SCMixer : répartitions en bandes, sommes, "
-                                "sélecteurs, bus et commande externe des compresseurs. Le fader règle le niveau envoyé "
-                                "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
-                 << QString() << QObject::tr("Sondes stéréo")
-                 << QObject::tr(
-                        "Les sondes des tranches mesurent après le Mix. Les sondes des bus et des sorties "
-                        "mesurent après leurs traitements. D’autres sondes peuvent mesurer en cours de couloir, à "
-                        "l’endroit indiqué sous leur spectre. Elles affichent le spectre, les niveaux gauche et "
-                        "droit en dBFS et le nombre de clips.")
-                 << QString() << QObject::tr("Réinitialiser")
-                 << QObject::tr("Chaque bouton rétablit les réglages enregistrés dans le modèle pour sa tranche ou son "
-                                "bus.")
-                 << QString() << QObject::tr("Contraintes du portable")
-                 << QObject::tr("La dispersion de hauteur et de temps du décaleur de hauteur vaut 0, la taille de "
-                                "fenêtre du décaleur et la durée d’anticipation du limiteur gardent la valeur du "
-                                "modèle : FaustCollision ne traduit ces arguments que constants.")
-                 << QString();
+             << QObject::tr("Chaque tranche suit le routage du modèle SCMixer : répartitions en bandes, sommes, "
+                            "sélecteurs, bus et commande externe des compresseurs. Le fader règle le niveau envoyé "
+                            "par la tranche, Muet la coupe, Cue l’envoie vers la sortie Cue.")
+             << QString() << QObject::tr("Sondes stéréo")
+             << QObject::tr("Les sondes des tranches mesurent après le Mix. Les sondes des bus et des sorties "
+                            "mesurent après leurs traitements. D’autres sondes peuvent mesurer en cours de couloir, à "
+                            "l’endroit indiqué sous leur spectre. Elles affichent le spectre, les niveaux gauche et "
+                            "droit en dBFS et le nombre de clips.")
+             << QString() << QObject::tr("Réinitialiser")
+             << QObject::tr("Chaque bouton rétablit les réglages enregistrés dans le modèle pour sa tranche ou son "
+                            "bus.")
+             << QString() << QObject::tr("Contraintes du portable")
+             << QObject::tr("La dispersion de hauteur et de temps du décaleur de hauteur vaut 0, la taille de "
+                            "fenêtre du décaleur et la durée d’anticipation du limiteur gardent la valeur du "
+                            "modèle : FaustCollision ne traduit ces arguments que constants.")
+             << QString();
         if (!constants.isEmpty()) {
             text << QObject::tr("Constantes choisies dans SCMixer")
                  << QObject::tr("Ces réglages gardent la valeur écrite ici et n’ont pas de commande :");
@@ -2077,3 +2057,4 @@ public:
     EqEditor *equalizer(int index) const { return editors.value(index); }
 };
 } // namespace Mixer
+
