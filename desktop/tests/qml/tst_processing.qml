@@ -867,6 +867,7 @@ Rectangle {
                 const graph = child(eq,"graph-eq");
                 tryVerify(() => graph.series[3]?.points.length === 160);
                 verify(!child(view,"lane-custom-controls"));
+                verify(!child(eq,"stage-reset-all").visible);
                 const area = child(graph,"graph-eq-add-point");
                 mouseClick(area, area.width * .6, area.height * .25, Qt.RightButton);
                 const menu = child(eq,"eq-add-point-menu");

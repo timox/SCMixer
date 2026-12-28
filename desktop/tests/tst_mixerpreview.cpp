@@ -623,6 +623,36 @@ private slots:
         QCOMPARE(edits, 2);
     }
 
+    void hostEqualizersBindEachInstance()
+    {
+        auto graph = portableGraph();
+        const int master = 4;
+        auto lane = graph["lanes"].toArray().at(master).toObject();
+        auto first = lane["ops"].toArray().at(opOf(graph, master, "output.eq")).toObject();
+        auto second = first;
+        first["id"] = "eq-first";
+        second["id"] = "eq-second";
+        lane["id"] = "host-main";
+        lane["kind"] = "source";
+        lane.remove("outputId");
+        lane.remove("inputs");
+        lane["destinations"] = QJsonArray{};
+        lane["ops"] = QJsonArray{first, second};
+        graph["lanes"] = QJsonArray{lane};
+        graph["host"] = QJsonObject{};
+        Bench bench(graph);
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto previews = mixer.findChildren<QWidget *>("eq-preview");
+        QCOMPARE(previews.size(), 2);
+        QCOMPARE(previews[0]->property("mixerKey").toString(), QString("output.eq:eq-first"));
+        QCOMPARE(previews[1]->property("mixerKey").toString(), QString("output.eq:eq-second"));
+        const auto before = bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load();
+        mixer.equalizer(1)->apply({{"lowFreq", 340}});
+        QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load(), before);
+        QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 1, "eqLowFreq"))->load(), 340.f);
+    }
+
     void outputEqualizerFollowsScmixer()
     {
         auto graph = portableGraph();

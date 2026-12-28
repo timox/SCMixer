@@ -1201,11 +1201,12 @@ private:
             frame->addRow(new QLabel(QObject::tr("Tous les réglages sont figés.")));
             return frame;
         }
-        expect(strip, "output.eq");
+        const auto previewKey = "output.eq:" + op["id"].toString();
+        expect(strip, previewKey);
         const int which = editors.size() - 1;
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
         preview->setProperty("portableDsp", "output.eq");
-        claim(preview, strip, "output.eq");
+        claim(preview, strip, previewKey);
         editor->changed = [preview, this, id, index](const QStringList &fields) {
             preview->update();
             QStringList keys;
@@ -1412,9 +1413,13 @@ private:
             if (faderOp == index)
                 faderStep = naming.step;
             if (family == "output.eq") {
-                if (auto *preview = eqPreview(strip, index, op))
-                    stack->addWidget(preview);
-                measureAfter(index, QObject::tr("Après %1").arg(naming.step), -1, home);
+                if (auto *preview = eqPreview(strip, index, op)) {
+                    if (band >= 0)
+                        static_cast<QVBoxLayout *>(bandColumn(band, home)->layout())->addWidget(preview);
+                    else
+                        stack->addWidget(preview);
+                }
+                measureAfter(index, QObject::tr("Après %1").arg(naming.step), band, home);
                 continue;
             }
             const int tab = movable(family) && tabOf(family) ? tabOf(family) : home;

@@ -198,6 +198,7 @@ Item {
         dspTarget: page.dspTarget
         stage: page.stage
         dsp: eqDsp
+        resettable: !page.insertedStep
         store: page.store
         sections: page.sections
         graph: Rectangle {
