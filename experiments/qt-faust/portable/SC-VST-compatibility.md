@@ -979,3 +979,113 @@ pas de profondeur ni de polarité. Ne pas développer le SDK VST3,
 l'adaptateur hôte ou un second moteur en parallèle de leur propriétaire.
 Aucun plugin construit, aucun hôte/Renoise testé, aucune admission
 supplémentaire ni qualification matérielle.
+
+## Acid à 44,1 et 96 kHz — qualification de l'horloge interne (28/12/2026)
+
+Le passage de la fréquence du graphe à Faust (#297) ne suffit pas à
+qualifier les neuf programmes Acid du catalogue. Sur main
+`80840a64e2323f5757940a3551039db4a86922a6`, les neuf sources et leurs
+SynthDefs originaux correspondent exactement aux SHA-256 du catalogue et
+du rapport Direct historique. Les 54 comparaisons ci-dessous portent sur
+ces mêmes programmes et seuils, à 44 100 et 96 000 Hz, non sur une version
+corrigée ou sur un hôte. Aucun effet nouvellement admis.
+
+### Banc Direct existant
+
+Même révision SC-VST `bc1a4dfa30bc1822dfb346172d1579d138941b46`,
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`, bibliothèques
+`sc.lib` et `sctables.lib` d'origine, libfaust officielle Linux 2.95.5
+(adaptateur CLI local de l'API C), sclang/scsynth 3.13.0 réellement exécutés,
+g++ 14.2.0 `-O2 -std=c++17`, Faust `-single -ftz 2` ; uniquement pour Pixels,
+`FAUST_OPT=FAUST_SIG_NO_NORM` comme dans son descripteur. Pas de modification
+ambiante de cette option pour les autres effets. Les 96 000 frames stéréo
+(1 500 blocs de 64) sont générées avec le signal déterministe du banc à la
+fréquence demandée ; la durée en secondes diffère entre fréquences.
+Trois scénarios : `free`, phase imposée `phase-sweep` (140 BPM, phase calculée
+avec la fréquence du rendu), et `macro-joint` (trajectoires conjointes du
+banc existant). Calendriers et métriques inchangés. Les 54 rendus de
+référence et les sorties Faust sont finis, d'énergie non nulle.
+
+L'option `--sample-rate` du banc unique propage désormais la même fréquence
+au fichier WAV d'entrée, à la phase, à scsynth NRT et à `d.init` de
+l'architecture Direct existante. Le calendrier NRT reçoit le nombre entier
+de frames et la fréquence, plutôt qu'une durée reconvertie à 48 kHz ;
+l'intérieur du bloc visé et le quantum 64 restent inchangés. `--scenario`
+peut être répété, `free` permet d'isoler le test non positionné. Sans option,
+la campagne historique `all` à 48 kHz reste distincte du scénario conjoint.
+Pour reproduire, utiliser la génération Direct existante, un rapport filtré
+aux sources concernées et les arguments habituels de chemins/outils, puis
+ajouter `--sample-rate 44100 --scenario free --scenario phase-sweep
+--scenario macro-joint` (puis 96000 dans un nouveau dossier de sortie).
+Exécuter séparément Pixels avec son environnement de compilateur déclaré.
+L'essai de calendrier existant `test_direct_timing.py --sample-rate 44100`
+et sa version par défaut à 48 kHz ont réellement passé chacun 1 500 blocs,
+aucun déplacé, erreur max 2,34693289e-7. Après l'adaptation du banc, la
+commande Direct ci-dessus pour Pixels à 44,1 kHz reproduit exactement les
+3 sorties f32, les 3 références (96 000 frames) et les 3 scores de la
+première mesure ; code 1 attendu car deux scores dépassent le seuil.
+Pas de relâchement des critères ni de substitution DSP.
+
+### Cause et contre-épreuve locale
+
+Résultat sur les sources **actuellement dans main : 18/54 conformes**.
+La phase imposée est conforme pour les 18 cas ; les 36 cas non positionnés
+et conjoint échouent. Dans la source officielle SC 3.14.1
+[`DelayUGens.cpp`, `ControlDur_Ctor`](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/DelayUGens.cpp#L440)
+(blob `4dbdc61e73bc936b8495abd12e388b71b31881e8`), `ControlDur` retourne
+`BUFDUR`. Dans le traducteur épinglé, `translator/mapping.toml` mappe
+`ControlDur` sur `{cdur}` calculé dans `derive.py` avec `SR=48000`.
+Chaque source Acid contient donc le littéral `0.0013333333190530539`,
+indépendamment de la fréquence réellement passée à la classe Faust.
+La bibliothèque commune épinglée contient déjà `sc.blocksize=64` et
+l'expression de durée `float(sc.blocksize / ma.SR)` (dans `lfpulse_kr`).
+`ma.SR` renvoie à la fréquence de l'instance par le `fconstant` de la
+bibliothèque officielle Faust `platform.lib` (borné à 50–192000 Hz ;
+blob `2e63b9795a9107f765e2e6210cd2937542de7b6f`).
+
+Une contre-épreuve strictement locale change **uniquement** la règle
+`table["ControlDur"]["faust"]["ir"]` en `float(sc.blocksize / ma.SR)`
+dans la table du traducteur utilisé par `translate_portable.py`, à partir
+des mêmes SynthDefs et liaisons Direct. La traduction sans modification
+reproduit d'abord chaque source octet pour octet ; la traduction modifiée
+ne change qu'une ligne de définition par programme, mêmes contrôles et
+seuils, aucune retouche C++ généré. Une même classe candidate par effet
+est initialisée successivement aux deux fréquences. Les références et les
+calendriers initiaux sont réutilisés, leurs empreintes vérifiées.
+
+Scores maximaux des trois scénarios (original → diagnostic ; seuil par effet) :
+
+| Effet | Seuil | 44,1 kHz | 96 kHz |
+|---|---:|---:|---:|
+| Morsure | 0,034 | 0,5741212 → 0,0004912581 | 0,534942 → 0,0006812761 |
+| Trance Gate | 0,0003 | 1,17111 → 7,070067e-7 | 1,18124 → 6,907538e-7 |
+| Repli | 0,034 | 1,274172 → 0,0002655461 | 1,190746 → 7,882017e-5 |
+| Dub acide | 0,034 | 0,5523779 → 0,004322236 | 0,6823219 → 0,008084764 |
+| Squelch | 0,02 | 0,9961869 → 0,004957656 | 1,067414 → 0,003569351 |
+| Corde | 0,0003 | 1,422865 → 0,0004824326 | 1,440902 → 0,0007333907 |
+| Metal | 0,005 | 1,558392 → 0,001248253 | 1,116939 → 0,002425778 |
+| Pixels | 0,0003 | 0,2849028 → 2,86998e-7 | 0,2990871 → 2,955121e-7 |
+| Hangar | 0,0003 | 0,7298466 → 0,000279685 | 0,8206357 → 0,0001101451 |
+
+**52/54** conformes avec cette expression. Les 18 sorties `phase-sweep`
+sont octet pour octet identiques à celles du programme original. Corde
+reste hors seuil en conjoint aux deux fréquences, cohérent avec le blocage
+Pluck déjà documenté (#292) mais sans nouvelle preuve de correction de Pluck
+à ces fréquences. A 48 kHz, original et candidat ont été initialisés à 48 kHz
+avec les mêmes octets d'entrée du premier essai (44,1 kHz) et les mêmes
+contrôles free/conjoint : **18/18 sorties strictement identiques**, erreur max
+0 ; ce contrôle d'identité ne prétend pas refaire les références SC à 48 kHz.
+Les [données mesurées et empreintes](../../../docs/audits/sc-vst-acid-rate-20261228.json)
+conservent les scores individuels, SHA sources/programmes candidats,
+calendriers, entrées, références et sorties.
+
+La correction de `ControlDur` et celle de `Pluck` appartiennent au traducteur
+commun amont : autorisation de modification du dépôt externe et qualification
+de ses usages nécessaires avant épinglage et régénération du catalogue. Ce
+lot n'édite pas les programmes distribués, ne crée aucune seconde règle dans
+SCMixer, ne modifie aucun contrôle de transport et ne touche ni Graph ni SDK.
+Les huit résultats candidats passent ces trois scénarios aux deux fréquences,
+pas les douze scénarios complets à chaque fréquence. Le catalogue actuel
+garde ses neuf Acid et ses qualifications historiques à 48 kHz (Corde 11/12).
+Aucune qualification de débit, hôte, VST3, matériel ou fréquence supérieure
+à 96 kHz n'est revendiquée.
