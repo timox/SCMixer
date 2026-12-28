@@ -47,7 +47,7 @@ export const LaneDestination = z.discriminatedUnion('kind', [
 // couvrent l'intervalle du couloir parent, et leur niveau dans la somme se règle par branche (levelDb).
 export const SPLITTER_MODES = ['bands', 'copy'];
 export const pairGain = z.enum(['unity', 'average']);
-const splitter = z
+export const splitterStep = z
   .strictObject({
     ...base,
     type: z.literal('splitter'),
@@ -141,6 +141,8 @@ export function processingLaneStepSchema(variantSnapshot) {
   });
 }
 
+export const sumStep = z.strictObject({ ...base, type: z.literal('sum'), splitterId: id });
+
 export function laneStepSchema(variantSnapshot) {
   return z.discriminatedUnion('type', [
     processingLaneStepSchema(variantSnapshot),
@@ -157,36 +159,41 @@ export function laneStepSchema(variantSnapshot) {
         parameters: z.array(z.number().min(0).max(1)).optional(),
       }),
     }),
-    splitter,
-    z.strictObject({ ...base, type: z.literal('sum'), splitterId: id }),
+    splitterStep,
+    sumStep,
     z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
   ]);
 }
 
-export function lanesSchema(variantSnapshot) {
-  const LaneStep = laneStepSchema(variantSnapshot);
-  const common = {
+function laneFields(step) {
+  return {
     id,
     name: id,
     revision: z.number().int().min(1),
-    steps: z.array(LaneStep),
+    steps: z.array(step),
     solo: z.boolean().optional(),
     mute: z.boolean().optional(),
-    destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations),
   };
+}
+
+export function bandLaneSchema(step) {
+  return z.strictObject({
+    ...laneFields(step),
+    kind: z.literal('band'),
+    splitterId: id,
+    destinations: z.tuple([]),
+    levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
+  });
+}
+
+export function lanesSchema(variantSnapshot) {
+  const LaneStep = laneStepSchema(variantSnapshot);
+  const common = { ...laneFields(LaneStep), destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations) };
   const Lane = z.discriminatedUnion('kind', [
     z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
     z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
     z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
-    // Une bande ne sort que par le sommateur de son répartiteur : elle n'a pas de destination.
-    z.strictObject({
-      ...common,
-      kind: z.literal('band'),
-      splitterId: id,
-      destinations: z.tuple([]),
-      // Niveau de la bande dans la somme de son répartiteur ; absent = 0 dB.
-      levelDb: z.number().min(LANE_LIMITS.minBandLevelDb).max(LANE_LIMITS.maxBandLevelDb).optional(),
-    }),
+    bandLaneSchema(LaneStep),
   ]);
   return z.array(Lane).superRefine(validateLanes);
 }
@@ -272,6 +279,8 @@ export function reaches(lanes, id, target, seen = new Set()) {
     ?.destinations.some((d) => d.kind === 'lane' && reaches(lanes, d.laneId, target, seen));
 }
 export function routingIssue(lanes, lane, rows, sourceWidth) {
+  if (lane.kind === 'host')
+    return rows.length ? ['VALIDATION', 'Le couloir hôte sort par son bus principal.'] : undefined;
   if (lane.kind === 'band') return rows.length ? ['VALIDATION', 'Une bande ne sort que par son sommateur.'] : undefined;
   if (!rows.length) return ['NO_DESTINATION', 'Conserver au moins une destination.'];
   const used = new Set();
@@ -288,7 +297,8 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
       row.kind !== 'lane' ||
       !target ||
       target.kind === 'source' ||
-      target.kind === 'band'
+      target.kind === 'band' ||
+      target.kind === 'host'
     )
       return ['VALIDATION', 'Destination incompatible.'];
     if (reaches(lanes, target.id, lane.id)) return ['CYCLE', 'Créerait une boucle.'];
@@ -309,7 +319,7 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
   }
 }
 
-function validateLanes(lanes, ctx) {
+export function validateLanes(lanes, ctx) {
   const identities = new Set(),
     owners = new Set(),
     claimed = new Map();

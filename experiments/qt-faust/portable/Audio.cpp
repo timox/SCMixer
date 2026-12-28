@@ -43,12 +43,12 @@ struct Console final : Audio
         if (filled == 64) {
             publish = (++block % 50 == 0) && !data.pending.load(std::memory_order_acquire);
             for (int l = 0; l < graph::laneCount; ++l)
-                probe[l].process(meterSamples[l][0], meterSamples[l][1], publish ? &data.frame[l] : nullptr, nullptr);
+                probe[l].process(meterSamples[l][0], meterSamples[l][1], publish ? &data.frame[l] : nullptr);
             for (int p = 0; p < graph::pointCount; ++p)
-                pointProbe[p].process(pointSamples[p][0], pointSamples[p][1], publish ? &data.point[p] : nullptr,
-                                      nullptr);
+                pointProbe[p].process(pointSamples[p][0], pointSamples[p][1], publish ? &data.point[p] : nullptr);
             if (publish) {
                 for (int i=0;i<graph::opCount;++i) data.file[i]=executor.fileObservation(i);
+
                 data.pending.store(true, std::memory_order_release);
             }
         }
