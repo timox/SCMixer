@@ -20,6 +20,8 @@ struct Biquad
 };
 struct StereoProbe
 {
+    // C++17: do not depend on the platform-specific M_PI macro.
+    static constexpr double pi = 3.14159265358979323846;
     // The portable graph accepts at most sixteen channels per lane.
     static constexpr int maxChannels = 16;
     struct Frame
@@ -37,11 +39,11 @@ struct StereoProbe
         Biquad shelf, hp;
         Weight()
         {
-            double k = tan(M_PI * 1681.974450955533 / 48000), t = k / 0.7071752369554196,
+            double k = tan(pi * 1681.974450955533 / 48000), t = k / 0.7071752369554196,
                    h = pow(10., 3.999843853973347 / 20), b = pow(h, 0.4996667741545416), d = 1 + t + k * k;
             shelf = {(h + b * t + k * k) / d, 2 * (k * k - h) / d, (h - b * t + k * k) / d, 2 * (1 - k * k) / d,
                      (t - 1 - k * k) / d};
-            k = tan(M_PI * 38.13547087602444 / 48000);
+            k = tan(pi * 38.13547087602444 / 48000);
             t = k / 0.5003270373238773;
             d = 1 + t + k * k;
             hp = {1, -2, 1, 2 * (1 - k * k) / d, (t - 1 - k * k) / d};
@@ -60,12 +62,12 @@ struct StereoProbe
         Bank()
         {
             for (int i = 0; i < 31; i++) {
-                double p = 2 * M_PI * 1000 * exp2((i - 17) / 3.) / 48000, k = 1 / tan(p * 0.2316 / 2);
+                double p = 2 * pi * 1000 * exp2((i - 17) / 3.) / 48000, k = 1 / tan(p * 0.2316 / 2);
                 a[i] = 1 / (1 + k);
                 b[i] = 2 * k * cos(p) * a[i];
                 c[i] = (1 - k) * a[i];
             }
-            double k = 1 / tan(M_PI * 8 / 48000);
+            double k = 1 / tan(pi * 8 / 48000);
             g = 1 / (1 + sqrt(2.) * k + k * k);
             d = 2 * (k * k - 1) * g;
             e = (sqrt(2.) * k - 1 - k * k) * g;
@@ -98,7 +100,7 @@ struct StereoProbe
         for (int p = 0; p < 3; p++) {
             double sum = 0;
             for (int i = 0; i < 16; i++) {
-                double x = (i - 7 - 0.25 * (p + 1)) * M_PI;
+                double x = (i - 7 - 0.25 * (p + 1)) * pi;
                 sum += coeff[p][15 - i] = sin(x) / x * (.5 + .5 * cos(x / 8));
             }
             for (auto &c : coeff[p])
@@ -189,7 +191,8 @@ struct StereoProbe
             if (channels == 2) {
                 const double norm = frame->levels[0] * frame->levels[1];
                 if (norm > 0)
-                    frame->correlation = std::clamp((total[4] / 300 - (total[2] / 300) * (total[3] / 300)) / norm, -1., 1.);
+                    frame->correlation
+                        = std::clamp((total[4] / 300 - (total[2] / 300) * (total[3] / 300)) / norm, -1., 1.);
             }
             frame->rms = sqrt(std::max(0., energy / (300 * channels)));
             frame->power = interSample ? total[fields - 1] / 300 : -1;
