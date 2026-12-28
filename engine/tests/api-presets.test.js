@@ -1731,6 +1731,32 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   assert.deepEqual(exported.body.graph, model.portable);
 });
 
+test('VST3 : LowEnd Boost Extended expose les réglages natifs et refuse un bus mono', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const boost = sheets.find((sheet) => sheet.id === 'faust.lowendboostextended');
+  assert.equal(boost.engine, 'faust');
+  assert.deepEqual(
+    boost.parameters.map(({ name, min, max, default: initial }) => [name, min, max, initial]),
+    [
+      ['Boost', 0, 36, 6],
+      ['Focus', 0.5, 4, 1.4],
+      ['Frequency', 20, 500, 80],
+    ],
+  );
+  const request = { name: 'LowEnd Boost Extended', template: 'vst3', width: 2, effects: [boost.id] };
+  assert.equal((await h.call('POST', '/api/presets', { ...request, width: 1 })).status, 400);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const result = await h.call('GET', '/api/models/' + created.body.id);
+  assert.equal(result.status, 200);
+  const graph = result.body.portable;
+  const [op] = graph.lanes[0].ops;
+  assert.equal(graph.defs[op.def].faust.id, boost.id);
+  assert.deepEqual(op.args, { Boost: 6, Focus: 1.4, Frequency: 80 });
+});
+
 test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profondeur indépendante et transport exclu', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());

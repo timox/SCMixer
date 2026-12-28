@@ -179,6 +179,7 @@ int main() {{
     check_sidechain(tools, fc)
     check_modulation(tools, fc)
     check_gain_domain(tools, fc)
+    check_boost_catalogue(tools, fc)
 
 def check_sidechain(tools, fc):
     """External key routing with the existing input compressor; SDK activation is a separate host test."""
@@ -572,6 +573,69 @@ int main() {
 }
 ''', encoding="utf-8")
         exe = out / "gain.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+        subprocess.run([exe], check=True, timeout=30)
+
+def check_boost_catalogue(tools, fc):
+    # Source gain/response is qualified in SC-DSP. Exercise only the actual
+    # portable definition, its control bindings and the common executor here.
+    js = """
+import {hostModel, HostContent} from './engine/src/session/host-model.js';
+import {portableModel} from './engine/src/session/portable.js';
+const content=HostContent.parse(hostModel(2,['faust.lowendboostextended']));
+console.log(JSON.stringify(portableModel({content}).graph));
+"""
+    graph = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang",
+                                 tools["faust"], tools["lib"], root / "no-translator")
+        write_graph_data(graph, controls, out)
+        cpp = out / "boost.cpp"
+        cpp.write_text(r'''
+#include "Graph.h"
+#include <cstdio>
+#include <cmath>
+#include <memory>
+int main() {
+    graph::Values values;
+    graph::Executor executor(values,48000);
+    std::unique_ptr<dsp> reference(makeDef(0));
+    reference->init(48000);
+    MapUI ui;
+    reference->buildUserInterface(&ui);
+    for (auto setting : {std::pair{"Boost",36.f}, {"Focus",2.f}, {"Frequency",440.f}}) {
+        const int index=graph::Values::find(0,setting.first);
+        auto zone=ui.getParamZone(setting.first);
+        if(index<0 || !zone) return 1;
+        values.at(index)=setting.second;
+        *zone=setting.second;
+    }
+    float a[2][64], b[2][64], c[2][64];
+    float* src[]={a[0],a[1]}, *dst[]={b[0],b[1]}, *expected[]={c[0],c[1]};
+    float peak=0.f, error=0.f;
+    for(int block=0;block<500;block++) {
+        for(int j=0;j<64;j++) {
+            a[0][j]=.1f*std::sin((block*64+j)*6.28318530718f*440.f/48000.f);
+            a[1][j]=.4f*std::cos((block*64+j)*6.28318530718f*440.f/48000.f);
+        }
+        executor.process(src,dst,2,64);
+        reference->compute(64,src,expected);
+        for(int k=0;k<2;k++) for(int j=0;j<64;j++) {
+            if(!std::isfinite(b[k][j])) return 2;
+            error=std::max(error,std::abs(b[k][j]-c[k][j]));
+            peak=std::max(peak,std::abs(b[k][j]));
+        }
+    }
+    printf("LowEnd Boost Extended graph peak %.9g error %.9g\n",peak,error);
+    return error<=1e-5f && peak>1.f ? 0 : 3;
+}
+''', encoding="utf-8")
+        exe = out / "boost.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                         "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
         subprocess.run([exe], check=True, timeout=30)
