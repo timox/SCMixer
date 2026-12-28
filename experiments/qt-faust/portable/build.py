@@ -98,6 +98,7 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
+shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 if codec:
     record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())
@@ -105,7 +106,6 @@ info["compileOptionsSha256"] = write_record(record, out/"compile-options.json")
 (out/"build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")
-shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
 # Preserve only the sources actually passed to Faust and the local translator libraries.
 # These are build sources for reproducibility, not a runtime cache.
 source_bundle = out/"sources"/"faust"
