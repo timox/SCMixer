@@ -46,7 +46,30 @@ let catalog;
 // (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
-  if (op.kind === 'laneFile') return null;
+  if (op.kind === 'laneFile') {
+    if (!op.inserted) return null; // source #file has only its dedicated FilePlayer
+    const entry = catalog.internalSynthDefs['mx_laneFile_{width}'];
+    return {
+      id: 'laneFile',
+      label: entry.label,
+      sheet: { scope: 'lane', stage: 'laneFile' },
+      // Play/Loop belong to FilePlayer; keep the existing insert mix controls.
+      fields: entry.fields
+        .filter((f) => ['replace', 'levelDb'].includes(f.key))
+        .map((f) =>
+          f.key === 'levelDb'
+            ? {
+                ...f,
+                key: 'level',
+                min: 10 ** (f.min / 20),
+                max: 10 ** (f.max / 20),
+                unit: undefined,
+                display: { kind: 'db' },
+              }
+            : f,
+        ),
+    };
+  }
   if (op.faust) {
     const effect = nativeFaustEffect(op.faust.id);
     return {

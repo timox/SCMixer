@@ -1384,7 +1384,7 @@ private:
             const auto op = ops.at(index).toObject();
             const int band = bandOf.value(op["bus"].toInt(), -1);
             if (op["kind"] == "laneFile" && op["id"] != row["sourceId"].toString()+"#file") {
-                auto player=new FilePlayer(op["args"]["loop"].toBool());
+                auto player=new FilePlayer(op["args"]["loop"].toDouble()!=0);
                 player->setProperty("fileLaneId",id);
                 player->setProperty("fileOpId",op["id"].toString());
                 addPanel(boxes,strip,home,player,output);

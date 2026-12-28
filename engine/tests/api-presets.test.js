@@ -22,6 +22,7 @@ import { graphConflict, graphWithValues } from '../src/session/portable-values.j
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
 import { emptySession } from '../src/session/session-model.js';
+import { addLaneStep } from '../src/session/lane-steps.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const EQ = (low) => ({ ...defaultSourceProcessing().eq, low });
@@ -1197,12 +1198,33 @@ test('Source fichier : exportée sans entrée physique ni chemin', () => {
   const source = session.sources[0];
   delete source.inputs;
   source.file = { path: '/musique/privé.wav', playing: true, loop: false };
+  const insertLane = session.lanes.find((l) => l.sourceId === session.sources[1].id);
+  const insert = addLaneStep(
+    session,
+    insertLane,
+    {
+      type: 'processing',
+      stage: 'laneFile',
+      after: insertLane.steps.find((s) => s.stage === 'input').id,
+    },
+    24000,
+  );
+
   const { graph } = portableModel({ content: storedSession(session) });
   const lane = graph.lanes.find((l) => l.sourceId === source.id);
   assert.deepEqual(lane.inputs, []);
   assert.deepEqual(lane.file, { loop: false });
   assert.ok(!JSON.stringify(graph).includes('privé'));
   assert.ok(graph.lanes.every((l) => l === lane || !('file' in l)));
+  const fileInsert = graph.lanes.find((l) => l.id === insertLane.id).ops.find((op) => op.id === insert.id);
+  assert.equal(fileInsert.family, 'laneFile');
+  assert.equal(fileInsert.inserted, true);
+  assert.deepEqual(
+    fileInsert.controls.map((c) => c.control),
+    ['replace', 'level'],
+  );
+  assert.equal(fileInsert.controls.find((c) => c.control === 'level').display, 'db');
+  assert.equal(fileInsert.args.loop, 1);
 });
 
 test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {

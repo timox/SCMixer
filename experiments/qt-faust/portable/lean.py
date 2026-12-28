@@ -65,7 +65,12 @@ def narrow(graph):
                     narrowed += 1
     if narrowed:
         # The definitions no step uses any more would be compiled for nothing.
-        used = sorted({op["def"] for lane in graph["lanes"] for op in lane["ops"] if "def" in op})
+        used = {op["def"] for lane in graph["lanes"] for op in lane["ops"] if "def" in op}
+        # File decoding uses the canonical preparation DSP through its factory,
+        # not op.def. Preserve that required dependency when pruning bands.
+        if any(defs[i]["name"].startswith(("scmixer.file-player.", "scmixer.file-source.")) for i in used):
+            used.update(i for i,d in enumerate(defs) if d["name"]=="scmixer.file-preparation")
+        used = sorted(used)
         graph["defs"] = [defs[i] for i in used]
         for lane in graph["lanes"]:
             for op in lane["ops"]:
