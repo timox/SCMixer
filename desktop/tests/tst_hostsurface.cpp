@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../../experiments/qt-faust/portable/MixerSurface.h"
 #include <QtTest>
+#include <limits>
 
 namespace {
 QJsonObject fixture(const char *name)
@@ -34,7 +35,12 @@ private slots:
         const auto graph = model["portable"].toObject();
         const auto layout = model["maquette"]["layout"].toObject();
         Mixer::ValueStore store(graph);
-        Mixer::Surface surface([] {}, optionsFor(graph, layout, model["portableEq"].toObject(), store));
+        auto options = optionsFor(graph, layout, model["portableEq"].toObject(), store);
+        bool connected = true;
+        options.bind = [&, bind = options.bind](const QString &key) {
+            return connected ? bind(key) : nullptr;
+        };
+        Mixer::Surface surface([] {}, options);
         QVERIFY(surface.coversControls());
         const auto laneId = graph["lanes"].toArray().at(0)["id"].toString();
         const auto key = Mixer::valueKey(laneId, 0, "mxVar0");
@@ -47,7 +53,8 @@ private slots:
         surface.valuesEdited = [&edits](const QStringList &keys) {
             edits.append(keys);
         };
-        QVERIFY(surface.observeHostValues({{key, -12.f}}));
+        QString error;
+        QVERIFY2(surface.observeHostValues({{key, -12.f}}, error), qPrintable(error));
         QCOMPARE(knob->value(), -12.);
         QCOMPARE(store.bind(key)->load(), -12.f);
         QVERIFY(edits.isEmpty());
@@ -55,9 +62,18 @@ private slots:
         QCOMPARE(store.bind(key)->load(), -6.f);
         QCOMPARE(edits, QList<QStringList>{QStringList{key}});
         // A bad event must not partially apply another valid value from the batch.
-        QVERIFY(!surface.observeHostValues({{key, -18.f}, {"unknown", 1.f}}));
+        QVERIFY(!surface.observeHostValues({{key, -18.f}, {"unknown", 1.f}}, error));
+        QVERIFY(error.contains("unknown"));
+        QVERIFY(!surface.observeHostValues({{key, std::numeric_limits<float>::quiet_NaN()}}, error));
+        QVERIFY(error.contains(key) && error.contains("non finie"));
+        connected = false;
+        QVERIFY(!surface.observeHostValues({{key, -15.f}}, error));
+        QVERIFY(error.contains(key) && error.contains("Liaison DSP"));
+        connected = true;
         QCOMPARE(knob->value(), -6.);
         QCOMPARE(store.bind(key)->load(), -6.f);
+        QVERIFY(surface.observeHostValues({{key, -6.f}}, error));
+        QVERIFY(error.isEmpty());
         QCOMPARE(edits.size(), 1);
     }
 
@@ -66,8 +82,8 @@ private slots:
         const auto model = fixture("portable-model.json");
         const auto original = model["portable"].toObject();
         QJsonObject eq;
-        for (const auto &row : original["lanes"].toArray())
-            for (const auto &op : row["ops"].toArray())
+        for (const QJsonValue row : original["lanes"].toArray())
+            for (const QJsonValue op : row["ops"].toArray())
                 if (op["family"] == "output.eq") {
                     eq = op.toObject();
                     break;
@@ -92,7 +108,8 @@ private slots:
             ++edits;
         };
         // Raise the lower crossover above the previous upper crossover, but below the new one.
-        QVERIFY(surface.observeHostValues({{low, 6000.f}, {high, 8000.f}}));
+        QString error;
+        QVERIFY2(surface.observeHostValues({{low, 6000.f}, {high, 8000.f}}, error), qPrintable(error));
         QCOMPARE(editor->state().number("lowMidFreq"), 6000.);
         QCOMPARE(editor->state().number("midHighFreq"), 8000.);
         QCOMPARE(store.bind(low)->load(), 6000.f);

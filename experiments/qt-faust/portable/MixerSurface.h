@@ -1909,19 +1909,34 @@ public:
     // Called on the GUI thread with a batch of confirmed host values in DSP units (not knob travel).
     // The existing store is the destination; this is a display update, never a new edit/automation gesture.
     // Resolve the whole batch before writing it. A frozen, unknown or non-finite value is an error.
-    bool observeHostValues(const QHash<QString, float> &changes)
+    [[nodiscard]] bool observeHostValues(const QHash<QString, float> &changes, QString &error)
     {
-        if (!options.graph.contains("host") || !options.bind)
+        error.clear();
+        if (!options.graph.contains("host")) {
+            error = QObject::tr("La surface ne possède pas de bus hôte.");
             return false;
+        }
+        if (!options.bind) {
+            error = QObject::tr("La surface ne dispose pas de liaison aux valeurs DSP.");
+            return false;
+        }
         QList<QPair<const Binding *, std::atomic<float> *>> targets;
         for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
             const auto found = std::find_if(bindings.cbegin(), bindings.cend(),
                                             [&it](const Binding &binding) { return binding.key == it.key(); });
-            if (found == bindings.cend() || !std::isfinite(it.value()))
+            if (found == bindings.cend()) {
+                error = QObject::tr("Réglage hôte inconnu ou figé (%1).").arg(it.key());
                 return false;
+            }
+            if (!std::isfinite(it.value())) {
+                error = QObject::tr("Valeur hôte non finie pour le réglage %1.").arg(it.key());
+                return false;
+            }
             auto *target = options.bind(it.key());
-            if (!target)
+            if (!target) {
+                error = QObject::tr("Liaison DSP absente pour le réglage %1.").arg(it.key());
                 return false;
+            }
             if (target->load() != it.value())
                 targets.append({&*found, target});
         }
