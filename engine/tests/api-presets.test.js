@@ -1491,6 +1491,38 @@ test('VST3 : le compresseur natif déclare un seul bus auxiliaire, sans entrée 
   assert.equal(defs.length, 1);
 });
 
+test('VST3 : égaliseur stéréo de la bibliothèque, deux instances du même éditeur de courbe', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const effect = (await h.call('GET', '/api/parameters')).body.output.eq.vst3Effect;
+  const request = {
+    name: 'Égalisation',
+    template: 'vst3',
+    width: effect.width,
+    effects: [effect.variantId, effect.variantId],
+  };
+  const mono = await h.call('POST', '/api/presets', { ...request, width: 1 });
+  assert.equal(mono.status, 400);
+  assert.match(mono.body.error.message, /nécessite un bus stéréo/);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201);
+  const model = await h.call('GET', '/api/models/' + created.body.id);
+  assert.equal(model.status, 200);
+  const {
+    defs,
+    lanes: [lane],
+  } = model.body.portable;
+  assert.equal(defs.length, 1);
+  assert.equal(defs[0].name, 'mx_output_eq');
+  assert.equal(new Set(lane.ops.map((op) => op.id)).size, 2);
+  for (const op of lane.ops) {
+    assert.equal(op.family, 'output.eq');
+    assert.equal(op.def, 0);
+    assert.ok(op.controls.some(({ control }) => control === 'eqBand1HighPass'));
+    assert.equal(op.inserted, undefined);
+  }
+});
+
 test('VST3 : compression parallèle et contrôles de branches dans la maquette', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());

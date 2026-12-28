@@ -1596,7 +1596,8 @@ private:
             auto choice = new QToolButton;
             const auto outputId = lane(editorLane[i])["outputId"].toString();
             choice->setObjectName("eq-choose-" + (outputId.isEmpty() ? QString::number(i) : outputId));
-            choice->setText(stripName(editorLane[i]));
+            const QString name = stripName(editorLane[i]);
+            choice->setText(outputId.isEmpty() && editors.size() > 1 ? QString("%1 · %2").arg(name).arg(i + 1) : name);
             choice->setCheckable(true);
             choice->setChecked(!i);
             eqChoice->addButton(choice, i);
@@ -1789,7 +1790,9 @@ public:
             if (pages[tab]->count() == 1)
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));
         if (eqPage)
-            tabs->addTab(eqPage, QObject::tr("Égaliseur des sorties"));
+            tabs->addTab(eqPage,
+                         options.graph["host"].isObject() ? QObject::tr("Égaliseur")
+                                                          : QObject::tr("Égaliseur des sorties"));
         // Every lane has its own tab: Mixeur would be empty. Its rank stays, the other tabs keep their numbers.
         if (pages[0]->count() == 1 && !tabNames.isEmpty()) {
             tabs->setTabVisible(0, false);

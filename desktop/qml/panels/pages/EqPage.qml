@@ -6,13 +6,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../../controls"
 import "../../graphs"
+import ".."
 import SCMixer.Theme
 
 // EQ 3 bandes (source ou sortie) et points (une bande par point, nombre fixé par le moteur) : réponse totale
 // (trait épais) et réponse de chaque bande, repère par bande avec fréquence et gain en dB ; page d'étape à deux
 // colonnes (StagePage) : la courbe à gauche, à droite un groupe de réglages par bande, puis les réglages communs.
 // Sur la courbe : double-clic pour poser un point, glisser pour le déplacer, molette pour sa largeur ou son Q,
-// clic droit (ou touche Menu) pour son menu contextuel : forme, pente, largeur ou Q, gain, retrait.
+// clic droit pour ajouter un point ou ouvrir les réglages de celui qui est déjà placé.
 Item {
     id: page
     StageResponse {
@@ -21,9 +22,15 @@ Item {
         stage: page.stage
         count: 160
         settings: [page.value, page.sampleRate]
-        active: page.visible
+        active: page.visible && !page.insertedStep
     }
     property var chainSettings: ({})
+    property bool insertedStep: false
+    property bool stepBypass: false
+    readonly property var insertedResponse: insertedStep && visible && curves && sampleRate > 0
+        ? curves.evaluate("eqResponse", [Object.assign({}, value, {bypass: stepBypass || value.bypass}), sampleRate, confirmedCurve.count])
+        : []
+
     required property string stage
     property var dspLibrary: null
     property var dspTarget: null
@@ -77,7 +84,7 @@ Item {
         stage: ""
         count: 160
         settings: [page.value, page.sampleRate, page.chainSettings]
-        active: page.visible && page.sampleRate > 0
+        active: page.visible && !page.insertedStep && page.sampleRate > 0
         wholeChain: true
     }
     StageResponse {
@@ -86,7 +93,7 @@ Item {
         stage: ""
         count: 160
         settings: page.sampleRate
-        active: page.visible && page.sampleRate > 0 && Object.keys(page.chainPreviewOverrides).length > 0
+        active: page.visible && !page.insertedStep && page.sampleRate > 0 && Object.keys(page.chainPreviewOverrides).length > 0
         wholeChain: true
         previewOverrides: page.chainPreviewOverrides
     }
@@ -96,7 +103,7 @@ Item {
         stage: page.stage
         count: 160
         settings: page.sampleRate
-        active: page.visible && !!page.dragging
+        active: page.visible && !page.insertedStep && !!page.dragging
         previewOverrides: page.chainPreviewOverrides
     }
     function reveal(item) { return body.reveal(item) }
@@ -125,9 +132,12 @@ Item {
             .map(key => band + key);
     }
     // Une forme à la fois : tous les sélecteurs partent ensemble, celui de la forme choisie à true.
+    function setShapeFields(change, band, index) {
+        shapes.forEach((shape, i) => { if (shape.key !== "") change[band + shape.key] = i === index; });
+    }
     function setShape(band, index) {
         const change = {};
-        shapes.forEach((shape, i) => { if (shape.key !== "") change[band + shape.key] = i === index; });
+        setShapeFields(change, band, index);
         dspTarget?.setFields(stage, change);
     }
     function clampTo(descriptor, number) {
@@ -141,6 +151,7 @@ Item {
             if (place) {
                 next[band + "Freq"] = clampTo(field(band + "Freq"), place.hz);
                 next[band + "Gain"] = clampTo(field(band + "Gain"), place.db);
+                setShapeFields(next, band, place.shape);
             }
             selectedBand = band;
         }
@@ -148,8 +159,8 @@ Item {
         dspTarget?.setFields(stage, next);
     }
     readonly property string freeBand: extraBands.find(band => !value[band + "Enabled"]) || ""
-    function addPointAt(hz, db) {
-        if (freeBand !== "") setBand(freeBand, true, { hz: hz, db: db });
+    function addPointAt(hz, db, shape = 0) {
+        if (freeBand !== "") setBand(freeBand, true, { hz, db, shape });
     }
     // Molette : largeur (octaves) ou Q multipliés par 2^(1/8) par cran, dans la plage du moteur.
     function nudgeWidth(band, steps) {
@@ -212,12 +223,12 @@ Item {
                     gridDb: page.span > 12 ? 6 : 3
                     emptyText: page.sampleRate > 0 ? "" : "Fréquence d'échantillonnage inconnue (moteur arrêté)"
                     series: {
-                        var confirmed = confirmedCurve.rows;
+                        const confirmed = page.insertedStep ? page.insertedResponse : confirmedCurve.rows;
                         var list = [
                             { points: confirmed, key: "low", color: Theme.bandLow, width: 1.5, dashed: true },
                             { points: confirmed, key: "mid", color: Theme.bandMid, width: 1.5, dashed: true },
                             { points: confirmed, key: "high", color: Theme.bandHigh, width: 1.5, dashed: true },
-                            { points: measured.rows, key: "mid", color: Theme.textPrimary, width: 2.5 }
+                            { points: page.insertedStep ? confirmed : measured.rows, key: page.insertedStep ? "db" : "mid", color: Theme.textPrimary, width: 2.5 }
                         ];
                         page.activeBands.forEach(function (band) {
                             list.push({ points: confirmed, key: band, color: Theme.warn, width: 1 });
@@ -235,8 +246,17 @@ Item {
                         x: responseGraph.padLeft; y: 8
                         width: responseGraph.plotW; height: responseGraph.plotH
                         enabled: !!page.client && page.freeBand !== "" && page.sampleRate > 0
-                        acceptedButtons: Qt.LeftButton
-                        onDoubleClicked: event => page.addPointAt(responseGraph.frequencyAt(x + event.x), responseGraph.dbAt(y + event.y))
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: event => {
+                            if (event.button !== Qt.RightButton) return;
+                            addPointMenu.hz = responseGraph.frequencyAt(x + event.x);
+                            addPointMenu.db = responseGraph.dbAt(y + event.y);
+                            addPointMenu.popup(responseGraph, x + event.x, y + event.y);
+                        }
+                        onDoubleClicked: event => {
+                            if (event.button === Qt.LeftButton)
+                                page.addPointAt(responseGraph.frequencyAt(x + event.x), responseGraph.dbAt(y + event.y));
+                        }
                     }
                     Repeater {
                         model: page.activeBands
@@ -365,7 +385,9 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: measured.error || measuredPreview.error || qsTr("Traits épais · chaîne mesurée, centre et côtés. Traits fins · contributions théoriques des bandes de l’égaliseur.")
+                    text: page.insertedStep
+                        ? qsTr("Trait épais · réponse de l’égaliseur. Traits fins · réponse des bandes.")
+                        : measured.error || measuredPreview.error || qsTr("Traits épais · chaîne mesurée, centre et côtés. Traits fins · contributions théoriques des bandes de l’égaliseur.")
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontSmall
                 }
@@ -481,12 +503,30 @@ Item {
             value: page.value
             descriptors: page.descriptors
             dspView: eqDsp
-            keys: ["bypass", "rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
+            readonly property var commonKeys: ["rangeDb", "lowMidFreq", "midHighFreq", "controlLag"]
+            keys: page.insertedStep ? commonKeys : ["bypass"].concat(commonKeys)
             hideState: true
             filter: body.filterText
-            resettable: true
+            resettable: !page.insertedStep
             resetHint: qsTr("Réinitialiser les bandes et les réglages communs de l’égaliseur")
             docs: page.docs
+        }
+    }
+    LaneMapMenu {
+        id: addPointMenu
+        objectName: "eq-add-point-menu"
+        property real hz: 0
+        property real db: 0
+        Instantiator {
+            model: page.shapes
+            delegate: LaneMapMenuItem {
+                required property int index
+                required property var modelData
+                text: modelData.label
+                onTriggered: page.addPointAt(addPointMenu.hz, addPointMenu.db, index)
+            }
+            onObjectAdded: (index, object) => addPointMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => addPointMenu.removeItem(object)
         }
     }
     Popup {

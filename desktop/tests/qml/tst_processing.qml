@@ -848,6 +848,41 @@ Rectangle {
             } finally { targets.change=null; root.standalone = true }
         }
 
+        function test_insertedEqualizerUsesTheGraph() {
+            const settings = {};
+            parametersFixture.source.eq.fields.forEach(field => settings[field.key] = field["default"]);
+            const step = {id:"inserted-eq",stage:"eq",type:"processing",custom:true,bypass:false,
+                settings:Object.assign(settings,{inserted:true})};
+            targets.laneData = [{id:"music",kind:"source",sourceId:"src-1",name:"Musique",width:2,steps:[step],revision:1}];
+            targets.change = null;
+            openMap();
+            const view = laneView();
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1);
+                view.runtime = {sampleRateActual:48000};
+                view.openLane("music");
+                view.openSheet(view.rowOf("music"), step);
+                tryVerify(() => !!child(view,"lane-equalizer-controls")?.visible);
+                const eq = child(view,"lane-equalizer-controls");
+                const graph = child(eq,"graph-eq");
+                tryVerify(() => graph.series[3]?.points.length === 160);
+                verify(!child(view,"lane-custom-controls"));
+                const area = child(graph,"graph-eq-add-point");
+                mouseClick(area, area.width * .6, area.height * .25, Qt.RightButton);
+                const menu = child(eq,"eq-add-point-menu");
+                tryVerify(() => menu.visible);
+                compare(targets.change,null);
+                menu.itemAt(3).triggered();
+                menu.close();
+                tryVerify(() => !!targets.change);
+                compare(targets.change.step, step.id);
+                compare(targets.change.fields.settings.band1Enabled, true);
+                compare(targets.change.fields.settings.band1HighPass, true);
+                compare(targets.change.fields.settings.band1LowPass, false);
+                targets.change.done(null,"Refus de test");
+            } finally { targets.change = null; root.standalone = true; }
+        }
+
         function test_customMultibandInStereoBranch() {
             const split = {id:"pair-split",type:"splitter",mode:"pairs",pairGain:"unity",bands:[
                 {laneId:"pair-a",fromHz:0,toHz:24000}, {laneId:"pair-b",fromHz:0,toHz:24000}]}

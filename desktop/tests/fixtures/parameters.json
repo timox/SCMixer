@@ -33641,6 +33641,11 @@
             "doc": "Lag"
           }
         ]
+      },
+      "vst3Effect": {
+        "variantId": "output.eq",
+        "name": "Égaliseur paramétrique",
+        "width": 2
       }
     },
     "infraHpf": {

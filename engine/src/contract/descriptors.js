@@ -3,6 +3,7 @@ import { scDspSheets } from './sc-dsp.js';
 import { nativeFaustSheets } from './faust-dsp.js';
 import { controlKey } from './variant-controls.js';
 import {
+  HOST_EQUALIZER,
   HOST_SIDECHAIN,
   BeatCue,
   BeatBpm,
@@ -993,6 +994,11 @@ CATALOG.sections = [
   { label: 'Moteur', scope: 'synthdef', path: ['internalSynthDefs'] },
 ];
 CATALOG.output.eq.extraBands = EQ_EXTRA_BANDS;
+CATALOG.output.eq.vst3Effect = {
+  variantId: HOST_EQUALIZER.id,
+  name: 'Égaliseur paramétrique',
+  width: HOST_EQUALIZER.width,
+};
 const fixedStages = fixedStageImplementations(EQ_EXTRA_BANDS, CROSSOVER_CASCADES);
 for (const [scope, entries] of Object.entries(fixedStages)) {
   for (const [name, implementation] of Object.entries(entries)) {
