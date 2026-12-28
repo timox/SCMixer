@@ -324,7 +324,7 @@ class Surface : public QWidget
     QSet<QString> bound, expected;
     bool duplicate = false, missing = false;
     QList<EqEditor *> editors;
-    QList<int> editorLane;
+    QList<QPair<int, int>> editorLocation;
     QList<BusEqControls *> eqBindings;
     QStackedWidget *eqStack = nullptr;
     QWidget *eqPage = nullptr;
@@ -1113,7 +1113,7 @@ private:
             for (const auto &refresh : std::as_const(refreshes[strip]))
                 refresh();
             for (int i = 0; i < editors.size(); ++i)
-                if (editorLane[i] == strip)
+                if (editorLocation[i].first == strip)
                     editors[i]->reset();
             notifyEdited(keys);
         });
@@ -1189,7 +1189,7 @@ private:
             editor->apply(tried);
         }
         editors.append(editor);
-        editorLane.append(strip);
+        editorLocation.append({strip, index});
         for (const QJsonValue item : op["controls"].toArray()) {
             const auto name = item["control"].toString();
             const auto field = name.mid(2, 1).toLower() + name.mid(3);
@@ -1236,8 +1236,8 @@ private:
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
         preview->setProperty("portableDsp", "output.eq");
         claim(preview, strip, previewKey);
-        editor->changed = [preview, this, id, index](const QStringList &fields) {
-            preview->update();
+        editor->updated = [preview] { preview->update(); };
+        editor->changed = [this, id, index](const QStringList &fields) {
             QStringList keys;
             for (const auto &field : fields)
                 keys << valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1));
@@ -1682,9 +1682,9 @@ private:
         eqStack = new QStackedWidget;
         for (int i = 0; i < editors.size(); ++i) {
             auto choice = new QToolButton;
-            const auto outputId = lane(editorLane[i])["outputId"].toString();
+            const auto outputId = lane(editorLocation[i].first)["outputId"].toString();
             choice->setObjectName("eq-choose-" + (outputId.isEmpty() ? QString::number(i) : outputId));
-            const QString name = stripName(editorLane[i]);
+            const QString name = stripName(editorLocation[i].first);
             choice->setText(outputId.isEmpty() && editors.size() > 1 ? QString("%1 · %2").arg(name).arg(i + 1) : name);
             choice->setCheckable(true);
             choice->setChecked(!i);
@@ -1906,6 +1906,55 @@ public:
     // Panel of the controllers, or null (see Options::control).
     ControlPanel *controlPanel() const { return controllers; }
     const QList<Binding> &controlBindings() const { return bindings; }
+    // Called on the GUI thread with a batch of confirmed host values in DSP units (not knob travel).
+    // The existing store is the destination; this is a display update, never a new edit/automation gesture.
+    // Resolve the whole batch before writing it. A frozen, unknown or non-finite value is an error.
+    bool observeHostValues(const QHash<QString, float> &changes)
+    {
+        if (!options.graph.contains("host") || !options.bind)
+            return false;
+        QList<QPair<const Binding *, std::atomic<float> *>> targets;
+        for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+            const auto found = std::find_if(bindings.cbegin(), bindings.cend(),
+                                            [&it](const Binding &binding) { return binding.key == it.key(); });
+            if (found == bindings.cend() || !std::isfinite(it.value()))
+                return false;
+            auto *target = options.bind(it.key());
+            if (!target)
+                return false;
+            if (target->load() != it.value())
+                targets.append({&*found, target});
+        }
+        if (targets.isEmpty())
+            return true;
+        QSet<QString> changed;
+        for (const auto &[binding, target] : targets) {
+            target->store(changes.value(binding->key));
+            changed.insert(binding->key);
+        }
+        // A host may automate several fields of one equalizer together. Observe them in one operation:
+        // the MIDI/OSC apply/refresh path is a user edit and may reject or write a value.
+        for (int i = 0; i < editors.size(); ++i) {
+            const auto [strip, op] = editorLocation[i];
+            const auto prefix = valueKey(laneId(strip), op, {});
+            QJsonObject fields;
+            const auto contract = editors[i]->state().contract["controls"].toObject();
+            for (auto it = contract.constBegin(); it != contract.constEnd(); ++it) {
+                const auto key = prefix + "eq" + it.key().left(1).toUpper() + it.key().mid(1);
+                if (changed.remove(key)) {
+                    const float v = changes.value(key);
+                    fields[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(v != 0)
+                                                                               : QJsonValue(double(v));
+                }
+            }
+            if (!fields.isEmpty())
+                editors[i]->observe(fields);
+        }
+        for (const auto &[binding, target] : targets)
+            if (changed.contains(binding->key))
+                binding->refresh();
+        return true;
+    }
     // Told when the bounds of a control changed: its table for the controllers is no longer the same.
     std::function<void(const QString &)> rescaled;
     std::function<void(const QStringList &)> valuesEdited;
