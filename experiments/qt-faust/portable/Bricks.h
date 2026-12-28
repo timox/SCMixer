@@ -1282,20 +1282,21 @@ public:
     }
 };
 
-// Stereo level meter with peak hold and clip counter. A click on the counter clears it.
+// Levels, maxima of levels or measured global peaks, with a counter of reports above full scale.
 class Meter : public QWidget
 {
 public:
-    enum Style { Bars, Leds, Needle, Numeric };
+    enum Style { Bars, Leds, Needle, Numeric, Peak };
     static Style styleOf(const QString &name)
     {
-        return name == "leds" ? Leds : name == "needle" ? Needle : name == "numeric" ? Numeric : Bars;
+        return name == "leds" ? Leds : name == "needle" ? Needle : name == "numeric" ? Numeric : name == "peak" ? Peak : Bars;
     }
 
 private:
     Colors colors;
     Style style;
     double level[2]{}, held[2]{};
+    double sample = -1, interSample = -1;
     int hold[2]{}, clips = 0;
     static constexpr int marks[]{0, -6, -12, -24, -36, -48, -60};
     static double unit(double db) { return std::clamp((db + 60) / 60, 0., 1.); }
@@ -1409,17 +1410,19 @@ private:
             p.drawText(face.adjusted(4, 2, -4, -2), Qt::AlignLeft | Qt::AlignTop, c ? tr("D") : tr("G"));
         }
     }
-    // The existing level and held-peak states, expressed in dBFS.
-    // No new measurement, averaging or hold counter.
+    static QString display(double value)
+    {
+        if (!std::isfinite(value) || value < 0)
+            return QStringLiteral("—");
+        if (value == 0)
+            return QStringLiteral("−∞");
+        if (value < 1e-6)
+            return QStringLiteral("≤−120");
+        return QString::number(decibels(value), 'f', 1);
+    }
+    // Levels and maxima of these levels (not per-channel sample peaks).
     void paintNumbers(QPainter &p, const QRect &area)
     {
-        const auto display = [](double value) {
-            if (value <= 0)
-                return QStringLiteral("−∞");
-            if (value < 1e-6)
-                return QStringLiteral("≤−120");
-            return QString::number(decibels(value), 'f', 1);
-        };
         const QRect face = area.adjusted(2, 2, -2, -2);
         if (face.width() <= 0 || face.height() <= 0)
             return;
@@ -1438,7 +1441,7 @@ private:
         p.setPen(colors.muted);
         p.drawText(cell(0, 0), Qt::AlignCenter, tr("dBFS"));
         p.drawText(cell(1, 0), Qt::AlignCenter, tr("Niveau"));
-        p.drawText(cell(2, 0), Qt::AlignCenter, tr("Crête"));
+        p.drawText(cell(2, 0), Qt::AlignCenter, tr("Max."));
         for (int c = 0; c < 2; ++c) {
             p.setPen(colors.muted);
             p.drawText(cell(0, c + 1), Qt::AlignCenter, c ? tr("D") : tr("G"));
@@ -1454,6 +1457,34 @@ private:
         }
         p.restore();
     }
+    // Two global peak values already reported by the same probe frame. No new audio measurement.
+    void paintPeaks(QPainter &p, const QRect &area)
+    {
+        const QRect face = area.adjusted(2, 2, -2, -2);
+        if (face.width() <= 0 || face.height() <= 0)
+            return;
+        p.save();
+        p.setClipRect(face);
+        p.fillRect(face, colors.inset);
+        const auto font = small();
+        const int row = face.height() / 2;
+        const int figures = std::min(face.width() / 2, 54);
+        const auto draw = [&](int i, const QString &label, double value) {
+            const QRect line(face.left() + 3, face.top() + i * row, face.width() - 6, row);
+            p.setFont(font);
+            p.setPen(colors.muted);
+            p.drawText(line.adjusted(0, 0, -figures, 0), Qt::AlignLeft | Qt::AlignVCenter, label);
+            auto digits = font;
+            digits.setStyleHint(QFont::Monospace);
+            digits.setBold(true);
+            p.setFont(digits);
+            p.setPen(value < 0 ? colors.muted : value >= 1 ? colors.danger : colors.text);
+            p.drawText(line.adjusted(line.width() - figures, 0, 0, 0), Qt::AlignRight | Qt::AlignVCenter, display(value));
+        };
+        draw(0, tr("Crête dBFS"), sample);
+        draw(1, tr("Estim. dBTP"), interSample);
+        p.restore();
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -1461,7 +1492,9 @@ private:
         const auto foot = counter();
         const QRect area
             = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
-        if (style == Numeric)
+        if (style == Peak)
+            paintPeaks(p, area);
+        else if (style == Numeric)
             paintNumbers(p, area);
         else if (style == Needle)
             paintNeedles(p, area);
@@ -1477,10 +1510,10 @@ private:
             update();
         }
     }
-    QSize sizeHint() const override { return style == Numeric ? QSize(156, 80) : QSize(52, 160); }
+    QSize sizeHint() const override { return style == Peak ? QSize(180, 68) : style == Numeric ? QSize(156, 80) : QSize(52, 160); }
     QSize minimumSizeHint() const override
     {
-        return style == Numeric ? QSize(128, 62) : style == Needle ? QSize(72, 72) : QSize(18, 24);
+        return style == Peak ? QSize(160, 62) : style == Numeric ? QSize(128, 62) : style == Needle ? QSize(72, 72) : QSize(18, 24);
     }
 
 public:
@@ -1489,22 +1522,29 @@ public:
         , style(drawn)
     {
         setObjectName("brick-meter");
-        setAccessibleName(QObject::tr("Niveaux gauche et droit"));
-        setToolTip(
-            QObject::tr("Niveaux gauche et droit, crêtes et nombre de clips. Clic sur le nombre : remise à zéro."));
+        setAccessibleName(style == Peak ? QObject::tr("Crêtes du point de mesure") : QObject::tr("Niveaux gauche et droit"));
+        setToolTip(style == Peak
+                       ? QObject::tr("Crête d’échantillon (dBFS) et estimation inter-échantillons (dBTP), sur les canaux mesurés. "
+                                     "Tiret : mesure indisponible. Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro.")
+                       : QObject::tr("Niveaux gauche et droit, maxima de ces niveaux. Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro."));
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     }
-    void feed(double left, double right, double peak)
+    void feed(const StereoProbe::Frame &frame)
     {
-        const double values[2]{left, right};
-        for (int c = 0; c < 2; ++c) {
-            level[c] = values[c];
-            if (values[c] >= held[c] || ++hold[c] > 15) {
-                held[c] = values[c];
-                hold[c] = 0;
+        if (style == Peak) {
+            sample = frame.peak;
+            interSample = frame.truePeak;
+        } else {
+            const double values[2]{frame.left, frame.right};
+            for (int c = 0; c < 2; ++c) {
+                level[c] = values[c];
+                if (values[c] >= held[c] || ++hold[c] > 15) {
+                    held[c] = values[c];
+                    hold[c] = 0;
+                }
             }
         }
-        if (peak >= 1)
+        if (frame.peak >= 1)
             ++clips;
         update();
     }
@@ -1512,9 +1552,12 @@ public:
     {
         std::fill(std::begin(level), std::end(level), 0.);
         std::fill(std::begin(held), std::end(held), 0.);
+        sample = interSample = -1;
         clips = 0;
         update();
     }
+    double samplePeak() const { return sample; }
+    double estimatedPeak() const { return interSample; }
     int clipCount() const { return clips; }
     double left() const { return level[0]; }
     Style drawnAs() const { return style; }
