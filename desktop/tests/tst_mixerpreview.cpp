@@ -2537,7 +2537,10 @@ private slots:
         // A file that cannot be read says so beside its name.
         player->fail("Fichier illisible");
         QVERIFY(!player->findChild<QLabel *>("file-error")->isHidden());
-        // The same file, back in its place, is read again.
+        // A position observation does not acknowledge the failed command.
+        player->at(0, 130, false);
+        QVERIFY(!player->findChild<QLabel *>("file-error")->isHidden());
+        player->setFile("/musique/essai.wav");
         player->at(0, 130, false);
         QVERIFY(player->findChild<QLabel *>("file-error")->isHidden());
         player->setEngine(false);
