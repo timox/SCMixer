@@ -345,9 +345,16 @@ def check_blocks(bricks, graph, tabs):
             fail(f"Titre ou couleur de {key} invalide")
     for page, table in pages.items():
         if (not re.fullmatch(r"[0-9]|1[0-9]|2[0-4]", page) or int(page) > len(tabs) or type(table) is not dict
-                or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "elements"}
+                or set(table) - {"columns", "cells", "rowHeights", "columnWidths", "spans", "elements", "selector"}
                 or not valid_table(table, keys, 24, 1023, 1200)):
             fail(f"Tableau de l’onglet {page} invalide")
+        if "selector" in table:
+            selector = table["selector"]
+            if (type(selector) is not list or len(selector) < 2
+                    or any(type(key) is not str or key not in keys
+                           or blocks.get(key.split(".")[0], {}).get("tab", 0) != int(page) for key in selector)
+                    or len(set(selector)) != len(selector)):
+                fail(f"Sélecteur de tranches invalide dans l’onglet {page}")
         check_elements(table, graph, True)
         spans = table.get("spans", {})
         if type(spans) is not dict or any(key not in keys or type(span) is not list or len(span) != 2

@@ -1482,6 +1482,11 @@ private:
                 restore(bandGainKey(id, bands.at(b).toObject()));
                 bandColumn(b, home)->layout()->addWidget(options.frozen("band", {"band.level"}));
             }
+        const auto selector = bricks["pages"][QString::number(home)]["selector"].toArray();
+        // An explicitly placed view can be empty (all its controls have been moved or frozen).
+        for (int b = 0; b < bands.size(); ++b)
+            if (selector.contains(blockKey(lanes, strip, b)))
+                bandColumn(b, home);
         naming.rank = naming.total = 1;
         naming.band.clear();
         naming.step = faderStep;
@@ -1505,7 +1510,7 @@ private:
         if (!alone && points.contains(-1))
             probe(stack, strip);
         // Everything of the lane stands elsewhere: no empty column.
-        if (!box->layout()->count()) {
+        if (!box->layout()->count() && !selector.contains(blockKey(lanes, strip))) {
             titles[strip].removeOne(box);
             delete box;
             return;
@@ -1534,13 +1539,55 @@ private:
         }
         layout->addStretch();
     }
+    // A selector owns only the presentation. Move the actual columns, with their original widgets and bindings,
+    // into the Qt stack; the current tab index is the only selection state.
+    void arrangeSelector(int tab, QList<QGroupBox *> &boxes, const QJsonArray &members)
+    {
+        if (members.isEmpty())
+            return;
+        QList<QGroupBox *> selected;
+        for (const auto &member : members) {
+            const auto key = member.toString();
+            const auto found = std::find_if(boxes.begin(), boxes.end(), [&](const QGroupBox *box) {
+                return box->property("blockKey").toString() == key;
+            });
+            if (found == boxes.end() || selected.contains(*found))
+                throw std::runtime_error("Sélecteur de tranches : bloc absent ou répété : " + key.toStdString());
+            selected << *found;
+        }
+        auto *group = new QGroupBox(QObject::tr("Tranches"));
+        group->setObjectName("mixer-view-selector");
+        group->setProperty("viewAnchor", members.first().toString());
+        auto *layout = new QVBoxLayout(group);
+        auto *choice = new QTabBar(group);
+        choice->setObjectName("mixer-view-choice");
+        choice->setAccessibleName(QObject::tr("Tranche affichée"));
+        choice->setExpanding(false);
+        choice->setUsesScrollButtons(true);
+        choice->setElideMode(Qt::ElideRight);
+        auto *stack = new QStackedWidget(group);
+        stack->setObjectName("mixer-view-stack");
+        const int at = boxes.indexOf(selected.first());
+        boxes.insert(at, group);
+        for (auto *box : selected) {
+            boxes.removeOne(box);
+            pages[tab]->removeWidget(box);
+            const int index = choice->addTab(box->title());
+            choice->setTabToolTip(index, box->title());
+            stack->addWidget(box);
+        }
+        connect(choice, &QTabBar::currentChanged, stack, &QStackedWidget::setCurrentIndex);
+        layout->addWidget(choice);
+        layout->addWidget(stack);
+    }
     // A page whose table was laid out in the maquette. Its blocks leave the single row for the cells they were given.
     void arrange(int tab)
     {
         const auto chosen = bricks["pages"][QString::number(tab)].toObject();
-        const auto boxes = blocksOf(tab);
+        auto boxes = blocksOf(tab);
         for (auto *box : boxes)
             arrangeStack(box);
+        arrangeSelector(tab, boxes, chosen["selector"].toArray());
         // Without a lane, a page can still hold its captions.
         if (chosen.isEmpty() || (boxes.isEmpty() && chosen["elements"].toObject().isEmpty()))
             return;
@@ -1549,7 +1596,7 @@ private:
         QList<QSize> spans;
         QList<int> pins;
         for (const auto *box : boxes) {
-            const auto key = box->property("blockKey").toString();
+            const auto key = pageBlockKey(box);
             const auto span = spanOf[key].toArray();
             spans << QSize(std::max(1, span.at(0).toInt()), std::max(1, span.at(1).toInt()));
             pins << table.cells[key].toInt(-1);
@@ -1844,8 +1891,14 @@ public:
     int configurationTab() const { return configured; }
     ~Surface() override { qDeleteAll(eqBindings); }
     int strips() const { return lanes.size(); }
-    // Strips and bands of a page, in the order of its cells.
-    QList<QGroupBox *> blocksOf(int tab) const
+    // A selector occupies the position of its first member, without giving that member a second identity.
+    static QString pageBlockKey(const QGroupBox *box)
+    {
+        return box->objectName() == "mixer-view-selector" ? box->property("viewAnchor").toString()
+                                                          : box->property("blockKey").toString();
+    }
+    // The top-level page cells, with the selector in one cell.
+    QList<QGroupBox *> pageBlocksOf(int tab) const
     {
         QList<QGroupBox *> list;
         auto gather = [&](const QLayout *layout) {
@@ -1858,6 +1911,40 @@ public:
             if (const auto *ground = page->findChild<QWidget *>("mixer-table"))
                 gather(ground->layout());
         return list;
+    }
+    // The real blocks for selection and binding, including the inactive (not destroyed) views.
+    QList<QGroupBox *> blocksOf(int tab) const
+    {
+        QList<QGroupBox *> list;
+        for (auto *box : pageBlocksOf(tab)) {
+            if (auto *stack = box->findChild<QStackedWidget *>("mixer-view-stack", Qt::FindDirectChildrenOnly)) {
+                for (int i = 0; i < stack->count(); ++i)
+                    list << static_cast<QGroupBox *>(stack->widget(i));
+            } else {
+                list << box;
+            }
+        }
+        return list;
+    }
+    QString selectedView(int tab) const
+    {
+        const auto *page = tabs->widget(tab);
+        const auto *stack = page ? page->findChild<QStackedWidget *>("mixer-view-stack") : nullptr;
+        return stack && stack->currentWidget() ? stack->currentWidget()->property("blockKey").toString() : QString();
+    }
+    void selectView(int tab, const QString &key)
+    {
+        auto *page = tabs->widget(tab);
+        auto *stack = page ? page->findChild<QStackedWidget *>("mixer-view-stack") : nullptr;
+        if (!stack)
+            return;
+        for (int i = 0; i < stack->count(); ++i)
+            if (stack->widget(i)->property("blockKey").toString() == key) {
+                stack->parentWidget()
+                    ->findChild<QTabBar *>("mixer-view-choice", Qt::FindDirectChildrenOnly)
+                    ->setCurrentIndex(i);
+                return;
+            }
     }
     QString blockName(const QString &key) const
     {

@@ -88,7 +88,8 @@ private:
             auto all = ui.value(QLatin1String(kind)).toObject();
             for (const auto &id : all.keys()) {
                 auto one = all[id].toObject();
-                for (const char *key : {"label", "color", "cells", "spans", "rowHeights", "columnWidths", "elements"})
+                for (const char *key :
+                     {"label", "color", "cells", "spans", "rowHeights", "columnWidths", "elements", "selector"})
                     drop(one, key, {});
                 drop(one, "tab", 0);
                 if (one.isEmpty())
@@ -766,6 +767,20 @@ public:
         table["elements"] = all;
         table["cells"] = placed;
     }
+    // The order of the members is the order of the views. The first member anchors the group in the page.
+    QStringList selector(int tab) const { return strings(table(pageTable(tab))["selector"]); }
+    bool setSelector(int tab, const QStringList &members)
+    {
+        if (tab < 0 || tab > tabs().size() || members.size() == 1
+            || QSet<QString>(members.begin(), members.end()).size() != members.size())
+            return false;
+        return editTable(pageTable(tab), [&](QJsonObject &table) {
+            if (members.isEmpty())
+                table.remove("selector");
+            else
+                table["selector"] = QJsonArray::fromStringList(members);
+        });
+    }
     // Back to the order of the elements, without empty line. A page goes back to `columns`, one per block.
     bool flow(const QString &id, int columns = 24)
     {
@@ -773,8 +788,12 @@ public:
             const auto captions = table["elements"].toObject();
             for (const char *field : {"cells", "rowHeights", "columnWidths"})
                 table.remove(QLatin1String(field));
-            if (isPage(id))
+            if (isPage(id)) {
+                const QJsonValue views = table["selector"];
                 table = {{"elements", captions}};
+                if (views.isArray())
+                    table["selector"] = views;
+            }
             if (isPage(id))
                 fitCaptions(table, columns);
         });
@@ -906,11 +925,19 @@ public:
             ui["dsp"] = dsp;
         });
     }
+    bool selectorContainsLane(const QString &key) const
+    {
+        for (const auto &member : selector(blockTab(key)))
+            if (member.section('.', 0, 0) == key)
+                return true;
+        return false;
+    }
     // A lane, with its bands, on another tab: Mixeur, an added one, or the next one to add.
     bool moveBlockTo(const QString &key, int tab)
     {
         auto names = tabs();
-        if (key.isEmpty() || key.contains('.') || tab < 0 || tab > names.size() + 1 || tab > maxTabs)
+        if (key.isEmpty() || key.contains('.') || tab < 0 || tab > names.size() + 1 || tab > maxTabs
+            || (tab != blockTab(key) && selectorContainsLane(key)))
             return false;
         return editUi([&](QJsonObject &ui) {
             if (tab > names.size())
