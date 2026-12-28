@@ -378,7 +378,7 @@
         "path": "examples/direct/Acid - 01 Morsure.scd",
         "originalSha256": "d57a4cc0f600903ed0591bb99e59b3755db57ae56fc5e47600c6ce98d2124da1",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -523,7 +523,7 @@
         "path": "examples/direct/Acid - 03 Trance Gate.scd",
         "originalSha256": "040850979976f4ede764611a9438c9e0f7a762deb68ec9126a6d0a02a49f413f",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -668,7 +668,7 @@
         "path": "examples/direct/Acid - 04 Repli.scd",
         "originalSha256": "a88c9569079674b5532e7af49c2b1d30ec552aeb0bd193996ce1199c1599e94d",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -813,7 +813,7 @@
         "path": "examples/direct/Acid - 05 Dub acide.scd",
         "originalSha256": "a82d43909d441e70844340a664dd10bcad05cdb3b4310e53a9722929d5a51dc5",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -958,7 +958,7 @@
         "path": "examples/direct/Acid - 11 Squelch.scd",
         "originalSha256": "e95623192780ba3bf09354caf2803a37551b5d440b9924819af478ed2a4b3bc6",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -1103,7 +1103,7 @@
         "path": "examples/direct/Acid - 13 Corde.scd",
         "originalSha256": "36dd4f81c67f2c2b6e97ce0c9b4b583f9820182ce15bc78a42d88246af664f18",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -1248,7 +1248,155 @@
         "path": "examples/direct/Acid - 14 Metal.scd",
         "originalSha256": "1fa83ff38af402afe9c8e70d41e95f2007f5f2daecf9d0cf9507c520422008b7",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
+      }
+    },
+    {
+      "id": "scvst.acid17",
+      "name": "Acid - 17 Pixels",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "bits",
+            "address": "/timoxDirect/bits",
+            "min": 2.0,
+            "max": 9.0,
+            "default": 4.0,
+            "step": 0.0007,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "cycles",
+            "address": "/timoxDirect/cycles",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 4.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 2.0,
+            "max": 24.0,
+            "default": 8.0,
+            "step": 0.0022,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "horloge",
+            "address": "/timoxDirect/horloge",
+            "min": 350.0,
+            "max": 7000.0,
+            "default": 1100.0,
+            "step": 0.665,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "profondeur",
+            "address": "/timoxDirect/profondeur",
+            "min": 0.100000001,
+            "max": 1.0,
+            "default": 0.949999988,
+            "step": 9e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ],
+        "compilerEnvironment": {
+          "FAUST_OPT": "FAUST_SIG_NO_NORM"
+        }
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 17 Pixels.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 4.0, 1.0, 12.0, 0.0011);\nctl_bits = hslider(\"bits\", 4.0, 2.0, 9.0, 0.0007);\nctl_drive = hslider(\"drive\", 8.0, 2.0, 24.0, 0.0022);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_profondeur = hslider(\"profondeur\", 0.949999988, 0.100000001, 1.0, 8.99999999e-05);\nctl_horloge = hslider(\"horloge\", 1100.0, 350.0, 7000.0, 0.665);\n\nprocess(in0, in1) = u40, u45\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_bits) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u6 = sc.a2k((u5) : \\(w_b).((1.0 - w_b)));\n    u7 = sc.a2k((u6) : \\(w_b).(sc.spow(2.0, w_b)));\n    u8 = (in0, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u9 = (u8) : \\(w_a).(sc.ntanh(w_a));\n    u10 = (u9, sc.kr2ar(u7)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n    u11 = (in1, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u12 = (u11) : \\(w_a).(sc.ntanh(w_a));\n    u13 = (u12, sc.kr2ar(u7)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n    u14 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u16 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u17 = sc.a2k((u3, u16) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u19 = sc.a2k((u18) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u20 = sc.a2k((u17, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u21 = 0.0013333333190530539;\n    u22 = sc.a2k((u21, u19) : \\(w_a, w_b).((w_a * w_b)));\n    u23 = sc.a2k((u22) : \\(w_a).((w_a / 240.0)));\n    u24 = (u23) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u25 = sc.a2k((u20) : \\(w_which).(sc.select(2, w_which, (u24, ctl_hostPhase))));\n    u26 = sc.a2k((u25, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u27 = sc.a2k((u26) : \\(w_a).((w_a * 6.2831854820251465)));\n    u28 = sc.a2k((u27) : \\(w_a).(cos(w_a)));\n    u29 = sc.a2k((u28) : \\(w_a).((w_a + 1.0)));\n    u30 = sc.a2k((u29) : \\(w_a).((w_a * 0.5)));\n    u31 = sc.a2k((u30, ctl_profondeur) : \\(w_a, w_b).((w_a * w_b)));\n    u32 = sc.a2k((u31) : \\(w_in).(sc.fadd(sc.fmul(w_in, 4.0), 1.0)));\n    u33 = sc.a2k((ctl_horloge, u32) : \\(w_a, w_b).((w_a * w_b)));\n    u34 = sc.a2k((u33) : \\(w_a).(min(w_a, 19000.0)));\n    u35 = (u34) : \\(w_freq).(sc.impulse(w_freq, 0.0));\n    u36 = (u10, u35) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n    u37 = (u36) : \\(w_a).((w_a * 1.600000023841858));\n    u38 = (u37) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u39 = (u38) : \\(w_a).(sc.ntanh(w_a));\n    u40 = (u39, sc.kr2ar(u14)) : \\(w_a, w_b).((w_a * w_b));\n    u41 = (u13, u35) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n    u42 = (u41) : \\(w_a).((w_a * 1.600000023841858));\n    u43 = (u42) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u44 = (u43) : \\(w_a).(sc.ntanh(w_a));\n    u45 = (u44, sc.kr2ar(u14)) : \\(w_a, w_b).((w_a * w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 17 Pixels.scd",
+        "originalSha256": "e23387162b338ec795cbaf7f0295e1e2d2d3dfb9393cf6dbd717d94798feb3bb",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -1393,7 +1541,7 @@
         "path": "examples/direct/Acid - 18 Hangar.scd",
         "originalSha256": "2a040c48eba9ecf137bdc1186a04761341491cf5f220d8ae3e17b774d361b190",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "cec7aeceb7ff4312583b351d9267ccfe4b4dbbdfc76923e03c19a2a0d4668da4"
+        "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
       }
     },
     {
@@ -1865,6 +2013,59 @@
       }
     },
     {
+      "id": "scvst.direct.coupe-bande",
+      "name": "Direct - Coupe-bande",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "d2cdae9e46b3983ad3cab64e73495b2202c9825d4adca096e7b82accd5e36114",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "centre",
+            "address": "/timoxDirect/centre",
+            "min": 120.0,
+            "max": 4000.0,
+            "default": 120.0,
+            "step": 0.388,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "largeur",
+            "address": "/timoxDirect/largeur",
+            "min": 0.0500000007,
+            "max": 0.600000024,
+            "default": 0.0500000007,
+            "step": 5.5e-05,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ],
+        "precision": "double"
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Coupe-bande.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_centre = hslider(\"centre\", 120.0, 120.0, 4000.0, 0.388);\nctl_largeur = hslider(\"largeur\", 0.0500000007, 0.0500000007, 0.600000024, 5.500000233e-05);\n\nprocess(in0, in1) = u3, u4\nwith {\n    u3 = (in0, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n    u4 = (in1, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Coupe-bande.scd",
+        "originalSha256": "c739e85a5b968e48dfe6e87a91fdcc6765b0e33cd5095a38e4b756be610600d2",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "d6b68c5edb6fa985b3798f8667f3328df6ad34f4f90072b8983fab7a88ba1d41"
+      }
+    },
+    {
       "id": "scvst.direct.derive-continue",
       "name": "Direct - Derive continue",
       "category": "Direct",
@@ -1955,7 +2156,9 @@
           "-ftz",
           "2"
         ],
-        "faustOpt": "FAUST_SIG_NO_NORM"
+        "compilerEnvironment": {
+          "FAUST_OPT": "FAUST_SIG_NO_NORM"
+        }
       },
       "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Diffusion.scd",
       "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_tempsMs = hslider(\"tempsMs\", 3.0, 3.0, 55.0, 0.0052);\nctl_decroissance = hslider(\"decroissance\", 0.0299999993, 0.0299999993, 0.600000024, 5.700000247e-05);\n\nprocess(in0, in1) = u4, u5\nwith {\n    u3 = sc.a2k((ctl_tempsMs) : \\(w_a).((w_a / 1000.0)));\n    u4 = (in0, u3, ctl_decroissance) : \\(w_in, w_delaytime, w_decaytime).(mxDiffuse(w_in, 0.05999999865889549, w_delaytime, w_decaytime));\n    u5 = (in1, u3, ctl_decroissance) : \\(w_in, w_delaytime, w_decaytime).(mxDiffuse(w_in, 0.05999999865889549, w_delaytime, w_decaytime));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDiffuse(x,m,t,d) = sc.allpassx(3,x,mxDelaySamples(t,m),sc.calcfb_k(t,d),m);\n",
@@ -2164,7 +2367,9 @@
           "-ftz",
           "2"
         ],
-        "faustOpt": "FAUST_SIG_NO_NORM"
+        "compilerEnvironment": {
+          "FAUST_OPT": "FAUST_SIG_NO_NORM"
+        }
       },
       "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Flanger.scd",
       "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_vitesseHz = hslider(\"vitesseHz\", 0.0500000007, 0.0500000007, 2.0, 0.00019499999993);\nctl_profondeurMs = hslider(\"profondeurMs\", 0.100000001, 0.100000001, 8.0, 0.0007899999999);\n\nprocess(in0, in1) = u11, u14\nwith {\n    u3 = sc.a2k((ctl_vitesseHz) : \\(w_freq).(sc.sinosc_kr(w_freq, 0.0)));\n    u4 = sc.a2k((ctl_profondeurMs) : \\(w_a).((w_a / 1000.0)));\n    u5 = sc.a2k((u4) : \\(w_a).((w_a - 9.999999747378752e-05)));\n    u6 = sc.a2k((u5) : \\(w_a).((w_a * 0.5)));\n    u7 = sc.a2k((u6) : \\(w_a).((w_a + 9.999999747378752e-05)));\n    u8 = sc.a2k((u3, u6, u7) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add)));\n    u9 = (in0, u8) : \\(w_in, w_delaytime).(mxDelayc(w_in, 0.009999999776482582, w_delaytime));\n    u10 = (in0, u9) : \\(w_a, w_b).((w_a + w_b));\n    u11 = (u10) : \\(w_a).((w_a * 0.5));\n    u12 = (in1, u8) : \\(w_in, w_delaytime).(mxDelayc(w_in, 0.009999999776482582, w_delaytime));\n    u13 = (in1, u12) : \\(w_a, w_b).((w_a + w_b));\n    u14 = (u13) : \\(w_a).((w_a * 0.5));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
@@ -2461,6 +2666,58 @@
       }
     },
     {
+      "id": "scvst.direct.repliement",
+      "name": "Direct - Repliement",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "e17c5c815e8367e7627156c5c2be50665d6e80c73523694d27466fa460c20ed8",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 5.0,
+            "default": 1.0,
+            "step": 0.0004,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "seuil",
+            "address": "/timoxDirect/seuil",
+            "min": 0.200000003,
+            "max": 1.0,
+            "default": 0.200000003,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Repliement.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_drive = hslider(\"drive\", 1.0, 1.0, 5.0, 0.0004);\nctl_seuil = hslider(\"seuil\", 0.200000003, 0.200000003, 1.0, 7.99999997e-05);\n\nprocess(in0, in1) = u4, u6\nwith {\n    u3 = (in0, mxProductLevel(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u4 = (u3, mxFoldLevel(ctl_seuil)) : \\(w_a, w_b).(sc.fold(w_a, 0 - w_b, w_b));\n    u5 = (in1, mxProductLevel(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (u5, mxFoldLevel(ctl_seuil)) : \\(w_a, w_b).(sc.fold(w_a, 0 - w_b, w_b));\n};\n// BinaryOpUGen::fold2_ak retains the last sum across control blocks.\nmxFoldLevel(x) = (tick ~ (_,_) : !,!,_)\nwith {\n    tick(prev,slope) = sc.fadd(start,delta),delta,start\n    with {\n        start = select2(ba.time == 0,prev,x);\n        delta = select2(ba.time % sc.blocksize == 0,slope,(x-start)/sc.blocksize);\n    };\n};\n// mul_ak_nova uses four interleaved lanes, restarting at the last target.\nmxProductLevel(x) = (tick ~ @(3))\nwith {\n    i = ba.time % sc.blocksize;\n    p = sc.pp(x);\n    s = (x-p)/sc.blocksize;\n    base = ba.selectn(4,i%4,p,sc.fadd(p,s),sc.fadd(p,2*s),sc.fadd(sc.fadd(p,2*s),s));\n    tick(prev) = select2(i<4,sc.fadd(prev,4*s),base);\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Repliement.scd",
+        "originalSha256": "1d13175d4920a864ac78222534343e1e66fac13602439ad8a2f21ecd953ffe5a",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "d6b68c5edb6fa985b3798f8667f3328df6ad34f4f90072b8983fab7a88ba1d41"
+      }
+    },
+    {
       "id": "scvst.direct.saturation-compensee",
       "name": "Direct - Saturation compensee",
       "category": "Direct",
@@ -2748,840 +3005,7 @@
         "path": "examples/direct/Acid - 02 Rafale.scd",
         "originalSha256": "7baffcab7c615318bac3782449cf8e732c600162029e4e1bc181f2174dc2295e",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.acid07",
-      "name": "Acid - 07 Miroir",
-      "category": "Acid",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "a1a14aee7b5ca1f6590f2a2d309ad4bb07a1ee6c84af4b6b94f1b03088297cef",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "bord",
-            "address": "/timoxDirect/bord",
-            "min": 0.0199999996,
-            "max": 0.349999994,
-            "default": 0.0900000036,
-            "step": 3.3e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "bpm",
-            "address": "/timoxDirect/bpm",
-            "min": 60.0,
-            "max": 220.0,
-            "default": 140.0,
-            "step": 0.016,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 1.0,
-            "max": 12.0,
-            "default": 5.0,
-            "step": 0.0011,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "filtre",
-            "address": "/timoxDirect/filtre",
-            "min": 500.0,
-            "max": 15000.0,
-            "default": 8900.0,
-            "step": 1.45,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "hostBpm",
-            "address": "/timoxDirect/hostBpm",
-            "min": 0,
-            "max": 1000,
-            "default": 0,
-            "step": 0.1,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPhase",
-            "address": "/timoxDirect/hostPhase",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPositioned",
-            "address": "/timoxDirect/hostPositioned",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "niveau",
-            "address": "/timoxDirect/niveau",
-            "min": 0.0,
-            "max": 0.800000012,
-            "default": 0.419999987,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "sync",
-            "address": "/timoxDirect/sync",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "tranches",
-            "address": "/timoxDirect/tranches",
-            "min": 4.0,
-            "max": 16.0,
-            "default": 8.0,
-            "step": 0.0012,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "vitesse",
-            "address": "/timoxDirect/vitesse",
-            "min": 0.300000012,
-            "max": 2.0,
-            "default": 1.0,
-            "step": 0.00017,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ],
-        "faustOpt": "FAUST_SIG_NO_NORM"
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 07 Miroir.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_tranches = hslider(\"tranches\", 8.0, 4.0, 16.0, 0.0012);\nctl_vitesse = hslider(\"vitesse\", 1.0, 0.300000012, 2.0, 0.0001699999988);\nctl_filtre = hslider(\"filtre\", 8900.0, 500.0, 15000.0, 1.45);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_bord = hslider(\"bord\", 0.0900000036, 0.0199999996, 0.349999994, 3.299999944e-05);\n\nprocess(in0, in1) = u40, u45\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_tranches) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_vitesse) : \\(w_b).((1.0 + w_b)));\n    u6 = sc.a2k((ctl_tranches) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u7 = sc.a2k((ctl_filtre) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u8 = sc.a2k((ctl_drive) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u9 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u11 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u12 = sc.a2k((u3, u11) : \\(w_a, w_b).((w_a * w_b)));\n    u13 = sc.a2k((u12) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u14 = sc.a2k((u13) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u15 = sc.a2k((u12, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = 0.0013333333190530539;\n    u17 = sc.a2k((u16, u14) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_a).((w_a / 240.0)));\n    u19 = (u18) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u20 = sc.a2k((u15) : \\(w_which).(sc.select(2, w_which, (u19, ctl_hostPhase))));\n    u21 = sc.a2k((u20, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u22 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u23 = sc.a2k((u22, u5) : \\(w_a, w_b).((w_a * w_b)));\n    u24 = sc.a2k((u23) : \\(w_a).((w_a * 240.0)));\n    u25 = sc.a2k((u24, u14) : \\(w_a, w_b).((w_a / w_b)));\n    u26 = sc.a2k((u25, u6) : \\(w_a, w_b).((w_a / w_b)));\n    u27 = sc.a2k((u26) : \\(w_b).((0.004999999888241291 + w_b)));\n    u28 = (in0, u27) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u29 = (u28, u7) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u30 = (in1, u27) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u31 = (u30, u7) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u32 = sc.a2k((u22) : \\(w_b).((1.0 - w_b)));\n    u33 = sc.a2k((u22, u32) : \\(w_a, w_b).(min(w_a, w_b)));\n    u34 = sc.a2k((u33, ctl_bord) : \\(w_a, w_b).((w_a / w_b)));\n    u35 = sc.a2k((u34) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u36 = (u29, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u37 = (u36, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n    u38 = (u37) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u39 = (u38) : \\(w_a).(sc.ntanh(w_a));\n    u40 = (u39, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n    u41 = (u31, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u42 = (u41, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n    u43 = (u42) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u44 = (u43) : \\(w_a).(sc.ntanh(w_a));\n    u45 = (u44, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Acid - 07 Miroir.scd",
-        "originalSha256": "f9cf8337a67757b5610da2eb3d63dcf9e6ce872da7c130041beca8104f6851aa",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.acid08",
-      "name": "Acid - 08 Frein",
-      "category": "Acid",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "4ed158ce9e376d9e8929756fd4a8a8773e85e727a21e125d1e91250a83ef1401",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "bpm",
-            "address": "/timoxDirect/bpm",
-            "min": 60.0,
-            "max": 220.0,
-            "default": 140.0,
-            "step": 0.016,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "chute",
-            "address": "/timoxDirect/chute",
-            "min": 0.200000003,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "cycles",
-            "address": "/timoxDirect/cycles",
-            "min": 2.0,
-            "max": 8.0,
-            "default": 4.0,
-            "step": 0.0006,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "debut",
-            "address": "/timoxDirect/debut",
-            "min": 0.0,
-            "max": 0.75,
-            "default": 0.25,
-            "step": 7.5e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 1.0,
-            "max": 12.0,
-            "default": 5.0,
-            "step": 0.0011,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "hostBpm",
-            "address": "/timoxDirect/hostBpm",
-            "min": 0,
-            "max": 1000,
-            "default": 0,
-            "step": 0.1,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPhase",
-            "address": "/timoxDirect/hostPhase",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPositioned",
-            "address": "/timoxDirect/hostPositioned",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "niveau",
-            "address": "/timoxDirect/niveau",
-            "min": 0.0,
-            "max": 0.800000012,
-            "default": 0.419999987,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "ombre",
-            "address": "/timoxDirect/ombre",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 0.800000012,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "sync",
-            "address": "/timoxDirect/sync",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ]
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 08 Frein.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 4.0, 2.0, 8.0, 0.0006);\nctl_debut = hslider(\"debut\", 0.25, 0.0, 0.75, 7.5e-05);\nctl_ombre = hslider(\"ombre\", 0.800000012, 0.0, 1.0, 0.0001);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_chute = hslider(\"chute\", 1.0, 0.200000003, 1.0, 7.99999997e-05);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u47, u52\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_debut) : \\(w_b).((1.0 - w_b)));\n    u6 = sc.a2k((ctl_debut) : \\(w_b).((1.0 - w_b)));\n    u7 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u8 = sc.a2k((ctl_ombre) : \\(w_b).((11500.0 * w_b)));\n    u9 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u11 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u12 = sc.a2k((u3, u11) : \\(w_a, w_b).((w_a * w_b)));\n    u13 = sc.a2k((u12) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u14 = sc.a2k((u13) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u15 = sc.a2k((u12, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = 0.0013333333190530539;\n    u17 = sc.a2k((u16, u14) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_a).((w_a / 240.0)));\n    u19 = (u18) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u20 = sc.a2k((u15) : \\(w_which).(sc.select(2, w_which, (u19, ctl_hostPhase))));\n    u21 = sc.a2k((u20, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u22 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u23 = sc.a2k((u22, ctl_debut) : \\(w_a, w_b).((w_a - w_b)));\n    u24 = sc.a2k((u23) : \\(w_a).(max(w_a, 0.0)));\n    u25 = sc.a2k((u24, u5) : \\(w_a, w_b).((w_a / w_b)));\n    u26 = sc.a2k((u25) : \\(w_a).((w_a * w_a)));\n    u27 = sc.a2k((u26, u6) : \\(w_a, w_b).((w_a * w_b)));\n    u28 = sc.a2k((u27, ctl_chute) : \\(w_a, w_b).((w_a * w_b)));\n    u29 = sc.a2k((u28) : \\(w_a).((w_a * 120.0)));\n    u30 = sc.a2k((u29, u7) : \\(w_a, w_b).((w_a / w_b)));\n    u31 = sc.a2k((u30, u14) : \\(w_a, w_b).((w_a / w_b)));\n    u32 = sc.a2k((u31) : \\(w_b).((0.004000000189989805 + w_b)));\n    u33 = (in0, u32) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u34 = (in1, u32) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u35 = sc.a2k((u8, u25) : \\(w_a, w_b).((w_a * w_b)));\n    u36 = sc.a2k((u35) : \\(w_b).((12000.0 - w_b)));\n    u37 = (u33, u36) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u38 = (u34, u36) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u39 = sc.a2k((u22) : \\(w_b).((1.0 - w_b)));\n    u40 = sc.a2k((u22, u39) : \\(w_a, w_b).(min(w_a, w_b)));\n    u41 = sc.a2k((u40) : \\(w_a).((w_a * 19.0)));\n    u42 = sc.a2k((u41) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u43 = (u37, sc.kr2ar(u42)) : \\(w_a, w_b).((w_a * w_b));\n    u44 = (u43, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u45 = (u44) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u46 = (u45) : \\(w_a).(sc.ntanh(w_a));\n    u47 = (u46, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n    u48 = (u38, sc.kr2ar(u42)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = (u48, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u50 = (u49) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u51 = (u50) : \\(w_a).(sc.ntanh(w_a));\n    u52 = (u51, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Acid - 08 Frein.scd",
-        "originalSha256": "387f70525b1b156631d4442cf1bd93ec1825ca743b325da9d36713408c1ada02",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.acid09",
-      "name": "Acid - 09 Puzzle",
-      "category": "Acid",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "7352841dde5458dcc85649d3f8d57f7d484f27377342ba899c40fac9eeab8bdc",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "accent",
-            "address": "/timoxDirect/accent",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 0.600000024,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "bpm",
-            "address": "/timoxDirect/bpm",
-            "min": 60.0,
-            "max": 220.0,
-            "default": 140.0,
-            "step": 0.016,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "cycles",
-            "address": "/timoxDirect/cycles",
-            "min": 2.0,
-            "max": 6.0,
-            "default": 2.0,
-            "step": 0.0004,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 1.0,
-            "max": 12.0,
-            "default": 6.0,
-            "step": 0.0011,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "hostBpm",
-            "address": "/timoxDirect/hostBpm",
-            "min": 0,
-            "max": 1000,
-            "default": 0,
-            "step": 0.1,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPhase",
-            "address": "/timoxDirect/hostPhase",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPositioned",
-            "address": "/timoxDirect/hostPositioned",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "largeur",
-            "address": "/timoxDirect/largeur",
-            "min": 0.200000003,
-            "max": 1.0,
-            "default": 0.889999986,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "niveau",
-            "address": "/timoxDirect/niveau",
-            "min": 0.0,
-            "max": 0.800000012,
-            "default": 0.419999987,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "ordre",
-            "address": "/timoxDirect/ordre",
-            "min": 0.0,
-            "max": 2.0,
-            "default": 1.0,
-            "step": 0.0002,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "sync",
-            "address": "/timoxDirect/sync",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ]
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 09 Puzzle.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 2.0, 2.0, 6.0, 0.0004);\nctl_ordre = hslider(\"ordre\", 1.0, 0.0, 2.0, 0.0002);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_accent = hslider(\"accent\", 0.600000024, 0.0, 1.0, 0.0001);\nctl_largeur = hslider(\"largeur\", 0.889999986, 0.200000003, 1.0, 7.99999997e-05);\nctl_drive = hslider(\"drive\", 6.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u51, u57\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_ordre) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u6 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u7 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u9 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u10 = sc.a2k((u3, u9) : \\(w_a, w_b).((w_a * w_b)));\n    u11 = sc.a2k((u10) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u12 = sc.a2k((u11) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u13 = sc.a2k((u10, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u14 = 0.0013333333190530539;\n    u15 = sc.a2k((u14, u12) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = sc.a2k((u15) : \\(w_a).((w_a / 240.0)));\n    u17 = (u16) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u18 = sc.a2k((u13) : \\(w_which).(sc.select(2, w_which, (u17, ctl_hostPhase))));\n    u19 = sc.a2k((u18, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u20 = sc.a2k((u19) : \\(w_a).((w_a - floor(w_a))));\n    u21 = sc.a2k((u20) : \\(w_a).((w_a * 8.0)));\n    u22 = sc.a2k((u21) : \\(w_a).(floor(w_a)));\n    u23 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (0.0, 1.0, 2.0, 1.0, 0.0, 3.0, 2.0, 5.0))));\n    u24 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (0.0, 0.0, 2.0, 3.0, 1.0, 4.0, 0.0, 6.0))));\n    u25 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (1.0, 3.0, 0.0, 1.0, 5.0, 0.0, 4.0, 7.0))));\n    u26 = sc.a2k((u5) : \\(w_which).(sc.select(3, w_which, (u23, u24, u25))));\n    u27 = sc.a2k((u26) : \\(w_a).((w_a + 1.0)));\n    u28 = sc.a2k((u27) : \\(w_a).((w_a * 30.0)));\n    u29 = sc.a2k((u28, u6) : \\(w_a, w_b).((w_a / w_b)));\n    u30 = sc.a2k((u29, u12) : \\(w_a, w_b).((w_a / w_b)));\n    u31 = (in0, u30) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u32 = (in1, u30) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u33 = sc.a2k((u22) : \\(w_a).(sc.mod(w_a, 2.0)));\n    u34 = sc.a2k((ctl_accent, u33) : \\(w_a, w_b).((w_a * w_b)));\n    u35 = sc.a2k((u34) : \\(w_b).((1.0 - w_b)));\n    u36 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u37 = sc.a2k((u36, ctl_largeur) : \\(w_a, w_b).(float(w_a < w_b)));\n    u38 = sc.a2k((u37) : \\(w_in).(sc.lagud_kr(w_in, 0.0010000000474974513, 0.004000000189989805)));\n    u39 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u40 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u41 = sc.a2k((u40) : \\(w_b).((1.0 - w_b)));\n    u42 = sc.a2k((u39, u41) : \\(w_a, w_b).(min(w_a, w_b)));\n    u43 = sc.a2k((u42) : \\(w_a).((w_a * 22.0)));\n    u44 = sc.a2k((u43) : \\(w_a).(min(w_a, 1.0)));\n    u45 = sc.a2k((u38, u44) : \\(w_a, w_b).((w_a * w_b)));\n    u46 = (u31, sc.kr2ar(u45)) : \\(w_a, w_b).((w_a * w_b));\n    u47 = (u46, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u48 = (u47, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = (u48) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u50 = (u49) : \\(w_a).(sc.ntanh(w_a));\n    u51 = (u50, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a * w_b));\n    u52 = (u32, sc.kr2ar(u45)) : \\(w_a, w_b).((w_a * w_b));\n    u53 = (u52, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u54 = (u53, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u55 = (u54) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u56 = (u55) : \\(w_a).(sc.ntanh(w_a));\n    u57 = (u56, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Acid - 09 Puzzle.scd",
-        "originalSha256": "67b9d39503a05174b7848fa59e47022dcf2121bbdfb543500ac98327d1dccf91",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.acid17",
-      "name": "Acid - 17 Pixels",
-      "category": "Acid",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "bits",
-            "address": "/timoxDirect/bits",
-            "min": 2.0,
-            "max": 9.0,
-            "default": 4.0,
-            "step": 0.0007,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "bpm",
-            "address": "/timoxDirect/bpm",
-            "min": 60.0,
-            "max": 220.0,
-            "default": 140.0,
-            "step": 0.016,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "cycles",
-            "address": "/timoxDirect/cycles",
-            "min": 1.0,
-            "max": 12.0,
-            "default": 4.0,
-            "step": 0.0011,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 2.0,
-            "max": 24.0,
-            "default": 8.0,
-            "step": 0.0022,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "horloge",
-            "address": "/timoxDirect/horloge",
-            "min": 350.0,
-            "max": 7000.0,
-            "default": 1100.0,
-            "step": 0.665,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "hostBpm",
-            "address": "/timoxDirect/hostBpm",
-            "min": 0,
-            "max": 1000,
-            "default": 0,
-            "step": 0.1,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPhase",
-            "address": "/timoxDirect/hostPhase",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPositioned",
-            "address": "/timoxDirect/hostPositioned",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "niveau",
-            "address": "/timoxDirect/niveau",
-            "min": 0.0,
-            "max": 0.800000012,
-            "default": 0.419999987,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "profondeur",
-            "address": "/timoxDirect/profondeur",
-            "min": 0.100000001,
-            "max": 1.0,
-            "default": 0.949999988,
-            "step": 9e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "sync",
-            "address": "/timoxDirect/sync",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ],
-        "faustOpt": "FAUST_SIG_NO_NORM"
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 17 Pixels.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 4.0, 1.0, 12.0, 0.0011);\nctl_bits = hslider(\"bits\", 4.0, 2.0, 9.0, 0.0007);\nctl_drive = hslider(\"drive\", 8.0, 2.0, 24.0, 0.0022);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_profondeur = hslider(\"profondeur\", 0.949999988, 0.100000001, 1.0, 8.99999999e-05);\nctl_horloge = hslider(\"horloge\", 1100.0, 350.0, 7000.0, 0.665);\n\nprocess(in0, in1) = u40, u45\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_bits) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u6 = sc.a2k((u5) : \\(w_b).((1.0 - w_b)));\n    u7 = sc.a2k((u6) : \\(w_b).(sc.spow(2.0, w_b)));\n    u8 = (in0, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u9 = (u8) : \\(w_a).(sc.ntanh(w_a));\n    u10 = (u9, sc.kr2ar(u7)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n    u11 = (in1, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u12 = (u11) : \\(w_a).(sc.ntanh(w_a));\n    u13 = (u12, sc.kr2ar(u7)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n    u14 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u16 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u17 = sc.a2k((u3, u16) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u19 = sc.a2k((u18) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u20 = sc.a2k((u17, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u21 = 0.0013333333190530539;\n    u22 = sc.a2k((u21, u19) : \\(w_a, w_b).((w_a * w_b)));\n    u23 = sc.a2k((u22) : \\(w_a).((w_a / 240.0)));\n    u24 = (u23) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u25 = sc.a2k((u20) : \\(w_which).(sc.select(2, w_which, (u24, ctl_hostPhase))));\n    u26 = sc.a2k((u25, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u27 = sc.a2k((u26) : \\(w_a).((w_a * 6.2831854820251465)));\n    u28 = sc.a2k((u27) : \\(w_a).(cos(w_a)));\n    u29 = sc.a2k((u28) : \\(w_a).((w_a + 1.0)));\n    u30 = sc.a2k((u29) : \\(w_a).((w_a * 0.5)));\n    u31 = sc.a2k((u30, ctl_profondeur) : \\(w_a, w_b).((w_a * w_b)));\n    u32 = sc.a2k((u31) : \\(w_in).(sc.fadd(sc.fmul(w_in, 4.0), 1.0)));\n    u33 = sc.a2k((ctl_horloge, u32) : \\(w_a, w_b).((w_a * w_b)));\n    u34 = sc.a2k((u33) : \\(w_a).(min(w_a, 19000.0)));\n    u35 = (u34) : \\(w_freq).(sc.impulse(w_freq, 0.0));\n    u36 = (u10, u35) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n    u37 = (u36) : \\(w_a).((w_a * 1.600000023841858));\n    u38 = (u37) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u39 = (u38) : \\(w_a).(sc.ntanh(w_a));\n    u40 = (u39, sc.kr2ar(u14)) : \\(w_a, w_b).((w_a * w_b));\n    u41 = (u13, u35) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n    u42 = (u41) : \\(w_a).((w_a * 1.600000023841858));\n    u43 = (u42) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u44 = (u43) : \\(w_a).(sc.ntanh(w_a));\n    u45 = (u44, sc.kr2ar(u14)) : \\(w_a, w_b).((w_a * w_b));\n};\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Acid - 17 Pixels.scd",
-        "originalSha256": "e23387162b338ec795cbaf7f0295e1e2d2d3dfb9393cf6dbd717d94798feb3bb",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.direct.coupe-bande",
-      "name": "Direct - Coupe-bande",
-      "category": "Direct",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "d2cdae9e46b3983ad3cab64e73495b2202c9825d4adca096e7b82accd5e36114",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "centre",
-            "address": "/timoxDirect/centre",
-            "min": 120.0,
-            "max": 4000.0,
-            "default": 120.0,
-            "step": 0.388,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "largeur",
-            "address": "/timoxDirect/largeur",
-            "min": 0.0500000007,
-            "max": 0.600000024,
-            "default": 0.0500000007,
-            "step": 5.5e-05,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ],
-        "precision": "double"
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Coupe-bande.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_centre = hslider(\"centre\", 120.0, 120.0, 4000.0, 0.388);\nctl_largeur = hslider(\"largeur\", 0.0500000007, 0.0500000007, 0.600000024, 5.500000233e-05);\n\nprocess(in0, in1) = u3, u4\nwith {\n    u3 = (in0, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n    u4 = (in1, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n};\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Direct - Coupe-bande.scd",
-        "originalSha256": "c739e85a5b968e48dfe6e87a91fdcc6765b0e33cd5095a38e4b756be610600d2",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "d6b68c5edb6fa985b3798f8667f3328df6ad34f4f90072b8983fab7a88ba1d41"
-      }
-    },
-    {
-      "id": "scvst.acid10",
-      "name": "Acid - 10 Ricochet",
-      "category": "Acid",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "abe19155c3cb2a873e1e62ce568a7b9b7597e9ea56477cfe41bbcc035c7b0439",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "bpm",
-            "address": "/timoxDirect/bpm",
-            "min": 60.0,
-            "max": 220.0,
-            "default": 140.0,
-            "step": 0.016,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 1.0,
-            "max": 12.0,
-            "default": 5.0,
-            "step": 0.0011,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "filtre",
-            "address": "/timoxDirect/filtre",
-            "min": 400.0,
-            "max": 13000.0,
-            "default": 5100.0,
-            "step": 1.26,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "hostBpm",
-            "address": "/timoxDirect/hostBpm",
-            "min": 0,
-            "max": 1000,
-            "default": 0,
-            "step": 0.1,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPhase",
-            "address": "/timoxDirect/hostPhase",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "hostPositioned",
-            "address": "/timoxDirect/hostPositioned",
-            "min": 0,
-            "max": 1,
-            "default": 0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear",
-            "role": "transport"
-          },
-          {
-            "id": "niveau",
-            "address": "/timoxDirect/niveau",
-            "min": 0.0,
-            "max": 0.800000012,
-            "default": 0.419999987,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "panoramique",
-            "address": "/timoxDirect/panoramique",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 0.930000007,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "pas",
-            "address": "/timoxDirect/pas",
-            "min": 1.0,
-            "max": 4.0,
-            "default": 1.0,
-            "step": 0.0003,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "retour",
-            "address": "/timoxDirect/retour",
-            "min": 0.200000003,
-            "max": 0.949999988,
-            "default": 0.74000001,
-            "step": 7.5e-05,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "sync",
-            "address": "/timoxDirect/sync",
-            "min": 0.0,
-            "max": 1.0,
-            "default": 1.0,
-            "step": 0.0001,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ],
-        "precision": "double"
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 10 Ricochet.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_pas = hslider(\"pas\", 1.0, 1.0, 4.0, 0.0003);\nctl_filtre = hslider(\"filtre\", 5100.0, 400.0, 13000.0, 1.26);\nctl_retour = hslider(\"retour\", 0.74000001, 0.200000003, 0.949999988, 7.49999985e-05);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_panoramique = hslider(\"panoramique\", 0.930000007, 0.0, 1.0, 0.0001);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u48, u56\nwith {\n    u3 = mxControl((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = mxControl((ctl_pas) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = mxControl((u4) : \\(w_b).((15.0 * w_b)));\n    u6 = mxControl((ctl_filtre) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u7 = (in0, u6) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u8 = (in1, u6) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u9 = mxControl((ctl_retour) : \\(w_a).((w_a * w_a)));\n    u10 = mxControl((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u12 = mxControl((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u13 = mxControl((u3, u12) : \\(w_a, w_b).((w_a * w_b)));\n    u14 = mxControl((u13) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u15 = mxControl((u14) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u16 = mxControl((u5, u15) : \\(w_a, w_b).((w_a / w_b)));\n    u17 = mxControl((u16) : \\(w_in).(sc.lag_kr(w_in, 0.029999999329447746)));\n    u18 = (u7, u17) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u19 = (u8, u17) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u20 = mxControl((u17) : \\(w_a).((w_a * 2.0)));\n    u21 = (u8, u20) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u22 = (u21, sc.kr2ar(ctl_retour)) : \\(w_a, w_b).((w_a * w_b));\n    u23 = (u7, u20) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u24 = (u23, sc.kr2ar(ctl_retour)) : \\(w_a, w_b).((w_a * w_b));\n    u25 = mxControl((u17) : \\(w_a).((w_a * 3.0)));\n    u26 = (u7, u25) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u27 = (u8, u25) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u28 = mxControl((u13, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u29 = 0.0013333333190530539;\n    u30 = mxControl((u29, u15) : \\(w_a, w_b).((w_a * w_b)));\n    u31 = mxControl((u30) : \\(w_a).((w_a / 240.0)));\n    u32 = (u31) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u33 = mxControl((u28) : \\(w_which).(sc.select(2, w_which, (u32, ctl_hostPhase))));\n    u34 = mxControl((u33) : \\(w_a).((w_a * 4.0)));\n    u35 = mxControl((u34) : \\(w_a).((w_a * 6.2831854820251465)));\n    u36 = mxControl((u35) : \\(w_a).(sin(w_a)));\n    u37 = mxControl((u36, ctl_panoramique) : \\(w_a, w_b).((w_a * w_b)));\n    u38 = mxControl((u37) : \\(w_in).(sc.lag_kr(w_in, 0.004000000189989805)));\n    u39 = mxControl((u38) : \\(w_b).((1.0 + w_b)));\n    u40 = mxControl((u38) : \\(w_b).((1.0 - w_b)));\n    u41 = mxControl((u38) : \\(w_b).((1.0 - w_b)));\n    u42 = (u22, sc.kr2ar(u41)) : \\(w_a, w_b).((w_a * w_b));\n    u43 = (u18, sc.kr2ar(u39), u42) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u44 = (u26, sc.kr2ar(u9), u43) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u45 = (u44, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u46 = (u45) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u47 = (u46) : \\(w_a).(sc.ntanh(w_a));\n    u48 = (u47, sc.kr2ar(u10)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = mxControl((u38) : \\(w_b).((1.0 + w_b)));\n    u50 = (u24, sc.kr2ar(u49)) : \\(w_a, w_b).((w_a * w_b));\n    u51 = (u19, sc.kr2ar(u40), u50) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u52 = (u27, sc.kr2ar(u9), u51) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u53 = (u52, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u54 = (u53) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u55 = (u54) : \\(w_a).(sc.ntanh(w_a));\n    u56 = (u55, sc.kr2ar(u10)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = mxControl(dt);\n    target = mxRound(sc.dsampc(timeK, maximum));\n    advance(previous, slope) = select2(ba.time == 0, mxRound(previous + delta), target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n\nmxFma = ffunction(float fmaf(float, float, float), <math.h>, \"\");\nmxRound(x) = mxFma(x,1.0,0.0);\nmxControl(x) = sc.a2k(mxRound(x));\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Acid - 10 Ricochet.scd",
-        "originalSha256": "90d44da49cd40630fc6b4c537b5b8658a52b9038943b8d8c789d8b65c1c6034f",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
-      }
-    },
-    {
-      "id": "scvst.direct.repliement",
-      "name": "Direct - Repliement",
-      "category": "Direct",
-      "descriptor": {
-        "schema": 1,
-        "sourceSha256": "e17c5c815e8367e7627156c5c2be50665d6e80c73523694d27466fa460c20ed8",
-        "inputs": 2,
-        "outputs": 2,
-        "parameters": [
-          {
-            "id": "drive",
-            "address": "/timoxDirect/drive",
-            "min": 1.0,
-            "max": 5.0,
-            "default": 1.0,
-            "step": 0.0004,
-            "unit": "",
-            "scale": "linear"
-          },
-          {
-            "id": "seuil",
-            "address": "/timoxDirect/seuil",
-            "min": 0.200000003,
-            "max": 1.0,
-            "default": 0.200000003,
-            "step": 8e-05,
-            "unit": "",
-            "scale": "linear"
-          }
-        ],
-        "libraries": [
-          "sc.lib",
-          "sctables.lib"
-        ],
-        "compilerOptions": [
-          "-ftz",
-          "2"
-        ]
-      },
-      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Repliement.scd",
-      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_drive = hslider(\"drive\", 1.0, 1.0, 5.0, 0.0004);\nctl_seuil = hslider(\"seuil\", 0.200000003, 0.200000003, 1.0, 7.99999997e-05);\n\nprocess(in0, in1) = u4, u6\nwith {\n    u3 = (in0, mxProductLevel(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u4 = (u3, mxFoldLevel(ctl_seuil)) : \\(w_a, w_b).(sc.fold(w_a, 0 - w_b, w_b));\n    u5 = (in1, mxProductLevel(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (u5, mxFoldLevel(ctl_seuil)) : \\(w_a, w_b).(sc.fold(w_a, 0 - w_b, w_b));\n};\n// BinaryOpUGen::fold2_ak retains the last sum across control blocks.\nmxFoldLevel(x) = (tick ~ (_,_) : !,!,_)\nwith {\n    tick(prev,slope) = sc.fadd(start,delta),delta,start\n    with {\n        start = select2(ba.time == 0,prev,x);\n        delta = select2(ba.time % sc.blocksize == 0,slope,(x-start)/sc.blocksize);\n    };\n};\n// mul_ak_nova uses four interleaved lanes, restarting at the last target.\nmxProductLevel(x) = (tick ~ @(3))\nwith {\n    i = ba.time % sc.blocksize;\n    p = sc.pp(x);\n    s = (x-p)/sc.blocksize;\n    base = ba.selectn(4,i%4,p,sc.fadd(p,s),sc.fadd(p,2*s),sc.fadd(sc.fadd(p,2*s),s));\n    tick(prev) = select2(i<4,sc.fadd(prev,4*s),base);\n};\n",
-      "profiles": {},
-      "provenance": {
-        "repository": "timox/SC-VST",
-        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
-        "path": "examples/direct/Direct - Repliement.scd",
-        "originalSha256": "1d13175d4920a864ac78222534343e1e66fac13602439ad8a2f21ecd953ffe5a",
-        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "d6b68c5edb6fa985b3798f8667f3328df6ad34f4f90072b8983fab7a88ba1d41"
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
       }
     },
     {
@@ -3727,7 +3151,591 @@
         "path": "examples/direct/Acid - 06 Robot.scd",
         "originalSha256": "7d80238f86290702b505aaca41226a5f37fbb714395a88970614db7b7a4addcf",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
+      }
+    },
+    {
+      "id": "scvst.acid07",
+      "name": "Acid - 07 Miroir",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "a1a14aee7b5ca1f6590f2a2d309ad4bb07a1ee6c84af4b6b94f1b03088297cef",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "bord",
+            "address": "/timoxDirect/bord",
+            "min": 0.0199999996,
+            "max": 0.349999994,
+            "default": 0.0900000036,
+            "step": 3.3e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 5.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "filtre",
+            "address": "/timoxDirect/filtre",
+            "min": 500.0,
+            "max": 15000.0,
+            "default": 8900.0,
+            "step": 1.45,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "tranches",
+            "address": "/timoxDirect/tranches",
+            "min": 4.0,
+            "max": 16.0,
+            "default": 8.0,
+            "step": 0.0012,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "vitesse",
+            "address": "/timoxDirect/vitesse",
+            "min": 0.300000012,
+            "max": 2.0,
+            "default": 1.0,
+            "step": 0.00017,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ],
+        "compilerEnvironment": {
+          "FAUST_OPT": "FAUST_SIG_NO_NORM"
+        }
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 07 Miroir.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_tranches = hslider(\"tranches\", 8.0, 4.0, 16.0, 0.0012);\nctl_vitesse = hslider(\"vitesse\", 1.0, 0.300000012, 2.0, 0.0001699999988);\nctl_filtre = hslider(\"filtre\", 8900.0, 500.0, 15000.0, 1.45);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_bord = hslider(\"bord\", 0.0900000036, 0.0199999996, 0.349999994, 3.299999944e-05);\n\nprocess(in0, in1) = u40, u45\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_tranches) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_vitesse) : \\(w_b).((1.0 + w_b)));\n    u6 = sc.a2k((ctl_tranches) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u7 = sc.a2k((ctl_filtre) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u8 = sc.a2k((ctl_drive) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u9 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u11 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u12 = sc.a2k((u3, u11) : \\(w_a, w_b).((w_a * w_b)));\n    u13 = sc.a2k((u12) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u14 = sc.a2k((u13) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u15 = sc.a2k((u12, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = 0.0013333333190530539;\n    u17 = sc.a2k((u16, u14) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_a).((w_a / 240.0)));\n    u19 = (u18) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u20 = sc.a2k((u15) : \\(w_which).(sc.select(2, w_which, (u19, ctl_hostPhase))));\n    u21 = sc.a2k((u20, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u22 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u23 = sc.a2k((u22, u5) : \\(w_a, w_b).((w_a * w_b)));\n    u24 = sc.a2k((u23) : \\(w_a).((w_a * 240.0)));\n    u25 = sc.a2k((u24, u14) : \\(w_a, w_b).((w_a / w_b)));\n    u26 = sc.a2k((u25, u6) : \\(w_a, w_b).((w_a / w_b)));\n    u27 = sc.a2k((u26) : \\(w_b).((0.004999999888241291 + w_b)));\n    u28 = (in0, u27) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u29 = (u28, u7) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u30 = (in1, u27) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u31 = (u30, u7) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u32 = sc.a2k((u22) : \\(w_b).((1.0 - w_b)));\n    u33 = sc.a2k((u22, u32) : \\(w_a, w_b).(min(w_a, w_b)));\n    u34 = sc.a2k((u33, ctl_bord) : \\(w_a, w_b).((w_a / w_b)));\n    u35 = sc.a2k((u34) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u36 = (u29, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u37 = (u36, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n    u38 = (u37) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u39 = (u38) : \\(w_a).(sc.ntanh(w_a));\n    u40 = (u39, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n    u41 = (u31, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u42 = (u41, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n    u43 = (u42) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u44 = (u43) : \\(w_a).(sc.ntanh(w_a));\n    u45 = (u44, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 07 Miroir.scd",
+        "originalSha256": "f9cf8337a67757b5610da2eb3d63dcf9e6ce872da7c130041beca8104f6851aa",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
+      }
+    },
+    {
+      "id": "scvst.acid08",
+      "name": "Acid - 08 Frein",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "4ed158ce9e376d9e8929756fd4a8a8773e85e727a21e125d1e91250a83ef1401",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "chute",
+            "address": "/timoxDirect/chute",
+            "min": 0.200000003,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "cycles",
+            "address": "/timoxDirect/cycles",
+            "min": 2.0,
+            "max": 8.0,
+            "default": 4.0,
+            "step": 0.0006,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "debut",
+            "address": "/timoxDirect/debut",
+            "min": 0.0,
+            "max": 0.75,
+            "default": 0.25,
+            "step": 7.5e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 5.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "ombre",
+            "address": "/timoxDirect/ombre",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.800000012,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 08 Frein.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 4.0, 2.0, 8.0, 0.0006);\nctl_debut = hslider(\"debut\", 0.25, 0.0, 0.75, 7.5e-05);\nctl_ombre = hslider(\"ombre\", 0.800000012, 0.0, 1.0, 0.0001);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_chute = hslider(\"chute\", 1.0, 0.200000003, 1.0, 7.99999997e-05);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u47, u52\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_debut) : \\(w_b).((1.0 - w_b)));\n    u6 = sc.a2k((ctl_debut) : \\(w_b).((1.0 - w_b)));\n    u7 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u8 = sc.a2k((ctl_ombre) : \\(w_b).((11500.0 * w_b)));\n    u9 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u11 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u12 = sc.a2k((u3, u11) : \\(w_a, w_b).((w_a * w_b)));\n    u13 = sc.a2k((u12) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u14 = sc.a2k((u13) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u15 = sc.a2k((u12, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = 0.0013333333190530539;\n    u17 = sc.a2k((u16, u14) : \\(w_a, w_b).((w_a * w_b)));\n    u18 = sc.a2k((u17) : \\(w_a).((w_a / 240.0)));\n    u19 = (u18) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u20 = sc.a2k((u15) : \\(w_which).(sc.select(2, w_which, (u19, ctl_hostPhase))));\n    u21 = sc.a2k((u20, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u22 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u23 = sc.a2k((u22, ctl_debut) : \\(w_a, w_b).((w_a - w_b)));\n    u24 = sc.a2k((u23) : \\(w_a).(max(w_a, 0.0)));\n    u25 = sc.a2k((u24, u5) : \\(w_a, w_b).((w_a / w_b)));\n    u26 = sc.a2k((u25) : \\(w_a).((w_a * w_a)));\n    u27 = sc.a2k((u26, u6) : \\(w_a, w_b).((w_a * w_b)));\n    u28 = sc.a2k((u27, ctl_chute) : \\(w_a, w_b).((w_a * w_b)));\n    u29 = sc.a2k((u28) : \\(w_a).((w_a * 120.0)));\n    u30 = sc.a2k((u29, u7) : \\(w_a, w_b).((w_a / w_b)));\n    u31 = sc.a2k((u30, u14) : \\(w_a, w_b).((w_a / w_b)));\n    u32 = sc.a2k((u31) : \\(w_b).((0.004000000189989805 + w_b)));\n    u33 = (in0, u32) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u34 = (in1, u32) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u35 = sc.a2k((u8, u25) : \\(w_a, w_b).((w_a * w_b)));\n    u36 = sc.a2k((u35) : \\(w_b).((12000.0 - w_b)));\n    u37 = (u33, u36) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u38 = (u34, u36) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u39 = sc.a2k((u22) : \\(w_b).((1.0 - w_b)));\n    u40 = sc.a2k((u22, u39) : \\(w_a, w_b).(min(w_a, w_b)));\n    u41 = sc.a2k((u40) : \\(w_a).((w_a * 19.0)));\n    u42 = sc.a2k((u41) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u43 = (u37, sc.kr2ar(u42)) : \\(w_a, w_b).((w_a * w_b));\n    u44 = (u43, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u45 = (u44) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u46 = (u45) : \\(w_a).(sc.ntanh(w_a));\n    u47 = (u46, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n    u48 = (u38, sc.kr2ar(u42)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = (u48, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u50 = (u49) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u51 = (u50) : \\(w_a).(sc.ntanh(w_a));\n    u52 = (u51, sc.kr2ar(u9)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 08 Frein.scd",
+        "originalSha256": "387f70525b1b156631d4442cf1bd93ec1825ca743b325da9d36713408c1ada02",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
+      }
+    },
+    {
+      "id": "scvst.acid09",
+      "name": "Acid - 09 Puzzle",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "7352841dde5458dcc85649d3f8d57f7d484f27377342ba899c40fac9eeab8bdc",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "accent",
+            "address": "/timoxDirect/accent",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.600000024,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "cycles",
+            "address": "/timoxDirect/cycles",
+            "min": 2.0,
+            "max": 6.0,
+            "default": 2.0,
+            "step": 0.0004,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 6.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "largeur",
+            "address": "/timoxDirect/largeur",
+            "min": 0.200000003,
+            "max": 1.0,
+            "default": 0.889999986,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "ordre",
+            "address": "/timoxDirect/ordre",
+            "min": 0.0,
+            "max": 2.0,
+            "default": 1.0,
+            "step": 0.0002,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 09 Puzzle.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_cycles = hslider(\"cycles\", 2.0, 2.0, 6.0, 0.0004);\nctl_ordre = hslider(\"ordre\", 1.0, 0.0, 2.0, 0.0002);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_accent = hslider(\"accent\", 0.600000024, 0.0, 1.0, 0.0001);\nctl_largeur = hslider(\"largeur\", 0.889999986, 0.200000003, 1.0, 7.99999997e-05);\nctl_drive = hslider(\"drive\", 6.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u51, u57\nwith {\n    u3 = sc.a2k((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = sc.a2k((ctl_ordre) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u6 = sc.a2k((ctl_cycles) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u7 = sc.a2k((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u9 = sc.a2k((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u10 = sc.a2k((u3, u9) : \\(w_a, w_b).((w_a * w_b)));\n    u11 = sc.a2k((u10) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u12 = sc.a2k((u11) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u13 = sc.a2k((u10, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u14 = 0.0013333333190530539;\n    u15 = sc.a2k((u14, u12) : \\(w_a, w_b).((w_a * w_b)));\n    u16 = sc.a2k((u15) : \\(w_a).((w_a / 240.0)));\n    u17 = (u16) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u18 = sc.a2k((u13) : \\(w_which).(sc.select(2, w_which, (u17, ctl_hostPhase))));\n    u19 = sc.a2k((u18, u4) : \\(w_a, w_b).((w_a * w_b)));\n    u20 = sc.a2k((u19) : \\(w_a).((w_a - floor(w_a))));\n    u21 = sc.a2k((u20) : \\(w_a).((w_a * 8.0)));\n    u22 = sc.a2k((u21) : \\(w_a).(floor(w_a)));\n    u23 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (0.0, 1.0, 2.0, 1.0, 0.0, 3.0, 2.0, 5.0))));\n    u24 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (0.0, 0.0, 2.0, 3.0, 1.0, 4.0, 0.0, 6.0))));\n    u25 = sc.a2k((u22) : \\(w_which).(sc.select(8, w_which, (1.0, 3.0, 0.0, 1.0, 5.0, 0.0, 4.0, 7.0))));\n    u26 = sc.a2k((u5) : \\(w_which).(sc.select(3, w_which, (u23, u24, u25))));\n    u27 = sc.a2k((u26) : \\(w_a).((w_a + 1.0)));\n    u28 = sc.a2k((u27) : \\(w_a).((w_a * 30.0)));\n    u29 = sc.a2k((u28, u6) : \\(w_a, w_b).((w_a / w_b)));\n    u30 = sc.a2k((u29, u12) : \\(w_a, w_b).((w_a / w_b)));\n    u31 = (in0, u30) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u32 = (in1, u30) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u33 = sc.a2k((u22) : \\(w_a).(sc.mod(w_a, 2.0)));\n    u34 = sc.a2k((ctl_accent, u33) : \\(w_a, w_b).((w_a * w_b)));\n    u35 = sc.a2k((u34) : \\(w_b).((1.0 - w_b)));\n    u36 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u37 = sc.a2k((u36, ctl_largeur) : \\(w_a, w_b).(float(w_a < w_b)));\n    u38 = sc.a2k((u37) : \\(w_in).(sc.lagud_kr(w_in, 0.0010000000474974513, 0.004000000189989805)));\n    u39 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u40 = sc.a2k((u21) : \\(w_a).((w_a - floor(w_a))));\n    u41 = sc.a2k((u40) : \\(w_b).((1.0 - w_b)));\n    u42 = sc.a2k((u39, u41) : \\(w_a, w_b).(min(w_a, w_b)));\n    u43 = sc.a2k((u42) : \\(w_a).((w_a * 22.0)));\n    u44 = sc.a2k((u43) : \\(w_a).(min(w_a, 1.0)));\n    u45 = sc.a2k((u38, u44) : \\(w_a, w_b).((w_a * w_b)));\n    u46 = (u31, sc.kr2ar(u45)) : \\(w_a, w_b).((w_a * w_b));\n    u47 = (u46, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u48 = (u47, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = (u48) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u50 = (u49) : \\(w_a).(sc.ntanh(w_a));\n    u51 = (u50, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a * w_b));\n    u52 = (u32, sc.kr2ar(u45)) : \\(w_a, w_b).((w_a * w_b));\n    u53 = (u52, sc.kr2ar(u35)) : \\(w_a, w_b).((w_a * w_b));\n    u54 = (u53, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u55 = (u54) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u56 = (u55) : \\(w_a).(sc.ntanh(w_a));\n    u57 = (u56, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = sc.a2k(dt);\n    target = sc.dsampc(timeK, maximum);\n    advance(previous, slope) = select2(ba.time == 0, previous + delta, target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 09 Puzzle.scd",
+        "originalSha256": "67b9d39503a05174b7848fa59e47022dcf2121bbdfb543500ac98327d1dccf91",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
+      }
+    },
+    {
+      "id": "scvst.acid10",
+      "name": "Acid - 10 Ricochet",
+      "category": "Acid",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "abe19155c3cb2a873e1e62ce568a7b9b7597e9ea56477cfe41bbcc035c7b0439",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "bpm",
+            "address": "/timoxDirect/bpm",
+            "min": 60.0,
+            "max": 220.0,
+            "default": 140.0,
+            "step": 0.016,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 5.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "filtre",
+            "address": "/timoxDirect/filtre",
+            "min": 400.0,
+            "max": 13000.0,
+            "default": 5100.0,
+            "step": 1.26,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "hostBpm",
+            "address": "/timoxDirect/hostBpm",
+            "min": 0,
+            "max": 1000,
+            "default": 0,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPhase",
+            "address": "/timoxDirect/hostPhase",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "hostPositioned",
+            "address": "/timoxDirect/hostPositioned",
+            "min": 0,
+            "max": 1,
+            "default": 0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear",
+            "role": "transport"
+          },
+          {
+            "id": "niveau",
+            "address": "/timoxDirect/niveau",
+            "min": 0.0,
+            "max": 0.800000012,
+            "default": 0.419999987,
+            "step": 8e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "panoramique",
+            "address": "/timoxDirect/panoramique",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.930000007,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "pas",
+            "address": "/timoxDirect/pas",
+            "min": 1.0,
+            "max": 4.0,
+            "default": 1.0,
+            "step": 0.0003,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "retour",
+            "address": "/timoxDirect/retour",
+            "min": 0.200000003,
+            "max": 0.949999988,
+            "default": 0.74000001,
+            "step": 7.5e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "sync",
+            "address": "/timoxDirect/sync",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 1.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ],
+        "precision": "double"
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Acid - 10 Ricochet.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_sync = hslider(\"sync\", 1.0, 0.0, 1.0, 0.0001);\nctl_pas = hslider(\"pas\", 1.0, 1.0, 4.0, 0.0003);\nctl_filtre = hslider(\"filtre\", 5100.0, 400.0, 13000.0, 1.26);\nctl_retour = hslider(\"retour\", 0.74000001, 0.200000003, 0.949999988, 7.49999985e-05);\nctl_niveau = hslider(\"niveau\", 0.419999987, 0.0, 0.800000012, 8.00000012e-05);\nctl_hostBpm = hslider(\"hostBpm\", 0, 0, 1000, 0.1);\nctl_bpm = hslider(\"bpm\", 140.0, 60.0, 220.0, 0.016);\nctl_hostPositioned = hslider(\"hostPositioned\", 0, 0, 1, 0.0001);\nctl_hostPhase = hslider(\"hostPhase\", 0, 0, 1, 0.0001);\nctl_panoramique = hslider(\"panoramique\", 0.930000007, 0.0, 1.0, 0.0001);\nctl_drive = hslider(\"drive\", 5.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u48, u56\nwith {\n    u3 = mxControl((ctl_sync) : \\(w_a).(float(w_a >= 0.5)));\n    u4 = mxControl((ctl_pas) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u5 = mxControl((u4) : \\(w_b).((15.0 * w_b)));\n    u6 = mxControl((ctl_filtre) : \\(w_in).(sc.lag_kr(w_in, 0.009999999776482582)));\n    u7 = (in0, u6) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u8 = (in1, u6) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u9 = mxControl((ctl_retour) : \\(w_a).((w_a * w_a)));\n    u10 = mxControl((ctl_niveau) : \\(w_in).(sc.lag_kr(w_in, 0.019999999552965164)));\n    u12 = mxControl((ctl_hostBpm) : \\(w_a).(float(w_a > 0.0)));\n    u13 = mxControl((u3, u12) : \\(w_a, w_b).((w_a * w_b)));\n    u14 = mxControl((u13) : \\(w_which).(sc.select(2, w_which, (ctl_bpm, ctl_hostBpm))));\n    u15 = mxControl((u14) : \\(w_in).(sc.uclip_std(w_in, 40.0, 300.0)));\n    u16 = mxControl((u5, u15) : \\(w_a, w_b).((w_a / w_b)));\n    u17 = mxControl((u16) : \\(w_in).(sc.lag_kr(w_in, 0.029999999329447746)));\n    u18 = (u7, u17) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u19 = (u8, u17) : \\(w_in, w_delaytime).(mxDelayc(w_in, 1.600000023841858, w_delaytime));\n    u20 = mxControl((u17) : \\(w_a).((w_a * 2.0)));\n    u21 = (u8, u20) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u22 = (u21, sc.kr2ar(ctl_retour)) : \\(w_a, w_b).((w_a * w_b));\n    u23 = (u7, u20) : \\(w_in, w_delaytime).(mxDelayc(w_in, 3.0999999046325684, w_delaytime));\n    u24 = (u23, sc.kr2ar(ctl_retour)) : \\(w_a, w_b).((w_a * w_b));\n    u25 = mxControl((u17) : \\(w_a).((w_a * 3.0)));\n    u26 = (u7, u25) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u27 = (u8, u25) : \\(w_in, w_delaytime).(mxDelayc(w_in, 4.599999904632568, w_delaytime));\n    u28 = mxControl((u13, ctl_hostPositioned) : \\(w_a, w_b).((w_a * w_b)));\n    u29 = 0.0013333333190530539;\n    u30 = mxControl((u29, u15) : \\(w_a, w_b).((w_a * w_b)));\n    u31 = mxControl((u30) : \\(w_a).((w_a / 240.0)));\n    u32 = (u31) : \\(w_rate).(sc.phasor_a(0.0, w_rate, 0.0, 1.0, 0.0, sc.krclk));\n    u33 = mxControl((u28) : \\(w_which).(sc.select(2, w_which, (u32, ctl_hostPhase))));\n    u34 = mxControl((u33) : \\(w_a).((w_a * 4.0)));\n    u35 = mxControl((u34) : \\(w_a).((w_a * 6.2831854820251465)));\n    u36 = mxControl((u35) : \\(w_a).(sin(w_a)));\n    u37 = mxControl((u36, ctl_panoramique) : \\(w_a, w_b).((w_a * w_b)));\n    u38 = mxControl((u37) : \\(w_in).(sc.lag_kr(w_in, 0.004000000189989805)));\n    u39 = mxControl((u38) : \\(w_b).((1.0 + w_b)));\n    u40 = mxControl((u38) : \\(w_b).((1.0 - w_b)));\n    u41 = mxControl((u38) : \\(w_b).((1.0 - w_b)));\n    u42 = (u22, sc.kr2ar(u41)) : \\(w_a, w_b).((w_a * w_b));\n    u43 = (u18, sc.kr2ar(u39), u42) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u44 = (u26, sc.kr2ar(u9), u43) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u45 = (u44, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u46 = (u45) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u47 = (u46) : \\(w_a).(sc.ntanh(w_a));\n    u48 = (u47, sc.kr2ar(u10)) : \\(w_a, w_b).((w_a * w_b));\n    u49 = mxControl((u38) : \\(w_b).((1.0 + w_b)));\n    u50 = (u24, sc.kr2ar(u49)) : \\(w_a, w_b).((w_a * w_b));\n    u51 = (u19, sc.kr2ar(u40), u50) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u52 = (u27, sc.kr2ar(u9), u51) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u53 = (u52, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u54 = (u53) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u55 = (u54) : \\(w_a).(sc.ntanh(w_a));\n    u56 = (u55, sc.kr2ar(u10)) : \\(w_a, w_b).((w_a * w_b));\n};\n// DelayUGens.cpp: add the float slope BEFORE each sample and retain the\n// accumulated value across blocks. A stationary timeK leaves it unchanged.\nmxDelaySamples(dt, maximum) = (advance ~ (_,_) : _,!)\nwith {\n    timeK = mxControl(dt);\n    target = mxRound(sc.dsampc(timeK, maximum));\n    advance(previous, slope) = select2(ba.time == 0, mxRound(previous + delta), target), delta\n    with {\n        delta = select2(ba.time % sc.blocksize == 0, slope,\n                        select2((ba.time > 0) & (timeK != timeK'), 0.0,\n                                (target - previous) / sc.blocksize));\n    };\n};\nmxDelayc(x,m,t) = sc.delayc_d(x,mxDelaySamples(t,m),m);\n\nmxFma = ffunction(float fmaf(float, float, float), <math.h>, \"\");\nmxRound(x) = mxFma(x,1.0,0.0);\nmxControl(x) = sc.a2k(mxRound(x));\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Acid - 10 Ricochet.scd",
+        "originalSha256": "90d44da49cd40630fc6b4c537b5b8658a52b9038943b8d8c789d8b65c1c6034f",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
       }
     },
     {
@@ -3873,7 +3881,7 @@
         "path": "examples/direct/Acid - 12 Gorge.scd",
         "originalSha256": "f083d064d8e2b666690e046ba87b349c1b5714bef17e8ded5af6d6808b2d3226",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
       }
     },
     {
@@ -4019,7 +4027,7 @@
         "path": "examples/direct/Acid - 15 Orbite.scd",
         "originalSha256": "b19ee8e46d4beda4cf78b36448692350c56e440641e1162bb509bcd43625610e",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "344b54599204b012bba25df48ace8c55a855c77119ca38ac372855b98f9199cd"
+        "qualificationSha256": "bfc70869970e8897be88a64d362494e2d9f52f0292543c5cb4bbba0cd504526d"
       }
     }
   ]

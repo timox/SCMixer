@@ -23,7 +23,7 @@ def run(cmd, **kwargs):
     return proc
 
 
-def schedule_architecture(upstream, path):
+def schedule_architecture(upstream, path, sample_rate=48000):
     """Extend the upstream offline renderer only at its control and block boundaries.
 
     No alternate DSP, I/O loop or compiler: fail if the pinned architecture changes.
@@ -31,6 +31,7 @@ def schedule_architecture(upstream, path):
     """
     code = upstream.read_text(encoding="utf-8")
     changes = {
+        "    d.init(48000);": f"    d.init({sample_rate});",
         "    for (int a = 4; a < argc; a++) {": """    FILE* schedule = nullptr;
     std::vector<FAUSTFLOAT*> zones;
     int firstControl = 4;
@@ -121,9 +122,16 @@ def main():
     parser.add_argument("--sclang-config", type=Path)
     parser.add_argument("--scsynth", default="scsynth")
     parser.add_argument("--sc-plugins", type=Path)
-    parser.add_argument("--scenario", choices=("all", "static", "phase-sweep", "macro-sweep", "macro-joint"), default="all",
-                        help="all reproduces the original admission campaign; macro-joint is a separate interaction test")
+    parser.add_argument("--sample-rate", type=int, default=48000,
+                        help="reference and renderer sample rate (the 64-frame control quantum is unchanged)")
+    parser.add_argument("--scenario", action="append",
+                        choices=("all", "free", "static", "phase-sweep", "macro-sweep", "macro-joint"),
+                        help="repeat to select independent scenarios; default all is the original admission campaign")
     args = parser.parse_args()
+    rate = args.sample_rate
+    if rate <= 0:
+        parser.error("--sample-rate must be positive")
+    selected = set(args.scenario or ("all",))
     generated = args.generated.resolve()
     upstream = args.faustcollision.resolve()
     sys.path.insert(0, str(upstream))
@@ -133,23 +141,25 @@ def main():
     out = args.output.resolve() if args.output else generated / "fidelity"
     out.mkdir(exist_ok=False)
     # Independent deterministic stereo probe: different tones/noise in each input.
-    n = 96000  # 2 seconds, a whole number of 64-sample control blocks
-    t = np.arange(n) / 48000
+    n = 96000  # 1500 control blocks, 2 seconds at the historical 48 kHz rate
+    t = np.arange(n) / rate
     rng = np.random.default_rng(42)
     x = np.column_stack((0.2 * np.sin(2*np.pi*83*t), 0.15 * np.sin(2*np.pi*127*t)))
     x += rng.normal(0, 0.015, x.shape)
     x = x.astype(np.float32)
-    wavfile.write(out / "input.wav", 48000, x)
+    wavfile.write(out / "input.wav", rate, x)
     x.T.tofile(out / "input.f32")
     scenarios = []
-    if args.scenario in ("all", "static"):
-        scenarios.extend((("free", [0, 0, 0], None), ("positioned", [140, 0.125, 1], None)))
+    if selected & {"all", "static", "free"}:
+        scenarios.append(("free", [0, 0, 0], None))
+    if selected & {"all", "static"}:
+        scenarios.append(("positioned", [140, 0.125, 1], None))
     architecture = upstream / "tests/arch_render.cpp"
-    if args.scenario != "static":
-        architecture = schedule_architecture(architecture, out / "arch_render_schedule.cpp")
-    if args.scenario in ("all", "phase-sweep"):
+    if rate != 48000 or selected & {"all", "phase-sweep", "macro-sweep", "macro-joint"}:
+        architecture = schedule_architecture(architecture, out / "arch_render_schedule.cpp", rate)
+    if selected & {"all", "phase-sweep"}:
         # SC-VST's phase advances over four beats (bpm / 240 per second).
-        phase = ((np.arange(n // 64) * 64 / 48000 * 140 / 240) % 1).astype(np.float32)
+        phase = ((np.arange(n // 64) * 64 / rate * 140 / 240) % 1).astype(np.float32)
         plan = schedule_file(out / "host-phase.txt", [(17, dict(id="hostPhase", min=0, max=1), phase, phase[0])], n // 64)
         scenarios.append(("phase-sweep", [140, float(phase[0]), 1], plan))
     command = [args.sclang, "-D"]
@@ -179,14 +189,14 @@ def main():
             direct = name.startswith("Direct - ")
             # Direct has no transport bus. Only one static render is meaningful.
             local_scenarios = [case for case in scenarios if not direct or case[0] == "free"]
-            if args.scenario in ("all", "macro-sweep"):
+            if selected & {"all", "macro-sweep"}:
                 for slot, spec in enumerate(slots):
                     if spec["id"] not in row["translated"]:
                         continue
                     key = f"macro-{slot:02d}-{spec['id']}"
                     plan = schedule_file(test / (key + ".txt"), [(slot, spec, macro_schedule(spec, n // 64), defaults[slot])], n // 64)
                     local_scenarios.append((key, [0, 0, 0], plan))
-            if args.scenario == "macro-joint" or (args.scenario == "all" and (direct or args.include_joint) and len(row["translated"]) > 1):
+            if "macro-joint" in selected or ("all" in selected and (direct or args.include_joint) and len(row["translated"]) > 1):
                 # Reverse alternating trajectories so the linked controls do not
                 # all hit the same end of their respective ranges at once.
                 columns = []
@@ -206,9 +216,9 @@ def main():
                 actual = test / (scenario + "-faust.f32")
                 if scenario == "phase-sweep" and "hostPhase" not in row["translated"]:
                     raise ValueError("Transport phase missing from the translated physical slots")
-                run([*command, generated / (name + ".scsyndef"), score, n/48000,
+                run([*command, generated / (name + ".scsyndef"), score, n, rate,
                      *defaults, *host, *([plan] if plan else [])])
-                sc = [args.scsynth, "-N", score, out / "input.wav", ref, 48000, "WAV",
+                sc = [args.scsynth, "-N", score, out / "input.wav", ref, rate, "WAV",
                       "float", "-i", 2, "-o", 2, "-z", 64, "-w", 1024, "-m", 131072]
                 if args.sc_plugins:
                     sc += ["-U", args.sc_plugins.resolve()]
@@ -222,7 +232,7 @@ def main():
                     for spec, value in zip(slots, defaults) if spec["id"] in row["translated"])])
                 sr, a = wavfile.read(ref)
                 b = np.fromfile(actual, dtype=np.float32).reshape(2, n).T
-                if sr != 48000 or a.shape[0] < n or a.shape[1:] != (2,) or not np.isfinite(a).all() or not np.isfinite(b).all():
+                if sr != rate or a.shape[0] < n or a.shape[1:] != (2,) or not np.isfinite(a).all() or not np.isfinite(b).all():
                     raise RuntimeError("Invalid reference or Faust render")
                 metric, tol = row["comparison"]["metric"], row["comparison"]["tolerance"]
                 value = compare.score(metric, a[:n], b)

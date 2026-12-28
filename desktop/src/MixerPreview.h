@@ -443,10 +443,11 @@ public:
         exports->setMenu(actions);
         auto save = actions->addAction(tr("Exporter le JSON…"));
         save->setObjectName("export-portable-json");
-        auto githubSection = actions->addSection(tr("GitHub Actions"));
+        actions->addSection(tr("GitHub Actions"));
         // The engine launches the build through the GitHub API with a compact model: the workflow form accepts at
         // most 65,535 characters, less than an indented export.
-        auto launch = actions->addAction(tr("Lancer la compilation Windows"));
+        auto launch = actions->addAction(vst3 ? tr("Déposer ou mettre à jour le modèle et compiler le VST3…")
+                                              : tr("Lancer la compilation Windows"));
         launch->setObjectName("launch-portable-build");
         auto verifyAudio = actions->addAction(tr("Qualifier l’audio pendant la compilation"));
         verifyAudio->setObjectName("verify-portable-audio");
@@ -479,7 +480,11 @@ public:
                 return !repository.isEmpty()
                     && settings[QLatin1String(field)].toString() == "https://github.com/" + repository + path;
             };
-            opened->setEnabled(valid("runs", "/actions/workflows/portable.yml"));
+            const bool known = valid("runs", "/actions/workflows/portable.yml")
+                || (vst3 && valid("runs", "/actions/workflows/vst3.yml"));
+            if (known && vst3)
+                target->insert("runs", "https://github.com/" + repository + "/actions/workflows/vst3.yml");
+            opened->setEnabled(known);
             published->setEnabled(valid("releases", "/releases"));
             published->setToolTip(
                 published->isEnabled()
@@ -499,8 +504,6 @@ public:
         };
         showTarget({});
         connect(actions, &QMenu::aboutToShow, this, [=] {
-            if (vst3)
-                return;
             destination->setText(tr("Lecture de la destination…"));
             requestModel(ModelAction::Github, this, {}, [=](const ApiClient::Result &result) {
                 // Saved elsewhere since this read left: the event already gave the newer destination.
@@ -515,12 +518,11 @@ public:
         auto import = actions->addAction(tr("Associer un build…"));
         auto releaseSection = actions->addSection(tr("Portables publiés"));
         actions->addAction(published);
-        auto githubSeparator = actions->addSeparator();
+        actions->addSeparator();
         auto github = actions->addAction(tr("Réglages GitHub…"), this, [this, theme] { openGithub(theme); });
         github->setObjectName("github-settings");
         if (vst3)
-            for (auto *action : {githubSection, destination, launch, verifyAudio, opened, import, releaseSection,
-                                 published, githubSeparator, github})
+            for (auto *action : {verifyAudio, import, releaseSection, published})
                 action->setVisible(false);
 
         auto foot = new QHBoxLayout;
@@ -535,7 +537,7 @@ public:
         foot->addWidget(build);
         const auto showBuild = [this, build] {
             if (circuit["deliveryTarget"] == "vst3") {
-                build->setText(tr("VST3 · fabrication non raccordée"));
+                build->setText(tr("VST3 · vst/%1/model.json").arg(modelName));
                 return;
             }
             build->setText(executable.isEmpty()
@@ -668,6 +670,14 @@ public:
                 return;
             }
             request.insert("target", QVariantMap{{"repository", repository}, {"ref", ref}});
+            if (vst3
+                && QMessageBox::question(this, tr("Dépôt du modèle VST3"),
+                                         tr("Créer ou remplacer vst/%1/model.json dans %2, branche %3, après "
+                                            "validation du plugin ? Le fichier restera dans l’historique Git.")
+                                             .arg(modelName, repository, ref),
+                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                    != QMessageBox::Yes)
+                return;
             perform(ModelAction::Build, request, tr("Envoi du modèle à %1, branche %2…").arg(repository, ref),
                     [=](const QJsonObject &value) {
                         const auto id = value["request"].toString();
@@ -882,7 +892,7 @@ private:
         };
         auto *token = field(tr("Jeton"), "github-token");
         token->setEchoMode(QLineEdit::Password);
-        auto *repository = field(tr("Dépôt qui contient le workflow portable.yml"), "github-repository");
+        auto *repository = field(tr("Dépôt des workflows portable.yml et vst3.yml"), "github-repository");
         repository->setPlaceholderText(tr("Vide : dépôt officiel timox/SCMixer-Builder"));
         auto *branch = field(tr("Branche"), "github-ref");
         branch->setPlaceholderText(tr("Vide : main"));

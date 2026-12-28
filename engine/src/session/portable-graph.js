@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
+import { filePlayerDefinition, filePreparationDefinition, portableFilePlayer } from '../contract/file-player.js';
+import { nativeFaustEffect, nativeFaustFields, modulatedNativeFaust } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
 import { inputChannels } from './source-inputs.js';
@@ -14,7 +15,7 @@ import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
  * Graphe de l'exécutable portable (experiments/qt-faust/portable) : les couloirs du modèle, leur programme
  * complet (étages fixes, étapes insérées, répartiteurs, sommes, sélecteurs) et leurs destinations, dans un
  * ordre de calcul sans boucle. Chaque traitement désigne une SynthDef de SCMixer ; le générateur la construit
- * avec la métadonnée mxPortable et FaustCollision la traduit. Seuls les VST3 et le lecteur de fichier sont refusés.
+ * avec la métadonnée mxPortable et FaustCollision la traduit. Les VST3 sont refusés ; les fichiers utilisent le composant natif FAUST.
  */
 
 // Opérations calculées par l'exécuteur lui-même (copie, somme, choix A/B) ou sans effet sur le signal.
@@ -45,12 +46,36 @@ let catalog;
 // (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
+  if (op.kind === 'laneFile') {
+    if (!op.inserted) return null; // source #file has only its dedicated FilePlayer
+    const entry = catalog.internalSynthDefs['mx_laneFile_{width}'];
+    return {
+      id: 'laneFile',
+      label: entry.label,
+      sheet: { scope: 'synthdef', stage: 'mx_laneFile_{width}' },
+      // Play/Loop belong to FilePlayer; keep the existing insert mix controls.
+      fields: entry.fields
+        .filter((f) => ['replace', 'levelDb'].includes(f.key))
+        .map((f) =>
+          f.key === 'levelDb'
+            ? {
+                ...f,
+                key: 'level',
+                min: 10 ** (f.min / 20),
+                max: 10 ** (f.max / 20),
+                unit: undefined,
+                display: { kind: 'db' },
+              }
+            : f,
+        ),
+    };
+  }
   if (op.faust) {
     const effect = nativeFaustEffect(op.faust.id);
     return {
       id: effect.id,
       label: effect.name,
-      fields: nativeFaustFields(effect),
+      fields: [...nativeFaustFields(effect), ...op.modulationFields],
       sheet: { scope: 'lane', stage: effect.id },
     };
   }
@@ -313,11 +338,20 @@ export function portableGraph(session) {
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
+      if (op.kind === 'laneFile') {
+        const reader = filePlayerDefinition(width);
+        const preparation = filePreparationDefinition();
+        useDef(preparation.id, {}, 1, undefined, {
+          id: preparation.id,
+          sourceSha256: preparation.descriptor.sourceSha256,
+        });
+        op.faust = { id: reader.id, sourceSha256: reader.descriptor.sourceSha256 };
+      }
       const name = op.faust?.id ?? synthDefName(op, width);
       for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
       const variant = op.definition && variants.get(op.definition);
       const family = familyOf(op, variant);
-      const { faust, ...operation } = op;
+      const { faust, modulationFields: _modulationFields, ...operation } = op;
       return {
         ...operation,
         args,
@@ -457,21 +491,30 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     if (!d || typeof d.name !== 'string' || !Number.isInteger(d.width) || d.width < 1 || d.width > 16)
       fail('SynthDef portable invalide.');
     if (d.faust) {
-      const effect = nativeFaustEffect(d.faust.id);
+      const effect = d.faust.id.startsWith('scmixer.file-')
+        ? portableFilePlayer(d.faust.id)
+        : nativeFaustEffect(d.faust.id);
       if (
         !effect ||
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
-        Object.keys(d.faust).length !== 2 ||
-        d.width !== effect.descriptor.inputs ||
+        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation'].includes(key)) ||
+        (d.faust.modulation !== undefined && !nativeFaustEffect(d.faust.id)) ||
+        (effect.descriptor.purpose === 'filePreparation'
+          ? 2 * d.width
+          : effect.descriptor.purpose === 'fileSource'
+            ? 0
+            : d.width) !== effect.descriptor.inputs ||
         d.width !== effect.descriptor.outputs ||
         d.faust.sourceSha256 !== effect.descriptor.sourceSha256 ||
         createHash('sha256').update(effect.source, 'utf8').digest('hex') !== effect.descriptor.sourceSha256
       )
         fail('Référence Faust native invalide : ' + d.name);
       if (playedDir || !emitNative) fail('Le DSP Faust natif exige une fabrication Faust : ' + d.name);
-      emitNative(index, effect);
+      const compiled = modulatedNativeFaust(effect, d.faust.modulation);
+      if (!compiled) fail('Modulation Faust native invalide : ' + d.name);
+      emitNative(index, compiled);
       return;
     }
     if (!d.variant) {

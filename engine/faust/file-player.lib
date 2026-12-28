@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SCMixer file source/insert. Compile this definition with -double: soundfile
+// indices must stay exact beyond 2^24 frames. The host binds a double Soundfile,
+// decoded/folded to N channels outside the audio callback. No host read cursor.
+import("stdfaust.lib");
+
+// Shared reader environment: one Faust cursor in both the mixer and Link client.
+scmFile(N) = environment {
+    track = soundfile("file", N);
+    length = max(1, so.super.length(track, 0));
+    rate = so.super.srate(track, 0);
+    ready = hslider("ready", 0, 0, 1, 1);
+    playing = hslider("playing", 0, 0, 1, 1);
+    loop = hslider("loop", 0, 0, 1, 1);
+    replace = hslider("replace", 1, 0, 1, 1);
+    level = hslider("level", 1, 0, 1000000, 0.0001);
+    seek = hslider("seek", 0, 0, 1e12, 0.000001);
+    seekSerial = hslider("seekSerial", 0, 0, 16777216, 1);
+    reset = (ba.time == 0) | (ready != ready') | (seekSerial != seekSerial');
+    elapsed = it.raise(reset, playing * ready * rate / ma.SR, length);
+    absolute = seek * rate + elapsed;
+    // Disabling Loop finishes the current iteration, including after several
+    // turns. A seek/load starts a new file-relative iteration.
+    cycle = select2(reset, floor(max(0,absolute')/length), 0)
+        : ba.sAndH(((loop' > 0) & (loop == 0)) | reset);
+    atEnd = (absolute >= (cycle+1)*length) & (loop == 0);
+    // End remains a Faust transport state until an explicit seek/load. Merely
+    // enabling Loop must not restart a track that has already finished.
+    ended = atEnd : ba.sAndH(atEnd | reset);
+    active = ready * playing * (1-ended);
+    run = active : ba.line(int(0.01 * ma.SR));
+    position = select2(ended, ma.modulo(absolute, length), length);
+    // Cubic interpolation and soundfile access are the official Faust primitives.
+    // Wrap interpolation neighbours only in loop mode; otherwise clamp at the ends.
+    index(n) = int(select2(loop, max(0,min(n,length-1)), ma.modulo(n,length)));
+    gen(n) = (0,index(n)) : track : si.block(2), si.bus(N);
+    samples = it.interpolator_cubic(gen, it.make_idv(position));
+    observe(x) = x
+        : attach(_, position/rate : hbargraph("position",0,1e12))
+        : attach(_, active : hbargraph("active",0,1))
+        : attach(_, ended*ready : hbargraph("ended",0,1));
+    // Unscaled file-only audio: stretching must never receive the dry input.
+    endBoundary = (cycle+1)*length : ba.sAndH(reset | (atEnd & (ended' == 0)));
+    paddingFrames = max(0, (absolute-endBoundary)*ma.SR/rate)*ended;
+    readCycle = select2(loop, cycle, floor(absolute/length));
+    // A file-relative grid, independent of Link's session authority. Locking
+    // captures the corrected values inside Faust; subsequent control writes do
+    // not alter that grid until it is explicitly unlocked.
+    gridBpm = hslider("gridBpm",120,20,999,0.001);
+    gridOffset = hslider("gridOffset",0,-1e12,1e12,0.000001);
+    gridFrozen = hslider("gridFrozen",0,0,1,1);
+    gridUpdate = (ba.time == 0) | (gridFrozen == 0);
+    fixedBpm = gridBpm : ba.sAndH(gridUpdate);
+    fixedOffset = gridOffset : ba.sAndH(gridUpdate);
+    // The same file sample has the same grid phase on every loop iteration.
+    gridPhase = ma.frac(((position/rate-fixedOffset)*fixedBpm/60)/4);
+    signal = samples : par(i,N,*(active) : observe
+        : attach(_, fixedBpm : hbargraph("gridTempo",20,999))
+        : attach(_, gridPhase : hbargraph("gridPhase",0,1))
+        : attach(_, paddingFrames : hbargraph("paddingFrames",0,1e12))
+        : attach(_, readCycle : hbargraph("cycle",0,1e12)));
+};
+
+// Existing public source/insert contract. The reader and its cursor are shared
+// with fileSignal; this is composition, not a second file-playback implementation.
+player(N) = si.bus(N) <: si.bus(N), r.samples : ro.interleave(N, 2) : par(i,N,mix)
+with {
+    r = scmFile(N);
+    mix(input,file) = input * (1-r.replace*r.run) + file*r.level*r.run*(1-r.ended) : r.observe;
+};
+
+fileSignal(N) = scmFile(N).signal;

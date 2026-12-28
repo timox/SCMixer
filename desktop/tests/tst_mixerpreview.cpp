@@ -265,7 +265,8 @@ private slots:
         QVERIFY(editor);
         QCOMPARE(preview.findChild<QLabel *>("maquette-delivery-target")->text(), QString("VST3"));
         QVERIFY(editor->surface()->coversControls());
-        QVERIFY(!preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QVERIFY(preview.findChild<QAction *>("launch-portable-build")->isVisible());
+        QVERIFY(!preview.findChild<QAction *>("verify-portable-audio")->isVisible());
         QCOMPARE(editor->surface()->configurationTab(), -1);
         const auto graph = model["portable"].toObject();
         const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();
@@ -1555,6 +1556,42 @@ private slots:
         QVERIFY(!editor->document.ui()["stacks"].toObject().contains("s0.b1"));
     }
 
+    // Each Scope keeps its own presentation: last spectrum, or successive
+    // spectrogram columns.
+    void scopeViewsReadTheirOwnData()
+    {
+        const Mixer::Colors colors;
+        Mixer::Scope spectrum(colors, true, 104), history(colors, false, 104);
+        spectrum.setFixedSize(310, 31 + spectrum.fontMetrics().height() + 4);
+        history.setFixedSize(200, 31 + history.fontMetrics().height() + 4);
+        const auto draw = [](Mixer::Scope &scope) {
+            QImage image(scope.size(), QImage::Format_RGB32);
+            scope.render(&image);
+            return image;
+        };
+        StereoProbe::Frame frame{};
+        frame.bands[0] = 1.;
+        spectrum.feed(frame);
+        history.feed(frame);
+        QCOMPARE(draw(spectrum).pixelColor(5, 15), colors.accent);
+        QCOMPARE(draw(history).pixelColor(199, 30), QColor(139, 220, 220));
+        frame.bands[0] = 0.;
+        frame.bands[1] = 1.;
+        spectrum.feed(frame);
+        history.feed(frame);
+        const auto latest = draw(spectrum);
+        QCOMPARE(latest.pixelColor(5, 15), colors.inset);
+        QCOMPARE(latest.pixelColor(15, 15), colors.accent);
+        const auto trace = draw(history);
+        QCOMPARE(trace.pixelColor(198, 30), QColor(139, 220, 220));
+        QCOMPARE(trace.pixelColor(199, 30), QColor(14, 22, 27));
+        QCOMPARE(trace.pixelColor(199, 29), QColor(139, 220, 220));
+        spectrum.reset();
+        history.reset();
+        QCOMPARE(draw(spectrum).pixelColor(15, 15), colors.inset);
+        QCOMPARE(draw(history).pixelColor(199, 30), colors.inset);
+    }
+
     void removingATabKeepsTheOneShown()
     {
         Window window;
@@ -2005,7 +2042,7 @@ private slots:
         for (const auto &added : editor->surface()->pointMeters)
             QCOMPARE(added.size(), 1);
         StereoProbe::Frame frame{};
-        frame.left = .5;
+        frame.levels[0] = .5;
         frame.peak = 1;
         editor->surface()->feedPoint(1, frame);
         QCOMPARE(editor->surface()->pointMeters[1][0]->left(), .5);
@@ -2061,6 +2098,51 @@ private slots:
         window.preview->findChild<QAbstractButton *>("maquette-meter-numeric")->click();
         QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Numeric));
         QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("numeric"));
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-peak"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-peak")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Peak));
+        auto *peaks = editor->surface()->laneMeters[4][0];
+        QCOMPARE(peaks->samplePeak(), -1.);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        frame.peak = .9;
+        frame.truePeak = 1.15;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(peaks->samplePeak(), .9);
+        QCOMPARE(peaks->estimatedPeak(), 1.15);
+        QCOMPARE(peaks->clipCount(), 0); // inter-sample estimate does not count as a sample clip
+        frame.peak = 1.1;
+        frame.truePeak = -1;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(peaks->samplePeak(), 1.1);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        QCOMPARE(peaks->clipCount(), 1);
+        editor->surface()->resetMeters();
+        QCOMPARE(peaks->samplePeak(), -1.);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        QCOMPARE(peaks->clipCount(), 0);
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("peak"));
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-signal"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-signal")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Signal));
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("signal"));
+        auto *signal = editor->surface()->laneMeters[4][0];
+        const QStringList unavailable{"—", "—", "—", "—"};
+        QCOMPARE(signal->signalReadings(), unavailable);
+        frame.rms = .5;
+        frame.offset = .125;
+        frame.correlation = -.75;
+        frame.invalid = 0;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(signal->signalReadings(), (QStringList{"−6.0", "12.50", "−0.75", "Non"}));
+        frame.channels = 4;
+        frame.rms = 0;
+        frame.offset = 0;
+        frame.correlation = -2;
+        frame.invalid = 1;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(signal->signalReadings(), (QStringList{"−∞", "0.00", "—", "Oui"}));
+        editor->surface()->resetMeters();
+        QCOMPARE(signal->signalReadings(), unavailable);
     }
 
     // The surface moves the controls, and follows them.
@@ -2109,11 +2191,33 @@ private slots:
         QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
         QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
         // A meter keeps its drawing in a cell of any shape.
-        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric})
+        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric,
+                                 Mixer::Meter::Peak, Mixer::Meter::Signal})
             for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);
-                meter.feed(.5, .25, .5);
+                StereoProbe::Frame frame{};
+                frame.levels[0] = .5;
+                frame.levels[1] = .25;
+                frame.peak = .5;
+                frame.truePeak = .6;
+                meter.feed(frame);
+                QVERIFY(!meter.grab().isNull());
+                frame.channels = 4;
+                frame.levels[0] = frame.levels[1] = 0;
+                frame.levels[2] = .625;
+                frame.levels[3] = .25;
+                frame.peak = .625;
+                frame.truePeak = -1;
+                meter.feed(frame);
+                if (shape == Mixer::Meter::Peak) {
+                    QCOMPARE(meter.samplePeak(), .625);
+                    QCOMPARE(meter.estimatedPeak(), -1.);
+                } else if (shape != Mixer::Meter::Signal) {
+                    QCOMPARE(meter.channelCount(), 4);
+                    QCOMPARE(meter.channelLevel(2), .625);
+                    QCOMPARE(meter.channelLevel(3), .25);
+                }
                 QVERIFY(!meter.grab().isNull());
             }
     }
@@ -2132,9 +2236,11 @@ private slots:
         auto knob = element;
         knob["render"] = "knob";
         knob["shape"] = "center";
+        const QJsonObject active{{"kind", "control"}, {"render", "switch"}, {"shape", "power"},
+                                 {"lane", "s0"},      {"op", op["id"]},     {"control", family + ".active"}};
         const QJsonObject page{{"columns", 8},
-                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}},
-                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}}}};
+                               {"cells", QJsonObject{{"#1", 0}, {"#2", 1}, {"#3", 2}}},
+                               {"elements", QJsonObject{{"#1", element}, {"#2", knob}, {"#3", active}}}};
         const QJsonObject ui{{"pages", QJsonObject{{"0", page}}}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
         int edits = 0;
@@ -2162,6 +2268,54 @@ private slots:
         QCOMPARE(original->value(), first);
         QCOMPARE(view->value(), first);
         QCOMPARE(edits, 3);
+        const auto bypass = Mixer::valueKey(laneId(graph, 0), opIndex, "@bypass");
+        auto *primarySwitch = control<Mixer::Switch>(&mixer, 0, bypass);
+        const auto switches = bricks<Mixer::Switch>(&mixer, "brick-linked-switch");
+        QCOMPARE(switches.size(), 1);
+        QVERIFY(primarySwitch);
+        auto *linkedSwitch = switches.first();
+        // The reference DJ VCF starts bypassed; both views must reflect that state.
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        linkedSwitch->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
+        QCOMPARE(edits, 4);
+        const auto &bindings = mixer.controlBindings();
+        QCOMPARE(std::count_if(bindings.cbegin(), bindings.cend(),
+                               [&](const Mixer::Binding &one) { return one.key == bypass; }),
+                 1);
+        const auto binding = std::find_if(bindings.cbegin(), bindings.cend(),
+                                          [&](const Mixer::Binding &one) { return one.key == bypass; });
+        binding->apply(0.);
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        QCOMPARE(edits, 5);
+        // An external value refresh must also update the view without writing or another notification.
+        bench.store.bind(bypass)->store(0.f);
+        binding->refresh();
+        QVERIFY(primarySwitch->isChecked() && linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(edits, 5);
+        mixer.findChildren<QPushButton *>("reset-strip").first()->click();
+        QVERIFY(!primarySwitch->isChecked() && !linkedSwitch->isChecked());
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        QCOMPARE(edits, 6);
+        Window window;
+        auto *editor = window.editor;
+        editor->choose({MaquettePick::Strip, "0"});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-linked-switch-add"));
+        auto *add = window.preview->findChild<QPushButton *>("maquette-linked-switch-add");
+        QVERIFY(add->isEnabled());
+        add->click();
+        QCOMPARE(editor->document.captions("page:0")["#1"].toObject()["render"].toString(), QString("switch"));
+        QTRY_VERIFY(window.preview->findChild<QComboBox *>("maquette-linked-target"));
+        auto *target = window.preview->findChild<QComboBox *>("maquette-linked-target");
+        const int chosen = target->findData(op["id"].toString() + ":" + family + ".active");
+        QVERIFY(chosen >= 0);
+        target->setCurrentIndex(chosen);
+        emit target->activated(chosen);
+        QCOMPARE(editor->document.captions("page:0")["#1"].toObject()["control"].toString(), family + ".active");
         if (const auto path = qEnvironmentVariable("MIXER_LINKED_GRAB"); !path.isEmpty()) {
             mixer.resize(1600, 900);
             mixer.show();

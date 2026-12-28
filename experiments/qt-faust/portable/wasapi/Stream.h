@@ -86,15 +86,16 @@ struct Stream
             return error(code);
         initialized = true;
         const auto all = devices();
+        const bool captureNeeded = graph::inputCount > 0;
         const auto capture
             = std::find_if(all.begin(), all.end(), [&](const auto &dev) { return dev.id == input && dev.inputs; });
         const auto renderDevice
             = std::find_if(all.begin(), all.end(), [&](const auto &dev) { return dev.id == output && dev.outputs; });
-        if (capture == all.end() || renderDevice == all.end())
+        if ((captureNeeded && capture == all.end()) || renderDevice == all.end())
             return fail(QStringLiteral("WASAPI · Entrée ou sortie absente. Relisez les périphériques."));
-        if (capture->container.isEmpty() || capture->container != renderDevice->container)
+        if (captureNeeded && (capture->container.isEmpty() || capture->container != renderDevice->container))
             return fail(QStringLiteral("WASAPI · L’entrée et la sortie doivent appartenir à la même interface."));
-        captureChannels = capture->inputs;
+        captureChannels = captureNeeded ? capture->inputs : 0;
         renderChannels = renderDevice->outputs;
         if (captureChannels < d.routing.last(true) || renderChannels < d.routing.last())
             return fail(QStringLiteral("WASAPI · %1 entrées et %2 sorties disponibles. Vérifiez les paires.")
@@ -106,14 +107,18 @@ struct Stream
         mode.hostApiType = paWASAPI;
         mode.version = 1;
         mode.flags = exclusive ? paWinWasapiExclusive : 0;
-        PaStreamParameters in{capture->index, captureChannels, paFloat32,
-                              requested ? requested / 48000. : capture->inputLatency, &mode};
+        PaStreamParameters in{};
+        if(captureNeeded)in={capture->index, captureChannels, paFloat32,
+                            requested ? requested / 48000. : capture->inputLatency, &mode};
+        // PortAudio's output-only contract is a null input parameter, not a
+        // zero-channel capture endpoint. Both admission and opening use it.
+        const auto *inputParameters=captureNeeded ? &in : nullptr;
         PaStreamParameters out{renderDevice->index, renderChannels, paFloat32,
                                requested ? requested / 48000. : renderDevice->outputLatency, &mode};
 
-        if ((code = Pa_IsFormatSupported(&in, &out, 48000)) != paNoError)
+        if ((code = Pa_IsFormatSupported(inputParameters, &out, 48000)) != paNoError)
             return fail(error(code) + QStringLiteral(" · La console demande 48 kHz. Vérifiez le format Windows."));
-        if ((code = Pa_OpenStream(&stream, &in, &out, 48000, requested, paNoFlag, process, this)) != paNoError)
+        if ((code = Pa_OpenStream(&stream, inputParameters, &out, 48000, requested, paNoFlag, process, this)) != paNoError)
             return fail(error(code));
         unsigned int frames = 0;
         if ((code = PaWasapi_GetFramesPerHostBuffer(stream, nullptr, &frames)) != paNoError)

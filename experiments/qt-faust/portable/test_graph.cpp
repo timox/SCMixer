@@ -2,6 +2,7 @@
 // Routing of the generic executor on a graph without SynthDef (test_graph.py writes GraphData.h): copies,
 // sums, A/B selection, sends through a bus with a channel map, lane mute and physical outputs.
 #include "Graph.h"
+#include "../Probe.h"
 #include <cstdio>
 
 int main()
@@ -45,6 +46,40 @@ int main()
     expect("Entrée du bus", executor.point(3, 0)[63], .25f * bus);
     expect("Entrée Master gauche", executor.point(4, 0)[63], out[0][63]);
     expect("Entrée Master droite", executor.point(4, 1)[63], out[1][63]);
+    // The existing bus now has two additional measured channels, not sent to Master.
+    // The same scope/meter probe must read all of them at the entry and end.
+    expect("Largeur du bus", graph::probeWidth(2), 4);
+    expect("Largeur de l’entrée mesurée", graph::pointWidths[3], 4);
+    expect("Largeur du Mix", graph::pointWidths[1], 2);
+    expect("Largeur de l’entrée mono", graph::pointWidths[5], 1);
+    StereoProbe entry(graph::pointWidths[3]), lane(graph::probeWidth(2)), mono(graph::pointWidths[5]);
+    StereoProbe::Frame entryFrame{}, laneFrame{}, monoFrame{};
+    for (int block = 0; block < 301; ++block) {
+        executor.process(inputs, outputs, graph::outputCount, 64);
+        const float *fromEntry[4], *fromLane[4];
+        for (int c = 0; c < 4; ++c) {
+            fromEntry[c] = executor.point(3, c);
+            fromLane[c] = executor.probe(2, c);
+        }
+        entry.process(fromEntry, &entryFrame);
+        lane.process(fromLane, &laneFrame);
+        const float *fromMono[]{executor.point(5, 0)};
+        mono.process(fromMono, &monoFrame);
+    }
+    for (const auto *frame : {&entryFrame, &laneFrame}) {
+        expect("Voies mesurées", frame->channels, 4);
+        expect("Niveau voie 3", frame->levels[2], .5f * bus);
+        expect("Niveau voie 4", frame->levels[3], .25f * bus);
+        expect("Crête globale", frame->peak, .5f * bus);
+        expect("RMS global", frame->rms, std::sqrt((.25f * .25f + .5f * .5f + .25f * .25f) / 4) * bus);
+        expect("Puissance non définie sans affectation des haut-parleurs", frame->power, -1);
+        expect("Corrélation non définie", frame->correlation, -2);
+        expect("Crête inter-échantillons non définie", frame->truePeak, -1);
+    }
+    expect("Une seule voie mono", monoFrame.channels, 1);
+    expect("RMS mono", monoFrame.rms, .1f);
+    expect("Crête mono", monoFrame.peak, .1f);
+    expect("Corrélation mono non définie", monoFrame.correlation, -2);
     // Muting the bus removes its contribution after the ramp of one block.
     v.at(graph::lanes[2].mute) = 1;
     for (int block = 0; block < 2; ++block)

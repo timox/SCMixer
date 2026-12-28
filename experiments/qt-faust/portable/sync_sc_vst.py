@@ -52,8 +52,21 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
             required.add("macro-joint")
         if required != proof["scenarios"].keys():
             raise ValueError("Incomplete scenarios: " + path)
+        qualification = proof.get("compilerQualification")
+        scenarios = proof["scenarios"]
+        environment = {"FAUST_OPT": row["faustOpt"]} if "faustOpt" in row else {}
+        if qualification is not None:
+            if (qualification["sourceHashes"] != proof["sourceHashes"]
+                    or qualification["compilerFlags"] != evidence["compilerFlags"]
+                    or qualification["inputSha256"] != evidence["inputSha256"]
+                    or qualification["scenarios"].keys() != required | {"macro-joint"}):
+                raise ValueError("Inconsistent compiler qualification: " + path)
+            scenarios = qualification["scenarios"]
+            environment = qualification["compilerEnvironment"]
+            if not isinstance(environment, dict) or not environment:
+                raise ValueError("Missing qualified compiler environment: " + path)
         if not all(s["pass"] and s["score"] is not None and 0 <= s["score"] <= row["comparison"]["tolerance"]
-                   for s in proof["scenarios"].values()):
+                   for s in scenarios.values()):
             continue
         match = re.fullmatch(r"Acid - (\d{2}) .+", name)
         if (not direct and not match) or Path(path).parent.as_posix() != "examples/direct":
@@ -85,7 +98,8 @@ def snapshot(catalogue, generated, report_path, evidence_path, sc_vst):
                             descriptor=dict(schema=1, sourceSha256=source_hash, inputs=2, outputs=2,
                                             parameters=parameters, libraries=["sc.lib", "sctables.lib"],
                                             compilerOptions=["-ftz", "2"],
-                                            **{k: row[k] for k in ("precision", "faustOpt") if k in row}),
+                                            **({"precision": row["precision"]} if "precision" in row else {}),
+                                            **({"compilerEnvironment": environment} if environment else {})),
                             sourcePath=f"https://github.com/timox/SC-VST/blob/{evidence['scVstCommit']}/{path}",
                             source=source_bytes.decode("utf-8"), profiles={},
                             provenance=dict(repository="timox/SC-VST", commit=evidence["scVstCommit"],

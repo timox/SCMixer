@@ -3,9 +3,9 @@
 This records a build, not a qualification or a profile selected at runtime.
 The benchmark protocol can qualify the exact record later; normal builds do not.
 """
-import os
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -30,16 +30,20 @@ def new_record(model_path, target, faust, cxx, translator):
                 qualification=None, faust=[], generated={}, native=[])
 
 
-def run_faust(record, runner, argv, source, *, cwd, option=None):
+def run_faust(record, runner, argv, source, *, cwd, environment=None):
+    # Compiler options must originate in the prepared definition/profile, never in the caller's shell.
+    if "FAUST_OPT" in os.environ:
+        raise ValueError("FAUST_OPT ambiant interdit : les options sont définies par la fabrication")
+    environment = environment or {}
     # The source is the one actually passed to Faust, not its untranslated or
     # pre-rewrite ancestor. Capture the bytes before compilation. Never record
     # a failed invocation as a completed compilation.
     if record is not None:
         entry = dict(argv=[str(arg) for arg in argv], source=Path(source).name, sourceSha256=sha256(source),
                      cwd=str(cwd))
-        if option:
-            entry["faustOpt"] = option
-    runner(*argv, cwd=cwd, env=faust_environment(option))
+        if environment:
+            entry["environment"] = environment
+    runner(*argv, cwd=cwd, env={**os.environ, **environment})
     if record is not None:
         record["faust"].append(entry)
 
@@ -104,10 +108,10 @@ def validate_model_compilation(profile, record, plan):
     if profile["toolchain"] != record["toolchain"]:
         raise ValueError("Chaîne de compilation différente de celle mesurée")
     actual = [(path.name, sha256(path), faust_precision(entry.get("descriptor")),
-               entry.get("descriptor", {}).get("faustOpt")) for entry in plan
+               entry.get("environment", {})) for entry in plan
               for path in (entry["ctrl"], entry["dsp"]) if path is not None]
     expected = [(entry["source"], entry["sourceSha256"],
-                 "-double" if "-double" in entry.get("argv", []) else "-single", entry.get("faustOpt"))
+                 "-double" if "-double" in entry.get("argv", []) else "-single", entry.get("environment", {}))
                 for entry in profile["faustInvocations"]]
     if actual != expected:
         raise ValueError("Sources Faust effectives différentes de celles mesurées")
@@ -128,4 +132,4 @@ def faust_precision(descriptor):
     precision = (descriptor or {}).get("precision", "single")
     if precision not in ("single", "double"):
         raise ValueError("Précision Faust inconnue")
-    return "-" + precision
+    return "-double" if (descriptor or {}).get("resources") else "-" + precision

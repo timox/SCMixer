@@ -315,7 +315,7 @@ class Surface : public QWidget
     // such a setting changes, and after a strip reset.
     QHash<QString, QList<std::function<void()>>> dependents;
     // Controls by value key, for the axes of the surfaces, and these axes until everything is built.
-    QHash<QString, ValueControl *> controls;
+    QHash<QString, QWidget *> controls;
     QList<std::function<void()>> links;
     // Controls offered to the controllers, and their panel in the Configuration tab.
     QList<Binding> bindings;
@@ -698,6 +698,7 @@ private:
         const bool now = ((atomic && *atomic != 0) || (also && *also != 0)) != inverted;
         auto control = new Switch(title, on, off, now, colors, look);
         claim(control, strip, key);
+        controls[key] = control;
         connect(control, &QAbstractButton::toggled, this, [this, atomic, also, inverted, key](bool checked) {
             const float next = float(checked != inverted);
             bool changed = writeValue(atomic, next);
@@ -709,17 +710,15 @@ private:
         const auto name = tagged.isEmpty() ? key.section(':', -1) : tagged;
         offer(strip, key, title, name, true, [inverted](double u) { return float((u >= .5) != inverted); },
               [control, atomic, also, inverted] {
-                  const QSignalBlocker blocker(control);
                   const bool on = atomic && *atomic != 0;
                   if (also)
                       *also = on;
-                  control->setChecked(on != inverted);
+                  control->syncState(on != inverted);
               },
               [atomic, also, inverted] { return ((*atomic != 0) || (also && *also != 0)) != inverted ? 1. : 0.; },
               [control](double u) { control->setChecked(u >= .5); });
         resets[strip].append([control, atomic, start, also, alsoStart, checked, key] {
-            const QSignalBlocker blocker(control);
-            control->setChecked(checked);
+            control->syncState(checked);
             bool changed = writeValue(atomic, start);
             if (also)
                 changed |= writeValue(also, alsoStart);
@@ -796,14 +795,14 @@ private:
             links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
                 if (!box)
                     return;
-                ValueControl *primary = nullptr;
+                QWidget *original = nullptr;
                 QString branchName;
                 if (strip >= 0) {
                     const auto param = from["control"].toString();
                     if (index < 0 && param == "band.level") {
                         for (const QJsonValue item : lane(strip)["bands"].toArray())
                             if (item["id"] == from["op"]) {
-                                primary = controls.value(bandGainKey(laneId(strip), item.toObject()));
+                                original = controls.value(bandGainKey(laneId(strip), item.toObject()));
                                 branchName = item["name"].toString();
                                 break;
                             }
@@ -817,9 +816,24 @@ private:
                                     break;
                                 }
                         if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
-                            primary = controls.value(valueKey(laneId(strip), target, param.section('.', -1)));
+                            original = controls.value(valueKey(laneId(strip), target,
+                                from["render"] == "switch" && param.section('.', -1) == "active" ? QString("@bypass") : param.section('.', -1)));
                     }
                 }
+                if (from["render"] == "switch") {
+                    if (auto *primary = dynamic_cast<Switch *>(original)) {
+                        auto *view = primary->linkedView(palette, Switch::styleOf(from["shape"].toString("slide")));
+                        view->setObjectName("brick-linked-switch");
+                        layout->addWidget(view);
+                        connect(view, &QAbstractButton::toggled, primary, &QAbstractButton::setChecked);
+                        primary->watchers << [view = QPointer<Switch>(view)](bool checked) {
+                            if (view)
+                                view->syncState(checked);
+                        };
+                        return;
+                    }
+                }
+                auto *primary = dynamic_cast<ValueControl *>(original);
                 if (!primary) {
                     auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
                     label->setWordWrap(true);
@@ -884,10 +898,10 @@ private:
         const auto family = key.left(key.lastIndexOf('.')), name = key.mid(key.lastIndexOf('.') + 1);
         const auto ops = lane(strip)["ops"].toArray();
         if (index >= 0 && ops.at(index)["family"].toString() == family)
-            return controls.value(valueKey(laneId(strip), index, name));
+            return dynamic_cast<ValueControl *>(controls.value(valueKey(laneId(strip), index, name)));
         for (int i = 0; i < ops.size(); ++i)
             if (ops.at(i)["family"].toString() == family)
-                return controls.value(valueKey(laneId(strip), i, name));
+                return dynamic_cast<ValueControl *>(controls.value(valueKey(laneId(strip), i, name)));
         return nullptr;
     }
     // Text written on the cells of a table. Its variables follow the strip, like the titles.
@@ -1329,6 +1343,8 @@ private:
         // A source that is an audio file has its player at the head of its strip.
         if (row.contains("file")) {
             files[strip] = new FilePlayer(row["file"]["loop"].toBool());
+            files[strip]->setProperty("fileLaneId", id);
+            files[strip]->setProperty("fileOpId", row["sourceId"].toString()+"#file");
             stack->addWidget(files[strip]);
         }
         const auto points = pointsOf(strip);
@@ -1397,6 +1413,12 @@ private:
         for (int index = 0; index < ops.size(); ++index) {
             const auto op = ops.at(index).toObject();
             const int band = bandOf.value(op["bus"].toInt(), -1);
+            if (op["kind"] == "laneFile" && op["id"] != row["sourceId"].toString()+"#file") {
+                auto player=new FilePlayer(op["args"]["loop"].toDouble()!=0);
+                player->setProperty("fileLaneId",id);
+                player->setProperty("fileOpId",op["id"].toString());
+                addPanel(boxes,strip,home,player,output);
+            }
             if (!op.contains("family")) {
                 measureAfter(index, op["kind"] == "input" ? QObject::tr("Signal reçu") : QObject::tr("Après la somme"), band,
                              home);
@@ -1969,7 +1991,7 @@ public:
         if (scope[strip])
             scope[strip]->feed(frame);
         for (auto *shown : QList<Meter *>{meter[strip]} + laneMeters[strip])
-            shown->feed(frame.left, frame.right, frame.peak);
+            shown->feed(frame);
     }
     void feedPoint(int point, const StereoProbe::Frame &frame)
     {
@@ -1978,7 +2000,7 @@ public:
         if (auto *shown = pointScope.value(point))
             shown->feed(frame);
         for (auto *shown : pointMeters.value(point))
-            shown->feed(frame.left, frame.right, frame.peak);
+            shown->feed(frame);
     }
     void resetMeters()
     {

@@ -49,7 +49,7 @@ flowchart TD
 
 ## Choisir la cible du modèle
 
-Dans **Presets**, choisissez **Standalone** pour conserver le circuit SCMixer avec
+Dans **Presets → Studio de design → Cible**, choisissez **Standalone** pour conserver le circuit SCMixer avec
 les destinations physiques. Pour **VST3**, choisissez la largeur mono ou stéréo
 des bus principaux de l’hôte et ajoutez les DSP dans l’ordre du traitement.
 La liste est issue des fiches SC-DSP et des traitements natifs admissibles publiés dans `GET /api/parameters`. L'entrée « Compresseur d'entrée · sidechain externe » utilise le compresseur d'entrée existant, avec son détecteur externe mono. Sa présence dans le circuit déclare un bus auxiliaire mono commun aux compresseurs de ce modèle. Le raccordement et l'activation appartiennent à l'hôte VST3 ; sans signal auxiliaire, aucune commande externe n'est reçue. Le compresseur conserve les réglages et le contournement du catalogue.
@@ -60,10 +60,20 @@ Le JSON enregistré et exporté utilise le graphe commun avec des bus logiques
 `graph.host.input`, `graph.host.output` et, si nécessaire, `graph.host.sidechain`, et la cible explicite `deliveryTarget: vst3`.
 Il ne peut être appliqué à la session ni envoyé au workflow standalone.
 
-Périmètre de cette évolution : conception d'une chaîne série d’effets à largeur
-conservée et du bus auxiliaire mono transmis au graphe Faust commun. La fabrication du plugin par le SDK Steinberg (dont déclaration et activation réelle de ce bus), les répartiteurs parallèles dans un modèle VST3, les blocs variables, le MIDI et l’automation fournis par l’hôte restent à raccorder. Le [Validator officiel](https://steinbergmedia.github.io/vst3_dev_portal/pages/What%2Bis%2Bthe%2BVST%2B3%2BSDK/Validator.html) est requis pour la livraison d'un plugin. Aucune mesure sur un VST3 fabriqué n'est revendiquée.
+Le studio affiche les modèles de la cible sélectionnée. Pour VST3, la bibliothèque propose les traitements compatibles avec la largeur du bus. Choisissez **Créer le modèle VST3**, puis **Ouvrir le studio…** et enregistrez la maquette. L’export contient aussi `hostContent` pour permettre à Builder de vérifier le graphe, y compris les branches parallèles.
 
-## Préparer le modèle dans SCMixer
+Pour un DSP Faust qui affiche **Configurer un LFO**, sélectionnez le paramètre, saisissez la fréquence
+en Hz et la profondeur signée dans l’unité indiquée, puis choisissez **Ajouter le LFO**. Vous pouvez
+configurer plusieurs paramètres distincts avant d’ajouter le DSP à la chaîne. Le traitement conserve
+sa valeur de base et borne le résultat à son domaine. Une profondeur de zéro laisse la valeur de base
+intacte. Dans la maquette, la profondeur se règle comme les autres valeurs de l’étage. Fabriquer un
+modèle modulé nécessite une révision de Builder qui accepte le contrat introduit par SCMixer #317.
+
+Dans **Exporter → Réglages GitHub…**, vérifiez le dépôt et la branche. Pour un modèle confidentiel, choisissez une copie privée. **Déposer ou mettre à jour le modèle et compiler le VST3…** lance `vst3.yml` et demande confirmation avant l’envoi. Le workflow vérifie le rendu et le bundle avec le Validator Steinberg avant d’écrire `vst/<nom>/model.json` dans l’historique de la branche. Le suivi dans GitHub Actions distingue la compilation et le dépôt. Le plugin expose les paramètres dans l’éditeur générique du DAW. Voir le [guide Builder](https://github.com/timox/SCMixer-Builder/blob/main/vst/README.md).
+
+Le chemin standalone conserve le workflow `portable.yml` et ses options de vérification audio.
+
+## Préparer le modèle standalone dans SCMixer
 
 Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Le
 portable reprend le graphe tel quel : une tranche par couloir de source, quelle
@@ -278,9 +288,7 @@ Deux tableaux donnent leur place aux éléments :
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
 - **Écrire une étiquette** : tracez plusieurs cases vides ou utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
-- **Ajouter un vumètre** : **+ Vumètre** affiche les niveaux gauche et droit, leurs crêtes et le nombre
-  de dépassements. Choisissez des barres, des segments, des aiguilles ou un affichage numérique des niveaux et crêtes en dBFS. Dans un panneau, il mesure
-  après le traitement, sur chaque tranche. Dans un onglet, vous choisissez le couloir et le moment.
+- **Ajouter un vumètre** : **+ Vumètre** : barres, segments, aiguilles ou affichage numérique des niveaux gauche et droit et de leurs maxima (dBFS). La forme **Crêtes** affiche la crête d’échantillon (dBFS) et l’estimation inter-échantillons (dBTP), déjà fournies par la même sonde, pour les canaux mesurés. La forme **Signal** réutilise aussi les mesures globales de la sonde : RMS (dBFS), maximum des composantes continues absolues des canaux (%) sur 400 ms à 48 kHz, corrélation stéréo et détection de signal invalide depuis la dernière lecture. Un tiret indique une valeur indisponible (notamment la corrélation hors stéréo), −∞ le silence. Le compteur dénombre les lectures dont la crête d’échantillon atteint 0 dBFS, pas le nombre d’échantillons écrêtés ; un clic le remet à zéro. Dans un panneau, le vumètre mesure après le traitement, sur chaque tranche. Dans un onglet, choisissez le couloir et le moment. Plusieurs formes au même point partagent la mesure.
 - **Ajouter une surface X/Y** : **+ Surface X/Y** règle deux commandes en glissant un point, une par axe.
   Les axes acceptent tout potentiomètre ou fader du couloir. Les commandes d’origine restent affichées
   et suivent la surface. **Maj** donne un réglage fin, un double-clic rend les valeurs du modèle.
@@ -289,6 +297,7 @@ Deux tableaux donnent leur place aux éléments :
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
 - **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte, ou la branche (niveau Sec, Traité ou bande issue d’un séparateur). Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
+- **Ajouter un interrupteur lié** : utilise les six formes existantes des interrupteurs sur un paramètre booléen DSP. Dans un onglet, il peut aussi commander Actif/Contourné d’une étape insérée précise. Les commandes originale et liée suivent le même état, y compris le MIDI/OSC et la remise à zéro ; elles ne créent pas un deuxième réglage. Les départs et sourdines qui ne sont pas des arguments DSP restent dans leurs commandes d’origine.
 
 ![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 

@@ -4,6 +4,7 @@
 // graph_data.py, lists lanes, operations, sends and values; Dsps.h holds one Faust class per SynthDef.
 // Up to 64 frames at the explicitly configured sample rate: no allocation, lock or log on the audio thread.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -17,6 +18,8 @@
 #endif
 #include "Dsps.h"
 #include "GraphValues.h"
+#include "FileResources.h"
+#include "FileUI.h"
 
 namespace graph {
 inline constexpr int Frames = 64;
@@ -100,11 +103,13 @@ struct Lag
 struct Instance
 {
     std::unique_ptr<dsp> unit;
-    MapUI ui;
+    ResourceUI ui;
     std::vector<std::pair<float *, int>> links; // Faust zone, value index
     int inputs = 0, outputs = 0, width = 0;
     Block scratch; // outputs
     Ramp wet;
+    int playingValue = -1;
+    float *position = nullptr, *active = nullptr, *ended = nullptr;
 };
 
 inline constexpr int hostLane = [] {
@@ -114,11 +119,26 @@ inline constexpr int hostLane = [] {
     return -1;
 }();
 
+// A source output is measured after its stereo Mix; other lane and operation
+// points observe the actual bus width. Derive operation widths from the same
+// generated table that locates each measurement, not from its presentation.
+inline constexpr int probeWidth(int lane)
+{
+    return lanes[lane].kind == Source ? 2 : lanes[lane].width;
+}
+inline constexpr auto pointWidths = [] {
+    std::array<int, pointCount> result{};
+    for (int i = 0; i < opCount; ++i)
+        if (opPoint[i] >= 0)
+            result[opPoint[i]] = ops[i].kind == Mix ? 2 : lanes[ops[i].lane].width;
+    return result;
+}();
+
 class Executor
 {
 public:
-    explicit Executor(Values &shared, int sampleRate)
-        : v(shared), sampleRate(sampleRate)
+    explicit Executor(Values &shared, int sampleRate, FileResources *resources = nullptr)
+        : v(shared), sampleRate(sampleRate), files(resources)
     {
         if (sampleRate <= 0)
             throw std::invalid_argument("Fréquence d’échantillonnage invalide");
@@ -132,6 +152,9 @@ public:
             state.key.assign(Frames, 0);
             state.sends.resize(lane.sendCount);
         }
+        pointSignal.reserve(pointCount);
+        for (int width : pointWidths)
+            pointSignal.emplace_back(size_t(width) * Frames);
         instances.resize(opCount);
         for (int i = 0; i < opCount; ++i) {
             const auto &op = ops[i];
@@ -143,6 +166,16 @@ public:
                 throw std::runtime_error("Classe Faust absente pour l’opération " + std::to_string(i));
             unit.unit->init(sampleRate);
             unit.unit->buildUserInterface(&unit.ui);
+            if (unit.ui.resource) {
+                if (!files) throw std::runtime_error("Ressource fichier absente de l’exécuteur");
+                *unit.ui.resource = files->current[i];
+                unit.playingValue=Values::find(i,"playing");
+                unit.position=unit.ui.getParamZone("position");
+                unit.active=unit.ui.getParamZone("active");
+                unit.ended=unit.ui.getParamZone("ended");
+                if (!unit.position || !unit.active || !unit.ended)
+                    throw std::runtime_error("Observations du lecteur FAUST absentes");
+            }
             unit.inputs = unit.unit->getNumInputs();
             unit.outputs = unit.unit->getNumOutputs();
             const int width = lanes[op.lane].width;
@@ -227,17 +260,20 @@ public:
         return true;
     }
 
-    // Signal shown by the lane's probe: the stereo after Mix for a source, the first two channels otherwise.
+    // Signal shown by the lane's probe: stereo after Mix for a source, the whole bus otherwise.
     const float *probe(int lane, int side)
     {
         auto &state = lanesState[lane];
         if (lanes[lane].kind == Source)
             return state.post.data() + side * Frames;
-        return channel(state.buses[0], std::min(side, lanes[lane].width - 1));
+        return channel(state.buses[0], side);
     }
-    // Signal after a measured operation (opPoint): the first two channels of the bus it wrote, or the stereo
-    // of a Mix. Only read, for the probes.
-    const float *point(int index, int side) const { return pointSignal[index][side]; }
+    FileObservation fileObservation(int index) const {
+        const auto &unit=instances[index];
+        return unit.ui.resource ? FileObservation{*unit.position,*unit.active,*unit.ended,*unit.ui.resource} : FileObservation{};
+    }
+    // Signal after a measured operation (opPoint): its whole bus, or the stereo of a Mix.
+    const float *point(int index, int side) const { return pointSignal[index].data() + size_t(side) * Frames; }
 
 private:
     struct SendState
@@ -254,11 +290,12 @@ private:
     };
     Values &v;
     int sampleRate; // configured at construction
+    FileResources *files;
     std::vector<LaneState> lanesState;
     std::vector<Instance> instances;
     std::vector<std::pair<float *, int>> transportLinks; // resolved once, host-only
     Ramp operationGain[opCount ? opCount : 1], sumRightGain[opCount ? opCount : 1];
-    float pointSignal[pointCount ? pointCount : 1][2][Frames]{};
+    std::vector<Block> pointSignal;
 
     static constexpr bool needsKey()
     {
@@ -281,6 +318,12 @@ private:
         const auto &op = ops[index];
         auto &unit = instances[index];
         const int width = unit.width;
+        if (unit.ui.resource && *unit.ui.resource != files->current[index]) {
+            // File DSP state is bounded and allocation-free. A new paused file
+            // must never inherit the old file's nonzero playback envelope.
+            unit.unit->instanceClear();
+            *unit.ui.resource = files->current[index];
+        }
         auto &bus = state.buses[op.bus];
         for (auto &[zone, value] : unit.links)
             *zone = v[value];
@@ -301,6 +344,8 @@ private:
         for (int c = 0; c < unit.outputs; ++c)
             outputs[c] = unit.scratch.data() + size_t(c) * Frames;
         unit.unit->compute(count, inputs, outputs);
+        if (unit.ended && *unit.ended>0)
+            v.at(unit.playingValue).store(0.f,std::memory_order_relaxed);
         if (op.kind == Split) {
             for (int c = 0; c < width; ++c) {
                 std::copy_n(outputs[c], count, channel(state.buses[op.a], c));
@@ -395,11 +440,8 @@ private:
             for (int c = 0; c < width; ++c) {
                 const int logical = inputChannels[lane.inputs + c];
                 float *x = channel(bus, c);
-                // Source read from a file by SuperCollider only.
-                if (logical < 0) {
-                    std::fill(x, x + count, 0.f);
-                    continue;
-                }
+                // The native file source has already written the initially-zero bus.
+                const float *source = logical < 0 ? x : in[logical];
                 const float mul = v[op.a], add = v[op.b];
                 int j = 0;
 #ifdef __AVX2__
@@ -407,14 +449,14 @@ private:
                 // finite-value check as the scalar tail (all exponent bits set).
                 const auto exp = _mm256_set1_epi32(0x7f800000);
                 for (; j + 8 <= count; j += 8) {
-                    const auto raw = _mm256_loadu_ps(in[logical] + j);
+                    const auto raw = _mm256_loadu_ps(source + j);
                     const auto s = _mm256_add_ps(_mm256_mul_ps(raw, _mm256_set1_ps(mul)), _mm256_set1_ps(add));
                     const auto invalid = _mm256_cmpeq_epi32(_mm256_and_si256(_mm256_castps_si256(s), exp), exp);
                     _mm256_storeu_ps(x + j, _mm256_andnot_ps(_mm256_castsi256_ps(invalid), s));
                 }
 #endif
                 for (; j < count; ++j) {
-                    const float s = in[logical][j] * mul + add;
+                    const float s = source[j] * mul + add;
                     x[j] = std::isfinite(s) ? s : 0.f;
                 }
             }
@@ -473,9 +515,9 @@ private:
         }
         if constexpr (pointCount > 0)
             if (const int measured = opPoint[i]; measured >= 0)
-                for (int side = 0; side < 2; ++side)
-                    std::copy_n(op.kind == Mix ? state.post.data() + side * Frames : channel(bus, std::min(side, width - 1)),
-                                count, pointSignal[measured][side]);
+                for (int side = 0; side < pointWidths[measured]; ++side)
+                    std::copy_n(op.kind == Mix ? state.post.data() + side * Frames : channel(bus, side),
+                                count, channel(pointSignal[measured], side));
     }
 
     // laneTap : 0 copie intégrale, -1 somme par côté des paires, 1..n une paire dans les deux premières voies.

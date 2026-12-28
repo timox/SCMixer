@@ -2,8 +2,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <stdexcept>
+#include <vector>
 
-// Fixed 48 kHz / 64-frame experiment. See engine/sc/lane-spectrum.scd.
+// Fixed 48 kHz / 64-frame measurements. See engine/sc/lane-spectrum.scd.
 struct Biquad
 {
     double a, b, c, d, e, x = 0, y = 0;
@@ -18,9 +20,15 @@ struct Biquad
 };
 struct StereoProbe
 {
+    // C++17: do not depend on the platform-specific M_PI macro.
+    static constexpr double pi = 3.14159265358979323846;
+    // The portable graph accepts at most sixteen channels per lane.
+    static constexpr int maxChannels = 16;
     struct Frame
     {
-        double bands[31], peak, power, invalid, rms, offset, correlation, truePeak, left, right;
+        double bands[31], peak, power, invalid, rms, offset, correlation, truePeak;
+        double levels[maxChannels]{};
+        int channels = 2;
     };
     struct Loudness
     {
@@ -31,11 +39,11 @@ struct StereoProbe
         Biquad shelf, hp;
         Weight()
         {
-            double k = tan(M_PI * 1681.974450955533 / 48000), t = k / 0.7071752369554196,
+            double k = tan(pi * 1681.974450955533 / 48000), t = k / 0.7071752369554196,
                    h = pow(10., 3.999843853973347 / 20), b = pow(h, 0.4996667741545416), d = 1 + t + k * k;
             shelf = {(h + b * t + k * k) / d, 2 * (k * k - h) / d, (h - b * t + k * k) / d, 2 * (1 - k * k) / d,
                      (t - 1 - k * k) / d};
-            k = tan(M_PI * 38.13547087602444 / 48000);
+            k = tan(pi * 38.13547087602444 / 48000);
             t = k / 0.5003270373238773;
             d = 1 + t + k * k;
             hp = {1, -2, 1, 2 * (1 - k * k) / d, (t - 1 - k * k) / d};
@@ -54,12 +62,12 @@ struct StereoProbe
         Bank()
         {
             for (int i = 0; i < 31; i++) {
-                double p = 2 * M_PI * 1000 * exp2((i - 17) / 3.) / 48000, k = 1 / tan(p * 0.2316 / 2);
+                double p = 2 * pi * 1000 * exp2((i - 17) / 3.) / 48000, k = 1 / tan(p * 0.2316 / 2);
                 a[i] = 1 / (1 + k);
                 b[i] = 2 * k * cos(p) * a[i];
                 c[i] = (1 - k) * a[i];
             }
-            double k = 1 / tan(M_PI * 8 / 48000);
+            double k = 1 / tan(pi * 8 / 48000);
             g = 1 / (1 + sqrt(2.) * k + k * k);
             d = 2 * (k * k - 1) * g;
             e = (sqrt(2.) * k - 1 - k * k) * g;
@@ -82,12 +90,17 @@ struct StereoProbe
         }
     } bank;
     float history[2][15]{}, coeff[3][16]{};
-    StereoProbe()
+    explicit StereoProbe(int channels = 2)
+        : width(channels)
+        , stride(2 * channels + (channels == 2) + (channels <= 2))
     {
+        if (width < 1 || width > maxChannels)
+            throw std::invalid_argument("Largeur de sonde invalide");
+        ring.resize(300 * stride);
         for (int p = 0; p < 3; p++) {
             double sum = 0;
             for (int i = 0; i < 16; i++) {
-                double x = (i - 7 - 0.25 * (p + 1)) * M_PI;
+                double x = (i - 7 - 0.25 * (p + 1)) * pi;
                 sum += coeff[p][15 - i] = sin(x) / x * (.5 + .5 * cos(x / 8));
             }
             for (auto &c : coeff[p])
@@ -95,20 +108,25 @@ struct StereoProbe
         }
     }
     double peak = 0, tp = 0, invalid = 0;
-    using Stats = std::array<double, 6>;
-    Stats previous{}, ring[300]{}, total{};
+    const int width, stride;
+    using Stats = std::array<double, 2 * maxChannels + 2>;
+    Stats previous{}, total{};
+    std::vector<double> ring;
     // The three-second energy history belongs only to consumers that request it.
     struct LoudnessHistory
     {
         double ring[2250]{}, sum = 0;
     };
     unsigned block = 0;
-    double process(const float *left, const float *right, Frame *frame)
+    template<int FixedWidth> double processWidth(const float *const *src, Frame *frame)
     {
-        float buf[2][79];
-        const float *src[] = {left, right};
-        for (int h = 0; h < 2; h++) {
-            std::copy_n(history[h], 15, buf[h]);
+        const int channels = FixedWidth ? FixedWidth : width;
+        const int fields = 2 * channels + (channels == 2) + (channels <= 2);
+        float buf[FixedWidth ? FixedWidth : maxChannels][79];
+        const bool interSample = channels <= 2;
+        for (int h = 0; h < channels; h++) {
+            if (interSample)
+                std::copy_n(history[h], 15, buf[h]);
             for (int j = 0; j < 64; j++) {
                 float v = src[h][j];
                 if (!std::isfinite(v) || std::fpclassify(v) == FP_SUBNORMAL) {
@@ -118,6 +136,8 @@ struct StereoProbe
                 buf[h][15 + j] = v;
                 peak = std::max(peak, std::abs(double(v)));
             }
+            if (!interSample)
+                continue;
             std::copy_n(buf[h] + 64, 15, history[h]);
             for (auto &phase : coeff) {
                 float interp[64]{};
@@ -130,37 +150,69 @@ struct StereoProbe
         }
         Stats now{};
         for (int j = 0; j < 64; j++) {
-            double l = buf[0][j + 15], r = buf[1][j + 15];
-            bank.feed((l + r) * .5, j == 0 && frame ? frame->bands : nullptr);
-            Stats s = {l * l, r * r, l, r, l * r, weight[0].power(l) + weight[1].power(r)};
             // SC A2K samples the running sum on the first frame of the block.
             Stats &dest = j == 0 ? previous : now;
-            for (int k = 0; k < 6; k++)
-                dest[k] += s[k] / 64;
+            double mid = buf[0][j + 15];
+            for (int c = 0; c < channels; ++c) {
+                const double x = buf[c][j + 15];
+                if (c)
+                    mid += x;
+                dest[c] += (x * x) / 64;
+                dest[channels + c] += x / 64;
+            }
+            bank.feed(mid / channels, j == 0 && frame ? frame->bands : nullptr);
+            if (channels == 2) {
+                const double l = buf[0][j + 15], r = buf[1][j + 15];
+                dest[4] += (l * r) / 64;
+                dest[5] += (weight[0].power(l) + weight[1].power(r)) / 64;
+            } else if (channels == 1) {
+                dest[2] += weight[0].power(mid) / 64;
+            }
         }
-        auto &last = ring[block % 300];
-        for (int k = 0; k < 6; k++)
+        auto *last = ring.data() + (block % 300) * fields;
+        for (int k = 0; k < fields; k++) {
             total[k] += previous[k] - last[k];
-        const double power = previous[5];
-        last = previous;
+            last[k] = previous[k];
+        }
+        const double power = interSample ? previous[fields - 1] : -1;
         previous = now;
         ++block;
         if (frame) {
-            double l = total[2] / 300, r = total[3] / 300;
-            frame->left = sqrt(std::max(0., total[0] / 300 - l * l));
-            frame->right = sqrt(std::max(0., total[1] / 300 - r * r));
-            double norm = frame->left * frame->right;
-            frame->correlation = norm > 0 ? std::clamp((total[4] / 300 - l * r) / norm, -1., 1.) : -2.;
-            frame->offset = std::max(std::abs(l), std::abs(r));
-            frame->rms = sqrt(std::max(0., (total[0] + total[1]) / 600));
-            frame->power = total[5] / 300;
+            frame->channels = channels;
+            double energy = 0;
+            frame->offset = 0;
+            for (int c = 0; c < channels; ++c) {
+                const double mean = total[channels + c] / 300;
+                energy += total[c];
+                frame->levels[c] = sqrt(std::max(0., total[c] / 300 - (channels == 2 ? mean * mean : 0.)));
+                frame->offset = std::max(frame->offset, std::abs(mean));
+            }
+            frame->correlation = -2.;
+            if (channels == 2) {
+                const double norm = frame->levels[0] * frame->levels[1];
+                if (norm > 0)
+                    frame->correlation
+                        = std::clamp((total[4] / 300 - (total[2] / 300) * (total[3] / 300)) / norm, -1., 1.);
+            }
+            frame->rms = sqrt(std::max(0., energy / (300 * channels)));
+            frame->power = interSample ? total[fields - 1] / 300 : -1;
             frame->invalid = invalid;
             frame->peak = peak;
-            frame->truePeak = std::max(tp, peak);
+            frame->truePeak = interSample ? std::max(tp, peak) : -1;
             peak = tp = invalid = 0;
         }
         return power;
     }
+    double process(const float *const *src, Frame *frame)
+    {
+        return width == 2 ? processWidth<2>(src, frame) : processWidth<0>(src, frame);
+    }
+    double process(const float *left, const float *right, Frame *frame)
+    {
+        const float *src[]{left, right};
+        return process(src, frame);
+    }
+    size_t bytes() const { return sizeof(*this) + ring.capacity() * sizeof(double); }
     // A loudness reader owns one history for the lifetime of this probe and feeds every block.
     void process(const float *left, const float *right, Frame *frame, LoudnessHistory &history, Loudness *loud)
     {
@@ -169,6 +221,6 @@ struct StereoProbe
         history.sum += power - old;
         old = power;
         if (loud)
-            *loud = {total[5] / 300, history.sum / 2250};
+            *loud = {total[stride - 1] / 300, history.sum / 2250};
     }
 };

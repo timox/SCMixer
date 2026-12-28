@@ -16,7 +16,7 @@
     "-O2",
     "-std=c++17"
   ],
-  "compiledReportSha256": "220a0360fde9b847f8c8e629e9b087d63acb6d1dd4eb965d6fb144e6c0526867",
+  "compiledReportSha256": "e6a308afb9895f4470b7b7e32fecc1ecdb4e46fcce592d75642fac96a9ce0da6",
   "results": [
     {
       "source": "examples/direct/Acid - 02 Rafale.scd",
@@ -518,69 +518,6 @@
         "original": "b19ee8e46d4beda4cf78b36448692350c56e440641e1162bb509bcd43625610e"
       },
       "precision": "double"
-    },
-    {
-      "source": "examples/direct/Acid - 17 Pixels.scd",
-      "comparison": {
-        "metric": "waveform",
-        "tolerance": 0.0003
-      },
-      "scenarios": {
-        "free": {
-          "score": 2.1128041284476307e-07,
-          "pass": true
-        },
-        "positioned": {
-          "score": 1.970577603781724e-07,
-          "pass": true
-        },
-        "phase-sweep": {
-          "score": 2.0764795350488976e-07,
-          "pass": true
-        },
-        "macro-00-bpm": {
-          "score": 2.0651715112692528e-07,
-          "pass": true
-        },
-        "macro-01-sync": {
-          "score": 2.1128041284476307e-07,
-          "pass": true
-        },
-        "macro-02-bits": {
-          "score": 2.0943353604399842e-07,
-          "pass": true
-        },
-        "macro-03-horloge": {
-          "score": 2.031881553870581e-07,
-          "pass": true
-        },
-        "macro-04-cycles": {
-          "score": 2.1044676060796254e-07,
-          "pass": true
-        },
-        "macro-05-profondeur": {
-          "score": 1.995165640680646e-07,
-          "pass": true
-        },
-        "macro-06-drive": {
-          "score": 1.9341462730355566e-07,
-          "pass": true
-        },
-        "macro-07-niveau": {
-          "score": 2.5668612830277234e-07,
-          "pass": true
-        },
-        "macro-joint": {
-          "score": 2.6859022238031314e-07,
-          "pass": true
-        }
-      },
-      "sourceHashes": {
-        "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
-        "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743",
-        "original": "e23387162b338ec795cbaf7f0295e1e2d2d3dfb9393cf6dbd717d94798feb3bb"
-      },
-      "faustOpt": "FAUST_SIG_NO_NORM"
     }
   ],
   "untranslated": {

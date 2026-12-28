@@ -35,6 +35,8 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
       codes.GITHUB_TOKEN_MISSING,
       'Jeton GitHub absent · Renseignez-le dans Exporter › Réglages GitHub… (droit Actions en écriture sur le dépôt).',
     );
+  const vst = exported.deliveryTarget === 'vst3';
+  const workflow = vst ? 'vst3.yml' : WORKFLOW;
   const model = compactModel(exported);
   if (model.length > INPUT_LIMIT)
     throw new ApiError(
@@ -44,8 +46,21 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     );
   const request = 'scmixer-' + randomBytes(4).toString('hex');
   const name = workflowName(exported.modelName);
-  const inputs = { model, verify_audio: Boolean(verifyAudio), request, ...(name && { model_name: name }) };
-  const url = `https://api.github.com/repos/${settings.repository}/actions/workflows/${WORKFLOW}/dispatches`;
+  if (
+    vst &&
+    (!/^[a-zA-Z0-9][a-zA-Z0-9_ -]{0,59}$/.test(exported.modelName) ||
+      exported.modelName.endsWith(' ') ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(exported.modelName))
+  )
+    throw new ApiError(
+      'VALIDATION',
+      codes.VALIDATION,
+      'Nom de dossier VST3 invalide (1 à 60 caractères ASCII, lettres, chiffres, espaces, _ ou -).',
+    );
+  const inputs = vst
+    ? { model, request, model_name: exported.modelName }
+    : { model, verify_audio: Boolean(verifyAudio), request, ...(name && { model_name: name }) };
+  const url = `https://api.github.com/repos/${settings.repository}/actions/workflows/${workflow}/dispatches`;
   let response;
   try {
     response = await fetch(url, {
@@ -73,13 +88,13 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     // essayé : le modèle ne part que vers la destination choisie.
     const hint =
       response.status === 404
-        ? ` · Vérifiez que ${settings.repository} contient .github/workflows/${WORKFLOW} sur sa branche par défaut et ` +
+        ? ` · Vérifiez que ${settings.repository} contient .github/workflows/${workflow} sur sa branche par défaut et ` +
           `que le jeton y a accès (Exporter › Réglages GitHub…)`
         : response.status === 401 || response.status === 403
           ? ' · Vérifiez le jeton dans Exporter › Réglages GitHub… et son droit Actions en écriture sur ' +
             settings.repository
           : response.status === 422
-            ? ` · Vérifiez que la branche ${settings.ref} existe dans ${settings.repository} et contient ${WORKFLOW}`
+            ? ` · Vérifiez que la branche ${settings.ref} existe dans ${settings.repository} et contient ${workflow}`
             : '';
     throw new ApiError(
       'GITHUB_DISPATCH_FAILED',
@@ -91,8 +106,8 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     request,
     repository: settings.repository,
     ref: settings.ref,
-    modelName: name,
+    modelName: vst ? exported.modelName : name,
     characters: model.length,
-    runs: workflowRuns(settings.repository),
+    runs: workflowRuns(settings.repository, workflow),
   };
 }

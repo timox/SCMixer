@@ -270,6 +270,8 @@ class ProfileTest(unittest.TestCase):
             good["dsp"][eq]["elements"]["#3"] = dict(kind="pad", x=high, y="mix.volume", text="Aigus", span=[2, 2])
             good["pages"]["2"]["elements"]["#2"] = dict(kind="meter", lane="s1", at="op:" + data["graph"]["lanes"][1]["ops"][0]["id"], shape="numeric")
             good["pages"]["2"]["elements"]["#3"] = dict(kind="pad", lane="o0", x="output.mix.mixVolume", y="output.mix.mixVolume")
+            good["pages"]["2"]["elements"]["#4"] = good["pages"]["2"]["elements"]["#2"] | dict(shape="peak")
+            good["pages"]["2"]["elements"]["#5"] = good["pages"]["2"]["elements"]["#2"] | dict(shape="signal")
             step = next(i for i, op in enumerate(data["graph"]["lanes"][0]["ops"]) if op.get("family") == eq)
             points = probe_points(data["graph"], dict(interface=good))
             self.assertEqual(points[:4], [(0, 0), (0, step), (1, 0), (1, step)])
@@ -330,6 +332,11 @@ class ProfileTest(unittest.TestCase):
         lane["bands"] = [dict(id="dry-branch", name="Sec", bus=1, gain=dict(op=sum_index, control="leftGain")),
                          dict(id="wet-branch", name="Traité", bus=2, gain=dict(op=sum_index, control="rightGain"))]
         branch = linked | dict(op="dry-branch", control="band.level")
+        effect = next(op for op in lane["ops"] if op.get("inserted"))
+        active = dict(kind="control", render="switch", shape="power", lane="s0",
+                      op=effect["id"], control=effect["family"] + ".active")
+        input_op = next(op for op in lane["ops"] if op.get("family") == "input")
+        dc = dict(kind="control", render="switch", lane="s0", op=input_op["id"], control="input.dcBlock")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             for element, valid in ((linked, True), (linked | dict(op="missing"), False),
@@ -337,7 +344,10 @@ class ProfileTest(unittest.TestCase):
                                    (linked | dict(shape="center"), False), (branch, True),
                                    (branch | dict(op="wet-branch"), True),
                                    (branch | dict(op="sum"), False),
-                                   (branch | dict(op="missing-branch"), False)):
+                                   (branch | dict(op="missing-branch"), False),
+                                   (active, True), (dc, True), (dc | dict(control="input.gain"), False), (active | dict(op=op["id"]), False),
+                                   (active | dict(shape="marker"), False),
+                                   (branch | dict(render="switch", shape="power"), False)):
                 layout = dict(interface=dict(pages={"0": dict(elements={"#1": element})}))
                 payload = json.dumps(data | dict(layout=layout))
                 if valid:
@@ -402,6 +412,13 @@ class ProfileTest(unittest.TestCase):
         result = narrow(lane(step(1), dict(kind="laneMeter", bus=1), step(2)))
         self.assertEqual([(d["name"], d["width"]) for d in result["defs"]], [("mx_mix_8", 8), ("mx_variant_a_b_2", 2)])
         self.assertEqual([op["def"] for op in result["lanes"][0]["ops"] if "def" in op], [1, 1, 0])
+        file_graph=lane(step(1),step(2))
+        file_graph["defs"] += [dict(name="scmixer.file-player.8",width=8),dict(name="scmixer.file-preparation",width=1)]
+        file_graph["lanes"][0]["ops"].insert(0,dict(kind="laneFile",bus=0,**{"def":2}))
+        pruned=narrow(file_graph)
+        self.assertIn("scmixer.file-preparation",[d["name"] for d in pruned["defs"]])
+        for op in pruned["lanes"][0]["ops"]:
+            if op["kind"]=="laneFile":self.assertEqual(pruned["defs"][op["def"]]["name"],"scmixer.file-player.8")
         # Every channel of the sum is heard, or a band carries them all: nothing changes.
         for graph in (lane(step(1), step(2), last=None), lane(step(1), step(2), last=0), lane(step(1), step(2), last=-1)):
             before = copy.deepcopy(graph)

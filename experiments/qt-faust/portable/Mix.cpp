@@ -14,9 +14,9 @@
 #include <cstdio>
 #include <limits>
 #include <numeric>
-#include "ScDesk.h"
+#include "FaustFiles.h"
 #include "FaustControls.h"
-#include <tlhelp32.h>
+
 
 static QJsonDocument hexJson(const char *hex)
 {
@@ -123,41 +123,11 @@ static void modelPorts(const Data &data, const Routing &routing, QJsonArray &sou
     }
 }
 
-// Server started by the language: Windows gives the process of the command line that launched it.
-static int serverOf(qint64 language)
-{
-    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE)
-        return 0;
-    QHash<quint32, quint32> parents;
-    QList<quint32> servers;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof entry;
-    for (bool more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-        parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
-        if (QString::fromWCharArray(entry.szExeFile).compare("scsynth.exe", Qt::CaseInsensitive) == 0)
-            servers << entry.th32ProcessID;
-    }
-    CloseHandle(snapshot);
-    for (const auto server : std::as_const(servers)) {
-        auto from = server;
-        for (int depth = 0; depth < 4 && parents.contains(from); ++depth)
-            if ((from = parents[from]) == quint32(language))
-                return int(server);
-    }
-    return 0;
-}
-
 struct Window : PortableWindow
 {
     Mixer::Surface *surface;
-    // The file-reader path is independent of controller I/O.
     std::unique_ptr<Mixer::FaustControls> nativeControls;
-    std::unique_ptr<ScEngine> sc;
-    std::unique_ptr<Mixer::ScDesk> desk;
-    // Closed with the console, even by a crash: SuperCollider goes with it and gives the driver back.
-    HANDLE job = nullptr;
-    static QString folder() { return QCoreApplication::applicationDirPath() + "/supercollider"; }
+    std::unique_ptr<Mixer::FaustFiles> files;
     // One file per model: its name and its steps, which stay the same when a value changes.
     static QString choices(const QString &kind = "controleurs")
     {
@@ -166,7 +136,8 @@ struct Window : PortableWindow
         for (const QJsonValue lane : hexJson(graphJsonHex)["lanes"].toArray()) {
             model.addData(lane["id"].toString().toUtf8());
             for (const QJsonValue op : lane["ops"].toArray())
-                model.addData(op["id"].toString().toUtf8());
+                if (op["id"] != lane["sourceId"].toString()+"#file")
+                    model.addData(op["id"].toString().toUtf8());
         }
         return QFileInfo(journalPath()).absolutePath() + "/" + kind + "-" + model.result().toHex().left(12) + ".json";
     }
@@ -184,120 +155,20 @@ struct Window : PortableWindow
             control.remove("device");
         return control;
     }
-    void play(bool start)
-    {
-        if (!start)
-            return sc->stop();
-        QSettings driver_("HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO\\" + devices->currentText(), QSettings::NativeFormat);
-        ScEngine::Setup setup;
-        setup.language = folder() + "/sclang.exe";
-        setup.script = folder() + "/portable";
-        setup.classes = folder() + "/SCClassLibrary";
-        setup.state = QFileInfo(journalPath()).absolutePath();
-        setup.device = "ASIO : " + driver_.value("Description", devices->currentText()).toString();
-        setup.buffer = panel->bufferSize->value();
-        for (int input = 1; input >= 0; --input)
-            for (int c = 0; c < (input ? graph::inputCount : graph::outputCount); ++c)
-                (input ? setup.inputs : setup.outputs) << driver.routing.physical(input != 0, c);
-        sc->start(setup);
-        if (const auto process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(sc->pid()))) {
-            AssignProcessToJobObject(job, process);
-            CloseHandle(process);
-        }
-    }
     static QString helper() { return QCoreApplication::applicationDirPath() + "/midi/midi-device.exe"; }
-    void link(const QJsonObject &saved)
-    {
-        // Older programs show at most 31 characters of a port.
-        const auto name = QString::fromUtf8(QByteArray::fromHex(displayNameHex)).simplified().left(31);
-        job = CreateJobObjectW(nullptr, nullptr);
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
-        sc = std::make_unique<ScEngine>();
-        auto initial = [] {
-            std::vector<float> values;
-            for (int i = 0; i < graph::valueCount; ++i)
-                values.push_back(graph::values[i].initial);
-            return values;
-        };
-        desk = std::make_unique<Mixer::ScDesk>(
-            *sc, *surface, initial(), valueIndex, [this](int i) { return driver.data.values[i]; },
-            [this](int i, float value) { driver.data.values.at(i) = value; });
-        const auto moved = sc->changed;
-        sc->changed = [this, moved](int index, float value) {
-            moved(index, value);
-            timox.edited();
-        };
-        sc->log = [](const QString &line) { journal("SuperCollider · " + line); };
-        sc->ready = [this, initial](int) {
-            desk->started(initial());
-            timox.follow(serverOf(sc->pid()), "scsynth.exe");
-            settled({}, true, "SuperCollider joue · 48 kHz · " + devices->currentText());
-        };
-        sc->ended = [this](const QString &error) {
-            desk->stopped();
-            settled(error, false, {});
-        };
-        sc->measured = [this](int rank, const std::vector<double> &values) {
-            StereoProbe::Frame frame;
-            static_assert(sizeof frame == 40 * sizeof(double));
-            if (values.size() < 40 || rank < 0 || rank >= graph::laneCount + graph::pointCount)
-                return;
-            std::memcpy(&frame, values.data(), sizeof frame);
-            rank < graph::laneCount ? surface->feed(rank, frame) : surface->feedPoint(rank - graph::laneCount, frame);
-        };
-        surface->controlPanel()->changed = [this, saved, name](const QJsonObject &control) {
-            QSaveFile file(choices());
-            const auto bytes = QJsonDocument(QJsonObject{{"layout", saved}, {"control", control}}).toJson();
-            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit())
-                surface->controlPanel()->notice("Contrôleurs non enregistrés · " + file.errorString());
-            desk->configured();
-            desk->present(helper(), name);
-        };
-        desk->midiDevice().log = [](const QString &line) { journal("Périphérique MIDI · " + line); };
-        // The checks run it themselves (testDevice).
-        if (!syntheticTest)
-            desk->present(helper(), name);
-        // Files and loops chosen on this computer, by lane.
-        const auto kept = [] {
-            QFile file(choices("fichiers"));
-            return !syntheticTest && file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object()
-                                                                    : QJsonObject();
-        }();
-        for (auto one = surface->files.cbegin(); one != surface->files.cend(); ++one) {
-            const auto saved = kept[QString::fromUtf8(graph::lanes[one.key()].id)].toObject();
-            if (saved.isEmpty())
-                continue;
-            one.value()->setLoop(saved["loop"].toBool());
-            one.value()->setFile(saved["path"].toString());
-        }
-        desk->filed = [this] {
-            QJsonObject all;
-            for (auto one = surface->files.cbegin(); one != surface->files.cend(); ++one)
-                all[QString::fromUtf8(graph::lanes[one.key()].id)]
-                    = QJsonObject{{"path", one.value()->file()}, {"loop", one.value()->loops()}};
-            QSaveFile file(choices("fichiers"));
-            if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(all).toJson()) < 0 || !file.commit())
-                journal("Fichiers non enregistrés · " + file.errorString());
-        };
-        panel->inputless = !surface->files.isEmpty();
-        external = [this](bool start) { play(start); };
-        // The server opens ASIO itself; the WASAPI path belongs to the compiled engine.
-        devices->removeItem(devices->findData(QStringLiteral("wasapi")));
-    }
     ~Window() override
     {
-        external = {};
-        desk.reset();
-        sc.reset();
-        if (job)
-            CloseHandle(job);
+        audioChanged={};audioSettled={};
+        if (files) files->shutdown();
+        thread.quit();thread.wait();
+        files.reset();
     }
     void resetMeters() override { surface->resetMeters(); }
-    Window(Factory make, const QString &variant)
+    Window(Factory make, FilePreparationFactory preparation, const QString &variant)
         : PortableWindow(make, variant, modelName, portNames(), modelPorts)
     {
+        // Compiled topology is the authority for both device selection and routing.
+        panel->inputless=graph::inputCount==0;
         setWindowTitle(QString::fromUtf8(modelName) + "  |  SCMixer");
         resize(Mixer::portableWindow);
         setStyleSheet(Mixer::style());
@@ -315,9 +186,13 @@ struct Window : PortableWindow
         const auto base = options.layout.value("interface")["control"].toObject();
         const bool controlled = !base["engines"].toArray().isEmpty();
         const auto laneList = options.graph["lanes"].toArray();
-        // SuperCollider reads the audio files, as in SCMixer.
+        // File sources use the same native Faust engine as the rest of the graph.
         const bool reads = std::any_of(laneList.begin(), laneList.end(),
-                                       [](const QJsonValue &lane) { return lane.toObject().contains("file"); });
+                                       [](const QJsonValue &lane) {
+                                           if (lane.toObject().contains("file")) return true;
+                                           const auto ops=lane["ops"].toArray();
+                                           return std::any_of(ops.begin(),ops.end(),[](const QJsonValue &op) {return op["kind"]=="laneFile";});
+                                       });
         if (controlled || reads) {
             auto ui = options.layout["interface"].toObject();
             ui["control"] = controllers(base);
@@ -327,13 +202,10 @@ struct Window : PortableWindow
         surface = new Mixer::Surface(
             [this] {
                 timox.edited();
-                if (desk)
-                    desk->sync();
+
             },
             options);
-        if (reads)
-            link(base);
-        else if (controlled) {
+        if (controlled) {
             nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind, helper(),
                 options.modelName.simplified().left(31));
             surface->valuesEdited = [this](const QStringList &keys) { nativeControls->edited(keys); };
@@ -345,6 +217,19 @@ struct Window : PortableWindow
                 nativeControls->configure();
             };
             if (!syntheticTest) nativeControls->configure();
+        }
+        if constexpr (graph::fileCount>0) {
+            QFile file(choices("fichiers"));
+            const auto kept=!syntheticTest && file.open(QIODevice::ReadOnly)
+                ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+            files=std::make_unique<Mixer::FaustFiles>(*surface,driver.data,worker,
+                [this] {return driver.audio!=nullptr;},preparation,options.graph,kept,[this](const QJsonObject &all) {
+                    QSaveFile file(choices("fichiers"));
+                    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(all).toJson())<0 || !file.commit())
+                        journal("Fichiers non enregistrés · "+file.errorString());
+                });
+            audioChanged=[this] {files->consume();};
+            audioSettled=[this](bool active) {files->settled(active);};
         }
         // Nothing plays before the driver is chosen: the portable opens on its settings.
         surface->tabWidget()->setCurrentIndex(surface->configurationTab());
@@ -372,6 +257,7 @@ struct Window : PortableWindow
             surface->feed(i, driver.data.frame[i]);
         for (int i = 0; i < graph::pointCount; i++)
             surface->feedPoint(i, driver.data.point[i]);
+        if (files) files->observed();
     }
 };
 
@@ -514,7 +400,7 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
     const auto fullResult = render("open");
     const double full = fullResult.energy;
     const bool received = fullResult.published && std::all_of(std::begin(data.frame), std::end(data.frame), [](const auto &f) {
-                              return std::isfinite(f.left) && std::isfinite(f.right);
+                              return std::all_of(f.levels, f.levels + f.channels, [](double v) { return std::isfinite(v); });
                           });
     w.updateMeters();
     double reduced = full;
@@ -570,37 +456,6 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
     return received && linked;
 }
 
-// The embedded SuperCollider without a driver: the class library compiles, the player is read and tells the console
-// that the device is missing. A machine with a default device plays instead.
-static bool testEngine(Window &w)
-{
-    QString failure;
-    bool played = false, over = false;
-    const auto ready = w.sc->ready;
-    const auto ended = w.sc->ended;
-    w.sc->ready = [&](int buffer) {
-        played = true;
-        ready(buffer);
-        QTimer::singleShot(2000, &w, [&] { w.sc->stop(); });
-    };
-    w.sc->ended = [&](const QString &error) {
-        failure = error;
-        over = true;
-        ended(error);
-    };
-    w.play(true);
-    QElapsedTimer clock;
-    clock.start();
-    while (!over && clock.elapsed() < 70000)
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
-    w.sc->ready = ready;
-    w.sc->ended = ended;
-    QFile report("engine-test.txt");
-    if (report.open(QIODevice::WriteOnly | QIODevice::Text))
-        report.write(QString("SuperCollider: %1 in %2 ms · %3\n").arg(played ? "played" : "no device")
-                         .arg(clock.elapsed()).arg(failure).toUtf8());
-    return over && (played ? failure.isEmpty() : failure.contains("ériphérique audio") && clock.elapsed() < 40000);
-}
 // The program of the MIDI device answers: there, or absent with its reason. It never blocks the console.
 static bool testDevice()
 {
@@ -628,15 +483,13 @@ static bool testDevice()
 }
 int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
 {
-    if (benchmark && (w.sc || QCoreApplication::arguments().contains("--engine")
+    if (benchmark && (QCoreApplication::arguments().contains("--engine")
                       || QCoreApplication::arguments().contains("--midi-device"))) {
         std::fputs("Audio benchmark: ce modèle doit utiliser exclusivement Faust.\n", stderr);
         return 37;
     }
     if (QCoreApplication::arguments().contains("--midi-device"))
         return testDevice() ? 0 : 35;
-    if (w.sc && QCoreApplication::arguments().contains("--engine"))
-        return testEngine(w) ? 0 : 34;
     QApplication::processEvents();
     if (QCoreApplication::arguments().contains("--test-controllers")
         && !Mixer::FaustControls::testControllers(*w.surface, [&w](const QString &key) -> std::atomic<float> * {
@@ -653,6 +506,39 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     if (!w.surface->coversControls() || w.surface->window() != &w || !w.rect().contains(w.surface->geometry())) {
         std::fputs("Mixer: command coverage or window layout incorrect\n", stderr);
         return 29;
+    }
+    // Qualify the actual file-insert widgets and binding path in an exported
+    // file model, rather than a second UI implementation or a fake DSP.
+    for(auto *widget:w.surface->findChildren<QWidget*>()) {
+        auto *player=dynamic_cast<FilePlayer*>(widget);
+        if(!player || player->property("fileOpId").toString().isEmpty())continue;
+        const auto laneId=player->property("fileLaneId").toString();
+        const auto opId=player->property("fileOpId").toString();
+        for(const QJsonValue row:hexJson(graphJsonHex)["lanes"].toArray()) {
+            if(row["id"]!=laneId)continue;
+            const auto ops=row["ops"].toArray();
+            for(int i=0;i<ops.size();++i) {
+                const auto op=ops[i].toObject();
+                if(op["id"]!=opId)continue;
+                if(player->loops()!=(op["args"]["loop"].toDouble()!=0))return 38;
+                if(!op["inserted"].toBool())continue;
+                const auto constants=hexJson(layoutJsonHex)["interface"]["constants"].toArray();
+                for(const auto &control:QStringList{"@bypass","replace","level"}) {
+                    const auto catalog=QString("laneFile.")+(control=="@bypass" ? "active" : control);
+                    if(constants.contains(catalog))continue;
+                    const auto key=Mixer::valueKey(laneId,i,control);
+                    const auto &bindings=w.surface->controlBindings();
+                    const auto found=std::find_if(bindings.begin(),bindings.end(),[&](const auto &binding){return binding.key==key;});
+                    if(found==bindings.end())return 39;
+                    if(control=="@bypass") {
+                        auto &value=w.driver.data.values.at(valueIndex(key));const float before=value;
+                        found->apply(1);if(value!=0)return 40;
+                        found->apply(0);if(value!=1)return 40;
+                        value=before;found->refresh();
+                    }
+                }
+            }
+        }
     }
     auto &d = w.driver;
     auto &t = w.timox;
@@ -803,9 +689,31 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     other.first[1] = 6;
     if (!other.overlap(true))
         return 24;
-    // Exercise the same interleaved path as the WASAPI callback without opening a device. A model made of audio files only
-    // is played by SuperCollider, never by this path.
-    if (graph::inputCount) {
+    // Exercise the actual Window's topology-derived panel in both fixtures:
+    // mixed physical/file models require a matching capture; file-only do not.
+    {
+        const bool captureNeeded=graph::inputCount>0;
+        auto *panel=w.panel;
+        const QSignalBlocker noHardwareDiscovery(panel->devices);
+        const int previous=panel->devices->currentIndex();
+        const QJsonObject endpoint{{"id","output"},{"name","Output"},
+            {"interface",captureNeeded ? "same-device" : ""},{"channels",4},{"sampleRate",48000}};
+        const QJsonArray inputs{
+            QJsonObject{{"id","foreign"},{"name","Other device"},{"interface","foreign-device"},{"channels",8}},
+            QJsonObject{{"id","capture"},{"name","Capture"},{"interface","same-device"},{"channels",8}}};
+        panel->listWasapi(QJsonObject{{"inputs",inputs},{"outputs",QJsonArray{endpoint}}});
+        panel->devices->setCurrentIndex(panel->devices->findData(QStringLiteral("wasapi")));
+        panel->wasapiOutput->setCurrentIndex(1);panel->wasapiMode->setCurrentIndex(1);
+        if(captureNeeded) {
+            if(!panel->wasapiInput->isEnabled() || panel->wasapiInput->count()!=2 || panel->ready())return 41;
+            panel->wasapiInput->setCurrentIndex(1);
+        } else if(panel->wasapiInput->isEnabled() || panel->wasapiInput->currentIndex()!=0)return 41;
+        auto route=defaultRouting();
+        if(!panel->ready() || !panel->apply(route).isEmpty() || (route.count(true)>0)!=captureNeeded)return 41;
+        panel->devices->setCurrentIndex(previous);
+    }
+    // Exercise the actual interleaved render path, including a null capture for
+    // file-only models, without claiming a physical WASAPI device was opened.
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
@@ -813,11 +721,12 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     w.wasapi.renderChannels = d.routing.last();
     std::vector<float> capture(size_t(80) * w.wasapi.captureChannels, .25f),
         render(size_t(80) * w.wasapi.renderChannels, 0.f);
-    w.wasapi.render(capture.data(), render.data(), 80);
+    w.wasapi.render(capture.empty() ? nullptr : capture.data(), render.data(), 80);
     for (float sample : render)
         if (!std::isfinite(sample))
             return 30;
     w.wasapi.close();
+    if (graph::inputCount) {
     d.filled = 0;
     d.audio = w.factory(&d.data);
     if (!d.audio)
@@ -881,14 +790,16 @@ int main(int argc, char **argv)
     const QString variant = avx2 ? "AVX2" : fast && !generic ? "FMA" : "x64";
     QLibrary lib(app.applicationDirPath() + "/mix-" + variant.toLower() + ".dll");
     journal("Chargement " + lib.fileName());
-    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFramesV2"));
+    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFramesV3"));
     if (!factory) {
         journal(lib.errorString());
         if (!check)
             QMessageBox::critical(nullptr, "DSP", lib.errorString());
         return 1;
     }
-    Window w(factory, variant);
+    auto preparation=reinterpret_cast<FilePreparationFactory>(lib.resolve("createFilePreparation"));
+    if (!preparation) {journal(lib.errorString());return 1;}
+    Window w(factory, preparation, variant);
     w.show();
     if (check)
         return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);

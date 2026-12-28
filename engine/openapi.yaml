@@ -1788,12 +1788,13 @@ paths:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
       tags: [Modèles]
-      summary: Lancer la compilation Windows du modèle dans GitHub Actions (workflow portable.yml)
+      summary: Lancer la compilation Windows du modèle dans GitHub Actions (portable.yml ou vst3.yml)
       description: >
         Valide les révisions comme /export, puis envoie l'export minifié, compressé (gzip) et encodé en base64 avec le
         préfixe « scmixer.gz64: » dans l'entrée model du workflow. Le formulaire de GitHub limite les entrées à
         65 535 caractères : un export indenté ne peut pas y être collé. Jeton, dépôt et branche viennent de
-        GET /api/github.
+        GET /api/github. Pour VST3, target est obligatoire, verifyAudio doit être absent ou faux.
+        Après validation le workflow écrit vst/<nom>/model.json sur la branche choisie.
       requestBody:
         required: true
         content:
@@ -2634,14 +2635,14 @@ components:
               span: { $ref: "#/components/schemas/PortableSpan" }
               align: { enum: [left, center, right], description: À gauche par défaut. }
           - type: object
-            description: Vumètre stéréo avec crêtes et compteur de clips. Dans un panneau, il mesure après le traitement.
+            description: Vumètre avec niveaux ou crêtes globales et compteur de lectures en dépassement. Dans un panneau, il mesure après le traitement.
             additionalProperties: false
             required: [kind]
             properties:
               kind: { const: meter }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               at: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024, description: 'Identifiant stable du point mesuré, end par défaut.' }
-              shape: { enum: [bars, leds, needle, numeric], description: Barres graduées (par défaut), segments, aiguilles ou niveaux et crêtes numériques en dBFS. }
+              shape: { enum: [bars, leds, needle, numeric, peak, signal], description: 'Barres (défaut), segments, aiguilles, niveaux et maxima de niveaux numériques en dBFS, crêtes globales (échantillon dBFS et estimation inter-échantillons dBTP), ou diagnostic du signal (RMS, composante continue, corrélation stéréo, signal invalide). Même sonde.' }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
             description: Commande liée à un réglage existant, sans nouveau paramètre DSP.
@@ -2652,13 +2653,16 @@ components:
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               op: { type: string, minLength: 1, maxLength: 512, description: 'Dans un onglet, identifiant stable de l’étape, ou de la branche pour band.level.' }
               control: { type: string, maxLength: 96, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
-              render: { enum: [knob, fader] }
+              render: { enum: [knob, fader, switch] }
               shape: { type: string }
               span: { $ref: "#/components/schemas/PortableSpan" }
             allOf:
               - if: { properties: { render: { const: knob } } }
                 then: { properties: { shape: { enum: [classic, ticks, cap, drag, arc, dots, needle, blade, machined, halo, slider, column, center] } } }
-                else: { properties: { shape: { enum: [classic, wide, bars, slim, led, console, fill, marker, hslim, hled, hconsole, hblade] } } }
+              - if: { properties: { render: { const: fader } } }
+                then: { properties: { shape: { enum: [classic, wide, bars, slim, led, console, fill, marker, hslim, hled, hconsole, hblade] } } }
+              - if: { properties: { render: { const: switch } } }
+                then: { properties: { shape: { enum: [slide, lamp, segments, key, rocker, power] } } }
           - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
             additionalProperties: false
@@ -2871,6 +2875,7 @@ components:
       required: [format, modelName, model, graph, layout]
       properties:
         format: { const: scmixer.mixer.v3 }
+        hostContent: { type: object, description: Circuit source VST3 pour régénérer et vérifier le graphe. }
         deliveryTarget: { const: vst3, description: Présent uniquement pour un modèle VST3 à bus hôte. Le workflow autonome ne le fabrique pas. }
         modelName: { type: string }
         model: { $ref: "#/components/schemas/ModelReference" }
@@ -3349,18 +3354,31 @@ components:
           type: array
           minItems: 1
           maxItems: 256
-          description: DSP admis dans l’ordre du traitement, profil Faust et copie parallèle facultatifs.
+          description: DSP admis dans l’ordre du traitement, profil Faust, copie parallèle et modulation LFO facultatifs.
           items:
             oneOf:
               - { type: string, minLength: 1 }
               - type: object
                 required: [id]
-                anyOf: [{ required: [profile] }, { required: [parallel] }]
+                anyOf: [{ required: [profile] }, { required: [parallel] }, { required: [modulation] }]
                 additionalProperties: false
                 properties:
                   id: { type: string, minLength: 1 }
                   profile: { type: string, minLength: 1 }
                   parallel: { const: true, description: Copie sèche et branche traitée réunies par le sommateur. }
+                  modulation:
+                    type: array
+                    minItems: 1
+                    description: LFO sinus bipolaire sur les commandes natives Faust, hors transport. Une cible par paramètre ; fréquence choisie au design, profondeur signée en unité du paramètre, limitée à son étendue ; résultat borné à son domaine canonique.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [source, parameter, rateHz, depth]
+                      properties:
+                        source: { const: lfo }
+                        parameter: { type: string, minLength: 1 }
+                        rateHz: { type: number, exclusiveMinimum: 0 }
+                        depth: { type: number }
       if: { required: [template], properties: { template: { const: pairStrips } } }
       then: { required: [sourceId] }
       else: { not: { required: [sourceId] } }
@@ -3595,6 +3613,18 @@ components:
               inputs: { type: integer, minimum: 1 }
               outputs: { type: integer, minimum: 1 }
               profiles: { type: array, items: { type: string } }
+              lfoTargets:
+                type: array
+                description: Cibles LFO admissibles et domaine de profondeur signée en unité du paramètre.
+                items:
+                  type: object
+                  required: [parameter, depthControl, min, max, unit]
+                  properties:
+                    parameter: { type: string }
+                    depthControl: { type: string, description: Identifiant du réglage de profondeur dans la fiche DSP. }
+                    min: { type: number }
+                    max: { type: number }
+                    unit: { type: string }
               variantId: { type: string }
               id: { type: string }
               def: { type: string }

@@ -159,6 +159,7 @@ int main() {{
     print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
     check_sc_vst(tools, fc, Path(sc_vst).resolve())
     check_sidechain(tools, fc)
+    check_modulation(tools, fc)
 
 def check_sidechain(tools, fc):
     """External key routing with the existing input compressor; SDK activation is a separate host test."""
@@ -209,7 +210,7 @@ def check_sc_vst(tools, fc, sc_vst):
         equivalents = evidence.get("equivalents", {})
         assert set(equivalents.values()) <= available
         for result in evidence["results"]:
-            if result["source"] not in equivalents and all(s["pass"] for s in result["scenarios"].values()):
+            if result["source"] not in equivalents and all(s["pass"] for s in result.get("compilerQualification", result)["scenarios"].values()):
                 proofs[result["source"]] = digest
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
@@ -244,7 +245,7 @@ for (const id of ids) {
   try { hostModel(1,[id]); throw Error('mono accepted'); } catch(e) { if(e.message === 'mono accepted') throw e; }
 }
 const {graph} = portableModel({content: hostModel(2,ids)});
-console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.faustOpt)}));
+console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.compilerEnvironment || {})}));
 """
     data = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js, bank], cwd=ROOT, text=True, timeout=60))
     graph, ids = data["graph"], data["ids"]
@@ -255,7 +256,7 @@ console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.faustO
         record = {"faust": []}
         controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
         assert len(controls) == len(ids) == len(record["faust"])
-        assert [call.get("faustOpt") for call in record["faust"]] == data["opts"]
+        assert [call.get("environment", {}) for call in record["faust"]] == data["opts"]
         acid = bank == "Acid"
         assert all(("hostBpm" in c) == acid and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
         points = [(0, i) for i in range(len(ids))]
@@ -352,6 +353,126 @@ int main() {
         exe = out / "bank.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                         "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
+        subprocess.run([exe], check=True, timeout=60)
+
+
+def check_modulation(tools, fc):
+    """Compile exactly the atelier's native modulation plan and compare to the unmodified programs."""
+    js = """
+import { hostModel } from './engine/src/session/host-model.js';
+import { portableModel } from './engine/src/session/portable.js';
+const m=(parameter,rateHz,depth)=>({source:'lfo',parameter,rateHz,depth});
+const effects=[
+ {id:'faust.lowend',modulation:[m('mix',2,80),m('punch',3,-10)]},
+ {id:'faust.lowend',modulation:[m('punch',3,2),m('mix',2,0)]},
+ {id:'scvst.acid01',modulation:[m('niveau',2,.2)]},
+ {id:'scvst.acid17',modulation:[m('niveau',2,.2)]}
+];
+const {graph}=portableModel({content:hostModel(2,effects)});
+const {graph: original}=portableModel({content:hostModel(2,effects.map(e=>e.id))});
+console.log(JSON.stringify({graph, original:original.defs}));
+"""
+    data = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    graph, original = data["graph"], data["original"]
+    assert len(graph["defs"]) == len(original) == 3
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        record = {"faust": []}
+        # Original classes are reference-only. The graph references only the requested modulated classes.
+        controls = generate_dsps(graph["defs"] + original, root / "work", out, "not-a-sclang",
+                                 tools["faust"], tools["lib"], fc, record=record)
+        assert controls[0].keys() - controls[3].keys() == {"modDepth_mix", "modDepth_punch"}
+        assert all(controls[i].keys() - controls[i+3].keys() == {"modDepth_niveau"} for i in (1, 2))
+        assert record["faust"][2].get("environment") == record["faust"][5].get("environment") == {"FAUST_OPT": "FAUST_SIG_NO_NORM"}
+        assert not any(call.get("environment") for i, call in enumerate(record["faust"]) if i not in (2, 5))
+        write_graph_data(graph, controls[:3], out)
+        # The oracle uses the official oscillator, not a local reimplementation.
+        oscillator = out / "mod-oracle.dsp"
+        oscillator.write_text('import("stdfaust.lib");\nprocess = os.osc(2), os.osc(3);\n', encoding="utf-8")
+        subprocess.run([tools["faust"], "-I", tools["lib"], "-single", "-cn", "ModOsc",
+                        oscillator, "-o", out / "ModOsc.hpp"], check=True, timeout=60)
+        cpp = out / "check.cpp"
+        cpp.write_text(r'''#include "Graph.h"
+#include "ModOsc.hpp"
+#include <cstdio>
+#include <chrono>
+#include <cmath>
+
+int main() {
+    for(int sr: {44100,48000,96000}) {
+        graph::Values shared, otherValues;
+        graph::Executor full(shared,sr), parts(otherValues,sr);
+        ModOsc osc;
+        std::array<std::unique_ptr<dsp>,4> refs;
+        for(int i=0;i<4;i++) refs[i].reset(makeDef(i < 2 ? 3 : i+2));
+        std::array<MapUI,4> ui;
+        osc.init(sr);
+        for(int i=0;i<4;i++){refs[i]->init(sr); refs[i]->buildUserInterface(&ui[i]);}
+        double maxerr=0,part=0,energy=0,elapsed=0;
+        for(int block=0;block<1500;block++){
+            float input[2][64],x[2][64],y[2][64],lfo[2][64],m[2],n[2];
+            float *in[]={input[0],input[1]}, *out[]={x[0],x[1]}, *mod[]={lfo[0],lfo[1]};
+            osc.compute(64,nullptr,mod);
+            float tr[]={block<750?140.f:170.f, float(block%375)/375.f, 1.f};
+            for(int j=0;j<64;j++){input[0][j]=.2f*std::sin((block*64+j)*.0109f);input[1][j]=.15f*std::cos((block*64+j)*.0166f);}
+            if(block==300 || block==900){
+                for(auto *v: {&shared,&otherValues}) {
+                    v->at(graph::Values::find(0,"modDepth_mix"))=block==300?-40.f:0.f;
+                    v->at(graph::Values::find(1,"modDepth_punch"))=block==300?8.f:0.f;
+                    v->at(graph::Values::find(2,"modDepth_niveau"))=block==300?-.4f:0.f;
+                    v->at(graph::Values::find(3,"modDepth_niveau"))=block==300?-.3f:0.f;
+                }
+            }
+            const auto time=std::chrono::steady_clock::now();
+            if(!full.process(in,out,2,64,tr)) return 1;
+            elapsed+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-time).count();
+            int offset=0;
+            for(int count: {17,1,29,17}){
+                float* si[]={input[0]+offset,input[1]+offset},*so[]={y[0]+offset,y[1]+offset};
+                if(!parts.process(si,so,2,count,tr)) return 2;
+                offset+=count;
+            }
+            for(int i=0;i<4;i++){
+                for(auto &entry:ui[i].getLabelMap()){
+                    const int value=graph::Values::find(i,entry.first.c_str());
+                    if(value>=0) *entry.second=shared[value];
+                    else if(entry.first=="hostBpm") *entry.second=tr[0];
+                    else if(entry.first=="hostPhase") *entry.second=tr[1];
+                    else if(entry.first=="hostPositioned") *entry.second=tr[2];
+                    else return 3;
+                }
+            }
+            auto effective=[&](int i,const char* key,const char* depth,float v,float lo,float hi){
+                return std::clamp(shared[graph::Values::find(i,key)] + shared[graph::Values::find(i,depth)] * v,lo,hi);
+            };
+            for(int j=0;j<64;j++){
+                *ui[0].getParamZone("mix")=effective(0,"mix","modDepth_mix",lfo[0][j],0,100);
+                *ui[0].getParamZone("punch")=effective(0,"punch","modDepth_punch",lfo[1][j],-6,9);
+                *ui[1].getParamZone("mix")=effective(1,"mix","modDepth_mix",lfo[0][j],0,100);
+                *ui[1].getParamZone("punch")=effective(1,"punch","modDepth_punch",lfo[1][j],-6,9);
+                for(int i=2;i<4;i++) *ui[i].getParamZone("niveau")=effective(i,"niveau","modDepth_niveau",lfo[0][j],0,.8f);
+                m[0]=input[0][j];m[1]=input[1][j];
+                float* from[]={m,m+1}, *to[]={n,n+1};
+                for(auto &ref:refs){ref->compute(1,from,to);for(int k=0;k<2;k++)m[k]+=(n[k]-m[k]);}
+                for(int k=0;k<2;k++){
+                    if(!std::isfinite(x[k][j])||!std::isfinite(m[k]))return 4;
+                    maxerr=std::max(maxerr,double(std::abs(x[k][j]-m[k])));
+                    part=std::max(part,double(std::abs(x[k][j]-y[k][j])));
+                    energy+=x[k][j]*x[k][j];
+                }
+            }
+        }
+        printf("%d Hz graph vs original sample oracle %.9g, partitions %.9g, energy %.9g, mean %.3f us/block\n",sr,maxerr,part,energy,elapsed/1500);
+        if(maxerr>1e-5||part!=0||energy<=0)return 5;
+    }
+}
+''', encoding="utf-8")
+        exe = out / "check.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)
 
 

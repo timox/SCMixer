@@ -760,6 +760,648 @@ Pixels reste absent du catalogue dans ce lot documentaire.
 - [Librairie officielle Faust 2.95.5](https://github.com/grame-cncm/faust/releases/tag/2.95.5)
 - [Sources officielles SuperCollider 3.14.1](https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1)
 
+### Raccordement ciblé de Pixels (Faust 2.95.5)
+
+Le programme Acid 17 et les bibliothèques du traducteur restent inchangés.
+La preuve par compilateur dans le rapport de macros conserve les résultats
+historiques par défaut et les douze résultats qualifiés avec
+`FAUST_OPT=FAUST_SIG_NO_NORM`. Le générateur de catalogue existant sélectionne
+cette preuve explicite, et le descripteur de Pixels transmet l'environnement
+au seul processus Faust qui compile ce programme. Une valeur ambiante de
+FAUST_OPT est refusée : aucune normalisation globale implicite. Le manifeste
+de compilation consigne l'environnement effectif et le contrôle de profil
+le compare au modèle préparé. Les profils antérieurs ne sont pas déclarés
+requalifiés après modification du générateur.
+
+Vérification locale du compilateur commun, avec libfaust officielle 2.95.5
+et un adaptateur local C API reproduisant le nom du descripteur JSON de la CLI :
+séquence réelle Morsure / Pixels / Morsure, en compilation par défaut puis
+avec l'option du seul Pixels. Les deux classes Morsure restent identiques
+octet pour octet ; seule la classe Pixels change (division flottante par 240
+au lieu de la multiplication par le réciproque). Les deux sorties de la
+classe intégrée, tempo mobile et macros conjointes, 96 000 frames stéréo à
+48 kHz par blocs de 64, sont identiques octet pour octet aux sorties de la
+qualification précédente (SHA-256 respectifs
+`b89aed0af995f3211fd0ff1cb9bff6acd2edc1402a33ef8b1da14a5db19274d7` et
+`728a5e268532212ec79c3f515d2ac216a282754809b348ad12ae7264f3257a7a`).
+Les dix autres scénarios déjà qualifiés ne sont pas rejoués sans changement
+du programme. Les bibliothèques sc.lib et sctables.lib ont les mêmes hashes
+que ceux de la qualification.
+
+Le test de graphe Acid existant compile neuf classes, vérifie les contrôles
+et le dictionnaire, exécute 1 500 blocs à 48 kHz / 64 frames et confirme un
+écart maximal de zéro entre le graphe hôte et les mêmes classes directes,
+neuf énergies non nulles. Temps indicatifs de 63,770 µs/bloc de moyenne et
+2 914,322 µs maximum sur le runner partagé ; aucun gain, délai garanti ou
+qualification temps réel revendiqué. La génération du snapshot et son
+`--check` utilisent les sources et les rapports existants. La CI avec la
+CLI distribuée reste requise ; pas de VST3 fabriqué, Validator, essai hôte
+ou qualification matérielle dans cette étape.
+
+## Modulation native du compilateur Faust — qualification des primitives (28/12/2026)
+
+Base SCMixer `9572459b09c088061d2443328787265fae9742ef`, snapshot
+`engine/src/contract/faust-dsp.json` blob Git
+`45fff5d0ae2a8c27af0012035332563e6c093a4c`. **Aucun DSP, catalogue,
+contrat, mécanisme de commande ou graphe de fabrication modifié.** Ce
+diagnostic qualifie la composition locale de classes Faust et non une
+nouvelle fonctionnalité de l'atelier.
+
+### Réutiliser le compilateur, pas moduler les zones en C++
+
+Faust 2.95.5 fournit déjà la syntaxe de composition
+`[ "chemin" : circuit -> composant ]` :
+[grammaire officielle](https://github.com/grame-cncm/faust/blob/2.95.5/compiler/parser/faustparser.y)
+(modentry, modlist, LCROC/LAPPLY ; blob Git vérifié a794f2534336492e2c76c56d9144ffdaaebdfcb8), et
+[`BoxModulationImplanter::implantWidgetIfMatch`](https://github.com/grame-cncm/faust/blob/2.95.5/compiler/transform/boxModulationImplanter.cpp)
+(blob Git vérifié 85e35618d57906fdf22c289378876927e4e7b62f ; SHA-256 du fichier extrait
+`5558d9220ca03ca6a8b88fe5b462ef55e04fe32ed10020ab9c3ee58075cb9063`).
+Le circuit à zéro entrée remplace le contrôle ; à une entrée il
+transforme la valeur du contrôle ; à deux entrées il reçoit également
+un signal externe. La syntaxe courte `["mix" -> composant]` multiplie
+le contrôle par une entrée. Le contrôle original et son domaine restent
+dans l'UI générée lorsque le circuit le consomme. Il n'est pas nécessaire
+de recopier le DSP ou de faire tourner un modulateur dans un second
+moteur. En revanche le compilateur peut accepter un chemin inexistant :
+`["inexistant" -> component("LowEnd.dsp")]` produit 3→2 sans effet de
+cette entrée. **Il faut sélectionner et vérifier le paramètre dans le
+descripteur canonique existant**, avant fabrication, et non inférer son
+existence de la largeur compilée. Les chemins de transport ne sont pas
+des contrôles utilisateur.
+Déclaration du nom original dans l'enveloppe (`declare name "Low End"`
+ou `declare name "timoxDirect"`) : comparaison JSON des libellés,
+adresses, minima, maxima, valeurs initiales et pas à la classe non
+modulée exactement identique pour les 8 contrôles Low End et 11
+contrôles chacun de Morsure et Pixels (dont trois zones transport
+réservées). Sans le nom original, le préfixe d'adresse change :
+la génération doit donc conserver l'identité des contrôles.
+
+
+Inventaire des bibliothèques officielles distribuées avec Faust 2.95.5 :
+
+| Source | Primitives existantes | Qualification dans ce passage |
+| --- | --- | --- |
+| oscillators.lib 1.9.6 | `os.osc`, `os.lf_triangle(pos)`, `os.lf_saw(pos)`, `os.lf_pulsetrain(pos)`, `os.lf_sawpos_phase_reset` | `os.osc(2)` seulement |
+| analyzers.lib 1.6.5 | `an.amp_follower_ar(att,rel)` (suit déjà la crête dans Low End), `an.rms_envelope_tau` | `amp_follower_ar` seulement |
+| envelopes.lib | `en.asr`, `en.adsr` | inventaire statique |
+| basics.lib | `ba.sAndH` (maintien sur commande), `ba.period` | inventaire statique |
+| signals.lib | `si.smoo`, `si.onePoleSwitching` | existant Low End, pas de nouveau banc |
+| routes.lib / langage | `route` (ordre et distribution des entrées) | testé ci-dessous |
+
+### Essais exécutés
+
+Sources **originales** extraites du snapshot sans modification, SHA-256
+Low End `af7f1aac02a80eff5356ac36e030999cc2a702c2da1c6496b1022d29b77664e7`,
+Morsure `0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e`,
+Pixels `ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134`.
+Compilation réelle via libfaust officielle Linux 2.95.5 (génération C++
+et JSON), C++17 g++ 14.2 `-O2 -ffp-contract=off`. Pour les deux Acid :
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+`sc.lib` SHA-256
+`dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892`,
+`-ftz 2` et seulement pour Pixels
+`FAUST_OPT=FAUST_SIG_NO_NORM`. Pas de modification de la preuve d'admission.
+
+Compositions distinctes, chacune compilée par Faust :
+
+```faust
+// 3→2 : entrée de modulation puis signal stéréo
+process = ["mix" -> component("LowEnd.dsp")];
+```
+
+```faust
+// 2→2 : LFO dans le DSP lui-même
+import("stdfaust.lib");
+process = ["mix" : *(0.5 + 0.5*os.osc(2)) -> component("LowEnd.dsp")];
+```
+
+```faust
+// 3→2 : détecteur natif à partir d'une source externe
+import("stdfaust.lib");
+process = ["mix" : *(an.amp_follower_ar(0.01,0.1)) -> component("LowEnd.dsp")];
+```
+
+```faust
+// 4→2 : deux contrôles distincts avec deux entrées de modulation
+process = ["mix","punch" -> component("LowEnd.dsp")];
+```
+
+Référence locale : les **mêmes** classes Faust originales (non une
+réimplémentation du traitement) reçoivent à chaque échantillon les valeurs
+des mêmes fonctions officielles ou de l'entrée applicative. Référence
+par contrôle `mix = 100 × facteur`, `punch = 6 × facteur2` pour le dernier
+cas ; `ratio=3`, `sustain=-3` ; deux secondes par fréquence, blocs ≤64,
+comparaison seconde instance découpée 17/1/29/17. Signal stéréo synthétique
+0,45 sin(40 Hz), 0,36 cos(57 Hz), deux modulations normalisées 2 Hz sin et
+1 Hz cos. Les valeurs sont des paramètres DE TEST, non un modèle de
+modulation imposé à l'utilisateur.
+
+| Fréquence | Entrée externe | LFO | Détecteur | Deux paramètres |
+| --- | ---: | ---: | ---: | ---: |
+| 44,1 kHz | 1,19209e-7 | 1,78814e-7 | 2,23517e-7 | 1,19209e-7 |
+| 48 kHz | 1,3411e-7 | 1,49012e-7 | 1,19209e-7 | 1,63913e-7 |
+| 96 kHz | 4,17233e-7 | 2,98023e-7 | 3,57628e-7 | 4,47035e-7 |
+
+Écarts maximaux des sorties à la référence ; partitions 0 dans les 12
+cas, sorties finies, énergie positive et différente du réglage fixe.
+Chemin inexistant : sortie exactement identique au non-modulé sur les
+trois fréquences malgré une troisième entrée.
+
+Même opération `["niveau" -> component("scvst.acidNN.dsp")]` sur
+Morsure et Pixels : 1500 blocs de 64 à 48 kHz, tempo 140 et phase mobile,
+facteur 0,5 + 0,5 sin(0,0005 × index), données principales 0,3 sin(0,009 ×
+index), 0,4 cos(0,013 × index) ; référence par zone `niveau` mise à jour
+à chaque échantillon, même transport par bloc. Écart de sortie **0** et
+écart partitions **0** pour les deux, énergies 7663,35 et 8222,16. Ce
+n'est ni un nouveau scénario d'équivalence SC ni une qualification de
+tous les paramètres Acid ; le scénario conjoint et les seuils précédents
+ne sont pas modifiés.
+
+### Bus auxiliaire existant, neutralité et ordre
+
+Le compilateur place les entrées de modulation **avant** les entrées
+audio. Ne pas connecter naïvement cette classe au contrat existant
+main puis aux. Le routage fourni par Faust permet de conserver l'ordre
+main L, main R, aux, même lorsque ce dernier module plusieurs
+contrôles. Exemple local sur Low End :
+
+```faust
+process = route(3,4,(3,1),(3,2),(1,3),(2,4))
+ : ["mix" : ((_,*(20)) : + : min(100) : max(0)),
+    "punch": ((_,*(3)) : + : min(9) : max(-6)) -> component("LowEnd.dsp")];
+```
+
+Ce sont des profondeurs de test, pas des valeurs par défaut. Auxiliaire
+commun bipolaire : addition au paramètre de référence, domaine existant
+par contrôle. L'analogue à un contrôle utilise
+`route(3,3,(1,2),(2,3),(3,1))`. Tous deux donnent 3→2. Signal stéréo
+distinct, 1500 blocs 48 kHz/64, `mix=80`, `punch=6`, `ratio=3`,
+`sustain=-3`, aux actif 1,5 sin(0,0005 × index) (dépasse volontairement les
+bornes d'essai) ou exactement zéro. Référence même classe avec
+réglages bornés par échantillon. Écarts 0 pour les quatre cas, partitions
+0, énergie 3032,82 sans modulation dans les deux cas, 3347,34 avec un
+contrôle, 3390,01 avec deux. Le flot auxiliaire nul est naturellement
+neutre grâce à l'expression additive, sans signal de substitution.
+
+Coût indicatif sur le runner Linux partagé, sans affinité réservée :
+même Low End, g++ 14.2 `-O3 -ffp-contract=off`, 48 kHz/64,
+1 000 blocs d'échauffement suivis de 100 000 blocs par variante,
+six passages alternés par variante. Médianes (min–max) µs/bloc :
+original 12,695 (12,074–13,295), un contrôle 13,259 (12,694–15,786),
+deux 11,716 (11,236–13,331). Signal synthétique répétitif, classe
+isolée, pas de mesure callback, pas de gain revendiqué ; la variante
+deux contrôles présente une structure de code générée différente.
+La qualification du modèle et du périphérique reste à faire.
+
+### Raccordement restant, frontières
+
+Le graphe actuel attribue une clé auxiliaire uniquement à
+`inputCompressor` (`graph_data.py`), la classe ne peut recevoir qu'une
+entrée de plus que sa largeur (`Graph::Executor`). Le descripteur
+existant contrôle la largeur et les contrôles effectivement compilés
+(`portable_defs.py::compile_prepared`, `faust_ui.verify_faust_ui`).
+Le générateur commun doit rester responsable de la composition et du
+manifeste. Le même flux auxiliaire pourra alimenter plusieurs cibles
+avec `route`, aucune deuxième zone de référence, aucun bouton hôte,
+aucune réécriture C++ du DSP. Ne pas rendre éligibles les zones transport,
+les ressources ou les paramètres structurels uniquement parce que
+Faust accepte une expression. La qualification des bornes, continuité,
+coût et des contrôles effectivement visés est nécessaire lors du
+raccordement au modèle.
+
+Arbitrage utilisateur du 28 décembre : modulation additive signée en unité
+du paramètre, valeur de base conservée, résultat borné à son domaine ; LFO
+bipolaire et enveloppe unipolaire. Un bus auxiliaire absent conserve la
+valeur de base sans fallback. La première configuration LFO native est
+décrite dans [l'audit](../../../docs/audits/architecture-standalone-linux.md#modulation-native--première-configuration-lfo-dans-le-contrat-de-fabrication).
+La fréquence est choisie à la conception, la profondeur est un réglage
+de l'instance. Commande de création via API pour ce lot ; sélecteur
+graphique et enveloppe/entrée auxiliaire restent à raccorder. Ne pas
+développer le SDK VST3 ou un second moteur en parallèle de leur propriétaire.
+Aucun plugin construit, aucun hôte/Renoise testé, aucune admission
+supplémentaire ni qualification matérielle.
+
+## Acid à 44,1 et 96 kHz — qualification de l'horloge interne (28/12/2026)
+
+Le passage de la fréquence du graphe à Faust (#297) ne suffit pas à
+qualifier les neuf programmes Acid du catalogue. Sur main
+`80840a64e2323f5757940a3551039db4a86922a6`, les neuf sources et leurs
+SynthDefs originaux correspondent exactement aux SHA-256 du catalogue et
+du rapport Direct historique. Les 54 comparaisons ci-dessous portent sur
+ces mêmes programmes et seuils, à 44 100 et 96 000 Hz, non sur une version
+corrigée ou sur un hôte. Aucun effet nouvellement admis.
+
+### Banc Direct existant
+
+Même révision SC-VST `bc1a4dfa30bc1822dfb346172d1579d138941b46`,
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`, bibliothèques
+`sc.lib` et `sctables.lib` d'origine, libfaust officielle Linux 2.95.5
+(adaptateur CLI local de l'API C), sclang/scsynth 3.13.0 réellement exécutés,
+g++ 14.2.0 `-O2 -std=c++17`, Faust `-single -ftz 2` ; uniquement pour Pixels,
+`FAUST_OPT=FAUST_SIG_NO_NORM` comme dans son descripteur. Pas de modification
+ambiante de cette option pour les autres effets. Les 96 000 frames stéréo
+(1 500 blocs de 64) sont générées avec le signal déterministe du banc à la
+fréquence demandée ; la durée en secondes diffère entre fréquences.
+Trois scénarios : `free`, phase imposée `phase-sweep` (140 BPM, phase calculée
+avec la fréquence du rendu), et `macro-joint` (trajectoires conjointes du
+banc existant). Calendriers et métriques inchangés. Les 54 rendus de
+référence et les sorties Faust sont finis, d'énergie non nulle.
+
+L'option `--sample-rate` du banc unique propage désormais la même fréquence
+au fichier WAV d'entrée, à la phase, à scsynth NRT et à `d.init` de
+l'architecture Direct existante. Le calendrier NRT reçoit le nombre entier
+de frames et la fréquence, plutôt qu'une durée reconvertie à 48 kHz ;
+l'intérieur du bloc visé et le quantum 64 restent inchangés. `--scenario`
+peut être répété, `free` permet d'isoler le test non positionné. Sans option,
+la campagne historique `all` à 48 kHz reste distincte du scénario conjoint.
+Pour reproduire, utiliser la génération Direct existante, un rapport filtré
+aux sources concernées et les arguments habituels de chemins/outils, puis
+ajouter `--sample-rate 44100 --scenario free --scenario phase-sweep
+--scenario macro-joint` (puis 96000 dans un nouveau dossier de sortie).
+Exécuter séparément Pixels avec son environnement de compilateur déclaré.
+L'essai de calendrier existant `test_direct_timing.py --sample-rate 44100`
+et sa version par défaut à 48 kHz ont réellement passé chacun 1 500 blocs,
+aucun déplacé, erreur max 2,34693289e-7. Après l'adaptation du banc, la
+commande Direct ci-dessus pour Pixels à 44,1 kHz reproduit exactement les
+3 sorties f32, les 3 références (96 000 frames) et les 3 scores de la
+première mesure ; code 1 attendu car deux scores dépassent le seuil.
+Pas de relâchement des critères ni de substitution DSP.
+
+### Cause et contre-épreuve locale
+
+Résultat sur les sources **actuellement dans main : 18/54 conformes**.
+La phase imposée est conforme pour les 18 cas ; les 36 cas non positionnés
+et conjoint échouent. Dans la source officielle SC 3.14.1
+[`DelayUGens.cpp`, `ControlDur_Ctor`](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/DelayUGens.cpp#L440)
+(blob `4dbdc61e73bc936b8495abd12e388b71b31881e8`), `ControlDur` retourne
+`BUFDUR`. Dans le traducteur épinglé, `translator/mapping.toml` mappe
+`ControlDur` sur `{cdur}` calculé dans `derive.py` avec `SR=48000`.
+Chaque source Acid contient donc le littéral `0.0013333333190530539`,
+indépendamment de la fréquence réellement passée à la classe Faust.
+La bibliothèque commune épinglée contient déjà `sc.blocksize=64` et
+l'expression de durée `float(sc.blocksize / ma.SR)` (dans `lfpulse_kr`).
+`ma.SR` renvoie à la fréquence de l'instance par le `fconstant` de la
+bibliothèque officielle Faust `platform.lib` (borné à 50–192000 Hz ;
+blob `2e63b9795a9107f765e2e6210cd2937542de7b6f`).
+
+Une contre-épreuve strictement locale change **uniquement** la règle
+`table["ControlDur"]["faust"]["ir"]` en `float(sc.blocksize / ma.SR)`
+dans la table du traducteur utilisé par `translate_portable.py`, à partir
+des mêmes SynthDefs et liaisons Direct. La traduction sans modification
+reproduit d'abord chaque source octet pour octet ; la traduction modifiée
+ne change qu'une ligne de définition par programme, mêmes contrôles et
+seuils, aucune retouche C++ généré. Une même classe candidate par effet
+est initialisée successivement aux deux fréquences. Les références et les
+calendriers initiaux sont réutilisés, leurs empreintes vérifiées.
+
+Scores maximaux des trois scénarios (original → diagnostic ; seuil par effet) :
+
+| Effet | Seuil | 44,1 kHz | 96 kHz |
+|---|---:|---:|---:|
+| Morsure | 0,034 | 0,5741212 → 0,0004912581 | 0,534942 → 0,0006812761 |
+| Trance Gate | 0,0003 | 1,17111 → 7,070067e-7 | 1,18124 → 6,907538e-7 |
+| Repli | 0,034 | 1,274172 → 0,0002655461 | 1,190746 → 7,882017e-5 |
+| Dub acide | 0,034 | 0,5523779 → 0,004322236 | 0,6823219 → 0,008084764 |
+| Squelch | 0,02 | 0,9961869 → 0,004957656 | 1,067414 → 0,003569351 |
+| Corde | 0,0003 | 1,422865 → 0,0004824326 | 1,440902 → 0,0007333907 |
+| Metal | 0,005 | 1,558392 → 0,001248253 | 1,116939 → 0,002425778 |
+| Pixels | 0,0003 | 0,2849028 → 2,86998e-7 | 0,2990871 → 2,955121e-7 |
+| Hangar | 0,0003 | 0,7298466 → 0,000279685 | 0,8206357 → 0,0001101451 |
+
+**52/54** conformes avec cette expression. Les 18 sorties `phase-sweep`
+sont octet pour octet identiques à celles du programme original. Corde
+reste hors seuil en conjoint aux deux fréquences, cohérent avec le blocage
+Pluck déjà documenté (#292) mais sans nouvelle preuve de correction de Pluck
+à ces fréquences. A 48 kHz, original et candidat ont été initialisés à 48 kHz
+avec les mêmes octets d'entrée du premier essai (44,1 kHz) et les mêmes
+contrôles free/conjoint : **18/18 sorties strictement identiques**, erreur max
+0 ; ce contrôle d'identité ne prétend pas refaire les références SC à 48 kHz.
+Les [données mesurées et empreintes](../../../docs/audits/sc-vst-acid-rate-20261228.json)
+conservent les scores individuels, SHA sources/programmes candidats,
+calendriers, entrées, références et sorties.
+
+La correction de `ControlDur` et celle de `Pluck` appartiennent au traducteur
+commun amont : autorisation de modification du dépôt externe et qualification
+de ses usages nécessaires avant épinglage et régénération du catalogue. Ce
+lot n'édite pas les programmes distribués, ne crée aucune seconde règle dans
+SCMixer, ne modifie aucun contrôle de transport et ne touche ni Graph ni SDK.
+Les huit résultats candidats passent ces trois scénarios aux deux fréquences,
+pas les douze scénarios complets à chaque fréquence. Le catalogue actuel
+garde ses neuf Acid et ses qualifications historiques à 48 kHz (Corde 11/12).
+Aucune qualification de débit, hôte, VST3, matériel ou fréquence supérieure
+à 96 kHz n'est revendiquée.
+
+### DelayC : fidélité du délai interpolé à contrôle mobile (28/12/2026)
+
+Le traducteur commun épinglé `vanderaalle/faustcollision` (`df1fc95e8ffc453b85e6a56276a56f494c8bd22e`)
+produit `sc.delayc` pour cinq programmes Direct encore exclus : Rafale,
+Miroir, Frein, Puzzle et Ricochet. Dans `translator/faust/sc.lib`
+(blob `8fd419c0c478179bf689a7550bef09e0170e4e40`), la fonction
+`dsampm_k` calcule le délai à chaque échantillon à partir des cibles aux
+frontières du bloc, par multiplication de la pente par le rang. Elle ne
+conserve pas la valeur flottante effectivement atteinte en fin de rampe.
+
+Dans la source officielle SuperCollider 3.14.1
+[`server/plugins/DelayUGens.cpp`, `DelayX_perform`](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/DelayUGens.cpp#L3490-L3527)
+(blob `4dbdc61e73bc936b8495abd12e388b71b31881e8`), le délai de départ est
+l'état `m_dsamp`. Lorsque le contrôle change, une pente est calculée
+une seule fois et accumulée en flottant à chaque échantillon ; la dernière
+valeur est conservée. Quand le contrôle ne change pas, cette dernière
+valeur est utilisée telle quelle. L'écart d'arrondi est donc observable,
+en particulier quand le délai dépasse plusieurs milliers d'échantillons.
+C'est distinct du cas `Pluck` (#292), où d'autres contrôles interviennent
+dans la décision de recalculer la rampe.
+
+Contre-épreuve locale uniquement : dans une copie isolée de la bibliothèque
+amont, remplacer l'appel de `dsampm_k` **dans `delayc` seulement** par
+le même calcul de cible `dsampm(a2k(dt), maxdt, 1.0)`, à état de délai
+et pente persistants. Au premier échantillon, initialiser avec la cible
+courante ; au début des blocs suivants, si le contrôle de délai change,
+calculer la pente à partir du délai effectivement atteint ; sinon pente
+nulle. Entre les frontières, accumuler la pente en simple précision.
+Conserver `delayc_d` (interpolation cubique), `delayc_ar`, `delayc_kr`,
+`dsampm_k`, les combs, allpasses et Pluck inchangés. Aucun changement de
+source Acid ni de programme Faust généré. La preuve complète en données,
+empreintes et diff de diagnostic est
+[sc-vst-acid-delayc-20261228.json](../../../docs/audits/sc-vst-acid-delayc-20261228.json).
+Ce diff documente un candidat amont, **n'est ni embarqué ni appliqué** par
+SCMixer.
+
+**Campagne Direct.** Faust officiel libfaust 2.95.5 Linux, g++ 14.2
+`-O2 -std=c++17`, Faust `-single -ftz 2` ; deux versions compilées
+avec ces mêmes options. 48 kHz, 1500 blocs de 64 échantillons, les mêmes
+60 références SC 3.13 (NRT, timestamps corrigés #290), les mêmes entrées,
+macros, calendriers et seuils historiques. Les fichiers de calendrier
+mono-colonne historiques ont été lus par l'architecture existante
+multi-colonnes en ajoutant une en-tête d'une colonne, sans changer les
+valeurs. Les SHA des références corrigées et calendriers historiques ont
+été vérifiés ; les références statiques sont les fichiers originaux
+dont les scores historiques sont identiques avec l'ancien rendu Faust.
+Le code source généré a les empreintes des rapports existants ; aucune
+nouvelle référence Acid n'a été calculée. Les verdicts mêmes du nouveau
+baseline correspondent tous aux 60 verdicts historiques. Toute sortie
+est finie ; les essais `positioned` de Miroir et Puzzle sont des silences
+stricts identiques à leur référence historique (score 0), les 58 autres
+sont non nuls.
+
+| Effet | Seuil waveform | Baseline /12 | Candidat /12 | Score maximal avant → après |
+|---|---:|---:|---:|---:|
+| Rafale | 0,0005 | 1 | 12 | 0,0017991169 → 5,887171e-6 |
+| Miroir | 0,0005 | 8 | 11 | 0,0018762312 → 0,0009646930 |
+| Frein | 0,0005 | 1 | 12 | 0,0012340314 → 0,0004807475 |
+| Puzzle | 0,0003 | 1 | 12 | 0,0043505123 → 7,412287e-6 |
+| Ricochet | 0,0005 | 9 | 11 | 0,0012287294 → 0,0005314293 |
+
+**20/60 → 58/60**, aucun verdict précédemment conforme devenu non
+conforme, 13/60 sorties des deux versions bit-identiques. Les cinq
+scénarios conjoints passent (scores respectifs 4,239239e-6,
+0,0002284388, 0,0001795346, 7,412287e-6, 5,784229e-5).
+Les échecs résiduels sont Miroir `macro-00-bpm` et Ricochet
+`macro-02-pas`. Pour Miroir, avec le même candidat DelayC, l'option
+officielle `FAUST_OPT=FAUST_SIG_NO_NORM` (déjà étudiée pour Pixels, #299)
+fait passer le BPM à 2,875945e-7 ; la comparaison des douze scénarios
+avec cette seule option supplémentaire donne **12/12**, pire
+5,411014e-6. Sur le cas résiduel Ricochet, la même option ne change pas
+le verdict (0,0005314316, seuil 0,0005). Aucune désactivation générale
+de la normalisation ni nouvelle option de modèle dans le catalogue.
+Ne pas assimiler l'essai de Miroir à une preuve d'admission.
+
+**Contrôle de portée amont.** Réutilisation de la vraie SynthDef
+`case_DelayC` du traducteur (fichier `tests/cases/case_direct.scd`,
+blob `d5eea107ae6ec00abe432f51b8ffe983ac73a92c`) et du batch de
+référence : 15 scénarios (5 signaux existants × 3 durées fixes, sorties
+durée constante, durée contrôlée et durée audio). SynthDef et traduction
+inchangées, même architecture C++ officielle du banc du traducteur,
+`-single -ftz 2 -inpl`, g++ 14.2 -O2. **15/15 conformes avant et après**
+au seuil 1e-5, sorties strictement bit-identiques, pire score
+1,359966e-7. Un cas distinct avec les mêmes trois voies et le calendrier
+mobile de 1500 blocs utilisé pour le diagnostic Pluck (#292) (durée
+0,001 à 0,04 s, événements NRT au milieu de chaque bloc) mesure sur la
+voie durée contrôlée 0,001691629 → 1,027468e-7, seuil 1e-5. Les deux autres
+voies sont bit-identiques avant/après, sous le seuil. Cela établit la
+cause sur la primitive existante sans changer son interpolation.
+Ce n'est pas la suite amont complète, ni une qualification de comb,
+allpass ou des autres variantes de DelayC qui ne sont pas modifiées.
+
+Les neuf Acid présents dans SCMixer restent ceux du catalogue actuel.
+Rafale, Miroir, Frein, Puzzle et Ricochet restent exclus ; le diagnostic
+ne les ajoute pas. La modification correcte doit être faite et qualifiée
+dans le traducteur commun amont avec autorisation d'étendre le périmètre,
+puis épinglée et régénérée ; pas de deuxième implémentation DSP ou
+correction C++ locale dans SCMixer. Ricochet conserve son blocage même à
+48 kHz ; Frein est proche du seuil et les candidats ne sont pas qualifiés
+à 44,1/96 kHz. Pas de nouveau profil de compilation, de qualification
+matérielle, de VST3/hôte ou de livraison.
+
+**Coût isolé.** Réutilisation du banc officiel Faust 2.95.5
+`architecture/bench.cpp` avec l'adaptation à 48 kHz du banc #299
+(`BENCH_SAMPLE_RATE` à 48000 dans son en-tête, vérifié à la compilation ;
+durée demandée 1 s, trace et mode contrôle explicites), g++ 14.2 -O3,
+EPYC 9V74, affinité logique 2, bloc 64. Sur Rafale uniquement, deux
+passages alternés par version et trois relevés par passage :
+médianes du débit à contrôles fixes 15,67745 → 15,75180 Mframes/s
+(+0,47 %), à contrôles aléatoires 15,75330 → 15,66790 Mframes/s
+(−0,54 %). Le premier lancement qui avait utilisé l'en-tête 44,1 kHz
+au lieu de celui du banc 48 kHz a été écarté. La demande de priorité
+temps réel a été refusée par le système (code 1) ; ce microbenchmark
+sur runner partagé n'établit ni gain global ni garantie temps réel.
+Aucun autre programme ou profil de fabrication n'est qualifié par
+cette mesure.
+
+## Lag.kr — précision d'état et déclenchement de Robot (28/12/2026)
+
+Robot (Acid 06, encore exclu) traduit le contrôle Grain notamment par
+`sc.lag_kr`, puis utilise la fréquence lissée dans `sc.impulse`. Dans le
+traducteur commun épinglé `vanderaalle/faustcollision`, commit
+`df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+`translator/faust/sc.lib` emploie `rec1_kr(lagstep, x, x, dec60k(t))`
+pour `lag_kr`, avec état simple précision. La source officielle
+SuperCollider 3.14.1,
+[`server/plugins/FilterUGens.cpp`, Lag_next_1](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FilterUGens.cpp#L547-L577)
+(blob `6279bed29513cb4e3b6e32252e1b5a2988976a3b`) conserve au contraire
+`m_y1` et `m_b1` en double ; elle calcule la récurrence en double et ne
+convertit la sortie qu'en flottant.
+
+**Isolation.** Même calendrier historique Grain de Robot, 1500 blocs de
+64 à 48 kHz, événements NRT SC 3.13 au milieu des blocs, vraie SynthDef
+`Lag.kr(grain, 0.01)` avec trois voies K2A du résultat, Impulse du résultat,
+Impulse directement contrôlé. Traduction commune, Faust officiel 2.95.5,
+g++ 14.2 -O2, `-single -ftz 2`. La comparaison des cibles K2A aux
+frontières (1499 après l'initialisation) dénombre 66 valeurs différentes,
+écart maximal 0,001953125 ; cinq impulsions décalées d'un échantillon
+(10 frames différentes sur 96 000). La voie Impulse non lissée est
+identique à la référence. En alimentant cette même voie du programme
+traduit avec les cibles Lag réellement lues aux frontières SC (valeurs du
+bloc précédent), les 96 000 échantillons de la voie Impulse sont identiques à
+la voie Lag→Impulse de SC : le défaut observé n'est pas isolé à Impulse.
+
+**Contre-épreuve numérique, pas une solution à intégrer telle quelle.**
+Dans une copie locale du seul fichier amont, remplacer uniquement
+`lag_kr` en réutilisant ses fonctions existantes de double-single
+(`daddfB`, `dmulf`, `dval`) et ses primitives de cadence/initialisation
+et dénormalisation ; ne modifier ni `lag2_kr`, ni `lag3_kr`, ni les autres
+familles. Le candidat conserve le résidu de l'état ; le coefficient
+`dec60k(t)` reste en simple précision. Il n'est donc pas une reproduction
+intégrale du calcul double de SC. Les 1499 cibles et les déclenchements
+du probe deviennent identiques, la voie directe reste identique.
+Le signal K2A entre frontières n'est pas bit-identique : son écart max
+est 0,013671875 avant, 0,015625 après ; l'essai de déclenchement ne
+qualifie pas son interpolation.
+
+**Portée Direct.** Les 17 programmes traduits utilisant ce symbole,
+12 scénarios historiques chacun, 204 comparaisons nouvelles avant/après
+la seule modification amont locale. Même source Faust, SynthDef,
+entrée de référence et calendriers, scores et seuils historiques,
+48 kHz et blocs de 64. Les 204 verdicts baseline concordent avec les
+preuves antérieures une fois l'option officielle de Pixels (#307)
+prise en compte dans les deux versions. Les rendus non terminés dus
+à la pile du renderer offline (8 Mio) ont été effectués avec la pile
+documentée à 256 Mio ; les sorties déjà obtenues ont été conservées.
+Aucun changement des sources Acid ni nouveau rendu des références Acid.
+Toutes les sorties sont finies ; 3 scénarios silencieux de référence
+strictement nuls, 201 autres énergies non nulles.
+
+- 137/204 → 139/204 conformes, aucun verdict dégradé, 76 sorties
+  avant/après bit-identiques.
+- Robot : 10/12 → 12/12. Grain 0,00623548136 → 9,33850193e-7 ;
+  macros conjointes 0,00460252782 → 1,09850510e-6 (seuil historique
+  0,0003). Les autres 10 scénarios passent déjà avant et après.
+- Les neuf DSP du catalogue gardent exactement leurs verdicts
+  (huit 12/12, Corde 11/12) ; aucun autre effet exclu ne change de verdict
+  sur un scénario. Les candidats DelayC/Pluck/ControlDur des précédentes
+  preuves ne sont pas combinés ici.
+
+**Contrôle de portée amont.** Vraie SynthDef `case_Lag_kr` de
+`tests/cases/case_direct.scd` (blob
+`d5eea107ae6ec00abe432f51b8ffe983ac73a92c`), batch officiel : 5 signaux ×
+3 valeurs de Scale, 8 voies, dont le doublement du temps à 1 s.
+Même traduction et architecture C++ officielle, `-single -ftz 2 -inpl`,
+g++ 14.2 -O2. Les 15/15 jobs sont conformes avant et après au seuil
+0,0003 ; pire score sur les huit voies 7,28203910e-6 dans les deux
+versions. Pire score de la seule voie Lag 2,52421279e-6 → 2,45664203e-6 ;
+les scores des sept autres voies sont strictement identiques dans
+chaque job (pas une assertion sur leurs octets). Ce n'est pas la suite
+complète amont, ni une preuve générale à d'autres fréquences.
+
+**Coût bloquant du candidat.** Banc officiel Faust 2.95.5
+`architecture/bench.cpp` avec l'en-tête 48 kHz de #299,
+g++ 14.2 -O3, EPYC 9V74, affinité logique 2, bloc 64, deux passages
+alternés et trois relevés par passage. Robot seul : débit médian à
+contrôles fixes 6,09948 → 3,09796 Mframes/s (−49,21 %), et à contrôles
+aléatoires 5,84767 → 2,982115 Mframes/s (−49,00 %). La priorité temps
+réel est refusée par le système (code 1) ; ce microbenchmark sur runner
+partagé mesure le coût du DSP isolé, pas celui d'un graphe ou d'un hôte.
+Le correctif d'état doit être étudié dans le traducteur commun en
+maîtrisant aussi ce coût, et non être déployé sur la base de cette
+contre-épreuve.
+
+[Résultats, empreintes, calendrier/probe et diff strictement diagnostique](../../../docs/audits/sc-vst-acid-lag-20261228.json).
+Aucun ajout au catalogue, aucun changement de compilation ou
+dépendance de SCMixer ; Robot reste exclu, les neuf DSP présents sont
+inchangés. Autorisation externe nécessaire pour traiter Lag dans le
+traducteur amont, en plus de ControlDur, Pluck et DelayC. Aucune
+qualification multirate, matérielle, VST3/hôte ou livraison.
+
+### LeakDC — valeur du constructeur distincte du premier échantillon (28/12/2026)
+
+Gorge et Orbite restent exclus (0/12 scénarios historiques chacun).
+Leurs erreurs libres diminuent exponentiellement : à 64, 256, 1024
+échantillons, le problème n'a pas la même allure qu'une divergence
+persistante de fréquence ou de filtre. Les confronter au chemin
+réel avant de modifier le traducteur.
+
+**Cause observée.** Dans SuperCollider 3.14.1, [FilterUGens.cpp,
+`LeakDC_Ctor`, `LeakDC_next_1`, L1244–1276](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FilterUGens.cpp#L1244-L1276),
+le constructeur mémorise la valeur d'entrée disponible à sa
+construction, puis le premier calcul produit la différence avec cette
+valeur. Les constructeurs de BPF (L2290–2305) et FreqShift
+(L3779–3831) exécutent déjà un calcul avant leur premier bloc audio.
+Le `leakdc` audio de `sc.lib` (FaustCollision épinglé `df1fc95`)
+initialise au contraire `x1` avec le premier échantillon du traitement
+courant, donc force le premier résultat à zéro. Ces deux valeurs
+ne sont pas nécessairement identiques.
+
+Probe NRT SC 3.13.0 / Faust officiel 2.95.5, 48 kHz, blocs 64,
+96000 frames, même entrée et valeurs libres historiques, g++ 14.2 -O2.
+Sur des copies de diagnostic seulement, rendre les deux voies du
+signal existant **avant** LeakDC, les deux voies **après**, puis les
+deux sorties habituelles. Le compilateur Direct et le corps musical
+restent identiques ; pour ce rendu six voies, l'entrée physique est
+déplacée de 2 à 6 selon le nombre de sorties du serveur. L'instrumentation
+SC et Faust reproduit chacune sa sortie originale bit pour bit
+(96000 frames stéréo). Rien n'est ajouté au graphe livré.
+
+| DSP | Signal avant LeakDC, première frame G/D (SC) | État précédent inféré de SC, G/D | Première frame après LeakDC, G/D (SC) |
+| --- | --- | --- | --- |
+| Gorge | 0,02449968 / −0,08242396 | 0,00851656 / −0,02865215 | 0,01598312 / −0,05377181 |
+| Orbite | −0,01679718 / 0,05732794 | 0,00207166 / −0,00707047 | −0,01886884 / 0,06439841 |
+
+L'état inféré est la différence du premier signal d'entrée et de
+sortie de LeakDC, pas une lecture directe de sa mémoire interne.
+Dans les deux cas, la première frame avant LeakDC correspond à Faust
+à 7,46e-9 près ; après LeakDC, Faust émet zéro sur les deux voies.
+Sur tout le rendu libre, erreur absolue maximale avant/après LeakDC :
+Gorge 0,00012809038 / 0,05377180874 ; Orbite 2,20537186e-6 /
+0,06439840794. En retranchant analytiquement à l'erreur observée sa
+composante initiale décroissante `erreur[0] * float32(0.995)^n`,
+RMS résiduelle 2,27188502e-5 et 6,78105068e-7, contre RMS brute
+0,00128204 et 0,00153339 respectivement. Cela isole le transitoire
+dominant ; ce n'est pas un traitement de correction du signal.
+
+**Contre-épreuve et refus.** Dans une copie locale du seul
+`leakdc` audio du traducteur, remplacer son historique initial
+forcé au premier échantillon par le retard déjà existant (initialisé
+à zéro). Aucun programme Acid ni seuil changé, mêmes 24 références
+et calendriers historiques vérifiés, sorties de référence et
+Faust initiales réutilisées, compilation du seul candidat avec
+Faust 2.95.5 `-single -ftz 2`. Résultat : Gorge 0/12 → 12/12
+(pire 0,00185259451, seuil 0,0025) ; Orbite 0/12 → 12/12
+(pire 0,00029602829, seuil 0,0003). Cela ne rend pas cet historique
+nul correct : les états inférés ci-dessus sont non nuls.
+
+Le cas amont existant `case_LeakDC` du
+`tests/cases/case_direct.scd` (entrée + 0,3) est précisément
+un contre-exemple. 15 rendus réels (5 signaux × 3 réglages) du
+batch de référence SC 3.13.0, même définition traduite, architecture
+C++ officielle, Faust 2.95.5 `-single -ftz 2 -inpl`, g++ 14.2 -O2.
+15/15 conformes avant (max 3,69662327e-6), seulement 3/15 après
+(max 302,72517731, seuil 0,0001). L'entrée silencieuse avec offset
+constant produit un transitoire erroné ; référence et original restent
+silencieux. **Ne pas intégrer ce changement global**, ni le spécialiser
+par effet ou masquer le transitoire dans les seuils. Pas de benchmark
+de coût d'un candidat déjà refusé numériquement. Il faut modéliser la
+valeur réelle de construction dans le traducteur commun (notamment
+BPF/FreqShift) sans dupliquer les calculs ; ce correctif n'est pas
+qualifié ni autorisé hors du périmètre actuel.
+
+[Preuves structurées, empreintes et contre-exemple](../../../docs/audits/sc-vst-acid-leakdc-20261228.json).
+Neuf Acid présents inchangés, Gorge et Orbite toujours exclus,
+aucun nouveau DSP/catalogue, profil, moteur, modification amont,
+qualification multirate, matérielle, hôte ou VST3.
+
+
+## ControlDur — correctif amont proposé le 28/12/2026
+
+L'utilisateur autorise les corrections du traducteur commun. Le fork
+[FaustCollision](https://github.com/timox/faustcollision) est créé, base
+amont `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`. La branche
+[`codex/control-duration-sample-rate-20261228`](https://github.com/timox/faustcollision/tree/codex/control-duration-sample-rate-20261228),
+commit `537b4c41f90b3be913954c9f2e8ce204564ca830`, modifie exclusivement
+le mapping ControlDur et le banc C++ existant (fréquence explicite, 48 kHz
+par défaut). Les 9 sources Acid générées correspondent exactement au
+candidat de #310. SC3.13 NRT / Faust officiel 2.95.5 / g++ 14.2 -O2,
+1024 frames actives par fréquence : l'erreur brute de ControlDur passe
+de 0,0001179138198 à 0 à 44,1 kHz et de 0,0006666666595 à 0 à 96 kHz ;
+48 kHz déjà exact. Les six sorties du vrai case_ServerInfo à 48 kHz
+sont toutes bit-identiques avant/après et à SC. Son canal 3 (ControlDur × 750)
+donne 1,088435411 et 0,5 aux nouvelles fréquences (ancien : 1 dans les deux cas).
+Le chemin C++ réel et les assertions de la nouvelle épreuve passent,
+pas la suite pytest/DawDreamer complète (dépendances absentes).
+Le connecteur refuse la création de PR sur le dépôt amont (403) ;
+la branche du fork est publiée, mais aucun changement d'épingle de
+SCMixer ni fusion du fork n'est effectué. La correction doit être
+qualifiée et acceptée en amont avant régénération du catalogue.
+
 ## Campagnes Direct et Acid complémentaires
 
 La [synthèse du 28 décembre](../../../docs/audits/architecture-standalone-linux.md)

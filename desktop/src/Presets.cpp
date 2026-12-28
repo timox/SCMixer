@@ -205,7 +205,7 @@ void Presets::preparePortable(const QString &id)
         if (graph.isEmpty())
             description = tr("maquette disponible · compilation à qualifier");
         else if (obj["deliveryTarget"] == "vst3")
-            description = tr("graphe VST3 · fabrication non raccordée");
+            description = tr("graphe VST3 · bus hôte");
         else
             description = tr("graphe portable compilable");
         portableState(graph.isEmpty() ? "layout" : "ready",
