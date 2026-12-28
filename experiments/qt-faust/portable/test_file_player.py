@@ -53,6 +53,7 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),
                 f'add_executable(check {quote(cpp)})',
                 'set_target_properties(check PROPERTIES CXX_STANDARD 17 SUFFIX ".exe")',
                 'target_compile_definitions(check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN TEST_STRETCH TEST_LINK'+(' TEST_LOADER' if sndfile else '')+')',
+                'if(WIN32)', 'target_compile_definitions(check PRIVATE _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000002)', 'endif()',
                 'target_include_directories(check PRIVATE '+' '.join(map(quote,includes))+')',
                 'target_link_libraries(check PRIVATE Ableton::Link '+(quote(sndfile) if os.name=="nt" and sndfile else (sndfile or ''))+')',
             ])
