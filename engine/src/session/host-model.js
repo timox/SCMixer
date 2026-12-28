@@ -3,8 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { nativeFaustEffect, nativeFaustValues } from '../contract/faust-dsp.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, codes } from '../contract/errors.js';
-import { HOST_SIDECHAIN, processingLaneStepSchema } from '../contract/lanes.js';
-import { ProcessingVariantSnapshot, variantSettingsSchema } from '../contract/schemas.js';
+import {
+  HOST_EQUALIZER,
+  HOST_SIDECHAIN,
+  bandLaneSchema,
+  processingLaneStepSchema,
+  splitterStep,
+  sumStep,
+  validateLanes,
+} from '../contract/lanes.js';
+import { defaultOutput, ProcessingVariantSnapshot, variantSettingsSchema } from '../contract/schemas.js';
 import { laneEffect } from '../contract/sc-dsp.js';
 import { addLaneStep } from './lane-steps.js';
 
@@ -22,69 +30,89 @@ const native = z.strictObject({
   bypass: z.boolean(),
   custom: z.literal(true),
 });
+const hostStep = z.union([
+  processing,
+  native,
+  splitterStep.refine((step) => step.mode === 'copy', 'Seule la copie parallèle est admise dans un circuit hôte.'),
+  sumStep,
+]);
 export const HostContent = z
   .strictObject({
     deliveryTarget: z.literal('vst3'),
-    lanes: z.tuple([
-      z.strictObject({
-        kind: z.literal('host'),
-        id: z.literal('host-main'),
-        name: z.string().min(1),
-        revision: z.literal(1),
-        width: z.union([z.literal(1), z.literal(2)]),
-        steps: z
-          .array(z.union([processing, native]))
-          .min(1)
-          .max(256),
-        destinations: z.tuple([]),
-      }),
-    ]),
+    lanes: z
+      .tuple([
+        z.strictObject({
+          kind: z.literal('host'),
+          id: z.literal('host-main'),
+          name: z.string().min(1),
+          revision: z.literal(1),
+          width: z.union([z.literal(1), z.literal(2)]),
+          steps: z
+            .array(hostStep)
+            .min(1)
+            .refine(
+              (steps) => steps.filter((step) => step.type !== 'sum').length <= 256,
+              '256 traitements au maximum.',
+            ),
+          destinations: z.tuple([]),
+        }),
+      ])
+      .rest(bandLaneSchema(hostStep))
+      .superRefine(validateLanes),
   })
-  .superRefine(({ lanes: [lane] }, ctx) => {
-    const identities = new Set();
-    for (const [i, step] of lane.steps.entries()) {
-      if (step.type === 'faust') {
-        const effect = nativeFaustEffect(step.effect);
-        if (
-          identities.has(step.id) ||
-          !effect ||
-          effect.descriptor.inputs !== lane.width ||
-          effect.descriptor.outputs !== lane.width ||
-          effect.descriptor.sourceSha256 !== step.sourceSha256 ||
-          !isDeepStrictEqual(step.values, nativeFaustValues(effect, step.profile))
-        ) {
+  .superRefine(({ lanes }, ctx) => {
+    const { width } = lanes[0];
+    for (const [laneIndex, lane] of lanes.entries()) {
+      for (const [i, step] of lane.steps.entries()) {
+        if (step.type === 'splitter' || step.type === 'sum') continue;
+        if (step.type === 'faust') {
+          const effect = nativeFaustEffect(step.effect);
+          if (
+            !effect ||
+            effect.descriptor.inputs !== width ||
+            effect.descriptor.outputs !== width ||
+            effect.descriptor.sourceSha256 !== step.sourceSha256 ||
+            !isDeepStrictEqual(step.values, nativeFaustValues(effect, step.profile))
+          ) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['lanes', laneIndex, 'steps', i],
+              message: 'DSP Faust natif ou profil invalide.',
+            });
+          }
+          continue;
+        }
+        const sidechain = step.stage === HOST_SIDECHAIN.stage && !step.variantId;
+        const equalizer = step.scope === HOST_EQUALIZER.scope && step.stage === HOST_EQUALIZER.stage;
+        const effect = sidechain || equalizer ? undefined : laneEffect(step.variantId, 'vst3');
+        const admitted = sidechain
+          ? step.model === HOST_SIDECHAIN.stage &&
+            !step.variant &&
+            !step.scope &&
+            step.settings.inserted === true &&
+            variantSettingsSchema('source', step.stage).safeParse(step.settings).success
+          : equalizer
+            ? width === HOST_EQUALIZER.width &&
+              step.model === HOST_EQUALIZER.stage &&
+              !step.bypass &&
+              !step.variantId &&
+              !step.variant &&
+              variantSettingsSchema(HOST_EQUALIZER.scope, HOST_EQUALIZER.stage).safeParse(step.settings).success
+            : effect &&
+              step.variant?.id === effect.id &&
+              step.variant.def === effect.def &&
+              step.stage === effect.stage &&
+              step.model === effect.model &&
+              step.scope === effect.scope &&
+              isDeepStrictEqual(step.settings, step.variant.settings);
+        if (!admitted || !step.custom || step.channels || step.inputFold) {
           ctx.addIssue({
             code: 'custom',
-            path: ['lanes', 0, 'steps', i],
-            message: 'DSP Faust natif ou profil invalide.',
+            path: ['lanes', laneIndex, 'steps', i],
+            message: 'Traitement non admis dans le circuit VST3.',
           });
         }
-        identities.add(step.id);
-        continue;
       }
-      const sidechain = step.stage === HOST_SIDECHAIN.stage && !step.variantId;
-      const effect = sidechain ? undefined : laneEffect(step.variantId, 'vst3');
-      const admitted = sidechain
-        ? step.model === HOST_SIDECHAIN.stage &&
-          !step.variant &&
-          !step.scope &&
-          step.settings.inserted === true &&
-          variantSettingsSchema('source', step.stage).safeParse(step.settings).success
-        : effect &&
-          step.variant?.id === effect.id &&
-          step.variant.def === effect.def &&
-          step.stage === effect.stage &&
-          step.model === effect.model &&
-          step.scope === effect.scope &&
-          isDeepStrictEqual(step.settings, step.variant.settings);
-      if (identities.has(step.id) || !admitted || !step.custom || step.channels || step.inputFold) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['lanes', 0, 'steps', i],
-          message: 'Traitement non admis dans le circuit VST3.',
-        });
-      }
-      identities.add(step.id);
     }
   });
 
@@ -94,13 +122,27 @@ export function hostModel(width, effects) {
   for (const selection of effects) {
     const id = typeof selection === 'string' ? selection : selection.id;
     const profile = typeof selection === 'string' ? undefined : selection.profile;
+    let target = lane;
+    if (typeof selection !== 'string' && selection.parallel) {
+      // La copie transmet le spectre entier. L’intervalle est celui du modèle de référence à 48 kHz.
+      const split = addLaneStep(
+        content,
+        lane,
+        { type: 'splitter', mode: 'copy', after: lane.steps.at(-1)?.id },
+        48000 / 2,
+      );
+      const [dry, wet] = split.bands.map(({ laneId }) => content.lanes.find(({ id }) => id === laneId));
+      dry.name = 'Sec';
+      wet.name = 'Traité';
+      target = wet;
+    }
     const nativeEffect = nativeFaustEffect(id);
     if (nativeEffect) {
       const values = nativeFaustValues(nativeEffect, profile);
       const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
       if (!values || inputs !== width || outputs !== width)
         throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
-      lane.steps.push({
+      target.steps.push({
         type: 'faust',
         id: 'step-' + randomUUID(),
         effect: id,
@@ -113,14 +155,34 @@ export function hostModel(width, effects) {
       continue;
     }
     if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
+    if (id === HOST_EQUALIZER.id) {
+      if (width !== HOST_EQUALIZER.width)
+        throw new ApiError('VALIDATION', codes.VALIDATION, 'L’égaliseur paramétrique nécessite un bus stéréo.');
+      const { stage, scope } = HOST_EQUALIZER;
+      addLaneStep(
+        content,
+        target,
+        { type: 'processing', stage, after: target.steps.at(-1)?.id },
+        undefined,
+        undefined,
+        {
+          stage,
+          scope,
+          model: stage,
+          native: true,
+          settings: defaultOutput()[stage],
+        },
+      );
+      continue;
+    }
     const sidechain = id === HOST_SIDECHAIN.stage;
     const variant = sidechain ? undefined : laneEffect(id, 'vst3');
     if (!variant && !sidechain) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
     // Même instanciation des étapes que dans les couloirs. Aucun calcul audio dans l'atelier.
     addLaneStep(
       content,
-      lane,
-      { type: 'processing', stage: sidechain ? HOST_SIDECHAIN.stage : variant.stage, after: lane.steps.at(-1)?.id },
+      target,
+      { type: 'processing', stage: sidechain ? HOST_SIDECHAIN.stage : variant.stage, after: target.steps.at(-1)?.id },
       undefined,
       undefined,
       variant,

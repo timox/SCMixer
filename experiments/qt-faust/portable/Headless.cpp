@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     }
     int tick=0;
     size_t cursor=0;
-    graph::Executor executor(values);
+    graph::Executor executor(values, 48000);
     float src[graph::inputCount][64], dst[graph::outputCount][64], *in[graph::inputCount],
         *out[graph::outputCount], raw[256][graph::outputCount];
     short pcm[256][graph::inputCount];
@@ -96,7 +96,7 @@ int main(int argc, char **argv)
             total += std::chrono::duration<double>(split-begin).count();
             ++blocks;
             for (int l = 0; l < 6; ++l)
-                probes[l].process(executor.probe(l,0), executor.probe(l,1), blocks % 50 ? nullptr : &frame, nullptr);
+                probes[l].process(executor.probe(l,0), executor.probe(l,1), blocks % 50 ? nullptr : &frame);
             probe += std::chrono::duration<double>(Clock::now()-split).count();
 #endif
             for (int j = 0; j < 64; ++j)

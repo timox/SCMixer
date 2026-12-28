@@ -1491,6 +1491,112 @@ test('VST3 : le compresseur natif déclare un seul bus auxiliaire, sans entrée 
   assert.equal(defs.length, 1);
 });
 
+test('VST3 : égaliseur stéréo de la bibliothèque, deux instances du même éditeur de courbe', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const effect = (await h.call('GET', '/api/parameters')).body.output.eq.vst3Effect;
+  const request = {
+    name: 'Égalisation',
+    template: 'vst3',
+    width: effect.width,
+    effects: [effect.variantId, effect.variantId],
+  };
+  const mono = await h.call('POST', '/api/presets', { ...request, width: 1 });
+  assert.equal(mono.status, 400);
+  assert.match(mono.body.error.message, /nécessite un bus stéréo/);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201);
+  const model = await h.call('GET', '/api/models/' + created.body.id);
+  assert.equal(model.status, 200);
+  const {
+    defs,
+    lanes: [lane],
+  } = model.body.portable;
+  assert.equal(defs.length, 1);
+  assert.equal(defs[0].name, 'mx_output_eq');
+  assert.equal(new Set(lane.ops.map((op) => op.id)).size, 2);
+  for (const op of lane.ops) {
+    assert.equal(op.family, 'output.eq');
+    assert.equal(op.def, 0);
+    assert.ok(op.controls.some(({ control }) => control === 'eqBand1HighPass'));
+    assert.equal(op.inserted, undefined);
+  }
+});
+
+test('VST3 : compression parallèle et contrôles de branches dans la maquette', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const compressor = sheets.find((sheet) => sheet.id === 'scmixer.compress' && sheet.vst3);
+  const request = {
+    name: 'Compression parallèle',
+    template: 'vst3',
+    width: 2,
+    effects: [{ id: compressor.variantId, parallel: true }],
+  };
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201);
+  const url = '/api/models/' + created.body.id;
+  const { body: model, status } = await h.call('GET', url);
+  assert.equal(status, 200);
+  const { host, lanes, defs } = model.portable;
+  const [lane] = lanes;
+  assert.equal(lanes.length, 1);
+  assert.deepEqual(host, { input: { lane: lane.id, width: 2 }, output: { lane: lane.id, width: 2 } });
+  assert.equal(defs.length, 1);
+  const [dry, wet] = lane.bands;
+  assert.equal(lane.bands.length, 2);
+  assert.notEqual(dry.bus, wet.bus);
+  const sum = lane.ops[dry.gain.op];
+  assert.equal(sum.kind, 'laneSum');
+  assert.deepEqual(
+    [dry.gain, wet.gain],
+    [
+      { op: dry.gain.op, control: 'leftGain' },
+      { op: dry.gain.op, control: 'rightGain' },
+    ],
+  );
+  assert.deepEqual(
+    lane.ops.filter((op) => op.def !== undefined).map((op) => op.bus),
+    [wet.bus],
+  );
+  assert.deepEqual(
+    lane.ops.filter((op) => op.kind === 'laneMeter').map((op) => op.bus),
+    [dry.bus, wet.bus],
+  );
+  assert.ok(model.bricks.some((family) => family.params.some((p) => p.key === 'band.level')));
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  const linkedSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'control',
+  );
+  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader']);
+  const layout = structuredClone(model.proposal);
+  const pages = (layout.interface.pages ??= {});
+  const linked = { kind: 'control', lane: 's0', op: dry.id, control: 'band.level', render: 'fader', shape: 'marker' };
+  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id } } };
+  const save = (layout) =>
+    h.call('PUT', url + '/layout', {
+      revision: model.revision,
+      layoutRevision: '',
+      layout,
+      icon: '',
+    });
+  for (const op of ['missing-branch', sum.id]) {
+    const invalid = structuredClone(layout);
+    invalid.interface.pages['0'].elements['#2'].op = op;
+    assert.equal((await save(invalid)).status, 400);
+  }
+  const saved = await save(layout);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200);
+  assert.deepEqual(exported.body.graph, model.portable);
+  assert.deepEqual(exported.body.layout, layout);
+});
+
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());

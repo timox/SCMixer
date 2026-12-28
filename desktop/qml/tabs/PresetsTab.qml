@@ -22,15 +22,33 @@ Item {
     property var sources: null
     property var parameters: ({})
     readonly property var vstEffects: Object.values(parameters?.source?.lp?.scDsp ?? {}).filter(effect => effect.vst3 === true)
-        .concat(Object.values(parameters?.source ?? {}).filter(stage => stage.vst3Effect).map(stage => stage.vst3Effect))
+        .concat(Object.values(parameters?.source ?? {}).concat(Object.values(parameters?.output ?? {}))
+            .filter(stage => stage.vst3Effect).map(stage => stage.vst3Effect))
         .sort((a,b) => a.name.localeCompare(b.name))
+    readonly property var vstChoices: vstEffects.filter(effect => !effect.width || effect.width === hostWidth.currentIndex + 1)
     property var vstChain: []
+    readonly property bool vstWidthMismatch: vstChain.some(selection => {
+        const id = typeof selection === "string" ? selection : selection.id
+        const effect = vstEffects.find(entry => entry.variantId === id)
+        return effect?.width && effect.width !== hostWidth.currentIndex + 1
+    })
     readonly property var vstSidechain: vstEffects.find(effect => effect.sidechainWidth &&
         vstChain.some(id => effect.variantId === (typeof id === "string" ? id : id.id)))
     function effectName(id) {
         const key = typeof id === "string" ? id : id.id
         const effect = vstEffects.find(e => e.variantId === key)
-        return (effect ? effect.name : key) + (typeof id === "string" ? "" : " · " + id.profile)
+        return (effect ? effect.name : key) + (id.profile ? " · " + id.profile : "") + (id.parallel ? qsTr(" · en parallèle") : "")
+    }
+    function addVstDsp(parallel) {
+        const id = vstChoices[vstDsp.currentIndex].variantId
+        if (vstProfile.currentIndex <= 0 && !parallel) {
+            vstChain = vstChain.concat([id])
+            return
+        }
+        const selection = {id: id}
+        if (vstProfile.currentIndex > 0) selection.profile = vstProfile.currentText
+        if (parallel) selection.parallel = true
+        vstChain = vstChain.concat([selection])
     }
     property var mixers: []
     function refreshMixers() {
@@ -120,23 +138,26 @@ Item {
                     id: vstDsp
                     objectName: "vst3-dsp-library"
                     Layout.fillWidth: true
-                    model: tab.vstEffects.map(effect => effect.name)
+                    model: tab.vstChoices.map(effect => effect.name)
                 }
                 Styled.ComboBox {
                     id: vstProfile
                     objectName: "vst3-dsp-profile"
                     visible: model.length > 1
-                    model: [qsTr("Défaut")].concat(tab.vstEffects[vstDsp.currentIndex]?.profiles ?? [])
+                    model: [qsTr("Défaut")].concat(tab.vstChoices[vstDsp.currentIndex]?.profiles ?? [])
                     onModelChanged: currentIndex = 0
                 }
                 ActionButton {
                     objectName: "vst3-add-dsp"
                     text: qsTr("Ajouter")
                     enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
-                    onClicked: {
-                        const id = tab.vstEffects[vstDsp.currentIndex].variantId
-                        tab.vstChain = tab.vstChain.concat([vstProfile.currentIndex > 0 ? {id: id, profile: vstProfile.currentText} : id])
-                    }
+                    onClicked: tab.addVstDsp(false)
+                }
+                ActionButton {
+                    objectName: "vst3-add-parallel-dsp"
+                    text: qsTr("Ajouter en parallèle")
+                    enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
+                    onClicked: tab.addVstDsp(true)
                 }
             }
             RowLayout {
@@ -159,7 +180,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: tab.vstSidechain
+                    text: tab.vstWidthMismatch
+                        ? qsTr("Un DSP de la chaîne nécessite un bus stéréo.")
+                        : tab.vstSidechain
                         ? qsTr("Bus auxiliaire · %1 voie(s) · raccordement du sidechain par l’hôte.").arg(tab.vstSidechain.sidechainWidth)
                         : qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
                     color: Theme.textSecondary
@@ -167,7 +190,7 @@ Item {
                 ActionButton {
                     objectName: "create-vst3-model"
                     text: qsTr("Créer le modèle VST3")
-                    enabled: nameField.text.trim().length > 0 && tab.vstChain.length > 0
+                    enabled: nameField.text.trim().length > 0 && tab.vstChain.length > 0 && !tab.vstWidthMismatch
                     onClicked: tab.pendingSave = tab.resource.saveVst3(nameField.text.trim(), hostWidth.currentIndex + 1, tab.vstChain)
                 }
             }

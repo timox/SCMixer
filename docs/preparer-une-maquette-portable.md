@@ -288,7 +288,7 @@ Deux tableaux donnent leur place aux éléments :
 
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
-- **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte. Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
+- **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte, ou la branche (niveau Sec, Traité ou bande issue d’un séparateur). Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
 
 ![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 
