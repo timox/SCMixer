@@ -263,11 +263,11 @@ Item {
                 profile.currentIndex = 2
                 child(presets, "vst3-add-dsp").clicked()
                 library.currentIndex = 1
-                child(presets, "vst3-add-dsp").clicked()
+                child(presets, "vst3-add-parallel-dsp").clicked()
                 child(presets, "create-vst3-model").clicked()
                 compare(presetModel.vstRequest.name, "Warm")
                 compare(presetModel.vstRequest.width, 2)
-                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, "inputCompressor"])
+                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, {id:"inputCompressor",parallel:true}])
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})
