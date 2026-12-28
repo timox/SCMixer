@@ -1218,6 +1218,7 @@ test('Source fichier : exportée sans entrée physique ni chemin', () => {
   assert.ok(graph.lanes.every((l) => l === lane || !('file' in l)));
   const fileInsert = graph.lanes.find((l) => l.id === insertLane.id).ops.find((op) => op.id === insert.id);
   assert.equal(fileInsert.family, 'laneFile');
+  assert.deepEqual(fileInsert.sheet, { scope: 'synthdef', stage: 'mx_laneFile_{width}' });
   assert.equal(fileInsert.inserted, true);
   assert.deepEqual(
     fileInsert.controls.map((c) => c.control),

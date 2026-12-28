@@ -52,7 +52,7 @@ function familyOf(op, variant) {
     return {
       id: 'laneFile',
       label: entry.label,
-      sheet: { scope: 'lane', stage: 'laneFile' },
+      sheet: { scope: 'synthdef', stage: 'mx_laneFile_{width}' },
       // Play/Loop belong to FilePlayer; keep the existing insert mix controls.
       fields: entry.fields
         .filter((f) => ['replace', 'levelDb'].includes(f.key))
