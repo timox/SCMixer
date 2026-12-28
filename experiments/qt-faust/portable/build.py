@@ -12,6 +12,7 @@ from lean import narrow
 from version import stamp
 from compile_options import new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
 import midi_device
+import file_codec
 
 src = Path(__file__).resolve().parent
 qt = Path(os.environ["QT_ROOT_DIR"])
@@ -80,15 +81,12 @@ run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2
 pa_inc = wasapi/"_deps/portaudio-src/include"
 pa_lib = next(wasapi.rglob("libportaudio.a"))
 inc=qt/"include"
-sndfile_include=Path(tools["lib"])/"android/app/lib/libsndfile/include"
-sndfile=Path(tools["sclang"]).parent/"sndfile.dll"
-file_flags=[str(sndfile)] if has_files else []
+codec=file_codec.prepare(Path("win-bench/file-codec")) if has_files else None
+sndfile_include=Path(codec["root"])/"include" if codec else Path(tools["lib"])/"android/app/lib/libsndfile/include"
+file_flags=[str(Path(codec["root"])/"bin/sndfile.dll")] if codec else []
 record["fileReader"]={"pcmType":"double", "pcmBytesPerSample":8,
     "soundfileHeaderSha256":hashlib.sha256((Path(tools["include"])/"faust/gui/Soundfile.h").read_bytes()).hexdigest(),
     "sndfileHeaderSha256":hashlib.sha256((sndfile_include/"sndfile.h").read_bytes()).hexdigest()}
-if has_files:
-    # Dependency notices/provenance are completed before enabling file-model packaging.
-    raise ValueError("Paquet lecteur FAUST en cours de qualification : notices des codecs réutilisés à finaliser")
 faust_midi = Path(tools["include"])/"faust"/"midi"
 rtmidi = faust_midi/"RtMidi.cpp"
 record["controllerSources"] = {name: hashlib.sha256((faust_midi/name).read_bytes()).hexdigest()
@@ -100,6 +98,8 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
+if codec:
+    record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())
 info["compileOptionsSha256"] = write_record(record, out/"compile-options.json")
 (out/"build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")

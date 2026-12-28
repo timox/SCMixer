@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def main(faust, include, cxx="g++", sndfile=None):
+def main(faust, include, cxx="g++", sndfile=None, codec_include=None):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         from portable_defs import generate_dsps
@@ -30,7 +30,8 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
         if sndfile:
             flags += ["-DTEST_LOADER"]
             if os.name=="nt":
-                flags += ["-I",str(Path(include).parent/"share/faust/android/app/lib/libsndfile/include")]
+                if not codec_include: raise ValueError("En-tête libsndfile explicite requis sous Windows")
+                flags += ["-I",codec_include]
         subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
         env=dict(os.environ)
         if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
