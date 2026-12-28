@@ -67,8 +67,8 @@ const elements = (width) => {
         lane: laneKey.optional(),
         op: name(512).optional(),
         control: familyKey,
-        render: z.enum(['knob', 'fader']),
-        shape: z.enum([...new Set([...knobs, ...faders])]).optional(),
+        render: z.enum(['knob', 'fader', 'switch']),
+        shape: z.enum([...new Set([...knobs, ...faders, ...switches])]).optional(),
         span,
       }),
       z.strictObject({
@@ -382,7 +382,7 @@ function blockKeys(graph) {
 }
 
 /** `lanes` : couloirs du modèle par clé (s0, o1) dans un onglet, absent dans un panneau. */
-function checkElements(elements, columns, bricks, lanes, panel) {
+function checkElements(elements, columns, bricks, lanes, panel, graph) {
   for (const { kind, span = [1, 1], lane, at, x, y, control, op, render, shape } of Object.values(elements)) {
     if (span[0] > columns) fail('Un élément est plus large que son tableau.');
     if (!kind) continue;
@@ -392,18 +392,46 @@ function checkElements(elements, columns, bricks, lanes, panel) {
       const field = bricks.flatMap((family) => family.params).find((p) => p.key === control);
       const family = control.slice(0, control.lastIndexOf('.'));
       const argument = control.slice(control.lastIndexOf('.') + 1);
-      const shapes = render === 'knob' ? knobs : faders;
-      if (!field || !['knob', 'fader'].includes(field.brick) || /^output\.eq\./.test(control))
-        fail('Commande liée : réglage continu absent du modèle : ' + control);
+      const toggle = render === 'switch';
+      const shapes = render === 'knob' ? knobs : toggle ? switches : faders;
+      if (
+        !field ||
+        !(toggle ? field.brick === 'switch' : ['knob', 'fader'].includes(field.brick)) ||
+        /^output\.eq\./.test(control)
+      )
+        fail('Commande liée : réglage incompatible ou absent du modèle : ' + control);
       if (shape && !shapes.includes(shape)) fail('Forme incompatible avec la commande liée.');
       if (control === 'band.level') {
         if (!op || !lanes || !lanes.get(lane).bands?.some((band) => band.id === op))
           fail('Commande liée : branche absente du couloir choisi.');
       } else if (lanes) {
         const target = lanes.get(lane).ops.find((step) => step.id === op);
-        if (!target || target.family !== family || !Object.hasOwn(target.args ?? {}, argument))
+        if (
+          !target ||
+          target.family !== family ||
+          !(toggle && argument === 'active'
+            ? target.inserted
+            : Object.hasOwn(target.args ?? {}, argument) &&
+              (!toggle || target.controls?.some((c) => c.control === argument && c.type === 'boolean')))
+        )
           fail('Commande liée : étape ou argument absent du couloir choisi.');
-      } else if (op !== undefined || family !== panel) fail('Une commande liée de panneau suit son traitement.');
+      } else if (
+        op !== undefined ||
+        family !== panel ||
+        (toggle &&
+          (argument === 'active' ||
+            !graph.lanes.some((lane) =>
+              lane.ops.some(
+                (step) =>
+                  step.family === family &&
+                  Object.hasOwn(step.args ?? {}, argument) &&
+                  step.controls?.some((c) => c.control === argument && c.type === 'boolean'),
+              ),
+            )))
+      )
+        fail(
+          'Une commande liée de panneau suit son traitement ; le contournement lié désigne une étape exacte dans un onglet.',
+        );
     }
     for (const key of kind === 'pad' ? [x, y] : []) {
       const param = bricks.flatMap((family) => family.params).find((p) => p.key === key);
@@ -655,7 +683,7 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('L’ordre de ' + family.name + ' contient un réglage absent de son panneau.');
     if (new Set(brick.order).size !== (brick.order ?? []).length)
       fail('Réglage répété dans l’ordre de ' + family.name + '.');
-    checkElements(brick.elements ?? {}, brick.columns ?? 4, bricks, undefined, dsp);
+    checkElements(brick.elements ?? {}, brick.columns ?? 4, bricks, undefined, dsp, graph);
     if (Object.keys(brick.cells ?? {}).some((key) => !placed.has(key) && !Object.hasOwn(brick.elements ?? {}, key)))
       fail('Une case de ' + family.name + ' désigne un réglage absent de son panneau.');
     if ((brick.columns || brick.rowHeights || brick.columnWidths || brick.elements) && !placed.size)
