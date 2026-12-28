@@ -91,6 +91,8 @@ class SnapshotSourceTest(unittest.TestCase):
                 "compiledReportSha256": digest(report.read_bytes()),
                 "scVstCommit": "fixture",
                 "faustCollisionCommit": "fixture",
+                "compilerFlags": ["-ftz", "2"],
+                "inputSha256": "fixture",
                 "results": [{"source": relative, "comparison": comparison,
                              "scenarios": {case: {"pass": True, "score": 0}
                                            for case in ("free", "positioned", "phase-sweep")},
@@ -100,6 +102,24 @@ class SnapshotSourceTest(unittest.TestCase):
             self.assertEqual(entry["source"].encode("utf-8"), program)
             self.assertEqual(entry["descriptor"]["sourceSha256"], digest(entry["source"].encode("utf-8")))
             self.assertEqual(entry["provenance"]["originalSha256"], digest(b"fixture\n"))
+            self.assertNotIn("compilerEnvironment", entry["descriptor"])
+            qualified = json.loads(evidence.read_bytes())
+            proof = qualified["results"][0]
+            proof["compilerQualification"] = {
+                "sourceHashes": proof["sourceHashes"],
+                "compilerFlags": qualified["compilerFlags"],
+                "inputSha256": qualified["inputSha256"],
+                "compilerEnvironment": {"FAUST_OPT": "FAUST_SIG_NO_NORM"},
+                "scenarios": {**proof["scenarios"], "macro-joint": {"pass": True, "score": 0}},
+            }
+            evidence.write_bytes(json.dumps(qualified).encode("utf-8"))
+            entry = snapshot({"schema": 1, "effects": []}, root, report, evidence, root)["effects"][0]
+            self.assertEqual(entry["descriptor"]["compilerEnvironment"], {"FAUST_OPT": "FAUST_SIG_NO_NORM"})
+            del proof["compilerQualification"]["scenarios"]["macro-joint"]
+            evidence.write_bytes(json.dumps(qualified).encode("utf-8"))
+            with self.assertRaisesRegex(ValueError, "Inconsistent compiler qualification"):
+                snapshot({"schema": 1, "effects": []}, root, report, evidence, root)
+
 
 
 if __name__ == "__main__":
