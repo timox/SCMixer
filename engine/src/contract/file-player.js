@@ -28,6 +28,8 @@ export function filePlayerDefinition(width, kind = 'player') {
           ? [
               { id: 'paddingFrames', min: 0, max: 1000000000000 },
               { id: 'cycle', min: 0, max: 1000000000000 },
+              { id: 'gridTempo', min: 20, max: 999 },
+              { id: 'gridPhase', min: 0, max: 1 },
             ]
           : []),
       ],
@@ -38,6 +40,9 @@ export function filePlayerDefinition(width, kind = 'player') {
         ...(kind === 'player' ? [parameter('replace', 1, 0, 1, 1), parameter('level', 1, 0, 1000000, 0.0001)] : []),
         parameter('seek', 0, 0, 1000000000000, 0.000001),
         parameter('seekSerial', 0, 0, 16777216, 1),
+        ...(kind === 'source'
+          ? [parameter('gridBpm', 120, 20, 999, 0.001), parameter('gridOffset', 0, -1000000000000, 1000000000000, 0.000001), parameter('gridFrozen', 0, 0, 1, 1)]
+          : []),
       ],
     },
   };

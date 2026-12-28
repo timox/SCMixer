@@ -157,6 +157,23 @@ int main() {
     float *sourceOutputs[]={t.x,t.y};source.compute(64,nullptr,sourceOutputs);
     check(source.getNumInputs()==0 && t.x[63]==63.f/2048,"file-only source before mix/envelope");
     check(!sourceUI.getParamZone("replace") && !sourceUI.getParamZone("level"),"dry/mix controls stay outside the source");
+    *sourceUI.getParamZone("gridBpm")=90;
+    *sourceUI.getParamZone("gridOffset")=.125;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==90,"manual Faust grid tempo");
+    const double seconds=127./48000;
+    const double phase=(seconds-.125)*90/240;
+    check(std::abs(*sourceUI.getParamZone("gridPhase")-(phase-std::floor(phase)))<1e-6,"grid phase is normalized over four beats");
+    *sourceUI.getParamZone("gridFrozen")=1;
+    source.compute(64,nullptr,sourceOutputs);
+    *sourceUI.getParamZone("gridBpm")=180;
+    *sourceUI.getParamZone("gridOffset")=.5;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==90,"frozen grid ignores changed analysis/manual proposals");
+    *sourceUI.getParamZone("gridFrozen")=0;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==180,"explicit unlock accepts new grid values");
+
 #ifdef TEST_STRETCH
     constexpr int sampleRate=48000;
     std::vector<double> wave(2*sampleRate);

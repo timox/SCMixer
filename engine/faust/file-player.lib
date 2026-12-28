@@ -43,7 +43,19 @@ scmFile(N) = environment {
     endBoundary = (cycle+1)*length : ba.sAndH(reset | (atEnd & (ended' == 0)));
     paddingFrames = max(0, (absolute-endBoundary)*ma.SR/rate)*ended;
     readCycle = select2(loop, cycle, floor(absolute/length));
+    // A file-relative grid, independent of Link's session authority. Locking
+    // captures the corrected values inside Faust; subsequent control writes do
+    // not alter that grid until it is explicitly unlocked.
+    gridBpm = hslider("gridBpm",120,20,999,0.001);
+    gridOffset = hslider("gridOffset",0,-1e12,1e12,0.000001);
+    gridFrozen = checkbox("gridFrozen");
+    gridUpdate = (ba.time == 0) | (gridFrozen == 0);
+    fixedBpm = gridBpm : ba.sAndH(gridUpdate);
+    fixedOffset = gridOffset : ba.sAndH(gridUpdate);
+    gridPhase = ma.frac(((absolute/rate-fixedOffset)*fixedBpm/60)/4);
     signal = samples : par(i,N,*(active) : observe
+        : attach(_, fixedBpm : hbargraph("gridTempo",20,999))
+        : attach(_, gridPhase : hbargraph("gridPhase",0,1))
         : attach(_, paddingFrames : hbargraph("paddingFrames",0,1e12))
         : attach(_, readCycle : hbargraph("cycle",0,1e12)));
 };
