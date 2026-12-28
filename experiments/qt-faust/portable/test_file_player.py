@@ -211,6 +211,14 @@ int main() {
     *sourceUI.getParamZone("gridFrozen")=0;
     source.compute(64,nullptr,sourceOutputs);
     check(*sourceUI.getParamZone("gridTempo")==180,"explicit unlock accepts new grid values");
+    source.init(48000);*sourceUI.file=t.sound.get();
+    *sourceUI.getParamZone("ready")=1;*sourceUI.getParamZone("playing")=1;*sourceUI.getParamZone("loop")=1;
+    // 4096 frames at 120 BPM is not an integer bar: the grid must repeat
+    // with the PCM position rather than continuing through an unwrapped turn.
+    for(int block=0;block<64;++block)source.compute(64,nullptr,sourceOutputs);
+    source.compute(1,nullptr,sourceOutputs);
+    check(t.x[0]==0 && std::abs(*sourceUI.getParamZone("gridPhase"))<1e-6,"file-relative grid phase repeats with the same looped PCM sample");
+
 
 #ifdef TEST_STRETCH
     constexpr int sampleRate=48000;

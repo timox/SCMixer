@@ -52,7 +52,8 @@ scmFile(N) = environment {
     gridUpdate = (ba.time == 0) | (gridFrozen == 0);
     fixedBpm = gridBpm : ba.sAndH(gridUpdate);
     fixedOffset = gridOffset : ba.sAndH(gridUpdate);
-    gridPhase = ma.frac(((absolute/rate-fixedOffset)*fixedBpm/60)/4);
+    // The same file sample has the same grid phase on every loop iteration.
+    gridPhase = ma.frac(((position/rate-fixedOffset)*fixedBpm/60)/4);
     signal = samples : par(i,N,*(active) : observe
         : attach(_, fixedBpm : hbargraph("gridTempo",20,999))
         : attach(_, gridPhase : hbargraph("gridPhase",0,1))
