@@ -1618,9 +1618,10 @@ private:
             return;
         auto *row = new QGridLayout;
         int index = 0;
-        for (const auto &[value, name] : {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")},
-                                          std::pair{"needle", tr("Aiguilles")}, std::pair{"numeric", tr("Numérique")},
-                                          std::pair{"peak", tr("Crêtes")}, std::pair{"signal", tr("Signal")}}) {
+        for (const auto &[value, name] :
+             {std::pair{"bars", tr("Barres")}, std::pair{"leds", tr("Segments")}, std::pair{"needle", tr("Aiguilles")},
+              std::pair{"numeric", tr("Numérique")}, std::pair{"peak", tr("Crêtes")}, std::pair{"signal", tr("Signal")},
+              std::pair{"clip", tr("Clip")}}) {
             auto *button = choice(name, known["shape"].toString("bars") == value,
                                   [this, id = grid.id, key = caption, value = QString(value)] {
                                       document.editCaption(id, key, "shape", value == "bars" ? QJsonValue() : value);

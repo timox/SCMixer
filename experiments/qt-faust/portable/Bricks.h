@@ -1308,7 +1308,7 @@ public:
 class Meter : public QWidget
 {
 public:
-    enum Style { Bars, Leds, Needle, Numeric, Peak, Signal };
+    enum Style { Bars, Leds, Needle, Numeric, Peak, Signal, Clip };
     static Style styleOf(const QString &name)
     {
         return name == "leds"   ? Leds
@@ -1316,6 +1316,7 @@ public:
             : name == "numeric" ? Numeric
             : name == "peak"    ? Peak
             : name == "signal"  ? Signal
+            : name == "clip"    ? Clip
                                 : Bars;
     }
 
@@ -1343,6 +1344,8 @@ private:
     // Room of the clip counter, which is also its reset button.
     QRect counter() const
     {
+        if (style == Clip)
+            return rect();
         const int line = QFontMetrics(small()).height() + 2;
         return flat() ? QRect(width() - 26, 0, 26, height()) : QRect(0, height() - line, width(), line);
     }
@@ -1554,10 +1557,34 @@ private:
                        {tr("Corr. stéréo"), values[2], ink(2)},
                        {tr("Invalide"), values[3], std::isfinite(invalid) && invalid > 0 ? colors.warn : ink(3)}});
     }
+    void paintClip(QPainter &p)
+    {
+        const auto face = rect().adjusted(3, 3, -3, -3);
+        const int diameter = std::min({14, face.width(), face.height()});
+        if (diameter <= 0)
+            return;
+        const QString label = tr("CLIP");
+        const int textWidth = QFontMetrics(small()).horizontalAdvance(label);
+        const bool labelled = face.width() >= diameter + textWidth + 4;
+        const int x = labelled ? face.left() : face.center().x() - diameter / 2;
+        const QRect light(x, face.center().y() - diameter / 2, diameter, diameter);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(clips ? colors.danger : colors.muted);
+        p.setBrush(clips ? colors.danger : colors.inset);
+        p.drawEllipse(light);
+        if (labelled) {
+            p.setPen(clips ? colors.danger : colors.muted);
+            p.drawText(face.adjusted(diameter + 4, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
+        }
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setFont(small());
+        if (style == Clip) {
+            paintClip(p);
+            return;
+        }
         const auto foot = counter();
         const QRect area
             = flat() ? rect().adjusted(0, 0, -foot.width() - 2, 0) : rect().adjusted(0, 0, 0, -foot.height());
@@ -1583,14 +1610,16 @@ private:
     }
     QSize sizeHint() const override
     {
-        return style == Signal ? QSize(180, 100)
+        return style == Clip   ? QSize(64, 24)
+            : style == Signal  ? QSize(180, 100)
             : style == Peak    ? QSize(180, 68)
             : style == Numeric ? QSize(156, 80)
                                : QSize(52, 160);
     }
     QSize minimumSizeHint() const override
     {
-        return style == Signal ? QSize(160, 84)
+        return style == Clip   ? QSize(18, 18)
+            : style == Signal  ? QSize(160, 84)
             : style == Peak    ? QSize(160, 62)
             : style == Numeric ? QSize(128, 62)
             : style == Needle  ? QSize(72, 72)
@@ -1603,20 +1632,23 @@ public:
         , style(drawn)
     {
         setObjectName("brick-meter");
-        setAccessibleName(style == Signal     ? QObject::tr("Diagnostic du signal")
-                              : style == Peak ? QObject::tr("Crêtes du point de mesure")
-                                              : QObject::tr("Niveaux des canaux mesurés"));
-        const auto detail = style == Signal
+        setAccessibleName(style == Clip         ? QObject::tr("Voyant de clip")
+                              : style == Signal ? QObject::tr("Diagnostic du signal")
+                              : style == Peak   ? QObject::tr("Crêtes du point de mesure")
+                                                : QObject::tr("Niveaux des canaux mesurés"));
+        const auto detail = style == Clip ? QObject::tr("Voyant rouge mémorisé à la crête d’échantillon ≥ 0 dBFS. Clic "
+                                                        "pour réinitialiser. Aucun traitement du signal.")
+            : style == Signal
             ? QObject::tr("RMS (dBFS) et maximum des composantes continues absolues des canaux (%) sur 400 ms à 48 "
                           "kHz, corrélation "
                           "stéréo et signal invalide détecté depuis la dernière lecture. Tiret : mesure indisponible.")
             : style == Peak ? QObject::tr("Crête d’échantillon (dBFS) et estimation inter-échantillons (dBTP), sur les "
                                           "canaux mesurés. Tiret : mesure indisponible.")
                             : QObject::tr("Niveaux des canaux mesurés, maxima de ces niveaux.");
-        setToolTip(
-            detail + " "
-            + QObject::tr(
-                "Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic pour le remettre à zéro."));
+        setToolTip(style == Clip ? detail
+                                 : detail + " "
+                           + QObject::tr("Le compteur indique les lectures avec crête d’échantillon ≥ 0 dBFS ; clic "
+                                         "pour le remettre à zéro."));
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     }
     void feed(const StereoProbe::Frame &frame)
@@ -1633,7 +1665,7 @@ public:
             offset = frame.offset;
             correlation = frame.correlation;
             invalid = frame.invalid;
-        } else {
+        } else if (style != Clip) {
             for (int c = 0; c < channels; ++c) {
                 level[c] = frame.levels[c];
                 if (level[c] >= held[c] || ++hold[c] > 15) {

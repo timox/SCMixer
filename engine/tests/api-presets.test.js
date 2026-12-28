@@ -804,6 +804,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
               shape: 'lamp',
             },
             '#5': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'signal' },
+            '#6': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'clip' },
           },
         },
       },
@@ -815,7 +816,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
     (element) => element.properties.kind?.const === 'meter',
   );
-  for (const key of ['#2', '#3', '#5'])
+  for (const key of ['#2', '#3', '#5', '#6'])
     assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements[key].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
