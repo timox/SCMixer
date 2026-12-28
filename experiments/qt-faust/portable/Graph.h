@@ -106,6 +106,7 @@ struct Instance
     int inputs = 0, outputs = 0, width = 0;
     Block scratch; // outputs
     Ramp wet;
+    int playingValue = -1;
     float *position = nullptr, *active = nullptr, *ended = nullptr;
 };
 
@@ -146,6 +147,7 @@ public:
             if (unit.ui.resource) {
                 if (!files) throw std::runtime_error("Ressource fichier absente de l’exécuteur");
                 *unit.ui.resource = files->current[i];
+                unit.playingValue=Values::find(i,"playing");
                 unit.position=unit.ui.getParamZone("position");
                 unit.active=unit.ui.getParamZone("active");
                 unit.ended=unit.ui.getParamZone("ended");
@@ -294,7 +296,12 @@ private:
         const auto &op = ops[index];
         auto &unit = instances[index];
         const int width = unit.width;
-        if (unit.ui.resource) *unit.ui.resource = files->current[index];
+        if (unit.ui.resource && *unit.ui.resource != files->current[index]) {
+            // File DSP state is bounded and allocation-free. A new paused file
+            // must never inherit the old file's nonzero playback envelope.
+            unit.unit->instanceClear();
+            *unit.ui.resource = files->current[index];
+        }
         auto &bus = state.buses[op.bus];
         for (auto &[zone, value] : unit.links)
             *zone = v[value];
@@ -315,6 +322,8 @@ private:
         for (int c = 0; c < unit.outputs; ++c)
             outputs[c] = unit.scratch.data() + size_t(c) * Frames;
         unit.unit->compute(count, inputs, outputs);
+        if (unit.ended && *unit.ended>0)
+            v.at(unit.playingValue).store(0.f,std::memory_order_relaxed);
         if (op.kind == Split) {
             for (int c = 0; c < width; ++c) {
                 std::copy_n(outputs[c], count, channel(state.buses[op.a], c));

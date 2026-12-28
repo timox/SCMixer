@@ -21,8 +21,14 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
   name:d.id,width:d.descriptor.outputs,faust:{id:d.id,sourceSha256:d.descriptor.sourceSha256}
 }))));
 '''],cwd=ROOT,text=True))
-        generate_dsps(definitions,work/"plan",work,"unused-sclang",faust,
+        controls=generate_dsps(definitions,work/"plan",work,"unused-sclang",faust,
                       Path(include).parent/"share/faust",work/"unused-translator")
+        from graph_data import write_graph_data
+        # A file node's resource lifecycle in the real executor; no fake DSP or driver.
+        write_graph_data({"format":"scmixer.graph.v1","defs":definitions,"order":["file"],"lanes":[
+            dict(id="file",name="File",kind="bus",width=2,busCount=0,
+                 ops=[{"kind":"laneFile","id":"reader","bus":0,"def":0,"args":{}}],
+                 destinations=[dict(physical=1,width=2,levelDb=0,mute=False)])]},controls,work)
         cpp = work / "check.cpp"
         cpp.write_text(CPP, encoding="utf-8")
         exe = work / "check.exe"
@@ -46,7 +52,7 @@ CPP = r'''#include <faust/gui/Soundfile.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include "Dsps.h"
+#include "Graph.h"
 using Reader=d0;
 #ifdef TEST_LOADER
 #include "FileLoader.h"
@@ -94,6 +100,10 @@ int main() {
     check(std::abs(t.x[6]-.25f)<1e-5 && std::abs(t.x[7]-(.25f+.5f/2048))<1e-5,"loop wraps without missing frame");
     t.set("loop",0);t.seek(4090.f/48000);t.run();
     check(t.get("ended")==1 && t.get("active")==0,"natural end stops Faust output");
+    check(t.x[63]==.25f,"end must not repeat the last PCM sample");
+    t.set("loop",1);t.run();
+    check(t.get("ended")==1 && t.get("active")==0,"loop toggle does not restart a finished track");
+    t.seek(0);t.run();check(t.get("ended")==0,"explicit seek clears the Faust end latch");
     // Same processor split into unequal callbacks: transitions/cursor cannot depend on callback size.
     Test full(8192),split(8192);
     for(auto p:{&full,&split}) {p->set("ready",1);p->set("playing",1);}
@@ -110,6 +120,24 @@ int main() {
     for(int k=0;k<8;++k)longFile.run();
     longFile.seek(float(((1<<24)+128)/48000.));longFile.run();
     for(int n=1;n<64;++n) check(std::abs((longFile.x[n]-longFile.x[n-1])-1.f/2048)<1e-6,"long-file adjacent frames");
+    graph::Values values;graph::FileResources resources;graph::Executor executor(values,&resources);
+    std::vector<double> first(1024,.5),second(1024,-.25);
+    graph::FileChange initial(0);
+    initial.resource.reset(createSoundfileFromParts<double>({{{first.data(),first.data()},1024,48000}}));
+    resources.requested[0]=&initial;resources.begin(values);
+    float a[64]{},b[64]{},*out[]={a,b};
+    executor.process(nullptr,out,2,64);resources.end();
+    check(resources.finished[0].exchange(nullptr)==&initial,"file applied after a real executor block");
+    values.at(graph::Values::find(0,"playing"))=1;
+    for(int k=0;k<9;++k)executor.process(nullptr,out,2,64);
+    check(a[63]==.5f,"loaded file rendered through graph");
+    graph::FileChange replacement(0);
+    replacement.resource.reset(createSoundfileFromParts<double>({{{second.data(),second.data()},1024,48000}}));
+    resources.requested[0]=&replacement;resources.begin(values);
+    executor.process(nullptr,out,2,64);resources.end();
+    check(a[63]==0 && b[63]==0,"paused replacement cannot inherit previous playback envelope");
+    check(resources.finished[0].exchange(nullptr)==&replacement,"old resource may retire only after the block");
+    initial.resource.reset(); // control-side reclamation after the callback no longer borrows it
 #ifdef TEST_LOADER
     std::unique_ptr<dsp> preparation(makeFilePreparation());
     check(bool(preparation),"canonical preparation factory");
