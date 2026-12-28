@@ -79,6 +79,7 @@ console.log(JSON.stringify({graph, descriptor: low.descriptor}));
         cpp.write_text(f'''#include "Graph.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 int main() {{
     static_assert(graph::inputCount==2 && graph::outputCount==2 && graph::portCount==0 && graph::sendCount==0);
@@ -103,10 +104,25 @@ int main() {{
     float* src[] = {{input[0],input[1]}}, *middleA[] = {{stageA[0],stageA[1]}},
          *middleB[] = {{stageB[0],stageB[1]}}, *expected[] = {{reference[0],reference[1]}},
          *alias[] = {{inplace[0],inplace[1]}}, *output[] = {{separate[0],separate[1]}};
-    double difference = 0, energy = 0;
+    double difference = 0, energy = 0, peak = 0;
+    auto change = [&](int op, MapUI& ui, const char* key, float value) {{
+        const int index = graph::Values::find(op, key);
+        if (index < 0 || !ui.getParamZone(key)) std::abort();
+        shared.at(index)=value;
+        *ui.getParamZone(key)=value;
+    }};
     for (int block=0; block<100; ++block) {{
         if (block == 32) {{shared.at(first)=deep; *ui0.getParamZone("punch")=deep;}}
         if (block == 64) {{shared.at(second)=warm; *ui2.getParamZone("punch")=warm;}}
+        // A floating host bus must preserve the expanded native gain, even past unity.
+        if (block == 75) {{
+            change(0, ui0, "punch", 36);
+            change(0, ui0, "sustain", 36);
+            change(0, ui0, "ratio", 1);
+            change(2, ui2, "punch", 0);
+            change(2, ui2, "sustain", 0);
+            change(2, ui2, "ratio", 1);
+        }}
         for (int i=0;i<64;i++) {{
             input[0][i]=0.6f*std::sin((block*64+i)*0.012f);
             input[1][i]=0.4f*std::cos((block*64+i)*0.017f);
@@ -121,10 +137,12 @@ int main() {{
                 if (!std::isfinite(actual[c][i]) || !std::isfinite(reference[c][i])) return 6;
                 difference=std::max(difference,double(std::abs(actual[c][i]-reference[c][i])));
                 energy+=double(actual[c][i])*actual[c][i];
+                if (block >= 95) peak=std::max(peak,double(std::abs(actual[c][i])));
             }}
     }}
     std::printf("Host graph maximum error %.9g, output energy %.9g\\n",difference,energy);
-    return difference<=1e-5 && energy>0 ? 0 : 7;
+    std::printf("Host graph extended Low End floating peak %.9g\\n",peak);
+    return difference<=1e-5 && energy>0 && peak>1 ? 0 : 7;
 }}
 ''', encoding="utf-8")
         exe = out / "check.exe"
