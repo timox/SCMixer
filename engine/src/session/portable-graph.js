@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { filePlayerDefinition, filePreparationDefinition, portableFilePlayer } from '../contract/file-player.js';
-import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
+import { nativeFaustEffect, nativeFaustFields, modulatedNativeFaust } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
 import { inputChannels } from './source-inputs.js';
@@ -75,7 +75,7 @@ function familyOf(op, variant) {
     return {
       id: effect.id,
       label: effect.name,
-      fields: nativeFaustFields(effect),
+      fields: [...nativeFaustFields(effect), ...op.modulationFields],
       sheet: { scope: 'lane', stage: effect.id },
     };
   }
@@ -351,7 +351,7 @@ export function portableGraph(session) {
       for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
       const variant = op.definition && variants.get(op.definition);
       const family = familyOf(op, variant);
-      const { faust, ...operation } = op;
+      const { faust, modulationFields: _modulationFields, ...operation } = op;
       return {
         ...operation,
         args,
@@ -499,7 +499,8 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
-        Object.keys(d.faust).length !== 2 ||
+        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation'].includes(key)) ||
+        (d.faust.modulation !== undefined && !nativeFaustEffect(d.faust.id)) ||
         (effect.descriptor.purpose === 'filePreparation'
           ? 2 * d.width
           : effect.descriptor.purpose === 'fileSource'
@@ -511,7 +512,9 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
       )
         fail('Référence Faust native invalide : ' + d.name);
       if (playedDir || !emitNative) fail('Le DSP Faust natif exige une fabrication Faust : ' + d.name);
-      emitNative(index, effect);
+      const compiled = modulatedNativeFaust(effect, d.faust.modulation);
+      if (!compiled) fail('Modulation Faust native invalide : ' + d.name);
+      emitNative(index, compiled);
       return;
     }
     if (!d.variant) {

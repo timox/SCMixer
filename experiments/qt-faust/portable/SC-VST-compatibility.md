@@ -969,14 +969,15 @@ Faust accepte une expression. La qualification des bornes, continuité,
 coût et des contrôles effectivement visés est nécessaire lors du
 raccordement au modèle.
 
-Arbitrage à valider avant de définir le contrat d'édition : modulation
-additive signée en unité du paramètre avec profondeur choisie dans
-l'atelier et limites déjà déclarées, ou autre sémantique voulue par
-l'utilisateur. Un bus auxiliaire absent conserve la valeur de base
-sans fallback ; l'exemple ci-dessus démontre ce cas, contrairement
-à une modulation multiplicative directe par zéro. Ce choix n'impose
-pas de profondeur ni de polarité. Ne pas développer le SDK VST3,
-l'adaptateur hôte ou un second moteur en parallèle de leur propriétaire.
+Arbitrage utilisateur du 28 décembre : modulation additive signée en unité
+du paramètre, valeur de base conservée, résultat borné à son domaine ; LFO
+bipolaire et enveloppe unipolaire. Un bus auxiliaire absent conserve la
+valeur de base sans fallback. La première configuration LFO native est
+décrite dans [l'audit](../../../docs/audits/architecture-standalone-linux.md#modulation-native--première-configuration-lfo-dans-le-contrat-de-fabrication).
+La fréquence est choisie à la conception, la profondeur est un réglage
+de l'instance. Commande de création via API pour ce lot ; sélecteur
+graphique et enveloppe/entrée auxiliaire restent à raccorder. Ne pas
+développer le SDK VST3 ou un second moteur en parallèle de leur propriétaire.
 Aucun plugin construit, aucun hôte/Renoise testé, aucune admission
 supplémentaire ni qualification matérielle.
 
@@ -1377,3 +1378,26 @@ qualifié ni autorisé hors du périmètre actuel.
 Neuf Acid présents inchangés, Gorge et Orbite toujours exclus,
 aucun nouveau DSP/catalogue, profil, moteur, modification amont,
 qualification multirate, matérielle, hôte ou VST3.
+
+
+## ControlDur — correctif amont proposé le 28/12/2026
+
+L'utilisateur autorise les corrections du traducteur commun. Le fork
+[FaustCollision](https://github.com/timox/faustcollision) est créé, base
+amont `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`. La branche
+[`codex/control-duration-sample-rate-20261228`](https://github.com/timox/faustcollision/tree/codex/control-duration-sample-rate-20261228),
+commit `537b4c41f90b3be913954c9f2e8ce204564ca830`, modifie exclusivement
+le mapping ControlDur et le banc C++ existant (fréquence explicite, 48 kHz
+par défaut). Les 9 sources Acid générées correspondent exactement au
+candidat de #310. SC3.13 NRT / Faust officiel 2.95.5 / g++ 14.2 -O2,
+1024 frames actives par fréquence : l'erreur brute de ControlDur passe
+de 0,0001179138198 à 0 à 44,1 kHz et de 0,0006666666595 à 0 à 96 kHz ;
+48 kHz déjà exact. Les six sorties du vrai case_ServerInfo à 48 kHz
+sont toutes bit-identiques avant/après et à SC. Son canal 3 (ControlDur × 750)
+donne 1,088435411 et 0,5 aux nouvelles fréquences (ancien : 1 dans les deux cas).
+Le chemin C++ réel et les assertions de la nouvelle épreuve passent,
+pas la suite pytest/DawDreamer complète (dépendances absentes).
+Le connecteur refuse la création de PR sur le dépôt amont (403) ;
+la branche du fork est publiée, mais aucun changement d'épingle de
+SCMixer ni fusion du fork n'est effectué. La correction doit être
+qualifiée et acceptée en amont avant régénération du catalogue.
