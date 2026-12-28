@@ -623,6 +623,36 @@ private slots:
         QCOMPARE(edits, 2);
     }
 
+    void hostEqualizersBindEachInstance()
+    {
+        auto graph = portableGraph();
+        const int master = 4;
+        auto lane = graph["lanes"].toArray().at(master).toObject();
+        auto first = lane["ops"].toArray().at(opOf(graph, master, "output.eq")).toObject();
+        auto second = first;
+        first["id"] = "eq-first";
+        second["id"] = "eq-second";
+        lane["id"] = "host-main";
+        lane["kind"] = "source";
+        lane.remove("outputId");
+        lane.remove("inputs");
+        lane["destinations"] = QJsonArray{};
+        lane["ops"] = QJsonArray{first, second};
+        graph["lanes"] = QJsonArray{lane};
+        graph["host"] = QJsonObject{};
+        Bench bench(graph);
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto previews = mixer.findChildren<QWidget *>("eq-preview");
+        QCOMPARE(previews.size(), 2);
+        QCOMPARE(previews[0]->property("mixerKey").toString(), QString("output.eq:eq-first"));
+        QCOMPARE(previews[1]->property("mixerKey").toString(), QString("output.eq:eq-second"));
+        const auto before = bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load();
+        mixer.equalizer(1)->apply({{"lowFreq", 340}});
+        QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load(), before);
+        QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 1, "eqLowFreq"))->load(), 340.f);
+    }
+
     void outputEqualizerFollowsScmixer()
     {
         auto graph = portableGraph();
@@ -661,6 +691,9 @@ private slots:
         eq->findChild<QPushButton *>("eq-remove-band")->click();
         QTRY_VERIFY(!eq->findChild<QWidget *>("eq-extra-band"));
         QCOMPARE(value("band1Enabled"), 0.f);
+        curve->addPoint(1000, 0, 3);
+        QCOMPARE(value("band1Enabled"), 1.f);
+        QCOMPARE(value("band1HighPass"), 1.f);
         static_cast<Mixer::Switch *>(eq->findChild<QWidget *>("eq-lowSolo"))->click();
         QCOMPARE(value("lowSolo"), 1.f);
         // The curve follows ~mxEqChain: a soloed low band leaves the treble out.
@@ -755,9 +788,14 @@ private slots:
                                                {"gain", QJsonObject{{"op", sum}, {"control", "rightGain"}}}}};
         lanes[0] = lane;
         graph["lanes"] = lanes;
+        const QJsonObject linked{{"kind", "control"}, {"render", "fader"}, {"shape", "marker"},
+                                 {"lane", "s0"},      {"op", "b2"},        {"control", "band.level"}};
+        const QJsonObject page{
+            {"columns", 8}, {"cells", QJsonObject{{"#1", 0}}}, {"elements", QJsonObject{{"#1", linked}}}};
         Bench bench(graph,
                     QJsonObject{{"interface",
-                                 QJsonObject{{"constants", QJsonArray{"output.eq.eqLowSolo"}},
+                                 QJsonObject{{"pages", QJsonObject{{"0", page}}},
+                                             {"constants", QJsonArray{"output.eq.eqLowSolo"}},
                                              {"labels", QJsonObject{{"band.level", "Branche"}}},
                                              {"dsp", QJsonObject{{"band", QJsonObject{{"color", "#aa2266"}}}}}}}});
         Mixer::Surface mixer([] {}, bench.options);
@@ -777,6 +815,17 @@ private slots:
         auto level = control<Mixer::Fader>(bandColumns.at(1), 0, Mixer::valueKey(id, sum, "rightGain"));
         QVERIFY(level);
         QVERIFY(std::abs(level->value() + 6.0206) < .001);
+        const auto linkedFaders = bricks<Mixer::Fader>(&mixer, "brick-linked-fader");
+        QCOMPARE(linkedFaders.size(), 1);
+        auto *view = linkedFaders.first();
+        QCOMPARE(view->accessibleName(), QString("Branche · Paire 3–4"));
+        QCOMPARE(view->value(), level->value());
+        view->setValueNotify(0);
+        QCOMPARE(level->value(), 0.);
+        QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "leftGain"))->load(), 1.f);
+        const auto lower = level->range().fromUnit(.25);
+        level->setValueNotify(lower);
+        QCOMPARE(view->value(), lower);
         level->setValueNotify(0);
         QCOMPARE(bench.store.bind(Mixer::valueKey(id, sum, "rightGain"))->load(), 1.f);
         // Frozen in the editor while it was being tried: back to the level of the model.
@@ -2572,7 +2621,21 @@ private slots:
     // Existing branch columns share one cell; the parent and its controls stay outside the selector.
     void branchViewSelector()
     {
-        Window window(splitFirstStrip);
+        const auto vcf = familyOf("DJ VCF");
+        Window window([&](QJsonObject &model) {
+            splitFirstStrip(model);
+            auto graph = model["portable"].toObject();
+            auto lanes = graph["lanes"].toArray();
+            auto lane = lanes.at(0).toObject();
+            auto ops = lane["ops"].toArray();
+            auto filter = ops.at(opOf(graph, 0, vcf)).toObject();
+            filter["bus"] = 2;
+            ops[opOf(graph, 0, vcf)] = filter;
+            lane["ops"] = ops;
+            lanes[0] = lane;
+            graph["lanes"] = lanes;
+            model["portable"] = graph;
+        });
         auto *editor = window.editor;
         editor->choose({MaquettePick::Strip, "0"});
         editor->choose({MaquettePick::All, {}});
@@ -2618,6 +2681,18 @@ private slots:
         choice->setFocus();
         QTest::keyClick(choice, Qt::Key_Left);
         QCOMPARE(stack->currentWidget(), first);
+        // Selecting a processing or setting located exclusively in a hidden view must reveal its column.
+        const MaquettePick family{MaquettePick::Family, vcf};
+        QVERIFY(!editor->marks()->shows(family));
+        editor->choose(family);
+        QCOMPARE(stack->currentWidget(), second);
+        QVERIFY(editor->marks()->shows(family));
+        choice->setCurrentIndex(0);
+        const MaquettePick setting{MaquettePick::Setting, vcf + ".mxVar0"};
+        QVERIFY(!editor->marks()->shows(setting));
+        editor->choose(setting);
+        QCOMPARE(stack->currentWidget(), second);
+        QVERIFY(editor->marks()->shows(setting));
         QCOMPARE(editor->document.layout(), layout);
         QCOMPARE(edited, 0);
         QVERIFY(!window.reply);

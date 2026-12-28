@@ -547,6 +547,28 @@ public:
         hover = part;
         update();
     }
+    // A family or setting can be present in a column hidden by the page's view selector.
+    // Keep an already visible representation; otherwise reveal the first matching existing column.
+    void selectHolder(const MaquettePick &part)
+    {
+        if (!workable() || (part.kind != MaquettePick::Family && part.kind != MaquettePick::Setting) || shows(part))
+            return;
+        auto *stack = canvas()->findChild<QStackedWidget *>("mixer-view-stack");
+        if (!stack)
+            return;
+        for (int i = 0; i < stack->count(); ++i) {
+            const auto *box = stack->widget(i);
+            if (box == stack->currentWidget())
+                continue;
+            const auto inside = box->findChildren<QWidget *>();
+            if (std::any_of(inside.begin(), inside.end(), [&](const QWidget *widget) {
+                    return widget->isVisibleTo(box) && !spot(widget, part).isNull();
+                })) {
+                surface->selectView(surface->tabWidget()->currentIndex(), box->property("blockKey").toString());
+                return;
+            }
+        }
+    }
     // Brings the first place of a part into view; the horizontal offset moves only when it must.
     void reveal(const MaquettePick &part)
     {

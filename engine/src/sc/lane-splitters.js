@@ -5,7 +5,7 @@ import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
 import { sourceInputParts, sourceRootOrder } from './lane-plan.js';
-import { rootLane } from '../contract/lanes.js';
+import { HOST_EQUALIZER, rootLane } from '../contract/lanes.js';
 import { inputGroups } from '../session/source-inputs.js';
 
 const stages = new Set(['smoothing', 'inputCompressor', 'eq', 'hp', 'lp', 'pitch', 'bandCompressor']);
@@ -78,6 +78,15 @@ function compiler(session, portable = false, laneKind = 'source') {
     for (const step of chain) {
       if (portable && step.type === 'vst3')
         throw Error('VST3 « ' + step.plugin.name + ' » non disponible dans le portable.');
+      if (
+        portable &&
+        laneKind === 'host' &&
+        step.scope === HOST_EQUALIZER.scope &&
+        step.stage === HOST_EQUALIZER.stage
+      ) {
+        portableFixed(step, bus, ops, true);
+        continue;
+      }
       if (portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops)) continue;
       const skipped = step.bypass && step.type !== 'selector';
       if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
@@ -94,10 +103,10 @@ function compiler(session, portable = false, laneKind = 'source') {
     }
   }
   // Étages fixes de source et de sortie (portable) : mêmes règles de présence et d'ordre que lane-plan.js.
-  function portableFixed(step, bus, ops) {
+  function portableFixed(step, bus, ops, output = laneKind === 'output') {
     const values = step.settings;
     const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
-    if (laneKind === 'output') {
+    if (output) {
       if (step.stage === 'compressor' || step.stage === 'limiter') {
         if (values.inserted !== true) return true;
         const definition =
@@ -113,7 +122,7 @@ function compiler(session, portable = false, laneKind = 'source') {
       const args = numeric(outputControls(step.stage, values));
       // Étage fixe contourné dans SCMixer (filtres, égaliseur, écrêteur) : absent du portable,
       // donc de sa maquette ; seul le Mix de sortie reste toujours présent.
-      if (!outputStageActive(step.stage, args)) return true;
+      if (!step.custom && !outputStageActive(step.stage, args)) return true;
       ops.push({
         kind: 'output' + step.stage[0].toUpperCase() + step.stage.slice(1),
         id: step.id,

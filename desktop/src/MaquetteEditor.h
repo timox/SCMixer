@@ -1464,6 +1464,14 @@ private:
         for (int i = 0; i < lanes.size(); ++i) {
             if (Mixer::blockKey(lanes, i) != laneKey)
                 continue;
+            if (page && document.family("band") && !document.frozen("band.level"))
+                for (const QJsonValue band : lanes.at(i)["bands"].toArray()) {
+                    const auto id = band["id"].toString();
+                    if (!id.isEmpty())
+                        result << std::pair{document.nameOf("band.level") + " · " + band["name"].toString() + " (" + id
+                                                + ")",
+                                            id + ":band.level"};
+                }
             for (const auto &item : lanes.at(i)["ops"].toArray()) {
                 const auto op = item.toObject();
                 const auto familyId = op["family"].toString();
@@ -3451,6 +3459,8 @@ public:
             surface_->tabWidget()->setCurrentIndex(page);
         if (const auto key = blockOf(pick); !key.isEmpty())
             surface_->selectView(shownPage(), key);
+        else
+            overlay->selectHolder(pick);
         overlay->follow();
         // The bands of a folded strip have no stand-in of their own.
         if (pick.kind == Pick::Block && pick.id.startsWith('s') && !overlay->shows(pick)) {

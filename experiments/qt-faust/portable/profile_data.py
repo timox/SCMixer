@@ -282,9 +282,13 @@ def check_elements(table, graph, page, panel=None):
         if element["kind"] == "control":
             key = element["control"]
             family, _, argument = key.rpartition(".")
-            if key not in turned:
+            if key == "band.level":
+                if not page or not any(band.get("id") == element.get("op") and element.get("op")
+                                       for band in lanes[lane].get("bands", [])):
+                    fail("Commande liée : branche absente du couloir choisi")
+            elif key not in turned:
                 fail(f"Commande liée : réglage continu absent : {key}")
-            if page:
+            elif page:
                 target = next((op for op in lanes[lane]["ops"] if op.get("id") == element.get("op")), None)
                 if not target or target.get("family") != family or argument not in target.get("args", {}):
                     fail("Commande liée : étape ou argument absent du couloir")

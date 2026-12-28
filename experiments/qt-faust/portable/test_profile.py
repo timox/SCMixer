@@ -323,11 +323,21 @@ class ProfileTest(unittest.TestCase):
         op = next(op for op in lane["ops"] if op.get("family") == "mix")
         linked = dict(kind="control", render="fader", shape="marker", lane="s0",
                       op=op["id"], control="mix.volume")
+        lane["busCount"] = 2
+        sum_index = len(lane["ops"])
+        lane["ops"].append(dict(id="sum", kind="laneSum", bus=0, left=1, right=2,
+                                args=dict(leftGain=1, rightGain=.5)))
+        lane["bands"] = [dict(id="dry-branch", name="Sec", bus=1, gain=dict(op=sum_index, control="leftGain")),
+                         dict(id="wet-branch", name="Traité", bus=2, gain=dict(op=sum_index, control="rightGain"))]
+        branch = linked | dict(op="dry-branch", control="band.level")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             for element, valid in ((linked, True), (linked | dict(op="missing"), False),
                                    (linked | dict(control="mix.mute"), False),
-                                   (linked | dict(shape="center"), False)):
+                                   (linked | dict(shape="center"), False), (branch, True),
+                                   (branch | dict(op="wet-branch"), True),
+                                   (branch | dict(op="sum"), False),
+                                   (branch | dict(op="missing-branch"), False)):
                 layout = dict(interface=dict(pages={"0": dict(elements={"#1": element})}))
                 payload = json.dumps(data | dict(layout=layout))
                 if valid:
