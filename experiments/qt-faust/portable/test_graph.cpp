@@ -54,18 +54,25 @@ int main()
     // The alternate partition ends a fade-out inside a callback; reactivation must see the same DSP state.
     constexpr int transitionFrames = 400;
     float trace[2][graph::outputCount][transitionFrames]{};
+    float sumGain[transitionFrames]{};
     const int events[] = {0, 64, 128, 160, 192, 272, 336, transitionFrames};
     const float bypass[] = {1, 0, 1, 0, 1, 0, 0};
     const float selected[] = {1, 0, 1, .5f, 1, .25f, .25f};
+    const float left[] = {.5f, 0, 1, .25f, .25f, .25f, .25f};
+    const float right[] = {.5f, .5f, .25f, .25f, .75f, .75f, .75f};
     const float direct[] = {1, .3f, .75f, .2f, 1, .9f, .9f};
     const float mapped[] = {bus, .25f, .9f, .1f, .2f, bus, bus};
     const int blocks[] = {7, 25, 16, 9, 60};
+    const int sum = graph::lanes[2].ops + 2;  // entry anchor, Tap, Sum
+    if (graph::ops[sum].kind != graph::Sum) return 2;
     for (int partition = 0; partition < 2; ++partition) {
         graph::Values controls;
         graph::Executor render(controls);
         int part = 0;
         for (int event = 0; event + 1 < int(sizeof(events) / sizeof(*events)); ++event) {
             controls.at(graph::ops[1].bypass) = bypass[event];
+            controls.at(graph::ops[sum].values) = left[event];
+            controls.at(graph::ops[sum].values + 1) = right[event];
             controls.at(graph::ops[graph::lanes[1].ops + 3].values) = selected[event];
             controls.at(graph::sends[graph::lanes[0].sends].gain) = direct[event];
             controls.at(graph::sends[graph::lanes[0].sends + 1].gain) = mapped[event];
@@ -75,6 +82,9 @@ int main()
                 render.process(inputs, outputs, graph::outputCount, count);
                 for (int c = 0; c < graph::outputCount; ++c)
                     std::copy_n(outputs[c], count, trace[partition][c] + offset);
+                if (!partition)
+                    for (int j = 0; j < count; ++j)
+                        sumGain[offset + j] = render.point(2, 0)[j] / render.point(3, 0)[j];
                 offset += count;
             }
         }
@@ -82,6 +92,13 @@ int main()
     // Reference endpoints: A/B needs all 64 samples to reach A and then starts its reverse.
     expect("Select avant la fin", trace[0][2][126], .1f / 64);
     expect("Select fin de transition", trace[0][2][127], 0);
+    // The input and its copy are equal: their sum gain exposes the SC left/right phase.
+    expect("Sum premier échantillon inchangé", sumGain[64], 1);
+    expect("Sum dernier échantillon de transition", sumGain[127], .5f + .5f / 64);
+    expect("Sum cible établie", sumGain[128], .5f);
+    // At 160 the previous gains are halfway (.5, .375); retarget left only.
+    expect("Sum reprise à mi-transition", sumGain[160], .875f);
+    expect("Sum deuxième reprise", sumGain[192], .625f);
     float maxError = 0;
     for (int c = 0; c < graph::outputCount; ++c)
         for (int j = 0; j < transitionFrames; ++j) {
