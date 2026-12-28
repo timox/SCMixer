@@ -29304,6 +29304,545 @@
             }
           ],
           "code": "declare name \"Low End\";\ndeclare description \"Stereo-linked low-band envelope shaping with offline-calibrated profiles\";\nimport(\"stdfaust.lib\");\n\nsmooth = si.smoo;\ncutoff = hslider(\"crossover[unit:Hz][scale:log]\",120,50,300,1) : smooth : max(50);\npunch = hslider(\"punch[unit:dB]\",0,-36,36,0.1) : smooth;\nsustain = hslider(\"sustain[unit:dB]\",0,-36,36,0.1) : smooth;\nthreshold = hslider(\"threshold[unit:dB]\",-24,-72,0,0.1) : smooth;\nratio = hslider(\"ratio\",1,1,100,0.1) : smooth : max(1);\nattack = hslider(\"detectorAttack[unit:ms]\",45,15,100,1) : smooth : max(15);\nrelease = hslider(\"detectorRelease[unit:ms]\",120,50,300,1) : smooth : max(50);\nmix = hslider(\"mix[unit:%]\",100,0,100,1) : *(0.01) : smooth;\nmeterDb(x) = 20 * log10(max(1e-6,x));\nclamp(lo,hi,x) = max(lo,min(hi,x));\n\nshape(l,r) = l*g,r*g with {\n    peak = max(abs(l),abs(r));\n    fast = peak : an.amp_follower_ar(0.002,0.035);\n    slow = peak : an.amp_follower_ar(attack*0.001,release*0.001);\n    onset = clamp(0,1,(meterDb(fast)-meterDb(slow))/12);\n    // Suppress onset detection near silence.\n    activity = clamp(0,1,(meterDb(fast)+75)/20);\n    transient = onset*activity;\n    reduction = max(0,meterDb(slow)-threshold)*(1-1/ratio);\n    db = (punch*transient+sustain*(1-transient)-reduction) : si.smooth(ba.tau2pole(0.003));\n    g = 1+mix*(ba.db2linear(db)-1);\n};\n\nprocess = fi.crossover2LR4(cutoff),fi.crossover2LR4(cutoff)\n    : route(4,4,(1,1),(3,2),(2,3),(4,4))\n    : shape,_,_\n    : route(4,2,(1,1),(3,1),(2,2),(4,2));\n"
+        },
+        "faust.lowendboostextended": {
+          "id": "faust.lowendboostextended",
+          "variantId": "faust.lowendboostextended",
+          "name": "LowEnd Boost Extended",
+          "label": "LowEnd Boost Extended",
+          "def": "faust.lowendboostextended",
+          "category": "EQ",
+          "vst3": true,
+          "engine": "faust",
+          "inputs": 2,
+          "outputs": 2,
+          "profiles": [],
+          "lfoTargets": [
+            {
+              "parameter": "Boost",
+              "depthControl": "modDepth_Boost",
+              "min": -36,
+              "max": 36,
+              "unit": "dB"
+            },
+            {
+              "parameter": "Focus",
+              "depthControl": "modDepth_Focus",
+              "min": -3.5,
+              "max": 3.5,
+              "unit": ""
+            },
+            {
+              "parameter": "Frequency",
+              "depthControl": "modDepth_Frequency",
+              "min": -480,
+              "max": 480,
+              "unit": "Hz"
+            }
+          ],
+          "summary": "DSP Faust natif · LowEndBoostExtended/LowEndBoostExtended.dsp · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.",
+          "parameters": [
+            {
+              "name": "Boost",
+              "min": 0,
+              "max": 36,
+              "default": 6,
+              "unit": "dB",
+              "scale": "linear",
+              "help": "/LowEnd_Boost_Extended/Boost"
+            },
+            {
+              "name": "Focus",
+              "min": 0.5,
+              "max": 4,
+              "default": 1.4,
+              "unit": "",
+              "scale": "linear",
+              "help": "/LowEnd_Boost_Extended/Focus"
+            },
+            {
+              "name": "Frequency",
+              "min": 20,
+              "max": 500,
+              "default": 80,
+              "unit": "Hz",
+              "scale": "log",
+              "help": "/LowEnd_Boost_Extended/Frequency"
+            }
+          ],
+          "functions": [
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost_Extended/Boost",
+                  "controls": [
+                    "Boost"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "6",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "36",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Boost : profondeur signée : /LowEnd_Boost_Extended/modDepth_Boost",
+                  "controls": [
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-36",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "36",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO choisi pour Boost : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Boost : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Boost : relâchement choisi en ms, converti en secondes.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Boost : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Boost",
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "36",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Boost : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Boost",
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost_Extended/Focus",
+                  "controls": [
+                    "Focus"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "1.4",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0.5",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "4",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Focus : profondeur signée : /LowEnd_Boost_Extended/modDepth_Focus",
+                  "controls": [
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-3.5",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "3.5",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO choisi pour Focus : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Focus : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Focus : relâchement choisi en ms, converti en secondes.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Focus : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Focus",
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "4",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Focus : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Focus",
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "0.5",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost_Extended/Frequency",
+                  "controls": [
+                    "Frequency"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "80",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "20",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "500",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Frequency : profondeur signée : /LowEnd_Boost_Extended/modDepth_Frequency",
+                  "controls": [
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-480",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "480",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO choisi pour Frequency : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Frequency : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour Frequency : relâchement choisi en ms, converti en secondes.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Frequency : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Frequency",
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "500",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si modulation configurée pour Frequency : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
+                  "controls": [
+                    "Frequency",
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "20",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "hslider",
+              "arguments": [
+                "label",
+                "default",
+                "min",
+                "max",
+                "step"
+              ],
+              "doc": null
+            },
+            {
+              "name": "os.osc",
+              "arguments": [
+                "freq"
+              ],
+              "doc": null
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "arguments": [
+                "att",
+                "rel"
+              ],
+              "doc": null
+            },
+            {
+              "name": "min",
+              "arguments": [
+                "x",
+                "y"
+              ],
+              "doc": null
+            },
+            {
+              "name": "max",
+              "arguments": [
+                "x",
+                "y"
+              ],
+              "doc": null
+            }
+          ],
+          "code": "declare name \"LowEnd Boost Extended\";\ndeclare description \"Stereo bass bell with explicit gain, no automatic protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,20,500,1) : si.smoo : max(20);\nboost = hslider(\"Boost[unit:dB]\",6,0,36,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\nprocess = par(i,2,fi.svf.bell(freq,q,boost));\n"
         }
       }
     },

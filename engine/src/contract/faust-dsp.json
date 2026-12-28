@@ -237,6 +237,52 @@
       }
     },
     {
+      "id": "faust.lowendboostextended",
+      "name": "LowEnd Boost Extended",
+      "category": "EQ",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "cb00ad270dc0592fa4c40612809c8a148ff5fbbd1602750af6a7ae7bfda6ae2d",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "Boost",
+            "address": "/LowEnd_Boost_Extended/Boost",
+            "min": 0,
+            "max": 36,
+            "default": 6,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear"
+          },
+          {
+            "id": "Focus",
+            "address": "/LowEnd_Boost_Extended/Focus",
+            "min": 0.5,
+            "max": 4,
+            "default": 1.4,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "Frequency",
+            "address": "/LowEnd_Boost_Extended/Frequency",
+            "min": 20,
+            "max": 500,
+            "default": 80,
+            "step": 1,
+            "unit": "Hz",
+            "scale": "log"
+          }
+        ]
+      },
+      "sourcePath": "LowEndBoostExtended/LowEndBoostExtended.dsp",
+      "source": "declare name \"LowEnd Boost Extended\";\ndeclare description \"Stereo bass bell with explicit gain, no automatic protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,20,500,1) : si.smoo : max(20);\nboost = hslider(\"Boost[unit:dB]\",6,0,36,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\nprocess = par(i,2,fi.svf.bell(freq,q,boost));\n",
+      "profiles": {}
+    },
+    {
       "id": "scvst.acid01",
       "name": "Acid - 01 Morsure",
       "category": "Acid",
