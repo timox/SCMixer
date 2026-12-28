@@ -100,6 +100,9 @@ jobs:
           $include = Get-Content -Raw win-bench/include.txt
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_graph.py $include
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tools = Get-Content -Raw win-bench/tools.json | ConvertFrom-Json
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_file_player.py $tools.faust $tools.include g++ (Join-Path (Split-Path $tools.sclang) 'sndfile.dll')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_biquads.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PYTHONPATH = (Resolve-Path fc).Path

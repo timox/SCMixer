@@ -29,6 +29,8 @@ struct PortableWindow : QWidget
     virtual void refreshControllers() = 0;
     virtual void resetMeters() = 0;
     virtual void updateMeters() = 0;
+    std::function<void()> audioChanged;
+    std::function<void(bool)> audioSettled;
     QComboBox *devices = panel->devices;
     QPushButton *button = new QPushButton("Démarrer l’audio");
     QLabel *state = new QLabel("Choisissez le pilote audio · choisissez les entrées et sorties");
@@ -82,6 +84,7 @@ struct PortableWindow : QWidget
         button->setEnabled(true);
         if (!opened)
             resetMeters();
+        if (audioSettled) audioSettled(opened);
     }
     void toggle()
     {
@@ -244,6 +247,7 @@ struct PortableWindow : QWidget
         auto notifier = new QWinEventNotifier(driver.event, this);
         connect(notifier, &QWinEventNotifier::activated, this, [this] {
             firstBlock();
+            if (audioChanged) audioChanged();
             if (driver.data.pending.load(std::memory_order_acquire)) {
                 updateMeters();
                 driver.data.pending.store(false, std::memory_order_release);

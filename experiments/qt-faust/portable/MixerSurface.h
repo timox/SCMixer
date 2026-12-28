@@ -1268,6 +1268,8 @@ private:
         // A source that is an audio file has its player at the head of its strip.
         if (row.contains("file")) {
             files[strip] = new FilePlayer(row["file"]["loop"].toBool());
+            files[strip]->setProperty("fileLaneId", id);
+            files[strip]->setProperty("fileOpId", row["sourceId"].toString()+"#file");
             stack->addWidget(files[strip]);
         }
         const auto points = pointsOf(strip);
@@ -1336,6 +1338,12 @@ private:
         for (int index = 0; index < ops.size(); ++index) {
             const auto op = ops.at(index).toObject();
             const int band = bandOf.value(op["bus"].toInt(), -1);
+            if (op["kind"] == "laneFile" && op["id"] != row["sourceId"].toString()+"#file") {
+                auto player=new FilePlayer(op["args"]["loop"].toBool());
+                player->setProperty("fileLaneId",id);
+                player->setProperty("fileOpId",op["id"].toString());
+                addPanel(boxes,strip,home,player,output);
+            }
             if (!op.contains("family")) {
                 measureAfter(index, op["kind"] == "input" ? QObject::tr("Signal reçu") : QObject::tr("Après la somme"), band,
                              home);

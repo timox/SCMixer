@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { filePlayerDefinition, filePreparationDefinition, portableFilePlayer } from '../contract/file-player.js';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
@@ -44,6 +45,7 @@ let catalog;
 // (GET /api/parameters) de ses réglages. Les répartiteurs et raccords de phase n'ont aucun réglage.
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
+  if (op.kind === 'laneFile') return null;
   if (op.faust) {
     const effect = nativeFaustEffect(op.faust.id);
     return {
@@ -312,6 +314,15 @@ export function portableGraph(session) {
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
+      if (op.kind === 'laneFile') {
+        const reader = filePlayerDefinition(width);
+        const preparation = filePreparationDefinition();
+        useDef(preparation.id, {}, 1, undefined, {
+          id: preparation.id,
+          sourceSha256: preparation.descriptor.sourceSha256,
+        });
+        op.faust = { id: reader.id, sourceSha256: reader.descriptor.sourceSha256 };
+      }
       const name = op.faust?.id ?? synthDefName(op, width);
       for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
       const variant = op.definition && variants.get(op.definition);
@@ -450,14 +461,16 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     if (!d || typeof d.name !== 'string' || !Number.isInteger(d.width) || d.width < 1 || d.width > 16)
       fail('SynthDef portable invalide.');
     if (d.faust) {
-      const effect = nativeFaustEffect(d.faust.id);
+      const effect = d.faust.id.startsWith('scmixer.file-')
+        ? portableFilePlayer(d.faust.id)
+        : nativeFaustEffect(d.faust.id);
       if (
         !effect ||
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
         Object.keys(d.faust).length !== 2 ||
-        d.width !== effect.descriptor.inputs ||
+        (effect.descriptor.purpose === 'filePreparation' ? 2 * d.width : d.width) !== effect.descriptor.inputs ||
         d.width !== effect.descriptor.outputs ||
         d.faust.sourceSha256 !== effect.descriptor.sourceSha256 ||
         createHash('sha256').update(effect.source, 'utf8').digest('hex') !== effect.descriptor.sourceSha256

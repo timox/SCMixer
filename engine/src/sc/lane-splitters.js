@@ -252,13 +252,12 @@ function compiler(session, portable = false, laneKind = 'source') {
       } else if (step.type === 'processing' && step.stage === 'laneFile') {
         // Sans fichier choisi, l'étape laisse passer le signal : aucun nœud.
         const { path, playing, loop, replace, levelDb } = step.settings;
-        if (portable && path) throw Error('Lecteur de fichier non disponible dans le portable.');
-        if (path)
+        if (path || portable)
           ops.push({
             kind: 'laneFile',
             id: step.id,
             bus,
-            path,
+            ...(!portable && { path }),
             args: {
               playing: Number(playing),
               loop: Number(loop),
@@ -373,6 +372,13 @@ export function portableLaneProgram(lane, session) {
   // Côtés des voies au Mix : mêmes rôles que mixSides (commands.js), une paire déclarée gauche/droite, une
   // entrée mono au centre ; le portable ne les déduit pas de la parité des canaux.
   const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+  if (source?.file)
+    ops.unshift({
+      kind: 'laneFile',
+      id: source.id + '#file',
+      bus: 0,
+      args: { playing: 0, loop: Number(source.file.loop), replace: 1, level: 1 },
+    });
   const mix = ops.find((op) => op.kind === 'mix');
   if (source && mix)
     inputGroups(source)
@@ -449,6 +455,13 @@ export function laneSplitterCode(session, previous, force = false, only, install
     if (lane.kind === 'band' || (only && lane.id !== only)) continue;
     const prior = before.get(lane.id);
     const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+    if (source?.file)
+      ops.unshift({
+        kind: 'laneFile',
+        id: source.id + '#file',
+        bus: 0,
+        args: { playing: 0, loop: Number(source.file.loop), replace: 1, level: 1 },
+      });
     const priorSource = lane.kind === 'source' && previous?.sources.find((s) => s.id === lane.sourceId);
     const sameRouting =
       lane.kind !== 'source' ||
