@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 export function filePlayerDefinition(width) {
   if (!Number.isInteger(width) || width < 1 || width > 16) throw Error('Largeur du lecteur FAUST invalide.');
   const source =
-    readFileSync(new URL('../../faust/file-player.lib', import.meta.url), 'utf8').replaceAll('\r\n', '\n') + `\nprocess = player(${width});\n`;
+    readFileSync(new URL('../../faust/file-player.lib', import.meta.url), 'utf8').replaceAll('\r\n', '\n') +
+    `\nprocess = player(${width});\n`;
   const parameter = (id, value, min, max, step) => ({ id, default: value, min, max, step });
   return {
     id: `scmixer.file-player.${width}`,

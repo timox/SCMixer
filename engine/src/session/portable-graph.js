@@ -15,7 +15,7 @@ import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
  * Graphe de l'exécutable portable (experiments/qt-faust/portable) : les couloirs du modèle, leur programme
  * complet (étages fixes, étapes insérées, répartiteurs, sommes, sélecteurs) et leurs destinations, dans un
  * ordre de calcul sans boucle. Chaque traitement désigne une SynthDef de SCMixer ; le générateur la construit
- * avec la métadonnée mxPortable et FaustCollision la traduit. Seuls les VST3 et le lecteur de fichier sont refusés.
+ * avec la métadonnée mxPortable et FaustCollision la traduit. Les VST3 sont refusés ; les fichiers utilisent le composant natif FAUST.
  */
 
 // Opérations calculées par l'exécuteur lui-même (copie, somme, choix A/B) ou sans effet sur le signal.

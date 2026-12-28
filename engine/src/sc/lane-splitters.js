@@ -326,7 +326,7 @@ function plan(lane, session) {
 
 /**
  * Programme complet d'un couloir (source, bus ou sortie) pour l'exécutable portable : opérations dans l'ordre
- * d'exécution sur le bus 0 du couloir et ses bus internes. Les VST3 et le lecteur de fichier sont refusés.
+ * d'exécution sur le bus 0 du couloir et ses bus internes. Les VST3 sont refusés ; le lecteur fichier utilise sa définition FAUST native.
  */
 export function portableLaneProgram(lane, session) {
   const { compile, withTaps, buses, portableFixed } = compiler(session, true, lane.kind);
@@ -432,13 +432,6 @@ export function laneSplitterCode(session, previous, force = false, only, install
     if (lane.kind === 'band' || (only && lane.id !== only)) continue;
     const prior = before.get(lane.id);
     const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
-    if (source?.file)
-      ops.unshift({
-        kind: 'laneFile',
-        id: source.id + '#file',
-        bus: 0,
-        args: { playing: 0, loop: Number(source.file.loop), replace: 1, level: 1 },
-      });
     const priorSource = lane.kind === 'source' && previous?.sources.find((s) => s.id === lane.sourceId);
     const sameRouting =
       lane.kind !== 'source' ||

@@ -28,10 +28,12 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
         exe = work / "check.exe"
         flags=[cxx,"-std=c++17","-O2","-DNOMINMAX","-I",include,"-I",str(Path(__file__).parent)]
         if sndfile:
-            flags += ["-DTEST_LOADER","-I",str(Path(include).parent/"share/faust/android/app/lib/libsndfile/include")]
+            flags += ["-DTEST_LOADER"]
+            if os.name=="nt":
+                flags += ["-I",str(Path(include).parent/"share/faust/android/app/lib/libsndfile/include")]
         subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
         env=dict(os.environ)
-        if sndfile: env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
+        if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
         subprocess.run([str(exe)],check=True,env=env,cwd=work)
 
 
