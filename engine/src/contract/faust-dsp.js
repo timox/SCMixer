@@ -154,108 +154,199 @@ function sliderFunction(p, purpose) {
   };
 }
 
-export const nativeFaustSheets = Object.fromEntries(
-  catalog.effects.map((effect) => [
-    effect.id,
-    {
-      id: effect.id,
-      variantId: effect.id,
-      name: effect.name,
-      label: effect.name,
-      def: effect.id,
-      category: effect.category,
-      vst3: true,
-      engine: 'faust',
-      inputs: effect.descriptor.inputs,
-      outputs: effect.descriptor.outputs,
-      profiles: Object.keys(effect.profiles),
-      lfoTargets: userParameters(effect).flatMap((p) => {
-        const depth = depthField(effect, p);
-        return depth
-          ? [{ parameter: p.id, depthControl: depth.id, min: depth.min, max: depth.max, unit: depth.unit ?? '' }]
-          : [];
-      }),
+// Descriptions of the reviewed original SC-VST revision, not audio constraints added by SCMixer.
+const acidDetails = {
+  'scvst.acid16': { dispersion: 'Dispersion de hauteur et de temps des quatre têtes de lecture.' },
+  'scvst.acid19': { flou: 'Rayon du lissage spectral arrondi au bin entier.' },
+  'scvst.acid20': { pulses: 'Nombre de pas arrondi pour le déclenchement de la redistribution.' },
+  'scvst.acid21': { facteur: 'Rapport après modulation borné entre 0,35 et 3.' },
+  'scvst.acid22': { cycles: 'Nombre de cycles arrondi pour le déplacement du peigne.' },
+  'scvst.acid23': { etendue: 'Variation du rayon de lissage, ajouté au minimum puis arrondi au bin entier.' },
+  'scvst.acid24': { seuil: 'Magnitude minimale pour retenir un maximum spectral local.' },
+  'scvst.acid01': {
+    base: 'La fréquence calculée est bornée à 60–12 000 Hz.',
+    octaves: 'Le balayage calculé est borné à 60–12 000 Hz.',
+  },
+  'scvst.acid03': {},
+  'scvst.acid04': { pulses: 'Nombre de pulsations arrondi à un entier dans le DSP.' },
+  'scvst.acid05': {
+    temps: 'Nombre arrondi à un entier avant calcul du délai.',
+    balayage: 'Nombre arrondi à un entier ; fréquence calculée bornée à 12 000 Hz.',
+    base: 'La fréquence calculée est bornée à 12 000 Hz.',
+  },
+  'scvst.acid11': {
+    base: 'La fréquence calculée est bornée à 11 000 Hz.',
+    balayage: 'Le balayage calculé est borné à 11 000 Hz.',
+    pulses: 'Nombre de pulsations arrondi à un entier dans le DSP.',
+  },
+  'scvst.acid13': { pulses: 'Nombre de pulsations arrondi à un entier dans le DSP.' },
+  'scvst.acid14': { pulses: 'Nombre de pulsations arrondi à un entier dans le DSP.' },
+  'scvst.acid17': {
+    bits: 'Nombre de bits arrondi à un entier avant quantification.',
+    cycles: 'Nombre de cycles arrondi à un entier dans le DSP.',
+    horloge: 'Cadence calculée bornée à 19 000 Hz.',
+    profondeur: 'Cadence calculée bornée à 19 000 Hz.',
+  },
+  'scvst.acid18': { cycles: 'Nombre de cycles arrondi à un entier dans le DSP.' },
+};
+
+const directDetails = {
+  'scvst.direct.saturation-compensee': {
+    summary: 'Saturation tanh avec compensation fixe en fonction du drive, non réglable indépendamment.',
+    drive: 'Le signal saturé est divisé par la racine carrée du drive ; à 8, crête maximale 0,353553 (−9,03 dBFS).',
+  },
+  'scvst.direct.chaine-dub': {
+    summary: 'Saturation compensée avant délai et filtre ; il ne s’agit pas d’un plafond de sortie de la chaîne.',
+    drive: 'Le signal saturé est divisé par la racine carrée du drive avant le délai et le filtre.',
+  },
+  'scvst.direct.clip-apres-calcul': {
+    summary: 'Atténuation par diviseur borné, pas un écrêtage du signal.',
+    commande:
+      'Diviseur = commande × 3, borné à 1–4. Zones plates : 0–1/3 et 4/3–2 ; gain final 1/4 (−12,04 dB) au maximum de commande.',
+  },
+  'scvst.direct.filtre-et-niveau': {
+    summary: 'Gain du filtre limité par le domaine du réglage à 0–1, pas de plafond de crête.',
+    gain: 'Gain linéaire 0–1 : aucune amplification par ce réglage.',
+  },
+  'scvst.direct.echo-court': {
+    summary: 'Mélange traité limité à 60 % dans la source originale.',
+    melange: 'Au maximum, 40 % du signal direct reste dans le mélange.',
+  },
+  'scvst.direct.chaine-voix': {
+    summary: 'Compression à ratio fixe et mélange de réverbération limité.',
+    seuilDb: 'Au-dessus du seuil, pente fixe de 0,35 (ratio ≈ 2,86:1), non réglable indépendamment.',
+    espace: 'Mélange de réverbération limité à 2–35 % dans la source originale.',
+  },
+};
+
+function nativeFaustNotes(effect) {
+  if (
+    effect.provenance?.repository !== 'timox/SC-VST' ||
+    effect.provenance.commit !== 'bc1a4dfa30bc1822dfb346172d1579d138941b46'
+  )
+    return {};
+  if (Object.hasOwn(acidDetails, effect.id)) {
+    return {
       summary:
-        (effect.descriptor.spectral
-          ? 'PFFFT + Faust natif · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
-          : 'DSP Faust natif · ') +
-        (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
-        effect.sourcePath +
-        ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.',
-      parameters: userParameters(effect).map((p) => ({
-        name: p.id,
-        min: p.min,
-        max: p.max,
-        default: p.default,
-        unit: p.unit,
-        scale: p.scale,
-        help: p.address,
-      })),
-      functions: userParameters(effect).flatMap((p) => {
-        const base = sliderFunction(p, 'Commande Faust');
-        const field = depthField(effect, p);
-        if (!field) return [base];
-        const optional = 'Si modulation configurée pour ' + p.id + ' : ';
-        const lfo = 'Si LFO choisi pour ' + p.id + ' : ';
-        const envelope = 'Si enveloppe auxiliaire choisie pour ' + p.id + ' : ';
-        return [
-          base,
-          sliderFunction(field, optional + 'profondeur signée'),
-          {
-            name: 'os.osc',
-            parameters: [
-              {
-                name: 'freq',
-                access: 'fixed',
-                impact: lfo + 'fréquence en Hz choisie à la conception ; sinus bipolaire.',
-                controls: [],
-              },
-            ],
-          },
-          {
-            name: 'an.amp_follower_ar',
-            parameters: [
-              {
-                name: 'att',
-                access: 'fixed',
-                impact: envelope + 'attaque choisie en ms, convertie en secondes.',
-                controls: [],
-              },
-              {
-                name: 'rel',
-                access: 'fixed',
-                impact: envelope + 'relâchement choisi en ms, converti en secondes.',
-                controls: [],
-              },
-            ],
-          },
-          ...[
-            ['min', p.max],
-            ['max', p.min],
-          ].map(([name, bound]) => ({
-            name,
-            parameters: [
-              {
-                name: 'x',
-                access: 'direct',
-                impact:
-                  optional +
-                  'valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).',
-                controls: [p.id, field.id],
-              },
-              { name: 'y', access: 'fixed', impact: String(bound), controls: [] },
-            ],
-          })),
-        ];
-      }),
-      calls: [
-        { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
-        { name: 'os.osc', arguments: ['freq'], doc: null },
-        { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
-        { name: 'min', arguments: ['x', 'y'], doc: null },
-        { name: 'max', arguments: ['x', 'y'], doc: null },
-      ],
-      code: effect.source,
-    },
-  ]),
+        'Saturation tanh finale suivie du niveau, crête maximale nominale 0,8 (−1,94 dBFS). Pour une amplification après cet effet, ajouter explicitement Volume seul avec son gain maximal choisi à la conception.',
+      niveau: 'Gain final lissé après tanh, maximum nominal 0,8 (−1,94 dBFS).',
+      bpm: 'Tempo local 60–220 BPM ; tempo sélectionné, y compris celui de l’hôte, borné à 40–300 BPM.',
+      sync: 'Synchronisation à partir de 0,5 si le tempo hôte est positif.',
+      ...acidDetails[effect.id],
+    };
+  }
+  return directDetails[effect.id] ?? {};
+}
+
+export const nativeFaustSheets = Object.fromEntries(
+  catalog.effects.map((effect) => {
+    const notes = nativeFaustNotes(effect);
+    return [
+      effect.id,
+      {
+        id: effect.id,
+        variantId: effect.id,
+        name: effect.name,
+        label: effect.name,
+        def: effect.id,
+        category: effect.category,
+        vst3: true,
+        engine: 'faust',
+        inputs: effect.descriptor.inputs,
+        outputs: effect.descriptor.outputs,
+        profiles: Object.keys(effect.profiles),
+        lfoTargets: userParameters(effect).flatMap((p) => {
+          const depth = depthField(effect, p);
+          return depth
+            ? [{ parameter: p.id, depthControl: depth.id, min: depth.min, max: depth.max, unit: depth.unit ?? '' }]
+            : [];
+        }),
+        summary:
+          (effect.descriptor.spectral
+            ? 'PFFFT + Faust natif · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+            : 'DSP Faust natif · ') +
+          (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
+          (effect.provenance?.comparisonSha256
+            ? 'Fidélité à SuperCollider non validée sur tous les scénarios au seuil RMS relatif de 0,00001. '
+            : '') +
+          effect.sourcePath +
+          ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
+          (notes.summary ? ' ' + notes.summary : ''),
+        parameters: userParameters(effect).map((p) => ({
+          name: p.id,
+          min: p.min,
+          max: p.max,
+          default: p.default,
+          unit: p.unit,
+          scale: p.scale,
+          help: [p.address, notes[p.id]].filter(Boolean).join(' · '),
+        })),
+        functions: userParameters(effect).flatMap((p) => {
+          const base = sliderFunction(p, 'Commande Faust');
+          const field = depthField(effect, p);
+          if (!field) return [base];
+          const optional = 'Si modulation configurée pour ' + p.id + ' : ';
+          const lfo = 'Si LFO choisi pour ' + p.id + ' : ';
+          const envelope = 'Si enveloppe auxiliaire choisie pour ' + p.id + ' : ';
+          return [
+            base,
+            sliderFunction(field, optional + 'profondeur signée'),
+            {
+              name: 'os.osc',
+              parameters: [
+                {
+                  name: 'freq',
+                  access: 'fixed',
+                  impact: lfo + 'fréquence en Hz choisie à la conception ; sinus bipolaire.',
+                  controls: [],
+                },
+              ],
+            },
+            {
+              name: 'an.amp_follower_ar',
+              parameters: [
+                {
+                  name: 'att',
+                  access: 'fixed',
+                  impact: envelope + 'attaque choisie en ms, convertie en secondes.',
+                  controls: [],
+                },
+                {
+                  name: 'rel',
+                  access: 'fixed',
+                  impact: envelope + 'relâchement choisi en ms, converti en secondes.',
+                  controls: [],
+                },
+              ],
+            },
+            ...[
+              ['min', p.max],
+              ['max', p.min],
+            ].map(([name, bound]) => ({
+              name,
+              parameters: [
+                {
+                  name: 'x',
+                  access: 'direct',
+                  impact:
+                    optional +
+                    'valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).',
+                  controls: [p.id, field.id],
+                },
+                { name: 'y', access: 'fixed', impact: String(bound), controls: [] },
+              ],
+            })),
+          ];
+        }),
+        calls: [
+          { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
+          { name: 'os.osc', arguments: ['freq'], doc: null },
+          { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
+          { name: 'min', arguments: ['x', 'y'], doc: null },
+          { name: 'max', arguments: ['x', 'y'], doc: null },
+        ],
+        code: effect.source,
+      },
+    ];
+  }),
 );
