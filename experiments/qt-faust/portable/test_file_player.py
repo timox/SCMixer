@@ -257,6 +257,25 @@ int main() {
     check(stretched.error(),"no automatic retry after ratio failure");
     *zones.getParamZone("seekSerial")+=1;render();
     check(!stretched.error(),"new explicit seek can start a new operation");
+    std::unique_ptr<Soundfile> clip(createSoundfileFromParts<double>({{{wave.data(),wave.data()},128,sampleRate}}));
+    FileTimeStretch looped(makeDef(2),256,1,true);
+    looped.init(sampleRate);looped.bindResource(clip.get());
+    auto &loopUI=looped.sourceUI();
+    *loopUI.getParamZone("ready")=1;*loopUI.getParamZone("playing")=1;*loopUI.getParamZone("loop")=1;
+    rendering=true;looped.compute(64,nullptr,result);rendering=false;
+    check(!looped.error() && std::abs(looped.audiblePosition()-64./sampleRate)<1e-6,"short loop position wraps all latency turns, not just one");
+    FileTimeStretch paused(makeDef(2),256,1,true);
+    paused.init(sampleRate);paused.bindResource(music.get());
+    auto &pausedUI=paused.sourceUI();*pausedUI.getParamZone("ready")=1;
+    auto renderPaused=[&] {rendering=true;paused.compute(256,nullptr,result);rendering=false;};
+    renderPaused();const double heldPosition=paused.audiblePosition();
+    *pausedUI.getParamZone("gridBpm")=90;*pausedUI.getParamZone("gridOffset")=.125;
+    renderPaused();
+    check(*pausedUI.getParamZone("gridTempo")==90 && std::abs(*pausedUI.getParamZone("gridPhase")-.953125)<1e-6,"paused Faust applies tempo and grid placement");
+    *pausedUI.getParamZone("gridFrozen")=1;renderPaused();
+    *pausedUI.getParamZone("gridBpm")=180;*pausedUI.getParamZone("gridOffset")=.5;renderPaused();
+    check(*pausedUI.getParamZone("gridTempo")==90 && std::abs(*pausedUI.getParamZone("gridPhase")-.953125)<1e-6,"paused grid freezes the last corrected tempo and placement");
+    check(paused.audiblePosition()==heldPosition && left[255]==0,"paused grid edits leave cursor and audio stopped");
     std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
 #ifdef TEST_LINK
     ableton::LinkAudio session(120,"SCMixer qualification"); // remains disabled: no shared session joined

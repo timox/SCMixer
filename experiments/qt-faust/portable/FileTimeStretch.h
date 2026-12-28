@@ -91,7 +91,11 @@ public:
         if (!primed) return *position;
         double at=double(*position)+1./rate-latencySeconds();
         if (*ended>0) at=duration+(*padding+1)/rate-latencySeconds();
-        else if (*cycle>0 && at<0) at+=duration;
+        else if (*cycle>0) {
+            // Look-ahead can span many turns of a short looping clip.
+            at=std::fmod(at,duration);
+            if(at<0)at+=duration;
+        }
         return std::clamp(at,0.,duration);
     }
     // Number of current output frames before the finite file's end. This is a
@@ -122,8 +126,10 @@ public:
             return stop(output,count,"Soundfile double attendu, ressource absente/incompatible");
         if (auto reason=error()) return stop(output,count,reason);
         if (!active) {
-            // Pause freezes the Faust cursor and the processor history.
-            if (!observed || seek) {fDSP->compute(1,nullptr,inputs.data());observed=true;}
+            // Apply the control block in Faust even while paused: grid edits
+            // and its freeze latch remain authoritative. With playing=0 this
+            // sample advances neither the file cursor nor Signalsmith history.
+            fDSP->compute(1,nullptr,inputs.data());observed=true;
             for (int c=0;c<channels;++c) std::fill_n(output[c],count,0.f);
             return;
         }
