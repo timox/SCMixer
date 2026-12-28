@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--sclang-config", type=Path)
     parser.add_argument("--scsynth", default="scsynth")
     parser.add_argument("--sc-plugins", type=Path)
+    parser.add_argument("--sample-rate", type=int, default=48000)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -25,7 +26,7 @@ SynthDef(\timoxDirect, { Out.ar(0, K2A.ar(In.kr(7)) ! 2) }).writeDefFile(thisPro
 0.exit;
 )
 """, encoding="utf-8")
-        blocks, size, rate = 1500, 64, 48000
+        blocks, size, rate = 1500, 64, args.sample_rate
         spec = dict(id="niveau", min=0, max=0.8, default=0.42)
         values = macro_schedule(spec, blocks)[::-1].astype(np.float32)
         plan = schedule_file(root / "calendar.txt", [(7, spec, values, values[0])], blocks)
@@ -37,7 +38,7 @@ SynthDef(\timoxDirect, { Out.ar(0, K2A.ar(In.kr(7)) ! 2) }).writeDefFile(thisPro
         defaults[7] = f"{values[0]:.9g}"
         osc = root / "score.osc"
         run([*sclang, Path(__file__).with_name("render_direct_reference.scd").resolve(),
-             root / "timoxDirect.scsyndef", osc, blocks * size / rate, *defaults, plan])
+             root / "timoxDirect.scsyndef", osc, blocks * size, rate, *defaults, plan])
         input_wave, reference = root / "input.wav", root / "reference.wav"
         wavfile.write(input_wave, rate, np.zeros((blocks * size, 2), dtype=np.float32))
         sc = [args.scsynth, "-N", osc, input_wave, reference, rate, "WAV",
