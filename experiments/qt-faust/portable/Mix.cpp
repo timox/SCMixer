@@ -400,7 +400,7 @@ static bool testAudio(Window &w, Audio &audio, bool benchmark, const QString &va
     const auto fullResult = render("open");
     const double full = fullResult.energy;
     const bool received = fullResult.published && std::all_of(std::begin(data.frame), std::end(data.frame), [](const auto &f) {
-                              return std::isfinite(f.left) && std::isfinite(f.right);
+                              return std::all_of(f.levels, f.levels + f.channels, [](double v) { return std::isfinite(v); });
                           });
     w.updateMeters();
     double reduced = full;
@@ -790,7 +790,7 @@ int main(int argc, char **argv)
     const QString variant = avx2 ? "AVX2" : fast && !generic ? "FMA" : "x64";
     QLibrary lib(app.applicationDirPath() + "/mix-" + variant.toLower() + ".dll");
     journal("Chargement " + lib.fileName());
-    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFramesV2"));
+    auto factory = reinterpret_cast<Factory>(lib.resolve("createAudioFramesV3"));
     if (!factory) {
         journal(lib.errorString());
         if (!check)

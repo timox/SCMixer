@@ -66,7 +66,10 @@ int main(int argc, char **argv)
     if (!f || !g || fseek(f, 44, SEEK_SET))
         return 2;
 #ifdef PROFILE
-    static StereoProbe probes[6];
+    std::vector<StereoProbe> probes;
+    probes.reserve(graph::laneCount);
+    for (int l = 0; l < graph::laneCount; ++l)
+        probes.emplace_back(graph::probeWidth(l));
     StereoProbe::Frame frame{};
     double probe = 0, total = 0;
     int blocks = 0;
@@ -95,8 +98,12 @@ int main(int argc, char **argv)
             auto split = Clock::now();
             total += std::chrono::duration<double>(split-begin).count();
             ++blocks;
-            for (int l = 0; l < 6; ++l)
-                probes[l].process(executor.probe(l,0), executor.probe(l,1), blocks % 50 ? nullptr : &frame);
+            for (int l = 0; l < graph::laneCount; ++l) {
+                const float *channels[StereoProbe::maxChannels];
+                for (int c = 0; c < graph::probeWidth(l); ++c)
+                    channels[c] = executor.probe(l,c);
+                probes[l].process(channels, blocks % 50 ? nullptr : &frame);
+            }
             probe += std::chrono::duration<double>(Clock::now()-split).count();
 #endif
             for (int j = 0; j < 64; ++j)

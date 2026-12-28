@@ -2005,7 +2005,7 @@ private slots:
         for (const auto &added : editor->surface()->pointMeters)
             QCOMPARE(added.size(), 1);
         StereoProbe::Frame frame{};
-        frame.left = .5;
+        frame.levels[0] = .5;
         frame.peak = 1;
         editor->surface()->feedPoint(1, frame);
         QCOMPARE(editor->surface()->pointMeters[1][0]->left(), .5);
@@ -2138,11 +2138,27 @@ private slots:
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);
                 StereoProbe::Frame frame{};
-                frame.left = .5;
-                frame.right = .25;
+                frame.levels[0] = .5;
+                frame.levels[1] = .25;
                 frame.peak = .5;
                 frame.truePeak = .6;
                 meter.feed(frame);
+                QVERIFY(!meter.grab().isNull());
+                frame.channels = 4;
+                frame.levels[0] = frame.levels[1] = 0;
+                frame.levels[2] = .625;
+                frame.levels[3] = .25;
+                frame.peak = .625;
+                frame.truePeak = -1;
+                meter.feed(frame);
+                if (shape == Mixer::Meter::Peak) {
+                    QCOMPARE(meter.samplePeak(), .625);
+                    QCOMPARE(meter.estimatedPeak(), -1.);
+                } else {
+                    QCOMPARE(meter.channelCount(), 4);
+                    QCOMPARE(meter.channelLevel(2), .625);
+                    QCOMPARE(meter.channelLevel(3), .25);
+                }
                 QVERIFY(!meter.grab().isNull());
             }
     }

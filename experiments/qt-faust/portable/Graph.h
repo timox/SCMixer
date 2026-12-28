@@ -4,6 +4,7 @@
 // graph_data.py, lists lanes, operations, sends and values; Dsps.h holds one Faust class per SynthDef.
 // Up to 64 frames at the explicitly configured sample rate: no allocation, lock or log on the audio thread.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -118,6 +119,21 @@ inline constexpr int hostLane = [] {
     return -1;
 }();
 
+// A source output is measured after its stereo Mix; other lane and operation
+// points observe the actual bus width. Derive operation widths from the same
+// generated table that locates each measurement, not from its presentation.
+inline constexpr int probeWidth(int lane)
+{
+    return lanes[lane].kind == Source ? 2 : lanes[lane].width;
+}
+inline constexpr auto pointWidths = [] {
+    std::array<int, pointCount> result{};
+    for (int i = 0; i < opCount; ++i)
+        if (opPoint[i] >= 0)
+            result[opPoint[i]] = ops[i].kind == Mix ? 2 : lanes[ops[i].lane].width;
+    return result;
+}();
+
 class Executor
 {
 public:
@@ -136,6 +152,9 @@ public:
             state.key.assign(Frames, 0);
             state.sends.resize(lane.sendCount);
         }
+        pointSignal.reserve(pointCount);
+        for (int width : pointWidths)
+            pointSignal.emplace_back(size_t(width) * Frames);
         instances.resize(opCount);
         for (int i = 0; i < opCount; ++i) {
             const auto &op = ops[i];
@@ -241,21 +260,20 @@ public:
         return true;
     }
 
-    // Signal shown by the lane's probe: the stereo after Mix for a source, the first two channels otherwise.
+    // Signal shown by the lane's probe: stereo after Mix for a source, the whole bus otherwise.
     const float *probe(int lane, int side)
     {
         auto &state = lanesState[lane];
         if (lanes[lane].kind == Source)
             return state.post.data() + side * Frames;
-        return channel(state.buses[0], std::min(side, lanes[lane].width - 1));
+        return channel(state.buses[0], side);
     }
     FileObservation fileObservation(int index) const {
         const auto &unit=instances[index];
         return unit.ui.resource ? FileObservation{*unit.position,*unit.active,*unit.ended,*unit.ui.resource} : FileObservation{};
     }
-    // Signal after a measured operation (opPoint): the first two channels of the bus it wrote, or the stereo
-    // of a Mix. Only read, for the probes.
-    const float *point(int index, int side) const { return pointSignal[index][side]; }
+    // Signal after a measured operation (opPoint): its whole bus, or the stereo of a Mix.
+    const float *point(int index, int side) const { return pointSignal[index].data() + size_t(side) * Frames; }
 
 private:
     struct SendState
@@ -277,7 +295,7 @@ private:
     std::vector<Instance> instances;
     std::vector<std::pair<float *, int>> transportLinks; // resolved once, host-only
     Ramp operationGain[opCount ? opCount : 1], sumRightGain[opCount ? opCount : 1];
-    float pointSignal[pointCount ? pointCount : 1][2][Frames]{};
+    std::vector<Block> pointSignal;
 
     static constexpr bool needsKey()
     {
@@ -497,9 +515,9 @@ private:
         }
         if constexpr (pointCount > 0)
             if (const int measured = opPoint[i]; measured >= 0)
-                for (int side = 0; side < 2; ++side)
-                    std::copy_n(op.kind == Mix ? state.post.data() + side * Frames : channel(bus, std::min(side, width - 1)),
-                                count, pointSignal[measured][side]);
+                for (int side = 0; side < pointWidths[measured]; ++side)
+                    std::copy_n(op.kind == Mix ? state.post.data() + side * Frames : channel(bus, side),
+                                count, channel(pointSignal[measured], side));
     }
 
     // laneTap : 0 copie intégrale, -1 somme par côté des paires, 1..n une paire dans les deux premières voies.

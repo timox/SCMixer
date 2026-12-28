@@ -24,7 +24,7 @@ struct Data
     graph::Values values;
     graph::FileResources files;
     graph::FileObservation file[graph::opCount ? graph::opCount : 1]{};
-    // One probe per lane: the stereo after Mix for a source, the first two channels of a bus or an output.
+    // One probe per lane: the stereo after Mix for a source, the whole bus otherwise.
     StereoProbe::Frame frame[graph::laneCount]{};
     // Probes placed on the way of a lane, in the order of graph::opPoint.
     StereoProbe::Frame point[graph::pointCount ? graph::pointCount : 1]{};
