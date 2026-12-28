@@ -28,7 +28,7 @@
 | [SCMixer #289](https://github.com/timox/SCMixer/pull/289) | Qualification conjointe des macros Acid | Fusionnée `996afd7b4ae552e337fbe257d6017bbcbfc657af` ; résultats historiques corrigés par #290. |
 | [SCMixer #290](https://github.com/timox/SCMixer/pull/290) | Alignement NRT et admission Metal | Fusionnée `4dfb3dfc2bdf59cdfd6767330a54d4d053b3da4c` ; huit Acid au catalogue, sept conformes aux douze scénarios, Corde à onze. |
 | [SCMixer #291](https://github.com/timox/SCMixer/pull/291) | Vumètre numérique dBFS, mêmes sondes | Fusionnée `ec2f6112550a2e01f3bc9a65e0d5a477cda54f54` ; aucune nouvelle mesure DSP. |
-| [SCMixer #292](https://github.com/timox/SCMixer/pull/292) | Diagnostic Pluck / Corde | Fusionnée `9d46de8cee26a1102edd8c9221570fef77c07252` ; documentation de l'expérience locale seulement, aucune correction du traducteur ni requalification de Corde en production. |
+| [SCMixer #292](https://github.com/timox/SCMixer/pull/292) | Diagnostic Pluck / Corde | Fusionnée `9d46de8cee26a1102edd8c9221570fef77c07252` ; documentation de l'expérience locale seulement, aucune correction du traducteur ni requalification de Corde avec la dépendance actuelle. |
 
 Voir aussi [inventaire quick fail SCMixer](quick-fail-2026-12-27.md) et [inventaire TimoxVasio dans la PR #164](https://github.com/timox/TimoxVasio/blob/codex/quick-fail-routing-20261227/docs/audits/quick-fail-2026-12-27.md). Les futurs lots et PR sont ajoutés ici : aucun numéro fictif, ni statut « corrigé » avant patch effectivement proposé.
 
