@@ -1,0 +1,180 @@
+"""Compile SCMixer's real Faust file reader; qualify PCM/transport without a device.
+Usage: python test_file_player.py FAUST INCLUDE [CXX]
+"""
+from pathlib import Path
+import subprocess
+import json
+import os
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def main(faust, include, cxx="g++", sndfile=None, codec_include=None):
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        from portable_defs import generate_dsps
+        definitions = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", '''
+import {filePlayerDefinition,filePreparationDefinition} from './engine/src/contract/file-player.js';
+console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()].map(d=>({
+  name:d.id,width:d.descriptor.outputs,faust:{id:d.id,sourceSha256:d.descriptor.sourceSha256}
+}))));
+'''],cwd=ROOT,text=True))
+        controls=generate_dsps(definitions,work/"plan",work,"unused-sclang",faust,
+                      Path(include).parent/"share/faust",work/"unused-translator")
+        from graph_data import write_graph_data
+        # A file node's resource lifecycle in the real executor; no fake DSP or driver.
+        write_graph_data({"format":"scmixer.graph.v1","defs":definitions,"order":["file"],"lanes":[
+            dict(id="file",name="File",kind="bus",width=2,busCount=0,
+                 ops=[{"kind":"laneFile","id":"reader","bus":0,"def":0,"args":{}}],
+                 destinations=[dict(physical=1,width=2,levelDb=0,mute=False)])]},controls,work)
+        cpp = work / "check.cpp"
+        cpp.write_text(CPP, encoding="utf-8")
+        exe = work / "check.exe"
+        flags=[cxx,"-std=c++17","-O2","-DNOMINMAX","-I",include,"-I",str(work),"-I",str(Path(__file__).parent)]
+        if sndfile:
+            flags += ["-DTEST_LOADER"]
+            if os.name=="nt":
+                if not codec_include: raise ValueError("En-tête libsndfile explicite requis sous Windows")
+                flags += ["-I",codec_include]
+        subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
+        env=dict(os.environ)
+        if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
+        subprocess.run([str(exe)],check=True,env=env,cwd=work)
+
+
+CPP = r'''#include <faust/gui/Soundfile.h>
+#include <faust/dsp/dsp.h>
+#include <faust/gui/MapUI.h>
+#include <faust/gui/meta.h>
+#include <memory>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include "Graph.h"
+using Reader=d0;
+#ifdef TEST_LOADER
+#include "FileLoader.h"
+#endif
+struct PlayerUI : MapUI {
+    Soundfile** file = nullptr;
+    void addSoundfile(const char*, const char*, Soundfile** zone) override { file=zone; }
+};
+void check(bool pass, const char* text) {
+    if (!pass) { std::fprintf(stderr,"FAIL %s\n",text); std::exit(1); }
+}
+struct Test {
+    Reader reader;
+    PlayerUI ui;
+    std::unique_ptr<Soundfile> sound;
+    float a[64]{}, b[64]{}, x[64]{}, y[64]{};
+    float* in[2]{a,b}; float* out[2]{x,y};
+    Test(int length, int rate=48000) {
+        std::vector<double> left(length),right(length);
+        for (int i=0;i<length;++i) { left[i]=double(i%1024)/2048;right[i]=-left[i]; }
+        sound.reset(createSoundfileFromParts<double>({{{left.data(),right.data()},length,rate}}));
+        reader.init(48000);reader.buildUserInterface(&ui);*ui.file=sound.get();
+    }
+    void set(const char* key,float value) { auto z=ui.getParamZone(key);check(z,key);*z=value; }
+    float get(const char* key) { return *ui.getParamZone(key); }
+    void run(int n=64) { reader.compute(n,in,out); }
+    void seek(float seconds) { set("seek",seconds);set("seekSerial",get("seekSerial")+1); }
+};
+int main() {
+    Test t(4096);
+    check(t.reader.getNumInputs()==2 && t.reader.getNumOutputs()==2,"source/insert width");
+    for (int n=0;n<64;++n) {t.a[n]=.25f;t.b[n]=-.125f;}
+    t.run();check(t.x[63]==.25f && t.y[63]==-.125f,"no file passes insert input");
+    t.set("ready",1);t.set("playing",1);
+    for(int k=0;k<9;++k)t.run();
+    check(std::abs(t.x[0]-512.f/2048)<1e-6 && t.y[0]==-t.x[0],"PCM and replace after 10ms fade");
+    t.set("playing",0);for(int k=0;k<9;++k)t.run();
+    check(t.x[63]==.25f && t.y[63]==-.125f,"pause passes insert after fade");
+    float at=t.get("position");t.run();check(t.get("position")==at,"pause freezes Faust cursor");
+    t.seek(100.f/48000);t.run();check(std::abs(t.get("position")-100.f/48000)<1e-7,"paused seek");
+    t.set("playing",1);t.set("replace",0);t.set("level",.5f);
+    for(int k=0;k<9;++k)t.run();
+    check(std::abs(t.x[0]-(.25f+.5f*613.f/2048))<1e-5,"insert adds level-scaled file");
+    t.set("loop",1);t.seek(4090.f/48000);t.run();
+    check(std::abs(t.x[6]-.25f)<1e-5 && std::abs(t.x[7]-(.25f+.5f/2048))<1e-5,"loop wraps without missing frame");
+    t.set("loop",0);t.seek(4090.f/48000);t.run();
+    check(t.get("ended")==1 && t.get("active")==0,"natural end stops Faust output");
+    check(t.x[63]==.25f,"end must not repeat the last PCM sample");
+    t.set("loop",1);t.run();
+    check(t.get("ended")==1 && t.get("active")==0,"loop toggle does not restart a finished track");
+    t.seek(0);t.run();check(t.get("ended")==0,"explicit seek clears the Faust end latch");
+    Test loopOff(1024);loopOff.set("ready",1);loopOff.set("playing",1);loopOff.set("loop",1);
+    for(int k=0;k<20;++k)loopOff.run();
+    loopOff.set("loop",0);loopOff.run();
+    check(loopOff.get("ended")==0,"disabling loop finishes its current iteration");
+    check(loopOff.x[0]==256.f/2048,"loop-off keeps reading current PCM, not the last frame");
+    for(int k=0;k<13;++k)loopOff.run();
+    check(loopOff.get("ended")==1,"disabled loop stops at the next file boundary");
+    // Same processor split into unequal callbacks: transitions/cursor cannot depend on callback size.
+    Test full(8192),split(8192);
+    for(auto p:{&full,&split}) {p->set("ready",1);p->set("playing",1);}
+    for(int k=0;k<20;++k) {
+        full.run();float expected[64];std::copy_n(full.x,64,expected);
+        split.run(17);for(int n=0;n<17;++n)check(split.x[n]==expected[n],"17-frame split");
+        split.run(47);for(int n=0;n<47;++n)check(split.x[n]==expected[n+17],"47-frame split");
+    }
+    Test rate(8192,44100);rate.set("ready",1);rate.set("playing",1);
+    for(int k=0;k<10;++k)rate.run();
+    check(std::abs(rate.x[0]-(576.*44100/48000)/2048)<1e-6,"file sample-rate cubic interpolation");
+    // Actual soundfile beyond float's exact-integer range; seek reaches different adjacent PCM frames.
+    Test longFile((1<<24)+2048);longFile.set("ready",1);longFile.set("playing",1);
+    for(int k=0;k<8;++k)longFile.run();
+    longFile.seek(float(((1<<24)+128)/48000.));longFile.run();
+    for(int n=1;n<64;++n) check(std::abs((longFile.x[n]-longFile.x[n-1])-1.f/2048)<1e-6,"long-file adjacent frames");
+    graph::Values values;graph::FileResources resources;graph::Executor executor(values,48000,&resources);
+    std::vector<double> first(1024,.5),second(1024,-.25);
+    graph::FileChange initial(0);
+    initial.resource.reset(createSoundfileFromParts<double>({{{first.data(),first.data()},1024,48000}}));
+    resources.requested[0]=&initial;resources.begin(values);
+    float a[64]{},b[64]{},*out[]={a,b};
+    executor.process(nullptr,out,2,64);resources.end();
+    check(resources.finished[0].exchange(nullptr)==&initial,"file applied after a real executor block");
+    values.at(graph::Values::find(0,"playing"))=1;
+    for(int k=0;k<9;++k)executor.process(nullptr,out,2,64);
+    check(a[63]==.5f,"loaded file rendered through graph");
+    graph::FileChange replacement(0);
+    replacement.resource.reset(createSoundfileFromParts<double>({{{second.data(),second.data()},1024,48000}}));
+    resources.requested[0]=&replacement;resources.begin(values);
+    executor.process(nullptr,out,2,64);resources.end();
+    check(a[63]==0 && b[63]==0,"paused replacement cannot inherit previous playback envelope");
+    check(resources.finished[0].exchange(nullptr)==&replacement,"old resource may retire only after the block");
+    initial.resource.reset(); // control-side reclamation after the callback no longer borrows it
+#ifdef TEST_LOADER
+    std::unique_ptr<dsp> preparation(makeFilePreparation());
+    check(bool(preparation),"canonical preparation factory");
+    for (int format:{SF_FORMAT_WAV,SF_FORMAT_AIFF,SF_FORMAT_FLAC}) {
+        SF_INFO info{};info.channels=4;info.samplerate=44100;info.format=format|SF_FORMAT_PCM_24;
+        auto file=sf_open("fixture.audio",SFM_WRITE,&info);check(file,"write codec fixture");
+        float input[4*32];for(int i=0;i<32;++i)for(int c=0;c<4;++c)input[4*i+c]=.125f*(c+1);
+        check(sf_writef_float(file,input,32)==32,"write fixture frames");check(sf_close(file)==0,"close fixture");
+        auto folded=loadFileResource("fixture.audio",2,*preparation);
+        auto planes=static_cast<double**>(folded->fBuffers);
+        check(folded->fChannels==2 && folded->fSR[0]==44100 && folded->fIsDouble,"official double Soundfile shape");
+        check(planes[0][31]==.25 && planes[1][31]==.375,"multichannel sum/gain is actual compiled Faust");
+    }
+    SF_INFO mono{};mono.channels=1;mono.samplerate=48000;mono.format=SF_FORMAT_WAV|SF_FORMAT_PCM_16;
+    auto file=sf_open("mono.wav",SFM_WRITE,&mono);float constant[32];std::fill_n(constant,32,.125f);
+    check(sf_writef_float(file,constant,32)==32 && sf_close(file)==0,"write mono");
+    auto duplicate=loadFileResource("mono.wav",2,*preparation);
+    auto planes=static_cast<double**>(duplicate->fBuffers);
+    check(planes[0][31]==.125 && planes[1][31]==.125,"mono duplication");
+    bool refused=false;
+    try {loadFileResource("missing.wav",2,*preparation);} catch(const std::exception&) {refused=true;}
+    check(refused,"unreadable file must fail, never default silence");
+    auto corrupt=std::fopen("corrupt.wav","wb");std::fputs("not an audio file",corrupt);std::fclose(corrupt);
+    refused=false;try {loadFileResource("corrupt.wav",2,*preparation);} catch(const std::exception&) {refused=true;}
+    check(refused,"corrupt file must fail");
+    std::puts("libsndfile WAV/AIFF/FLAC, mono/fold and explicit load errors PASS");
+#endif
+    std::puts("Faust reader: PCM, source/insert, pause, seek, loop/end, callback segmentation, rate, long file PASS");
+}
+'''
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

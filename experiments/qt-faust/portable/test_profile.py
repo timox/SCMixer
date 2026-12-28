@@ -402,6 +402,13 @@ class ProfileTest(unittest.TestCase):
         result = narrow(lane(step(1), dict(kind="laneMeter", bus=1), step(2)))
         self.assertEqual([(d["name"], d["width"]) for d in result["defs"]], [("mx_mix_8", 8), ("mx_variant_a_b_2", 2)])
         self.assertEqual([op["def"] for op in result["lanes"][0]["ops"] if "def" in op], [1, 1, 0])
+        file_graph=lane(step(1),step(2))
+        file_graph["defs"] += [dict(name="scmixer.file-player.8",width=8),dict(name="scmixer.file-preparation",width=1)]
+        file_graph["lanes"][0]["ops"].insert(0,dict(kind="laneFile",bus=0,**{"def":2}))
+        pruned=narrow(file_graph)
+        self.assertIn("scmixer.file-preparation",[d["name"] for d in pruned["defs"]])
+        for op in pruned["lanes"][0]["ops"]:
+            if op["kind"]=="laneFile":self.assertEqual(pruned["defs"][op["def"]]["name"],"scmixer.file-player.8")
         # Every channel of the sum is heard, or a band carries them all: nothing changes.
         for graph in (lane(step(1), step(2), last=None), lane(step(1), step(2), last=0), lane(step(1), step(2), last=-1)):
             before = copy.deepcopy(graph)

@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SCMixer file source/insert. Compile this definition with -double: soundfile
+// indices must stay exact beyond 2^24 frames. The host binds a double Soundfile,
+// decoded/folded to N channels outside the audio callback. No host read cursor.
+import("stdfaust.lib");
+
+player(N) = si.bus(N) <: si.bus(N), samples : ro.interleave(N, 2) : par(i,N,mix)
+with {
+    track = soundfile("file", N);
+    length = max(1, so.super.length(track, 0));
+    rate = so.super.srate(track, 0);
+    ready = hslider("ready", 0, 0, 1, 1);
+    playing = hslider("playing", 0, 0, 1, 1);
+    loop = hslider("loop", 0, 0, 1, 1);
+    replace = hslider("replace", 1, 0, 1, 1);
+    level = hslider("level", 1, 0, 1000000, 0.0001);
+    seek = hslider("seek", 0, 0, 1e12, 0.000001);
+    seekSerial = hslider("seekSerial", 0, 0, 16777216, 1);
+    reset = (ba.time == 0) | (ready != ready') | (seekSerial != seekSerial');
+    elapsed = it.raise(reset, playing * ready * rate / ma.SR, length);
+    absolute = seek * rate + elapsed;
+    // Disabling Loop finishes the current iteration, including after several
+    // turns. A seek/load starts a new file-relative iteration.
+    cycle = select2(reset, floor(absolute/length), 0) : ba.sAndH(loop | reset);
+    atEnd = (absolute >= (cycle+1)*length) & (loop == 0);
+    // End remains a Faust transport state until an explicit seek/load. Merely
+    // enabling Loop must not restart a track that has already finished.
+    ended = atEnd : ba.sAndH(atEnd | reset);
+    active = ready * playing * (1-ended);
+    run = active : ba.line(int(0.01 * ma.SR));
+    position = select2(ended, ma.modulo(absolute, length), length);
+    // Cubic interpolation and soundfile access are the official Faust primitives.
+    // Wrap interpolation neighbours only in loop mode; otherwise clamp at the ends.
+    index(n) = int(select2(loop, max(0,min(n,length-1)), ma.modulo(n,length)));
+    gen(n) = (0,index(n)) : track : si.block(2), si.bus(N);
+    samples = it.interpolator_cubic(gen, it.make_idv(position));
+    mix(input,file) = input * (1-replace*run) + file*level*run*(1-ended)
+        : attach(_, position/rate : hbargraph("position",0,1e12))
+        : attach(_, active : hbargraph("active",0,1))
+        : attach(_, ended*ready : hbargraph("ended",0,1));
+};

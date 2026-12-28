@@ -86,6 +86,43 @@ jobs:
       verify_audio: true
       benchmark_audio: true
 
+  faust-file-linux:
+    name: Lecteur FAUST (Linux, PCM et codecs)
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.portable == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: grame-cncm/faust
+          ref: ba7873735a7168ae2a7492f3a75312c6cbccd917
+          path: faust-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances et compilateur officiel épinglé
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsndfile1-dev libmicrohttpd-dev
+          npm ci --no-audit --no-fund --prefix engine
+          git -C faust-source submodule update --init libraries
+          make -C faust-source/build cmake BACKENDS=regular.cmake TARGETS=regular.cmake
+          make -C faust-source/build -j2
+          mkdir -p "$RUNNER_TEMP/faust-layout/include" "$RUNNER_TEMP/faust-layout/share"
+          cp -a faust-source/architecture/faust "$RUNNER_TEMP/faust-layout/include/"
+          cp -a faust-source/libraries "$RUNNER_TEMP/faust-layout/share/faust"
+      - name: Même lecteur et même pipeline natif que Windows
+        run: |
+          python -B experiments/qt-faust/portable/test_file_player.py "$PWD/faust-source/build/bin/faust" "$RUNNER_TEMP/faust-layout/include" g++ -lsndfile
+
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)
     needs: changes
