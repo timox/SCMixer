@@ -28046,7 +28046,7 @@
               "unit": "dB"
             }
           ],
-          "summary": "DSP Faust natif · LowEnd/LowEnd.dsp · Fonctions LFO uniquement si la modulation est configurée.",
+          "summary": "DSP Faust natif · LowEnd/LowEnd.dsp · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.",
           "parameters": [
             {
               "name": "crossover",
@@ -28165,7 +28165,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour crossover : profondeur signée : /Low_End/modDepth_crossover",
+                  "impact": "Si modulation configurée pour crossover : profondeur signée : /Low_End/modDepth_crossover",
                   "controls": [
                     "modDepth_crossover"
                   ]
@@ -28202,7 +28202,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour crossover : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour crossover : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour crossover : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour crossover : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28213,7 +28230,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour crossover : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour crossover : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "crossover",
                     "modDepth_crossover"
@@ -28233,7 +28250,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour crossover : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour crossover : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "crossover",
                     "modDepth_crossover"
@@ -28290,7 +28307,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorAttack : profondeur signée : /Low_End/modDepth_detectorAttack",
+                  "impact": "Si modulation configurée pour detectorAttack : profondeur signée : /Low_End/modDepth_detectorAttack",
                   "controls": [
                     "modDepth_detectorAttack"
                   ]
@@ -28327,7 +28344,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour detectorAttack : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour detectorAttack : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour detectorAttack : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour detectorAttack : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28338,7 +28372,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorAttack : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour detectorAttack : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "detectorAttack",
                     "modDepth_detectorAttack"
@@ -28358,7 +28392,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorAttack : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour detectorAttack : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "detectorAttack",
                     "modDepth_detectorAttack"
@@ -28415,7 +28449,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorRelease : profondeur signée : /Low_End/modDepth_detectorRelease",
+                  "impact": "Si modulation configurée pour detectorRelease : profondeur signée : /Low_End/modDepth_detectorRelease",
                   "controls": [
                     "modDepth_detectorRelease"
                   ]
@@ -28452,7 +28486,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour detectorRelease : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour detectorRelease : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour detectorRelease : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour detectorRelease : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28463,7 +28514,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorRelease : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour detectorRelease : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "detectorRelease",
                     "modDepth_detectorRelease"
@@ -28483,7 +28534,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour detectorRelease : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour detectorRelease : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "detectorRelease",
                     "modDepth_detectorRelease"
@@ -28540,7 +28591,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour mix : profondeur signée : /Low_End/modDepth_mix",
+                  "impact": "Si modulation configurée pour mix : profondeur signée : /Low_End/modDepth_mix",
                   "controls": [
                     "modDepth_mix"
                   ]
@@ -28577,7 +28628,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour mix : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour mix : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour mix : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour mix : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28588,7 +28656,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour mix : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour mix : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "mix",
                     "modDepth_mix"
@@ -28608,7 +28676,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour mix : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour mix : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "mix",
                     "modDepth_mix"
@@ -28665,7 +28733,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour punch : profondeur signée : /Low_End/modDepth_punch",
+                  "impact": "Si modulation configurée pour punch : profondeur signée : /Low_End/modDepth_punch",
                   "controls": [
                     "modDepth_punch"
                   ]
@@ -28702,7 +28770,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour punch : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour punch : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour punch : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour punch : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28713,7 +28798,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour punch : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour punch : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "punch",
                     "modDepth_punch"
@@ -28733,7 +28818,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour punch : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour punch : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "punch",
                     "modDepth_punch"
@@ -28790,7 +28875,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour ratio : profondeur signée : /Low_End/modDepth_ratio",
+                  "impact": "Si modulation configurée pour ratio : profondeur signée : /Low_End/modDepth_ratio",
                   "controls": [
                     "modDepth_ratio"
                   ]
@@ -28827,7 +28912,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour ratio : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour ratio : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour ratio : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour ratio : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28838,7 +28940,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour ratio : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour ratio : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "ratio",
                     "modDepth_ratio"
@@ -28858,7 +28960,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour ratio : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour ratio : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "ratio",
                     "modDepth_ratio"
@@ -28915,7 +29017,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour sustain : profondeur signée : /Low_End/modDepth_sustain",
+                  "impact": "Si modulation configurée pour sustain : profondeur signée : /Low_End/modDepth_sustain",
                   "controls": [
                     "modDepth_sustain"
                   ]
@@ -28952,7 +29054,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour sustain : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour sustain : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour sustain : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour sustain : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -28963,7 +29082,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour sustain : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour sustain : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "sustain",
                     "modDepth_sustain"
@@ -28983,7 +29102,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour sustain : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour sustain : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "sustain",
                     "modDepth_sustain"
@@ -29040,7 +29159,7 @@
                 {
                   "name": "label",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour threshold : profondeur signée : /Low_End/modDepth_threshold",
+                  "impact": "Si modulation configurée pour threshold : profondeur signée : /Low_End/modDepth_threshold",
                   "controls": [
                     "modDepth_threshold"
                   ]
@@ -29077,7 +29196,24 @@
                 {
                   "name": "freq",
                   "access": "fixed",
-                  "impact": "Si LFO configuré pour threshold : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "impact": "Si LFO choisi pour threshold : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "parameters": [
+                {
+                  "name": "att",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour threshold : attaque choisie en ms, convertie en secondes.",
+                  "controls": []
+                },
+                {
+                  "name": "rel",
+                  "access": "fixed",
+                  "impact": "Si enveloppe auxiliaire choisie pour threshold : relâchement choisi en ms, converti en secondes.",
                   "controls": []
                 }
               ]
@@ -29088,7 +29224,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour threshold : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour threshold : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "threshold",
                     "modDepth_threshold"
@@ -29108,7 +29244,7 @@
                 {
                   "name": "x",
                   "access": "direct",
-                  "impact": "Si LFO configuré pour threshold : valeur de base + profondeur × sinus.",
+                  "impact": "Si modulation configurée pour threshold : valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).",
                   "controls": [
                     "threshold",
                     "modDepth_threshold"
@@ -29139,6 +29275,14 @@
               "name": "os.osc",
               "arguments": [
                 "freq"
+              ],
+              "doc": null
+            },
+            {
+              "name": "an.amp_follower_ar",
+              "arguments": [
+                "att",
+                "rel"
               ],
               "doc": null
             },

@@ -382,17 +382,18 @@ import { hostModel } from './engine/src/session/host-model.js';
 import { portableModel } from './engine/src/session/portable.js';
 import { nativeFaustEffect } from './engine/src/contract/faust-dsp.js';
 const m=(parameter,rateHz,depth)=>({source:'lfo',parameter,rateHz,depth});
+const e=(parameter,attackMs,releaseMs,depth)=>({source:"envelope",parameter,attackMs,releaseMs,depth});
 const effects=[
- {id:'faust.lowend',modulation:[m('mix',2,80),m('punch',3,-10)]},
- {id:'faust.lowend',modulation:[m('punch',3,2),m('mix',2,0)]},
+ {id:'faust.lowend',modulation:[e('mix',10,100,80),e('punch',30,200,-10),m('threshold',2,2)]},
+ {id:'faust.lowend',modulation:[m('threshold',2,0),e('punch',30,200,2),e('mix',10,100,0)]},
  {id:'scvst.acid01',modulation:[m('niveau',2,.2)]},
- {id:'scvst.acid17',modulation:[m('niveau',2,.2)]}
+ {id:'scvst.acid17',modulation:[e('niveau',10,100,.2)]}
 ];
 const {graph}=portableModel({content:hostModel(2,effects)});
 const {graph: original}=portableModel({content:hostModel(2,effects.map(e=>e.id))});
 // The sample oracle uses each original parameter's canonical domain.
 const bounds = [['faust.lowend','mix'], ['faust.lowend','punch'],
-                ['scvst.acid01','niveau'], ['scvst.acid17','niveau']].map(([id,key]) => {
+                ['faust.lowend','threshold'], ['scvst.acid01','niveau'], ['scvst.acid17','niveau']].map(([id,key]) => {
   const {min,max}=nativeFaustEffect(id).descriptor.parameters.find(p=>p.id===key);
   return [min,max];
 });
@@ -410,14 +411,14 @@ console.log(JSON.stringify({graph, original:original.defs, bounds}));
         # Original classes are reference-only. The graph references only the requested modulated classes.
         controls = generate_dsps(graph["defs"] + original, root / "work", out, "not-a-sclang",
                                  tools["faust"], tools["lib"], fc, record=record)
-        assert controls[0].keys() - controls[3].keys() == {"modDepth_mix", "modDepth_punch"}
+        assert controls[0].keys() - controls[3].keys() == {"modDepth_mix", "modDepth_punch", "modDepth_threshold"}
         assert all(controls[i].keys() - controls[i+3].keys() == {"modDepth_niveau"} for i in (1, 2))
         assert record["faust"][2].get("environment") == record["faust"][5].get("environment") == {"FAUST_OPT": "FAUST_SIG_NO_NORM"}
         assert not any(call.get("environment") for i, call in enumerate(record["faust"]) if i not in (2, 5))
         write_graph_data(graph, controls[:3], out)
-        # The oracle uses the official oscillator, not a local reimplementation.
+        # The oracle uses the official envelope and oscillator, not local reimplementations.
         oscillator = out / "mod-oracle.dsp"
-        oscillator.write_text('import("stdfaust.lib");\nprocess = os.osc(2), os.osc(3);\n', encoding="utf-8")
+        oscillator.write_text('import("stdfaust.lib");\nprocess = _ <: an.amp_follower_ar(0.01,0.1), an.amp_follower_ar(0.03,0.2), (! : os.osc(2));\n', encoding="utf-8")
         subprocess.run([tools["faust"], "-I", tools["lib"], "-single", "-cn", "ModOsc",
                         oscillator, "-o", out / "ModOsc.hpp"], check=True, timeout=60)
         cpp = out / "check.cpp"
@@ -440,13 +441,22 @@ int main() {
         std::array<MapUI,4> ui;
         osc.init(sr);
         for(int i=0;i<4;i++){refs[i]->init(sr); refs[i]->buildUserInterface(&ui[i]);}
-        double maxerr=0,part=0,energy=0,elapsed=0;
+        double maxerr=0,part=0,energy=0,elapsed=0,envMax=0,releaseStart=0,releaseEnd=0;
         for(int block=0;block<1500;block++){
-            float input[2][64],x[2][64],y[2][64],lfo[2][64],m[2],n[2];
-            float *in[]={input[0],input[1]}, *out[]={x[0],x[1]}, *mod[]={lfo[0],lfo[1]};
-            osc.compute(64,nullptr,mod);
+            float input[3][64],x[2][64],y[2][64],cv[3][64],m[2],n[2];
+            const bool aux=block>=300 && block<1000;
+            float *in[]={input[0],input[1],aux?input[2]:nullptr}, *out[]={x[0],x[1]}, *mod[]={cv[0],cv[1],cv[2]};
             float tr[]={block<750?140.f:170.f, float(block%375)/375.f, 1.f};
-            for(int j=0;j<64;j++){input[0][j]=.2f*std::sin((block*64+j)*.0109f);input[1][j]=.15f*std::cos((block*64+j)*.0166f);}
+            for(int j=0;j<64;j++){
+                const auto t=block*64+j;
+                input[0][j]=.2f*std::sin(t*.0109f);
+                input[1][j]=.15f*std::cos(t*.0166f);
+                input[2][j]=aux?float(.9*std::sin(t*.0159)*(block%200<100?1:.1)):0.f;
+            }
+            float *key[]={input[2]};
+            osc.compute(64,key,mod);
+            if(block==1000) releaseStart=cv[0][63];
+            if(block==1499) releaseEnd=cv[0][63];
             if(block==300 || block==900){
                 for(auto *v: {&shared,&otherValues}) {
                     v->at(graph::Values::find(0,"modDepth_mix"))=block==300?-40.f:0.f;
@@ -460,7 +470,7 @@ int main() {
             elapsed+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-time).count();
             int offset=0;
             for(int count: {17,1,29,17}){
-                float* si[]={input[0]+offset,input[1]+offset},*so[]={y[0]+offset,y[1]+offset};
+                float* si[]={input[0]+offset,input[1]+offset,aux?input[2]+offset:nullptr},*so[]={y[0]+offset,y[1]+offset};
                 if(!parts.process(si,so,2,count,tr)) return 2;
                 offset+=count;
             }
@@ -478,11 +488,15 @@ int main() {
                 return std::clamp(shared[graph::Values::find(i,key)] + shared[graph::Values::find(i,depth)] * v,range[0],range[1]);
             };
             for(int j=0;j<64;j++){
-                *ui[0].getParamZone("mix")=effective(0,"mix","modDepth_mix",lfo[0][j],bounds[0]);
-                *ui[0].getParamZone("punch")=effective(0,"punch","modDepth_punch",lfo[1][j],bounds[1]);
-                *ui[1].getParamZone("mix")=effective(1,"mix","modDepth_mix",lfo[0][j],bounds[0]);
-                *ui[1].getParamZone("punch")=effective(1,"punch","modDepth_punch",lfo[1][j],bounds[1]);
-                for(int i=2;i<4;i++) *ui[i].getParamZone("niveau")=effective(i,"niveau","modDepth_niveau",lfo[0][j],bounds[i]);
+                for(int i=0;i<2;i++){
+                    *ui[i].getParamZone("mix")=effective(i,"mix","modDepth_mix",cv[0][j],bounds[0]);
+                    *ui[i].getParamZone("punch")=effective(i,"punch","modDepth_punch",cv[1][j],bounds[1]);
+                    *ui[i].getParamZone("threshold")=effective(i,"threshold","modDepth_threshold",cv[2][j],bounds[2]);
+                }
+                *ui[2].getParamZone("niveau")=effective(2,"niveau","modDepth_niveau",cv[2][j],bounds[3]);
+                *ui[3].getParamZone("niveau")=effective(3,"niveau","modDepth_niveau",cv[0][j],bounds[4]);
+                if(block<300 && (cv[0][j]!=0 || cv[1][j]!=0))return 6;
+                envMax=std::max(envMax,double(cv[0][j]));
                 m[0]=input[0][j];m[1]=input[1][j];
                 float* from[]={m,m+1}, *to[]={n,n+1};
                 for(auto &ref:refs){ref->compute(1,from,to);for(int k=0;k<2;k++)m[k]+=(n[k]-m[k]);}
@@ -494,8 +508,8 @@ int main() {
                 }
             }
         }
-        printf("%d Hz graph vs original sample oracle %.9g, partitions %.9g, energy %.9g, mean %.3f us/block\n",sr,maxerr,part,energy,elapsed/1500);
-        if(maxerr>1e-5||part!=0||energy<=0)return 5;
+        printf("%d Hz graph vs original sample oracle %.9g, partitions %.9g, energy %.9g, env max %.9g, release %.9g -> %.9g, mean %.3f us/block\n",sr,maxerr,part,energy,envMax,releaseStart,releaseEnd,elapsed/1500);
+        if(maxerr>1e-5||part!=0||energy<=0||envMax<=0||releaseStart<=0||releaseEnd>=releaseStart)return 5;
     }
 }
 '''.replace("BOUNDS", bounds), encoding="utf-8")
