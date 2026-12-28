@@ -28,7 +28,7 @@ with {
     ended = atEnd : ba.sAndH(atEnd | reset);
     active = ready * playing * (1-ended);
     run = active : ba.line(int(0.01 * ma.SR));
-    position = select2(loop, min(absolute, length), ma.modulo(absolute, length));
+    position = select2(ended, ma.modulo(absolute, length), length);
     // Cubic interpolation and soundfile access are the official Faust primitives.
     // Wrap interpolation neighbours only in loop mode; otherwise clamp at the ends.
     index(n) = int(select2(loop, max(0,min(n,length-1)), ma.modulo(n,length)));

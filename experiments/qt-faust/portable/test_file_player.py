@@ -108,6 +108,7 @@ int main() {
     for(int k=0;k<20;++k)loopOff.run();
     loopOff.set("loop",0);loopOff.run();
     check(loopOff.get("ended")==0,"disabling loop finishes its current iteration");
+    check(loopOff.x[0]==256.f/2048,"loop-off keeps reading current PCM, not the last frame");
     for(int k=0;k<13;++k)loopOff.run();
     check(loopOff.get("ended")==1,"disabled loop stops at the next file boundary");
     // Same processor split into unequal callbacks: transitions/cursor cannot depend on callback size.
