@@ -45,10 +45,9 @@ def build_tables(graph, def_controls, points=()):
     host_lane = -1
 
     def external_modulation(op):
-        return "def" in op and any(
-            m["source"] == "envelope"
-            for m in graph["defs"][op["def"]].get("faust", {}).get("modulation", [])
-        )
+        definition = graph["defs"][op["def"]] if "def" in op else None
+        faust = definition.get("faust") if isinstance(definition, dict) else None
+        return isinstance(faust, dict) and any(m["source"] == "envelope" for m in faust.get("modulation", []))
 
     if host is not None:
         if len(lanes) != 1 or lanes[0]["kind"] != "source":
