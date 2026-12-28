@@ -254,7 +254,12 @@ const sourceFilePath = z
     (p) => LANE_FILE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext)),
     'Fichier WAV, AIFF ou FLAC attendu (le MP3 n’est pas pris en charge).',
   );
-export const SourceFile = z.strictObject({ path: sourceFilePath, playing: z.boolean(), loop: z.boolean() });
+export const SourceFile = z.strictObject({
+  path: sourceFilePath,
+  playing: z.boolean(),
+  loop: z.boolean(),
+  link: z.boolean().optional(),
+});
 export const SOURCE_FILE_WIDTHS = [1, 2];
 export const SourcePatch = z
   .strictObject({

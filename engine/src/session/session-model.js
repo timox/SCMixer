@@ -131,7 +131,12 @@ export function addSource(session, input, capacity) {
         nextInputSeq: 1,
         width: data.width ?? 2,
         // La lecture démarre à la demande : une source fichier naît en pause.
-        file: { path: data.file.path, playing: false, loop: data.file.loop ?? true },
+        file: {
+          path: data.file.path,
+          playing: false,
+          loop: data.file.loop ?? true,
+          ...(data.file.link && { link: true }),
+        },
       }
     : assignInputs(identity, data.inputs ?? contiguousInputs(data.firstChannel, data.width));
   if (source.file) checkLaneFile(source.file.path);

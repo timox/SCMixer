@@ -1,4 +1,16 @@
-# Lecteur Link Audio — branche dépendante de la PR294
+# Lecteur Link Audio — composant commun et intégration Studio
+
+## Intégration Studio · PR #321
+
+Référence de reprise : `e7f83d87`, base `main@0b8bf50a`. La bibliothèque propose une brique liée à une source fichier Link préexistante. `MixerSurface::fileWidget` possède l’unique lecteur réutilisé dans la tranche ou la page. `FaustFiles` transmet les commandes par le handoff de ressources existant ; les observations Link ne dépendent pas de l’identité d’un fichier chargé. Le choix de couloir conserve l’élément existant. Les contrôles de grille et la fiche API proviennent de `file-player.js` et du même DSP FAUST.
+
+Le manifeste `link-file-dependencies.json`, préparé par `link_sources.py`, fixe les sources et licences pour le générateur et les qualifications Windows/Linux. Le Builder n’en conserve pas une seconde copie. L’ABI `createAudioFramesV4` transmet le timestamp du callback et le décalage de chaque sous-bloc ; aucun temps DAC n’est déduit.
+
+L’export témoin est produit par `node engine/tools/export-portable-link.mjs <fichier> --compact` via les routes et révisions réelles. Il combine lecteur simple et Link sans exporter de chemin musical utilisateur. Le test Qt couvre ajout depuis la bibliothèque, lecteur unique et resélection du couloir. Le `--test` de l’artefact Link exerce les commandes réversibles avant chargement, le chargement PCM synthétique par `FaustFiles`, la factory réelle et le transport partagé. Les tests de grille, gel et refus Leader restent dans le banc commun, sans duplication dans le Builder.
+
+Qualification en cours sur la PR et sur le ZIP extrait par SCMixer-Builder #23 ; aucun succès matériel, réseau de bout en bout, xrun ou calibration DAC n’est revendiqué. Aucun test local redondant avec la CI n’a été exécuté. [Parcours utilisateur](../lecteur-link-studio.md).
+
+## Historique du composant
 
 Socle : bibliothèque FAUST unique, extrait `fileSignal(N)` avant mix. `player(N)` garde son API et son unique curseur. Le flux fichier seul entre dans Signalsmith ; aucun dry n’y entre.
 

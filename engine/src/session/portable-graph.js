@@ -1,6 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { filePlayerDefinition, filePreparationDefinition, portableFilePlayer } from '../contract/file-player.js';
+import {
+  filePlayerDefinition,
+  filePreparationDefinition,
+  portableFilePlayer,
+  filePlayerGridFields,
+} from '../contract/file-player.js';
 import { nativeFaustEffect, nativeFaustFields, modulatedNativeFaust } from '../contract/faust-dsp.js';
 import { portableLaneProgram } from '../sc/lane-splitters.js';
 import { buildVariant } from '../sc/variant-code.js';
@@ -47,7 +52,15 @@ let catalog;
 function familyOf(op, variant) {
   catalog ??= buildParameterCatalog();
   if (op.kind === 'laneFile') {
-    if (!op.inserted) return null; // source #file has only its dedicated FilePlayer
+    if (!op.inserted) {
+      if (!op.faust?.id.startsWith('scmixer.file-source.')) return null;
+      return {
+        id: 'fileLink',
+        label: 'Lecteur Link Audio',
+        sheet: { scope: 'lane', stage: 'fileLink' },
+        fields: filePlayerGridFields(),
+      };
+    }
     const entry = catalog.internalSynthDefs['mx_laneFile_{width}'];
     return {
       id: 'laneFile',
@@ -345,13 +358,19 @@ export function portableGraph(session) {
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
       if (op.kind === 'laneFile') {
-        const reader = filePlayerDefinition(width);
+        const linked = !op.inserted && session.sources.find((source) => op.id === source.id + '#file')?.file?.link;
+        const reader = filePlayerDefinition(width, linked ? 'source' : 'player');
         const preparation = filePreparationDefinition();
         useDef(preparation.id, {}, 1, undefined, {
           id: preparation.id,
           sourceSha256: preparation.descriptor.sourceSha256,
         });
         op.faust = { id: reader.id, sourceSha256: reader.descriptor.sourceSha256 };
+        if (linked) {
+          delete args.replace;
+          delete args.level;
+          for (const p of reader.descriptor.parameters) if (p.id.startsWith('grid')) args[p.id] = p.default;
+        }
       }
       const name = op.faust?.id ?? synthDefName(op, width);
       for (const [key, value] of Object.entries(args)) if (typeof value === 'boolean') args[key] = Number(value);
@@ -407,7 +426,7 @@ export function portableGraph(session) {
     if (lane.kind === 'source') {
       const source = session.sources.find((s) => s.id === lane.sourceId);
       // Une source fichier n'a pas d'entrée physique. Le fichier se choisit dans le portable : son chemin reste sur ce poste.
-      if (source?.file) entry.file = { loop: source.file.loop };
+      if (source?.file) entry.file = { loop: source.file.loop, ...(source.file.link && { link: true }) };
       entry.inputs = source && !source.file ? inputChannels(source) : [];
       // Chaque source du portable a son port d’entrée (DevicePanel) : deux sources ne partagent aucun canal physique.
       const shared = entry.inputs.filter((c) => usedInputs.has(c));

@@ -12,7 +12,7 @@ M = lambda pairs: [{"from": a, "to": b} for a, b in pairs]
 GRAPH = {
     "format": "scmixer.graph.v1",
     "order": ["lane-a", "lane-b", "lane-bus", "lane-master", "lane-cue"],
-    "defs": ["mx_mix", "test_gain"],
+    "defs": [{"name": "mx_mix"}, {"name": "test_gain"}],
     "lanes": [
         dict(id="lane-a", name="A", kind="source", width=2, busCount=0, inputs=[1, 2],
              ops=[dict(kind="input", bus=0, args=dict(mul=1, add=0)),

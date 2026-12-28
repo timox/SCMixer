@@ -1,0 +1,6 @@
+{
+  "stretch": {"repository":"Signalsmith-Audio/signalsmith-stretch","revision":"88061fd4eda56a2353c5d65c74aa3f4ccf76f9da"},
+  "linear": {"repository":"Signalsmith-Audio/linear","revision":"7bb1c8f36794d6980080ce817c91f8da8fe56a66"},
+  "link": {"repository":"Ableton/link","revision":"fd3cc12552995f16dd91109b4122fd02d8594f9f","submodules":true},
+  "timox": {"repository":"timox/TimoxVasio","revision":"d2745a05730a3af45c5838c5bcd469fde376ac3a"}
+}

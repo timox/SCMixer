@@ -106,23 +106,31 @@ struct Driver
                         },
                         message, nullptr};
     static int bytes(long type) { return type == 16 ? 2 : type == 17 ? 3 : 4; }
-    bool process(Audio &audio, float in[][64], float out[][64], int filled, int count)
+    int64_t renderTime() const {
+#if SCMIXER_LINK_FILES
+        return data.link.clock().micros().count();
+#else
+        return 0;
+#endif
+    }
+    bool process(Audio &audio, float in[][64], float out[][64], int filled, int count, int64_t start)
     {
-        const bool published = audio.process(in, out, filled, count);
+        const bool published = audio.process(in, out, filled, count, start);
         if (published)
             SetEvent(event);
         return published;
     }
     void run(int page)
     {
+        const auto start=renderTime();
         for (long offset = 0; offset < frames;) {
             const int count = int(std::min<long>(64 - filled, frames - offset));
-            slice(page, offset, count);
+            slice(page, offset, count,start+int64_t(offset)*1000000/48000);
             filled = (filled + count) % 64;
             offset += count;
         }
     }
-    void slice(int page, long offset, int count)
+    void slice(int page, long offset, int count,int64_t start)
     {
         for (int c = 0; c < ins; c++) {
             if (slot[c] < 0) {
@@ -153,7 +161,7 @@ struct Driver
             received = true;
             SetEvent(event);
         }
-        process(*audio, input, output, filled, count);
+        process(*audio, input, output, filled, count,start);
         for (int c = 0; c < outs; c++) {
             if (slot[ins + c] < 0)
                 continue;
