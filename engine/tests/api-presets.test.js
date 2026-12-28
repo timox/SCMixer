@@ -1795,3 +1795,19 @@ test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transp
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.graph, model.portable);
 });
+
+test('VST3 : LowEnd Boost expose le renfort stéréo dans le studio', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const id = 'faust.lowendboost';
+  const sheet = (await h.call('GET', '/api/parameters')).body.source.lp.scDsp[id];
+  assert.match(sheet.summary, /grave/);
+  const preset = { name: sheet.name, template: 'vst3', effects: [id] };
+  assert.equal((await h.call('POST', '/api/presets', { ...preset, width: 1 })).status, 400);
+  const created = await h.call('POST', '/api/presets', { ...preset, width: 2 });
+  assert.equal(created.status, 201);
+  const model = (await h.call('GET', '/api/models/' + created.body.id)).body;
+  const [op] = model.portable.lanes[0].ops;
+  assert.deepEqual(op.args, { Frequency: 80, Boost: 6, Focus: 1.4 });
+  assert.equal(op.controls.length, 3);
+});

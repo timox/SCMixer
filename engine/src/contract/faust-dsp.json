@@ -2502,6 +2502,56 @@
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
         "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
       }
+    },
+    {
+      "id": "faust.lowendboost",
+      "name": "LowEnd Boost",
+      "category": "EQ",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "77d775301fe2366cef6ebf4367a31f8a0879f97fa1709f7794fed693afe53f5f",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "Boost",
+            "address": "/LowEnd_Boost/Boost",
+            "min": 0,
+            "max": 12,
+            "default": 6,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear",
+            "help": "Gain demandé au centre. À 0 dB le signal reste intact."
+          },
+          {
+            "id": "Focus",
+            "address": "/LowEnd_Boost/Focus",
+            "min": 0.5,
+            "max": 4,
+            "default": 1.4,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear",
+            "help": "Facteur Q. Augmentez pour resserrer la bande autour de la fréquence choisie."
+          },
+          {
+            "id": "Frequency",
+            "address": "/LowEnd_Boost/Frequency",
+            "min": 30,
+            "max": 200,
+            "default": 80,
+            "step": 1,
+            "unit": "Hz",
+            "scale": "log",
+            "help": "Fréquence centrale du renfort des graves."
+          }
+        ]
+      },
+      "sourcePath": "LowEnd Boost",
+      "summary": "Renforce une bande du grave en stéréo. Les crêtes des deux canaux réduisent ensemble le renfort pour préserver la marge disponible.",
+      "source": "declare name \"LowEnd Boost\";\ndeclare description \"Stereo bass bell with linked boost protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,30,200,1) : si.smoo : max(30);\nboost = hslider(\"Boost[unit:dB]\",6,0,12,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\n// The dry path stays at unity. Only the added part of the bell can be reduced.\nadded(x) = (x : fi.svf.bell(freq,q,boost)) - x;\nrequired(x,d) = 1 - min(1,max(0,0.98-abs(x))/max(1e-12,abs(d)));\n// React immediately, hold across bass cycles, then recover slowly.\nprotect = ba.peakholder(int(0.05*ma.SR)) : max ~ *(ba.tau2pole(0.25));\nprocess(l,r) = l + gain*dl, r + gain*dr with {\n    dl = added(l);\n    dr = added(r);\n    gain = 1 - (max(required(l,dl),required(r,dr)) : protect);\n};\n",
+      "profiles": {}
     }
   ]
 }

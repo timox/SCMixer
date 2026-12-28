@@ -142,6 +142,7 @@ export const nativeFaustSheets = Object.fromEntries(
           : [];
       }),
       summary:
+        effect.summary ??
         'DSP Faust natif · ' + effect.sourcePath + ' · Fonctions LFO uniquement si la modulation est configurée.',
       parameters: userParameters(effect).map((p) => ({
         name: p.id,
@@ -150,7 +151,7 @@ export const nativeFaustSheets = Object.fromEntries(
         default: p.default,
         unit: p.unit,
         scale: p.scale,
-        help: p.address,
+        help: p.help ?? p.address,
       })),
       functions: userParameters(effect).flatMap((p) => {
         const base = sliderFunction(p, 'Commande Faust');

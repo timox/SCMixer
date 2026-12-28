@@ -27968,6 +27968,486 @@
           ],
           "code": "({ |signal, boostDb, thresholdDb, peakMs, slowMs, ceilingDb|\n  var x = signal * boostDb.dbamp;\n  var peak = x.asArray.collect({ |c| c.abs }).reduce({ |a,b| a.max(b) });\n  var fast = LagUD.ar(peak, 0, peakMs * 0.001);\n  var slow = LagUD.ar(peak, slowMs * 0.001, slowMs * 0.001);\n  var detector = peak.max(fast).max(slow).max(thresholdDb.dbamp);\n  x * (ceilingDb.dbamp / detector)\n}).value(dry, boostDb, thresholdDb, peakMs, slowMs, ceilingDb)"
         },
+        "faust.lowendboost": {
+          "id": "faust.lowendboost",
+          "variantId": "faust.lowendboost",
+          "name": "LowEnd Boost",
+          "label": "LowEnd Boost",
+          "def": "faust.lowendboost",
+          "category": "EQ",
+          "vst3": true,
+          "engine": "faust",
+          "inputs": 2,
+          "outputs": 2,
+          "profiles": [],
+          "lfoTargets": [
+            {
+              "parameter": "Boost",
+              "depthControl": "modDepth_Boost",
+              "min": -12,
+              "max": 12,
+              "unit": "dB"
+            },
+            {
+              "parameter": "Focus",
+              "depthControl": "modDepth_Focus",
+              "min": -3.5,
+              "max": 3.5,
+              "unit": ""
+            },
+            {
+              "parameter": "Frequency",
+              "depthControl": "modDepth_Frequency",
+              "min": -170,
+              "max": 170,
+              "unit": "Hz"
+            }
+          ],
+          "summary": "Renforce une bande du grave en stéréo. Les crêtes des deux canaux réduisent ensemble le renfort pour préserver la marge disponible.",
+          "parameters": [
+            {
+              "name": "Boost",
+              "min": 0,
+              "max": 12,
+              "default": 6,
+              "unit": "dB",
+              "scale": "linear",
+              "help": "Gain demandé au centre. À 0 dB le signal reste intact."
+            },
+            {
+              "name": "Focus",
+              "min": 0.5,
+              "max": 4,
+              "default": 1.4,
+              "unit": "",
+              "scale": "linear",
+              "help": "Facteur Q. Augmentez pour resserrer la bande autour de la fréquence choisie."
+            },
+            {
+              "name": "Frequency",
+              "min": 30,
+              "max": 200,
+              "default": 80,
+              "unit": "Hz",
+              "scale": "log",
+              "help": "Fréquence centrale du renfort des graves."
+            }
+          ],
+          "functions": [
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost/Boost",
+                  "controls": [
+                    "Boost"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "6",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "12",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Boost : profondeur signée : /LowEnd_Boost/modDepth_Boost",
+                  "controls": [
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-12",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "12",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO configuré pour Boost : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Boost : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Boost",
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "12",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Boost : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Boost",
+                    "modDepth_Boost"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost/Focus",
+                  "controls": [
+                    "Focus"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "1.4",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0.5",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "4",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Focus : profondeur signée : /LowEnd_Boost/modDepth_Focus",
+                  "controls": [
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-3.5",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "3.5",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO configuré pour Focus : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Focus : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Focus",
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "4",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Focus : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Focus",
+                    "modDepth_Focus"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "0.5",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Commande Faust : /LowEnd_Boost/Frequency",
+                  "controls": [
+                    "Frequency"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "80",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "30",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "200",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Frequency : profondeur signée : /LowEnd_Boost/modDepth_Frequency",
+                  "controls": [
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-170",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "170",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "os.osc",
+              "parameters": [
+                {
+                  "name": "freq",
+                  "access": "fixed",
+                  "impact": "Si LFO configuré pour Frequency : fréquence en Hz choisie à la conception ; sinus bipolaire.",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "min",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Frequency : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Frequency",
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "200",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "max",
+              "parameters": [
+                {
+                  "name": "x",
+                  "access": "direct",
+                  "impact": "Si LFO configuré pour Frequency : valeur de base + profondeur × sinus.",
+                  "controls": [
+                    "Frequency",
+                    "modDepth_Frequency"
+                  ]
+                },
+                {
+                  "name": "y",
+                  "access": "fixed",
+                  "impact": "30",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "hslider",
+              "arguments": [
+                "label",
+                "default",
+                "min",
+                "max",
+                "step"
+              ],
+              "doc": null
+            },
+            {
+              "name": "os.osc",
+              "arguments": [
+                "freq"
+              ],
+              "doc": null
+            },
+            {
+              "name": "min",
+              "arguments": [
+                "x",
+                "y"
+              ],
+              "doc": null
+            },
+            {
+              "name": "max",
+              "arguments": [
+                "x",
+                "y"
+              ],
+              "doc": null
+            }
+          ],
+          "code": "declare name \"LowEnd Boost\";\ndeclare description \"Stereo bass bell with linked boost protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,30,200,1) : si.smoo : max(30);\nboost = hslider(\"Boost[unit:dB]\",6,0,12,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\n// The dry path stays at unity. Only the added part of the bell can be reduced.\nadded(x) = (x : fi.svf.bell(freq,q,boost)) - x;\nrequired(x,d) = 1 - min(1,max(0,0.98-abs(x))/max(1e-12,abs(d)));\n// React immediately, hold across bass cycles, then recover slowly.\nprotect = ba.peakholder(int(0.05*ma.SR)) : max ~ *(ba.tau2pole(0.25));\nprocess(l,r) = l + gain*dl, r + gain*dr with {\n    dl = added(l);\n    dr = added(r);\n    gain = 1 - (max(required(l,dl),required(r,dr)) : protect);\n};\n"
+        },
         "faust.lowend": {
           "id": "faust.lowend",
           "variantId": "faust.lowend",
