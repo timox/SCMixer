@@ -513,7 +513,7 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         if(!player || player->property("fileOpId").toString().isEmpty())continue;
         const auto laneId=player->property("fileLaneId").toString();
         const auto opId=player->property("fileOpId").toString();
-        for(const auto &row:hexJson(graphJsonHex)["lanes"].toArray()) {
+        for(const QJsonValue row:hexJson(graphJsonHex)["lanes"].toArray()) {
             if(row["id"]!=laneId)continue;
             const auto ops=row["ops"].toArray();
             for(int i=0;i<ops.size();++i) {
