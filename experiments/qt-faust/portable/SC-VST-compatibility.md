@@ -1206,3 +1206,97 @@ temps réel a été refusée par le système (code 1) ; ce microbenchmark
 sur runner partagé n'établit ni gain global ni garantie temps réel.
 Aucun autre programme ou profil de fabrication n'est qualifié par
 cette mesure.
+
+## Lag.kr — précision d'état et déclenchement de Robot (28/12/2026)
+
+Robot (Acid 06, encore exclu) traduit le contrôle Grain notamment par
+`sc.lag_kr`, puis utilise la fréquence lissée dans `sc.impulse`. Dans le
+traducteur commun épinglé `vanderaalle/faustcollision`, commit
+`df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+`translator/faust/sc.lib` emploie `rec1_kr(lagstep, x, x, dec60k(t))`
+pour `lag_kr`, avec état simple précision. La source officielle
+SuperCollider 3.14.1,
+[`server/plugins/FilterUGens.cpp`, Lag_next_1](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FilterUGens.cpp#L547-L577)
+(blob `6279bed29513cb4e3b6e32252e1b5a2988976a3b`) conserve au contraire
+`m_y1` et `m_b1` en double ; elle calcule la récurrence en double et ne
+convertit la sortie qu'en flottant.
+
+**Isolation.** Même calendrier historique Grain de Robot, 1500 blocs de
+64 à 48 kHz, événements NRT SC 3.13 au milieu des blocs, vraie SynthDef
+`Lag.kr(grain, 0.01)` avec trois voies K2A du résultat, Impulse du résultat,
+Impulse directement contrôlé. Traduction commune, Faust officiel 2.95.5,
+g++ 14.2 -O2, `-single -ftz 2`. La comparaison des cibles K2A aux
+frontières (1499 après l'initialisation) dénombre 66 valeurs différentes,
+écart maximal 0,001953125 ; cinq impulsions décalées d'un échantillon
+(10 frames différentes sur 96 000). La voie Impulse non lissée est
+identique à la référence. En alimentant cette même voie du programme
+traduit avec les cibles Lag réellement lues aux frontières SC (valeurs du
+bloc précédent), les 96 000 échantillons de la voie Impulse sont identiques à
+la voie Lag→Impulse de SC : le défaut observé n'est pas isolé à Impulse.
+
+**Contre-épreuve numérique, pas une solution à intégrer telle quelle.**
+Dans une copie locale du seul fichier amont, remplacer uniquement
+`lag_kr` en réutilisant ses fonctions existantes de double-single
+(`daddfB`, `dmulf`, `dval`) et ses primitives de cadence/initialisation
+et dénormalisation ; ne modifier ni `lag2_kr`, ni `lag3_kr`, ni les autres
+familles. Le candidat conserve le résidu de l'état ; le coefficient
+`dec60k(t)` reste en simple précision. Il n'est donc pas une reproduction
+intégrale du calcul double de SC. Les 1499 cibles et les déclenchements
+du probe deviennent identiques, la voie directe reste identique.
+Le signal K2A entre frontières n'est pas bit-identique : son écart max
+est 0,013671875 avant, 0,015625 après ; l'essai de déclenchement ne
+qualifie pas son interpolation.
+
+**Portée Direct.** Les 17 programmes traduits utilisant ce symbole,
+12 scénarios historiques chacun, 204 comparaisons nouvelles avant/après
+la seule modification amont locale. Même source Faust, SynthDef,
+entrée de référence et calendriers, scores et seuils historiques,
+48 kHz et blocs de 64. Les 204 verdicts baseline concordent avec les
+preuves antérieures une fois l'option officielle de Pixels (#307)
+prise en compte dans les deux versions. Les rendus non terminés dus
+à la pile du renderer offline (8 Mio) ont été effectués avec la pile
+documentée à 256 Mio ; les sorties déjà obtenues ont été conservées.
+Aucun changement des sources Acid ni nouveau rendu des références Acid.
+Toutes les sorties sont finies ; 3 scénarios silencieux de référence
+strictement nuls, 201 autres énergies non nulles.
+
+- 137/204 → 139/204 conformes, aucun verdict dégradé, 76 sorties
+  avant/après bit-identiques.
+- Robot : 10/12 → 12/12. Grain 0,00623548136 → 9,33850193e-7 ;
+  macros conjointes 0,00460252782 → 1,09850510e-6 (seuil historique
+  0,0003). Les autres 10 scénarios passent déjà avant et après.
+- Les neuf DSP du catalogue gardent exactement leurs verdicts
+  (huit 12/12, Corde 11/12) ; aucun autre effet exclu ne change de verdict
+  sur un scénario. Les candidats DelayC/Pluck/ControlDur des précédentes
+  preuves ne sont pas combinés ici.
+
+**Contrôle de portée amont.** Vraie SynthDef `case_Lag_kr` de
+`tests/cases/case_direct.scd` (blob
+`d5eea107ae6ec00abe432f51b8ffe983ac73a92c`), batch officiel : 5 signaux ×
+3 valeurs de Scale, 8 voies, dont le doublement du temps à 1 s.
+Même traduction et architecture C++ officielle, `-single -ftz 2 -inpl`,
+g++ 14.2 -O2. Les 15/15 jobs sont conformes avant et après au seuil
+0,0003 ; pire score sur les huit voies 7,28203910e-6 dans les deux
+versions. Pire score de la seule voie Lag 2,52421279e-6 → 2,45664203e-6 ;
+les scores des sept autres voies sont strictement identiques dans
+chaque job (pas une assertion sur leurs octets). Ce n'est pas la suite
+complète amont, ni une preuve générale à d'autres fréquences.
+
+**Coût bloquant du candidat.** Banc officiel Faust 2.95.5
+`architecture/bench.cpp` avec l'en-tête 48 kHz de #299,
+g++ 14.2 -O3, EPYC 9V74, affinité logique 2, bloc 64, deux passages
+alternés et trois relevés par passage. Robot seul : débit médian à
+contrôles fixes 6,09948 → 3,09796 Mframes/s (−49,21 %), et à contrôles
+aléatoires 5,84767 → 2,982115 Mframes/s (−49,00 %). La priorité temps
+réel est refusée par le système (code 1) ; ce microbenchmark sur runner
+partagé mesure le coût du DSP isolé, pas celui d'un graphe ou d'un hôte.
+Le correctif d'état doit être étudié dans le traducteur commun en
+maîtrisant aussi ce coût, et non être déployé sur la base de cette
+contre-épreuve.
+
+[Résultats, empreintes, calendrier/probe et diff strictement diagnostique](../../../docs/audits/sc-vst-acid-lag-20261228.json).
+Aucun ajout au catalogue, aucun changement de compilation ou
+dépendance de SCMixer ; Robot reste exclu, les neuf DSP présents sont
+inchangés. Autorisation externe nécessaire pour traiter Lag dans le
+traducteur amont, en plus de ControlDur, Pluck et DelayC. Aucune
+qualification multirate, matérielle, VST3/hôte ou livraison.
