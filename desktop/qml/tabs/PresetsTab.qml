@@ -33,16 +33,16 @@ Item {
     }
     readonly property var vstChoices: vstEffects.filter(effect => acceptsWidth(effect, hostWidth.currentIndex + 1))
     readonly property var vstEffect: vstChoices[vstDsp.currentIndex]
-    property var vstLfos: []
-    property bool configuringLfo: false
-    readonly property var lfoChoices: (vstEffect?.lfoTargets ?? [])
-        .filter(target => !vstLfos.some(lfo => lfo.parameter === target.parameter))
+    property var vstModulations: []
+    property string modulationSource: ""
+    readonly property var modulationChoices: (vstEffect?.lfoTargets ?? [])
+        .filter(target => !vstModulations.some(lfo => lfo.parameter === target.parameter))
     readonly property bool gainRangeValid: !vstEffect?.hostGainMax
         || (!!gainMax && gainMax.acceptableInput && Number(gainMax.text) >= 1 && Number.isFinite(Math.fround(Number(gainMax.text))))
-    readonly property bool canAddVstDsp: !!vstEffect && !configuringLfo && gainRangeValid && vstChain.length < 256
+    readonly property bool canAddVstDsp: !!vstEffect && !modulationSource && gainRangeValid && vstChain.length < 256
     onVstEffectChanged: {
-        configuringLfo = false
-        vstLfos = []
+        modulationSource = ""
+        vstModulations = []
         if (gainMax) gainMax.text = "1"
     }
     property var vstChain: []
@@ -51,31 +51,38 @@ Item {
         const effect = vstEffects.find(entry => entry.variantId === id)
         return !acceptsWidth(effect, hostWidth.currentIndex + 1)
     })
-    readonly property var vstSidechain: vstEffects.find(effect => effect.sidechainWidth &&
-        vstChain.some(id => effect.variantId === (typeof id === "string" ? id : id.id)))
+    readonly property bool vstAuxiliary: vstChain.some(selection => {
+        const id = typeof selection === "string" ? selection : selection.id
+        return !!(vstEffects.find(effect => effect.variantId === id)?.sidechainWidth)
+            || (selection.modulation ?? []).some(m => m.source === "envelope")
+    })
     function effectName(id) {
         const key = typeof id === "string" ? id : id.id
         const effect = vstEffects.find(e => e.variantId === key)
-        const lfos = id.modulation ?? []
+        const modulations = id.modulation ?? []
         return (effect ? effect.name : key) + (id.profile ? " · " + id.profile : "")
             + (id.gainMax !== undefined ? qsTr(" · gain 0–%1×").arg(id.gainMax) : "")
             + (id.parallel ? qsTr(" · en parallèle") : "")
-            + (lfos.length ? qsTr(" · LFO %1").arg(lfos.map(lfo => lfo.parameter).join(", ")) : "")
+            + (modulations.length ? " · " + modulations.map(m => modulationName(m)).join(", ") : "")
     }
     function addVstDsp(parallel) {
         const selection = {id: vstEffect.variantId}
         if (vstProfile.currentIndex > 0) selection.profile = vstProfile.currentText
         if (parallel) selection.parallel = true
-        if (vstLfos.length) selection.modulation = vstLfos
+        if (vstModulations.length) selection.modulation = vstModulations
         if (vstEffect.hostGainMax) selection.gainMax = Number(gainMax.text)
         vstChain = vstChain.concat([Object.keys(selection).length === 1 ? selection.id : selection])
-        vstLfos = []
+        vstModulations = []
     }
-    function openLfo() {
-        lfoParameter.currentIndex = 0
-        lfoRate.clear()
-        lfoDepth.clear()
-        configuringLfo = true
+    function modulationName(m) {
+        return m.source === "lfo" ? qsTr("LFO %1").arg(m.parameter) : qsTr("Enveloppe %1").arg(m.parameter)
+    }
+    function openModulation(source) {
+        modulationParameter.currentIndex = 0
+        modulationRate.clear()
+        modulationRelease.clear()
+        modulationDepth.clear()
+        modulationSource = source
     }
     property var mixers: []
     function refreshMixers() {
@@ -220,99 +227,123 @@ Item {
             }
             Flow {
                 Layout.fillWidth: true
-                visible: tab.configuringLfo || tab.lfoChoices.length > 0 || tab.vstLfos.length > 0
+                visible: !!tab.modulationSource || tab.modulationChoices.length > 0 || tab.vstModulations.length > 0
                 spacing: 6
                 ActionButton {
                     objectName: "vst3-configure-lfo"
-                    visible: !tab.configuringLfo && tab.lfoChoices.length > 0
+                    visible: !tab.modulationSource && tab.modulationChoices.length > 0
                     text: qsTr("Configurer un LFO")
-                    onClicked: tab.openLfo()
+                    onClicked: tab.openModulation("lfo")
+                }
+                ActionButton {
+                    objectName: "vst3-configure-envelope"
+                    visible: !tab.modulationSource && tab.modulationChoices.length > 0
+                    text: qsTr("Configurer une enveloppe")
+                    onClicked: tab.openModulation("envelope")
                 }
                 Label {
-                    objectName: "vst3-pending-lfos"
-                    visible: tab.vstLfos.length > 0
+                    objectName: "vst3-pending-modulations"
+                    visible: tab.vstModulations.length > 0
                     width: Math.min(implicitWidth, parent.width)
                     wrapMode: Text.Wrap
                     color: Theme.textSecondary
-                    text: qsTr("LFO · %1").arg(tab.vstLfos.map(lfo => lfo.parameter).join(", "))
+                    text: tab.vstModulations.map(m => tab.modulationName(m)).join(" · ")
                 }
                 ActionButton {
-                    visible: !tab.configuringLfo && tab.vstLfos.length > 0
-                    text: qsTr("Retirer le dernier LFO")
-                    onClicked: tab.vstLfos = tab.vstLfos.slice(0, -1)
+                    visible: !tab.modulationSource && tab.vstModulations.length > 0
+                    text: qsTr("Retirer la dernière modulation")
+                    onClicked: tab.vstModulations = tab.vstModulations.slice(0, -1)
                 }
                 DspSheetButton {
-                    id: lfoSheet
-                    objectName: "vst3-lfo-sheet"
+                    id: modulationSheet
+                    objectName: "vst3-modulation-sheet"
                     descriptors: tab.vstEffect?.engine === "faust" ? DspDictionary.effectDescriptor(tab.vstEffect) : ({})
                     stage: tab.vstEffect?.variantId ?? ""
                     dspTarget: ({scope: "lane", targetId: ""})
                     context: ({width: hostWidth.currentIndex + 1, targetLabel: qsTr("Studio de design")})
-                    hoveredControl: lfoDepthHover.hovered ? (lfoParameter.selection?.depthControl ?? "") : ""
+                    hoveredControl: modulationDepthHover.hovered ? (modulationParameter.selection?.depthControl ?? "") : ""
                     visible: available
                 }
             }
             GridLayout {
                 Layout.fillWidth: true
-                visible: tab.configuringLfo
+                visible: !!tab.modulationSource
                 columns: width < 440 ? 2 : 3
                 Styled.ComboBox {
-                    id: lfoParameter
-                    objectName: "vst3-lfo-parameter"
+                    id: modulationParameter
+                    objectName: "vst3-modulation-parameter"
                     Accessible.name: qsTr("Paramètre modulé")
                     Layout.fillWidth: true
-                    model: tab.lfoChoices.map(target => target.parameter)
-                    readonly property var selection: tab.lfoChoices[currentIndex]
+                    model: tab.modulationChoices.map(target => target.parameter)
+                    readonly property var selection: tab.modulationChoices[currentIndex]
                 }
                 Styled.TextField {
-                    id: lfoRate
-                    objectName: "vst3-lfo-rate"
+                    id: modulationRate
+                    objectName: "vst3-modulation-rate"
                     Accessible.name: placeholderText
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Fréquence (Hz)")
+                    placeholderText: tab.modulationSource === "lfo" ? qsTr("Fréquence (Hz)") : qsTr("Attaque (ms)")
                     validator: DoubleValidator { bottom: 0; locale: "C" }
                     readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale("C"), text) : 0
                     color: text && value <= 0 ? Theme.warn : Theme.textPrimary
                 }
                 Styled.TextField {
-                    id: lfoDepth
-                    objectName: "vst3-lfo-depth"
+                    id: modulationRelease
+                    objectName: "vst3-modulation-release"
+                    visible: tab.modulationSource === "envelope"
                     Accessible.name: placeholderText
                     Layout.fillWidth: true
-                    placeholderText: lfoParameter.selection?.unit
-                        ? qsTr("Profondeur (%1)").arg(lfoParameter.selection.unit) : qsTr("Profondeur")
+                    placeholderText: qsTr("Relâchement (ms)")
+                    validator: DoubleValidator { bottom: 0; locale: "C" }
+                    readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale("C"), text) : 0
+                    color: text && value <= 0 ? Theme.warn : Theme.textPrimary
+                }
+                Styled.TextField {
+                    id: modulationDepth
+                    objectName: "vst3-modulation-depth"
+                    Accessible.name: placeholderText
+                    Layout.fillWidth: true
+                    placeholderText: modulationParameter.selection?.unit
+                        ? qsTr("Profondeur (%1)").arg(modulationParameter.selection.unit) : qsTr("Profondeur")
                     validator: DoubleValidator {
                         locale: "C"
-                        bottom: lfoParameter.selection?.min ?? 0
-                        top: lfoParameter.selection?.max ?? 0
+                        bottom: modulationParameter.selection?.min ?? 0
+                        top: modulationParameter.selection?.max ?? 0
                     }
                     color: text && !acceptableInput ? Theme.warn
-                        : lfoSheet.highlightedKeys.includes(lfoParameter.selection?.depthControl ?? "") ? Theme.focusRing
+                        : modulationSheet.highlightedKeys.includes(modulationParameter.selection?.depthControl ?? "") ? Theme.focusRing
                         : Theme.textPrimary
-                    HoverHandler { id: lfoDepthHover }
+                    HoverHandler { id: modulationDepthHover }
                 }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     color: Theme.textSecondary
-                    text: lfoParameter.selection
-                        ? qsTr("De %1 à %2").arg(lfoParameter.selection.min).arg(lfoParameter.selection.max) : ""
+                    text: modulationParameter.selection
+                        ? qsTr("De %1 à %2").arg(modulationParameter.selection.min).arg(modulationParameter.selection.max) : ""
                 }
                 ActionButton {
-                    objectName: "vst3-add-lfo"
-                    text: qsTr("Ajouter le LFO")
-                    enabled: !!lfoParameter.selection && lfoRate.value > 0 && lfoDepth.acceptableInput
+                    objectName: "vst3-add-modulation"
+                    text: qsTr("Ajouter la modulation")
+                    enabled: !!modulationParameter.selection && modulationRate.value > 0 && modulationDepth.acceptableInput
+                        && (tab.modulationSource === "lfo" || modulationRelease.value > 0)
                     onClicked: {
-                        tab.vstLfos = tab.vstLfos.concat([{
-                            source: "lfo", parameter: lfoParameter.selection.parameter,
-                            rateHz: lfoRate.value, depth: Number.fromLocaleString(Qt.locale("C"), lfoDepth.text)
-                        }])
-                        tab.configuringLfo = false
+                        const selection = {
+                            source: tab.modulationSource, parameter: modulationParameter.selection.parameter,
+                            depth: Number.fromLocaleString(Qt.locale("C"), modulationDepth.text)
+                        }
+                        if (tab.modulationSource === "lfo") selection.rateHz = modulationRate.value
+                        else {
+                            selection.attackMs = modulationRate.value
+                            selection.releaseMs = modulationRelease.value
+                        }
+                        tab.vstModulations = tab.vstModulations.concat([selection])
+                        tab.modulationSource = ""
                     }
                 }
                 ActionButton {
                     text: qsTr("Annuler")
-                    onClicked: tab.configuringLfo = false
+                    onClicked: tab.modulationSource = ""
                 }
             }
             RowLayout {
@@ -337,8 +368,8 @@ Item {
                     wrapMode: Text.Wrap
                     text: tab.vstWidthMismatch
                         ? qsTr("Un DSP de la chaîne nécessite un bus stéréo.")
-                        : tab.vstSidechain
-                        ? qsTr("Bus auxiliaire · %1 voie(s) · raccordement du sidechain par l’hôte.").arg(tab.vstSidechain.sidechainWidth)
+                        : tab.vstAuxiliary
+                        ? qsTr("Bus auxiliaire mono · raccordement du sidechain par l’hôte.")
                         : qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
                     color: Theme.textSecondary
                 }
@@ -346,7 +377,7 @@ Item {
                     objectName: "create-vst3-model"
                     text: qsTr("Créer le modèle VST3")
                     enabled: nameField.text.trim().length > 0 && tab.vstChain.length > 0 && !tab.vstWidthMismatch
-                        && !tab.configuringLfo && !tab.vstLfos.length
+                        && !tab.modulationSource && !tab.vstModulations.length
                     onClicked: tab.pendingSave = tab.resource.saveVst3(nameField.text.trim(), hostWidth.currentIndex + 1, tab.vstChain)
                 }
             }

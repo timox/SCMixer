@@ -444,7 +444,10 @@ export function portableGraph(session) {
       host: {
         input: { lane: host.id, width: host.width },
         output: { lane: host.id, width: host.width },
-        ...(result[0].ops.some((op) => op.kind === HOST_SIDECHAIN.stage) && {
+        ...(result[0].ops.some(
+          (op) =>
+            op.kind === HOST_SIDECHAIN.stage || defs[op.def]?.faust?.modulation?.some((m) => m.source === 'envelope'),
+        ) && {
           sidechain: { lane: host.id, width: HOST_SIDECHAIN.width },
         }),
       },
