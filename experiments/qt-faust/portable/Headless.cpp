@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     }
     int tick=0;
     size_t cursor=0;
-    graph::Executor executor(values);
+    graph::Executor executor(values, 48000);
     float src[graph::inputCount][64], dst[graph::outputCount][64], *in[graph::inputCount],
         *out[graph::outputCount], raw[256][graph::outputCount];
     short pcm[256][graph::inputCount];

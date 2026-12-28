@@ -7,7 +7,7 @@
 int main()
 {
     graph::Values v;
-    graph::Executor executor(v);
+    graph::Executor executor(v, 48000);
     static float in[graph::inputCount][64], out[graph::outputCount][64];
     float *inputs[graph::inputCount], *outputs[graph::outputCount];
     for (int c = 0; c < graph::inputCount; ++c)
@@ -62,7 +62,7 @@ int main()
     const int blocks[] = {7, 25, 16, 9, 60};
     for (int partition = 0; partition < 2; ++partition) {
         graph::Values controls;
-        graph::Executor render(controls);
+        graph::Executor render(controls, 48000);
         int part = 0;
         for (int event = 0; event + 1 < int(sizeof(events) / sizeof(*events)); ++event) {
             controls.at(graph::ops[1].bypass) = bypass[event];
@@ -92,6 +92,22 @@ int main()
         }
     std::printf("Écart maximal des transitions suivant le découpage : %.9g\n", maxError);
     expect("Transitions indépendantes de la taille de bloc", maxError, 0);
+    // A Lag in seconds must retain its duration at the host's actual rate.
+    graph::Values lagControls;
+    lagControls.at(graph::ops[2].aux) = .01f;
+    graph::Executor lagged(lagControls, 96000);
+    lagged.process(inputs, outputs, graph::outputCount, 64);
+    lagControls.at(graph::ops[2].a) = 0.f;
+    for (int block = 0; block < 15; ++block)
+        lagged.process(inputs, outputs, graph::outputCount, 64);
+    const float lagAfter10ms = lagged.point(1, 0)[63];
+    std::printf("Lag à 96 kHz après 10 ms : %.9g\n", lagAfter10ms);
+    expect("Lag à 96 kHz", lagAfter10ms, .5f * mix * .001f);
+    try {
+        graph::Executor invalid(lagControls, 0);
+        ++failures;
+    } catch (const std::invalid_argument &) {
+    }
     std::puts(failures ? "ÉCHEC" : "OK");
     return failures != 0;
 }
