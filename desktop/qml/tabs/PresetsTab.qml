@@ -30,7 +30,18 @@ Item {
     function effectName(id) {
         const key = typeof id === "string" ? id : id.id
         const effect = vstEffects.find(e => e.variantId === key)
-        return (effect ? effect.name : key) + (typeof id === "string" ? "" : " · " + id.profile)
+        return (effect ? effect.name : key) + (id.profile ? " · " + id.profile : "") + (id.parallel ? qsTr(" · en parallèle") : "")
+    }
+    function addVstDsp(parallel) {
+        const id = vstEffects[vstDsp.currentIndex].variantId
+        if (vstProfile.currentIndex <= 0 && !parallel) {
+            vstChain = vstChain.concat([id])
+            return
+        }
+        const selection = {id: id}
+        if (vstProfile.currentIndex > 0) selection.profile = vstProfile.currentText
+        if (parallel) selection.parallel = true
+        vstChain = vstChain.concat([selection])
     }
     property var mixers: []
     function refreshMixers() {
@@ -133,10 +144,13 @@ Item {
                     objectName: "vst3-add-dsp"
                     text: qsTr("Ajouter")
                     enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
-                    onClicked: {
-                        const id = tab.vstEffects[vstDsp.currentIndex].variantId
-                        tab.vstChain = tab.vstChain.concat([vstProfile.currentIndex > 0 ? {id: id, profile: vstProfile.currentText} : id])
-                    }
+                    onClicked: tab.addVstDsp(false)
+                }
+                ActionButton {
+                    objectName: "vst3-add-parallel-dsp"
+                    text: qsTr("Ajouter en parallèle")
+                    enabled: vstDsp.currentIndex >= 0 && tab.vstChain.length < 256
+                    onClicked: tab.addVstDsp(true)
                 }
             }
             RowLayout {
