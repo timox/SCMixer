@@ -65,33 +65,13 @@ jobs:
           ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
           path: sc-vst
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Préparer les sources du lecteur Link épinglées
         if: inputs.qualify_sources
-        with:
-          repository: Signalsmith-Audio/signalsmith-stretch
-          ref: 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da
-          path: signalsmith-stretch
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        if: inputs.qualify_sources
-        with:
-          repository: Signalsmith-Audio/linear
-          ref: 7bb1c8f36794d6980080ce817c91f8da8fe56a66
-          path: signalsmith-linear
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: Ableton/link
-          ref: fd3cc12552995f16dd91109b4122fd02d8594f9f
-          path: link-sdk
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: timox/TimoxVasio
-          ref: d2745a05730a3af45c5838c5bcd469fde376ac3a
-          path: timox-link
-          persist-credentials: false
+        shell: pwsh
+        run: |
+          python experiments/qt-faust/portable/link_sources.py win-bench/link-file-sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SCMIXER_LINK_SOURCES=$((Resolve-Path win-bench/link-file-sources/sources.json).Path)" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -131,7 +111,7 @@ jobs:
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/file_codec.py win-bench/file-codec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $codec = Get-Content -Raw win-bench/file-codec/codec.json | ConvertFrom-Json
-          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_file_player.py $tools.faust $tools.include g++ (Join-Path $codec.root 'bin/sndfile.dll') (Join-Path $codec.root 'include') signalsmith-stretch signalsmith-linear link-sdk timox-link
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_file_player.py $tools.faust $tools.include g++ (Join-Path $codec.root 'bin/sndfile.dll') (Join-Path $codec.root 'include') win-bench/link-file-sources/stretch win-bench/link-file-sources/linear win-bench/link-file-sources/link win-bench/link-file-sources/timox
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_biquads.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

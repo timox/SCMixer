@@ -30,6 +30,8 @@ export function filePlayerDefinition(width, kind = 'player') {
               { id: 'cycle', min: 0, max: 1000000000000 },
               { id: 'gridTempo', min: 20, max: 999 },
               { id: 'gridPhase', min: 0, max: 1 },
+              { id: 'gridOrigin', min: -1000000000000, max: 1000000000000 },
+              { id: 'gridLocked', min: 0, max: 1 },
             ]
           : []),
       ],
@@ -74,3 +76,52 @@ export function filePreparationDefinition() {
     },
   };
 }
+
+const gridLabels = {
+  gridBpm: 'BPM du fichier',
+  gridOffset: 'Premier temps (secondes fichier)',
+  gridFrozen: 'Figer la grille',
+};
+const gridReader = filePlayerDefinition(1, 'source');
+export const filePlayerGridFields = () =>
+  gridReader.descriptor.parameters
+    .filter((p) => p.id in gridLabels)
+    .map((p) => ({
+      ...p,
+      key: p.id,
+      label: gridLabels[p.id],
+      type: p.id === 'gridFrozen' ? 'boolean' : 'number',
+      ...(p.id === 'gridOffset' && { unit: 's' }),
+    }));
+export const filePlayerSheet = {
+  id: 'fileLink',
+  name: 'Lecteur Link Audio',
+  label: 'Lecteur Link Audio',
+  def: 'scmixer.file-source.N',
+  engine: 'faust',
+  vst3: false,
+  summary:
+    'Source fichier RAM mono/stéréo. Grille manuelle corrigeable puis figée ; aucune détection automatique ni phase continue. Le transport Link est partagé par tous les lecteurs, Follower au départ. La publication audio demande une action explicite.',
+  parameters: filePlayerGridFields().map((p) => ({
+    name: p.id,
+    min: p.min,
+    max: p.max,
+    default: p.default,
+    unit: p.unit,
+    help: p.label,
+  })),
+  functions: filePlayerGridFields().map((p) => ({
+    name: 'hslider',
+    parameters: [
+      { name: 'label', access: 'direct', impact: p.label, controls: [p.id] },
+      ...['default', 'min', 'max', 'step'].map((key) => ({
+        name: key,
+        access: 'fixed',
+        impact: String(p[key]),
+        controls: [],
+      })),
+    ],
+  })),
+  calls: [{ name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null }],
+  code: gridReader.source,
+};

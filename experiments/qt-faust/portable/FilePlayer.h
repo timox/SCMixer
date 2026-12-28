@@ -12,9 +12,11 @@
 #include <QSlider>
 #include <QVBoxLayout>
 #include <functional>
+#include <cmath>
 
 class FilePlayer : public QWidget
 {
+    bool sharedTransport=false;
     QPushButton *name = new QPushButton, *start = new QPushButton, *back = new QPushButton,
                 *again = new QPushButton(QObject::tr("Boucle"));
     QSlider *place = new QSlider(Qt::Horizontal);
@@ -48,7 +50,7 @@ class FilePlayer : public QWidget
         name->setToolTip(path.isEmpty() ? QObject::tr("WAV, AIFF ou FLAC chargé en RAM. Un fichier peut aussi être déposé ici.")
                                         : path);
         start->setText(on ? QStringLiteral("❚❚") : QStringLiteral("▶"));
-        start->setAccessibleName(on ? QObject::tr("Pause") : QObject::tr("Lecture"));
+        start->setAccessibleName(sharedTransport ? (on ? QObject::tr("Arrêter le transport Link partagé") : QObject::tr("Démarrer le transport Link partagé")) : (on ? QObject::tr("Pause") : QObject::tr("Lecture")));
         start->setToolTip(!path.isEmpty() && !engine ? QObject::tr("Démarrez l’audio pour lire le fichier")
                                                      : start->accessibleName());
         for (QWidget *one : std::initializer_list<QWidget *>{start, back, place})
@@ -136,6 +138,7 @@ public:
         connect(place, &QSlider::valueChanged, this, seek);
         at(0, 0, false);
     }
+    void setSharedTransport() {sharedTransport=true;write();}
     bool loops() const { return again->isChecked(); }
     QString file() const { return path; }
     void setLoop(bool wanted)
@@ -161,10 +164,8 @@ public:
     {
         duration = whole;
         on = playing;
-        // The file is read: an earlier refusal no longer holds.
-        if (whole > 0)
-            fail({});
         const QSignalBlocker quiet(place);
+        if (!std::isfinite(position)){place->setEnabled(false);time->setText(QObject::tr("Position indisponible"));return;}
         if (!place->isSliderDown())
             place->setValue(whole > 0 ? int(position / whole * 1000) : 0);
         time->setText(whole > 0 ? clock(position) + " / " + clock(whole) : QStringLiteral("–:––"));

@@ -7,6 +7,7 @@
 #include "Bricks.h"
 #include "ControlPanel.h"
 #include "FilePlayer.h"
+#include "LinkPlayer.h"
 #include "Eq.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -767,7 +768,10 @@ private:
     {
         QWidget *widget = nullptr;
         const auto tinted = tint(family);
-        if (isKind(from, "spectrogram")) {
+        if (isKind(from,"link-player")) {
+            if(strip<0 || !lane(strip)["file"]["link"].toBool())throw std::runtime_error("Source Link de la brique absente");
+            widget=fileWidget(strip);
+        } else if (isKind(from, "spectrogram")) {
             auto *added = new Scope(colors, false, 104);
             added->setMaximumHeight(QWIDGETSIZE_MAX);
             added->setMinimumSize(125, 84);
@@ -1329,6 +1333,14 @@ private:
         column->addWidget(text);
         return scope;
     }
+    FilePlayer *fileWidget(int strip) {
+        if(files[strip])return files[strip];
+        const auto row=lane(strip);
+        files[strip]=row["file"]["link"].toBool() ? static_cast<FilePlayer*>(new LinkPlayer(row["file"]["loop"].toBool())) : new FilePlayer(row["file"]["loop"].toBool());
+        files[strip]->setProperty("fileLaneId",row["id"].toString());
+        files[strip]->setProperty("fileOpId",row["sourceId"].toString()+"#file");
+        return files[strip];
+    }
     void laneStrip(int strip)
     {
         const auto row = lane(strip);
@@ -1342,10 +1354,12 @@ private:
         auto stack = static_cast<QVBoxLayout *>(box->layout());
         // A source that is an audio file has its player at the head of its strip.
         if (row.contains("file")) {
-            files[strip] = new FilePlayer(row["file"]["loop"].toBool());
-            files[strip]->setProperty("fileLaneId", id);
-            files[strip]->setProperty("fileOpId", row["sourceId"].toString()+"#file");
-            stack->addWidget(files[strip]);
+            auto *player=fileWidget(strip);
+            bool placed=false;
+            for(const QJsonValue page:bricks["pages"].toObject())
+                for(const QJsonValue element:page["elements"].toObject())
+                    if(isKind(element,"link-player") && element["lane"]==blockKey(options.graph["lanes"].toArray(),strip))placed=true;
+            if(!placed)stack->addWidget(player);
         }
         const auto points = pointsOf(strip);
         // Alone, the probe of the lane heads its strip. Among others, it takes its place in the order of the sound.
@@ -1463,7 +1477,9 @@ private:
             auto *frame = stepPanel(strip, index, op, skip);
             if (frame)
                 frame->setProperty("stackItem", "step:" + op["id"].toString());
-            if (frame && band >= 0)
+            if(frame && family=="fileLink")
+                static_cast<QVBoxLayout*>(fileWidget(strip)->layout())->addWidget(frame);
+            else if (frame && band >= 0)
                 static_cast<QVBoxLayout *>(bandColumn(band, tab)->layout())->addWidget(frame);
             else
                 addPanel(boxes, strip, tab, frame, output);

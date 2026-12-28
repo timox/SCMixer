@@ -1,34 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "FileTimeStretch.h"
-#ifdef _WIN32
-// Link's ThreadFactory requires the Windows 10 1607 API. MinGW 13.1's
-// processthreadsapi.h omits its declaration; bind that exact system API, with
-// no replacement implementation or older-Windows fallback.
-#if _WIN32_WINNT < 0x0A00 || NTDDI_VERSION < 0x0A000002
-#error LinkFilePlayer requires Windows 10 1607 or later
-#endif
-#include <Windows.h>
-extern "C" WINBASEAPI HRESULT WINAPI SetThreadDescription(HANDLE, PCWSTR);
-// This official platform header loads iphlpapi/urlmon and their COM macros.
-// Load it before isolating Channels.hpp, rather than undefining too early.
-#include <ableton/platforms/windows/ScanIpIfAddrs.hpp>
-// COM's global interface macro must not rewrite SDK identifiers.
-#pragma push_macro("interface")
-#undef interface
-#endif
-#include <link-audio/audio.h> // TimoxVasio link-audio/audio.h at the recorded revision
-#ifdef _WIN32
-#pragma pop_macro("interface")
-#endif
+#include "LinkSession.h"
 
 // Render-owner orchestration only. The physical host supplies the first output
-// sample's timestamp in Link's clock domain. No clock, file cursor or protocol
+// sample's render timestamp in Link's clock domain (not a qualified DAC timestamp). No clock, file cursor or protocol
 // implementation is recreated here. Link and its enabled lifetime are host-owned.
 class LinkFilePlayer final {
     ableton::LinkAudio &link;
     FileTimeStretch &source;
-    timox_link::Send send;
+    timox_link::Send *send=nullptr;
     const int width;
     float *manualTempo,*tempo,*playing;
     std::vector<float> interleaved;
@@ -44,8 +25,8 @@ class LinkFilePlayer final {
     }
 public:
     struct Observation {double bpm,phase;bool playing;}; // phase over four beats
-    LinkFilePlayer(ableton::LinkAudio &session,FileTimeStretch &reader,const std::string &name)
-        :link(session),source(reader),send(session,name,unsigned(reader.getNumOutputs())),
+    LinkFilePlayer(ableton::LinkAudio &session,FileTimeStretch &reader)
+        :link(session),source(reader),
          width(reader.getNumOutputs()),interleaved(timox_link::maximum*width),segment(width) {
         auto &ui=source.sourceUI();
         manualTempo=ui.getParamZone("gridBpm");tempo=ui.getParamZone("gridTempo");playing=ui.getParamZone("playing");
@@ -58,12 +39,12 @@ public:
     // handoff. It neither mutates valid audio state nor poisons the renderer.
     // error() is reserved for terminal render/capacity/source faults.
     const char *setLeader(bool value) {
-        const bool cancelled=!value && gridPending;
-        if(cancelled)gridPending=false;
+        if(!value && gridPending)return "Mode Leader refuse pendant une publication de grille engagee";
         leader=value;
-        return cancelled ? "Mode Leader change pendant la publication de grille" : nullptr;
+        return nullptr;
     }
     bool isLeader() const {return leader;}
+    void setPublication(timox_link::Send *publication) {send=publication;}
     const char *error() const {return fault.load(std::memory_order_relaxed);}
     void requestTransport(bool playing) {transportPending=playing ? 1 : 0;}
     const char *setNudge(double bpm) {
@@ -79,12 +60,10 @@ public:
         gridBpm=bpm;gridBeat=beat;gridTime=at;gridPending=true;
         return nullptr;
     }
-    Observation process(int count,float **output,timox_link::Time start) {
-        if(count<1 || count>int(timox_link::maximum)) {
-            if(count>0)silence(count,output);
-            fail("Bloc Link Audio hors capacite 1..4096");return {};
-        }
-        if(error()) {silence(count,output);return {};}
+    void applyRequests(timox_link::Time start) {
+        if(start.count()<=0){fail("Horodatage de rendu Link absent ou invalide");return;}
+        if(error())return;
+        if(!gridPending && transportPending<0)return;
         auto state=link.captureAudioSessionState();
         bool changed=false;
         if(gridPending) {
@@ -98,6 +77,16 @@ public:
             transportPending=-1;changed=true;
         }
         if(changed)link.commitAudioSessionState(state);
+    }
+    Observation process(int count,float **output,timox_link::Time start) {
+        if(count<1 || count>int(timox_link::maximum)) {
+            if(count>0)silence(count,output);
+            fail("Bloc Link Audio hors capacite 1..4096");return {};
+        }
+        if(error()) {silence(count,output);return {};}
+        applyRequests(start);
+        if(error()){silence(count,output);return {};}
+        auto state=link.captureAudioSessionState();
         // The first grid value is the initialized Faust command; after the first
         // render its frozen/edited observation is the single authority.
         const double trackBpm=*(source.hasObservation() ? tempo : manualTempo);
@@ -124,9 +113,9 @@ public:
         render(int(boundary),count-int(boundary),requested);
         if(auto reason=source.error()) {fail(reason);silence(count,output);return {};}
         for(int i=0;i<count;++i)for(int c=0;c<width;++c)interleaved[size_t(i)*width+c]=output[c][i];
-        send.process(interleaved.data(),size_t(count),state,start);
+        if(send)send->process(interleaved.data(),size_t(count),state,start);
         double phase=state.phaseAtTime(start,timox_link::quantum)/timox_link::quantum;
         return {bpm,phase,start>=transition ? requested : !requested};
     }
-    const timox_link::Send &publication() const {return send;}
+    const timox_link::Send *publication() const {return send;}
 };

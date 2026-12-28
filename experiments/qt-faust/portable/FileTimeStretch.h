@@ -78,7 +78,14 @@ public:
     double latencySeconds() const {
         return (inputLatency()+appliedRatio*outputLatency())/rate;
     }
+    bool readyToRead() const {return *ready>0;}
     bool hasObservation() const {return observed;}
+    // Evaluate a control event in the same Faust instance without consuming a file
+    // frame or touching stretch history. The caller retains its audible boundary.
+    void observeControls() {
+        const float was=*playing;*playing=0;
+        fDSP->compute(1,nullptr,inputs.data());*playing=was;observed=true;
+    }
     const char *error() const {return failure.load(std::memory_order_relaxed);}
     bool finished() const {
         return !error() && observed && *ended>0 && *padding+1>=inputLatency()+appliedRatio*outputLatency();

@@ -5,10 +5,13 @@
 #include <memory>
 #include <stdexcept>
 #include "GraphValues.h"
+#if SCMIXER_LINK_FILES
+#include "LinkSession.h"
+#endif
 
 namespace graph {
 struct FileChange {
-    enum Kind { Load, Seek } kind = Load;
+    enum Kind { Load, Seek, LinkMode, LinkTransport, LinkGrid, LinkResetGrid, LinkPublication } kind = Load;
     int op, ready, playing, seek, serial;
     explicit FileChange(int index) : op(index) {
         if (op<0 || op>=opCount) throw std::runtime_error("Opération de fichier inconnue");
@@ -17,7 +20,11 @@ struct FileChange {
         if (ready<0 || playing<0 || seek<0 || serial<0)
             throw std::runtime_error("Commandes du lecteur FAUST absentes");
     }
+    const char *refusal=nullptr;
     int play=-1;
+#if SCMIXER_LINK_FILES
+    std::unique_ptr<timox_link::Send> publication;
+#endif
     double seconds = 0;
     std::unique_ptr<Soundfile> resource;
 };
@@ -46,6 +53,7 @@ struct FileResources {
             shared.at(change->ready)=change->resource ? 1.f : 0.f;
             shared.at(change->playing)=0;
         }
+        if (change->kind!=FileChange::Load && change->kind!=FileChange::Seek) continue;
         if (change->play>=0) shared.at(change->playing)=float(change->play);
         shared.at(change->seek)=float(change->seconds);
         auto& serial=shared.at(change->serial);
@@ -61,5 +69,9 @@ struct FileResources {
             }
     }
 };
-struct FileObservation { float position=0, active=0, ended=0; Soundfile *resource=nullptr; };
+struct FileObservation {
+    float position=0, active=0, ended=0; Soundfile *resource=nullptr;
+    double bpm=0, phase=0; bool leader=false, published=false;
+    const char *error=nullptr;
+};
 } // namespace graph

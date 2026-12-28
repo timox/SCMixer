@@ -31,7 +31,11 @@ struct Console final : Audio
     unsigned block = 0;
     explicit Console(Data &d)
         : data(d)
-        , executor(d.values, 48000, &d.files)
+        , executor(d.values, 48000, &d.files
+#if SCMIXER_LINK_FILES
+                   , &d.link
+#endif
+        )
     {
         meters.reserve(graph::laneCount);
         for (int l = 0; l < graph::laneCount; ++l)
@@ -41,7 +45,7 @@ struct Console final : Audio
             points.emplace_back(width);
     }
     void destroy() override { delete this; }
-    bool process(float in[][64], float out[][64], int filled, int count) override
+    bool process(float in[][64], float out[][64], int filled, int count, int64_t renderTimeUs) override
     {
         unsigned saved = _mm_getcsr();
         _mm_setcsr(saved | 0x8040);
@@ -51,7 +55,7 @@ struct Console final : Audio
         for (int c = 0; c < graph::outputCount; ++c)
             outputs[c] = out[c];
         auto fileChange=data.files.begin(data.values);
-        executor.process(inputs, outputs, graph::outputCount, count);
+        executor.process(inputs, outputs, graph::outputCount, count, nullptr, renderTimeUs);
         data.files.end();
         // Only probes need complete 64-frame windows. Audio never waits for the next callback.
         for (int l = 0; l < graph::laneCount; ++l)
@@ -80,7 +84,7 @@ extern "C"
 #ifdef _WIN32
 __declspec(dllexport)
 #endif
-Audio *createAudioFramesV3(Data *d)
+Audio *createAudioFramesV4(Data *d)
 {
     d->error[0] = 0;
     try {
