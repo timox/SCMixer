@@ -1,17 +1,21 @@
 #include "Graph.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
-int main()
+int main(int argc, char **argv)
 {
+    if (argc != 2 || std::atoi(argv[1]) <= 0)
+        return 6;
+    const int sampleRate = std::atoi(argv[1]);
     constexpr int width = graph::outputCount;
     static_assert(graph::portCount == 0 && graph::inputCount == width + 1 && graph::opCount == 1);
     graph::Values shared;
-    graph::Executor executor(shared);
+    graph::Executor executor(shared, sampleRate);
     std::unique_ptr<dsp> reference(makeDef(0));
     if (reference->getNumInputs() != width + 1 || reference->getNumOutputs() != width)
         return 1;
-    reference->init(48000);
+    reference->init(sampleRate);
     MapUI ui;
     reference->buildUserInterface(&ui);
     for (auto name = defControls[0]; **name; ++name) {
@@ -54,7 +58,7 @@ int main()
                 }
         }
     }
-    std::printf("Sidechain %d+1 -> %d, max error %.9g, energy silent=%g active=%g deactivated=%g\n", width, width,
+    std::printf("Sidechain %d+1 -> %d, %d Hz, max error %.9g, energy silent=%g active=%g deactivated=%g\n", width, width, sampleRate,
                 error, energy[0], energy[1], energy[2]);
     return error <= 1e-5 && energy[0] > energy[1] && energy[2] > energy[1] ? 0 : 5;
 }

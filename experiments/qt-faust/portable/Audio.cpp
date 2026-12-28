@@ -16,7 +16,7 @@ struct Console final : Audio
     unsigned block = 0;
     explicit Console(Data &d)
         : data(d)
-        , executor(d.values, &d.files)
+        , executor(d.values, 48000, &d.files)
     { }
     void destroy() override { delete this; }
     bool process(float in[][64], float out[][64], int filled, int count) override

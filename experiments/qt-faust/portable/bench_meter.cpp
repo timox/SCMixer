@@ -15,7 +15,7 @@ int main(int argc, char **argv)
     }();
     static_assert(lane >= 0 && graph::lanes[lane].width == 2, "The fixture Meter must be stereo");
     graph::Values v;
-    graph::Executor executor(v);
+    graph::Executor executor(v, 48000);
     float in[graph::inputCount][64], out[graph::outputCount][64];
     float *inputs[graph::inputCount], *outputs[graph::outputCount];
     for (int c = 0; c < graph::inputCount; ++c) {

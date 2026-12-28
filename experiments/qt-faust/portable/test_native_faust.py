@@ -83,7 +83,7 @@ console.log(JSON.stringify({graph, descriptor: low.descriptor}));
 int main() {{
     static_assert(graph::inputCount==2 && graph::outputCount==2 && graph::portCount==0 && graph::sendCount==0);
     graph::Values shared;
-    graph::Executor executor(shared);
+    graph::Executor executor(shared, 48000);
     std::unique_ptr<dsp> a(makeDef(0)), volume(makeDef(1)), b(makeDef(0));
     if (!a || !b || !volume) return 1;
     if (a->getNumInputs()!=2 || a->getNumOutputs()!=2 || volume->getNumInputs()!=2) return 2;
@@ -191,7 +191,9 @@ console.log(JSON.stringify(portableModel({content}).graph));
             cpp = ROOT / "experiments/qt-faust/portable/test_host_sidechain.cpp"
             subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                             "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
-            subprocess.run([exe], check=True, timeout=30)
+            rates = (48000,) if width == 1 else (44100, 48000, 96000)
+            for rate in rates:
+                subprocess.run([exe, str(rate)], check=True, timeout=30)
 
 
 def check_acid(tools, fc, sc_vst):
@@ -255,7 +257,7 @@ console.log(JSON.stringify({graph, ids}));
 #include <cstdio>
 int main() {
     graph::Values shared;
-    graph::Executor executor(shared);
+    graph::Executor executor(shared, 48000);
     std::array<std::unique_ptr<dsp>, defCount> ref;
     std::array<MapUI, defCount> ui;
     for (int i=0;i<defCount;++i) {
