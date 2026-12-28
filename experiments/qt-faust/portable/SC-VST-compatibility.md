@@ -635,8 +635,7 @@ avec Faust 2.79.3. Il faut une solution commune dans Faust /
 FaustCollision, avec vérification des versions de Faust et des
 cas de division existants, puis requalification des seuls effets
 affectés. Aucun post-traitement du C++ généré, changement global
-de précision, contournement du compresseur de graphe ou nouveau
-DSP n'est introduit ici. Les dix autres scénarios n'ont pas été
+de précision ou nouveau DSP n'est introduit ici. Les dix autres scénarios n'ont pas été
 rejoués sur cette copie, ni la version Faust 2.95.5 de la CI,
 ni les autres fréquences ou les hôtes. **Pixels reste exclu** ;
 les rapports d'admission et le catalogue ne changent pas.
