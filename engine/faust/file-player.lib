@@ -48,7 +48,7 @@ scmFile(N) = environment {
     // not alter that grid until it is explicitly unlocked.
     gridBpm = hslider("gridBpm",120,20,999,0.001);
     gridOffset = hslider("gridOffset",0,-1e12,1e12,0.000001);
-    gridFrozen = checkbox("gridFrozen");
+    gridFrozen = hslider("gridFrozen",0,0,1,1);
     gridUpdate = (ba.time == 0) | (gridFrozen == 0);
     fixedBpm = gridBpm : ba.sAndH(gridUpdate);
     fixedOffset = gridOffset : ba.sAndH(gridUpdate);

@@ -41,7 +41,11 @@ export function filePlayerDefinition(width, kind = 'player') {
         parameter('seek', 0, 0, 1000000000000, 0.000001),
         parameter('seekSerial', 0, 0, 16777216, 1),
         ...(kind === 'source'
-          ? [parameter('gridBpm', 120, 20, 999, 0.001), parameter('gridOffset', 0, -1000000000000, 1000000000000, 0.000001), parameter('gridFrozen', 0, 0, 1, 1)]
+          ? [
+              parameter('gridBpm', 120, 20, 999, 0.001),
+              parameter('gridOffset', 0, -1000000000000, 1000000000000, 0.000001),
+              parameter('gridFrozen', 0, 0, 1, 1),
+            ]
           : []),
       ],
     },
