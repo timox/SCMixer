@@ -244,8 +244,8 @@ Item {
                     Accessible.name: placeholderText
                     Layout.fillWidth: true
                     placeholderText: qsTr("Fréquence (Hz)")
-                    validator: DoubleValidator { bottom: 0 }
-                    readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale(), text) : 0
+                    validator: DoubleValidator { bottom: 0; locale: "C" }
+                    readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale("C"), text) : 0
                     color: text && value <= 0 ? Theme.warn : Theme.textPrimary
                 }
                 Styled.TextField {
@@ -256,6 +256,7 @@ Item {
                     placeholderText: lfoParameter.selection?.unit
                         ? qsTr("Profondeur (%1)").arg(lfoParameter.selection.unit) : qsTr("Profondeur")
                     validator: DoubleValidator {
+                        locale: "C"
                         bottom: lfoParameter.selection?.min ?? 0
                         top: lfoParameter.selection?.max ?? 0
                     }
@@ -278,7 +279,7 @@ Item {
                     onClicked: {
                         tab.vstLfos = tab.vstLfos.concat([{
                             source: "lfo", parameter: lfoParameter.selection.parameter,
-                            rateHz: lfoRate.value, depth: Number.fromLocaleString(Qt.locale(), lfoDepth.text)
+                            rateHz: lfoRate.value, depth: Number.fromLocaleString(Qt.locale("C"), lfoDepth.text)
                         }])
                         tab.configuringLfo = false
                     }

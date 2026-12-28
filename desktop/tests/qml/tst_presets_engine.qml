@@ -280,7 +280,9 @@ Item {
                 verify(child(presets, "vst3-lfo-sheet").visible)
                 verify(!addLfo.enabled)
                 parameter.currentIndex = parameter.find("mix")
-                rate.text = "2"
+                compare(rate.validator.locale, "C")
+                compare(depth.validator.locale, "C")
+                rate.text = "0.5"
                 depth.text = "-101"
                 verify(!addLfo.enabled)
                 depth.text = "-20"
@@ -289,8 +291,8 @@ Item {
                 configure.clicked()
                 compare(parameter.count, 1)
                 compare(parameter.currentText, "punch")
-                rate.text = "3"
-                depth.text = "5"
+                rate.text = "3.25"
+                depth.text = "-5.5"
                 verify(addLfo.enabled)
                 addLfo.clicked()
                 verify(!configure.visible)
@@ -310,8 +312,8 @@ Item {
                 compare(presetModel.vstRequest.name, "Warm")
                 compare(presetModel.vstRequest.width, 2)
                 compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass",modulation:[
-                    {source:"lfo",parameter:"mix",rateHz:2,depth:-20},
-                    {source:"lfo",parameter:"punch",rateHz:3,depth:5}
+                    {source:"lfo",parameter:"mix",rateHz:0.5,depth:-20},
+                    {source:"lfo",parameter:"punch",rateHz:3.25,depth:-5.5}
                 ]}, {id:"inputCompressor",parallel:true}, "output.eq"])
             } finally {
                 presets.vstChain = []
