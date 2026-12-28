@@ -1757,6 +1757,29 @@ test('VST3 : LowEnd Boost Extended expose les réglages natifs et refuse un bus 
   assert.deepEqual(op.args, { Boost: 6, Focus: 1.4, Frequency: 80 });
 });
 
+test('Faust natif : les fiches exposent les plafonds et compensations des sources SC-VST', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = (await h.call('GET', '/api/parameters')).body.source.lp.scDsp;
+  const help = (id, name) => sheets[id].parameters.find((p) => p.name === name).help;
+  for (const id of ['01', '03', '04', '05', '11', '13', '14', '17', '18']) {
+    const key = 'scvst.acid' + id;
+    assert.match(sheets[key].summary, /tanh.*0,8.*Volume seul/);
+    assert.match(help(key, 'niveau'), /0,8.*−1,94 dBFS/);
+    assert.match(help(key, 'bpm'), /40.*300/);
+    assert.match(help(key, 'sync'), /0,5.*positif/);
+  }
+  assert.match(help('scvst.acid01', 'octaves'), /60.*12 000 Hz/);
+  assert.match(help('scvst.acid11', 'balayage'), /11 000 Hz/);
+  assert.match(help('scvst.acid17', 'horloge'), /19 000 Hz/);
+  assert.match(help('scvst.direct.saturation-compensee', 'drive'), /0,353553/);
+  assert.match(help('scvst.direct.chaine-dub', 'drive'), /racine carrée/);
+  assert.match(help('scvst.direct.clip-apres-calcul', 'commande'), /1\/3.*4\/3.*1\/4/);
+  assert.match(help('scvst.direct.filtre-et-niveau', 'gain'), /aucune amplification/);
+  assert.match(help('scvst.direct.echo-court', 'melange'), /40 %/);
+  assert.match(help('scvst.direct.chaine-voix', 'seuilDb'), /2,86/);
+});
+
 test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profondeur indépendante et transport exclu', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
