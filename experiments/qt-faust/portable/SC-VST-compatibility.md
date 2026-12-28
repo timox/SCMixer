@@ -759,3 +759,63 @@ Pixels reste absent du catalogue dans ce lot documentaire.
 
 - [Librairie officielle Faust 2.95.5](https://github.com/grame-cncm/faust/releases/tag/2.95.5)
 - [Sources officielles SuperCollider 3.14.1](https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1)
+
+## Campagnes Direct et Acid complémentaires
+
+La [synthèse du 28 décembre](../../../docs/audits/architecture-standalone-linux.md)
+actualise les résultats antérieurs, notamment pour Pixels. Le modèle hôte
+garde l'identifiant et la somme de contrôle du source. Le catalogue possède
+le programme et ses options. Le générateur existant produit la classe et
+le graphe hôte consomme ses contrôles. Aucun calcul SC dans le circuit FAUST.
+
+### Références de calcul
+
+- [SC-VST bc1a4df](https://github.com/timox/SC-VST/tree/bc1a4dfa30bc1822dfb346172d1579d138941b46)
+  fournit les sources, les valeurs des presets et `direct/compile.scd`.
+  Un Direct utilise In.ar(2, 2) et In.kr(0, 16). Acid ajoute In.kr(16, 3).
+- [FaustCollision df1fc95](https://github.com/vanderaalle/faustcollision/blob/df1fc95e8ffc453b85e6a56276a56f494c8bd22e/translator/faust/sc.lib)
+  fournit les interpolateurs, les filtres, les coefficients, les tables et
+  les accumulateurs. Le raccord de génération reste dans `bind_direct.py`.
+- [SuperCollider 3.13.0](https://github.com/supercollider/supercollider/tree/Version-3.13.0/server/plugins)
+  définit les états à conserver. DelayUGens.cpp incrémente le retard avant
+  la lecture et conserve la somme du bloc. BinaryOpUGens.cpp distingue la
+  rampe à quatre voies de mul_ak_nova et la somme de fold2_ak. LFUGens.cpp
+  utilise un multiplicateur float dans Impulse_next_ki. Dans FilterUGens.cpp,
+  LeakDC_Ctor mémorise la valeur fournie par le constructeur amont.
+  Pour Gorge et Orbite, le raccord suit les fils du programme traduit
+  et réutilise bpfc et fs_step pour cette valeur initiale. Un chemin inattendu
+  arrête la génération.
+- Coupe-bande, Robot, Ricochet, Gorge et Orbite utilisent la double précision
+  interne. Les entrées et sorties restent en float. La normalisation du signal
+  est désactivée uniquement pour Diffusion, Flanger, Miroir et Pixels dans le
+  processus de compilation de chaque classe. Le relevé de fabrication contient
+  la précision dans argv et la valeur éventuelle de faustOpt.
+
+### Reproduire les deux relevés
+
+Depuis la racine, avec les deux dépôts voisins aux révisions indiquées,
+les outils FAUST et SC sur le PATH et les modules SC standard installés.
+Utiliser un dossier de travail vide. Pour une installation locale, passer
+aussi les chemins de configuration de sclang et des modules scsynth aux
+scripts concernés. Les codes 1 attendus sont détaillés après les commandes.
+
+```bash
+ulimit -s 65536
+p=experiments/qt-faust/portable
+work=$(mktemp -d)
+for bank in Direct Acid; do
+  name=${bank,,}
+  audit=docs/audits/sc-vst-$name-native.json
+  python3 "$p/qualify_sc_vst.py" --sc-vst ../SC-VST --faustcollision ../faustcollision \
+    --bank "$bank" --campaign "$audit" --bind-direct "$work/$name" > "$work/$name.json"
+  python3 "$p/compare_sc_vst.py" --generated "$work/$name" --report "$work/$name.json" \
+    --faustcollision ../faustcollision --faust-include /usr/include --include-joint > "$work/$name-scores.json"
+  python3 "$p/sync_sc_vst.py" --catalogue engine/src/contract/faust-dsp.json --sc-vst ../SC-VST \
+    --generated "$work/$name" --report "$work/$name.json" --evidence "$audit" --check
+done
+```
+
+La qualification Acid signale les sept refus de traduction et le comparateur
+Direct signale le passe-bas quatre pôles. Vérifier les causes et les scores
+dans les JSON. L'option `--check` vérifie le catalogue contre les preuves
+publiées et les sources régénérées. Elle ne modifie aucune admission.

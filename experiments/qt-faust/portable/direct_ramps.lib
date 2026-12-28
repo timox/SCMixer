@@ -1,0 +1,18 @@
+// BinaryOpUGen::fold2_ak retains the last sum across control blocks.
+mxFoldLevel(x) = (tick ~ (_,_) : !,!,_)
+with {
+    tick(prev,slope) = sc.fadd(start,delta),delta,start
+    with {
+        start = select2(ba.time == 0,prev,x);
+        delta = select2(ba.time % sc.blocksize == 0,slope,(x-start)/sc.blocksize);
+    };
+};
+// mul_ak_nova uses four interleaved lanes, restarting at the last target.
+mxProductLevel(x) = (tick ~ @(3))
+with {
+    i = ba.time % sc.blocksize;
+    p = sc.pp(x);
+    s = (x-p)/sc.blocksize;
+    base = ba.selectn(4,i%4,p,sc.fadd(p,s),sc.fadd(p,2*s),sc.fadd(sc.fadd(p,2*s),s));
+    tick(prev) = select2(i<4,sc.fadd(prev,4*s),base);
+};

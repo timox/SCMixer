@@ -157,7 +157,7 @@ int main() {{
         else:
             raise AssertionError("Native definition accepted by the legacy SC executor")
     print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
-    check_acid(tools, fc, Path(sc_vst).resolve())
+    check_sc_vst(tools, fc, Path(sc_vst).resolve())
     check_sidechain(tools, fc)
 
 def check_sidechain(tools, fc):
@@ -196,37 +196,57 @@ console.log(JSON.stringify(portableModel({content}).graph));
                 subprocess.run([exe, str(rate)], check=True, timeout=30)
 
 
-def check_acid(tools, fc, sc_vst):
+def check_sc_vst(tools, fc, sc_vst):
     """The admitted direct sources compile and run through the one host graph."""
     catalogue = json.loads((ROOT / "engine/src/contract/faust-dsp.json").read_text(encoding="utf-8"))
-    proof = sha(ROOT / "docs/audits/sc-vst-acid-macro-20261227.json", canonical_text=True)
+    sc = json.loads((ROOT / "engine/src/contract/sc-dsp.json").read_text(encoding="utf-8"))
+    available = {fx["id"] for fx in sc["effects"] if fx["vst3"]} | {fx["id"] for fx in catalogue["effects"]}
+    proofs = {}
+    for bank in ("acid-macro-20261227", "direct-native", "acid-native"):
+        file = ROOT / f"docs/audits/sc-vst-{bank}.json"
+        digest = sha(file, canonical_text=True)
+        evidence = json.loads(file.read_text(encoding="utf-8"))
+        equivalents = evidence.get("equivalents", {})
+        assert set(equivalents.values()) <= available
+        for result in evidence["results"]:
+            if result["source"] not in equivalents and all(s["pass"] for s in result["scenarios"].values()):
+                proofs[result["source"]] = digest
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
         if origin.get("repository") == "timox/SC-VST":
             assert sha(sc_vst / origin["path"], canonical_text=True) == origin["originalSha256"], origin["path"]
-            assert proof == origin["qualificationSha256"], fx["id"]
+            assert proofs.pop(origin["path"]) == origin["qualificationSha256"], fx["id"]
+    assert not proofs, proofs
+    for bank in ("Direct", "Acid"):
+        check_bank(tools, fc, sc_vst, bank)
+
+
+def check_bank(tools, fc, sc_vst, bank):
     js = """
 import { hostModel } from './engine/src/session/host-model.js';
 import { portableModel } from './engine/src/session/portable.js';
 import { nativeFaustEffect, nativeFaustFields } from './engine/src/contract/faust-dsp.js';
 import catalog from './engine/src/contract/faust-dsp.json' with {type:'json'};
 import { buildParameterCatalog } from './engine/src/contract/descriptors.js';
-const effects = catalog.effects.filter(e => e.provenance?.repository === 'timox/SC-VST');
-if (!effects.length) throw Error('No qualified Acid entries');
+const bank = process.argv[1];
+const effects = catalog.effects.filter(e => e.provenance?.repository === 'timox/SC-VST' && e.category === bank);
+if (!effects.length) throw Error('No qualified bank entries');
+// Quantize the probe before the attenuating stages of the serial test circuit.
+effects.sort((a,b) => Number(b.id === 'scvst.direct.quantification') - Number(a.id === 'scvst.direct.quantification'));
 const ids = effects.map(e => e.id);
 const sheets = buildParameterCatalog().source.lp.scDsp;
 for (const id of ids) {
   const fields = nativeFaustFields(nativeFaustEffect(id));
-  if (fields.length !== 8 || fields.some(p => p.role === 'transport')) throw Error('Transport leaked into atelier');
+  if ((bank === "Acid" && fields.length !== 8) || fields.some(p => p.role === 'transport')) throw Error('Transport leaked into atelier');
   const sheet = sheets[id];
   if (!sheet?.vst3 || sheet.engine !== 'faust' || sheet.parameters.map(p=>p.name).join() !== fields.map(p=>p.id).join())
     throw Error('DSP absent or incompatible in shared dictionary');
   try { hostModel(1,[id]); throw Error('mono accepted'); } catch(e) { if(e.message === 'mono accepted') throw e; }
 }
 const {graph} = portableModel({content: hostModel(2,ids)});
-console.log(JSON.stringify({graph, ids}));
+console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.faustOpt)}));
 """
-    data = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    data = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js, bank], cwd=ROOT, text=True, timeout=60))
     graph, ids = data["graph"], data["ids"]
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -235,12 +255,13 @@ console.log(JSON.stringify({graph, ids}));
         record = {"faust": []}
         controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
         assert len(controls) == len(ids) == len(record["faust"])
-        assert all("hostBpm" in c and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
-        assert all(len(c) == 11 for c in controls)
+        assert [call.get("faustOpt") for call in record["faust"]] == data["opts"]
+        acid = bank == "Acid"
+        assert all(("hostBpm" in c) == acid and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
         points = [(0, i) for i in range(len(ids))]
         tables = write_graph_data(graph, controls, out, points)
         assert not any(n in {"hostBpm", "hostPhase", "hostPositioned"} for n, _ in tables["values"])
-        assert len(tables["controls"]) == 8 * len(ids)
+        assert len(tables["controls"]) == (8 * len(ids) if acid else sum(map(len, controls)))
         invalid = copy.deepcopy(graph)
         invalid["lanes"][0]["ops"][0]["args"]["hostBpm"] = 140
         try:
@@ -249,7 +270,7 @@ console.log(JSON.stringify({graph, ids}));
             pass
         else:
             raise AssertionError("Transport accepted as a model parameter")
-        cpp = out / "acid.cpp"
+        cpp = out / "bank.cpp"
         cpp.write_text(r'''#include "Graph.h"
 #include "direct/Transport.h"
 #include <array>
@@ -266,7 +287,16 @@ int main() {
     }
     float a[2][64]{}, b[2][64]{}, input[2][64]{}, output[2][64]{};
     float* src[]={input[0],input[1]}, *out[]={output[0],output[1]};
-    if(executor.process(src,out,2,64)) return 2; // Missing context must not silently run free.
+    constexpr bool acid = IS_ACID;
+    if (!acid) {
+        // The Direct preset starts with muted LPF gain and four quantization levels.
+        for(int i=0;i<defCount;++i) {
+            int gain=graph::Values::find(i,"gain"), levels=graph::Values::find(i,"niveaux");
+            if(gain>=0) shared.at(gain)=1;
+            if(levels>=0) shared.at(levels)=256;
+        }
+    }
+    if(acid && executor.process(src,out,2,64)) return 2; // Missing context must not silently run free.
     std::array<double,defCount> energy{};
     double error=0, elapsed=0, slowest=0;
     for(int block=0;block<1500;++block) {
@@ -277,7 +307,7 @@ int main() {
         if(block>=100 && block<750) clock={140,-1,true};
         if(block>=750) {clock={170,7.5,true}; offset=(block-750)*64;}
         clock.write(transport,offset,48000);
-        if(block==300 || block==900) {
+        if(acid && (block==300 || block==900)) {
             int i=block==300 ? 0 : defCount-1;
             int value=graph::Values::find(i,"bpm");
             if(value<0) return 3;
@@ -288,7 +318,7 @@ int main() {
             input[1][j]=0.15f*std::cos((block*64+j)*0.0166f);
         }
         const auto start=std::chrono::steady_clock::now();
-        if(!executor.process(src,out,2,64,transport)) return 4;
+        if(!executor.process(src,out,2,64,acid ? transport : nullptr)) return 4;
         const auto us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count();
         elapsed+=us;slowest=std::max(slowest,us);
         for(int i=0;i<defCount;++i) {
@@ -314,14 +344,14 @@ int main() {
             }
         }
     }
-    std::printf("Acid host graph max error %.9g, average %.3f us/block, maximum %.3f us/block\n",error,elapsed/1500,slowest);
+    std::printf("SC-VST host graph max error %.9g, average %.3f us/block, maximum %.3f us/block\n",error,elapsed/1500,slowest);
     for(double e:energy) {std::printf("stage energy %.9g\n",e); if(!(e>0)) return 7;}
     return error<=1e-5 ? 0 : 8;
 }
 ''', encoding="utf-8")
-        exe = out / "acid.exe"
+        exe = out / "bank.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
-                        "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
+                        "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)
 
 

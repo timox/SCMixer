@@ -5,7 +5,7 @@ SynthDef and rebuilds variants from their formula), sclang builds each SynthDef 
 FaustCollision translates them, Faust produces one C++ class per SynthDef (d0, d1...).
 """
 import eq_controls
-from compile_options import run_faust
+from compile_options import run_faust, faust_precision
 from faust_ui import verify_faust_ui
 import stereo_eq
 import lean
@@ -125,18 +125,19 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         name, dsp, ctrl = entry["name"], entry["dsp"], entry["ctrl"]
         sections, count, indices = entry["sections"], entry["count"], entry["indices"]
         header = out / f"{name}.hpp"
-        flags = [faust, "-I", lib, "-lang", "cpp", "-single", *faust_options, "-cn", name]
+        descriptor = entry.get("descriptor")
+        flags = [faust, "-I", lib, "-lang", "cpp", faust_precision(descriptor), *faust_options, "-cn", name]
         gen = dsp.parent
         native = ctrl is not None or bool(sections)
         if ctrl is not None:
             ctrl_header = ctrl.with_suffix(".hpp")
             run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl_header], ctrl, cwd=gen)
-        descriptor = entry.get("descriptor")
         extra = descriptor.get("compilerOptions", []) if descriptor else []
         if extra not in ([], ["-ftz", "2"]):
             raise ValueError("Options de compilation natives non admises")
         run_faust(record, run, [*flags, *extra, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
-                                dsp.name, "-o", header], dsp, cwd=gen)
+                                dsp.name, "-o", header], dsp, cwd=gen,
+                  option=descriptor.get("faustOpt") if descriptor else None)
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
             verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],

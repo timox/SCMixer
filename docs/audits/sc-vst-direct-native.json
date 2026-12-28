@@ -1,0 +1,1160 @@
+{
+  "campaign": "Direct",
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faustVersion": "2.79.3",
+  "sclangVersion": "3.13.0",
+  "sampleRate": 48000,
+  "blockFrames": 64,
+  "frames": 96000,
+  "defaultPrecision": "single",
+  "compilerFlags": [
+    "-ftz",
+    "2"
+  ],
+  "cxxFlags": [
+    "-O2",
+    "-std=c++17"
+  ],
+  "compiledReportSha256": "f5c8633c36f4552666bff03fe662c885d21b5e7ff13bd881dccfe502e87b2398",
+  "results": [
+    {
+      "source": "examples/direct/Direct - 4-10 ms - Clip de modulation.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-profondeur": {
+          "score": 5.479502097871825e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "9dbff733b04a1608ba977e2ad0062189a4ff482d42f40f87b2fe8cad10302ac7",
+        "synthDef": "6ad982930cda44fb1610cec74a2523147b31054d4e18983d429dfff009a34e1c",
+        "original": "32a0edfdda23ebf4ebdbbc2da340cfff4bc32fc6dfd1c8554c29408e828349fd"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - 4-10 ms - Clip du retard.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 9.912984885545668e-08,
+          "pass": true
+        },
+        "macro-00-commande": {
+          "score": 8.529569543040493e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "5bb29cc4c494cfabe3aabba766ceef6d032fadf25690509a20b5f2d16c5485d6",
+        "synthDef": "12d98e9ccc90e517c5edf0c968879fb0330766db67237fa2d5b118d9577e8095",
+        "original": "42e60630ea33db95f9f8bb3293dbd559fd698f43fd3720d43554b88cab6c6f0d"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - 4-10 ms - Curseur en secondes.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 9.912984885545668e-08,
+          "pass": true
+        },
+        "macro-00-duree": {
+          "score": 7.318835214535283e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "a671910d8b84fe7abe94df1d1b684cd5caf3c586dea39eaacf6ce544b4b7dd93",
+        "synthDef": "fa6f92bf5bb20d828f7dac98b9777a9b4f36ce329f12b9dade6f6e3e22e0ee22",
+        "original": "60044139ba0885c635a532b0bc251eeca5d37b6f60addd6c5462439136bf9f4a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - 4-10 ms - Curseur normalise.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 9.912984885545668e-08,
+          "pass": true
+        },
+        "macro-00-commande": {
+          "score": 7.318071611056614e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "99bdd975df66c6f66a9fcaa71de0622cd0ca4ecd03b32d8586e2a6838ac37557",
+        "synthDef": "fad147e57bec4a0f7d2b2b4ff27324ccf378ff802677eee634311cacc83888be",
+        "original": "40d96515bc5394ea5fba8dd23741d11ad1b3b7a3c2b4c44c78dc9b929ebd71e4"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Aigus en plateau.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 3.3e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 3.455837192028981e-07,
+          "pass": true
+        },
+        "macro-00-hz": {
+          "score": 2.5852910524214026e-07,
+          "pass": true
+        },
+        "macro-01-gainDb": {
+          "score": 4.4280548981473905e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 3.8036934944177404e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "200d49061718a53c3f54658207e6d2db4ce9dc11beeaf5cb0fc08f66885245e5",
+        "synthDef": "37f1ffb620762ec43dc48a402f7660f64d64f170ef83b5fe4358663f3a0b4404",
+        "original": "2205bcdbce5790017d0798e0a630d834358c09de10a9d69cc43f3e7f6a940125"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Chaine - Dub.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 8.869707838662508e-06,
+          "pass": true
+        },
+        "macro-00-drive": {
+          "score": 8.917235712480524e-06,
+          "pass": true
+        },
+        "macro-01-retard": {
+          "score": 0.00022476296097156593,
+          "pass": true
+        },
+        "macro-02-coupure": {
+          "score": 6.401530422320692e-06,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.00030186864996565704,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "02f0376c14f48582e7196e6f271d0979dcee3e0eb214d5a3d4d4f85c58831647",
+        "synthDef": "6758216b465363b808c0bb94ada9240a0e864fb390f9fd09b483ba7e65c4658d",
+        "original": "832db0cf21afd15499a16107c76974ee4538b68fb4e10819fc9a2415d2e372cc"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Chaine - Guitare.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 3.6951851962716836e-07,
+          "pass": true
+        },
+        "macro-00-drive": {
+          "score": 5.376992237499112e-07,
+          "pass": true
+        },
+        "macro-01-vitesse": {
+          "score": 3.7777533119717264e-07,
+          "pass": true
+        },
+        "macro-02-profondeur": {
+          "score": 3.9436421822157455e-07,
+          "pass": true
+        },
+        "macro-03-retard": {
+          "score": 2.0844623011092556e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 3.3337081718774874e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "51790c56995c0ed1a9f0fdd1974083b892ecf171de3b252b546fad07a71a0ba8",
+        "synthDef": "2e73c9585d35d23639733eb652b550a115b2549b7bb187b289b97d58bf861617",
+        "original": "0e2bef96686ed89ced0d6943013b8fc448105c10d39e885bd28f43de9716d48c"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Chaine - Voix.scd",
+      "comparison": {
+        "metric": "envelope",
+        "tolerance": 1.0
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.04826158256619194,
+          "pass": true
+        },
+        "macro-00-coupe": {
+          "score": 0.04571642856729282,
+          "pass": true
+        },
+        "macro-01-seuilDb": {
+          "score": 0.039193499886281166,
+          "pass": true
+        },
+        "macro-02-espace": {
+          "score": 0.04835478939280221,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.03606877457959048,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "68d2a10a37ae6feebc78dca4e65247367ebf788a2593694426050f015d030d30",
+        "synthDef": "4e18ab05e3575fc7076a31b3391f5881808380225de0e4f32a721883ccc72f11",
+        "original": "4c57b1e00f383ad159e02a72f469eec8e955e7e4f183c6d79da20b7e864c695d"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Clip apres calcul.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-commande": {
+          "score": 8.236321341313831e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "7b56d435e5b1adc469a50f472558cb0f43b29809d222149b1e511c39bc434a8d",
+        "synthDef": "3457f94d023c63e4193126c0de78f305b209eb371a97536f4f8b9fccfac5d38f",
+        "original": "6514afed49e07577dc9e8ca55745cb96a0b463f470e94a86e4f1eba55085d0b5"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Compression anticipee.scd",
+      "comparison": {
+        "metric": "envelope",
+        "tolerance": 1.0
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.06788737281702263,
+          "pass": true
+        },
+        "macro-00-seuilDb": {
+          "score": 0.058338277923106384,
+          "pass": true
+        },
+        "macro-01-attaqueMs": {
+          "score": 0.056939609394686994,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.04650120914474714,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "6110208321915dcfc2af3e2444d052beda44e39a327398d60c364bcef5cc2857",
+        "synthDef": "e756951104de4790c3ea30765de9e18a2a0d535ca51c918ca453d512dfac10ba",
+        "original": "9cb445837ecc455dde604594e309b8dce9c672f8a85541fe8a92d20dace94c91"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Compression par ratio.scd",
+      "comparison": {
+        "metric": "envelope",
+        "tolerance": 1.0
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        },
+        "macro-00-seuilDb": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        },
+        "macro-01-ratio": {
+          "score": 0.04373697862284083,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.04217183892933802,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "9528ad6febebadf4445c4d26c9606394ae973ac79712c1c6d13af15e1a0f021f",
+        "synthDef": "fad7ea1171d32ca2fe33ab342d25fa08c87a42a1739428e4bbef527e5bdf8012",
+        "original": "c0b358ce8fe895410225ae802659bb76cf3c1278202f0d51d02069eadbe6c180"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Coupe-bande.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.004
+      },
+      "scenarios": {
+        "free": {
+          "score": 7.596539409365812e-10,
+          "pass": true
+        },
+        "macro-00-centre": {
+          "score": 7.008683469510742e-10,
+          "pass": true
+        },
+        "macro-01-largeur": {
+          "score": 1.0538572984161283e-09,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 4.936705033256527e-10,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "d2cdae9e46b3983ad3cab64e73495b2202c9825d4adca096e7b82accd5e36114",
+        "synthDef": "f4b7ac4ec8439f1dd52b93cdbd9850535d77da3a346a92c7fda2f67a435c35f1",
+        "original": "c739e85a5b968e48dfe6e87a91fdcc6765b0e33cd5095a38e4b756be610600d2"
+      },
+      "precision": "double"
+    },
+    {
+      "source": "examples/direct/Direct - Coupure dure.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-seuil": {
+          "score": 0.0,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "27ab265af1432c7b566f30c2808efe5c8abcae8268ddc39e1c89b0e5ea5e8956",
+        "synthDef": "144c0f280d357ce020f541b49cf5bf739da52f1db29e13e2af4198cb652c71bc",
+        "original": "2764f02252faddfc2c51d99cb6e393fce8cd66f9de9e81902e8b2391bc17850f"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Decalage frequentiel.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 3.4e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-decalageHz": {
+          "score": 0.0,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "cabc96a0a9dafa5ee735dd9dcf51e973d9cd0f3b803f20b4c43bce4e2ab24593",
+        "synthDef": "387d60f1f635a63fe99d8ce6da93359f41c292c83fdedff658e6eef9e432ec4b",
+        "original": "efe922b60e44f9de57218f2e45ec29f4039732cc0bec2e711af71de118371e66"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Derive continue.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0001
+      },
+      "scenarios": {
+        "free": {
+          "score": 6.93504118550039e-07,
+          "pass": true
+        },
+        "macro-00-decalage": {
+          "score": 9.525357271026714e-07,
+          "pass": true
+        },
+        "macro-01-drive": {
+          "score": 7.281308211539305e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 7.764384331872816e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "64a84a455fd260e7d2ac3a669c4bb6dc3d44709b6bc1fd1decfa522849502d96",
+        "synthDef": "5b65105d216220340bcd0883645db2072387e6a04fac8f678a8a81a7b2edeb1e",
+        "original": "8081269b6ec3d123b6639434b2970436d2e69da19d8172a14e7bf6ccd645391a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Diffusion.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0001
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-tempsMs": {
+          "score": 8.210105003768848e-08,
+          "pass": true
+        },
+        "macro-01-decroissance": {
+          "score": 7.587619038317428e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 7.623493352272413e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "46977e360e2520ab059af2a364ab14a27acbba10575707c15458cbdf939e8808",
+        "synthDef": "0632076920e1581bfbb2deaf0b71e711597adeac9bc70e23657db11cf048ed92",
+        "original": "f2b30bc34061f4a94ff570c007a34529187f2f365180ca2113ad72a3996bc904"
+      },
+      "faustOpt": "FAUST_SIG_NO_NORM"
+    },
+    {
+      "source": "examples/direct/Direct - Division douce.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-diviseur": {
+          "score": 8.889378514236031e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "3da8704e59c7ea91c27c61fb9650ac75a52b15add174037592726b71b19adf8f",
+        "synthDef": "d67bc2b61bfca6757b755ae312c63e2aa91f4267a5d30fec21d2596843b684c2",
+        "original": "aace963170a9fa200a11952e4bd14659cc6c1c1ae97b78d5b6e6e6355b3efe2a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Echo court.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-dureeMs": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-melange": {
+          "score": 1.1102826031598725e-06,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 1.1147265581789623e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "8197ea435081973d1dabd29990292749f4ea21c38b7d26b9b4b4f5ab2fdff753",
+        "synthDef": "5e74003fcf3002a64f005e90965a5714da8cbb0d8d9f07e7763f1f32b969287b",
+        "original": "bd876977d6aa17747f39a8c0a1d04f7c37ba29d86e8df22301944d0c6e1e5783"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Egaliseur parametrique.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 3.2e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 1.016642865807836e-07,
+          "pass": true
+        },
+        "macro-00-centre": {
+          "score": 1.2057328165322817e-07,
+          "pass": true
+        },
+        "macro-01-largeur": {
+          "score": 3.1560402557844588e-06,
+          "pass": true
+        },
+        "macro-02-gainDb": {
+          "score": 3.29759774113148e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 3.14708203263659e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "6ae2ad5f3c28cf149e1075de42fd038f0dd5dfc69f15b25356eb3757adad8b0a",
+        "synthDef": "62804b24df88ccb7830d42e628f7326367347362dc9871307892bfbd212f8c88",
+        "original": "85042d00074e34b8e397833eec992c77e50d39804d96d71f23d1ab07fa564a3b"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Expandeur.scd",
+      "comparison": {
+        "metric": "envelope",
+        "tolerance": 1.0
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        },
+        "macro-00-seuilDb": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        },
+        "macro-01-pente": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.0035134692990678525,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "e26ead36d8c404786b66d76c8f6d7d2f0909f3d783c4e71c35dca31f7105b816",
+        "synthDef": "a835014dda1dcafa1b4b6ef88ddc2668b85fb2e5dd55d4b3d8b562ad41c062fe",
+        "original": "9708875c485915ef1b78a81d1c5bd7d7ce6d067f00d7c429e693e30c441fe32c"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Filtre et niveau.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-frequence": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-gain": {
+          "score": 0.00019567888570396632,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.0001976030975728608,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "95582e615e62c028266dac7ec7ac3194698d0cd59ff275521ef0a257ece55218",
+        "synthDef": "b9c5e6994c6f4ac93916fbd9cc57ebaa8c063d043a7e1c0e75ea4f12f94ac2ea",
+        "original": "cfdfab6b4cc9a76991fe989e589a70a5a1b12e0a4d3cb9fd3486149b53bd8380"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Filtre suiveur.scd",
+      "comparison": {
+        "metric": "envelope",
+        "tolerance": 2.5
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0009512682117156902,
+          "pass": true
+        },
+        "macro-00-baseHz": {
+          "score": 0.00048657277851197906,
+          "pass": true
+        },
+        "macro-01-excursionHz": {
+          "score": 0.2742600585945257,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.2733129575303453,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "ebab3522eb436b5b5f22a133dde92d73b3fd50b1b7cf8c2a9c0e66a18af84892",
+        "synthDef": "9b7f848dd836b7a67e18316f3d05042350f6413d01470c2e71db18eade115309",
+        "original": "ee6150c018c1c36516710314196f40212818392781ee88d8cec37309273d68a0"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Flanger.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 2.4531724197247744e-08,
+          "pass": true
+        },
+        "macro-00-vitesseHz": {
+          "score": 2.4531724197247744e-08,
+          "pass": true
+        },
+        "macro-01-profondeurMs": {
+          "score": 2.964175668142907e-08,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 2.9102895342461716e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "0a5b14b2415c710ad4419e60b66a0920c189bb844795ca3886c5e755d6a44f9c",
+        "synthDef": "3c9621eac93e07cde4ebb3f148dac98dae694208763eae7146abf630a2907475",
+        "original": "e0fbfd1c5363b3462b244385095f157bbe54b220b90ff75780e4e683d7550b5a"
+      },
+      "faustOpt": "FAUST_SIG_NO_NORM"
+    },
+    {
+      "source": "examples/direct/Direct - Graves en plateau.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 2.7e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 4.368774747077715e-06,
+          "pass": true
+        },
+        "macro-00-hz": {
+          "score": 4.553204210357026e-06,
+          "pass": true
+        },
+        "macro-01-gainDb": {
+          "score": 4.568690173686865e-06,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 4.788094498500553e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "899378df2370fea2bde1d04d2e7bf516c09596b855f1667f0e5552e36cbdea75",
+        "synthDef": "df90bcec0d5fcdb25a9f9599c2beff50b16462b6be38e77d19af794895f73742",
+        "original": "708b0b5637db1f511d207800862f6114a7fe9a4332bd8ab32a32345b29d82234"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Largeur mid side.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-largeur": {
+          "score": 1.1701412409012013e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "ecad983583e7b1d64bab7770532e261e4607440be6356f12fc4f2c6b2c5d8d82",
+        "synthDef": "89a333c7ad6f41d052258fb0a5751e9f51af60bd3ae42ad00a85361dea25c1bf",
+        "original": "912adb94440b613ea23ac4ab634ed81054f8d767f01ff80f00a23adc3e380d8e"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Limiteur de cretes.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-plafondDb": {
+          "score": 0.0,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "cab0d61bd7c554c7a3467b38bd91b2bd05b3cd22f872423f5fa00d6555f2f6c7",
+        "synthDef": "1c8d65b350d85a6f31d2ab26041f5e77566ea5de711ee1f39a7a612262762e4a",
+        "original": "17461dbf6ec5a0e1937f727fe0c299975d3c8f62c20ed1bfd2860e4f20431301"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Modulation en anneau.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-porteuseHz": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-melange": {
+          "score": 5.574207299469348e-08,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 5.59244852879547e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "207191a15e2843f3062858d23b2447e551c1b1f2695fccf08290cee856a2d892",
+        "synthDef": "7ce47aa68aac11d5a1eb85e1a8f4f5c8ad1be4c504038f67f1f72674cb93a3fe",
+        "original": "6231ac31ee2ec6893bef77ddbf3807432e1315f7b918ef14c6ce72b47a06a30f"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Moog doux.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.02
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0002369284907611141,
+          "pass": true
+        },
+        "macro-00-hz": {
+          "score": 2.7828348549636248e-05,
+          "pass": true
+        },
+        "macro-01-resonance": {
+          "score": 0.001572422590538104,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.0007829185795562464,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "65c8222d589511cef82971ed9d43f3161659feaf01684d8c7b30b2420e71bd87",
+        "synthDef": "79b50342f76c67ae468d6b8595b1216a79bcd37f16a4c0ec7a3843d1383d679c",
+        "original": "8ae53482ab07e120ad83c7f53238099e97e27bd462d2f2eda693c56a208544a4"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Panoramique mobile.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-vitesseHz": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-largeur": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.0,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "78044e0913fa0254665e7a0768f070298b243e3c97a583c8e74f5a0a70acfeaf",
+        "synthDef": "68d8af297c0a564c86d86c7be2d641eb4d5703c92d404a0b6ef99798700361d1",
+        "original": "9f1be0d8a85a3996f4170b76c1a159a8e2daa9942c896d49284a44cd9d618754"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Passe-bande telephone.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0025
+      },
+      "scenarios": {
+        "free": {
+          "score": 4.40117557470046e-05,
+          "pass": true
+        },
+        "macro-00-centre": {
+          "score": 4.0028089754842105e-05,
+          "pass": true
+        },
+        "macro-01-largeur": {
+          "score": 3.1980211087347555e-05,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 3.1109190345604624e-05,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "e687868a6d17ef4f530d784aee610cd8e8f1ecbaf0ddf046fd62bb9c56024b5e",
+        "synthDef": "773a29622021b5fe9523cc2cd0664638f1e3471a972592a552367b37d6b8be38",
+        "original": "3ae9ab88d0a72ef03edc1124126fcbce616c2e58dcfaa03b96383367564ce36a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Passe-bas quatre poles.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 3.14338962608296e-08,
+          "pass": true
+        },
+        "macro-00-hz": {
+          "score": 0.00016418049744169666,
+          "pass": false
+        },
+        "macro-01-largeur": {
+          "score": 0.000774289782379981,
+          "pass": false
+        },
+        "macro-joint": {
+          "score": 0.0005045584975231878,
+          "pass": false
+        }
+      },
+      "sourceHashes": {
+        "faust": "88de358eb8e19e44b21fe9e556de331827050c79f6241cba60bcb9d777007cef",
+        "synthDef": "08743ce10dd02748b5e4775bf9210e3cd43608f346a4e61b1bcf10bb312c7049",
+        "original": "1af60802583dfe91a6d8f90182388eb38f4681d7e98dab83989c265fb001d82b"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Passe-haut resonant.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.01
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0003447240100577011,
+          "pass": true
+        },
+        "macro-00-hz": {
+          "score": 0.0003711385695831887,
+          "pass": true
+        },
+        "macro-01-largeur": {
+          "score": 0.000498039588679936,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 0.0006698342544552649,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "388835805af7c43c6496981e13ab150cdcf6fb06649fe009ae2e3f928e351ad7",
+        "synthDef": "143340274b2340082e7c5ae176ed7fde448401eab17103a681a1552d3b4cbcf5",
+        "original": "a07d96378dbffbddbffa3ee2f195fba4abf30e3b13387be6e73bf088e9fb119b"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Peigne resonnant.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0001
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-noteHz": {
+          "score": 8.899264623888256e-06,
+          "pass": true
+        },
+        "macro-01-decroissance": {
+          "score": 5.62269506630833e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 9.844394722757673e-06,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "7044eaa60b807f6b56b9073ac094eaa1ff77796ed4664f0bb051e97576dc10f3",
+        "synthDef": "1610313444c05ba56646888ae2428da360c5453a9b89369b6f33e1627fa10ec1",
+        "original": "2c0707a2df90757a6cd1635a99351766db05c6cf8291c832edd686c1f210434a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Quantification.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-niveaux": {
+          "score": 5.890080673454184e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "b9531477256e539410d00df7b32ac9fc4c606fffb01939527c03398f2758d129",
+        "synthDef": "0173062a59515cc9846e672e1504bf55e92360ed097d9a3d3940cda4e489044d",
+        "original": "6a738a5f4248949c17a2337bcbf9651ce39837ce322d55e7d6693d341f73b328"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Reduction cadence.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-cadenceHz": {
+          "score": 0.0,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "b313ff04b0d799e3283d541f090c5f34846adcd23a637b6a929cd3eb41cb484a",
+        "synthDef": "3ddfa02b721461781bdc53c3c1ff21910762d3a2808248f6a28bfecd93a18473",
+        "original": "ce7707f8abce8292a974d06b13f1d0fb2477e1c1bc88e5668224bc7d7ee20a21"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Repliement.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 6.113882096216413e-08,
+          "pass": true
+        },
+        "macro-00-drive": {
+          "score": 9.27319264298913e-08,
+          "pass": true
+        },
+        "macro-01-seuil": {
+          "score": 1.445140376393492e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 1.3478389541193887e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "e17c5c815e8367e7627156c5c2be50665d6e80c73523694d27466fa460c20ed8",
+        "synthDef": "c99a40621d75a55ebb6704c477eafdc8769a851c2cbd15a7216c94cbb6ea0c9c",
+        "original": "1d13175d4920a864ac78222534343e1e66fac13602439ad8a2f21ecd953ffe5a"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Reverberation.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-melange": {
+          "score": 5.507244728313309e-09,
+          "pass": true
+        },
+        "macro-01-taille": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-02-absorption": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 4.853048257406552e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "ed91d4caba88b3715123a0b5331cea3bfde74ef9952adcb781ba3625a62c30ed",
+        "synthDef": "2ce9a1a1d036a6a0a21b1981615876ad2517ee0b647354f634e7df7320dcd07a",
+        "original": "2e6da04965e2b962dba8691e2bef460f2909649623f5dc38c79b07ca1af8d85f"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Saturation compensee.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 3.717927918300024e-08,
+          "pass": true
+        },
+        "macro-00-drive": {
+          "score": 2.088035081471277e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "0d52505321a3b5542ccaa4c05843677c12a099ab4c931b8fdfa77332d8fcbb52",
+        "synthDef": "5467507ddd86c41b4365cc2725a192115c16c86b4cfd41e90144c92bd12fe545",
+        "original": "5e43a55f868a7e3f10e30e686842e74153aedfa20de23fd7077842e9ad852f02"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Transposeur.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-05
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-demiTons": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-melange": {
+          "score": 6.011825194763846e-08,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 5.972745510952844e-08,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "2b0f25f5f56304a25ba7529e31bbb920881e73df76a6d3f483b87f5b85219d09",
+        "synthDef": "09cea21bc914893b6dc47d0b0858a27797ec69305da099704b3384b674f53cee",
+        "original": "9e09f5a72ad38253a5a9ddbb8c2dad704bcfd2950c61040e66249035e2372cc3"
+      }
+    },
+    {
+      "source": "examples/direct/Direct - Tremolo.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 1e-06
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-vitesseHz": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-profondeur": {
+          "score": 1.1052812493726043e-07,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 1.2076647599392107e-07,
+          "pass": true
+        }
+      },
+      "sourceHashes": {
+        "faust": "5ce933e1def5cae579bf983687a38b292fc8d33df7abf448329af9a502074891",
+        "synthDef": "5176c5a2267e45b0713b4d0d336683d417974809979a088fda71370e398a36a3",
+        "original": "0fad91ccdede82395ab92770c0e6464b2030d4a37694d29444eba179bff8c907"
+      }
+    }
+  ],
+  "equivalents": {
+    "examples/direct/Direct - Aigus en plateau.scd": "scmixer.high",
+    "examples/direct/Direct - Graves en plateau.scd": "scmixer.low",
+    "examples/direct/Direct - Egaliseur parametrique.scd": "scmixer.bell",
+    "examples/direct/Direct - Moog doux.scd": "scmixer.ladder",
+    "examples/direct/Direct - Coupure dure.scd": "scmixer.clip",
+    "examples/direct/Direct - Passe-bande telephone.scd": "scmixer.band",
+    "examples/direct/Direct - Passe-haut resonant.scd": "gfx.rhpf",
+    "examples/direct/Direct - Reverberation.scd": "scmixer.reverb",
+    "examples/direct/Direct - Decalage frequentiel.scd": "scmixer.freqshift",
+    "examples/direct/Direct - Largeur mid side.scd": "scmixer.width",
+    "examples/direct/Direct - Expandeur.scd": "scmixer.expand",
+    "examples/direct/Direct - Division douce.scd": "scmixer.volume",
+    "examples/direct/Direct - 4-10 ms - Curseur normalise.scd": "scvst.direct.4-10-ms-curseur-en-secondes"
+  }
+}

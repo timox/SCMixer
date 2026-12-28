@@ -2,6 +2,64 @@
 
 **27 décembre 2026 — audit en cours.** Finalité : produire depuis SCMixer un standalone natif Linux et Windows sans fork de logique, sans traitement de secours et sans redondance. Les constats ci-dessous constituent un registre de suivi, non une attestation de conformité.
 
+## SC-VST dans l’atelier · FAUST natif · 28 décembre 2026
+
+Branche locale `codex/direct-faust` sur `e40fd92`, sans PR. Le catalogue
+`engine/src/contract/faust-dsp.json` contient désormais 26 Direct, 17 Acid et
+Low End. Les 44 variantes du dictionnaire SC-DSP restent inchangées.
+
+| Banque | Ajouts natifs | Réutilisation | En attente |
+| --- | ---: | --- | --- |
+| [Direct, 40 exemples](sc-vst-direct-native.json) | 26 | 12 correspondances SC-DSP et un doublon Direct | Passe-bas quatre pôles |
+| [Acid, 16 restants](sc-vst-acid-native.json) | 9 | Les 8 admissions antérieures sont conservées | 7 traductions refusées |
+
+Les correspondances fonctionnelles figurent sous `equivalents` dans le relevé Direct.
+Elles évitent une seconde entrée et ne garantissent pas la même course de curseur.
+Par exemple, Division douce règle le volume à 1/diviseur. Le délai normalisé
+correspond à 0,004 + 0,006 × commande en secondes. Le décalage fréquentiel
+correspond au mélange entièrement traité. Les fonctions qui changent le
+comportement restent distinctes. Le filtre avec gain linéaire peut couper le
+signal, le compresseur atteint le ratio 12 et le trémolo Direct module au
+rythme de contrôle. Les 12 variantes communes gardent leur chemin de traduction.
+
+Les neuf ajouts Acid sont Rafale, Robot, Miroir, Frein, Puzzle, Ricochet,
+Gorge, Orbite et Pixels. Les onze commandes physiques des Acid comprennent
+trois valeurs réservées à l’hôte. Les Direct exposent uniquement leurs macros.
+Un insert exige une paire stéréo et produit une paire stéréo. Les autres
+largeurs sont refusées par le modèle hôte.
+
+**Preuve locale.** SC-VST `bc1a4df`, FaustCollision `df1fc95`, SuperCollider
+3.13.0 et FAUST 2.79.3 sur Linux x86-64. Rendus hors ligne de 96 000 trames
+à 48 kHz, blocs de 64. Les 140 scénarios Direct comprennent un rendu fixe,
+les macros séparées et leur interaction quand il existe plusieurs macros.
+Les 108 scénarios Acid incluent le transport libre, positionné et évolutif,
+chaque macro isolée et le balayage simultané. Les seuils de FaustCollision
+sont inchangés. Pour le délai en secondes, le score du balayage est passé
+de 5,51 × 10⁻⁵ à moins de 10⁻⁵. Pour Repliement, le score conjoint est passé
+de 4,34 × 10⁻⁶ à 1,35 × 10⁻⁷. Les preuves individuelles incluent les empreintes
+du fichier SC-VST, de la SynthDef et du programme FAUST.
+
+**Graphe exporté.** Les deux circuits de test en série (26 Direct et
+17 Acid) ont produit un signal fini et non nul à chaque étape. Écart maximum
+nul entre chaque point du graphe et les classes FAUST appliquées dans le même
+ordre. Sur 1 500 blocs par circuit, moyenne et maximum de 63 et 3 065 µs
+pour Direct, 474 et 4 995 µs pour Acid. Les deux maxima dépassent le budget
+de 1 333 µs sur cette machine partagée. Ces mesures hors ligne ne permettent
+pas de conclure à l'absence de décrochages. Tests ciblés du moteur, 63 réussis
+et un ignoré (hôte VST3 isolé absent). Tests Python, 32 réussis.
+Régénération des deux rapports de compilation et contrôle du catalogue réussis.
+
+**Limites.** Le passe-bas quatre pôles dépasse 10⁻⁵ lors des balayages
+(maximum 7,74 × 10⁻⁴). Prisme exige une dispersion variable de PitchShift.
+Banquise, Éclats, Portail, Peigne, Brume et Silhouette exigent les tampons
+FFT et des opérations PV exclus par le traducteur. Aucun substitut publié.
+L’écart antérieur de Corde en balayage conjoint reste ouvert. La comparaison
+du graphe aux classes FAUST vérifie le câblage, indépendamment de la fidélité
+à SuperCollider. Ces essais ne qualifient ni les autres fréquences, ni les
+échéances temps réel, ni un binaire VST3 chargé en station audio, ni Windows.
+
+[Références et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#campagnes-direct-et-acid-complémentaires)
+
 ## PR et livraisons associées
 
 | PR | Périmètre | État |

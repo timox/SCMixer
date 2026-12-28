@@ -9,6 +9,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from compile_options import faust_environment, faust_precision
+
 import numpy as np
 from scipy.io import wavfile
 
@@ -107,6 +109,7 @@ def macro_schedule(spec, blocks):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--include-joint", action="store_true", help="Include simultaneous sweeps in the full Acid campaign")
     parser.add_argument("--generated", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output", type=Path, help="new directory for comparison artifacts")
@@ -152,7 +155,7 @@ def main():
     command = [args.sclang, "-D"]
     if args.sclang_config:
         command += ["-l", args.sclang_config.resolve()]
-    command += [Path(__file__).with_name("render_direct_reference.scd").resolve()]
+    command += ["--", Path(__file__).with_name("render_direct_reference.scd").resolve()]
     results = []
     for row in rows:
         if not row.get("faustCompiled"):
@@ -165,14 +168,17 @@ def main():
             # Use FaustCollision's existing architecture, not a local audio implementation.
             cpp = test / "render.cpp"
             exe = test / "render"
-            run([args.faust, "-I", generated, "-single", "-ftz", "2",
-                 "-a", architecture, generated / (name + ".dsp"), "-o", cpp])
+            run([args.faust, "-I", generated, faust_precision(row), "-ftz", "2",
+                 "-a", architecture, generated / (name + ".dsp"), "-o", cpp],
+                env=faust_environment(row.get("faustOpt")))
             run([args.cxx, "-O2", "-std=c++17", "-I", args.faust_include.resolve(), cpp, "-o", exe])
             slots = row["macroSlots"]
             if len(slots) != 16 or len({p["id"] for p in slots}) != 16:
                 raise ValueError("Expected sixteen distinct physical macro slots")
             defaults = [f"{np.float32(p['default']):.9g}" for p in slots]
-            local_scenarios = list(scenarios)
+            direct = name.startswith("Direct - ")
+            # Direct has no transport bus. Only one static render is meaningful.
+            local_scenarios = [case for case in scenarios if not direct or case[0] == "free"]
             if args.scenario in ("all", "macro-sweep"):
                 for slot, spec in enumerate(slots):
                     if spec["id"] not in row["translated"]:
@@ -180,7 +186,7 @@ def main():
                     key = f"macro-{slot:02d}-{spec['id']}"
                     plan = schedule_file(test / (key + ".txt"), [(slot, spec, macro_schedule(spec, n // 64), defaults[slot])], n // 64)
                     local_scenarios.append((key, [0, 0, 0], plan))
-            if args.scenario == "macro-joint":
+            if args.scenario == "macro-joint" or (args.scenario == "all" and (direct or args.include_joint) and len(row["translated"]) > 1):
                 # Reverse alternating trajectories so the linked controls do not
                 # all hit the same end of their respective ranges at once.
                 columns = []

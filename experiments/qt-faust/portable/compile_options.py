@@ -3,6 +3,7 @@
 This records a build, not a qualification or a profile selected at runtime.
 The benchmark protocol can qualify the exact record later; normal builds do not.
 """
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -29,14 +30,16 @@ def new_record(model_path, target, faust, cxx, translator):
                 qualification=None, faust=[], generated={}, native=[])
 
 
-def run_faust(record, runner, argv, source, *, cwd):
+def run_faust(record, runner, argv, source, *, cwd, option=None):
     # The source is the one actually passed to Faust, not its untranslated or
     # pre-rewrite ancestor. Capture the bytes before compilation. Never record
     # a failed invocation as a completed compilation.
     if record is not None:
         entry = dict(argv=[str(arg) for arg in argv], source=Path(source).name, sourceSha256=sha256(source),
                      cwd=str(cwd))
-    runner(*argv, cwd=cwd)
+        if option:
+            entry["faustOpt"] = option
+    runner(*argv, cwd=cwd, env=faust_environment(option))
     if record is not None:
         record["faust"].append(entry)
 
@@ -100,8 +103,29 @@ def validate_model_compilation(profile, record, plan):
         raise ValueError("Modèle généré différent du modèle mesuré")
     if profile["toolchain"] != record["toolchain"]:
         raise ValueError("Chaîne de compilation différente de celle mesurée")
-    actual = [(path.name, sha256(path)) for entry in plan
+    actual = [(path.name, sha256(path), faust_precision(entry.get("descriptor")),
+               entry.get("descriptor", {}).get("faustOpt")) for entry in plan
               for path in (entry["ctrl"], entry["dsp"]) if path is not None]
-    expected = [(entry["source"], entry["sourceSha256"]) for entry in profile["faustInvocations"]]
+    expected = [(entry["source"], entry["sourceSha256"],
+                 "-double" if "-double" in entry.get("argv", []) else "-single", entry.get("faustOpt"))
+                for entry in profile["faustInvocations"]]
     if actual != expected:
         raise ValueError("Sources Faust effectives différentes de celles mesurées")
+
+
+def faust_environment(option):
+    """Scope the reviewed signal normalization switch to this compiler child only."""
+    if option not in (None, "FAUST_SIG_NO_NORM"):
+        raise ValueError("Option FAUST_OPT inconnue")
+    env = os.environ.copy()
+    env.pop("FAUST_OPT", None)
+    if option:
+        env["FAUST_OPT"] = option
+    return env
+
+
+def faust_precision(descriptor):
+    precision = (descriptor or {}).get("precision", "single")
+    if precision not in ("single", "double"):
+        raise ValueError("Précision Faust inconnue")
+    return "-" + precision
