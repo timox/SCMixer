@@ -539,3 +539,104 @@ local ne qualifie ni ces quatre variantes ni les autres fréquences
 d'échantillonnage, le CPU ou un VST3. Le catalogue et les rapports
 d'admission restent inchangés : Corde demeure qualifié sur onze
 scénarios et non conforme au douzième avec la dépendance actuelle.
+
+
+## Pixels — division arrondie et déclenchement de Latch (28 décembre 2026)
+
+Pixels reste exclu après #290 sur bpm et macros conjointes (seuil commun
+0,0003). Le banc corrigé n'est pas en cause dans cet écart restant.
+
+Sources et versions :
+
+- [Pixels SC-VST à bc1a4dfa](https://github.com/timox/SC-VST/blob/bc1a4dfa/examples/direct/Acid%20-%2017%20Pixels.scd),
+  blob `effdc1af165032ec792ffbd734b9fe1f12c89181` : le pas de Phasor
+  est `ControlDur.ir * tempo / 240`. La phase détermine la fréquence
+  d'Impulse.ar, qui déclenche le Latch.
+- [SC 3.14.1 BinaryOpUGens.cpp:1182](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/BinaryOpUGens.cpp#L1182),
+  blob `40a639f844e274d0602ca33adfceed69b41d4ef2` : div_1 effectue
+  la division des deux entrées float.
+- [FaustCollision mapping.toml:93–98](https://github.com/vanderaalle/faustcollision/blob/df1fc95e8ffc453b85e6a56276a56f494c8bd22e/translator/mapping.toml#L93-L98),
+  blob `8e797b9f5a7feea32f637c8cd9c5f2ad8a23dc86` : l'opérateur
+  Direct / est traduit en division Faust ordinaire. Le C++ émis par
+  Faust 2.79.3 en simple précision pour ce programme contient
+  `0.004166667f * fRec33[0]` au lieu d'une division float par 240.
+
+Diagnostic local : SC 3.13 NRT / Faust 2.79.3 / g++ 14.2 -O2,
+48 kHz, blocs 64, 96000 échantillons par canal. Même banc Direct,
+calendriers corrigés, entrées et comparateur FaustCollision que #290.
+Des copies du programme, uniquement pour observer les variables,
+remplacent une sortie par K2A.ar du produit, de l'incrément, de la
+phase, du taux, ou par Impulse.ar avant Latch. Aucune modification
+du DSP d'origine dans le dépôt. La première valeur d'un bloc K2A
+représente la valeur du contrôle du bloc précédent ; on compare
+les 1499 frontières accessibles, sans confondre l'interpolation
+audio K2A avec le contrôle.
+
+Sur le calendrier bpm, le produit ControlDur * tempo est
+**identique aux 1499 frontières**. Sur les mêmes valeurs float32,
+la division par 240 reproduit exactement les 1499 incréments SC ;
+la multiplication par le réciproque float32 reproduit exactement
+les 1499 incréments Faust. 463 incréments diffèrent entre les deux
+évaluations (max 1,1641532e-10), puis 431 phases diffèrent (max
+5,9604645e-8). Les taux d'Impulse diffèrent au plus de 0,004150391 Hz
+aux frontières bpm et de 0,01440430 Hz aux frontières conjointes.
+Cette faible différence numérique déplace **exactement une impulsion
+d'un échantillon** sur chacun des deux rendus :
+
+| Calendrier | Front SC | Front Faust |
+|---|---:|---:|
+| bpm | 32645 | 32646 |
+| macros conjointes | 89058 | 89059 |
+
+Indices de frames à partir de zéro ; chacun des deux signaux
+Impulse ne diffère que sur les deux frames adjacentes indiquées.
+L'écart discontinu est ensuite maintenu par Latch. Un rejeu
+numérique de diagnostic des incréments Impulse à partir des taux
+observés reproduit les trains d'impulsions complets dans les deux
+cas, indépendamment du choix de rampe float ou double essayé.
+Cela localise la divergence en amont d'Impulse sur ces calendriers,
+sans prétendre qualifier tout le port Impulse.
+
+Contre-épreuve sur le **programme Pixels original**, compilé par le
+traducteur et le banc existants : dans une copie locale du C++ déjà
+généré par Faust et utilisé pour #290, remplacer uniquement
+`0.004166667f * fRec33[0]` par `(fRec33[0] / 240.0f)`, compiler
+les deux fichiers avec g++ -O2, les jouer avec les calendriers
+existants et comparer aux références NRT corrigées. Les scores
+avant substitution reproduisent strictement #290. Résultats
+sur les deux canaux :
+
+| Calendrier | Score avant | Score après (diagnostic) | Erreur absolue max après |
+|---|---:|---:|---:|
+| bpm | 0,002770399387280541 | 0,000000641925965 | 9,4622374e-7 |
+| macros conjointes | 0,005087366640551314 | 0,000000633745928 | 1,6093254e-6 |
+
+Les échantillons sont tous finis. Reproduction : reprendre la
+fabrication Direct et le rendu matriciel de #289/#290, ajouter
+l'en-tête matriciel une colonne au calendrier bpm comme pour
+Corde, conserver le calendrier conjoint, les valeurs par défaut
+et le transport, puis comparer la classe Faust générée inchangée
+et sa copie avec cette unique substitution. SHA-256 :
+
+| Élément | SHA-256 |
+|---|---|
+| Source SC-VST originale | `e23387162b338ec795cbaf7f0295e1e2d2d3dfb9393cf6dbd717d94798feb3bb` |
+| sc.lib épinglée, inchangée | `dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892` |
+| Calendrier bpm matriciel | `cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f` |
+| Calendrier conjoint | `7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d` |
+| Sortie Faust bpm avant | `5f7e4dbc79b7ce4064caaa71562e19e94572909ffb75cfe818de380ba196c859` |
+| Sortie Faust bpm diagnostic | `a96b3d3c08cc769a4848d80af7da197bc78c178d8a814b02ad55408bb113808b` |
+| Sortie Faust conjointe avant | `7c4de813b637fc53b43c0d351ff266a50f62fde4d5c2e18f2948e41a8b7f025a` |
+| Sortie Faust conjointe diagnostic | `48eb69bfdb238910085704ed62615ed95014a6ff7c02d049c70aa0a1b0a9a893` |
+
+La substitution locale n'est pas une solution à intégrer dans le
+générateur : elle démontre la cause de ces deux échecs numériques
+avec Faust 2.79.3. Il faut une solution commune dans Faust /
+FaustCollision, avec vérification des versions de Faust et des
+cas de division existants, puis requalification des seuls effets
+affectés. Aucun post-traitement du C++ généré, changement global
+de précision, contournement du compresseur de graphe ou nouveau
+DSP n'est introduit ici. Les dix autres scénarios n'ont pas été
+rejoués sur cette copie, ni la version Faust 2.95.5 de la CI,
+ni les autres fréquences ou les hôtes. **Pixels reste exclu** ;
+les rapports d'admission et le catalogue ne changent pas.
