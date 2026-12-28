@@ -65,13 +65,6 @@ jobs:
           ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
           path: sc-vst
           persist-credentials: false
-      - name: Préparer les sources du lecteur Link épinglées
-        if: inputs.qualify_sources
-        shell: pwsh
-        run: |
-          python experiments/qt-faust/portable/link_sources.py win-bench/link-file-sources
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "SCMIXER_LINK_SOURCES=$((Resolve-Path win-bench/link-file-sources/sources.json).Path)" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -90,6 +83,13 @@ jobs:
           python -m pip install numpy==2.2.6 || exit /b 1
           python -c "import sys; print('PORTABLE_PYTHON=' + sys.executable)" >> "%GITHUB_ENV%" || exit /b 1
           python experiments/qt-faust/windows.py --generate
+      - name: Préparer les sources du lecteur Link épinglées
+        if: inputs.qualify_sources
+        shell: pwsh
+        run: |
+          python experiments/qt-faust/portable/link_sources.py win-bench/link-file-sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SCMIXER_LINK_SOURCES=$((Resolve-Path win-bench/link-file-sources/sources.json).Path)" >> $env:GITHUB_ENV
       - uses: jurplel/install-qt-action@v4
         with:
           version: "6.8.3"
