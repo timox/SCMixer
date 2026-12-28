@@ -247,7 +247,11 @@ Item {
                     inputCompressor: {vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
                     lp: {scDsp: {
                         warm:{name:"Warm Channel",variantId:"warm",vst3:true},
-                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,engine:"faust",inputs:2,outputs:2,profiles:["Tight Kick","Deep Bass"]},
+                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,engine:"faust",inputs:2,outputs:2,
+                            profiles:["Tight Kick","Deep Bass"], lfoTargets:[
+                                {parameter:"mix",depthControl:"modDepth_mix",min:-100,max:100,unit:"%"},
+                                {parameter:"punch",depthControl:"modDepth_punch",min:-15,max:15,unit:"dB"}
+                            ]},
                         file:{name:"FilePlayer",variantId:"file"}
                     }}
                 },
@@ -261,11 +265,35 @@ Item {
                 const library = child(presets, "vst3-dsp-library")
                 compare(library.count, 4)
                 library.currentIndex = library.find("Warm Channel")
+                const configure = child(presets, "vst3-configure-lfo")
+                verify(!configure.visible)
                 child(presets, "vst3-add-dsp").clicked()
                 library.currentIndex = library.find("Low End")
                 const profile = child(presets, "vst3-dsp-profile")
                 compare(profile.count, 3)
                 profile.currentIndex = 2
+                const addLfo = child(presets, "vst3-add-lfo")
+                const rate = child(presets, "vst3-lfo-rate")
+                const depth = child(presets, "vst3-lfo-depth")
+                const parameter = child(presets, "vst3-lfo-parameter")
+                configure.clicked()
+                verify(child(presets, "vst3-lfo-sheet").visible)
+                verify(!addLfo.enabled)
+                parameter.currentIndex = parameter.find("mix")
+                rate.text = "2"
+                depth.text = "-101"
+                verify(!addLfo.enabled)
+                depth.text = "-20"
+                verify(addLfo.enabled)
+                addLfo.clicked()
+                configure.clicked()
+                compare(parameter.count, 1)
+                compare(parameter.currentText, "punch")
+                rate.text = "3"
+                depth.text = "5"
+                verify(addLfo.enabled)
+                addLfo.clicked()
+                verify(!configure.visible)
                 child(presets, "vst3-add-dsp").clicked()
                 library.currentIndex = library.find("Sidechain")
                 child(presets, "vst3-add-parallel-dsp").clicked()
@@ -281,7 +309,10 @@ Item {
                 save.clicked()
                 compare(presetModel.vstRequest.name, "Warm")
                 compare(presetModel.vstRequest.width, 2)
-                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass"}, {id:"inputCompressor",parallel:true}, "output.eq"])
+                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass",modulation:[
+                    {source:"lfo",parameter:"mix",rateHz:2,depth:-20},
+                    {source:"lfo",parameter:"punch",rateHz:3,depth:5}
+                ]}, {id:"inputCompressor",parallel:true}, "output.eq"])
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})

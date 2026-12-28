@@ -3613,6 +3613,18 @@ components:
               inputs: { type: integer, minimum: 1 }
               outputs: { type: integer, minimum: 1 }
               profiles: { type: array, items: { type: string } }
+              lfoTargets:
+                type: array
+                description: Cibles LFO admissibles et domaine de profondeur signée en unité du paramètre.
+                items:
+                  type: object
+                  required: [parameter, depthControl, min, max, unit]
+                  properties:
+                    parameter: { type: string }
+                    depthControl: { type: string, description: Identifiant du réglage de profondeur dans la fiche DSP. }
+                    min: { type: number }
+                    max: { type: number }
+                    unit: { type: string }
               variantId: { type: string }
               id: { type: string }
               def: { type: string }
