@@ -2061,6 +2061,29 @@ private slots:
         window.preview->findChild<QAbstractButton *>("maquette-meter-numeric")->click();
         QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Numeric));
         QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("numeric"));
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-peak"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-peak")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Peak));
+        auto *peaks = editor->surface()->laneMeters[4][0];
+        QCOMPARE(peaks->samplePeak(), -1.);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        frame.peak = .9;
+        frame.truePeak = 1.15;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(peaks->samplePeak(), .9);
+        QCOMPARE(peaks->estimatedPeak(), 1.15);
+        QCOMPARE(peaks->clipCount(), 0); // inter-sample estimate does not count as a sample clip
+        frame.peak = 1.1;
+        frame.truePeak = -1;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(peaks->samplePeak(), 1.1);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        QCOMPARE(peaks->clipCount(), 1);
+        editor->surface()->resetMeters();
+        QCOMPARE(peaks->samplePeak(), -1.);
+        QCOMPARE(peaks->estimatedPeak(), -1.);
+        QCOMPARE(peaks->clipCount(), 0);
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("peak"));
     }
 
     // The surface moves the controls, and follows them.
@@ -2109,11 +2132,17 @@ private slots:
         QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
         QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
         // A meter keeps its drawing in a cell of any shape.
-        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric})
+        for (const auto shape :
+             {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric, Mixer::Meter::Peak})
             for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);
-                meter.feed(.5, .25, .5);
+                StereoProbe::Frame frame{};
+                frame.left = .5;
+                frame.right = .25;
+                frame.peak = .5;
+                frame.truePeak = .6;
+                meter.feed(frame);
                 QVERIFY(!meter.grab().isNull());
             }
     }

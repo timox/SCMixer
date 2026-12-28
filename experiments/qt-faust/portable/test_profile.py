@@ -270,6 +270,7 @@ class ProfileTest(unittest.TestCase):
             good["dsp"][eq]["elements"]["#3"] = dict(kind="pad", x=high, y="mix.volume", text="Aigus", span=[2, 2])
             good["pages"]["2"]["elements"]["#2"] = dict(kind="meter", lane="s1", at="op:" + data["graph"]["lanes"][1]["ops"][0]["id"], shape="numeric")
             good["pages"]["2"]["elements"]["#3"] = dict(kind="pad", lane="o0", x="output.mix.mixVolume", y="output.mix.mixVolume")
+            good["pages"]["2"]["elements"]["#4"] = good["pages"]["2"]["elements"]["#2"] | dict(shape="peak")
             step = next(i for i, op in enumerate(data["graph"]["lanes"][0]["ops"]) if op.get("family") == eq)
             points = probe_points(data["graph"], dict(interface=good))
             self.assertEqual(points[:4], [(0, 0), (0, step), (1, 0), (1, step)])

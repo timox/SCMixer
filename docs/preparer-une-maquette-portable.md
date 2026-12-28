@@ -278,9 +278,7 @@ Deux tableaux donnent leur place aux éléments :
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
 - **Écrire une étiquette** : tracez plusieurs cases vides ou utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
-- **Ajouter un vumètre** : **+ Vumètre** affiche les niveaux gauche et droit, leurs crêtes et le nombre
-  de dépassements. Choisissez des barres, des segments, des aiguilles ou un affichage numérique des niveaux et crêtes en dBFS. Dans un panneau, il mesure
-  après le traitement, sur chaque tranche. Dans un onglet, vous choisissez le couloir et le moment.
+- **Ajouter un vumètre** : **+ Vumètre** : barres, segments, aiguilles ou affichage numérique des niveaux gauche et droit et de leurs maxima (dBFS). La forme **Crêtes** affiche la crête d’échantillon (dBFS) et l’estimation inter-échantillons (dBTP), déjà fournies par la même sonde, pour les canaux mesurés. Un tiret indique une valeur indisponible, −∞ le silence. Le compteur dénombre les lectures dont la crête d’échantillon atteint 0 dBFS, pas le nombre d’échantillons écrêtés ; un clic le remet à zéro. Dans un panneau, le vumètre mesure après le traitement, sur chaque tranche. Dans un onglet, choisissez le couloir et le moment. Plusieurs formes au même point partagent la mesure.
 - **Ajouter une surface X/Y** : **+ Surface X/Y** règle deux commandes en glissant un point, une par axe.
   Les axes acceptent tout potentiomètre ou fader du couloir. Les commandes d’origine restent affichées
   et suivent la surface. **Maj** donne un réglage fin, un double-clic rend les valeurs du modèle.
