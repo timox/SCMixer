@@ -10,6 +10,9 @@
 #endif
 #include <Windows.h>
 extern "C" WINBASEAPI HRESULT WINAPI SetThreadDescription(HANDLE, PCWSTR);
+// This official platform header loads iphlpapi/urlmon and their COM macros.
+// Load it before isolating Channels.hpp, rather than undefining too early.
+#include <ableton/platforms/windows/ScanIpIfAddrs.hpp>
 // COM's global interface macro must not rewrite SDK identifiers.
 #pragma push_macro("interface")
 #undef interface
