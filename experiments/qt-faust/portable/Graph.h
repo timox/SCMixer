@@ -18,6 +18,7 @@
 #include "Dsps.h"
 #include "GraphValues.h"
 #include "FileResources.h"
+#include "FileUI.h"
 
 namespace graph {
 inline constexpr int Frames = 64;
@@ -98,16 +99,6 @@ struct Lag
     }
 };
 
-struct ResourceUI : MapUI
-{
-    Soundfile **resource = nullptr;
-    void addSoundfile(const char *label, const char *, Soundfile **zone) override
-    {
-        if (std::strcmp(label, "file") || resource)
-            throw std::runtime_error("Ressource Faust inconnue ou dupliquée");
-        resource = zone;
-    }
-};
 struct Instance
 {
     std::unique_ptr<dsp> unit;

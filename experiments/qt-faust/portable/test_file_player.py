@@ -11,13 +11,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def main(faust, include, cxx="g++", sndfile=None, codec_include=None):
+def main(faust, include, cxx="g++", sndfile=None, codec_include=None, stretch_root=None, linear_root=None, link_root=None, timox_root=None):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         from portable_defs import generate_dsps
         definitions = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", '''
 import {filePlayerDefinition,filePreparationDefinition} from './engine/src/contract/file-player.js';
-console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()].map(d=>({
+console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),filePlayerDefinition(2,'source')].map(d=>({
   name:d.id,width:d.descriptor.outputs,faust:{id:d.id,sourceSha256:d.descriptor.sourceSha256}
 }))));
 '''],cwd=ROOT,text=True))
@@ -38,7 +38,31 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
             if os.name=="nt":
                 if not codec_include: raise ValueError("En-tête libsndfile explicite requis sous Windows")
                 flags += ["-I",codec_include]
-        subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
+        if stretch_root:
+            if not linear_root: raise ValueError("La dépendance Signalsmith Linear doit être explicite")
+            flags += ["-DTEST_STRETCH","-I",str(Path(stretch_root)/"include"),"-I",str(Path(linear_root)/"include")]
+        if link_root:
+            if not timox_root or not stretch_root: raise ValueError("Link exige les sources Timox et Signalsmith explicites")
+            quote=lambda p: json.dumps(str(Path(p).resolve()).replace("\\","/"))
+            includes=[include,work,Path(__file__).parent,Path(stretch_root)/"include",Path(linear_root)/"include",
+                      Path(timox_root)/"vendor",Path(timox_root)]
+            if codec_include: includes.append(codec_include)
+            cmake="\n".join([
+                'cmake_minimum_required(VERSION 3.18)', 'project(FileLinkQualification CXX)',
+                f'include({quote(Path(link_root)/"AbletonLinkConfig.cmake")})',
+                f'add_executable(check {quote(cpp)})',
+                'set_target_properties(check PROPERTIES CXX_STANDARD 17 SUFFIX ".exe")',
+                'target_compile_definitions(check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN TEST_STRETCH TEST_LINK'+(' TEST_LOADER' if sndfile else '')+')',
+                'if(WIN32)', 'target_compile_definitions(check PRIVATE _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000002)', 'target_link_libraries(check PRIVATE ws2_32 iphlpapi avrt)', 'endif()',
+                'target_include_directories(check PRIVATE '+' '.join(map(quote,includes))+')',
+                'target_link_libraries(check PRIVATE Ableton::Link '+(quote(sndfile) if os.name=="nt" and sndfile else (sndfile or ''))+')',
+            ])
+            (work/"CMakeLists.txt").write_text(cmake,encoding="utf-8")
+            subprocess.run(["cmake","-S",str(work),"-B",str(work/"native"),"-G","Ninja",f"-DCMAKE_CXX_COMPILER={cxx}","-DCMAKE_BUILD_TYPE=Release"],check=True)
+            subprocess.run(["cmake","--build",str(work/"native")],check=True)
+            exe=work/"native/check.exe"
+        else:
+            subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
         env=dict(os.environ)
         if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
         subprocess.run([str(exe)],check=True,env=env,cwd=work)
@@ -52,8 +76,28 @@ CPP = r'''#include <faust/gui/Soundfile.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <new>
 #include "Graph.h"
+// This harness has one render thread. A C++ allocation from the actual source
+// or selected stretcher during compute is a CI failure, including first use/seek.
+static bool rendering=false;
+void* operator new(std::size_t n) {
+    if(rendering) {std::fputs("FAIL allocation in file render\n",stderr);std::abort();}
+    if(auto p=std::malloc(n ? n : 1))return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t n) {return ::operator new(n);}
+void operator delete(void* p) noexcept {std::free(p);}
+void operator delete[](void* p) noexcept {std::free(p);}
+void operator delete(void* p,std::size_t) noexcept {std::free(p);}
+void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 using Reader=d0;
+#ifdef TEST_STRETCH
+#include "FileTimeStretch.h"
+#endif
+#ifdef TEST_LINK
+#include "LinkFilePlayer.h"
+#endif
 #ifdef TEST_LOADER
 #include "FileLoader.h"
 #endif
@@ -145,6 +189,144 @@ int main() {
     check(a[63]==0 && b[63]==0,"paused replacement cannot inherit previous playback envelope");
     check(resources.finished[0].exchange(nullptr)==&replacement,"old resource may retire only after the block");
     initial.resource.reset(); // control-side reclamation after the callback no longer borrows it
+    d2 source;PlayerUI sourceUI;source.init(48000);source.buildUserInterface(&sourceUI);
+    *sourceUI.file=t.sound.get();
+    *sourceUI.getParamZone("ready")=1;*sourceUI.getParamZone("playing")=1;
+    float *sourceOutputs[]={t.x,t.y};source.compute(64,nullptr,sourceOutputs);
+    check(source.getNumInputs()==0 && t.x[63]==63.f/2048,"file-only source before mix/envelope");
+    check(!sourceUI.getParamZone("replace") && !sourceUI.getParamZone("level"),"dry/mix controls stay outside the source");
+    *sourceUI.getParamZone("gridBpm")=90;
+    *sourceUI.getParamZone("gridOffset")=.125;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==90,"manual Faust grid tempo");
+    const double seconds=127./48000;
+    const double phase=(seconds-.125)*90/240;
+    check(std::abs(*sourceUI.getParamZone("gridPhase")-(phase-std::floor(phase)))<1e-6,"grid phase is normalized over four beats");
+    *sourceUI.getParamZone("gridFrozen")=1;
+    source.compute(64,nullptr,sourceOutputs);
+    *sourceUI.getParamZone("gridBpm")=180;
+    *sourceUI.getParamZone("gridOffset")=.5;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==90,"frozen grid ignores changed analysis/manual proposals");
+    *sourceUI.getParamZone("gridFrozen")=0;
+    source.compute(64,nullptr,sourceOutputs);
+    check(*sourceUI.getParamZone("gridTempo")==180,"explicit unlock accepts new grid values");
+    source.init(48000);*sourceUI.file=t.sound.get();
+    *sourceUI.getParamZone("ready")=1;*sourceUI.getParamZone("playing")=1;*sourceUI.getParamZone("loop")=1;
+    // 4096 frames at 120 BPM is not an integer bar: the grid must repeat
+    // with the PCM position rather than continuing through an unwrapped turn.
+    for(int block=0;block<64;++block)source.compute(64,nullptr,sourceOutputs);
+    source.compute(1,nullptr,sourceOutputs);
+    check(t.x[0]==0 && std::abs(*sourceUI.getParamZone("gridPhase"))<1e-6,"file-relative grid phase repeats with the same looped PCM sample");
+
+
+#ifdef TEST_STRETCH
+    constexpr int sampleRate=48000;
+    std::vector<double> wave(2*sampleRate);
+    for(int n=0;n<int(wave.size());++n)wave[n]=.2*std::sin(2*3.141592653589793*440*n/sampleRate);
+    std::unique_ptr<Soundfile> music(createSoundfileFromParts<double>({{{wave.data(),wave.data()},int(wave.size()),sampleRate}}));
+    FileTimeStretch stretched(makeDef(2),256,52.5,true);
+    stretched.init(sampleRate);stretched.bindResource(music.get());
+    auto &zones=stretched.sourceUI();
+    *zones.getParamZone("ready")=1;*zones.getParamZone("playing")=1;
+    stretched.setPlaybackRate(2);
+    float left[256],right[256],*result[]={left,right};
+    auto render=[&] {
+        rendering=true;
+        stretched.compute(256,nullptr,result);
+        rendering=false;
+    };
+    int crossings=0;float previous=0;double tailEnergy=0;
+    for(int block=0;block<240;++block) {
+        render();check(!stretched.error(),"Signalsmith render");
+        for(int n=0;n<256;++n) {
+            const int frame=block*256+n;
+            if(frame>=sampleRate/4 && frame<3*sampleRate/4 && previous<=0 && left[n]>0)++crossings;
+            if(frame>sampleRate*11/10)tailEnergy+=left[n]*left[n];
+            previous=left[n];
+        }
+        if(block==70) {
+            const double held=stretched.audiblePosition();
+            *zones.getParamZone("playing")=0;
+            stretched.setPlaybackRate(1);render();
+            check(stretched.audiblePosition()==held,"pause and tempo edits do not move the audible position");
+            stretched.setPlaybackRate(2);*zones.getParamZone("playing")=1;
+        }
+        if(block==150)check(!stretched.finished(),"2s file is still audible before 1s at ratio2");
+    }
+    check(crossings>=215 && crossings<=225,"time stretch preserves 440Hz pitch");
+    check(tailEnergy<1e-3 && stretched.finished(),"finite-file latency drained after exact time stretch");
+    *zones.getParamZone("seek")=0;*zones.getParamZone("seekSerial")+=1;
+    stretched.setPlaybackRate(52.5);render();
+    check(!stretched.error(),"ratio input greater than4096 remains within preallocated capacity");
+    stretched.setPlaybackRate(0);render();
+    check(stretched.error() && left[255]==0,"invalid ratio aborts instead of using an old rate");
+    stretched.setPlaybackRate(1);render();
+    check(stretched.error(),"no automatic retry after ratio failure");
+    *zones.getParamZone("seekSerial")+=1;render();
+    check(!stretched.error(),"new explicit seek can start a new operation");
+    std::unique_ptr<Soundfile> clip(createSoundfileFromParts<double>({{{wave.data(),wave.data()},128,sampleRate}}));
+    FileTimeStretch looped(makeDef(2),256,1,true);
+    looped.init(sampleRate);looped.bindResource(clip.get());
+    auto &loopUI=looped.sourceUI();
+    *loopUI.getParamZone("ready")=1;*loopUI.getParamZone("playing")=1;*loopUI.getParamZone("loop")=1;
+    rendering=true;looped.compute(64,nullptr,result);rendering=false;
+    check(!looped.error() && std::abs(looped.audiblePosition()-64./sampleRate)<1e-6,"short loop position wraps all latency turns, not just one");
+    FileTimeStretch paused(makeDef(2),256,1,true);
+    paused.init(sampleRate);paused.bindResource(music.get());
+    auto &pausedUI=paused.sourceUI();*pausedUI.getParamZone("ready")=1;
+    auto renderPaused=[&] {rendering=true;paused.compute(256,nullptr,result);rendering=false;};
+    renderPaused();const double heldPosition=paused.audiblePosition();
+    *pausedUI.getParamZone("gridBpm")=90;*pausedUI.getParamZone("gridOffset")=.125;
+    renderPaused();
+    check(*pausedUI.getParamZone("gridTempo")==90 && std::abs(*pausedUI.getParamZone("gridPhase")-.953125)<1e-6,"paused Faust applies tempo and grid placement");
+    *pausedUI.getParamZone("gridFrozen")=1;renderPaused();
+    *pausedUI.getParamZone("gridBpm")=180;*pausedUI.getParamZone("gridOffset")=.5;renderPaused();
+    check(*pausedUI.getParamZone("gridTempo")==90 && std::abs(*pausedUI.getParamZone("gridPhase")-.953125)<1e-6,"paused grid freezes the last corrected tempo and placement");
+    check(paused.audiblePosition()==heldPosition && left[255]==0,"paused grid edits leave cursor and audio stopped");
+    std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
+#ifdef TEST_LINK
+    ableton::LinkAudio session(120,"SCMixer qualification"); // remains disabled: no shared session joined
+    FileTimeStretch linkSource(makeDef(2),256,52.5,true);
+    linkSource.init(sampleRate);linkSource.bindResource(music.get());
+    *linkSource.sourceUI().getParamZone("ready")=1;
+    LinkFilePlayer client(session,linkSource,"File");
+    check(!client.isLeader() && session.captureAudioSessionState().tempo()==120,"joining defaults to Follower without tempo publication");
+    client.setLeader(true);
+    const auto now=session.clock().micros();
+    client.requestGrid(90,0,now);client.requestTransport(true);
+    auto observation=client.process(256,result,now);
+    check(!client.error() && std::abs(observation.bpm-90)<1e-6 && observation.playing,"explicit Leader grid and transport use the official SDK");
+    const auto stoppedAt=now+timox_link::Time(5334);
+    client.requestTransport(false);client.process(256,result,stoppedAt);
+    auto scheduled=session.captureAudioSessionState();
+    scheduled.setIsPlaying(true,stoppedAt+timox_link::Time(5000));
+    session.commitAudioSessionState(scheduled);
+    client.process(256,result,stoppedAt);
+    check(!client.error(),"future SDK transport accepted");
+    for(int i=0;i<240;++i)check(left[i]==0 && right[i]==0,"future transport must not sound before its announced start sample");
+    client.setLeader(false);
+    const auto refusal=client.requestGrid(140,0,now);
+    check(refusal && !client.error(),"Follower grid refusal is explicit and is not a render fault");
+    check(client.setNudge(std::numeric_limits<double>::quiet_NaN()) && !client.error(),"invalid nudge is a control refusal");
+    const auto continuedAt=stoppedAt+timox_link::Time(5334);
+    const double beforeRefusalRender=linkSource.audiblePosition();
+    observation=client.process(256,result,continuedAt);
+    double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
+    check(!client.error() && observation.playing && ongoingEnergy>1e-8 && linkSource.audiblePosition()>beforeRefusalRender,
+          "refused control leaves active file rendering and publication running");
+    std::vector<float> incompatible(128,.1f);
+    std::unique_ptr<Soundfile> wrongType(createSoundfileFromParts<float>({{{incompatible.data(),incompatible.data()},128,sampleRate}}));
+    linkSource.bindResource(wrongType.get());
+    client.process(256,result,continuedAt+timox_link::Time(5334));
+    check(client.error() && left[255]==0,"incompatible source remains a terminal render fault");
+    linkSource.bindResource(music.get());
+    client.process(256,result,continuedAt+timox_link::Time(10668));
+    check(client.error() && left[255]==0,"valid source alone must not retry an aborted render operation");
+    std::puts("Link SDK: Follower default, explicit grid events, future transport and shared Send PASS");
+#endif
+
+#endif
 #ifdef TEST_LOADER
     std::unique_ptr<dsp> preparation(makeFilePreparation());
     check(bool(preparation),"canonical preparation factory");
