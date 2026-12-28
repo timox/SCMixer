@@ -636,6 +636,62 @@ FaustCollision, avec vérification des versions de Faust et des
 cas de division existants, puis requalification des seuls effets
 affectés. Aucun post-traitement du C++ généré, changement global
 de précision ou nouveau DSP n'est introduit ici. Les dix autres scénarios n'ont pas été
-rejoués sur cette copie, ni la version Faust 2.95.5 de la CI,
-ni les autres fréquences ou les hôtes. **Pixels reste exclu** ;
+rejoués sur cette copie C++, ni la version Faust 2.95.5 de la CI,
+ni les autres fréquences ou les hôtes. Le contrôle complémentaire
+ci-dessous les traite avec une option officielle du compilateur. **Pixels reste exclu** ;
 les rapports d'admission et le catalogue ne changent pas.
+
+
+### Option officielle du compilateur : contrôle complémentaire
+
+Faust expose `FAUST_OPT=FAUST_SIG_NO_NORM` dans son aide (2.79.3 ;
+aussi déclarée dans
+[global.cpp:3035 de Faust 2.95.5](https://github.com/grame-cncm/faust/blob/2.95.5/compiler/global.cpp#L3035),
+blob `5675f5f48b8b1d90e47ac680c19f83d367d5290d`) pour désactiver
+la normalisation des signaux. Avec cette option seule, le C++
+généré par 2.79.3 pour la source Faust originale contient une
+division par `2.4e+02f`, au lieu d'un réciproque multiplié.
+D'autres expressions sont également générées différemment ;
+ce n'est donc pas une correction ciblée à activer globalement.
+
+Reprise de la fabrication Faust sans aucune substitution C++ :
+mêmes -single -ftz 2, architecture Direct existante, g++ -O2,
+mêmes sources et calendriers, variable d'environnement limitée à
+l'invocation de qualification. Les deux références bpm et conjointes
+du diagnostic précédent sont comparées à cette nouvelle classe.
+Le banc `compare_sc_vst.py --scenario all`, rapport limité à la ligne
+Pixels, est également exécuté avec cette option pour qualifier les
+onze scénarios usuels sur cette classe ; code retour 0.
+
+| Scénario | Score avec FAUST_SIG_NO_NORM |
+|---|---:|
+| free | 2,112804128e-7 |
+| positioned | 1,970577604e-7 |
+| phase-sweep | 2,076479535e-7 |
+| macro bpm | 2,065171511e-7 |
+| macro sync | 2,112804128e-7 |
+| macro bits | 2,094335360e-7 |
+| macro horloge | 2,031881554e-7 |
+| macro cycles | 2,104467606e-7 |
+| macro profondeur | 1,995165641e-7 |
+| macro drive | 1,934146273e-7 |
+| macro niveau | 2,566861283e-7 |
+| macros conjointes | 2,685902224e-7 |
+
+**12/12** conformes au seuil inchangé de 0,0003 dans ce contrôle
+local sur Faust 2.79.3. Les maxima absolus bpm et conjoint sont
+3,427267e-7 et 5,811453e-7. SHA-256 des sorties f32 bpm
+`b89aed0af995f3211fd0ff1cb9bff6acd2edc1402a33ef8b1da14a5db19274d7` et
+conjointe `728a5e268532212ec79c3f515d2ac216a282754809b348ad12ae7264f3257a7a`.
+Le score bpm de l'exécution indépendante du banc est strictement
+identique au contrôle ciblé.
+
+Ce résultat établit un moyen existant de qualifier la source
+sans édition de C++ ni duplication DSP. Il n'établit pas le
+coût ou le comportement des autres DSP quand la normalisation est
+désactivée, ni la qualification avec Faust 2.95.5, d'autres
+fréquences ou un hôte. Il faut vérifier cette option sur le compilateur
+épinglé et mesurer finement son périmètre et ses conséquences avant
+toute intégration au profil de compilation concerné ; aucune
+modification du générateur ou des options actuelles ici. Les
+rapports d'admission distribués n'ont pas changé : Pixels reste exclu.
