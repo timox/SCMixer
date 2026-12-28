@@ -47,6 +47,11 @@ inline QString valueKey(const QString &lane, int op, const QString &control)
 {
     return QString("%1:%2:%3").arg(lane).arg(op).arg(control);
 }
+inline QString bandGainKey(const QString &lane, const QJsonObject &band)
+{
+    const auto gain = band["gain"].toObject();
+    return valueKey(lane, gain["op"].toInt(), gain["control"].toString());
+}
 inline QString sendKey(const QString &lane, int send, const char *field)
 {
     return QString("%1:send%2:%3").arg(lane).arg(send).arg(QString::fromLatin1(field));
@@ -792,18 +797,28 @@ private:
                 if (!box)
                     return;
                 ValueControl *primary = nullptr;
+                QString branchName;
                 if (strip >= 0) {
                     const auto param = from["control"].toString();
-                    const auto ops = lane(strip)["ops"].toArray();
-                    int target = index;
-                    if (index < 0)
-                        for (int i = 0; i < ops.size(); ++i)
-                            if (ops.at(i)["id"] == from["op"]) {
-                                target = i;
+                    if (index < 0 && param == "band.level") {
+                        for (const QJsonValue item : lane(strip)["bands"].toArray())
+                            if (item["id"] == from["op"]) {
+                                primary = controls.value(bandGainKey(laneId(strip), item.toObject()));
+                                branchName = item["name"].toString();
                                 break;
                             }
-                    if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
-                        primary = controls.value(valueKey(laneId(strip), target, param.section('.', -1)));
+                    } else {
+                        const auto ops = lane(strip)["ops"].toArray();
+                        int target = index;
+                        if (index < 0)
+                            for (int i = 0; i < ops.size(); ++i)
+                                if (ops.at(i)["id"] == from["op"]) {
+                                    target = i;
+                                    break;
+                                }
+                        if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
+                            primary = controls.value(valueKey(laneId(strip), target, param.section('.', -1)));
+                    }
                 }
                 if (!primary) {
                     auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
@@ -811,7 +826,7 @@ private:
                     layout->addWidget(label);
                     return;
                 }
-                const auto title = primary->accessibleName();
+                const auto title = branchName.isEmpty() ? primary->accessibleName() : primary->accessibleName() + " · " + branchName;
                 const auto shape = from["shape"].toString("classic");
                 const bool slider = from["render"] == "fader";
                 ValueControl *view = slider
@@ -1445,7 +1460,7 @@ private:
             if (shown("band.level")) {
                 const auto band = bands.at(b).toObject();
                 const auto gain = band["gain"].toObject();
-                const auto key = valueKey(id, gain["op"].toInt(), gain["control"].toString());
+                const auto key = bandGainKey(id, band);
                 const QJsonObject level{{"control", gain["control"]},
                                         {"label", QObject::tr("Niveau de la branche")},
                                         {"labelKey", "band.level"},
@@ -1472,8 +1487,7 @@ private:
             }
         if (options.frozen && !shown("band.level"))
             for (int b = 0; b < bands.size(); ++b) {
-                const auto gain = bands.at(b).toObject()["gain"].toObject();
-                restore(valueKey(id, gain["op"].toInt(), gain["control"].toString()));
+                restore(bandGainKey(id, bands.at(b).toObject()));
                 bandColumn(b, home)->layout()->addWidget(options.frozen("band", {"band.level"}));
             }
         naming.rank = naming.total = 1;

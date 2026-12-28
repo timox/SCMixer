@@ -2638,6 +2638,22 @@ components:
               shape: { enum: [bars, leds, needle, numeric], description: Barres graduées (par défaut), segments, aiguilles ou niveaux et crêtes numériques en dBFS. }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
+            description: Commande liée à un réglage existant, sans nouveau paramètre DSP.
+            additionalProperties: false
+            required: [kind, control, render]
+            properties:
+              kind: { const: control }
+              lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
+              op: { type: string, minLength: 1, maxLength: 512, description: 'Dans un onglet, identifiant stable de l’étape, ou de la branche pour band.level.' }
+              control: { type: string, maxLength: 96, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+              render: { enum: [knob, fader] }
+              shape: { type: string }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+            allOf:
+              - if: { properties: { render: { const: knob } } }
+                then: { properties: { shape: { enum: [classic, ticks, cap, drag, arc, dots, needle, blade, machined, halo, slider, column, center] } } }
+                else: { properties: { shape: { enum: [classic, wide, bars, slim, led, console, fill, marker, hslim, hled, hconsole, hblade] } } }
+          - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
             additionalProperties: false
             required: [kind, x, y]
