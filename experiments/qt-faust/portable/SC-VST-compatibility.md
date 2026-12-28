@@ -1089,3 +1089,120 @@ pas les douze scénarios complets à chaque fréquence. Le catalogue actuel
 garde ses neuf Acid et ses qualifications historiques à 48 kHz (Corde 11/12).
 Aucune qualification de débit, hôte, VST3, matériel ou fréquence supérieure
 à 96 kHz n'est revendiquée.
+
+### DelayC : fidélité du délai interpolé à contrôle mobile (28/12/2026)
+
+Le traducteur commun épinglé `vanderaalle/faustcollision` (`df1fc95e8ffc453b85e6a56276a56f494c8bd22e`)
+produit `sc.delayc` pour cinq programmes Direct encore exclus : Rafale,
+Miroir, Frein, Puzzle et Ricochet. Dans `translator/faust/sc.lib`
+(blob `8fd419c0c478179bf689a7550bef09e0170e4e40`), la fonction
+`dsampm_k` calcule le délai à chaque échantillon à partir des cibles aux
+frontières du bloc, par multiplication de la pente par le rang. Elle ne
+conserve pas la valeur flottante effectivement atteinte en fin de rampe.
+
+Dans la source officielle SuperCollider 3.14.1
+[`server/plugins/DelayUGens.cpp`, `DelayX_perform`](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/DelayUGens.cpp#L3490-L3527)
+(blob `4dbdc61e73bc936b8495abd12e388b71b31881e8`), le délai de départ est
+l'état `m_dsamp`. Lorsque le contrôle change, une pente est calculée
+une seule fois et accumulée en flottant à chaque échantillon ; la dernière
+valeur est conservée. Quand le contrôle ne change pas, cette dernière
+valeur est utilisée telle quelle. L'écart d'arrondi est donc observable,
+en particulier quand le délai dépasse plusieurs milliers d'échantillons.
+C'est distinct du cas `Pluck` (#292), où d'autres contrôles interviennent
+dans la décision de recalculer la rampe.
+
+Contre-épreuve locale uniquement : dans une copie isolée de la bibliothèque
+amont, remplacer l'appel de `dsampm_k` **dans `delayc` seulement** par
+le même calcul de cible `dsampm(a2k(dt), maxdt, 1.0)`, à état de délai
+et pente persistants. Au premier échantillon, initialiser avec la cible
+courante ; au début des blocs suivants, si le contrôle de délai change,
+calculer la pente à partir du délai effectivement atteint ; sinon pente
+nulle. Entre les frontières, accumuler la pente en simple précision.
+Conserver `delayc_d` (interpolation cubique), `delayc_ar`, `delayc_kr`,
+`dsampm_k`, les combs, allpasses et Pluck inchangés. Aucun changement de
+source Acid ni de programme Faust généré. La preuve complète en données,
+empreintes et diff de diagnostic est
+[sc-vst-acid-delayc-20261228.json](../../../docs/audits/sc-vst-acid-delayc-20261228.json).
+Ce diff documente un candidat amont, **n'est ni embarqué ni appliqué** par
+SCMixer.
+
+**Campagne Direct.** Faust officiel libfaust 2.95.5 Linux, g++ 14.2
+`-O2 -std=c++17`, Faust `-single -ftz 2` ; deux versions compilées
+avec ces mêmes options. 48 kHz, 1500 blocs de 64 échantillons, les mêmes
+60 références SC 3.13 (NRT, timestamps corrigés #290), les mêmes entrées,
+macros, calendriers et seuils historiques. Les fichiers de calendrier
+mono-colonne historiques ont été lus par l'architecture existante
+multi-colonnes en ajoutant une en-tête d'une colonne, sans changer les
+valeurs. Les SHA des références corrigées et calendriers historiques ont
+été vérifiés ; les références statiques sont les fichiers originaux
+dont les scores historiques sont identiques avec l'ancien rendu Faust.
+Le code source généré a les empreintes des rapports existants ; aucune
+nouvelle référence Acid n'a été calculée. Les verdicts mêmes du nouveau
+baseline correspondent tous aux 60 verdicts historiques. Toute sortie
+est finie ; les essais `positioned` de Miroir et Puzzle sont des silences
+stricts identiques à leur référence historique (score 0), les 58 autres
+sont non nuls.
+
+| Effet | Seuil waveform | Baseline /12 | Candidat /12 | Score maximal avant → après |
+|---|---:|---:|---:|---:|
+| Rafale | 0,0005 | 1 | 12 | 0,0017991169 → 5,887171e-6 |
+| Miroir | 0,0005 | 8 | 11 | 0,0018762312 → 0,0009646930 |
+| Frein | 0,0005 | 1 | 12 | 0,0012340314 → 0,0004807475 |
+| Puzzle | 0,0003 | 1 | 12 | 0,0043505123 → 7,412287e-6 |
+| Ricochet | 0,0005 | 9 | 11 | 0,0012287294 → 0,0005314293 |
+
+**20/60 → 58/60**, aucun verdict précédemment conforme devenu non
+conforme, 13/60 sorties des deux versions bit-identiques. Les cinq
+scénarios conjoints passent (scores respectifs 4,239239e-6,
+0,0002284388, 0,0001795346, 7,412287e-6, 5,784229e-5).
+Les échecs résiduels sont Miroir `macro-00-bpm` et Ricochet
+`macro-02-pas`. Pour Miroir, avec le même candidat DelayC, l'option
+officielle `FAUST_OPT=FAUST_SIG_NO_NORM` (déjà étudiée pour Pixels, #299)
+fait passer le BPM à 2,875945e-7 ; la comparaison des douze scénarios
+avec cette seule option supplémentaire donne **12/12**, pire
+5,411014e-6. Sur le cas résiduel Ricochet, la même option ne change pas
+le verdict (0,0005314316, seuil 0,0005). Aucune désactivation générale
+de la normalisation ni nouvelle option de modèle dans le catalogue.
+Ne pas assimiler l'essai de Miroir à une preuve d'admission.
+
+**Contrôle de portée amont.** Réutilisation de la vraie SynthDef
+`case_DelayC` du traducteur (fichier `tests/cases/case_direct.scd`,
+blob `d5eea107ae6ec00abe432f51b8ffe983ac73a92c`) et du batch de
+référence : 15 scénarios (5 signaux existants × 3 durées fixes, sorties
+durée constante, durée contrôlée et durée audio). SynthDef et traduction
+inchangées, même architecture C++ officielle du banc du traducteur,
+`-single -ftz 2 -inpl`, g++ 14.2 -O2. **15/15 conformes avant et après**
+au seuil 1e-5, sorties strictement bit-identiques, pire score
+1,359966e-7. Un cas distinct avec les mêmes trois voies et le calendrier
+mobile de 1500 blocs utilisé pour le diagnostic Pluck (#292) (durée
+0,001 à 0,04 s, événements NRT au milieu de chaque bloc) mesure sur la
+voie durée contrôlée 0,001691629 → 1,027468e-7, seuil 1e-5. Les deux autres
+voies sont bit-identiques avant/après, sous le seuil. Cela établit la
+cause sur la primitive existante sans changer son interpolation.
+Ce n'est pas la suite amont complète, ni une qualification de comb,
+allpass ou des autres variantes de DelayC qui ne sont pas modifiées.
+
+Les neuf Acid présents dans SCMixer restent ceux du catalogue actuel.
+Rafale, Miroir, Frein, Puzzle et Ricochet restent exclus ; le diagnostic
+ne les ajoute pas. La modification correcte doit être faite et qualifiée
+dans le traducteur commun amont avec autorisation d'étendre le périmètre,
+puis épinglée et régénérée ; pas de deuxième implémentation DSP ou
+correction C++ locale dans SCMixer. Ricochet conserve son blocage même à
+48 kHz ; Frein est proche du seuil et les candidats ne sont pas qualifiés
+à 44,1/96 kHz. Pas de nouveau profil de compilation, de qualification
+matérielle, de VST3/hôte ou de livraison.
+
+**Coût isolé.** Réutilisation du banc officiel Faust 2.95.5
+`architecture/bench.cpp` avec l'adaptation à 48 kHz du banc #299
+(`BENCH_SAMPLE_RATE` à 48000 dans son en-tête, vérifié à la compilation ;
+durée demandée 1 s, trace et mode contrôle explicites), g++ 14.2 -O3,
+EPYC 9V74, affinité logique 2, bloc 64. Sur Rafale uniquement, deux
+passages alternés par version et trois relevés par passage :
+médianes du débit à contrôles fixes 15,67745 → 15,75180 Mframes/s
+(+0,47 %), à contrôles aléatoires 15,75330 → 15,66790 Mframes/s
+(−0,54 %). Le premier lancement qui avait utilisé l'en-tête 44,1 kHz
+au lieu de celui du banc 48 kHz a été écarté. La demande de priorité
+temps réel a été refusée par le système (code 1) ; ce microbenchmark
+sur runner partagé n'établit ni gain global ni garantie temps réel.
+Aucun autre programme ou profil de fabrication n'est qualifié par
+cette mesure.

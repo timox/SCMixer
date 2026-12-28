@@ -1,0 +1,1966 @@
+{
+  "purpose": "Diagnostic local isolé du chemin DelayC à délai de contrôle mobile ; non embarqué, pas une admission.",
+  "baseSCMixer": "285f96c9ac07e9a25f32c7f04a84f4b848670144",
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faustVersion": "2.95.5",
+  "sclangVersion": "3.13.0",
+  "cxx": "g++ Debian 14.2.0-19",
+  "platform": "Linux x86_64",
+  "sampleRate": 48000,
+  "blockFrames": 64,
+  "frames": 96000,
+  "compilerFlags": [
+    "-single",
+    "-ftz",
+    "2"
+  ],
+  "cxxFlags": [
+    "-O2",
+    "-std=c++17"
+  ],
+  "stackKiB": 262144,
+  "referenceHistoricalReportSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95",
+  "referenceJointReportSha256": "b6a0b9c6d5f5648179f2296385a4598c96cf5c2fd4bf3416bf86ac056600fb61",
+  "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+  "scLibOriginalSha256": "dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892",
+  "scLibCandidateSha256": "db399a965f37bc268a566a7935c7362eecf13983e121fa0734927e8ab92626e7",
+  "diagnosticDiff": "--- pinned sc.lib\n+++ local diagnostic sc.lib\n@@ -1181,7 +1181,21 @@\n with { n = dsampm(a2k(dt), maxdt, mind); p = select2(ba.time < blocksize, n@blocksize, n); };\n frc(d) = d - float(int(d));\n delayc_d(x, d, maxdt) = cubic(frc(d), dly(x, d - 1.0, maxdt), dly(x, d, maxdt), dly(x, d + 1.0, maxdt), dly(x, d + 2.0, maxdt));\n-delayc(x, maxdt, dt) = delayc_d(x, dsampm_k(dt, maxdt, 1.0), maxdt);   // DelayC: InterpolationUnit, min 1\n+delayc(x, maxdt, dt) = delayc_d(x, d, maxdt)\n+with {\n+    d = (\\(prev, ps).(step(prev, ps))) ~ (_, _) : !, !, _\n+    with {\n+        nd = dsampm(a2k(dt), maxdt, 1.0);\n+        tick = ba.time % blocksize == 0;\n+        changed = a2k(dt) != a2k(dt)@blocksize;\n+        step(prev, ps) = next, slope, next\n+        with {\n+            base = select2(ba.time == 0, prev, nd);\n+            slope = select2(tick, ps, select2(changed & (ba.time > 0), 0.0, (nd - base) / blocksize));\n+            next = base + slope;\n+        };\n+    };\n+};\n delayc_ar(x, maxdt, dt) = delayc_d(x, dsampm(dt, maxdt, 1.0), maxdt);\n \n // feedback for a -60 dB decay: sign of decaytime, 0 if either time is 0 (sc_CalcFeedback)\n",
+  "results": [
+    {
+      "source": "examples/direct/Acid - 02 Rafale.scd",
+      "sourceHashes": {
+        "faust": "2582552491045d8ed113e4c47e9e94c6341f8f5af170d89136260bb0fd6d1767",
+        "synthDef": "acbdf382c4d7f67d3bf38be2892945a593454b8ed818cbbb0c9baf236d3dd519"
+      },
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "referenceSha256": "01f8f1b4abaeed4bf8f3d213aac4543be2a92187a0a2fd2840a4afc61b517d33",
+          "referenceF32Sha256": "e2c2c96e51961e5d023bc9c848153680341a240ae96102133b63fdbee34db311",
+          "previousScore": 0.0010044934080436787,
+          "previousPass": false,
+          "baseline": {
+            "score": 0.0010044934530411352,
+            "pass": false,
+            "outputSha256": "7b0739f9d9b09cab4514b9b3ecb648cc90b84cc765cae8df2beb10971d44309c",
+            "energy": 2825.0424477049255
+          },
+          "referenceEnergy": 2825.0368085741093,
+          "candidate": {
+            "score": 6.713123955265645e-07,
+            "pass": true,
+            "outputSha256": "e1071705ee7f4d97fe346b321a243ad63ad2d48ea16dbe921aac5e05a43cfc36",
+            "energy": 2825.0375255641447
+          }
+        },
+        "positioned": {
+          "referenceSha256": "debe33ce36fdde04dbc243a280f8131f1aa7b075804a23e7dd132832f93f2b91",
+          "referenceF32Sha256": "a8e1bc72d857fa6b3165967ca09d6776497ff68a54f2b4ae25e81557be6f6a85",
+          "previousScore": 7.057329388557949e-07,
+          "previousPass": true,
+          "baseline": {
+            "score": 7.069379300638298e-07,
+            "pass": true,
+            "outputSha256": "27665e87eb244f00448ece73e7ceb1fa468ec77927c048081e86cffc38631df9",
+            "energy": 2886.4741118242628
+          },
+          "referenceEnergy": 2886.4735114482955,
+          "candidate": {
+            "score": 7.069379300638298e-07,
+            "pass": true,
+            "outputSha256": "27665e87eb244f00448ece73e7ceb1fa468ec77927c048081e86cffc38631df9",
+            "energy": 2886.4741118242628
+          }
+        },
+        "phase-sweep": {
+          "referenceSha256": "47310676a8c0970f4b43dbf0e3a147291eeb5d289b80434bd495b06cf029728d",
+          "referenceF32Sha256": "e2c2c96e51961e5d023bc9c848153680341a240ae96102133b63fdbee34db311",
+          "previousScore": 0.0010044934080436787,
+          "previousPass": false,
+          "calendarSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+          "multiColumnCalendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9",
+          "baseline": {
+            "score": 0.0010044934530411352,
+            "pass": false,
+            "outputSha256": "7b0739f9d9b09cab4514b9b3ecb648cc90b84cc765cae8df2beb10971d44309c",
+            "energy": 2825.0424477049255
+          },
+          "referenceEnergy": 2825.0368085741093,
+          "candidate": {
+            "score": 6.713123955265645e-07,
+            "pass": true,
+            "outputSha256": "e1071705ee7f4d97fe346b321a243ad63ad2d48ea16dbe921aac5e05a43cfc36",
+            "energy": 2825.0375255641447
+          }
+        },
+        "macro-00-bpm": {
+          "referenceSha256": "2e5f33016aa0a72cdd297b79a333945690ad0d6eb06f52a96f307e5ccbcbef0f",
+          "referenceF32Sha256": "57bd306d3f8cf0fe119555c68930cd22b13915257923334e35dd1713e8de3c2f",
+          "previousScore": 0.0017632108600806572,
+          "previousPass": false,
+          "calendarSha256": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+          "multiColumnCalendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f",
+          "baseline": {
+            "score": 0.0017632096961261502,
+            "pass": false,
+            "outputSha256": "5bde966a86f59d915316ac7d313b7985f1ff8791f7a0c04459a1604a30287aa9",
+            "energy": 2744.5444443515794
+          },
+          "referenceEnergy": 2744.526962847859,
+          "candidate": {
+            "score": 6.564405738480066e-07,
+            "pass": true,
+            "outputSha256": "4d49d763730ebc65cd1fbc0dc38e67f3388438d962ca642cb14c176e637bbdf9",
+            "energy": 2744.5275783350876
+          }
+        },
+        "macro-01-sync": {
+          "referenceSha256": "55d507fcc4e476cb557178ee21a12abf4c71ac6713fd08608f2fd3f11ccad5c4",
+          "referenceF32Sha256": "e2c2c96e51961e5d023bc9c848153680341a240ae96102133b63fdbee34db311",
+          "previousScore": 0.0010044934080436787,
+          "previousPass": false,
+          "calendarSha256": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+          "multiColumnCalendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb",
+          "baseline": {
+            "score": 0.0010044934530411352,
+            "pass": false,
+            "outputSha256": "7b0739f9d9b09cab4514b9b3ecb648cc90b84cc765cae8df2beb10971d44309c",
+            "energy": 2825.0424477049255
+          },
+          "referenceEnergy": 2825.0368085741093,
+          "candidate": {
+            "score": 6.713123955265645e-07,
+            "pass": true,
+            "outputSha256": "e1071705ee7f4d97fe346b321a243ad63ad2d48ea16dbe921aac5e05a43cfc36",
+            "energy": 2825.0375255641447
+          }
+        },
+        "macro-02-divisions": {
+          "referenceSha256": "56f6cb9f695e8850c5f0c9ba9404aad14eda2c214d111c56ce742dc9f7dc021f",
+          "referenceF32Sha256": "8149362bd88b253ea0eaa6e21f5e4430471a5996c0c9e79215e2f445cd235091",
+          "previousScore": 0.0011468830229356944,
+          "previousPass": false,
+          "calendarSha256": "cbce54bfd58f2ad8cfd24873134767a5b8cdfc34aec647e23241aaa6b8c48900",
+          "multiColumnCalendarSha256": "359e0415ff34d536279100d16e5655932278a6dac299518d149de4003533e8c7",
+          "baseline": {
+            "score": 0.0011468839726949847,
+            "pass": false,
+            "outputSha256": "7ccf67e68a47a099763b8d64a0bc2d81ee83c15eb4793c161c371e2d068afe7d",
+            "energy": 2905.1673025130676
+          },
+          "referenceEnergy": 2905.1598705141087,
+          "candidate": {
+            "score": 6.893425598296154e-07,
+            "pass": true,
+            "outputSha256": "0605f0818b75c8040dba3b5d5e3193133b8d0062ed300d9a0c785358f3d4c2f5",
+            "energy": 2905.1605104944265
+          }
+        },
+        "macro-03-longueur": {
+          "referenceSha256": "a0c8d02c250eeebaf3a4b65781c0a8cb43b75587c2dfba2f254426d718e61807",
+          "referenceF32Sha256": "52ede535c1b439720f715797d06de2f1b451f1b57417fa30a07265d972baa7ec",
+          "previousScore": 0.0010248447779304534,
+          "previousPass": false,
+          "calendarSha256": "41ad01909fec14348738c57d6daea097e633c7bf109e759cb865afe4261e18e1",
+          "multiColumnCalendarSha256": "8fbb5ed0799703a7844c15f8377e9390fc9015cc2141314d1ef6fda896ea31df",
+          "baseline": {
+            "score": 0.0010248373275215659,
+            "pass": false,
+            "outputSha256": "582318554b6e2308e7b872b27d7b0fd60529936ca03f7acdacc16cba2b15ebca",
+            "energy": 2059.235454830088
+          },
+          "referenceEnergy": 2059.232733231597,
+          "candidate": {
+            "score": 6.844158263850108e-07,
+            "pass": true,
+            "outputSha256": "a8a3b6af6e2cecc09eef021665492d0017ba4fbd93ca55d167a02e60b14ceea7",
+            "energy": 2059.2332584050564
+          }
+        },
+        "macro-04-accent": {
+          "referenceSha256": "bcb54d7cbb3f8925ec821209ca4e29cd84c7210513d8248bae8706558a1ed155",
+          "referenceF32Sha256": "0172bc6f83100f7e36b186671fbc61b0208c65c5a74029545d8c10c520ff920c",
+          "previousScore": 0.0010140570625565674,
+          "previousPass": false,
+          "calendarSha256": "a1a66a6c7feb21255327b7a299254d4ad437cf84b1aa1fde51cd75983c9b6b4f",
+          "multiColumnCalendarSha256": "c24e2c7904ed82e523358c5a44f9cfeef212f563e11bdf8a0ea0e557cbddcfce",
+          "baseline": {
+            "score": 0.0010140603946419988,
+            "pass": false,
+            "outputSha256": "cc1aff2c4489152f76541256378f88e7acf50870ae07e203c5dbc4af4f2a554e",
+            "energy": 2978.943072598634
+          },
+          "referenceEnergy": 2978.938478207245,
+          "candidate": {
+            "score": 6.825728664945513e-07,
+            "pass": true,
+            "outputSha256": "c7bdc52d74bc90781d35488c0d300163e8508f1c659d035e418401a6649016b7",
+            "energy": 2978.939273588992
+          }
+        },
+        "macro-05-drive": {
+          "referenceSha256": "f4da2fd5c1b6c57b4592a6cf292763657b0b15fe8cb47d3b5d8b274075a5c720",
+          "referenceF32Sha256": "13b315985375b51cb84eea10a84f47ca0809974a9369dccc3e566d68d448cd5c",
+          "previousScore": 0.00098210257875342,
+          "previousPass": false,
+          "calendarSha256": "d96f078e744c4d5d9addfd8de8206fa48a98a5595602a919297acb1a2851adfa",
+          "multiColumnCalendarSha256": "25bbec5e7b80e0f515e34e59042af49e614b1122fe706a42f6e4d5bb2c460cfc",
+          "baseline": {
+            "score": 0.000982105111070813,
+            "pass": false,
+            "outputSha256": "59a22b5af827bc35ff31de9dd04a837621da0dd70c90e392eb4206a16ee2ea39",
+            "energy": 5564.523707099301
+          },
+          "referenceEnergy": 5564.52363816278,
+          "candidate": {
+            "score": 6.433412986559411e-07,
+            "pass": true,
+            "outputSha256": "c2eeb1774134fda39b43021e5d315e789e9d44ec9bcaec57f4449946947ff52f",
+            "energy": 5564.5246775138185
+          }
+        },
+        "macro-06-filtre": {
+          "referenceSha256": "01d722e723743488669a178c194379ff2c80ec07bcf64ef0ccf52b1180a5920e",
+          "referenceF32Sha256": "5f2b5713ce111f85319bba727cf7be61c11b701afb28191e845136b288109548",
+          "previousScore": 0.0013668929294989196,
+          "previousPass": false,
+          "calendarSha256": "93d91fc57e6096603f4d552a6b5b906133babd03f819ef1c204df61d43877e1a",
+          "multiColumnCalendarSha256": "019475f1948b9c8079fc0253c898f5c1057ed42ecac818001bac8b258ec2fd1f",
+          "baseline": {
+            "score": 0.0013668958784685491,
+            "pass": false,
+            "outputSha256": "15a6ecf359b00a64c875910f643ffb3c7e897103fb95c6d76cd83bf4d2dc76bb",
+            "energy": 2821.26952819615
+          },
+          "referenceEnergy": 2821.2410464606173,
+          "candidate": {
+            "score": 5.887170843231564e-06,
+            "pass": true,
+            "outputSha256": "7eead2d10ded0228bcbcf3c9ef0c62ccb5ec7d796630c9a2ba89bf4779d08f71",
+            "energy": 2821.2528923030804
+          }
+        },
+        "macro-07-niveau": {
+          "referenceSha256": "711f627b438ab4be0f9811ba3bd0a952f202bf0902917d700af2e4e3941a48d9",
+          "referenceF32Sha256": "439be676523bfdc8d5de5a4299a6b25e53ca18d914688734654dde18cd8918bc",
+          "previousScore": 0.0010389226577704935,
+          "previousPass": false,
+          "calendarSha256": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c",
+          "multiColumnCalendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd",
+          "baseline": {
+            "score": 0.0010389220535513598,
+            "pass": false,
+            "outputSha256": "01edcd7fd3454b479e6abfebc47acecb5a78907776bf103e99d763092ac02ed9",
+            "energy": 4245.991369919386
+          },
+          "referenceEnergy": 4245.984440948346,
+          "candidate": {
+            "score": 7.236769149376124e-07,
+            "pass": true,
+            "outputSha256": "d9cae74c522fdf010e3ba2d08b85045dac5844988ac3389a5830e3e25aadcf25",
+            "energy": 4245.984786068318
+          }
+        },
+        "macro-joint": {
+          "referenceSha256": "94706d5a1e7c9a6314b28ff07c9602fc9aa5739967a8833a7abc182c65d7ee3e",
+          "referenceF32Sha256": "3aaa55e92a1e0e4681e5c546e7eacdcf3543e99964d2ed3af73f42e8fece7985",
+          "previousScore": 0.0017991087310142945,
+          "previousPass": false,
+          "calendarSha256": "4bd059b7570f02e6e1c3a9f3595c11ffafb29b415e23def5b185b712ec50a046",
+          "multiColumnCalendarSha256": "4bd059b7570f02e6e1c3a9f3595c11ffafb29b415e23def5b185b712ec50a046",
+          "baseline": {
+            "score": 0.0017991168898055087,
+            "pass": false,
+            "outputSha256": "6f40c42db05285789e834c3689a4bf62e6eaf77edfc383c29f79bf088e68ec3d",
+            "energy": 10085.828193202578
+          },
+          "referenceEnergy": 10085.802006644628,
+          "candidate": {
+            "score": 4.239239051455725e-06,
+            "pass": true,
+            "outputSha256": "3be795d02171be6a9ae51110aa2302ce622fe34952cdb901d47d667aef1582f0",
+            "energy": 10085.80966916903
+          }
+        }
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 07 Miroir.scd",
+      "sourceHashes": {
+        "faust": "92e6fc60941381665dce03f6809f68a4864b17302f3e84ea2562088debcd9678",
+        "synthDef": "930d1e975760aa6b44b37a835a43cf5a72ce6896d05779a30a9fc0845ae564a1"
+      },
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "referenceSha256": "0e29d7c098cbef20d49471c0d3bf6451dc80e934d880e5deb0fb57c4993ff9a8",
+          "referenceF32Sha256": "9415d0206adb82bb231165fde5edd71add1c7609780815189346d0fee4538e87",
+          "previousScore": 0.0003014623748365104,
+          "previousPass": true,
+          "baseline": {
+            "score": 0.0003014706580203924,
+            "pass": true,
+            "outputSha256": "14660d1e6cdfd51d531695438894447c1a10b4174d363a421eacb37600015e00",
+            "energy": 6650.054738378587
+          },
+          "referenceEnergy": 6650.051235026975,
+          "candidate": {
+            "score": 6.256459103713573e-07,
+            "pass": true,
+            "outputSha256": "e486b0777e82cd5f3b9e307229ae79f6bdb3756b01cf653fa638b02007688aac",
+            "energy": 6650.051294131183
+          }
+        },
+        "positioned": {
+          "referenceSha256": "534975e5e17d4b927ba0adcf33cda95f9d640d5b080a73cd6217c851484d777b",
+          "referenceF32Sha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+          "previousScore": 0.0,
+          "previousPass": true,
+          "baseline": {
+            "score": 0.0,
+            "pass": true,
+            "outputSha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+            "energy": 0.0
+          },
+          "referenceEnergy": 0.0,
+          "candidate": {
+            "score": 0.0,
+            "pass": true,
+            "outputSha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+            "energy": 0.0
+          }
+        },
+        "phase-sweep": {
+          "referenceSha256": "8f004a957fabd70113a4d9913aa8a3b8e00ed5b98ec07db949a64b097c9a8003",
+          "referenceF32Sha256": "75e29a0f9bc8cd686545e0c2a73ecf36836fa9c2c05389e68c07d68c0e984e93",
+          "previousScore": 0.0003010320819615127,
+          "previousPass": true,
+          "calendarSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+          "multiColumnCalendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9",
+          "baseline": {
+            "score": 0.0003010233376480647,
+            "pass": true,
+            "outputSha256": "bbdda0b985100c8b8d4c796b8057aa72757a64582dc1e4a8491f87db9316f010",
+            "energy": 6650.049976775105
+          },
+          "referenceEnergy": 6650.050064417239,
+          "candidate": {
+            "score": 6.255368915478573e-07,
+            "pass": true,
+            "outputSha256": "6079f85678fbb8289986a0c79be600e160935a4d0220212daa26cd49040ed333",
+            "energy": 6650.050200774056
+          }
+        },
+        "macro-00-bpm": {
+          "referenceSha256": "4065b1315e21691bc68c6c5c52d46f8e3fe91e920a2a7d627866dc2b1d4aa0c7",
+          "referenceF32Sha256": "5dc427af5f328c922f1d20560a7e9bf1f0a2b8c9c56358c4b6dec10e6c167a54",
+          "previousScore": 0.0018301558858272626,
+          "previousPass": false,
+          "calendarSha256": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+          "multiColumnCalendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f",
+          "baseline": {
+            "score": 0.0018301541841581625,
+            "pass": false,
+            "outputSha256": "7ae80e1ce7463786e64da7aa2f3067c30aabcd2a03ae76b97421a51a6cf5eaf9",
+            "energy": 5822.965961422685
+          },
+          "referenceEnergy": 5822.980019729614,
+          "candidate": {
+            "score": 0.0009646929937713861,
+            "pass": false,
+            "outputSha256": "311d077bb80a3748515cfc5f897564a2a9d8be71813852bffbae9cf3dc003880",
+            "energy": 5822.927451789765
+          }
+        },
+        "macro-01-sync": {
+          "referenceSha256": "5c90c31d512fd773f2f841e18f0f3116ba7c88e351e15c69824505cde781f231",
+          "referenceF32Sha256": "9415d0206adb82bb231165fde5edd71add1c7609780815189346d0fee4538e87",
+          "previousScore": 0.0003014623748365104,
+          "previousPass": true,
+          "calendarSha256": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+          "multiColumnCalendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb",
+          "baseline": {
+            "score": 0.0003014706580203924,
+            "pass": true,
+            "outputSha256": "14660d1e6cdfd51d531695438894447c1a10b4174d363a421eacb37600015e00",
+            "energy": 6650.054738378587
+          },
+          "referenceEnergy": 6650.051235026975,
+          "candidate": {
+            "score": 6.256459103713573e-07,
+            "pass": true,
+            "outputSha256": "e486b0777e82cd5f3b9e307229ae79f6bdb3756b01cf653fa638b02007688aac",
+            "energy": 6650.051294131183
+          }
+        },
+        "macro-02-tranches": {
+          "referenceSha256": "91ffe22a35b1bd17897b36f14691c61e2d7131886c33296f6ffb3e3363e32710",
+          "referenceF32Sha256": "a8b7b14305f93e737289e47ae1f5a77a6afe76a9bffae3d9938a4cfd311220cd",
+          "previousScore": 0.0013741230693586138,
+          "previousPass": false,
+          "calendarSha256": "7e6e93c161ec658062e464fe451643ac960254c8a3e5876434810ba19fe7bd5f",
+          "multiColumnCalendarSha256": "b2bc8f0dc9389252a39aafb322f2c6c9859df38bbf4e445bcf96f1969465d2ef",
+          "baseline": {
+            "score": 0.0013741167011448834,
+            "pass": false,
+            "outputSha256": "540953ea850eb1bba110c7f046c17304778a695c8e96a441f64b774a2bbecf65",
+            "energy": 6667.155334660025
+          },
+          "referenceEnergy": 6667.151196525676,
+          "candidate": {
+            "score": 6.524169494303015e-07,
+            "pass": true,
+            "outputSha256": "a87b2186f090a26e1d7dd7d826f433c53d04912c0cef2cfcdb5efadb6befa814",
+            "energy": 6667.151264050766
+          }
+        },
+        "macro-03-vitesse": {
+          "referenceSha256": "02d23ad6deaa316cf0ada6feddd7dad32463550f19ffadb5c5166b9adb0580e7",
+          "referenceF32Sha256": "55e18bdf9e91f9f8b6930bf123a6eeffe5bb2b31a1cd16856b8c670f3a571ac6",
+          "previousScore": 0.0018762319917359858,
+          "previousPass": false,
+          "calendarSha256": "365beb4c0c5f28c698b76aff11f3f4dc3fb926679af74ef8a1aebe6d34a9cfd4",
+          "multiColumnCalendarSha256": "b4056788ad0347e1b3cc4179deb6a939c1af80f0ace61b8c19bc71a6ff7192f4",
+          "baseline": {
+            "score": 0.001876231183810406,
+            "pass": false,
+            "outputSha256": "e77404b5fdfa051325f8a1d946ae7781fe4fc643331807a131d17759f3fbb8fc",
+            "energy": 5738.4850009133315
+          },
+          "referenceEnergy": 5738.458550083886,
+          "candidate": {
+            "score": 6.919137129832739e-07,
+            "pass": true,
+            "outputSha256": "b26903106772c0beaa8714fe0a885c0ad349d1f92c1e66451f29ff8fb1a5f44e",
+            "energy": 5738.458549137515
+          }
+        },
+        "macro-04-bord": {
+          "referenceSha256": "4ba9636b565a2a79c26cd64fff796f5a62d20def119d4fe40b9139b4ed0aa13a",
+          "referenceF32Sha256": "4791aa7a30e59db9cd7588d765d44ddd911ee0a33b925c6d4dbaa1154422b883",
+          "previousScore": 0.00028562384019059325,
+          "previousPass": true,
+          "calendarSha256": "a76055f2b9deb9c7cb074530f84dc1b0a8883fa77b84cb422236822861097982",
+          "multiColumnCalendarSha256": "5fc70fbf056bdefe3490f63717f05a4f0a24797557c826c7904837dec948efa7",
+          "baseline": {
+            "score": 0.0002856274548471326,
+            "pass": true,
+            "outputSha256": "fed67350ed5fa98ac3797182ba314597bc773121f374b56d13810a7b1f35d9d3",
+            "energy": 5964.575635497112
+          },
+          "referenceEnergy": 5964.570820168448,
+          "candidate": {
+            "score": 6.243125585566207e-07,
+            "pass": true,
+            "outputSha256": "d491d8ffc6dcaf82d638699023079f861de41cb7ebcaaed90fbe1fd4a2285769",
+            "energy": 5964.570942259046
+          }
+        },
+        "macro-05-filtre": {
+          "referenceSha256": "43535f2883aef9c3e02be76e0d4e6d5f5a3038236a949cd851ca65e648943d18",
+          "referenceF32Sha256": "87d54e9ea875b1ba98fa43ae4f032fad66814182745ae1646c3637f3c90b84a2",
+          "previousScore": 0.0004759000456331434,
+          "previousPass": true,
+          "calendarSha256": "13326180b1c9a36264150aee345e562f4c154403424afe5cd04f00d936059614",
+          "multiColumnCalendarSha256": "1fb267f394bccfa8d8e2885145df165adcd602311ce60a31d2030610e4965b74",
+          "baseline": {
+            "score": 0.000475907380447649,
+            "pass": true,
+            "outputSha256": "e89fb3824aacf39982547686ecaed016507efde0d3025c459579d238933086dc",
+            "energy": 6646.945676442523
+          },
+          "referenceEnergy": 6646.915740588147,
+          "candidate": {
+            "score": 5.3331679159649296e-06,
+            "pass": true,
+            "outputSha256": "71b8203da809f89e8f68336883876a3ae09f9e6105843bda111d3dc37a6a6a8e",
+            "energy": 6646.9402783544065
+          }
+        },
+        "macro-06-drive": {
+          "referenceSha256": "cb06ee50b535c5a9e1531bd3395edc1f54059828e6b9f637dc00ccc73a47d1ee",
+          "referenceF32Sha256": "4babe9cc2bc9a9f642d6712bf3a39627abfc7011b8d6987eaceb24d578e1d97d",
+          "previousScore": 0.00035033765614274066,
+          "previousPass": true,
+          "calendarSha256": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+          "multiColumnCalendarSha256": "ba350d5740fa34b24240fc6eb00d94dbd5df037dca1eedf54e31bca0d8c4e386",
+          "baseline": {
+            "score": 0.00035031999096400273,
+            "pass": true,
+            "outputSha256": "acb85844c80f79e6bdf595db930140b87a72ec3547f685e8c54101bccfec80c9",
+            "energy": 8357.510691665559
+          },
+          "referenceEnergy": 8357.508247662781,
+          "candidate": {
+            "score": 6.046326316323517e-07,
+            "pass": true,
+            "outputSha256": "63dbce847498df2c0722cc4f65ab363710109cc14e2428430a51bad9fe5627df",
+            "energy": 8357.508397808295
+          }
+        },
+        "macro-07-niveau": {
+          "referenceSha256": "f95b6146f39f06a43d31672e90e4351f9cc4c13c4d25022f54c080ce70b8be4c",
+          "referenceF32Sha256": "153f1bbe33fc8709ec2c4cbd9f2840a5f18aa08b86b7bd626c7253db689a67c0",
+          "previousScore": 0.00040210230287301426,
+          "previousPass": true,
+          "calendarSha256": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c",
+          "multiColumnCalendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd",
+          "baseline": {
+            "score": 0.0004021125565791172,
+            "pass": true,
+            "outputSha256": "f4a72400b7fd9131dcb84396bf2719f5ad5a24ef2a2e79d20de07ab0734a1735",
+            "energy": 9590.15654264526
+          },
+          "referenceEnergy": 9590.151679459064,
+          "candidate": {
+            "score": 6.230307136013648e-07,
+            "pass": true,
+            "outputSha256": "a826cd8c8a6996bbe4de63f470a39a38754c37152452b285dbff1885cc273563",
+            "energy": 9590.150101687523
+          }
+        },
+        "macro-joint": {
+          "referenceSha256": "ddcf3605f4d47c0cd58ab40b361e9a10acfc5672ccee0c0a63e34e97daf70ae9",
+          "referenceF32Sha256": "21f46cbb20f90e02a3673badd754bdffe23b5db68e11395dd9a034bc5f7c300b",
+          "previousScore": 0.001184587882433173,
+          "previousPass": false,
+          "calendarSha256": "06eb9702b0ac3c58fbdc5257965e6b13e54bce0e7c1a252c1799cde24a8af46e",
+          "multiColumnCalendarSha256": "06eb9702b0ac3c58fbdc5257965e6b13e54bce0e7c1a252c1799cde24a8af46e",
+          "baseline": {
+            "score": 0.00118458997573959,
+            "pass": false,
+            "outputSha256": "b58e0e8f3c44de53f2b3bcb38365b8cf059056e1945c5164313570f8def877cf",
+            "energy": 3988.7549930365085
+          },
+          "referenceEnergy": 3988.7783837194747,
+          "candidate": {
+            "score": 0.00022843880841944835,
+            "pass": true,
+            "outputSha256": "3396a984381c2e6aaf5a6f9e704b7865df7a566128a09b576c6fb8bde27401b5",
+            "energy": 3988.776846708066
+          }
+        }
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 08 Frein.scd",
+      "sourceHashes": {
+        "faust": "7f6678ba34d67798839510bb7477bf8a467c504cd0c7470de8bf213f0c43b4fe",
+        "synthDef": "d0034e253bd0a35605028f1f91fc29541e87c0d9c8984278dcfeec1c43a53313"
+      },
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "referenceSha256": "c631d28ed55391e7810803ac43d5847965f85a185fbd0e4223b298acacab5de9",
+          "referenceF32Sha256": "36d1a83a888eda7ed206eec08c511b0405f39e7da3fc40ff3ee01e6236bb3d43",
+          "previousScore": 0.0007722886981293891,
+          "previousPass": false,
+          "baseline": {
+            "score": 0.0007722882852919924,
+            "pass": false,
+            "outputSha256": "6f1d2f13c36f6e31e8de09b9b6c44de7726a463d254f15bf334a1f14613ff678",
+            "energy": 6213.926654687968
+          },
+          "referenceEnergy": 6213.92566582179,
+          "candidate": {
+            "score": 6.815591479360057e-07,
+            "pass": true,
+            "outputSha256": "dc3dadad9c8e8eedda7e16f2a531cf7a75ff1ef6c08e59950be0685bdb750454",
+            "energy": 6213.925230074908
+          }
+        },
+        "positioned": {
+          "referenceSha256": "345db549e6eb1beef7308beaa99d7d170f5adfb921d783e01763ed6f1f732b78",
+          "referenceF32Sha256": "122e9199d6c532c19e1dd0ececbc7210132690a9226ac18ab80154b32fb455e8",
+          "previousScore": 6.4399440755501e-07,
+          "previousPass": true,
+          "baseline": {
+            "score": 5.984770533640762e-07,
+            "pass": true,
+            "outputSha256": "92fd17ffee8b42313911940d1384714f20bc462133526b259f5a8ab72bbab05b",
+            "energy": 8334.280072626127
+          },
+          "referenceEnergy": 8334.279181661746,
+          "candidate": {
+            "score": 5.984770533640762e-07,
+            "pass": true,
+            "outputSha256": "92fd17ffee8b42313911940d1384714f20bc462133526b259f5a8ab72bbab05b",
+            "energy": 8334.280072626127
+          }
+        },
+        "phase-sweep": {
+          "referenceSha256": "c27930b91c18590d239940a14c620cb6bee27e0a55a5b5b66d0adbffbbb0a78a",
+          "referenceF32Sha256": "8e3a575c9509147ff65a0df81e466df33dbff54ab55920eeed2827e96f13575c",
+          "previousScore": 0.0007797729220336044,
+          "previousPass": false,
+          "calendarSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+          "multiColumnCalendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9",
+          "baseline": {
+            "score": 0.0007797690496833182,
+            "pass": false,
+            "outputSha256": "7aad5da2855f8cbf9c8408a534a6ef9c226fa99f717908588deefcd2206591c1",
+            "energy": 6213.927768489633
+          },
+          "referenceEnergy": 6213.920231620392,
+          "candidate": {
+            "score": 6.445886224981673e-07,
+            "pass": true,
+            "outputSha256": "eb81f1d23e673d1632430c92f9d4b20c247e88c465940e2c802389fd17d63290",
+            "energy": 6213.9197863833015
+          }
+        },
+        "macro-00-bpm": {
+          "referenceSha256": "8667249968cb066f7974189706d5567505998478cce7b2a45854cba0e942f6fc",
+          "referenceF32Sha256": "7e4d65c88aa811d726af71d005bf6f6043034f8b2e26d8c4c1c8352c391a8f30",
+          "previousScore": 0.000645321271059356,
+          "previousPass": false,
+          "calendarSha256": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+          "multiColumnCalendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f",
+          "baseline": {
+            "score": 0.0006453255247747398,
+            "pass": false,
+            "outputSha256": "34a46bcf152aad4586e0becb852d24b6f06b2d9e5d6332e2ee3215a5e0dda0f9",
+            "energy": 6646.477652160426
+          },
+          "referenceEnergy": 6646.483811583581,
+          "candidate": {
+            "score": 0.00048074752399416247,
+            "pass": true,
+            "outputSha256": "f734faf395ef6d40a93224b559b3383f846ee08def4f14281ecbc60471ed26b4",
+            "energy": 6646.475768613026
+          }
+        },
+        "macro-01-sync": {
+          "referenceSha256": "d37b2522804b0f4552ece495a00ed70838292686e43986399474f0a29e3cfd68",
+          "referenceF32Sha256": "36d1a83a888eda7ed206eec08c511b0405f39e7da3fc40ff3ee01e6236bb3d43",
+          "previousScore": 0.0007722886981293891,
+          "previousPass": false,
+          "calendarSha256": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+          "multiColumnCalendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb",
+          "baseline": {
+            "score": 0.0007722882852919924,
+            "pass": false,
+            "outputSha256": "6f1d2f13c36f6e31e8de09b9b6c44de7726a463d254f15bf334a1f14613ff678",
+            "energy": 6213.926654687968
+          },
+          "referenceEnergy": 6213.92566582179,
+          "candidate": {
+            "score": 6.815591479360057e-07,
+            "pass": true,
+            "outputSha256": "dc3dadad9c8e8eedda7e16f2a531cf7a75ff1ef6c08e59950be0685bdb750454",
+            "energy": 6213.925230074908
+          }
+        },
+        "macro-02-cycles": {
+          "referenceSha256": "bac7351c49677230aee9563322248b734ce41bebb42a18356841fb5582c5c6db",
+          "referenceF32Sha256": "9418e05912f04d0aacd0b4e98ffb38e323fd7d36f87878ac4b8d0a1fb6186523",
+          "previousScore": 0.0012340320520716416,
+          "previousPass": false,
+          "calendarSha256": "4b936becadb959da5025debff5681bcf24bf4dfc572e5a16ad7d9f13fd5d2284",
+          "multiColumnCalendarSha256": "ae8dde8df6fb56f235765456df1def6c368bd21df4f65d55991607dd6622b349",
+          "baseline": {
+            "score": 0.0012340314482281556,
+            "pass": false,
+            "outputSha256": "e5de63f0d62058c228de1166ee4b12f1971d1b7b73aab709669591cb07be09e9",
+            "energy": 5682.850922158749
+          },
+          "referenceEnergy": 5682.8543538312615,
+          "candidate": {
+            "score": 6.80542211399053e-07,
+            "pass": true,
+            "outputSha256": "c95cc881fe0248810bfb1a148c5395d41977c072b64c6390dea439350e490249",
+            "energy": 5682.853850276113
+          }
+        },
+        "macro-03-chute": {
+          "referenceSha256": "2c248ef251e73725193a55414a233016ea30dc7d91ae497a2c55a8287589de2a",
+          "referenceF32Sha256": "6b01e9e754a29b25ffb23f42eb66d12f471f61bd468e941a7fa240645c4ef34c",
+          "previousScore": 0.0005658843579166348,
+          "previousPass": false,
+          "calendarSha256": "7c45b4026e892f144e8c94a475892739fe136ff14b4dfd04dcd663b3119892ab",
+          "multiColumnCalendarSha256": "5911a51986ef2474b12d898c2b35eef2db99310276c62f76bd55105afd37f48d",
+          "baseline": {
+            "score": 0.0005658868151960462,
+            "pass": false,
+            "outputSha256": "bfb6628a668304c537d23a7dfbd2b495814ce91f98a2ee570b23b9ad35f46b97",
+            "energy": 6819.534584201861
+          },
+          "referenceEnergy": 6819.522035063509,
+          "candidate": {
+            "score": 6.302236263805498e-07,
+            "pass": true,
+            "outputSha256": "cf560fcb9b83c0857893c765655135290e8354cab81f387959863eaebc248e84",
+            "energy": 6819.521570251864
+          }
+        },
+        "macro-04-debut": {
+          "referenceSha256": "ee0098d144c21928c4c14e09b0d7828e3a68dac0826606b174b14f6888d1b3b4",
+          "referenceF32Sha256": "0808b45189a11cbc975e16fa269d3c0ba289d6160a99f1a98070fa0972aed0b2",
+          "previousScore": 0.0006704266556215582,
+          "previousPass": false,
+          "calendarSha256": "7c17954e082d2f582cb45710fb4cbab365b26672f09ab4263fd66379c54b1055",
+          "multiColumnCalendarSha256": "078af98df82d4d0eef9a4c3896a9231ac536bde81cde5d899e146f65d58edc6b",
+          "baseline": {
+            "score": 0.0006704272161252122,
+            "pass": false,
+            "outputSha256": "d9ead9c29718309b43a78ed3a11b6d246fdd7fc164e0a34521bc0696ed45f6f6",
+            "energy": 6512.089968666698
+          },
+          "referenceEnergy": 6512.085821270806,
+          "candidate": {
+            "score": 6.447838315966205e-07,
+            "pass": true,
+            "outputSha256": "09b58b3eca2a94123219d66e01741f6776b7eaa339a5996ffea7912ae6b1db15",
+            "energy": 6512.085172864039
+          }
+        },
+        "macro-05-ombre": {
+          "referenceSha256": "b60a3e6cae09077f0b9a566f7dc1b4d35683a62fd123da2387468a4019e42ec0",
+          "referenceF32Sha256": "6df0d7db462664840b20428521bbe0e4eca6ec0731cd394b83d6db406127ce9b",
+          "previousScore": 0.0007747137072540567,
+          "previousPass": false,
+          "calendarSha256": "168b415379d57fcd8935bc3fac31eac91a2e81fae3f4ec0d4f53e9b93eec0228",
+          "multiColumnCalendarSha256": "04b492beb77504e673f4f6fc1eebd69c1e01f3a72c34c1104357fc323e43dac2",
+          "baseline": {
+            "score": 0.0007747143971362391,
+            "pass": false,
+            "outputSha256": "66032009f32536fc3430f913918b970b4d8c75678dc079118e13ded9ae0f6089",
+            "energy": 6214.729542005388
+          },
+          "referenceEnergy": 6214.728184295775,
+          "candidate": {
+            "score": 6.53342505520016e-07,
+            "pass": true,
+            "outputSha256": "9fb4e6983031c4807d91c0d2132643e6b8532cc79b7eebe2ccf59c3fdcc311c8",
+            "energy": 6214.727767855569
+          }
+        },
+        "macro-06-drive": {
+          "referenceSha256": "32f3b9b7bfbb19d51cd0ca2eb0e570538226e167840cdc2a2195e4f7b5c7df4e",
+          "referenceF32Sha256": "c7b0ae10e52211200fdb35874e9304dd7938ebc996b2a10b57249721f5e1b426",
+          "previousScore": 0.0009315455901156396,
+          "previousPass": false,
+          "calendarSha256": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+          "multiColumnCalendarSha256": "ba350d5740fa34b24240fc6eb00d94dbd5df037dca1eedf54e31bca0d8c4e386",
+          "baseline": {
+            "score": 0.0009315480518620709,
+            "pass": false,
+            "outputSha256": "78e078ba8cd818890e233833961bc4de41bda2233957bd59048217246cef4392",
+            "energy": 7815.641397991185
+          },
+          "referenceEnergy": 7815.639922075565,
+          "candidate": {
+            "score": 6.417309326093155e-07,
+            "pass": true,
+            "outputSha256": "6cdd9e26476af61fdeffff3a6f4378089c718b4d9d088d0003d41ae3390f4182",
+            "energy": 7815.639380769881
+          }
+        },
+        "macro-07-niveau": {
+          "referenceSha256": "08eb583b4868ff19f2822fd5761cb6e68f7aeac7df7c187e637f0ce9c9b8c7bf",
+          "referenceF32Sha256": "1d4b5a556575e978d537bbf231f02da6d2ee6ecf9e0d869e291e4d3274ff60b3",
+          "previousScore": 0.0008361776414411596,
+          "previousPass": false,
+          "calendarSha256": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c",
+          "multiColumnCalendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd",
+          "baseline": {
+            "score": 0.0008361777353366111,
+            "pass": false,
+            "outputSha256": "f11c67f3148ec6416ae07b1bc7a7996da0fd5442e2d30efb59d39cde95f28ec4",
+            "energy": 8507.449506189416
+          },
+          "referenceEnergy": 8507.446955361129,
+          "candidate": {
+            "score": 6.793354388142695e-07,
+            "pass": true,
+            "outputSha256": "f8d6f6d7fa3cf78f096c81473f5ab9c1186a13b9df6243a66419086968f34348",
+            "energy": 8507.444879062381
+          }
+        },
+        "macro-joint": {
+          "referenceSha256": "2cf4e6fba07b9dd2fbe589328ae9cfd49ef94bc12b178ea48a3c4e67f2e99fcd",
+          "referenceF32Sha256": "d30a8e5b17045cd7f0de26367419fe6e82ff4e471a08e8989fa092f8ee6c5b67",
+          "previousScore": 0.0006850618017066601,
+          "previousPass": false,
+          "calendarSha256": "d3c2144d359f15f516a68386de616900bf4ce567c0540e8b388d90d26890790c",
+          "multiColumnCalendarSha256": "d3c2144d359f15f516a68386de616900bf4ce567c0540e8b388d90d26890790c",
+          "baseline": {
+            "score": 0.000685059005541595,
+            "pass": false,
+            "outputSha256": "68f740a0de212b50531c121f94393240907824bca7d7ffc02f7247d519abad43",
+            "energy": 7223.290562571976
+          },
+          "referenceEnergy": 7223.2885201821955,
+          "candidate": {
+            "score": 0.00017953462980924276,
+            "pass": true,
+            "outputSha256": "b89e313364d9581248ff378e1a041c623cef3712e27a48059993d9fa6c25f5b3",
+            "energy": 7223.284636115697
+          }
+        }
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 09 Puzzle.scd",
+      "sourceHashes": {
+        "faust": "f7d9307ffa4a935b5b600f14968914f5662daf053020fc52ac5c003220f7ca2d",
+        "synthDef": "291e5a2e3ba5b837c5980aa7b2e27f295afea3f6e602ad39064ae0a89d84ec6a"
+      },
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0003
+      },
+      "scenarios": {
+        "free": {
+          "referenceSha256": "524787c049e65eeb3e3a0763a151e14877374073bb8d81d35763407602ec7c40",
+          "referenceF32Sha256": "30ac49fd5b64594bcdfb6162fb84fd518c4064c7b3c4c40b160e8c4f9a31dcb1",
+          "previousScore": 0.0030116151231880614,
+          "previousPass": false,
+          "baseline": {
+            "score": 0.003011615044520735,
+            "pass": false,
+            "outputSha256": "a7abf531ad409e9aa2b58e6c2d6fea5d4ae73972827dc32d9572816c79be205b",
+            "energy": 4774.962669559121
+          },
+          "referenceEnergy": 4774.7923008655425,
+          "candidate": {
+            "score": 5.981935502392172e-07,
+            "pass": true,
+            "outputSha256": "8ddcddc3e1dde5cac806d244e903ff9eeb3c27d8b9d2d603816441a399b10438",
+            "energy": 4774.792267696619
+          }
+        },
+        "positioned": {
+          "referenceSha256": "c958eeef379d6911486d03bb02c8c7d102855a37ebe1f173e004dd01a81312e4",
+          "referenceF32Sha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+          "previousScore": 0.0,
+          "previousPass": true,
+          "baseline": {
+            "score": 0.0,
+            "pass": true,
+            "outputSha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+            "energy": 0.0
+          },
+          "referenceEnergy": 0.0,
+          "candidate": {
+            "score": 0.0,
+            "pass": true,
+            "outputSha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+            "energy": 0.0
+          }
+        },
+        "phase-sweep": {
+          "referenceSha256": "0ba867f95dc242192af1e92e8585aac99ac8b87c5f866722ceb9a690ce7b4bdd",
+          "referenceF32Sha256": "aa962dd872b5f64520c5fce9a34b0b00d9cf4417afc7ab55511677c4730c66cc",
+          "previousScore": 0.003011614443528632,
+          "previousPass": false,
+          "calendarSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+          "multiColumnCalendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9",
+          "baseline": {
+            "score": 0.0030116144267289292,
+            "pass": false,
+            "outputSha256": "62be44949af664821dde25f218ebe09e095f95e519f1043e096167689ea13906",
+            "energy": 4774.960466659257
+          },
+          "referenceEnergy": 4774.790099479416,
+          "candidate": {
+            "score": 5.930633192813523e-07,
+            "pass": true,
+            "outputSha256": "d82a601776ad6fb0e19316728a848d799802ae492e08a0a8b1edc83ff3c18d55",
+            "energy": 4774.7900579283505
+          }
+        },
+        "macro-00-bpm": {
+          "referenceSha256": "4987a3c677cfb13276894d033249ba447ca5ac7d30687bd5840598319a90a74a",
+          "referenceF32Sha256": "e39875ab2a42a8938e760b11624cdfb1c64119f73547cddf16339b4b7bc2923a",
+          "previousScore": 0.003597983718767102,
+          "previousPass": false,
+          "calendarSha256": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+          "multiColumnCalendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f",
+          "baseline": {
+            "score": 0.0035979837851236917,
+            "pass": false,
+            "outputSha256": "436346f2a521a0fd990d5a9fe70579aa1ebf05f285e0e3f60976d3332c4db6c4",
+            "energy": 4078.431154774894
+          },
+          "referenceEnergy": 4078.426367913249,
+          "candidate": {
+            "score": 1.823118685301993e-06,
+            "pass": true,
+            "outputSha256": "c824cf92bbe4db84cea431f4dbfc8a7f1e8a0185179d34be3a4e95b922467d36",
+            "energy": 4078.427340084058
+          }
+        },
+        "macro-01-sync": {
+          "referenceSha256": "23a4b52495fd6ca1ff2d24d3b0ebeab10d47d8409032fa8d1e3f3c69de453fb3",
+          "referenceF32Sha256": "30ac49fd5b64594bcdfb6162fb84fd518c4064c7b3c4c40b160e8c4f9a31dcb1",
+          "previousScore": 0.0030116151231880614,
+          "previousPass": false,
+          "calendarSha256": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+          "multiColumnCalendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb",
+          "baseline": {
+            "score": 0.003011615044520735,
+            "pass": false,
+            "outputSha256": "a7abf531ad409e9aa2b58e6c2d6fea5d4ae73972827dc32d9572816c79be205b",
+            "energy": 4774.962669559121
+          },
+          "referenceEnergy": 4774.7923008655425,
+          "candidate": {
+            "score": 5.981935502392172e-07,
+            "pass": true,
+            "outputSha256": "8ddcddc3e1dde5cac806d244e903ff9eeb3c27d8b9d2d603816441a399b10438",
+            "energy": 4774.792267696619
+          }
+        },
+        "macro-02-cycles": {
+          "referenceSha256": "80689224c6bcd7cc9c3f26029757e3323492cce3caaed940c8a9cd64296237fc",
+          "referenceF32Sha256": "2534bcf29df79d8ddf64c1648422d8549838c3be71c2b8958e83392c16d35bdd",
+          "previousScore": 0.002009264631028641,
+          "previousPass": false,
+          "calendarSha256": "f0e15182407c374fdc2a93219e735d337fa9e47c126b6da0f6c5417968b1dcc6",
+          "multiColumnCalendarSha256": "64ed2c1779acb2c265db6d5ee614c7f5836d9175025cd254548eeb16d443f67f",
+          "baseline": {
+            "score": 0.0020092646295668585,
+            "pass": false,
+            "outputSha256": "0739d782c59e8420c85918d721bfb9215f88bdb73dddc097af216230c635ed4f",
+            "energy": 4757.694660049601
+          },
+          "referenceEnergy": 4757.633642951783,
+          "candidate": {
+            "score": 5.907076274955018e-07,
+            "pass": true,
+            "outputSha256": "f8680f5d0f9d18741a9d589dde907b1e3595a070f9b2dccc9249a4f44ee81cbe",
+            "energy": 4757.633559890537
+          }
+        },
+        "macro-03-ordre": {
+          "referenceSha256": "18cb458a851bcdab12d409c51ee155686aca1e92f6fb53bd9b9e14340d8912de",
+          "referenceF32Sha256": "fe17583c3f4df25ae8162bb2bd0260445c2c335e0c65908169c33b1cd6a5f821",
+          "previousScore": 0.004350512711059969,
+          "previousPass": false,
+          "calendarSha256": "2707e356ffc47953a88371b51d85ae347dc9e6c78b8020b6651d28e2b4449022",
+          "multiColumnCalendarSha256": "fe7aecae1e2baa45d39e1151796759e233129c48bdbbd0cd2b479ad6d3d56405",
+          "baseline": {
+            "score": 0.0043505122791337,
+            "pass": false,
+            "outputSha256": "dda17d8584f893af8671a5d62987e48d00032d9f94e424266ef7748dd9fbcccf",
+            "energy": 4768.0075945444605
+          },
+          "referenceEnergy": 4767.6137383157875,
+          "candidate": {
+            "score": 5.948452912264377e-07,
+            "pass": true,
+            "outputSha256": "50951cce4e5b93297dc753be583f4bc92608ccb051d881aa7d5c6676ae06d41b",
+            "energy": 4767.613705426627
+          }
+        },
+        "macro-04-largeur": {
+          "referenceSha256": "1a5421e7e63d324c7752391517126ffba4e0edf188afbd5498e173728819c8d2",
+          "referenceF32Sha256": "dc412368f7d216d5a54e79b358ec06e9ec1c7ee8bdb82d9be817fb24af04bb60",
+          "previousScore": 0.0029743952253826365,
+          "previousPass": false,
+          "calendarSha256": "a21af016f60c5ff47e020d5de034adff0d1388b931c92dd49414dd7f385a921c",
+          "multiColumnCalendarSha256": "678e60cb40df70c4f975203ef223f42aade789c47d36df07562059600c82751c",
+          "baseline": {
+            "score": 0.0029743955358203207,
+            "pass": false,
+            "outputSha256": "bdea13358d657f2df8912640c5f81fff6f0a036a6ba86dfd846d19c611806a97",
+            "energy": 3451.820183088381
+          },
+          "referenceEnergy": 3451.6972798313036,
+          "candidate": {
+            "score": 5.897320013507353e-07,
+            "pass": true,
+            "outputSha256": "dc34e0380bd67a49a6f8530332fc97d55d4236ff986fe3e63172a99685c20e0c",
+            "energy": 3451.69724848598
+          }
+        },
+        "macro-05-accent": {
+          "referenceSha256": "23c1b68bdbf260c7e6039ef661439fb1607b74f5fab1173559819ae0002c7cdc",
+          "referenceF32Sha256": "95e6beb17d099fb81e61494ecbf60313ed48cd4a295da49f1201b46d7038c7b7",
+          "previousScore": 0.0031276066611893873,
+          "previousPass": false,
+          "calendarSha256": "044f1a832af4a5f900ebc75269e9b4b0961e8e084a62f533ba90159fd083b0e7",
+          "multiColumnCalendarSha256": "1b6e10cb7ab395394c30efe69b5a77e786c663069dd76ccfc50e6771278045af",
+          "baseline": {
+            "score": 0.0031276065460314074,
+            "pass": false,
+            "outputSha256": "69190b60600f56cd4b1efc8fc096ff47686d64d20bd2a830109525937f7c10e5",
+            "energy": 5474.400584443498
+          },
+          "referenceEnergy": 5474.230616783694,
+          "candidate": {
+            "score": 6.000044629339427e-07,
+            "pass": true,
+            "outputSha256": "a23aa0c0bebc86b0cc75c684cc678813eb9eb3cfff94004bca09abbac6bd0c05",
+            "energy": 5474.230435319128
+          }
+        },
+        "macro-06-drive": {
+          "referenceSha256": "58759d8d519ba3fa6cea17fd26dbd386d930062f3d3773cdc31cdbcc1b7f3ea8",
+          "referenceF32Sha256": "8ffcf2c79668b38d99beff4879240a289fab3633a5c805ab12e04adfafca3007",
+          "previousScore": 0.0029862530274491813,
+          "previousPass": false,
+          "calendarSha256": "f0b1f6cb1beb6143c98a10855faa34a50198c9c47f48b32232bb69cb1e16dbd4",
+          "multiColumnCalendarSha256": "9abfe85fe6f601ac95e92f48f1488f68c0743e6bcfcc22e85201c11e4a688e6e",
+          "baseline": {
+            "score": 0.002986252885322074,
+            "pass": false,
+            "outputSha256": "9ac06d90b98158ad443e5c9fb57a3ddd2119d24faef5019dde7236d7b023237e",
+            "energy": 5235.553506116567
+          },
+          "referenceEnergy": 5235.516176570204,
+          "candidate": {
+            "score": 5.92832396740184e-07,
+            "pass": true,
+            "outputSha256": "ef16e30beefd160080c3665b54f9e826703c68c1aff9aa38d0fa22c7892b0dcf",
+            "energy": 5235.516024675565
+          }
+        },
+        "macro-07-niveau": {
+          "referenceSha256": "228d1b9abe771ed9cb11fd505b1bf155539a44f796bd80624d6a70d41a013ae5",
+          "referenceF32Sha256": "0ca433ac752cf189b31d90ac57e98355b2f0e67e59181b9c06cada44df86b54f",
+          "previousScore": 0.002753948983348076,
+          "previousPass": false,
+          "calendarSha256": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c",
+          "multiColumnCalendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd",
+          "baseline": {
+            "score": 0.002753949009714466,
+            "pass": false,
+            "outputSha256": "a4adda30303682adad1a70161fc0fed63f3a65b1f24c7bd49b696ab55b9eafb1",
+            "energy": 7057.335750079592
+          },
+          "referenceEnergy": 7057.020774236507,
+          "candidate": {
+            "score": 6.414858179165034e-07,
+            "pass": true,
+            "outputSha256": "9c5997830018ca0eecde49f04dade2fceccd2e430e08ba5217a87a1650dc8c6c",
+            "energy": 7057.019525189455
+          }
+        },
+        "macro-joint": {
+          "referenceSha256": "b98a69c2f937698e349ad0817c25771843b9a0f0d5a83821595f1e6d52fa2274",
+          "referenceF32Sha256": "11ccb49bd1ae602f9b26609a31c5e51139b96b1b4b1e7b9b549757d4384c617d",
+          "previousScore": 0.0014196186114829132,
+          "previousPass": false,
+          "calendarSha256": "b63e1cbe606ac994aa9a47a612f97584fa7ffd09bbe9384a7d64c8ebb386e3cf",
+          "multiColumnCalendarSha256": "b63e1cbe606ac994aa9a47a612f97584fa7ffd09bbe9384a7d64c8ebb386e3cf",
+          "baseline": {
+            "score": 0.0014196187188500824,
+            "pass": false,
+            "outputSha256": "11cd85ddb7cdc9becea74e2f60723e79661130d1d754c98723c0c31f52770c33",
+            "energy": 4240.869227633388
+          },
+          "referenceEnergy": 4240.831724431269,
+          "candidate": {
+            "score": 7.412287370258716e-06,
+            "pass": true,
+            "outputSha256": "e0bada8a7ac9c9456fb0b779e708effd86cf40178b5945f4d26316c4ca998ed8",
+            "energy": 4240.832919530484
+          }
+        }
+      }
+    },
+    {
+      "source": "examples/direct/Acid - 10 Ricochet.scd",
+      "sourceHashes": {
+        "faust": "44102764bf3ccda9187f7d2add0a022cf3f7aae56ba24dbcf0af1f74a87c6463",
+        "synthDef": "bffefb994292dda3eb53b6b2e0bb69eba6673999019bad1e12ccca03499149cc"
+      },
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "referenceSha256": "696e539f202710999ae030100cc46dbd9cceb2f6420235a04dec047f88307a50",
+          "referenceF32Sha256": "9c36acfb7891082be6f0cc262eba4ca4a89e55030a1f2089f25470433a2853d2",
+          "previousScore": 6.329483696788165e-07,
+          "previousPass": true,
+          "baseline": {
+            "score": 6.17364462518771e-07,
+            "pass": true,
+            "outputSha256": "10f1847128a3622ee613b5ed88668ba84c17d157d04d9660725000d904c6f9d6",
+            "energy": 13466.919336456904
+          },
+          "referenceEnergy": 13466.918527189355,
+          "candidate": {
+            "score": 6.17364462518771e-07,
+            "pass": true,
+            "outputSha256": "10f1847128a3622ee613b5ed88668ba84c17d157d04d9660725000d904c6f9d6",
+            "energy": 13466.919336456904
+          }
+        },
+        "positioned": {
+          "referenceSha256": "d5244f23d1da60b6a05d334908b956dc5b6a68aad665d055c48f0524d31387e7",
+          "referenceF32Sha256": "ba3611e9f551cd244852df03b72e90b4e443f7ff1b504f0553b72438ed3ba4fb",
+          "previousScore": 6.232814412617191e-07,
+          "previousPass": true,
+          "baseline": {
+            "score": 6.36598524922873e-07,
+            "pass": true,
+            "outputSha256": "21b392eae4270acbc9c1b3f50a746db8d78596e8bc9cbcea791c7f1d02b5b8bb",
+            "energy": 11385.192863319167
+          },
+          "referenceEnergy": 11385.192081949594,
+          "candidate": {
+            "score": 6.36598524922873e-07,
+            "pass": true,
+            "outputSha256": "21b392eae4270acbc9c1b3f50a746db8d78596e8bc9cbcea791c7f1d02b5b8bb",
+            "energy": 11385.192863319167
+          }
+        },
+        "phase-sweep": {
+          "referenceSha256": "e706699115fc6664014978d7a4dc7d47edea8b22a386ce64d81c94b47f3b6243",
+          "referenceF32Sha256": "5a4e492251599bdf20c22762af72e1db60452034bd59f758a449ad4db73766d4",
+          "previousScore": 6.313887826147072e-07,
+          "previousPass": true,
+          "calendarSha256": "b738353b996027ba6baf13f55d2f188efd56de538c182a2dc159497bfd2e2a14",
+          "multiColumnCalendarSha256": "c84431032898525bbb3fd3eea790bea03c22dc91c4406545f42c32218b6784b9",
+          "baseline": {
+            "score": 6.100708732093255e-07,
+            "pass": true,
+            "outputSha256": "1cada73715c9d7f5c3849026f2bd41ee3ebfd3581f4020d7a25aef95b6b1f0d8",
+            "energy": 13466.919299664642
+          },
+          "referenceEnergy": 13466.91847698706,
+          "candidate": {
+            "score": 6.100708732093255e-07,
+            "pass": true,
+            "outputSha256": "1cada73715c9d7f5c3849026f2bd41ee3ebfd3581f4020d7a25aef95b6b1f0d8",
+            "energy": 13466.919299664642
+          }
+        },
+        "macro-00-bpm": {
+          "referenceSha256": "74aea89eaa7a8134559c6913a4e0d11d069fb1d8f1f6fcc0350117be0523424f",
+          "referenceF32Sha256": "cdbe59cf08426ad4dca0eed4f4d89ddea38eb5ff406b74aa826ad0da6353fae0",
+          "previousScore": 0.0006981894790638231,
+          "previousPass": false,
+          "calendarSha256": "bfa78f02ba5b2afba4c1f25aaa74b41dfac6fa4210bf6da68cee377af5a30f64",
+          "multiColumnCalendarSha256": "cf96ad7275eb21e2d4ab2c598c6e2d0cc7ed171009d1ca56d0d4db78f312622f",
+          "baseline": {
+            "score": 0.0006981982024767542,
+            "pass": false,
+            "outputSha256": "b8c0d830ccc69b6158659880c6c39cd4d2b2ef657b26da6150a31dbddb845f10",
+            "energy": 11269.275074392122
+          },
+          "referenceEnergy": 11269.368895644402,
+          "candidate": {
+            "score": 4.634283202928566e-05,
+            "pass": true,
+            "outputSha256": "c9c80b6bad29ad3c6f1280d0017449a841444225ddc0ae5cd5bbe495738faeaf",
+            "energy": 11269.3640685279
+          }
+        },
+        "macro-01-sync": {
+          "referenceSha256": "999f2abcef610cd2a621353e7c65bfbfa8701b08b658d28c19aabd6ba36b4cfe",
+          "referenceF32Sha256": "9c36acfb7891082be6f0cc262eba4ca4a89e55030a1f2089f25470433a2853d2",
+          "previousScore": 6.329483696788165e-07,
+          "previousPass": true,
+          "calendarSha256": "4b393faefb4535776df67588f5d2ef5a640728c23fdcf9c388aafae16aa65118",
+          "multiColumnCalendarSha256": "d12cf1106abc5cb5950418338f5c41518e063b51880ea1d7f894488b94fa7fcb",
+          "baseline": {
+            "score": 6.17364462518771e-07,
+            "pass": true,
+            "outputSha256": "10f1847128a3622ee613b5ed88668ba84c17d157d04d9660725000d904c6f9d6",
+            "energy": 13466.919336456904
+          },
+          "referenceEnergy": 13466.918527189355,
+          "candidate": {
+            "score": 6.17364462518771e-07,
+            "pass": true,
+            "outputSha256": "10f1847128a3622ee613b5ed88668ba84c17d157d04d9660725000d904c6f9d6",
+            "energy": 13466.919336456904
+          }
+        },
+        "macro-02-pas": {
+          "referenceSha256": "81ad06a69461f62675b0df3dbd8742052d21e854e54fb133b36ceb8402835eac",
+          "referenceF32Sha256": "3007b338ebc7545c00799cbaf12f92a8daab054e07f45904ebf74fda245cd1c0",
+          "previousScore": 0.0012287237302555367,
+          "previousPass": false,
+          "calendarSha256": "3bb9e2aace8116b330e9edac80fd27c4aec672047a96b2019e942be4c454ee0d",
+          "multiColumnCalendarSha256": "05819984fe20f342495fc18910c981d4e8cb806b89951b48fe239023092f7f4d",
+          "baseline": {
+            "score": 0.0012287293947665582,
+            "pass": false,
+            "outputSha256": "642908540dfcdbec71699c87a6eec210f68511ab163b3b64dd6eee1726b6f2f4",
+            "energy": 12994.23643536543
+          },
+          "referenceEnergy": 12994.41904374617,
+          "candidate": {
+            "score": 0.0005314293347981933,
+            "pass": false,
+            "outputSha256": "47e18696623e95159c5d6f96fe35c24ac1ab22075ba1cb1f26d14be416024782",
+            "energy": 12994.303449586641
+          }
+        },
+        "macro-03-panoramique": {
+          "referenceSha256": "c556172b42746467be4541b71515140982650074adb993bd1aff8f3655fc7c78",
+          "referenceF32Sha256": "df3d9ca73a68568bbb0f49b9895712e4b8ff72f834f14ac049970edfb068cdd1",
+          "previousScore": 6.207239737136957e-07,
+          "previousPass": true,
+          "calendarSha256": "2cd85be88dc4032379695340ce8dcb16dfbef5c3a9f43e1f5b1b3575b19ef4f4",
+          "multiColumnCalendarSha256": "95759755389df54b396c9090b85e704d71450333b2349fdf93af9696337dca01",
+          "baseline": {
+            "score": 5.933667722528106e-07,
+            "pass": true,
+            "outputSha256": "4ce4b98c08ca9a4c9a5eb0f323d8a0dab4f68f4215674df7362dd73071b68491",
+            "energy": 12667.033511165486
+          },
+          "referenceEnergy": 12667.03264004185,
+          "candidate": {
+            "score": 5.933667722528106e-07,
+            "pass": true,
+            "outputSha256": "4ce4b98c08ca9a4c9a5eb0f323d8a0dab4f68f4215674df7362dd73071b68491",
+            "energy": 12667.033511165486
+          }
+        },
+        "macro-04-retour": {
+          "referenceSha256": "4c6d0f2438e821626ebc68c775325ded6039f4a6a0e7a57d829aa4df085139d4",
+          "referenceF32Sha256": "a21d1a260ea5fd1067e02704fcf7f373f06d710f14a86f9d67cf0048bc58ce2d",
+          "previousScore": 5.909016027629338e-07,
+          "previousPass": true,
+          "calendarSha256": "2391e728464bd639566a36fa1c8550b2568da58ed8978e8a5feca746a65b959c",
+          "multiColumnCalendarSha256": "a2f0e2f31b64b39157a90b23b61fbb8ee518a7ec1352d1afea7991970c310bb9",
+          "baseline": {
+            "score": 5.886096213085713e-07,
+            "pass": true,
+            "outputSha256": "13cf238d11a1378fc9ced014e6b3bf437b5cca663d30f05b51d388de4ffd4b81",
+            "energy": 12371.790067888163
+          },
+          "referenceEnergy": 12371.78957297288,
+          "candidate": {
+            "score": 5.886096213085713e-07,
+            "pass": true,
+            "outputSha256": "13cf238d11a1378fc9ced014e6b3bf437b5cca663d30f05b51d388de4ffd4b81",
+            "energy": 12371.790067888163
+          }
+        },
+        "macro-05-filtre": {
+          "referenceSha256": "ced357a6ce92e53e0d8f44ce153229e77228b96505aebb4234f0dad46f1acbc3",
+          "referenceF32Sha256": "b67da4d728acb8080ef85eac4ab6d0349fb5e589a00757093cd4864a72843b7c",
+          "previousScore": 6.156988756359432e-06,
+          "previousPass": true,
+          "calendarSha256": "e35a6a4b2427374ca8d8d172e65fa2bb18b47203f13562b01cd69c62c5e4e151",
+          "multiColumnCalendarSha256": "8baa41d6148b756087a1d99e5dcafaafe0cf84dfa523c3a12a80214d27022686",
+          "baseline": {
+            "score": 6.127496142771505e-06,
+            "pass": true,
+            "outputSha256": "cd41019aab256996e37d4b6d0b5807a584d436ca864ef0786fc1c19f80b9d6d2",
+            "energy": 13419.614301073725
+          },
+          "referenceEnergy": 13419.654727842757,
+          "candidate": {
+            "score": 6.127496142771505e-06,
+            "pass": true,
+            "outputSha256": "cd41019aab256996e37d4b6d0b5807a584d436ca864ef0786fc1c19f80b9d6d2",
+            "energy": 13419.614301073725
+          }
+        },
+        "macro-06-drive": {
+          "referenceSha256": "afe395ca61276273e5b7d1974df64167f0d28fb1ef34340f33bc165c279fc355",
+          "referenceF32Sha256": "a2a922714ebb94137b4ba1c73a4b9f2f6c680b43fc39baf0b7d005c2c2b5778f",
+          "previousScore": 6.77482386158486e-07,
+          "previousPass": true,
+          "calendarSha256": "2dd9a1f684dcca1f66fb90331ce6966f7d6e83bc13f0ed2fdd1c31be5ce1fc2c",
+          "multiColumnCalendarSha256": "ba350d5740fa34b24240fc6eb00d94dbd5df037dca1eedf54e31bca0d8c4e386",
+          "baseline": {
+            "score": 6.966395036774065e-07,
+            "pass": true,
+            "outputSha256": "b4d4817c6efc3047187e062d835eb4e5a567a69c8484573b84a1b5719bed1e72",
+            "energy": 13097.3986722579
+          },
+          "referenceEnergy": 13097.398188294175,
+          "candidate": {
+            "score": 6.966395036774065e-07,
+            "pass": true,
+            "outputSha256": "b4d4817c6efc3047187e062d835eb4e5a567a69c8484573b84a1b5719bed1e72",
+            "energy": 13097.3986722579
+          }
+        },
+        "macro-07-niveau": {
+          "referenceSha256": "50a4826100e31d35123706d4a0d8548bd92db36b793fdbd33893482a94a8c29d",
+          "referenceF32Sha256": "135aad1d024076b7e3803ac4e757f13f501f27368eb8e73f5855b023bdfcddd7",
+          "previousScore": 6.773621844541384e-07,
+          "previousPass": true,
+          "calendarSha256": "9ce8217e0a1bb5f5bba283f18e55637b63c6a99a2531e70b72f065f6d43efd4c",
+          "multiColumnCalendarSha256": "dec2171c2bfafa43d8929bc9ee104968c160c4c86b2a6efea7d539d1151e80dd",
+          "baseline": {
+            "score": 6.191385713050484e-07,
+            "pass": true,
+            "outputSha256": "dfb5cb1c24c80cf50470e29890a786ad65d97427a8644b3caf60c976f9c6e283",
+            "energy": 19265.913769281484
+          },
+          "referenceEnergy": 19265.915866789874,
+          "candidate": {
+            "score": 6.191385713050484e-07,
+            "pass": true,
+            "outputSha256": "dfb5cb1c24c80cf50470e29890a786ad65d97427a8644b3caf60c976f9c6e283",
+            "energy": 19265.913769281484
+          }
+        },
+        "macro-joint": {
+          "referenceSha256": "dd9d70cd040ed150566e7e1c8c6f283f089403b4d218ad5433b4c74f24959c7e",
+          "referenceF32Sha256": "3ea15177a0d0bdb1ad4c71a05d4c1845cb90c6a5d3ff438bed0100ae128bb2f2",
+          "previousScore": 0.0009398354964845869,
+          "previousPass": false,
+          "calendarSha256": "0d4509dfbab08240f12dc56a5d01e100ce06df312aef5d0ebe03d0b311f11c8b",
+          "multiColumnCalendarSha256": "0d4509dfbab08240f12dc56a5d01e100ce06df312aef5d0ebe03d0b311f11c8b",
+          "baseline": {
+            "score": 0.0009398494619845944,
+            "pass": false,
+            "outputSha256": "2d714015614f385439840463c272e0c3d778ecb4f983fe436a23d429a55199f4",
+            "energy": 11257.528333470798
+          },
+          "referenceEnergy": 11257.468320773365,
+          "candidate": {
+            "score": 5.784229294006657e-05,
+            "pass": true,
+            "outputSha256": "bda175fbccc97e824c69e51c6b4456f5a17e81aca81d70fd775b2965b82b2101",
+            "energy": 11257.461619383974
+          }
+        }
+      }
+    }
+  ],
+  "residualNoNorm": [
+    {
+      "source": "examples/direct/Acid - 07 Miroir.scd",
+      "scenario": "macro-00-bpm",
+      "candidateScore": 0.0009646929937713861,
+      "noNormScore": 2.8759452038200596e-07,
+      "tolerance": 0.0005,
+      "pass": true,
+      "outputSha256": "d6ba02859b4a50691c23f149a5306d3d22e7c7a5c39664cb58acde1b21675075"
+    },
+    {
+      "source": "examples/direct/Acid - 10 Ricochet.scd",
+      "scenario": "macro-02-pas",
+      "candidateScore": 0.0005314293347981933,
+      "noNormScore": 0.0005314315584901697,
+      "tolerance": 0.0005,
+      "pass": false,
+      "outputSha256": "a01b515be3048e9d27b3cacfaaf2143ad06be1012c3e572cfa3287f2c2b730ba"
+    }
+  ],
+  "miroirNoNormAllScenarios": {
+    "free": {
+      "score": 2.855968040192352e-07,
+      "pass": true,
+      "outputSha256": "cd5cf5bce1b6957a924892ae5430fb2080f4a9d40f89696b29d319a3ee9d06d2",
+      "energy": 6650.05127725527
+    },
+    "positioned": {
+      "score": 0.0,
+      "pass": true,
+      "outputSha256": "351a8054b23144894668c6a51d5dbba82f56523ef43cc45b6f4d7060a969c31a",
+      "energy": 0.0
+    },
+    "phase-sweep": {
+      "score": 2.870341348774238e-07,
+      "pass": true,
+      "outputSha256": "65b86c7e9cf93713874153bcec0150da8abf5c862d2dc0dfce73ef15ff6ab853",
+      "energy": 6650.050016703685
+    },
+    "macro-00-bpm": {
+      "score": 2.8759452038200596e-07,
+      "pass": true,
+      "outputSha256": "d6ba02859b4a50691c23f149a5306d3d22e7c7a5c39664cb58acde1b21675075",
+      "energy": 5822.980109410664
+    },
+    "macro-01-sync": {
+      "score": 2.855968040192352e-07,
+      "pass": true,
+      "outputSha256": "cd5cf5bce1b6957a924892ae5430fb2080f4a9d40f89696b29d319a3ee9d06d2",
+      "energy": 6650.05127725527
+    },
+    "macro-02-tranches": {
+      "score": 2.8499114370834097e-07,
+      "pass": true,
+      "outputSha256": "88563126f1050f8cb74fab7359b4d594b62a81f6261ea8ec18c5c74f2d686ab6",
+      "energy": 6667.151194220878
+    },
+    "macro-03-vitesse": {
+      "score": 2.8337488220202287e-07,
+      "pass": true,
+      "outputSha256": "41aa1511ea4327bd5c0812e8c70df9b6478e66ce8333a85789288d1913040311",
+      "energy": 5738.458654320659
+    },
+    "macro-04-bord": {
+      "score": 3.00221216273842e-07,
+      "pass": true,
+      "outputSha256": "4d6b66db34fb79344d935a2b053eb2747e6fdc95f316837bcab6a31255a31ef9",
+      "energy": 5964.5707983580905
+    },
+    "macro-05-filtre": {
+      "score": 5.411014006989931e-06,
+      "pass": true,
+      "outputSha256": "8cafe567a4f1b57cae66aa6878214eb4beb82052c135dc67d186677cd46b7025",
+      "energy": 6646.890421531013
+    },
+    "macro-06-drive": {
+      "score": 2.6759979728213883e-07,
+      "pass": true,
+      "outputSha256": "c5514e9b921aef9874e0082f205de1a1f62c43fbf70138c4cbfecf79d7d98db6",
+      "energy": 8357.508371151984
+    },
+    "macro-07-niveau": {
+      "score": 3.2343062958056563e-07,
+      "pass": true,
+      "outputSha256": "9920a8e8cf865380f0562a6531376d6d1554573b3cc59a775ecf6a50b0dcb759",
+      "energy": 9590.150119567516
+    },
+    "macro-joint": {
+      "score": 3.4668149676782574e-07,
+      "pass": true,
+      "outputSha256": "63aae353a57893d2f030637264c218f36d1e682ee5596be307f49eccd873d1d7",
+      "energy": 3988.778652104823
+    }
+  },
+  "upstreamCase": {
+    "name": "case_DelayC",
+    "dspSha256": "16376d77507dbbbe455fafa029547a3fed3b352ab9d02190c82697a730042b61",
+    "synthDefSha256": "4dad460846d0a4d0ad6b8629af716e0c633406a833f712e286fcb083ea562f1f",
+    "additionalCompilerFlag": "-inpl",
+    "static": [
+      {
+        "tag": "bass_di__dt=0.01",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "7dff42bde94174920954ed16b125ca0b3ba8ab5cc70880591346797f32ccfb73",
+        "referenceSha256": "a40c384c400a66c7661aa924eaf041dab8017d0956209614cd219394399cf4b4",
+        "baseline": {
+          "scores": [
+            3.660236002345884e-08,
+            0.0,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "8a7eab2978ed03cdb8d12a65fcda4e286e48585afe98555fbc5847c1509ddb6f"
+        },
+        "candidate": {
+          "scores": [
+            3.660236002345884e-08,
+            0.0,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "8a7eab2978ed03cdb8d12a65fcda4e286e48585afe98555fbc5847c1509ddb6f"
+        }
+      },
+      {
+        "tag": "bass_di__dt=0.0001",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "7dff42bde94174920954ed16b125ca0b3ba8ab5cc70880591346797f32ccfb73",
+        "referenceSha256": "c4903e1ed32bbe7a63e9489c2d3312a50f4eea5893f77f3ff7ecc74f5093bde8",
+        "baseline": {
+          "scores": [
+            3.660236002345884e-08,
+            8.728844104216876e-08,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "7e02ee10fd06d72d17fba6767260920750806248c829e993d183f917812c767b"
+        },
+        "candidate": {
+          "scores": [
+            3.660236002345884e-08,
+            8.728844104216876e-08,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "7e02ee10fd06d72d17fba6767260920750806248c829e993d183f917812c767b"
+        }
+      },
+      {
+        "tag": "bass_di__dt=0.2",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "7dff42bde94174920954ed16b125ca0b3ba8ab5cc70880591346797f32ccfb73",
+        "referenceSha256": "5a8c902d562fd006f43d4b9d4c4e78203af3a589874f3b8a434a0f42e5810d58",
+        "baseline": {
+          "scores": [
+            3.660236002345884e-08,
+            0.0,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "0c3329305e7c5879a24782fd493fc26ff2e97fd56cb3516ec8129f15219f90aa"
+        },
+        "candidate": {
+          "scores": [
+            3.660236002345884e-08,
+            0.0,
+            6.2956471536045e-08
+          ],
+          "outputSha256": "0c3329305e7c5879a24782fd493fc26ff2e97fd56cb3516ec8129f15219f90aa"
+        }
+      },
+      {
+        "tag": "impulse__dt=0.01",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "c95e1786a94dbfc989bf3705ab364696a6d161c796b7b8e962f6d5b8fc725ca4",
+        "referenceSha256": "49b6af8fe212e2aa910be396cc56e4b5d35a252422cdf63cc00dc8cf3c2f74ca",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "0db6a3d91b4c7f71bef0a3eb8212d79f14c887ff1c9e1a8e96e843e025065fd7"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "0db6a3d91b4c7f71bef0a3eb8212d79f14c887ff1c9e1a8e96e843e025065fd7"
+        }
+      },
+      {
+        "tag": "impulse__dt=0.0001",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "c95e1786a94dbfc989bf3705ab364696a6d161c796b7b8e962f6d5b8fc725ca4",
+        "referenceSha256": "1f1eb0c2089d1afe70d3baad73ab64593892c505954f554c8cfa6cc5e6860783",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "bfcabccc019efa1cbc2ac80ebd3d51dc4f2fd2db4d3696edaea986034e81fd1f"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "bfcabccc019efa1cbc2ac80ebd3d51dc4f2fd2db4d3696edaea986034e81fd1f"
+        }
+      },
+      {
+        "tag": "impulse__dt=0.2",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "c95e1786a94dbfc989bf3705ab364696a6d161c796b7b8e962f6d5b8fc725ca4",
+        "referenceSha256": "589bbfb51da30ccfdf1c813a2a56cf1c386a5ddb55a3349c1ca472877d1cdf80",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "0d1f34868c942c91b78b5e235f39d850507f656c4460ebbb4c95f05960de01c1"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "0d1f34868c942c91b78b5e235f39d850507f656c4460ebbb4c95f05960de01c1"
+        }
+      },
+      {
+        "tag": "noise__dt=0.01",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "622a4dfb0ee048d399a4b71c13c3d84ffe6cc77aa0ffcfd21139dfd2075f29f1",
+        "referenceSha256": "c9307140766e3ccaa80b39de40b557a0cbb83d0a4d1fc4844345228e4296cfa2",
+        "baseline": {
+          "scores": [
+            5.256447922871997e-08,
+            0.0,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "2ce3c197da10508b2a0db81c575f246c53835976c35856d3e0c886c8281efd25"
+        },
+        "candidate": {
+          "scores": [
+            5.256447922871997e-08,
+            0.0,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "2ce3c197da10508b2a0db81c575f246c53835976c35856d3e0c886c8281efd25"
+        }
+      },
+      {
+        "tag": "noise__dt=0.0001",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "622a4dfb0ee048d399a4b71c13c3d84ffe6cc77aa0ffcfd21139dfd2075f29f1",
+        "referenceSha256": "0a15e2d62be5a7750fc914d9fe27ddd86aae91eff1cc8fae10535e4418e2efdb",
+        "baseline": {
+          "scores": [
+            5.256447922871997e-08,
+            1.3599657605820585e-07,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "c501605d2d21931f5037856e755c486fb9c0c8ba130152bc254eb6d6727886df"
+        },
+        "candidate": {
+          "scores": [
+            5.256447922871997e-08,
+            1.3599657605820585e-07,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "c501605d2d21931f5037856e755c486fb9c0c8ba130152bc254eb6d6727886df"
+        }
+      },
+      {
+        "tag": "noise__dt=0.2",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "622a4dfb0ee048d399a4b71c13c3d84ffe6cc77aa0ffcfd21139dfd2075f29f1",
+        "referenceSha256": "b0d78286bf3afec2a20223f68ba0a937e3557e8eb87a133fb60cccccdd09ee3b",
+        "baseline": {
+          "scores": [
+            5.256447922871997e-08,
+            0.0,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "a84e7f117449cf1889183e30d7c02b8272637359aa8c6580cf3613cba6e82924"
+        },
+        "candidate": {
+          "scores": [
+            5.256447922871997e-08,
+            0.0,
+            9.731413965405577e-08
+          ],
+          "outputSha256": "a84e7f117449cf1889183e30d7c02b8272637359aa8c6580cf3613cba6e82924"
+        }
+      },
+      {
+        "tag": "silence__dt=0.01",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "08f2009692b59b6d82aff5846cff80eaa1740f57f0ff4ddd555e113afad6f3e5",
+        "referenceSha256": "896b89d1c73fa272f80edbb8c387aa8e545d64956f1e8b6ec62735e25ba91983",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        }
+      },
+      {
+        "tag": "silence__dt=0.0001",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "08f2009692b59b6d82aff5846cff80eaa1740f57f0ff4ddd555e113afad6f3e5",
+        "referenceSha256": "896b89d1c73fa272f80edbb8c387aa8e545d64956f1e8b6ec62735e25ba91983",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        }
+      },
+      {
+        "tag": "silence__dt=0.2",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "08f2009692b59b6d82aff5846cff80eaa1740f57f0ff4ddd555e113afad6f3e5",
+        "referenceSha256": "2176514f77bdd175a12e55b1e650b76de79c4d6c59eec7aa7c20ae20eda60c10",
+        "baseline": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        },
+        "candidate": {
+          "scores": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "outputSha256": "8f3a08a7a0221df50f490e712e8e8a3776303216eaffe302086df2669b7a6068"
+        }
+      },
+      {
+        "tag": "sweep__dt=0.01",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "71b17a973f3eca0dfdf2e3105b611ebc8f6221af5b527de07d4ce2055618e9e6",
+        "referenceSha256": "8232e4f03a9fb7b2fdda8ecfffe2fca4c4148aa75003d0c9c49e0029156ab09c",
+        "baseline": {
+          "scores": [
+            3.59939405007778e-08,
+            0.0,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "49f7ef51b3e6cd1dd4e2566f1336edb0fe4e436abd7bccc1c6b2fba2d701a684"
+        },
+        "candidate": {
+          "scores": [
+            3.59939405007778e-08,
+            0.0,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "49f7ef51b3e6cd1dd4e2566f1336edb0fe4e436abd7bccc1c6b2fba2d701a684"
+        }
+      },
+      {
+        "tag": "sweep__dt=0.0001",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "71b17a973f3eca0dfdf2e3105b611ebc8f6221af5b527de07d4ce2055618e9e6",
+        "referenceSha256": "fc287cf2fcbb961cf96b1de749ded35dc3f5993b8899144a13f5f50630a08ff1",
+        "baseline": {
+          "scores": [
+            3.59939405007778e-08,
+            9.173548863487555e-08,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "55bc58ce9bca6178029c61d713073ac1a495d42cd97019d29c4ab6787de9cb52"
+        },
+        "candidate": {
+          "scores": [
+            3.59939405007778e-08,
+            9.173548863487555e-08,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "55bc58ce9bca6178029c61d713073ac1a495d42cd97019d29c4ab6787de9cb52"
+        }
+      },
+      {
+        "tag": "sweep__dt=0.2",
+        "tolerance": 1e-05,
+        "inputF32Sha256": "71b17a973f3eca0dfdf2e3105b611ebc8f6221af5b527de07d4ce2055618e9e6",
+        "referenceSha256": "dde1efc639566eec7e0b0292a48edea2325801e8b3502ee76b60ed650e6d9df2",
+        "baseline": {
+          "scores": [
+            3.59939405007778e-08,
+            0.0,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "264532cc3c22c0a1a5d892321a81d3650c74991106cff105119ff3acc3faaefe"
+        },
+        "candidate": {
+          "scores": [
+            3.59939405007778e-08,
+            0.0,
+            6.507320535856098e-08
+          ],
+          "outputSha256": "264532cc3c22c0a1a5d892321a81d3650c74991106cff105119ff3acc3faaefe"
+        }
+      }
+    ],
+    "mobile": {
+      "baseline": {
+        "scores": [
+          5.277828966544332e-08,
+          0.0016916285878746302,
+          9.699147319767659e-08
+        ],
+        "sha256": "313dbc2d8279e1a07698fe0251b7e9f5c3a7e674847a321605b20d45c92c6561"
+      },
+      "candidate": {
+        "scores": [
+          5.277828966544332e-08,
+          1.027468154234543e-07,
+          9.699147319767659e-08
+        ],
+        "sha256": "b8ec0f925cb7b57b647b2fa788f8221232b5d8e48589cdf7068611358d2e53f2"
+      },
+      "inputSha256": "7f688feac410aa6ee07299b7923c3b0bc3d889afd6360a3b476d23ee3ea076b7",
+      "calendarSha256": "f8a754ea7c36bee4301c8c5cb2a37567264f2b029ea52b0cdd22faf21b5c2046",
+      "referenceSha256": "3f83790abaa58c7cb97e6d9a8c94308bbd815f4f4adaa04422da71414745bf59",
+      "tolerance": 1e-05
+    },
+    "unchangedMobileOutputChannels": [
+      0,
+      2
+    ]
+  },
+  "benchmark": {
+    "source": "Acid - 02 Rafale",
+    "architecture": "Faust 2.95.5 architecture/bench.cpp et dsp-bench.h, banc #299 adapté explicitement à 48000 Hz, 1 s, trace=true, mode contrôle explicite",
+    "compilerFlags": [
+      "-single",
+      "-ftz",
+      "2"
+    ],
+    "cxxFlags": [
+      "-O3",
+      "-std=c++17"
+    ],
+    "cpu": "AMD EPYC 9V74",
+    "logicalCpu": 2,
+    "blockFrames": 64,
+    "runsPerProcess": 3,
+    "sequence": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "realtimePriorityRequest": "pthread_setschedparam res=1, runner partagé",
+    "results": {
+      "fixed": {
+        "baseline": [
+          {
+            "MframesPerSecond": 15.6789,
+            "sdPercent": 0.120331,
+            "reportedCpuPercent": 0.57664
+          },
+          {
+            "MframesPerSecond": 15.676,
+            "sdPercent": 0.114609,
+            "reportedCpuPercent": 0.659287
+          },
+          {
+            "MframesPerSecond": 15.6804,
+            "sdPercent": 0.121916,
+            "reportedCpuPercent": 0.519894
+          },
+          {
+            "MframesPerSecond": 15.6716,
+            "sdPercent": 0.101623,
+            "reportedCpuPercent": 0.547765
+          },
+          {
+            "MframesPerSecond": 15.6834,
+            "sdPercent": 0.122696,
+            "reportedCpuPercent": 0.509856
+          },
+          {
+            "MframesPerSecond": 15.676,
+            "sdPercent": 0.114609,
+            "reportedCpuPercent": 0.556742
+          }
+        ],
+        "candidate": [
+          {
+            "MframesPerSecond": 15.7458,
+            "sdPercent": 0.0855652,
+            "reportedCpuPercent": 0.713015
+          },
+          {
+            "MframesPerSecond": 15.7443,
+            "sdPercent": 0.0740098,
+            "reportedCpuPercent": 0.543455
+          },
+          {
+            "MframesPerSecond": 15.7488,
+            "sdPercent": 0.102124,
+            "reportedCpuPercent": 0.656823
+          },
+          {
+            "MframesPerSecond": 15.7578,
+            "sdPercent": 0.122517,
+            "reportedCpuPercent": 0.553112
+          },
+          {
+            "MframesPerSecond": 15.7548,
+            "sdPercent": 0.128344,
+            "reportedCpuPercent": 0.528757
+          },
+          {
+            "MframesPerSecond": 15.7563,
+            "sdPercent": 0.130593,
+            "reportedCpuPercent": 0.517807
+          }
+        ],
+        "medianMframesPerSecond": {
+          "baseline": 15.67745,
+          "candidate": 15.7518
+        },
+        "relativeDeltaPercent": 0.4742480441653374
+      },
+      "control": {
+        "baseline": [
+          {
+            "MframesPerSecond": 15.7548,
+            "sdPercent": 0.138506,
+            "reportedCpuPercent": 0.538294
+          },
+          {
+            "MframesPerSecond": 15.7697,
+            "sdPercent": 0.194698,
+            "reportedCpuPercent": 0.60695
+          },
+          {
+            "MframesPerSecond": 15.7697,
+            "sdPercent": 0.206831,
+            "reportedCpuPercent": 0.520329
+          },
+          {
+            "MframesPerSecond": 15.7518,
+            "sdPercent": 0.123261,
+            "reportedCpuPercent": 0.61485
+          },
+          {
+            "MframesPerSecond": 15.7369,
+            "sdPercent": 0.213779,
+            "reportedCpuPercent": 0.809598
+          },
+          {
+            "MframesPerSecond": 15.7518,
+            "sdPercent": 0.197558,
+            "reportedCpuPercent": 0.687128
+          }
+        ],
+        "candidate": [
+          {
+            "MframesPerSecond": 15.6568,
+            "sdPercent": 0.185694,
+            "reportedCpuPercent": 0.656168
+          },
+          {
+            "MframesPerSecond": 15.6671,
+            "sdPercent": 0.118812,
+            "reportedCpuPercent": 0.612309
+          },
+          {
+            "MframesPerSecond": 15.6465,
+            "sdPercent": 0.156142,
+            "reportedCpuPercent": 0.560023
+          },
+          {
+            "MframesPerSecond": 15.6687,
+            "sdPercent": 0.147235,
+            "reportedCpuPercent": 0.663721
+          },
+          {
+            "MframesPerSecond": 15.6745,
+            "sdPercent": 0.122656,
+            "reportedCpuPercent": 0.522463
+          },
+          {
+            "MframesPerSecond": 15.6701,
+            "sdPercent": 0.0902452,
+            "reportedCpuPercent": 0.591309
+          }
+        ],
+        "medianMframesPerSecond": {
+          "baseline": 15.7533,
+          "candidate": 15.6679
+        },
+        "relativeDeltaPercent": -0.5421086375553053
+      }
+    },
+    "sampleRate": 48000,
+    "architectureSha256": "3df38dc14e3f41596a2f763fab4d4e72bd01f92b0f8fd7672ce0f3dc4f855b98",
+    "headerSha256": "4c0e29cec4226c6d99e77c8603e41e2125eda4bae4a3c6729093752f3993c04f",
+    "discardedMeasurement": "Première invocation avec en-tête officiel 44100 au lieu de l’en-tête du banc 48000 : écartée, reprise avec le bon chemin include."
+  }
+}
