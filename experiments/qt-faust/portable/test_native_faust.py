@@ -178,6 +178,7 @@ int main() {{
     check_sc_vst(tools, fc, Path(sc_vst).resolve())
     check_sidechain(tools, fc)
     check_modulation(tools, fc)
+    check_gain_domain(tools, fc)
 
 def check_sidechain(tools, fc):
     """External key routing with the existing input compressor; SDK activation is a separate host test."""
@@ -502,6 +503,64 @@ int main() {
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                         "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)
+
+
+def check_gain_domain(tools, fc):
+    """Explicit model-design gain domains on the same Volume seul implementation."""
+    js = """
+import {hostModel, HostContent} from './engine/src/session/host-model.js';
+import {portableModel} from './engine/src/session/portable.js';
+import scDsp from './engine/src/contract/sc-dsp.json' with {type:'json'};
+const id='variant-'+scDsp.effects.find(e=>e.id==='scmixer.volume').uuid;
+const content=HostContent.parse(hostModel(2,[id,{id,gainMax:8},{id,gainMax:64}]));
+console.log(JSON.stringify(portableModel({content}).graph));
+"""
+    graph = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    assert [op["controls"][0]["max"] for op in graph["lanes"][0]["ops"]] == [1, 8, 64]
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        controls = generate_dsps(graph["defs"], root / "work", out, tools["sclang"], tools["faust"], tools["lib"], fc)
+        write_graph_data(graph, controls, out)
+        cpp = out / "gain.cpp"
+        cpp.write_text(r'''
+#include "Graph.h"
+#include <cstdio>
+#include <cmath>
+#include <algorithm>
+int main() {
+    int indices[] = {graph::Values::find(0,"mxVar0"),graph::Values::find(1,"mxVar0"),graph::Values::find(2,"mxVar0")};
+    if (indices[0]<0 || indices[1]<0 || indices[2]<0 || indices[0]==indices[1] ||
+        indices[1]==indices[2] || indices[0]==indices[2]) return 1;
+    for (int sr : {44100,48000,96000}) {
+        graph::Values v; graph::Executor executor(v,sr);
+        for (auto scenario : {std::pair{.5f,1.f},std::pair{4.f,1.f},std::pair{.5f,8.f},std::pair{.5f,64.f}}) {
+            float amp=scenario.first, gain=scenario.second;
+            v.at(indices[1])=gain==8.f?gain:1.f;
+            v.at(indices[2])=gain==64.f?gain:1.f;
+            float a[2][64], b[2][64]; float* src[]={a[0],a[1]}, *dst[]={b[0],b[1]};
+            float peak=0.f, error=0.f;
+            for(int block=0;block<500;block++) {
+                for (int j=0;j<64;j++) { a[0][j]=amp; a[1][j]=-amp; }
+                executor.process(src,dst,2,64);
+                if(block>=400) for(int c=0;c<2;c++) for(int j=0;j<64;j++) {
+                    if(!std::isfinite(b[c][j])) return 2;
+                    peak=std::max(peak,std::abs(b[c][j]));
+                    error=std::max(error,std::abs(b[c][j]-a[c][j]*gain));
+                }
+            }
+            printf("%d Hz input %.3g explicit gain %.3g peak %.9g error %.9g\n",sr,amp,gain,peak,error);
+            if(error>1e-6f) return 3;
+        }
+    }
+}
+''', encoding="utf-8")
+        exe = out / "gain.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+        subprocess.run([exe], check=True, timeout=30)
 
 
 if __name__ == "__main__":

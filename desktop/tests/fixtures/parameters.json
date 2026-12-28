@@ -27113,6 +27113,7 @@
           "label": "SC-DSP - Volume seul",
           "category": "Gain",
           "vst3": true,
+          "hostGainMax": true,
           "parameters": [
             {
               "name": "volume",

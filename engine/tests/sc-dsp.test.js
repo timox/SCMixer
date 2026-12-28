@@ -234,3 +234,62 @@ test('Les fonctions intégrées refusent les corps modifiés et les plages incom
     assert.throws(() => buildVariant(v, 2));
   }
 });
+
+test('Volume seul VST3 : domaine choisi, familles distinctes et valeurs figées sans plafond unitaire', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const [volume] = sheets.filter((sheet) => sheet.hostGainMax);
+  assert.equal(volume.id, 'scmixer.volume');
+  assert.equal(sheets.filter((sheet) => sheet.hostGainMax).length, 1);
+  const id = volume.variantId;
+  const legacy = laneEffect(id, 'vst3');
+  const request = { name: 'Gain libre', template: 'vst3', width: 2 };
+  for (const bad of [
+    { id, gainMax: 0.99 },
+    { id, gainMax: 1e40 },
+    { id: 'faust.lowend', gainMax: 8 },
+  ]) {
+    assert.equal((await h.call('POST', '/api/presets', { ...request, effects: [bad] })).status, 400);
+  }
+  const created = await h.call('POST', '/api/presets', {
+    ...request,
+    effects: [id, { id, gainMax: 8 }, { id, gainMax: 64 }],
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const url = '/api/models/' + created.body.id;
+  const { body: model } = await h.call('GET', url);
+  const steps = model.graph.lanes[0].steps;
+  assert.equal(steps[0].variant.def, legacy.def);
+  assert.ok(steps.every(({ variant }) => variant.formula === legacy.formula));
+  assert.deepEqual(
+    steps.map(({ variant }) => variant.controls[0].max),
+    [1, 8, 64],
+  );
+  const ops = model.portable.lanes[0].ops;
+  assert.equal(new Set(ops.map((op) => op.family)).size, 3);
+  assert.deepEqual(
+    ops.map((op) => op.args.mxVar0),
+    [1, 1, 1],
+  );
+  const layout = structuredClone(model.proposal);
+  layout.interface.values = Object.fromEntries(ops.map((op, i) => [op.family + '.mxVar0', [1, 8, 64][i]]));
+  layout.interface.constants = Object.keys(layout.interface.values);
+  const saved = await h.call('PUT', url + '/layout', {
+    revision: model.revision,
+    layoutRevision: '',
+    layout,
+    icon: '',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.deepEqual(
+    exported.body.graph.lanes[0].ops.map((op) => op.args.mxVar0),
+    [1, 8, 64],
+  );
+  assert.equal(laneEffect(id, 'vst3').controls[0].max, 1);
+});

@@ -18,7 +18,7 @@ import {
   validateLanes,
 } from '../contract/lanes.js';
 import { defaultOutput, ProcessingVariantSnapshot, variantSettingsSchema } from '../contract/schemas.js';
-import { laneEffect } from '../contract/sc-dsp.js';
+import { hostLaneEffect, supportsHostGainMax } from '../contract/sc-dsp.js';
 import { addLaneStep } from './lane-steps.js';
 
 // Un circuit d'effet VST3 possède un couloir principal alimenté par l'hôte.
@@ -91,7 +91,8 @@ export const HostContent = z
         }
         const sidechain = step.stage === HOST_SIDECHAIN.stage && !step.variantId;
         const equalizer = step.scope === HOST_EQUALIZER.scope && step.stage === HOST_EQUALIZER.stage;
-        const effect = sidechain || equalizer ? undefined : laneEffect(step.variantId, 'vst3');
+        const gainMax = supportsHostGainMax(step.variantId) ? step.variant?.controls?.[0]?.max : undefined;
+        const effect = sidechain || equalizer ? undefined : hostLaneEffect(step.variantId, gainMax);
         const admitted = sidechain
           ? step.model === HOST_SIDECHAIN.stage &&
             !step.variant &&
@@ -130,6 +131,9 @@ export function hostModel(width, effects) {
     const id = typeof selection === 'string' ? selection : selection.id;
     const profile = typeof selection === 'string' ? undefined : selection.profile;
     const modulation = typeof selection === 'string' ? undefined : selection.modulation;
+    const gainMax = typeof selection === 'string' ? undefined : selection.gainMax;
+    if (gainMax !== undefined && !supportsHostGainMax(id))
+      throw new ApiError('VALIDATION', codes.VALIDATION, 'Plage de gain non admise : ' + id);
     let target = lane;
     if (typeof selection !== 'string' && selection.parallel) {
       // La copie transmet le spectre entier. L’intervalle est celui du modèle de référence à 48 kHz.
@@ -188,7 +192,7 @@ export function hostModel(width, effects) {
       continue;
     }
     const sidechain = id === HOST_SIDECHAIN.stage;
-    const variant = sidechain ? undefined : laneEffect(id, 'vst3');
+    const variant = sidechain ? undefined : hostLaneEffect(id, gainMax);
     if (!variant && !sidechain) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
     // Même instanciation des étapes que dans les couloirs. Aucun calcul audio dans l'atelier.
     addLaneStep(
