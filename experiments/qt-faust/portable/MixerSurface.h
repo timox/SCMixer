@@ -1882,7 +1882,7 @@ public:
         if (scope[strip])
             scope[strip]->feed(frame);
         for (auto *shown : QList<Meter *>{meter[strip]} + laneMeters[strip])
-            shown->feed(frame.left, frame.right, frame.peak);
+            shown->feed(frame);
     }
     void feedPoint(int point, const StereoProbe::Frame &frame)
     {
@@ -1891,7 +1891,7 @@ public:
         if (auto *shown = pointScope.value(point))
             shown->feed(frame);
         for (auto *shown : pointMeters.value(point))
-            shown->feed(frame.left, frame.right, frame.peak);
+            shown->feed(frame);
     }
     void resetMeters()
     {
