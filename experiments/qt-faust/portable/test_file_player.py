@@ -297,9 +297,24 @@ int main() {
     client.process(256,result,stoppedAt);
     check(!client.error(),"future SDK transport accepted");
     for(int i=0;i<240;++i)check(left[i]==0 && right[i]==0,"future transport must not sound before its announced start sample");
-    LinkFilePlayer follower(session,linkSource,"Refused");
-    follower.requestGrid(140,0,now);
-    check(follower.error(),"Follower cannot publish a grid implicitly");
+    client.setLeader(false);
+    const auto refusal=client.requestGrid(140,0,now);
+    check(refusal && !client.error(),"Follower grid refusal is explicit and is not a render fault");
+    check(client.setNudge(std::numeric_limits<double>::quiet_NaN()) && !client.error(),"invalid nudge is a control refusal");
+    const auto continuedAt=stoppedAt+timox_link::Time(5334);
+    const double beforeRefusalRender=linkSource.audiblePosition();
+    observation=client.process(256,result,continuedAt);
+    double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
+    check(!client.error() && observation.playing && ongoingEnergy>1e-8 && linkSource.audiblePosition()>beforeRefusalRender,
+          "refused control leaves active file rendering and publication running");
+    std::vector<float> incompatible(128,.1f);
+    std::unique_ptr<Soundfile> wrongType(createSoundfileFromParts<float>({{{incompatible.data(),incompatible.data()},128,sampleRate}}));
+    linkSource.bindResource(wrongType.get());
+    client.process(256,result,continuedAt+timox_link::Time(5334));
+    check(client.error() && left[255]==0,"incompatible source remains a terminal render fault");
+    linkSource.bindResource(music.get());
+    client.process(256,result,continuedAt+timox_link::Time(10668));
+    check(client.error() && left[255]==0,"valid source alone must not retry an aborted render operation");
     std::puts("Link SDK: Follower default, explicit grid events, future transport and shared Send PASS");
 #endif
 

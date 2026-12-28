@@ -54,25 +54,30 @@ public:
     }
     // These are render-owner commands, delivered through the host's existing
     // control handoff. Switching to Leader alone never changes the session.
-    void setLeader(bool value) {
-        if(!value && gridPending) {gridPending=false;fail("Mode Leader change pendant la publication de grille");}
+    // A non-null command result is its explicit refusal, reported by that
+    // handoff. It neither mutates valid audio state nor poisons the renderer.
+    // error() is reserved for terminal render/capacity/source faults.
+    const char *setLeader(bool value) {
+        const bool cancelled=!value && gridPending;
+        if(cancelled)gridPending=false;
         leader=value;
+        return cancelled ? "Mode Leader change pendant la publication de grille" : nullptr;
     }
     bool isLeader() const {return leader;}
     const char *error() const {return fault.load(std::memory_order_relaxed);}
     void requestTransport(bool playing) {transportPending=playing ? 1 : 0;}
-    void setNudge(double bpm) {
-        if(!std::isfinite(bpm) || std::abs(bpm)>2)fail("Nudge hors du contrat +/-2 BPM");
-        else nudge=bpm;
+    const char *setNudge(double bpm) {
+        if(!std::isfinite(bpm) || std::abs(bpm)>2)return "Nudge hors du contrat +/-2 BPM";
+        nudge=bpm;
+        return nullptr;
     }
     // An explicit corrected-grid event, never an update repeated every block.
     // The beat and timestamp describe the same observed/corrected Faust grid.
-    void requestGrid(double bpm,double beat,timox_link::Time at) {
-        if(!leader) {fail("Publication de grille demandee en mode Follower");return;}
-        if(!std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(beat)) {
-            fail("Grille Leader invalide");return;
-        }
+    const char *requestGrid(double bpm,double beat,timox_link::Time at) {
+        if(!leader)return "Publication de grille demandee en mode Follower";
+        if(!std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(beat))return "Grille Leader invalide";
         gridBpm=bpm;gridBeat=beat;gridTime=at;gridPending=true;
+        return nullptr;
     }
     Observation process(int count,float **output,timox_link::Time start) {
         if(count<1 || count>int(timox_link::maximum)) {
