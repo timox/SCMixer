@@ -797,3 +797,185 @@ qualification temps réel revendiqué. La génération du snapshot et son
 `--check` utilisent les sources et les rapports existants. La CI avec la
 CLI distribuée reste requise ; pas de VST3 fabriqué, Validator, essai hôte
 ou qualification matérielle dans cette étape.
+
+## Modulation native du compilateur Faust — qualification des primitives (28/12/2026)
+
+Base SCMixer `9572459b09c088061d2443328787265fae9742ef`, snapshot
+`engine/src/contract/faust-dsp.json` blob Git
+`45fff5d0ae2a8c27af0012035332563e6c093a4c`. **Aucun DSP, catalogue,
+contrat, mécanisme de commande ou graphe de fabrication modifié.** Ce
+diagnostic qualifie la composition locale de classes Faust et non une
+nouvelle fonctionnalité de l'atelier.
+
+### Réutiliser le compilateur, pas moduler les zones en C++
+
+Faust 2.95.5 fournit déjà la syntaxe de composition
+`[ "chemin" : circuit -> composant ]` :
+[grammaire officielle](https://github.com/grame-cncm/faust/blob/2.95.5/compiler/parser/faustparser.y)
+(modentry, modlist, LCROC/LAPPLY ; blob Git vérifié a794f2534336492e2c76c56d9144ffdaaebdfcb8), et
+[`BoxModulationImplanter::implantWidgetIfMatch`](https://github.com/grame-cncm/faust/blob/2.95.5/compiler/transform/boxModulationImplanter.cpp)
+(blob Git vérifié 85e35618d57906fdf22c289378876927e4e7b62f ; SHA-256 du fichier extrait
+`5558d9220ca03ca6a8b88fe5b462ef55e04fe32ed10020ab9c3ee58075cb9063`).
+Le circuit à zéro entrée remplace le contrôle ; à une entrée il
+transforme la valeur du contrôle ; à deux entrées il reçoit également
+un signal externe. La syntaxe courte `["mix" -> composant]` multiplie
+le contrôle par une entrée. Le contrôle original et son domaine restent
+dans l'UI générée lorsque le circuit le consomme. Il n'est pas nécessaire
+de recopier le DSP ou de faire tourner un modulateur dans un second
+moteur. En revanche le compilateur peut accepter un chemin inexistant :
+`["inexistant" -> component("LowEnd.dsp")]` produit 3→2 sans effet de
+cette entrée. **Il faut sélectionner et vérifier le paramètre dans le
+descripteur canonique existant**, avant fabrication, et non inférer son
+existence de la largeur compilée. Les chemins de transport ne sont pas
+des contrôles utilisateur.
+Déclaration du nom original dans l'enveloppe (`declare name "Low End"`
+ou `declare name "timoxDirect"`) : comparaison JSON des libellés,
+adresses, minima, maxima, valeurs initiales et pas à la classe non
+modulée exactement identique pour les 8 contrôles Low End et 11
+contrôles chacun de Morsure et Pixels (dont trois zones transport
+réservées). Sans le nom original, le préfixe d'adresse change :
+la génération doit donc conserver l'identité des contrôles.
+
+
+Inventaire des bibliothèques officielles distribuées avec Faust 2.95.5 :
+
+| Source | Primitives existantes | Qualification dans ce passage |
+| --- | --- | --- |
+| oscillators.lib 1.9.6 | `os.osc`, `os.lf_triangle(pos)`, `os.lf_saw(pos)`, `os.lf_pulsetrain(pos)`, `os.lf_sawpos_phase_reset` | `os.osc(2)` seulement |
+| analyzers.lib 1.6.5 | `an.amp_follower_ar(att,rel)` (suit déjà la crête dans Low End), `an.rms_envelope_tau` | `amp_follower_ar` seulement |
+| envelopes.lib | `en.asr`, `en.adsr` | inventaire statique |
+| basics.lib | `ba.sAndH` (maintien sur commande), `ba.period` | inventaire statique |
+| signals.lib | `si.smoo`, `si.onePoleSwitching` | existant Low End, pas de nouveau banc |
+| routes.lib / langage | `route` (ordre et distribution des entrées) | testé ci-dessous |
+
+### Essais exécutés
+
+Sources **originales** extraites du snapshot sans modification, SHA-256
+Low End `af7f1aac02a80eff5356ac36e030999cc2a702c2da1c6496b1022d29b77664e7`,
+Morsure `0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e`,
+Pixels `ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134`.
+Compilation réelle via libfaust officielle Linux 2.95.5 (génération C++
+et JSON), C++17 g++ 14.2 `-O2 -ffp-contract=off`. Pour les deux Acid :
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+`sc.lib` SHA-256
+`dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892`,
+`-ftz 2` et seulement pour Pixels
+`FAUST_OPT=FAUST_SIG_NO_NORM`. Pas de modification de la preuve d'admission.
+
+Compositions distinctes, chacune compilée par Faust :
+
+```faust
+// 3→2 : entrée de modulation puis signal stéréo
+process = ["mix" -> component("LowEnd.dsp")];
+```
+
+```faust
+// 2→2 : LFO dans le DSP lui-même
+import("stdfaust.lib");
+process = ["mix" : *(0.5 + 0.5*os.osc(2)) -> component("LowEnd.dsp")];
+```
+
+```faust
+// 3→2 : détecteur natif à partir d'une source externe
+import("stdfaust.lib");
+process = ["mix" : *(an.amp_follower_ar(0.01,0.1)) -> component("LowEnd.dsp")];
+```
+
+```faust
+// 4→2 : deux contrôles distincts avec deux entrées de modulation
+process = ["mix","punch" -> component("LowEnd.dsp")];
+```
+
+Référence locale : les **mêmes** classes Faust originales (non une
+réimplémentation du traitement) reçoivent à chaque échantillon les valeurs
+des mêmes fonctions officielles ou de l'entrée applicative. Référence
+par contrôle `mix = 100 × facteur`, `punch = 6 × facteur2` pour le dernier
+cas ; `ratio=3`, `sustain=-3` ; deux secondes par fréquence, blocs ≤64,
+comparaison seconde instance découpée 17/1/29/17. Signal stéréo synthétique
+0,45 sin(40 Hz), 0,36 cos(57 Hz), deux modulations normalisées 2 Hz sin et
+1 Hz cos. Les valeurs sont des paramètres DE TEST, non un modèle de
+modulation imposé à l'utilisateur.
+
+| Fréquence | Entrée externe | LFO | Détecteur | Deux paramètres |
+| --- | ---: | ---: | ---: | ---: |
+| 44,1 kHz | 1,19209e-7 | 1,78814e-7 | 2,23517e-7 | 1,19209e-7 |
+| 48 kHz | 1,3411e-7 | 1,49012e-7 | 1,19209e-7 | 1,63913e-7 |
+| 96 kHz | 4,17233e-7 | 2,98023e-7 | 3,57628e-7 | 4,47035e-7 |
+
+Écarts maximaux des sorties à la référence ; partitions 0 dans les 12
+cas, sorties finies, énergie positive et différente du réglage fixe.
+Chemin inexistant : sortie exactement identique au non-modulé sur les
+trois fréquences malgré une troisième entrée.
+
+Même opération `["niveau" -> component("scvst.acidNN.dsp")]` sur
+Morsure et Pixels : 1500 blocs de 64 à 48 kHz, tempo 140 et phase mobile,
+facteur 0,5 + 0,5 sin(0,0005 × index), données principales 0,3 sin(0,009 ×
+index), 0,4 cos(0,013 × index) ; référence par zone `niveau` mise à jour
+à chaque échantillon, même transport par bloc. Écart de sortie **0** et
+écart partitions **0** pour les deux, énergies 7663,35 et 8222,16. Ce
+n'est ni un nouveau scénario d'équivalence SC ni une qualification de
+tous les paramètres Acid ; le scénario conjoint et les seuils précédents
+ne sont pas modifiés.
+
+### Bus auxiliaire existant, neutralité et ordre
+
+Le compilateur place les entrées de modulation **avant** les entrées
+audio. Ne pas connecter naïvement cette classe au contrat existant
+main puis aux. Le routage fourni par Faust permet de conserver l'ordre
+main L, main R, aux, même lorsque ce dernier module plusieurs
+contrôles. Exemple local sur Low End :
+
+```faust
+process = route(3,4,(3,1),(3,2),(1,3),(2,4))
+ : ["mix" : ((_,*(20)) : + : min(100) : max(0)),
+    "punch": ((_,*(3)) : + : min(9) : max(-6)) -> component("LowEnd.dsp")];
+```
+
+Ce sont des profondeurs de test, pas des valeurs par défaut. Auxiliaire
+commun bipolaire : addition au paramètre de référence, domaine existant
+par contrôle. L'analogue à un contrôle utilise
+`route(3,3,(1,2),(2,3),(3,1))`. Tous deux donnent 3→2. Signal stéréo
+distinct, 1500 blocs 48 kHz/64, `mix=80`, `punch=6`, `ratio=3`,
+`sustain=-3`, aux actif 1,5 sin(0,0005 × index) (dépasse volontairement les
+bornes d'essai) ou exactement zéro. Référence même classe avec
+réglages bornés par échantillon. Écarts 0 pour les quatre cas, partitions
+0, énergie 3032,82 sans modulation dans les deux cas, 3347,34 avec un
+contrôle, 3390,01 avec deux. Le flot auxiliaire nul est naturellement
+neutre grâce à l'expression additive, sans signal de substitution.
+
+Coût indicatif sur le runner Linux partagé, sans affinité réservée :
+même Low End, g++ 14.2 `-O3 -ffp-contract=off`, 48 kHz/64,
+1 000 blocs d'échauffement suivis de 100 000 blocs par variante,
+six passages alternés par variante. Médianes (min–max) µs/bloc :
+original 12,695 (12,074–13,295), un contrôle 13,259 (12,694–15,786),
+deux 11,716 (11,236–13,331). Signal synthétique répétitif, classe
+isolée, pas de mesure callback, pas de gain revendiqué ; la variante
+deux contrôles présente une structure de code générée différente.
+La qualification du modèle et du périphérique reste à faire.
+
+### Raccordement restant, frontières
+
+Le graphe actuel attribue une clé auxiliaire uniquement à
+`inputCompressor` (`graph_data.py`), la classe ne peut recevoir qu'une
+entrée de plus que sa largeur (`Graph::Executor`). Le descripteur
+existant contrôle la largeur et les contrôles effectivement compilés
+(`portable_defs.py::compile_prepared`, `faust_ui.verify_faust_ui`).
+Le générateur commun doit rester responsable de la composition et du
+manifeste. Le même flux auxiliaire pourra alimenter plusieurs cibles
+avec `route`, aucune deuxième zone de référence, aucun bouton hôte,
+aucune réécriture C++ du DSP. Ne pas rendre éligibles les zones transport,
+les ressources ou les paramètres structurels uniquement parce que
+Faust accepte une expression. La qualification des bornes, continuité,
+coût et des contrôles effectivement visés est nécessaire lors du
+raccordement au modèle.
+
+Arbitrage à valider avant de définir le contrat d'édition : modulation
+additive signée en unité du paramètre avec profondeur choisie dans
+l'atelier et limites déjà déclarées, ou autre sémantique voulue par
+l'utilisateur. Un bus auxiliaire absent conserve la valeur de base
+sans fallback ; l'exemple ci-dessus démontre ce cas, contrairement
+à une modulation multiplicative directe par zéro. Ce choix n'impose
+pas de profondeur ni de polarité. Ne pas développer le SDK VST3,
+l'adaptateur hôte ou un second moteur en parallèle de leur propriétaire.
+Aucun plugin construit, aucun hôte/Renoise testé, aucune admission
+supplémentaire ni qualification matérielle.
