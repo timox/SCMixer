@@ -147,7 +147,7 @@ int main() {
     for(int k=0;k<8;++k)longFile.run();
     longFile.seek(float(((1<<24)+128)/48000.));longFile.run();
     for(int n=1;n<64;++n) check(std::abs((longFile.x[n]-longFile.x[n-1])-1.f/2048)<1e-6,"long-file adjacent frames");
-    graph::Values values;graph::FileResources resources;graph::Executor executor(values,&resources);
+    graph::Values values;graph::FileResources resources;graph::Executor executor(values,48000,&resources);
     std::vector<double> first(1024,.5),second(1024,-.25);
     graph::FileChange initial(0);
     initial.resource.reset(createSoundfileFromParts<double>({{{first.data(),first.data()},1024,48000}}));
