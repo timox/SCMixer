@@ -44,7 +44,7 @@ public:
         ready=zone("ready");playing=zone("playing");serial=zone("seekSerial");
         position=zone("position");ended=zone("ended");padding=zone("paddingFrames");cycle=zone("cycle");
     }
-    dsp *clone() override {return new FileTimeStretch(fDSP->clone(),frameLimit,maximumRatio,split);}
+    FileTimeStretch *clone() override {return new FileTimeStretch(fDSP->clone(),frameLimit,maximumRatio,split);}
     void init(int sampleRate) override {
         if (sampleRate!=48000) throw std::runtime_error("Le client Link Audio exige la référence 48000 Hz");
         rate=sampleRate;
