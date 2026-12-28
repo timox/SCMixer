@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "FileTimeStretch.h"
-#include <audio.h> // TimoxVasio link-audio/audio.h at the recorded revision
+#include <link-audio/audio.h> // TimoxVasio link-audio/audio.h at the recorded revision
 
 // Render-owner orchestration only. The physical host supplies the first output
 // sample's timestamp in Link's clock domain. No clock, file cursor or protocol

@@ -45,7 +45,7 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),
             if not timox_root or not stretch_root: raise ValueError("Link exige les sources Timox et Signalsmith explicites")
             quote=lambda p: json.dumps(str(Path(p).resolve()).replace("\\","/"))
             includes=[include,work,Path(__file__).parent,Path(stretch_root)/"include",Path(linear_root)/"include",
-                      Path(timox_root)/"vendor",Path(timox_root)/"link-audio"]
+                      Path(timox_root)/"vendor",Path(timox_root)]
             if codec_include: includes.append(codec_include)
             cmake="\n".join([
                 'cmake_minimum_required(VERSION 3.18)', 'project(FileLinkQualification CXX)',
