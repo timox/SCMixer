@@ -1683,6 +1683,15 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   const low = sheets.find((sheet) => sheet.id === 'faust.lowend');
   assert.equal(low.engine, 'faust');
   assert.equal(low.parameters.length, 8);
+  for (const [name, min, max] of [
+    ['punch', -36, 36],
+    ['sustain', -36, 36],
+    ['threshold', -72, 0],
+    ['ratio', 1, 100],
+  ]) {
+    const parameter = low.parameters.find((p) => p.name === name);
+    assert.deepEqual([parameter.min, parameter.max], [min, max]);
+  }
   const volume = sheets.find((sheet) => sheet.id === 'scmixer.volume').variantId;
   const effects = [{ id: low.id, profile: 'Tight Kick' }, volume, { id: low.id, profile: 'Deep Bass' }];
   const request = { name: 'Low end', template: 'vst3', width: 2, effects };
@@ -1702,6 +1711,8 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   assert.equal(ops[0].def, ops[2].def);
   assert.notDeepEqual(ops[0].args, ops[2].args);
   assert.equal(ops[0].controls.length, 8);
+  const punch = ops[0].controls.find((c) => c.control === 'punch');
+  assert.deepEqual([punch.min, punch.max], [-36, 36]);
   assert.equal(model.portable.defs[ops[0].def].faust.id, low.id);
   assert.match(model.portable.defs[ops[0].def].faust.sourceSha256, /^[0-9a-f]{64}$/);
   const saved = await h.call('PUT', url + '/layout', {
