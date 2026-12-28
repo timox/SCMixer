@@ -8,7 +8,8 @@ export const DEFAULT_REPOSITORY = 'timox/SCMixer-Builder';
 export const DEFAULT_REF = 'main';
 export const WORKFLOW = 'portable.yml';
 /** Page des exécutions du workflow dans le dépôt réellement utilisé. */
-export const workflowRuns = (repository) => `https://github.com/${repository}/actions/workflows/${WORKFLOW}`;
+export const workflowRuns = (repository, workflow = WORKFLOW) =>
+  `https://github.com/${repository}/actions/workflows/${workflow}`;
 /** Page des portables publiés dans ce dépôt. La liste entière : chaque modèle a ses propres versions. */
 export const publishedPortables = (repository) => `https://github.com/${repository}/releases`;
 // Dépôts officiels, publics : leurs artefacts contiennent le modèle et les sources.

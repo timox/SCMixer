@@ -49,7 +49,7 @@ flowchart TD
 
 ## Choisir la cible du modèle
 
-Dans **Presets**, choisissez **Standalone** pour conserver le circuit SCMixer avec
+Dans **Presets → Studio de design → Cible**, choisissez **Standalone** pour conserver le circuit SCMixer avec
 les destinations physiques. Pour **VST3**, choisissez la largeur mono ou stéréo
 des bus principaux de l’hôte et ajoutez les DSP dans l’ordre du traitement.
 La liste est issue des fiches SC-DSP et des traitements natifs admissibles publiés dans `GET /api/parameters`. L'entrée « Compresseur d'entrée · sidechain externe » utilise le compresseur d'entrée existant, avec son détecteur externe mono. Sa présence dans le circuit déclare un bus auxiliaire mono commun aux compresseurs de ce modèle. Le raccordement et l'activation appartiennent à l'hôte VST3 ; sans signal auxiliaire, aucune commande externe n'est reçue. Le compresseur conserve les réglages et le contournement du catalogue.
@@ -60,10 +60,13 @@ Le JSON enregistré et exporté utilise le graphe commun avec des bus logiques
 `graph.host.input`, `graph.host.output` et, si nécessaire, `graph.host.sidechain`, et la cible explicite `deliveryTarget: vst3`.
 Il ne peut être appliqué à la session ni envoyé au workflow standalone.
 
-Périmètre de cette évolution : conception d'une chaîne série d’effets à largeur
-conservée et du bus auxiliaire mono transmis au graphe Faust commun. La fabrication du plugin par le SDK Steinberg (dont déclaration et activation réelle de ce bus), les répartiteurs parallèles dans un modèle VST3, les blocs variables, le MIDI et l’automation fournis par l’hôte restent à raccorder. Le [Validator officiel](https://steinbergmedia.github.io/vst3_dev_portal/pages/What%2Bis%2Bthe%2BVST%2B3%2BSDK/Validator.html) est requis pour la livraison d'un plugin. Aucune mesure sur un VST3 fabriqué n'est revendiquée.
+Le studio affiche les modèles de la cible sélectionnée. Pour VST3, la bibliothèque propose les traitements compatibles avec la largeur du bus. Choisissez **Créer le modèle VST3**, puis **Ouvrir le studio…** et enregistrez la maquette. L’export contient aussi `hostContent` pour permettre à Builder de vérifier le graphe, y compris les branches parallèles.
 
-## Préparer le modèle dans SCMixer
+Dans **Exporter → Réglages GitHub…**, vérifiez le dépôt et la branche. Pour un modèle confidentiel, choisissez une copie privée. **Déposer ou mettre à jour le modèle et compiler le VST3…** lance `vst3.yml` et demande confirmation avant l’envoi. Le workflow vérifie le rendu et le bundle avec le Validator Steinberg avant d’écrire `vst/<nom>/model.json` dans l’historique de la branche. Le suivi dans GitHub Actions distingue la compilation et le dépôt. Le plugin expose les paramètres dans l’éditeur générique du DAW. Voir le [guide Builder](https://github.com/timox/SCMixer-Builder/blob/main/vst/README.md).
+
+Le chemin standalone conserve le workflow `portable.yml` et ses options de vérification audio.
+
+## Préparer le modèle standalone dans SCMixer
 
 Construisez le circuit dans **Couloirs** et écoutez-le dans SCMixer. Le
 portable reprend le graphe tel quel : une tranche par couloir de source, quelle

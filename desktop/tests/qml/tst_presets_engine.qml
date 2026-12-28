@@ -247,7 +247,7 @@ Item {
                     inputCompressor: {vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
                     lp: {scDsp: {
                         warm:{name:"Warm Channel",variantId:"warm",vst3:true},
-                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,profiles:["Tight Kick","Deep Bass"]},
+                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,engine:"faust",inputs:2,outputs:2,profiles:["Tight Kick","Deep Bass"]},
                         file:{name:"FilePlayer",variantId:"file"}
                     }}
                 },
@@ -255,6 +255,8 @@ Item {
             }
             try {
                 target.currentIndex = 1
+                verify(!child(presets, "button-save").visible)
+                verify(!child(presets, "save-model").visible)
                 field.text = "Warm"
                 const library = child(presets, "vst3-dsp-library")
                 compare(library.count, 4)
@@ -273,6 +275,7 @@ Item {
                 const save = child(presets, "create-vst3-model")
                 width.currentIndex = 0
                 compare(library.find("Égaliseur paramétrique"), -1)
+                compare(library.find("Low End"), -1)
                 verify(!save.enabled)
                 width.currentIndex = 1
                 save.clicked()

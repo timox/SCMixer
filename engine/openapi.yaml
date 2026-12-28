@@ -1788,12 +1788,13 @@ paths:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
       tags: [Modèles]
-      summary: Lancer la compilation Windows du modèle dans GitHub Actions (workflow portable.yml)
+      summary: Lancer la compilation Windows du modèle dans GitHub Actions (portable.yml ou vst3.yml)
       description: >
         Valide les révisions comme /export, puis envoie l'export minifié, compressé (gzip) et encodé en base64 avec le
         préfixe « scmixer.gz64: » dans l'entrée model du workflow. Le formulaire de GitHub limite les entrées à
         65 535 caractères : un export indenté ne peut pas y être collé. Jeton, dépôt et branche viennent de
-        GET /api/github.
+        GET /api/github. Pour VST3, target est obligatoire, verifyAudio doit être absent ou faux.
+        Après validation le workflow écrit vst/<nom>/model.json sur la branche choisie.
       requestBody:
         required: true
         content:
@@ -2871,6 +2872,7 @@ components:
       required: [format, modelName, model, graph, layout]
       properties:
         format: { const: scmixer.mixer.v3 }
+        hostContent: { type: object, description: Circuit source VST3 pour régénérer et vérifier le graphe. }
         deliveryTarget: { const: vst3, description: Présent uniquement pour un modèle VST3 à bus hôte. Le workflow autonome ne le fabrique pas. }
         modelName: { type: string }
         model: { $ref: "#/components/schemas/ModelReference" }

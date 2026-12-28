@@ -218,7 +218,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     const graph = compiled(model);
     return {
       format: 'scmixer.mixer.v3',
-      ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3' }),
+      ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),
       modelName: preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
       graph: graphWithValues(graph, draft.layout.interface?.values),
@@ -241,7 +241,13 @@ export function registerPresetRoutes(api, engine, presets, github) {
     '/models/:id/build',
     route(async (req, res) => {
       const { verifyAudio, target, ...request } = parse(LayoutBuild, req.body, 'Compilation portable');
-      const current = modelFor(req.params.id, true);
+      const current = modelFor(req.params.id);
+      if (current.model.deliveryTarget === 'vst3' && (!target || verifyAudio))
+        throw new ApiError(
+          'VALIDATION',
+          codes.VALIDATION,
+          'VST3 : confirmez le dépôt et la branche sans test audio standalone.',
+        );
       const exported = validatedExport(req.params.id, request, current);
       res.status(202).json(await dispatchPortableBuild(exported, { verifyAudio }, github.forTarget(target)));
     }),
