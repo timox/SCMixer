@@ -100,6 +100,18 @@ jobs:
           ref: ba7873735a7168ae2a7492f3a75312c6cbccd917
           path: faust-source
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Signalsmith-Audio/signalsmith-stretch
+          ref: 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da
+          path: signalsmith-stretch
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Signalsmith-Audio/linear
+          ref: 7bb1c8f36794d6980080ce817c91f8da8fe56a66
+          path: signalsmith-linear
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -121,7 +133,7 @@ jobs:
           cp -a faust-source/libraries "$RUNNER_TEMP/faust-layout/share/faust"
       - name: Même lecteur et même pipeline natif que Windows
         run: |
-          python -B experiments/qt-faust/portable/test_file_player.py "$PWD/faust-source/build/bin/faust" "$RUNNER_TEMP/faust-layout/include" g++ -lsndfile
+          python -B experiments/qt-faust/portable/test_file_player.py "$PWD/faust-source/build/bin/faust" "$RUNNER_TEMP/faust-layout/include" g++ -lsndfile /usr/include signalsmith-stretch signalsmith-linear
 
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)

@@ -11,13 +11,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def main(faust, include, cxx="g++", sndfile=None, codec_include=None):
+def main(faust, include, cxx="g++", sndfile=None, codec_include=None, stretch_root=None, linear_root=None):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         from portable_defs import generate_dsps
         definitions = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", '''
 import {filePlayerDefinition,filePreparationDefinition} from './engine/src/contract/file-player.js';
-console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()].map(d=>({
+console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),filePlayerDefinition(2,'source')].map(d=>({
   name:d.id,width:d.descriptor.outputs,faust:{id:d.id,sourceSha256:d.descriptor.sourceSha256}
 }))));
 '''],cwd=ROOT,text=True))
@@ -38,6 +38,9 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
             if os.name=="nt":
                 if not codec_include: raise ValueError("En-tête libsndfile explicite requis sous Windows")
                 flags += ["-I",codec_include]
+        if stretch_root:
+            if not linear_root: raise ValueError("La dépendance Signalsmith Linear doit être explicite")
+            flags += ["-DTEST_STRETCH","-I",str(Path(stretch_root)/"include"),"-I",str(Path(linear_root)/"include")]
         subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
         env=dict(os.environ)
         if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
@@ -54,6 +57,9 @@ CPP = r'''#include <faust/gui/Soundfile.h>
 #include <cstdlib>
 #include "Graph.h"
 using Reader=d0;
+#ifdef TEST_STRETCH
+#include "FileTimeStretch.h"
+#endif
 #ifdef TEST_LOADER
 #include "FileLoader.h"
 #endif
@@ -145,6 +151,47 @@ int main() {
     check(a[63]==0 && b[63]==0,"paused replacement cannot inherit previous playback envelope");
     check(resources.finished[0].exchange(nullptr)==&replacement,"old resource may retire only after the block");
     initial.resource.reset(); // control-side reclamation after the callback no longer borrows it
+    d2 source;PlayerUI sourceUI;source.init(48000);source.buildUserInterface(&sourceUI);
+    *sourceUI.file=t.sound.get();
+    *sourceUI.getParamZone("ready")=1;*sourceUI.getParamZone("playing")=1;
+    float *sourceOutputs[]={t.x,t.y};source.compute(64,nullptr,sourceOutputs);
+    check(source.getNumInputs()==0 && t.x[63]==63.f/2048,"file-only source before mix/envelope");
+    check(!sourceUI.getParamZone("replace") && !sourceUI.getParamZone("level"),"dry/mix controls stay outside the source");
+#ifdef TEST_STRETCH
+    constexpr int sampleRate=48000;
+    std::vector<double> wave(2*sampleRate);
+    for(int n=0;n<int(wave.size());++n)wave[n]=.2*std::sin(2*3.141592653589793*440*n/sampleRate);
+    std::unique_ptr<Soundfile> music(createSoundfileFromParts<double>({{{wave.data(),wave.data()},int(wave.size()),sampleRate}}));
+    FileTimeStretch stretched(makeDef(2),256,52.5,true);
+    stretched.init(sampleRate);stretched.bindResource(music.get());
+    auto &zones=stretched.sourceUI();
+    *zones.getParamZone("ready")=1;*zones.getParamZone("playing")=1;
+    stretched.setPlaybackRate(2);
+    float left[256],right[256],*result[]={left,right};
+    int crossings=0;float previous=0;double tailEnergy=0;
+    for(int block=0;block<240;++block) {
+        stretched.compute(256,nullptr,result);check(!stretched.error(),"Signalsmith render");
+        for(int n=0;n<256;++n) {
+            const int frame=block*256+n;
+            if(frame>=sampleRate/4 && frame<3*sampleRate/4 && previous<=0 && left[n]>0)++crossings;
+            if(frame>sampleRate*11/10)tailEnergy+=left[n]*left[n];
+            previous=left[n];
+        }
+        if(block==150)check(!stretched.finished(),"2s file is still audible before 1s at ratio2");
+    }
+    check(crossings>=215 && crossings<=225,"time stretch preserves 440Hz pitch");
+    check(tailEnergy<1e-3 && stretched.finished(),"finite-file latency drained after exact time stretch");
+    *zones.getParamZone("seek")=0;*zones.getParamZone("seekSerial")+=1;
+    stretched.setPlaybackRate(52.5);stretched.compute(256,nullptr,result);
+    check(!stretched.error(),"ratio input greater than4096 remains within preallocated capacity");
+    stretched.setPlaybackRate(0);stretched.compute(256,nullptr,result);
+    check(stretched.error() && left[255]==0,"invalid ratio aborts instead of using an old rate");
+    stretched.setPlaybackRate(1);stretched.compute(256,nullptr,result);
+    check(stretched.error(),"no automatic retry after ratio failure");
+    *zones.getParamZone("seekSerial")+=1;stretched.compute(256,nullptr,result);
+    check(!stretched.error(),"new explicit seek can start a new operation");
+    std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
+#endif
 #ifdef TEST_LOADER
     std::unique_ptr<dsp> preparation(makeFilePreparation());
     check(bool(preparation),"canonical preparation factory");

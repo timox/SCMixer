@@ -477,7 +477,11 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
         d.variant ||
         d.fixed ||
         Object.keys(d.faust).length !== 2 ||
-        (effect.descriptor.purpose === 'filePreparation' ? 2 * d.width : d.width) !== effect.descriptor.inputs ||
+        (effect.descriptor.purpose === 'filePreparation'
+          ? 2 * d.width
+          : effect.descriptor.purpose === 'fileSource'
+            ? 0
+            : d.width) !== effect.descriptor.inputs ||
         d.width !== effect.descriptor.outputs ||
         d.faust.sourceSha256 !== effect.descriptor.sourceSha256 ||
         createHash('sha256').update(effect.source, 'utf8').digest('hex') !== effect.descriptor.sourceSha256
