@@ -8,7 +8,16 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['desktop/**', 'experiments/qt-faust/portable/MixerSurface.h', 'experiments/qt-faust/portable/Bricks.h', 'experiments/qt-faust/portable/Eq.h', 'experiments/qt-faust/Probe.h', 'engine/openapi.yaml', 'engine/package-lock.json']
+    paths:
+      [
+        "desktop/**",
+        "experiments/qt-faust/portable/MixerSurface.h",
+        "experiments/qt-faust/portable/Bricks.h",
+        "experiments/qt-faust/portable/Eq.h",
+        "experiments/qt-faust/Probe.h",
+        "engine/openapi.yaml",
+        "engine/package-lock.json",
+      ]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -112,6 +121,19 @@ jobs:
           ref: 7bb1c8f36794d6980080ce817c91f8da8fe56a66
           path: signalsmith-linear
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ableton/link
+          ref: fd3cc12552995f16dd91109b4122fd02d8594f9f
+          path: link-sdk
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: timox/TimoxVasio
+          ref: d2745a05730a3af45c5838c5bcd469fde376ac3a
+          path: timox-link
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -119,7 +141,7 @@ jobs:
           cache-dependency-path: engine/package-lock.json
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Dépendances et compilateur officiel épinglé
         run: |
           sudo apt-get update -qq
@@ -133,7 +155,7 @@ jobs:
           cp -a faust-source/libraries "$RUNNER_TEMP/faust-layout/share/faust"
       - name: Même lecteur et même pipeline natif que Windows
         run: |
-          python -B experiments/qt-faust/portable/test_file_player.py "$PWD/faust-source/build/bin/faust" "$RUNNER_TEMP/faust-layout/include" g++ -lsndfile /usr/include signalsmith-stretch signalsmith-linear
+          python -B experiments/qt-faust/portable/test_file_player.py "$PWD/faust-source/build/bin/faust" "$RUNNER_TEMP/faust-layout/include" g++ -lsndfile /usr/include signalsmith-stretch signalsmith-linear link-sdk timox-link
 
   engine:
     name: Moteur (Windows, SuperCollider 3.14.1)
@@ -143,7 +165,7 @@ jobs:
     env:
       SC_VERSION: 3.14.1
       # Saute les tests qui exigent une horloge audio régulière (à lancer sur une vraie carte son).
-      SCMIXER_VIRTUAL_AUDIO: '1'
+      SCMIXER_VIRTUAL_AUDIO: "1"
     steps:
       - uses: actions/checkout@v4
       # Dossier temporaire sans nom court 8.3 (RUNNER~1) : les tests comparent des chemins exacts.
@@ -210,7 +232,7 @@ jobs:
       # ccache : seuls les fichiers modifiés depuis le dernier passage sur main sont recompilés.
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
-      CCACHE_COMPRESS: '1'
+      CCACHE_COMPRESS: "1"
       CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v4
@@ -278,4 +300,3 @@ jobs:
             # Reporter les échecs sur la PR même si le journal complet est inaccessible.
             grep -E -A3 "^(FAIL!|XPASS)" $t.txt | head -120 | sed 's/^/::error::/' || true
           done
-

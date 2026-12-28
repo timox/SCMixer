@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def main(faust, include, cxx="g++", sndfile=None, codec_include=None, stretch_root=None, linear_root=None):
+def main(faust, include, cxx="g++", sndfile=None, codec_include=None, stretch_root=None, linear_root=None, link_root=None, timox_root=None):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         from portable_defs import generate_dsps
@@ -41,7 +41,27 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),
         if stretch_root:
             if not linear_root: raise ValueError("La dépendance Signalsmith Linear doit être explicite")
             flags += ["-DTEST_STRETCH","-I",str(Path(stretch_root)/"include"),"-I",str(Path(linear_root)/"include")]
-        subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
+        if link_root:
+            if not timox_root or not stretch_root: raise ValueError("Link exige les sources Timox et Signalsmith explicites")
+            quote=lambda p: json.dumps(str(Path(p).resolve()).replace("\\","/"))
+            includes=[include,work,Path(__file__).parent,Path(stretch_root)/"include",Path(linear_root)/"include",
+                      Path(timox_root)/"vendor",Path(timox_root)/"link-audio"]
+            if codec_include: includes.append(codec_include)
+            cmake="\n".join([
+                'cmake_minimum_required(VERSION 3.18)', 'project(FileLinkQualification CXX)',
+                f'include({quote(Path(link_root)/"AbletonLinkConfig.cmake")})',
+                f'add_executable(check {quote(cpp)})',
+                'set_target_properties(check PROPERTIES CXX_STANDARD 17 SUFFIX ".exe")',
+                'target_compile_definitions(check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN TEST_STRETCH TEST_LINK'+(' TEST_LOADER' if sndfile else '')+')',
+                'target_include_directories(check PRIVATE '+' '.join(map(quote,includes))+')',
+                'target_link_libraries(check PRIVATE Ableton::Link '+(quote(sndfile) if os.name=="nt" and sndfile else (sndfile or ''))+')',
+            ])
+            (work/"CMakeLists.txt").write_text(cmake,encoding="utf-8")
+            subprocess.run(["cmake","-S",str(work),"-B",str(work/"native"),"-G","Ninja",f"-DCMAKE_CXX_COMPILER={cxx}","-DCMAKE_BUILD_TYPE=Release"],check=True)
+            subprocess.run(["cmake","--build",str(work/"native")],check=True)
+            exe=work/"native/check.exe"
+        else:
+            subprocess.run([*flags,str(cpp),*([sndfile] if sndfile else []),"-o",str(exe)],check=True)
         env=dict(os.environ)
         if sndfile and os.name=="nt": env["PATH"]=str(Path(sndfile).parent)+os.pathsep+env["PATH"]
         subprocess.run([str(exe)],check=True,env=env,cwd=work)
@@ -73,6 +93,9 @@ void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 using Reader=d0;
 #ifdef TEST_STRETCH
 #include "FileTimeStretch.h"
+#endif
+#ifdef TEST_LINK
+#include "LinkFilePlayer.h"
 #endif
 #ifdef TEST_LOADER
 #include "FileLoader.h"
@@ -234,6 +257,32 @@ int main() {
     *zones.getParamZone("seekSerial")+=1;render();
     check(!stretched.error(),"new explicit seek can start a new operation");
     std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
+#ifdef TEST_LINK
+    ableton::LinkAudio session(120,"SCMixer qualification"); // remains disabled: no shared session joined
+    FileTimeStretch linkSource(makeDef(2),256,52.5,true);
+    linkSource.init(sampleRate);linkSource.bindResource(music.get());
+    *linkSource.sourceUI().getParamZone("ready")=1;
+    LinkFilePlayer client(session,linkSource,"File");
+    check(!client.isLeader() && session.captureAudioSessionState().tempo()==120,"joining defaults to Follower without tempo publication");
+    client.setLeader(true);
+    const auto now=session.clock().micros();
+    client.requestGrid(90,0,now);client.requestTransport(true);
+    auto observation=client.process(256,result,now);
+    check(!client.error() && std::abs(observation.bpm-90)<1e-6 && observation.playing,"explicit Leader grid and transport use the official SDK");
+    const auto stoppedAt=now+timox_link::Time(5334);
+    client.requestTransport(false);client.process(256,result,stoppedAt);
+    auto scheduled=session.captureAudioSessionState();
+    scheduled.setIsPlaying(true,stoppedAt+timox_link::Time(5000));
+    session.commitAudioSessionState(scheduled);
+    client.process(256,result,stoppedAt);
+    check(!client.error(),"future SDK transport accepted");
+    for(int i=0;i<240;++i)check(left[i]==0 && right[i]==0,"future transport must not sound before its announced start sample");
+    LinkFilePlayer follower(session,linkSource,"Refused");
+    follower.requestGrid(140,0,now);
+    check(follower.error(),"Follower cannot publish a grid implicitly");
+    std::puts("Link SDK: Follower default, explicit grid events, future transport and shared Send PASS");
+#endif
+
 #endif
 #ifdef TEST_LOADER
     std::unique_ptr<dsp> preparation(makeFilePreparation());
