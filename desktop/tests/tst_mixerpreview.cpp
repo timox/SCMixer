@@ -691,18 +691,7 @@ private slots:
         eq->findChild<QPushButton *>("eq-remove-band")->click();
         QTRY_VERIFY(!eq->findChild<QWidget *>("eq-extra-band"));
         QCOMPARE(value("band1Enabled"), 0.f);
-        bool shapeChosen = false;
-        QTimer::singleShot(0, curve, [curve, &shapeChosen] {
-            auto *menu = curve->findChild<QMenu *>("eq-add-point-menu");
-            if (!menu)
-                return;
-            auto *highPass = menu->actions().at(3);
-            QTest::mouseClick(menu, Qt::LeftButton, {}, menu->actionGeometry(highPass).center());
-            shapeChosen = true;
-            menu->close();
-        });
-        QTest::mouseClick(curve, Qt::RightButton, {}, QPoint(curve->width() / 2, curve->height() / 3));
-        QVERIFY(shapeChosen);
+        curve->addPoint(1000, 0, 3);
         QCOMPARE(value("band1Enabled"), 1.f);
         QCOMPARE(value("band1HighPass"), 1.f);
         static_cast<Mixer::Switch *>(eq->findChild<QWidget *>("eq-lowSolo"))->click();

@@ -46,6 +46,7 @@ Item {
     property string selectedBand: ""
     // Menu contextuel du point sélectionné (clic droit, touche Menu ou Maj+F10 sur un point).
     readonly property alias pointMenu: pointMenu
+    readonly property alias addPointMenu: addPointMenu
     readonly property var extraBands: descriptors.extraBands || []
     readonly property var activeBands: extraBands.filter(function (band) { return page.value[band + "Enabled"] === true; })
     readonly property string editedBand: {
@@ -193,7 +194,7 @@ Item {
         anchors.fill: parent
         title: page.descriptors.label || ""
         context: page.stageContext
-        descriptors: page.descriptors
+        descriptors: page.insertedStep ? Object.assign({}, page.descriptors, {state: null}) : page.descriptors
         value: page.value
         dspTarget: page.dspTarget
         stage: page.stage

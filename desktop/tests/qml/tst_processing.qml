@@ -868,10 +868,13 @@ Rectangle {
                 tryVerify(() => graph.series[3]?.points.length === 160);
                 verify(!child(view,"lane-custom-controls"));
                 verify(!child(eq,"stage-reset-all").visible);
+                verify(!child(eq,"stage-activation").visible);
                 const area = child(graph,"graph-eq-add-point");
+                tryVerify(() => area.visible && area.enabled && area.width > 0);
+                waitForRendering(area);
                 mouseClick(area, area.width * .6, area.height * .25, Qt.RightButton);
-                const menu = child(eq,"eq-add-point-menu");
-                tryVerify(() => menu.visible);
+                const menu = eq.addPointMenu;
+                tryVerify(() => menu.opened);
                 compare(targets.change,null);
                 menu.itemAt(3).triggered();
                 menu.close();
