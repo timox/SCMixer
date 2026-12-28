@@ -811,3 +811,9 @@ Dans le studio de design, sélectionner **Chaîne autonome**, puis **Stéréo**.
 - Six rendus en tempo libre identiques au pilote après décalage explicite de 64 échantillons et calcul du mixage d’insert. Ce tampon ajoute 1,33 ms à 48 kHz. Les écarts du pilote par rapport à scsynth sont conservés dans [les résultats de référence](sc-vst-eight.json). Pas de compensation automatique en parallèle.
 - Test de la bibliothèque et des deux chaînes hôte Direct et Acid avec le graphe C++ commun. Écart maximal nul entre les points de mesure du graphe et les instances FAUST de référence. Les tests de fidélité face à scsynth restent distincts.
 - Test QML ciblé de PresetsTab sous Qt 6.8.2 hors écran avec la ressource simulée du test de bureau. Ni le paquet Windows avec pilotes ASIO ni un plug-in chargé dans un séquenceur n’ont été vérifiés ici.
+
+### SCMixer #332 — revue et intégration à main 4f1cb89
+
+Après intégration des enveloppes auxiliaires et des fiches de limites, nouvelle comparaison des six inserts compilés contre les rendus scsynth 3.13 à 48 kHz. Les 120 signaux de 96 000 trames, commandes physiques et transport par bloc ont été rejoués, avec vidange puis retrait des 64 échantillons de tampon. Écart maximal nul avec les sorties du pilote. Le critère de forme d’onde reste à 10⁻⁵ face à scsynth. Portail passe 20/20, Banquise 16/20, Éclats 12/20, Peigne 13/20, Brume 3/20 et Silhouette 16/20. Les cinq fiches incomplètement validées signalent cette limite et référencent les mesures par comparisonSha256. Toute attribution de qualificationSha256 à des résultats en échec fait échouer le contrôle.
+
+La compilation Windows définit PFFFT_STATIC_DEFINE pour les sources directement intégrées au module audio. Le manifeste et le banc utilisent les seules bibliothèques matérialisées par la préparation du modèle. Low End seul ne nécessite aucun fichier .lib local.

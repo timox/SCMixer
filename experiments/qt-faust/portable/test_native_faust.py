@@ -10,6 +10,7 @@ import tempfile
 from portable_defs import ROOT, generate_dsps, prepare_dsps
 from graph_data import build_tables, write_graph_data
 from sync_sc_vst import sha
+from compile_options import faust_libraries
 
 
 def main(tools_path, fc, sc_vst):
@@ -157,6 +158,8 @@ int main() {{
         assert generate_dsps(defs[:1], pure / "work", pure_out, "not-a-sclang", tools["faust"],
                              tools["lib"], root / "no-translator") == controls[:1]
 
+        assert faust_libraries(pure / "work/build/faust") == {}
+
         for tag, change in (
                 ("hash", {"faust": {**defs[0]["faust"], "sourceSha256": "0"*64}}),
                 ("width", {"width": 1}),
@@ -258,15 +261,40 @@ def check_sc_vst(tools, fc, sc_vst):
                 proofs[result["source"]] = digest
     pilot = ROOT / "docs/audits/sc-vst-eight.json"
     digest = sha(pilot, canonical_text=True)
+    comparisons = {}
     for result in json.loads(pilot.read_text(encoding="utf-8"))["results"]:
-        assert result["source"] not in proofs
-        proofs[result["source"]] = digest
+        path = result["source"]
+        assert path not in proofs and path not in comparisons
+        spectral = "pilot" in result
+        scenarios = result["scenarios"]
+        assert scenarios and (not spectral or len(scenarios) == 20), path
+        tolerance = result["comparison"]["tolerance"]
+        if spectral:
+            assert result["comparison"] == {"metric": "waveform", "tolerance": 1e-5}
+        failed = []
+        for name, scenario in scenarios.items():
+            passed = scenario["passed" if spectral else "pass"]
+            assert passed is (0 <= scenario["score"] <= tolerance), (path, name)
+            if not passed:
+                failed.append(name)
+        if failed:
+            assert spectral, (path, failed)
+            print(f"{path}: SC fidelity NOT qualified, failed scenarios: {failed}", flush=True)
+            comparisons[path] = digest
+        else:
+            proofs[path] = digest
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
         if origin.get("repository") == "timox/SC-VST":
-            assert sha(sc_vst / origin["path"], canonical_text=True) == origin["originalSha256"], origin["path"]
-            assert proofs.pop(origin["path"]) == origin["qualificationSha256"], fx["id"]
-    assert not proofs, proofs
+            path = origin["path"]
+            assert sha(sc_vst / path, canonical_text=True) == origin["originalSha256"], path
+            if path in comparisons:
+                assert "qualificationSha256" not in origin, fx["id"]
+                assert comparisons.pop(path) == origin["comparisonSha256"], fx["id"]
+            else:
+                assert "comparisonSha256" not in origin, fx["id"]
+                assert proofs.pop(path) == origin["qualificationSha256"], fx["id"]
+    assert not proofs and not comparisons, (proofs, comparisons)
     for bank in ("Direct", "Acid"):
         check_bank(tools, fc, sc_vst, bank)
 

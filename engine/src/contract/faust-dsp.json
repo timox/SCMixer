@@ -2889,7 +2889,7 @@
         "path": "examples/direct/Acid - 19 Banquise.scd",
         "originalSha256": "b0b58276c7fdf6b547e71190cf3c1ef03185769a60dafd77e222165c23abbc71",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
+        "comparisonSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
       }
     },
     {
@@ -3035,7 +3035,7 @@
         "path": "examples/direct/Acid - 20 Eclats.scd",
         "originalSha256": "4c55606174912b809394aeb40893b80f406f469afbe6c9d53d367a1d68859813",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
+        "comparisonSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
       }
     },
     {
@@ -3327,7 +3327,7 @@
         "path": "examples/direct/Acid - 22 Peigne.scd",
         "originalSha256": "62ad79eb6fbf792cf59eb17465b80bd5de1d975b140e11fe155d91917380d1fc",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
+        "comparisonSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
       }
     },
     {
@@ -3473,7 +3473,7 @@
         "path": "examples/direct/Acid - 23 Brume.scd",
         "originalSha256": "f93ae894782cc27f1952c491e45340dc3e02c8d6c16e6a6284024f4c72b5cb3b",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
+        "comparisonSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
       }
     },
     {
@@ -3619,7 +3619,7 @@
         "path": "examples/direct/Acid - 24 Silhouette.scd",
         "originalSha256": "0e572532dc270796bda26c0e431fbfc389c000a3645162aebf41d17c2e6c77db",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
-        "qualificationSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
+        "comparisonSha256": "8ccce29bc00cd7da02a30345901e16342c5c1b7326aa519e3adad8fdedc33e81"
       }
     }
   ]

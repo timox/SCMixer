@@ -12,6 +12,7 @@
 #pragma push_macro("RESTRICT")
 #undef RESTRICT
 extern "C" {
+#define PFFFT_STATIC_DEFINE
 #define PFFFT_COMMON_NO_DOUBLE
 #include "pffft/pffft.c"
 #include "pffft/pffft_common.c"

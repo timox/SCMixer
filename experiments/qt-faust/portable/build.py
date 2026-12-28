@@ -10,7 +10,7 @@ from graph_data import write_graph_data
 from profile_data import probe_points
 from lean import narrow
 from version import stamp
-from compile_options import new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
+from compile_options import faust_libraries, new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
 import midi_device
 import file_codec
 
@@ -59,9 +59,8 @@ write_graph_data(graph, controls, out, probe_points(graph, layout))
 record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
 if profile and profile["generated"] != {name: digest for name, digest in record["generated"].items() if name != "Model.h"}:
     raise ValueError("Sources C++ générées différentes de celles mesurées")
-faust_sources = Path("win-bench/portable/build/faust").resolve()
-record["faustLibraries"] = {name: hashlib.sha256((faust_sources/name).read_bytes()).hexdigest()
-                            for name in ("sc.lib", "sctables.lib")}
+faust_sources = work / "build/faust"
+record["faustLibraries"] = faust_libraries(faust_sources)
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)

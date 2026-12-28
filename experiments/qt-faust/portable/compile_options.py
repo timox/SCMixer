@@ -14,6 +14,11 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def faust_libraries(directory):
+    """Only materialized compiler inputs belong to the standalone bundle."""
+    return {path.name: sha256(path) for path in sorted(directory.glob("*.lib"))}
+
+
 def version(*command):
     result = subprocess.run([str(arg) for arg in command], check=True, timeout=30,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
