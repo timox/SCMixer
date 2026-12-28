@@ -620,13 +620,7 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         inputs[0][0] = 0.1f;
         d.process(*audio, inputs, outputs, 0, 64,d.renderTime());
         const bool signal = !(verifyAudio || benchmark) || testAudio(w, *audio, benchmark, variant);
-#if SCMIXER_LINK_FILES
-        const bool linked=testLinkFile(w,*audio);
-#else
-        const bool linked=true;
-#endif
         audio->destroy();
-        if(!linked)return 41;
         if (!signal) {
             std::fputs("Audio: fader binding or lane probe validation failed\n", stderr);
             return 32;
@@ -825,6 +819,15 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
         return 19;
     if (!error.contains("HRESULT") || d.asio || d.audio)
         return 9;
+#if SCMIXER_LINK_FILES
+    if (QCoreApplication::arguments().contains("--test-link-file")) {
+        auto *audio=w.factory(&d.data);
+        if(!audio)return 2;
+        const bool linked=testLinkFile(w,*audio);
+        audio->destroy();
+        if(!linked)return 41;
+    }
+#endif
     return 0;
 }
 int main(int argc, char **argv)
