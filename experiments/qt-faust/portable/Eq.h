@@ -540,7 +540,7 @@ class EqEditor : public QWidget
     QList<std::function<void()>> sync;
 
     bool isLocked(const QString &key) const { return live && live->locked && live->locked(key.toStdString()); }
-    void store(QJsonObject change)
+    void store(QJsonObject change, bool edit = true)
     {
         for (const auto &key : change.keys())
             if (isLocked(key) || model.value.value(key) == change.value(key))
@@ -555,22 +555,26 @@ class EqEditor : public QWidget
         auto at = [&](const char *key) {
             return change.contains(key) ? change[key].toDouble() : model.number(key);
         };
-        if (at("lowMidFreq") >= at("midHighFreq")) {
+        const bool crossed = at("lowMidFreq") >= at("midHighFreq");
+        if (crossed) {
             if (warning) {
-                warning->setText(QObject::tr("Le croisement grave / médium doit rester sous le croisement médium / "
-                                             "aigu. Valeur refusée."));
+                warning->setText(edit ? QObject::tr("Le croisement grave / médium doit rester sous le croisement "
+                                                    "médium / aigu. Valeur refusée.")
+                                      : QObject::tr("L’hôte a transmis des fréquences de croisement inversées."));
                 warning->show();
             }
-            for (const auto &refresh : std::as_const(sync))
-                refresh();
-            return;
+            if (edit) {
+                for (const auto &refresh : std::as_const(sync))
+                    refresh();
+                return;
+            }
         }
-        if (warning)
+        if (warning && !crossed)
             warning->hide();
         bool points = false;
         for (auto it = change.begin(); it != change.end(); ++it) {
             model.value[it.key()] = it.value();
-            if (auto *atomic = live ? live->find(it.key().toStdString()) : nullptr)
+            if (auto *atomic = edit && live ? live->find(it.key().toStdString()) : nullptr)
                 *atomic = it.value().isBool() ? float(it.value().toBool()) : float(it.value().toDouble());
             points |= it.key().endsWith("Enabled");
         }
@@ -585,7 +589,9 @@ class EqEditor : public QWidget
             QMetaObject::invokeMethod(
                 this, [this, points] { points ? rebuildPoints() : rebuildEditor(); }, Qt::QueuedConnection);
         curve->update();
-        if (changed)
+        if (updated)
+            updated();
+        if (edit && changed)
             changed(change.keys());
     }
     Scale scaleOf(const QString &key) const
@@ -796,6 +802,9 @@ public:
     }
     // Values tried in a preview before it was redrawn: the origin stays the model's.
     void apply(const QJsonObject &change) { store(change); }
+    // Audio values already accepted by the host. Refresh the same view without writing them back.
+    void observe(const QJsonObject &change) { store(change, false); }
+    std::function<void()> updated;
     std::function<void(const QStringList &)> changed;
     const EqModel &state() const { return model; }
 };
