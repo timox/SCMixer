@@ -22,7 +22,7 @@ out.mkdir()
 event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
 # A reusable workflow receives the caller’s event, not its per-job matrix inputs.
 library = os.environ.get("LIBRARY_MODEL")
-inputs = {"library": library} if library else event.get("inputs", {})
+inputs = {"library": library} if library else (event.get("inputs") or {})
 benchmark_requested = inputs.get("request") in ('stages', 'generic')
 benchmark_audio = os.environ.get("BENCHMARK_AUDIO") == "true"
 if benchmark_requested and benchmark_audio:
