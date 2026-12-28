@@ -55,7 +55,21 @@ CPP = r'''#include <faust/gui/Soundfile.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <new>
 #include "Graph.h"
+// This harness has one render thread. A C++ allocation from the actual source
+// or selected stretcher during compute is a CI failure, including first use/seek.
+static bool rendering=false;
+void* operator new(std::size_t n) {
+    if(rendering) {std::fputs("FAIL allocation in file render\n",stderr);std::abort();}
+    if(auto p=std::malloc(n ? n : 1))return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t n) {return ::operator new(n);}
+void operator delete(void* p) noexcept {std::free(p);}
+void operator delete[](void* p) noexcept {std::free(p);}
+void operator delete(void* p,std::size_t) noexcept {std::free(p);}
+void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 using Reader=d0;
 #ifdef TEST_STRETCH
 #include "FileTimeStretch.h"
@@ -185,9 +199,14 @@ int main() {
     *zones.getParamZone("ready")=1;*zones.getParamZone("playing")=1;
     stretched.setPlaybackRate(2);
     float left[256],right[256],*result[]={left,right};
+    auto render=[&] {
+        rendering=true;
+        stretched.compute(256,nullptr,result);
+        rendering=false;
+    };
     int crossings=0;float previous=0;double tailEnergy=0;
     for(int block=0;block<240;++block) {
-        stretched.compute(256,nullptr,result);check(!stretched.error(),"Signalsmith render");
+        render();check(!stretched.error(),"Signalsmith render");
         for(int n=0;n<256;++n) {
             const int frame=block*256+n;
             if(frame>=sampleRate/4 && frame<3*sampleRate/4 && previous<=0 && left[n]>0)++crossings;
@@ -197,7 +216,7 @@ int main() {
         if(block==70) {
             const double held=stretched.audiblePosition();
             *zones.getParamZone("playing")=0;
-            stretched.setPlaybackRate(1);stretched.compute(256,nullptr,result);
+            stretched.setPlaybackRate(1);render();
             check(stretched.audiblePosition()==held,"pause and tempo edits do not move the audible position");
             stretched.setPlaybackRate(2);*zones.getParamZone("playing")=1;
         }
@@ -206,13 +225,13 @@ int main() {
     check(crossings>=215 && crossings<=225,"time stretch preserves 440Hz pitch");
     check(tailEnergy<1e-3 && stretched.finished(),"finite-file latency drained after exact time stretch");
     *zones.getParamZone("seek")=0;*zones.getParamZone("seekSerial")+=1;
-    stretched.setPlaybackRate(52.5);stretched.compute(256,nullptr,result);
+    stretched.setPlaybackRate(52.5);render();
     check(!stretched.error(),"ratio input greater than4096 remains within preallocated capacity");
-    stretched.setPlaybackRate(0);stretched.compute(256,nullptr,result);
+    stretched.setPlaybackRate(0);render();
     check(stretched.error() && left[255]==0,"invalid ratio aborts instead of using an old rate");
-    stretched.setPlaybackRate(1);stretched.compute(256,nullptr,result);
+    stretched.setPlaybackRate(1);render();
     check(stretched.error(),"no automatic retry after ratio failure");
-    *zones.getParamZone("seekSerial")+=1;stretched.compute(256,nullptr,result);
+    *zones.getParamZone("seekSerial")+=1;render();
     check(!stretched.error(),"new explicit seek can start a new operation");
     std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
 #endif
