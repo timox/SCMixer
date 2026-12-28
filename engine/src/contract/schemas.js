@@ -479,7 +479,21 @@ export const PresetCreate = z.union([
     template: z.literal('vst3'),
     width: z.union([z.literal(1), z.literal(2)]),
     effects: z
-      .array(z.union([z.string().min(1), z.strictObject({ id: z.string().min(1), profile: z.string().min(1) })]))
+      .array(
+        z.union([
+          z.string().min(1),
+          z
+            .strictObject({
+              id: z.string().min(1),
+              profile: z.string().min(1).optional(),
+              parallel: z.literal(true).optional(),
+            })
+            .refine(
+              ({ profile, parallel }) => profile !== undefined || parallel,
+              'Préciser le profil ou le mode parallèle.',
+            ),
+        ]),
+      )
       .min(1)
       .max(256),
   }),

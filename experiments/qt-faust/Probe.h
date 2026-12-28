@@ -97,9 +97,13 @@ struct StereoProbe
     double peak = 0, tp = 0, invalid = 0;
     using Stats = std::array<double, 6>;
     Stats previous{}, ring[300]{}, total{};
-    double longRing[2250]{}, longSum = 0;
+    // The three-second energy history belongs only to consumers that request it.
+    struct LoudnessHistory
+    {
+        double ring[2250]{}, sum = 0;
+    };
     unsigned block = 0;
-    void process(const float *left, const float *right, Frame *frame, Loudness *loud)
+    double process(const float *left, const float *right, Frame *frame)
     {
         float buf[2][79];
         const float *src[] = {left, right};
@@ -137,14 +141,10 @@ struct StereoProbe
         auto &last = ring[block % 300];
         for (int k = 0; k < 6; k++)
             total[k] += previous[k] - last[k];
-        auto &old = longRing[block % 2250];
-        longSum += previous[5] - old;
-        old = previous[5];
+        const double power = previous[5];
         last = previous;
         previous = now;
         ++block;
-        if (loud)
-            *loud = {total[5] / 300, longSum / 2250};
         if (frame) {
             double l = total[2] / 300, r = total[3] / 300;
             frame->left = sqrt(std::max(0., total[0] / 300 - l * l));
@@ -159,5 +159,16 @@ struct StereoProbe
             frame->truePeak = std::max(tp, peak);
             peak = tp = invalid = 0;
         }
+        return power;
+    }
+    // A loudness reader owns one history for the lifetime of this probe and feeds every block.
+    void process(const float *left, const float *right, Frame *frame, LoudnessHistory &history, Loudness *loud)
+    {
+        const double power = process(left, right, frame);
+        auto &old = history.ring[(block - 1) % 2250];
+        history.sum += power - old;
+        old = power;
+        if (loud)
+            *loud = {total[5] / 300, history.sum / 2250};
     }
 };
