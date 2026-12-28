@@ -2642,7 +2642,7 @@ components:
               kind: { const: meter }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               at: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024, description: 'Identifiant stable du point mesuré, end par défaut.' }
-              shape: { enum: [bars, leds, needle, numeric, peak, signal], description: 'Barres (défaut), segments, aiguilles, niveaux et maxima de niveaux numériques en dBFS, crêtes globales (échantillon dBFS et estimation inter-échantillons dBTP), ou diagnostic du signal (RMS, composante continue, corrélation stéréo, signal invalide). Même sonde.' }
+              shape: { enum: [bars, leds, needle, numeric, peak, signal, clip], description: 'Barres (défaut), segments, aiguilles, niveaux et maxima de niveaux numériques en dBFS, crêtes globales (échantillon dBFS et estimation inter-échantillons dBTP), diagnostic du signal (RMS, composante continue, corrélation stéréo, signal invalide), ou voyant clip mémorisé à 0 dBFS, informatif uniquement. Même sonde.' }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
             description: Commande liée à un réglage existant, sans nouveau paramètre DSP.
