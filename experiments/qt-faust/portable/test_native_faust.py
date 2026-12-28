@@ -379,6 +379,7 @@ def check_modulation(tools, fc):
     js = """
 import { hostModel } from './engine/src/session/host-model.js';
 import { portableModel } from './engine/src/session/portable.js';
+import { nativeFaustEffect } from './engine/src/contract/faust-dsp.js';
 const m=(parameter,rateHz,depth)=>({source:'lfo',parameter,rateHz,depth});
 const effects=[
  {id:'faust.lowend',modulation:[m('mix',2,80),m('punch',3,-10)]},
@@ -388,7 +389,13 @@ const effects=[
 ];
 const {graph}=portableModel({content:hostModel(2,effects)});
 const {graph: original}=portableModel({content:hostModel(2,effects.map(e=>e.id))});
-console.log(JSON.stringify({graph, original:original.defs}));
+// The sample oracle uses each original parameter's canonical domain.
+const bounds = [['faust.lowend','mix'], ['faust.lowend','punch'],
+                ['scvst.acid01','niveau'], ['scvst.acid17','niveau']].map(([id,key]) => {
+  const {min,max}=nativeFaustEffect(id).descriptor.parameters.find(p=>p.id===key);
+  return [min,max];
+});
+console.log(JSON.stringify({graph, original:original.defs, bounds}));
 """
     data = json.loads(subprocess.check_output(
         ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
@@ -413,6 +420,8 @@ console.log(JSON.stringify({graph, original:original.defs}));
         subprocess.run([tools["faust"], "-I", tools["lib"], "-single", "-cn", "ModOsc",
                         oscillator, "-o", out / "ModOsc.hpp"], check=True, timeout=60)
         cpp = out / "check.cpp"
+        bounds = ", ".join("{" + ", ".join(f"{float(value)!r}f" for value in pair) + "}"
+                           for pair in data["bounds"])
         cpp.write_text(r'''#include "Graph.h"
 #include "ModOsc.hpp"
 #include <cstdio>
@@ -420,6 +429,7 @@ console.log(JSON.stringify({graph, original:original.defs}));
 #include <cmath>
 
 int main() {
+    constexpr float bounds[][2] = {BOUNDS};
     for(int sr: {44100,48000,96000}) {
         graph::Values shared, otherValues;
         graph::Executor full(shared,sr), parts(otherValues,sr);
@@ -463,15 +473,15 @@ int main() {
                     else return 3;
                 }
             }
-            auto effective=[&](int i,const char* key,const char* depth,float v,float lo,float hi){
-                return std::clamp(shared[graph::Values::find(i,key)] + shared[graph::Values::find(i,depth)] * v,lo,hi);
+            auto effective=[&](int i,const char* key,const char* depth,float v,const float (&range)[2]){
+                return std::clamp(shared[graph::Values::find(i,key)] + shared[graph::Values::find(i,depth)] * v,range[0],range[1]);
             };
             for(int j=0;j<64;j++){
-                *ui[0].getParamZone("mix")=effective(0,"mix","modDepth_mix",lfo[0][j],0,100);
-                *ui[0].getParamZone("punch")=effective(0,"punch","modDepth_punch",lfo[1][j],-6,9);
-                *ui[1].getParamZone("mix")=effective(1,"mix","modDepth_mix",lfo[0][j],0,100);
-                *ui[1].getParamZone("punch")=effective(1,"punch","modDepth_punch",lfo[1][j],-6,9);
-                for(int i=2;i<4;i++) *ui[i].getParamZone("niveau")=effective(i,"niveau","modDepth_niveau",lfo[0][j],0,.8f);
+                *ui[0].getParamZone("mix")=effective(0,"mix","modDepth_mix",lfo[0][j],bounds[0]);
+                *ui[0].getParamZone("punch")=effective(0,"punch","modDepth_punch",lfo[1][j],bounds[1]);
+                *ui[1].getParamZone("mix")=effective(1,"mix","modDepth_mix",lfo[0][j],bounds[0]);
+                *ui[1].getParamZone("punch")=effective(1,"punch","modDepth_punch",lfo[1][j],bounds[1]);
+                for(int i=2;i<4;i++) *ui[i].getParamZone("niveau")=effective(i,"niveau","modDepth_niveau",lfo[0][j],bounds[i]);
                 m[0]=input[0][j];m[1]=input[1][j];
                 float* from[]={m,m+1}, *to[]={n,n+1};
                 for(auto &ref:refs){ref->compute(1,from,to);for(int k=0;k<2;k++)m[k]+=(n[k]-m[k]);}
@@ -487,7 +497,7 @@ int main() {
         if(maxerr>1e-5||part!=0||energy<=0)return 5;
     }
 }
-''', encoding="utf-8")
+'''.replace("BOUNDS", bounds), encoding="utf-8")
         exe = out / "check.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                         "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=180)
