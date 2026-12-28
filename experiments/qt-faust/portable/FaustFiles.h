@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "Audio.h"
+#include "MixerSurface.h"
+#include "FileLoader.h"
+#include <QThread>
+#include <QTimer>
+#include <QMetaObject>
+
+namespace Mixer {
+// Reuses FilePlayer's commands and the driver's existing event. Decode work
+// has its own thread so opening a large file cannot hold up an audio stop.
+class FaustFiles : public QObject {
+    struct Entry {
+        int op, width, playing, loop;
+        FilePlayer *widget;
+        QString key, path, error;
+        std::unique_ptr<Soundfile> resource;
+        std::unique_ptr<graph::FileChange> pending;
+        QTimer deadline;
+        bool ended=false;
+        double duration() const { return resource ? double(resource->fLength[0])/resource->fSR[0] : 0; }
+    };
+    Data &data;
+    QObject &control;
+    std::function<bool()> running;
+    FilePreparationFactory makePreparation;
+    std::function<void(const QJsonObject&)> saved;
+    std::vector<std::unique_ptr<Entry>> entries;
+    QThread thread;
+    QObject loader;
+    void save() {
+        QJsonObject all;
+        for (const auto &one:entries)
+            all[one->key]=QJsonObject{{"path",one->widget->file()},{"loop",one->widget->loops()}};
+        saved(all);
+    }
+    void refused(Entry &one,const QString &why) {
+        one.deadline.stop();one.pending.reset();one.widget->setEnabled(true);one.widget->fail(why);
+    }
+    void submit(Entry &one) {
+        auto change=one.pending.get();
+        QMetaObject::invokeMethod(&control,[this,&one,change] {
+            if (!running() && change->kind==graph::FileChange::Seek) {
+                QMetaObject::invokeMethod(this,[this,&one] {refused(one,"Position refusée : flux audio arrêté");});
+                return;
+            }
+            data.files.requested[one.op].store(change,std::memory_order_release);
+            if (!running()) {
+                data.files.begin(data.values);data.files.end();
+                QMetaObject::invokeMethod(this,[this] {consume();});
+            } else QMetaObject::invokeMethod(this,[&one] {
+                if (one.pending) one.deadline.start(5000);
+            });
+        });
+    }
+    bool begin(Entry &one) {
+        if (one.pending) {one.widget->fail("Une opération sur ce fichier est déjà en cours");return false;}
+        one.pending=std::make_unique<graph::FileChange>(one.op);
+        one.widget->setEnabled(false);one.error.clear();
+        return true;
+    }
+    void seek(Entry &one,double seconds,bool play=false) {
+        if (!running()) {one.widget->fail("Position refusée : flux audio arrêté");return;}
+        if (!std::isfinite(seconds) || seconds<0 || seconds>one.duration()) {
+            one.widget->fail("Position hors du fichier");return;
+        }
+        if (!begin(one)) return;
+        one.pending->kind=graph::FileChange::Seek;one.pending->seconds=seconds;
+        if (play) one.pending->play=1;
+        submit(one);
+    }
+    void load(Entry &one,const QString &path) {
+        if (!begin(one)) return;
+        one.path=path;
+        auto change=one.pending.get();
+        QMetaObject::invokeMethod(&loader,[this,&one,change,path] {
+            QString error;
+            try {
+                std::unique_ptr<dsp> preparation(makePreparation());
+                if (!preparation) throw std::runtime_error("DSP de préparation FAUST absent");
+#ifdef _WIN32
+                const std::filesystem::path file(path.toStdWString());
+#else
+                const std::filesystem::path file(path.toUtf8().constData());
+#endif
+                change->resource=loadFileResource(file,one.width,*preparation);
+            } catch (const std::exception &failure) {error=QString::fromUtf8(failure.what());}
+            catch (...) {error="Chargement du fichier : exception inconnue";}
+            // Failed open publishes an explicit unloaded state. It never keeps
+            // the old song playing under the newly selected file's identity.
+            QMetaObject::invokeMethod(this,[this,&one,error] {one.error=error;submit(one);});
+        });
+    }
+public:
+    FaustFiles(Surface &surface,Data &shared,QObject &worker,std::function<bool()> active,
+               FilePreparationFactory preparation,const QJsonObject &model,const QJsonObject &kept,
+               std::function<void(const QJsonObject&)> persist)
+        : data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
+        loader.moveToThread(&thread);thread.start();
+        for (auto *child:surface.findChildren<QWidget*>()) {
+            auto *widget=dynamic_cast<FilePlayer*>(child);
+            if (!widget) continue;
+            const auto laneId=widget->property("fileLaneId").toString();
+            const auto opId=widget->property("fileOpId").toString();
+            int operation=-1,width=0;QString key;
+            const auto lanes=model["lanes"].toArray();
+            for (const QJsonValue lane:lanes) if (lane["id"]==laneId) {
+                const auto ops=lane["ops"].toArray();width=lane["width"].toInt();
+                for (int i=0;i<ops.size();++i) if (ops[i]["id"]==opId) {
+                    const auto prefix=laneId+":"+QString::number(i)+":";
+                    for (int o=0;o<graph::opCount;++o) {
+                        const auto &op=graph::ops[o];
+                        if (op.count && QString::fromUtf8(graph::valueKeys[op.values]).startsWith(prefix)) operation=o;
+                    }
+                    key=opId==lane["sourceId"].toString()+"#file" ? laneId : laneId+":"+opId;
+                }
+            }
+            if (operation<0) throw std::runtime_error("Lecteur absent du plan FAUST canonique");
+            auto one=std::make_unique<Entry>();auto *entry=one.get();
+            one->op=operation;one->width=width;one->widget=widget;one->key=key;
+            one->playing=graph::Values::find(operation,"playing");one->loop=graph::Values::find(operation,"loop");
+            if (one->playing<0 || one->loop<0) throw std::runtime_error("Commandes du lecteur FAUST absentes");
+            one->deadline.setSingleShot(true);
+            connect(&one->deadline,&QTimer::timeout,this,[this,entry] {
+                auto expected=entry->pending.get();
+                const auto why=QStringLiteral("Fichier : aucun bloc audio n’a appliqué l’opération sous 5 s");
+                if (data.files.requested[entry->op].compare_exchange_strong(expected,nullptr,std::memory_order_acq_rel))
+                    refused(*entry,why);
+                else entry->widget->fail(why); // retain resources until the real block ends
+            });
+            widget->chosen=[this,entry](const QString &file) {load(*entry,file);};
+            widget->played=[this,entry](bool play) {
+                if (play && entry->ended) return seek(*entry,0,true);
+                data.values.at(entry->playing)=play ? 1.f : 0.f;
+            };
+            widget->looped=[this,entry](bool loop) {data.values.at(entry->loop)=loop ? 1.f : 0.f;save();};
+            widget->sought=[this,entry](double seconds) {seek(*entry,seconds);};
+            widget->setEngine(false);
+            const auto prior=kept[key].toObject();
+            if (!prior.isEmpty()) widget->setLoop(prior["loop"].toBool());
+            data.values.at(one->loop)=widget->loops() ? 1.f : 0.f;
+            entries.push_back(std::move(one));
+            if (!prior["path"].toString().isEmpty()) load(*entry,prior["path"].toString());
+        }
+    }
+    void shutdown() {thread.quit();thread.wait();}
+    ~FaustFiles() override {shutdown();}
+    void consume() {
+        for (auto &one:entries) {
+            auto done=data.files.finished[one->op].exchange(nullptr,std::memory_order_acquire);
+            if (!done) continue;
+            if (done!=one->pending.get()) throw std::runtime_error("Identité de l’opération de fichier incohérente");
+            one->deadline.stop();
+            if (done->kind==graph::FileChange::Load) {
+                one->resource=std::move(done->resource); // previous resource freed here, outside RT
+                one->widget->setFile(one->path);
+                one->ended=false;
+                one->widget->at(0,one->duration(),false);
+                if (!one->error.isEmpty()) one->widget->fail(one->error);
+                save();
+            }
+            one->pending.reset();one->widget->setEnabled(true);
+        }
+    }
+    void settled(bool active) {
+        consume();
+        for (auto &one:entries) {
+            one->widget->setEngine(active);
+            one->widget->at(0,one->duration(),false);
+        }
+        if (!active) QMetaObject::invokeMethod(&control,[this] {
+            // The driver has joined/destroyed the callback. Complete pending
+            // loads once, without waiting for another audio block or replay.
+            for (auto &one:entries) {
+                auto &request=data.files.requested[one->op];
+                auto change=request.load(std::memory_order_acquire);
+                if (change && change->kind==graph::FileChange::Seek) {
+                    request.store(nullptr,std::memory_order_release);
+                    auto entry=one.get();
+                    QMetaObject::invokeMethod(this,[this,entry] {refused(*entry,"Position refusée : flux audio arrêté");});
+                }
+            }
+            data.files.begin(data.values);data.files.end();
+            for (auto &one:entries) {
+                data.values.at(one->playing)=0;
+                data.values.at(graph::Values::find(one->op,"seek"))=0;
+            }
+            QMetaObject::invokeMethod(this,[this] {consume();});
+        });
+    }
+    void observed() {
+        for (auto &one:entries) {
+            if (one->pending) continue;
+            const auto state=data.file[one->op];
+            if (state.resource!=one->resource.get()) continue; // queued observation of the previous file
+            one->ended=state.ended>0;
+            one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
+        }
+    }
+};
+} // namespace Mixer

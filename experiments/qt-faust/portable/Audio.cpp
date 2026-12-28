@@ -16,7 +16,7 @@ struct Console final : Audio
     unsigned block = 0;
     explicit Console(Data &d)
         : data(d)
-        , executor(d.values, 48000)
+        , executor(d.values, 48000, &d.files)
     { }
     void destroy() override { delete this; }
     bool process(float in[][64], float out[][64], int filled, int count) override
@@ -28,7 +28,9 @@ struct Console final : Audio
             inputs[c] = in[c];
         for (int c = 0; c < graph::outputCount; ++c)
             outputs[c] = out[c];
+        auto fileChange=data.files.begin(data.values);
         executor.process(inputs, outputs, graph::outputCount, count);
+        data.files.end();
         // Only probes need complete 64-frame windows. Audio never waits for the next callback.
         for (int l = 0; l < graph::laneCount; ++l)
             for (int side = 0; side < 2; ++side)
@@ -44,11 +46,14 @@ struct Console final : Audio
                 probe[l].process(meterSamples[l][0], meterSamples[l][1], publish ? &data.frame[l] : nullptr);
             for (int p = 0; p < graph::pointCount; ++p)
                 pointProbe[p].process(pointSamples[p][0], pointSamples[p][1], publish ? &data.point[p] : nullptr);
-            if (publish)
+            if (publish) {
+                for (int i=0;i<graph::opCount;++i) data.file[i]=executor.fileObservation(i);
+
                 data.pending.store(true, std::memory_order_release);
+            }
         }
         _mm_setcsr(saved);
-        return publish;
+        return publish || fileChange;
     }
 };
 extern "C"
@@ -66,4 +71,13 @@ Audio *createAudioFramesV2(Data *d)
         std::snprintf(d->error, sizeof d->error, "Exception inconnue");
     }
     return nullptr;
+}
+
+extern "C"
+#ifdef _WIN32
+__declspec(dllexport)
+#endif
+dsp *createFilePreparation()
+{
+    return makeFilePreparation();
 }

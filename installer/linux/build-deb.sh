@@ -27,7 +27,7 @@ install -m644 "$repo/installer/linux/launch.mjs" "$app/"
 install -Dm644 "$repo/desktop/resources/scmixer-256.png" "$stage/usr/share/icons/hicolor/256x256/apps/scmixer.png"
 install -Dm644 "$repo/desktop/resources/fonts/OFL.txt" "$stage/usr/share/doc/scmixer/OFL.txt"
 install -Dm644 "$repo/installer/linux/README.md" "$stage/usr/share/doc/scmixer/README.md"
-cp -R "$repo/engine"/{src,sc,openapi.yaml,package.json,package-lock.json} "$app/engine/"
+cp -R "$repo/engine"/{src,sc,faust,openapi.yaml,package.json,package-lock.json} "$app/engine/"
 bash "$repo/installer/linux/build-vst.sh" "$build/vst-host" "$app/engine/vendor"
 find "$app/engine/sc" -name '*.scx' -delete
 (cd "$app/engine" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
