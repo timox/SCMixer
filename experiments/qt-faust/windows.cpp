@@ -40,6 +40,7 @@ struct Engine
 {
     Deck decks[4];
     StereoProbe meters[6];
+    StereoProbe::LoudnessHistory loudness[6];
     struct Output
     {
         Biquad eq[3] = {shelf(200, .5, false), peak(1000, .7), shelf(8000, .5, true)};
@@ -50,7 +51,7 @@ struct Engine
     void meter(int i, float *l, float *r)
     {
         meters[i].process(l, r, block % 50 ? nullptr : &spectrum[i][block / 50],
-                          block % 75 ? nullptr : &energy[i][block / 75]);
+                          loudness[i], block % 75 ? nullptr : &energy[i][block / 75]);
     }
     void render(int offset, bool buses, bool filters)
     {
