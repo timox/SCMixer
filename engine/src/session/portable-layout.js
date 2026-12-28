@@ -391,10 +391,13 @@ function checkElements(elements, columns, bricks, lanes, panel) {
       const family = control.slice(0, control.lastIndexOf('.'));
       const argument = control.slice(control.lastIndexOf('.') + 1);
       const shapes = render === 'knob' ? knobs : faders;
-      if (!field || !['knob', 'fader'].includes(field.brick) || /^(output\.eq|band)\./.test(control))
+      if (!field || !['knob', 'fader'].includes(field.brick) || /^output\.eq\./.test(control))
         fail('Commande liée : réglage continu absent du modèle : ' + control);
       if (shape && !shapes.includes(shape)) fail('Forme incompatible avec la commande liée.');
-      if (lanes) {
+      if (control === 'band.level') {
+        if (!op || !lanes || !lanes.get(lane).bands?.some((band) => band.id === op))
+          fail('Commande liée : branche absente du couloir choisi.');
+      } else if (lanes) {
         const target = lanes.get(lane).ops.find((step) => step.id === op);
         if (!target || target.family !== family || !Object.hasOwn(target.args ?? {}, argument))
           fail('Commande liée : étape ou argument absent du couloir choisi.');
