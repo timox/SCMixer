@@ -90,7 +90,7 @@ def build_tables(graph, def_controls, points=()):
         width = lane["width"]
         first_input = -1 if i == host_lane else len(inputs)
         if i != host_lane and lane["kind"] == "source":
-            # An audio file is read by SuperCollider: the compiled engine hears a silence.
+            # A file source starts with a zero bus; its Faust reader precedes Input.
             if lane.get("file") is not None:
                 inputs.extend([-1] * width)
             elif len(lane.get("inputs", [])) != width:
@@ -261,5 +261,7 @@ def write_graph_data(graph, def_controls, out, points=()):
     lines.append(array("Port", "ports", [f"{{{l},{w},{f},{str(i).lower()}}}" for l, w, f, i in t["ports"]], "{}"))
     lines.append(array("const char *", "meterIds", [c_string(m) for m in t["meters"]], '""'))
     lines.append("} // namespace graph")
+    lines.insert(2, "namespace graph { inline constexpr int fileCount=" +
+                 str(sum(op["kind"]=="laneFile" for lane in graph["lanes"] for op in lane["ops"])) + "; }")
     (out / "GraphData.h").write_text("\n".join(line for line in lines if line) + "\n", encoding="utf-8")
     return t

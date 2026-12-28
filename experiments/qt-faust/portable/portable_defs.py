@@ -86,9 +86,12 @@ def prepare_faust(project, controls):
         descriptor_path = project / "build/synthdefs" / f"{name}.native.json"
         if descriptor_path.is_file():
             descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
+            environment = descriptor.get("compilerEnvironment", {})
+            if environment not in ({}, {"FAUST_OPT": "FAUST_SIG_NO_NORM"}):
+                raise ValueError("Environnement de compilation Faust natif non admis")
             # Native source is already Faust: do not run the SC-specific rewrites.
             plan.append(dict(name=name, dsp=dsp, ctrl=None, sections=[], count=0,
-                             indices=None, controls=known, descriptor=descriptor))
+                             indices=None, controls=known, descriptor=descriptor, environment=environment))
             continue
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
@@ -133,14 +136,19 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
             run_faust(record, run, [*flags[:-1], ctrl.stem, "-sts", ctrl.name, "-o", ctrl_header], ctrl, cwd=gen)
         descriptor = entry.get("descriptor")
         extra = descriptor.get("compilerOptions", []) if descriptor else []
-        if extra not in ([], ["-ftz", "2"]):
+        if descriptor and descriptor.get("resources"):
+            if extra != ["-double"]:
+                raise ValueError("Le lecteur soundfile exige une ressource double et -double")
+            flags.remove("-single")
+        if extra not in ([], ["-ftz", "2"], ["-double"]):
             raise ValueError("Options de compilation natives non admises")
         run_faust(record, run, [*flags, *extra, *(["-sts"] if native else []), *(["-json"] if descriptor else []),
-                                dsp.name, "-o", header], dsp, cwd=gen)
+                                dsp.name, "-o", header], dsp, cwd=gen, environment=entry.get("environment"))
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
             verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],
-                            {p["id"]: p for p in descriptor["parameters"]})
+                            {p["id"]: p for p in descriptor["parameters"]},
+                            resources=descriptor.get("resources", []), observations=descriptor.get("observations", []))
         if native:
             bound = header.read_text(encoding="utf-8")
             if sections:
@@ -167,15 +175,19 @@ def compile_faust(project, controls, faust, lib, out, *, vectorize=True, record=
                             vectorize=vectorize, record=record)
 
 
-def write_header(names, controls, out):
+def write_header(names, controls, out, defs=()):
     """Dsps.h: one Faust class per SynthDef, a factory and the controls each class really reads."""
-    lines = ["#pragma once", "#include <faust/dsp/dsp.h>", "#include <faust/gui/MapUI.h>", "#include <faust/gui/meta.h>"]
+    lines = ["#pragma once", "#include <faust/dsp/dsp.h>", "#include <faust/gui/MapUI.h>", "#include <faust/gui/Soundfile.h>",
+             "inline Soundfile *defaultsound = nullptr;", "#include <faust/gui/meta.h>"]
     for name in names:
         lines += ["#undef FAUSTCLASS", f'#include "{name}.hpp"']
     lines += ["inline constexpr int defCount=" + str(len(names)) + ";",
               "inline dsp *makeDef(int index)", "{", "    switch (index) {"]
     lines += [f"    case {i}: return new {name}();" for i, name in enumerate(names)]
     lines += ["    default: return nullptr;", "    }", "}"]
+    preparation = next((i for i, definition in enumerate(defs) if definition["name"] == "scmixer.file-preparation"), -1)
+    lines += ["inline dsp *makeFilePreparation() { return " +
+              (f"makeDef({preparation})" if preparation >= 0 else "nullptr") + "; }"]
     for i, used in enumerate(controls):
         lines.append(f"inline constexpr const char *defControls{i}[]=" +
                      "{" + ",".join(json.dumps(c) for c in list(used) + [""]) + "};")
@@ -239,7 +251,7 @@ def compile_dsps(defs, plan, out, faust, lib, *, vectorize=True, record=None, fa
             optimized = re.sub(r"(?<![\w:.])fmaf\(", "mxmix::madd(", original)
             if optimized != original:
                 header.write_text('#include "MixArithmetic.h"\n' + optimized, encoding="utf-8")
-    write_header(names, controls, out)
+    write_header(names, controls, out, defs)
     return controls
 
 

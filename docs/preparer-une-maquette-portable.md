@@ -281,9 +281,7 @@ Deux tableaux donnent leur place aux éléments :
   cases en largeur et en hauteur. Une tranche haute laisse ainsi deux bandes se superposer à côté d’elle.
 - **Écrire une étiquette** : tracez plusieurs cases vides ou utilisez **+ Étiquette**. Vous pouvez changer son texte, sa largeur, sa hauteur et son alignement.
   Dans un panneau, elle accepte les variables. Elle se déplace comme un autre élément.
-- **Ajouter un vumètre** : **+ Vumètre** affiche les niveaux gauche et droit, leurs crêtes et le nombre
-  de dépassements. Choisissez des barres, des segments, des aiguilles ou un affichage numérique des niveaux et crêtes en dBFS. Dans un panneau, il mesure
-  après le traitement, sur chaque tranche. Dans un onglet, vous choisissez le couloir et le moment.
+- **Ajouter un vumètre** : **+ Vumètre** : barres, segments, aiguilles ou affichage numérique des niveaux gauche et droit et de leurs maxima (dBFS). La forme **Crêtes** affiche la crête d’échantillon (dBFS) et l’estimation inter-échantillons (dBTP), déjà fournies par la même sonde, pour les canaux mesurés. La forme **Signal** réutilise aussi les mesures globales de la sonde : RMS (dBFS), maximum des composantes continues absolues des canaux (%) sur 400 ms à 48 kHz, corrélation stéréo et détection de signal invalide depuis la dernière lecture. Un tiret indique une valeur indisponible (notamment la corrélation hors stéréo), −∞ le silence. Le compteur dénombre les lectures dont la crête d’échantillon atteint 0 dBFS, pas le nombre d’échantillons écrêtés ; un clic le remet à zéro. Dans un panneau, le vumètre mesure après le traitement, sur chaque tranche. Dans un onglet, choisissez le couloir et le moment. Plusieurs formes au même point partagent la mesure.
 - **Ajouter une surface X/Y** : **+ Surface X/Y** règle deux commandes en glissant un point, une par axe.
   Les axes acceptent tout potentiomètre ou fader du couloir. Les commandes d’origine restent affichées
   et suivent la surface. **Maj** donne un réglage fin, un double-clic rend les valeurs du modèle.
@@ -292,6 +290,7 @@ Deux tableaux donnent leur place aux éléments :
 ![Une étiquette de trois cases sous les commandes d’un filtre](images/editeur-maquette-etiquette.png)
 
 - **Ajouter un knob ou un fader lié** : **+ Knob lié** et **+ Fader lié** posent une commande dans le tableau. Choisissez son paramètre DSP et sa forme. Dans un panneau, elle suit le traitement de la tranche ; dans un onglet, choisissez le couloir et l'étape exacte, ou la branche (niveau Sec, Traité ou bande issue d’un séparateur). Deux représentations du même réglage partagent sa plage, sa conversion et son écriture ; la commande liée ne crée ni paramètre d'automation, ni entrée MIDI/OSC. Les valeurs évoluent ensemble. Le réglage figé est signalé, sans nouvelle valeur audio. Les nouvelles formes Centre et Repère complètent les formes existantes.
+- **Ajouter un interrupteur lié** : utilise les six formes existantes des interrupteurs sur un paramètre booléen DSP. Dans un onglet, il peut aussi commander Actif/Contourné d’une étape insérée précise. Les commandes originale et liée suivent le même état, y compris le MIDI/OSC et la remise à zéro ; elles ne créent pas un deuxième réglage. Les départs et sourdines qui ne sont pas des arguments DSP restent dans leurs commandes d’origine.
 
 ![Une surface X/Y et trois formes de vumètre dans un panneau](images/editeur-maquette-elements.png)
 

@@ -246,13 +246,13 @@ def valid_element(key, element, widest):
         return set(element) <= {"kind", "lane", "at", "span"} and valid_point(element.get("at", "end"))
     if kind == "meter":
         return (set(element) <= {"kind", "lane", "at", "shape", "span"} and valid_point(element.get("at", "end"))
-                and element.get("shape", "bars") in ("bars", "leds", "needle", "numeric"))
+                and element.get("shape", "bars") in ("bars", "leds", "needle", "numeric", "peak", "signal"))
     if kind == "control":
         return (set(element) <= {"kind", "lane", "op", "control", "render", "shape", "span"}
                 and type(element.get("control")) is str and KEY.fullmatch(element["control"])
-                and element.get("render") in ("knob", "fader")
+                and element.get("render") in ("knob", "fader", "switch")
                 and type(element.get("shape", "classic")) is str
-                and element.get("shape", "classic") in (KNOBS if element["render"] == "knob" else FADERS)
+                and element.get("shape", "slide" if element["render"] == "switch" else "classic") in (KNOBS if element["render"] == "knob" else SWITCHES if element["render"] == "switch" else FADERS)
                 and ("op" not in element or printable(element["op"], 512)))
     return (kind == "pad" and set(element) <= {"kind", "lane", "x", "y", "text", "span"}
             and ("text" not in element or printable(element["text"], 120))
@@ -273,6 +273,11 @@ def check_elements(table, graph, page, panel=None):
     lanes, known = lanes_by_key(graph), families(graph)
     turned = {key for keys in grid_params(graph).values() for key, knob in keys.items() if knob}
     turned |= {f"{family}.{name}" for family, name in (("mix", "volume"), ("output.mix", "mixVolume")) if family in known}
+    switched = {f"{op['family']}.{c['control']}"
+                for lane in graph["lanes"] for op in lane["ops"] if op.get("family") and op["family"] != "output.eq"
+                for c in op.get("controls", []) if c.get("type") == "boolean" and c["control"] in op.get("args", {})}
+    switched |= {f"{op['family']}.active" for lane in graph["lanes"] for op in lane["ops"]
+                 if op.get("inserted") and op.get("family") and op["family"] != "output.eq"}
     for element in table.get("elements", {}).values():
         if "kind" not in element:
             continue
@@ -282,7 +287,19 @@ def check_elements(table, graph, page, panel=None):
         if element["kind"] == "control":
             key = element["control"]
             family, _, argument = key.rpartition(".")
-            if key == "band.level":
+            toggle = element["render"] == "switch"
+            if toggle:
+                if key not in switched:
+                    fail(f"Commande liée : interrupteur absent : {key}")
+                if page:
+                    target = next((op for op in lanes[lane]["ops"] if op.get("id") == element.get("op")), None)
+                    if not target or target.get("family") != family or not (
+                            target.get("inserted") if argument == "active" else argument in target.get("args", {})
+                            and any(c["control"] == argument and c.get("type") == "boolean" for c in target.get("controls", []))):
+                        fail("Commande liée : étape ou interrupteur absent du couloir")
+                elif "op" in element or family != panel or argument == "active":
+                    fail("Le contournement lié désigne une étape exacte dans un onglet")
+            elif key == "band.level":
                 if not page or not any(band.get("id") == element.get("op") and element.get("op")
                                        for band in lanes[lane].get("bands", [])):
                     fail("Commande liée : branche absente du couloir choisi")

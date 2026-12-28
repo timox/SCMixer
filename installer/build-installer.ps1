@@ -155,7 +155,7 @@ try {
     Step 'Service moteur : sources et dépendances de production'
     $engine = Join-Path $root 'engine'
     New-Item -ItemType Directory -Force $engineData | Out-Null
-    foreach ($item in 'src', 'sc', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
+    foreach ($item in 'src', 'sc', 'faust', 'tools', 'package.json', 'package-lock.json', 'engine.cmd', 'openapi.yaml', 'README.md') {
         Copy-Item (Join-Path $engine $item) $engineData -Recurse
     }
     [IO.File]::WriteAllText((Join-Path $engineData 'release.txt'), $Version)

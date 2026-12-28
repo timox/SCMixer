@@ -4,7 +4,7 @@ on:
     inputs:
       library:
         type: string
-        default: ''
+        default: ""
       qualify_sources:
         type: boolean
         default: false
@@ -44,7 +44,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 35
     env:
-      PYTHONUTF8: '1'
+      PYTHONUTF8: "1"
       LIBRARY_MODEL: ${{ inputs.library }}
       VERIFY_AUDIO: ${{ inputs.verify_audio }}
       BENCHMARK_AUDIO: ${{ inputs.benchmark_audio }}
@@ -65,9 +65,36 @@ jobs:
           ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
           path: sc-vst
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.qualify_sources
+        with:
+          repository: Signalsmith-Audio/signalsmith-stretch
+          ref: 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da
+          path: signalsmith-stretch
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.qualify_sources
+        with:
+          repository: Signalsmith-Audio/linear
+          ref: 7bb1c8f36794d6980080ce817c91f8da8fe56a66
+          path: signalsmith-linear
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ableton/link
+          ref: fd3cc12552995f16dd91109b4122fd02d8594f9f
+          path: link-sdk
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: timox/TimoxVasio
+          ref: d2745a05730a3af45c5838c5bcd469fde376ac3a
+          path: timox-link
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       # Le moteur écrit le script sclang des SynthDefs du graphe (engine/tools/portable-sc.mjs).
       - uses: actions/setup-node@v4
         with:
@@ -85,10 +112,10 @@ jobs:
           python experiments/qt-faust/windows.py --generate
       - uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: "6.8.3"
           arch: win64_mingw
           modules: qtwebsockets
-          tools: 'tools_mingw1310'
+          tools: "tools_mingw1310"
           cache: true
       # build.py tourne avec l'interpréteur qui a reçu numpy pour FaustCollision : install-qt-action installe
       # son propre Python, qui remplace pythonLocation.
@@ -99,6 +126,12 @@ jobs:
           $env:PATH = "$env:QT_ROOT_DIR\..\..\Tools\mingw1310_64\bin;$env:PATH"
           $include = Get-Content -Raw win-bench/include.txt
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_graph.py $include
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tools = Get-Content -Raw win-bench/tools.json | ConvertFrom-Json
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/file_codec.py win-bench/file-codec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $codec = Get-Content -Raw win-bench/file-codec/codec.json | ConvertFrom-Json
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_file_player.py $tools.faust $tools.include g++ (Join-Path $codec.root 'bin/sndfile.dll') (Join-Path $codec.root 'include') signalsmith-stretch signalsmith-linear link-sdk timox-link
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_biquads.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

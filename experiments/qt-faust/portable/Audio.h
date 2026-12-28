@@ -1,7 +1,9 @@
 #pragma once
 #include "../Probe.h"
+#include <faust/dsp/dsp.h>
 #include "Routing.h"
 #include "GraphValues.h"
+#include "FileResources.h"
 #include <atomic>
 using Routing = PortRouting;
 // Ports of the model with the channels saved in SCMixer.
@@ -20,7 +22,9 @@ inline Routing defaultRouting()
 struct Data
 {
     graph::Values values;
-    // One probe per lane: the stereo after Mix for a source, the first two channels of a bus or an output.
+    graph::FileResources files;
+    graph::FileObservation file[graph::opCount ? graph::opCount : 1]{};
+    // One probe per lane: the stereo after Mix for a source, the whole bus otherwise.
     StereoProbe::Frame frame[graph::laneCount]{};
     // Probes placed on the way of a lane, in the order of graph::opPoint.
     StereoProbe::Frame point[graph::pointCount ? graph::pointCount : 1]{};
@@ -39,3 +43,5 @@ protected:
     ~Audio() = default;
 };
 using Factory = Audio *(*)(Data *);
+
+using FilePreparationFactory = dsp *(*)();

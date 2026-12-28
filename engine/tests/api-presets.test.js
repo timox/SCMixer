@@ -22,6 +22,7 @@ import { graphConflict, graphWithValues } from '../src/session/portable-values.j
 import { storedSession } from '../src/session/session-lanes.js';
 import { fourStereoSession } from '../src/session/dj-four.js';
 import { emptySession } from '../src/session/session-model.js';
+import { addLaneStep } from '../src/session/lane-steps.js';
 import { defaultSourceProcessing } from '../src/contract/schemas.js';
 
 const EQ = (low) => ({ ...defaultSourceProcessing().eq, low });
@@ -793,6 +794,16 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
           elements: {
             '#1': { text: 'Platine B' },
             '#2': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'numeric' },
+            '#3': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'peak' },
+            '#4': {
+              kind: 'control',
+              lane: 's1',
+              op: sourceLanes[1].ops.find((op) => op.family === 'input').id,
+              control: 'input.dcBlock',
+              render: 'switch',
+              shape: 'lamp',
+            },
+            '#5': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'signal' },
           },
         },
       },
@@ -804,7 +815,8 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
     (element) => element.properties.kind?.const === 'meter',
   );
-  assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements['#2'].shape));
+  for (const key of ['#2', '#3', '#5'])
+    assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements[key].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
     { ...layout.interface, knob: 'dial' },
@@ -1197,12 +1209,34 @@ test('Source fichier : exportée sans entrée physique ni chemin', () => {
   const source = session.sources[0];
   delete source.inputs;
   source.file = { path: '/musique/privé.wav', playing: true, loop: false };
+  const insertLane = session.lanes.find((l) => l.sourceId === session.sources[1].id);
+  const insert = addLaneStep(
+    session,
+    insertLane,
+    {
+      type: 'processing',
+      stage: 'laneFile',
+      after: insertLane.steps.find((s) => s.stage === 'input').id,
+    },
+    24000,
+  );
+
   const { graph } = portableModel({ content: storedSession(session) });
   const lane = graph.lanes.find((l) => l.sourceId === source.id);
   assert.deepEqual(lane.inputs, []);
   assert.deepEqual(lane.file, { loop: false });
   assert.ok(!JSON.stringify(graph).includes('privé'));
   assert.ok(graph.lanes.every((l) => l === lane || !('file' in l)));
+  const fileInsert = graph.lanes.find((l) => l.id === insertLane.id).ops.find((op) => op.id === insert.id);
+  assert.equal(fileInsert.family, 'laneFile');
+  assert.deepEqual(fileInsert.sheet, { scope: 'synthdef', stage: 'mx_laneFile_{width}' });
+  assert.equal(fileInsert.inserted, true);
+  assert.deepEqual(
+    fileInsert.controls.map((c) => c.control),
+    ['replace', 'level'],
+  );
+  assert.equal(fileInsert.controls.find((c) => c.control === 'level').display, 'db');
+  assert.equal(fileInsert.args.loop, 1);
 });
 
 test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {
@@ -1595,12 +1629,22 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   const linkedSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
     (element) => element.properties.kind?.const === 'control',
   );
-  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader']);
+  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader', 'switch']);
   const layout = structuredClone(model.proposal);
   const pages = (layout.interface.pages ??= {});
   const linked = { kind: 'control', lane: 's0', op: dry.id, control: 'band.level', render: 'fader', shape: 'marker' };
+  const effect = lane.ops.find((op) => op.def !== undefined);
+  const active = {
+    kind: 'control',
+    lane: 's0',
+    op: effect.id,
+    control: effect.family + '.active',
+    render: 'switch',
+    shape: 'power',
+  };
+  assert.ok(effect.inserted);
   const page = layout.interface.blocks?.s0?.tab ?? 0;
-  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id } } };
+  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id }, '#3': active } };
   pages[page] = { ...pages[page], selector: ['s0.b0', 's0.b1'] };
   const save = (layout) =>
     h.call('PUT', url + '/layout', {
@@ -1614,6 +1658,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
     invalid.interface.pages['0'].elements['#2'].op = op;
     assert.equal((await save(invalid)).status, 400);
   }
+  const incorrectSwitch = structuredClone(layout);
+  incorrectSwitch.interface.pages['0'].elements['#3'] = { ...active, control: 'band.level', op: dry.id };
+  assert.equal((await save(incorrectSwitch)).status, 400);
   const duplicate = structuredClone(layout);
   duplicate.interface.pages[page].selector = ['s0.b0', 's0.b0'];
   assert.equal((await save(duplicate)).status, 400);

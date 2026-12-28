@@ -1,0 +1,1224 @@
+{
+  "scmixer": "80840a64e2323f5757940a3551039db4a86922a6",
+  "scvst": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollision": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "faust": "2.95.5 Linux libfaust C API",
+  "scsynth": "3.13.0",
+  "cxx": "g++ 14.2 -O2 -std=c++17",
+  "faustOptions": [
+    "-single",
+    "-ftz",
+    "2"
+  ],
+  "compilerEnvironmentOverrides": {
+    "scvst.acid17": {
+      "FAUST_OPT": "FAUST_SIG_NO_NORM"
+    }
+  },
+  "sampleRates": [
+    44100,
+    96000
+  ],
+  "frames": 96000,
+  "blockSize": 64,
+  "scenarios": [
+    "free",
+    "phase-sweep",
+    "macro-joint"
+  ],
+  "diagnostic": {
+    "rule": "ControlDur.faust.ir",
+    "old": "{cdur}",
+    "candidate": "float(sc.blocksize / ma.SR)",
+    "scope": "local translation table only, not merged or admitted"
+  },
+  "inputs": {
+    "44100": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+    "96000": "e9deefd1163fc387b0c16221e59deb5821c5488ce60376fa38b90b56ac38db6a"
+  },
+  "results": [
+    {
+      "id": "scvst.acid01",
+      "source": "examples/direct/Acid - 01 Morsure.scd",
+      "sourceHashes": {
+        "faust": "0220a1f4fb21878ce453fb4cd5b6744c59040709d8447d14d227e8f79fe2239e",
+        "synthDef": "7282529b767dbadc3ceb61cab5f3f285d0aef2d5c1744152ac5c73caa8314814"
+      },
+      "metric": "waveform",
+      "tolerance": 0.034,
+      "candidateSha256": "3874f181d87ba39e8f2ca29cccd54e6d808318c6092b11cf0fecf947ebd71c5f",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "7534e9f21c5cf7d541d91b50a37d32dba5a5d9a7e4610190bd6f98435a2d40a3",
+            "referenceEnergy": 19419.25093996589,
+            "original": {
+              "score": 0.2899411448815302,
+              "pass": false,
+              "faustOutputSha256": "852a16d2c83bfd0847b899ca2bea9a87269110b5ae2be9f932ce7d17683ba9bd",
+              "faustEnergy": 19439.650001408867
+            },
+            "candidate": {
+              "score": 0.00048168903858115486,
+              "pass": true,
+              "faustOutputSha256": "5a3fc4e9b9acce1466bdc86b4d31e66733d8f73f8aa655cee764868b18c6a138",
+              "faustEnergy": 19419.372789791487
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "443c2a9c9f24bebbcbbe6689e096a558aa82edb27576b2f54f77c8c45f2d4b77",
+            "referenceEnergy": 19419.24947915483,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 0.00048158843945897753,
+              "pass": true,
+              "faustOutputSha256": "615d0343a7b73132a8e38055f185baf7e0b9d69b1b19037cd167e26676de9233",
+              "faustEnergy": 19419.39891441347
+            },
+            "candidate": {
+              "score": 0.00048158843945897753,
+              "pass": true,
+              "faustOutputSha256": "615d0343a7b73132a8e38055f185baf7e0b9d69b1b19037cd167e26676de9233",
+              "faustEnergy": 19419.39891441347
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "02ad9e9a086947b6b8fc4b2387c4a322940f9947114923e7679407ae4d104d6b",
+            "referenceEnergy": 21324.91420157932,
+            "scheduleSha256": "c5137b9078c21cbde1c45467f09cb05dbb1fbd9bc767b5005230fc26b79349b8",
+            "original": {
+              "score": 0.5741211961681278,
+              "pass": false,
+              "faustOutputSha256": "d0d89a675a7d950d6ae7c49cd40b1021a763224c9f9084dc846e53fc11fbc436",
+              "faustEnergy": 22271.67490584482
+            },
+            "candidate": {
+              "score": 0.0004912580729257613,
+              "pass": true,
+              "faustOutputSha256": "1819f02e69eb25e5644a606c258685254f2d771d64f4152fcfc56589c32dd17d",
+              "faustEnergy": 21325.02232138625
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "c13aa4c491cf8121bb690a65f565542728690666dc48779deee413b07cc79a12",
+            "referenceEnergy": 17119.96170627685,
+            "original": {
+              "score": 0.34927445112431793,
+              "pass": false,
+              "faustOutputSha256": "be25480bba29b279a1d40efbee36d3cc6a70ba714048799ee8a1d8b5d8bd0ec2",
+              "faustEnergy": 17050.90025137867
+            },
+            "candidate": {
+              "score": 0.0004602864370168924,
+              "pass": true,
+              "faustOutputSha256": "14d945b74581da595e68c9806fcf9b2ca9842a05b6f5e4aa04321e72f24abdc5",
+              "faustEnergy": 17119.78778942942
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "ce9569b72be179638842f1edb108b16ebcd98c1546387f5430dc092c2bb2a4be",
+            "referenceEnergy": 17119.960455595923,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 0.0004693742861365362,
+              "pass": true,
+              "faustOutputSha256": "c61ea606e854b860351125ae15e51f71e089b7eb142dbdbaabe05271fda0ad0b",
+              "faustEnergy": 17119.753599331314
+            },
+            "candidate": {
+              "score": 0.0004693742861365362,
+              "pass": true,
+              "faustOutputSha256": "c61ea606e854b860351125ae15e51f71e089b7eb142dbdbaabe05271fda0ad0b",
+              "faustEnergy": 17119.753599331314
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "4b8104fc779c6fa953f9c5788c2c3c61fa6992378ce3cd43970d30a55d9f6e72",
+            "referenceEnergy": 17512.38511386281,
+            "scheduleSha256": "c5137b9078c21cbde1c45467f09cb05dbb1fbd9bc767b5005230fc26b79349b8",
+            "original": {
+              "score": 0.534942011972746,
+              "pass": false,
+              "faustOutputSha256": "d2762f2a9769934328bd2043c74c8babf61c9671980ffb2d87bd90727f1d6278",
+              "faustEnergy": 18809.46036928194
+            },
+            "candidate": {
+              "score": 0.0006812760623985193,
+              "pass": true,
+              "faustOutputSha256": "8ea2a0acfc2723ee4feceb6249180bd817a026d49072a5e3c446f6352dc8d2aa",
+              "faustEnergy": 17511.788243230687
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "3a71385aafdb8ce2b1ca4f2dba8ace6b18ddcca0717e66ed561d327ee4fb234b"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "7a04c52af2cbc8255976285c39e88b1e866c29986f221835da08166b97554e28"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid03",
+      "source": "examples/direct/Acid - 03 Trance Gate.scd",
+      "sourceHashes": {
+        "faust": "b7dfc36d62238f818165dac8cd4a5b8358149ca7531c117f1596502a60f00333",
+        "synthDef": "ed3b5b36e697bf741dfbae4f5fcbd74e5b8abc3ec753b2b360cef3e7653a2eff"
+      },
+      "metric": "waveform",
+      "tolerance": 0.0003,
+      "candidateSha256": "c5c99087e7041893f26f31d72db5758893118e5ec99c268a83316736e5e2368d",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "4477a6062501d69a6d46ad70b79928ed97a41934355b8c7f14e1ce3f0678c48b",
+            "referenceEnergy": 3405.6974913234617,
+            "original": {
+              "score": 1.1711099867415409,
+              "pass": false,
+              "faustOutputSha256": "1126b42675f0db4892a46ea043793cb23dccc4fde483b8966b4b9690c3d33539",
+              "faustEnergy": 3504.540286963739
+            },
+            "candidate": {
+              "score": 6.277782107521019e-07,
+              "pass": true,
+              "faustOutputSha256": "e41f07524431c0fa7315aa939605c04c067a404d762d03d602f45a34680a8e0c",
+              "faustEnergy": 3405.697453097724
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "4477a6062501d69a6d46ad70b79928ed97a41934355b8c7f14e1ce3f0678c48b",
+            "referenceEnergy": 3405.6974913234617,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 6.277782107521019e-07,
+              "pass": true,
+              "faustOutputSha256": "e41f07524431c0fa7315aa939605c04c067a404d762d03d602f45a34680a8e0c",
+              "faustEnergy": 3405.697453097724
+            },
+            "candidate": {
+              "score": 6.277782107521019e-07,
+              "pass": true,
+              "faustOutputSha256": "e41f07524431c0fa7315aa939605c04c067a404d762d03d602f45a34680a8e0c",
+              "faustEnergy": 3405.697453097724
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "3254dc2188f78a3d0eda121ac2b33a4ba8cd13e5b75d5913923aa6d7fbd3e10b",
+            "referenceEnergy": 4770.634256739271,
+            "scheduleSha256": "50457fe1c51c25d82ac126d7ff21f73e14d30c1351be2cf99633a4dbec41e9dc",
+            "original": {
+              "score": 0.8112103952034687,
+              "pass": false,
+              "faustOutputSha256": "a148f62b09438c45d1e1dbc360598c5827d3d1df0e4d4332771e4266c62c78f8",
+              "faustEnergy": 4867.102658260141
+            },
+            "candidate": {
+              "score": 7.070067119917162e-07,
+              "pass": true,
+              "faustOutputSha256": "8eb26a333561836d946d9d34d216561cc8eda466ed0369fdece23a39b2cc4546",
+              "faustEnergy": 4770.635269181565
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "f12b40db55d48a6608b09cc9ed89c6db21e6cb1ddac08c245aaee3354049d604",
+            "referenceEnergy": 2724.8749721886143,
+            "original": {
+              "score": 1.1812402895096605,
+              "pass": false,
+              "faustOutputSha256": "ed1c72096aa3bc19ea2b44383dbf99826ffbc6dc824fcf943129a2def8db282b",
+              "faustEnergy": 2802.8797933220567
+            },
+            "candidate": {
+              "score": 6.315544110397028e-07,
+              "pass": true,
+              "faustOutputSha256": "d012a8d72151a0ae5e3cb6f2bb6e58fa73893d205e6a16279802756e92d5db6f",
+              "faustEnergy": 2724.8752606890175
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "f12b40db55d48a6608b09cc9ed89c6db21e6cb1ddac08c245aaee3354049d604",
+            "referenceEnergy": 2724.8749721886143,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 6.315544110397028e-07,
+              "pass": true,
+              "faustOutputSha256": "d012a8d72151a0ae5e3cb6f2bb6e58fa73893d205e6a16279802756e92d5db6f",
+              "faustEnergy": 2724.8752606890175
+            },
+            "candidate": {
+              "score": 6.315544110397028e-07,
+              "pass": true,
+              "faustOutputSha256": "d012a8d72151a0ae5e3cb6f2bb6e58fa73893d205e6a16279802756e92d5db6f",
+              "faustEnergy": 2724.8752606890175
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "3338adaf3c762eece4038ef8e0b6c27fc01286820d1370f39ec559836c95540a",
+            "referenceEnergy": 3712.090358374054,
+            "scheduleSha256": "50457fe1c51c25d82ac126d7ff21f73e14d30c1351be2cf99633a4dbec41e9dc",
+            "original": {
+              "score": 0.9917364969067889,
+              "pass": false,
+              "faustOutputSha256": "a16ea06564fbf2caea219db9e6b651c5a1187b4f7afa7003bdc98757d7d87643",
+              "faustEnergy": 4004.8318959608896
+            },
+            "candidate": {
+              "score": 6.907537794000179e-07,
+              "pass": true,
+              "faustOutputSha256": "586daed200db4d1ad6b85000e81336ee19c5038bcf70ee72975a08be3a0c5c0b",
+              "faustEnergy": 3712.090837709219
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "f24bd034280c8c8b30ae37a48126b0edd3c72680c4dd7b35e502199557440a99"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "c814969708c3221e851319468b16135fe50924c4c12632c7237525492dd7030e"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid04",
+      "source": "examples/direct/Acid - 04 Repli.scd",
+      "sourceHashes": {
+        "faust": "691da4e3a4ff69f7c340395b9e2eaea5d954890e2b861c59f8395e56a35dd124",
+        "synthDef": "089925785b7e65eb17a93d27dc2cac2e71e82f87f0476444a2aba82a87aaaeac"
+      },
+      "metric": "waveform",
+      "tolerance": 0.034,
+      "candidateSha256": "0344267eedfc4f1c3c2bc4b46ff9e542d805a257afe9d9795351238b8f1dcab0",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "c699297a8e507e6bed490521f90e91d8bb87301660ce8bfd1aed02182b5944ab",
+            "referenceEnergy": 10466.516259489745,
+            "original": {
+              "score": 1.2741715841083872,
+              "pass": false,
+              "faustOutputSha256": "c97ca97ff63f9b3cf5a80fd81c6e5e6a3d9316b71ff4173020abc5a97deaf997",
+              "faustEnergy": 10467.840668335479
+            },
+            "candidate": {
+              "score": 0.00026554613852101635,
+              "pass": true,
+              "faustOutputSha256": "74d4f5e0f2f78365c52fd7ce1ce09d7e883971abe31c9d3c0f5a06c169347b1a",
+              "faustEnergy": 10466.531933672362
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "d62c81c24a2bf904568175116b5506e3a7621dc01782de68ad0b7df49009c869",
+            "referenceEnergy": 10466.516110364204,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 0.0002655307836923032,
+              "pass": true,
+              "faustOutputSha256": "a9e440a42ecea7086f0b39b5a47bf6df62f8870cc9d5e0a1601a23335b0720fc",
+              "faustEnergy": 10466.531359808549
+            },
+            "candidate": {
+              "score": 0.0002655307836923032,
+              "pass": true,
+              "faustOutputSha256": "a9e440a42ecea7086f0b39b5a47bf6df62f8870cc9d5e0a1601a23335b0720fc",
+              "faustEnergy": 10466.531359808549
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "700dfeaf7197dcf7848a7e16d4d6d921c3139c8a4c23e2625910c3caa725bdf8",
+            "referenceEnergy": 13499.972157944127,
+            "scheduleSha256": "37644ca5a7aa3bb18ebc2d067e406716dcc23b54e676f4c675861cfad9e8a1ef",
+            "original": {
+              "score": 0.9805802222833352,
+              "pass": false,
+              "faustOutputSha256": "6869f60091b4a686cb71a9064816a2816f527d135360adffff728792a8f40cff",
+              "faustEnergy": 12975.236473067718
+            },
+            "candidate": {
+              "score": 0.00023456131654747044,
+              "pass": true,
+              "faustOutputSha256": "87d78131eb63baa7451a34de8a87f74eb3f6ebbf7cfbd058b946ed721ee737ba",
+              "faustEnergy": 13499.995404960431
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "f2bc949a4a629a063062e3c5ed04a183765fbdd7399d30913c8c47e194b6db3e",
+            "referenceEnergy": 8873.235943068057,
+            "original": {
+              "score": 1.1907463347094416,
+              "pass": false,
+              "faustOutputSha256": "dd68e690e1e79c18e4fd86e6657e5a2e33c359c4917d0506056b009ff091da4c",
+              "faustEnergy": 8809.86215535918
+            },
+            "candidate": {
+              "score": 6.811555441827138e-05,
+              "pass": true,
+              "faustOutputSha256": "aa996c87aa0985cb12a01baef0fcec674e5b03df8360c379b9607bb622a3d701",
+              "faustEnergy": 8873.239423278334
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "6783817c7be3d2f9da00ea12f2b5cbc76c56c3fdbaaa30625deb28c902b27940",
+            "referenceEnergy": 8873.23608520423,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 6.811582514574594e-05,
+              "pass": true,
+              "faustOutputSha256": "b2ee68ffbdda28e6e013cc73d3a2c16fdca569e0f6d80ede7184d584ace56267",
+              "faustEnergy": 8873.239604517625
+            },
+            "candidate": {
+              "score": 6.811582514574594e-05,
+              "pass": true,
+              "faustOutputSha256": "b2ee68ffbdda28e6e013cc73d3a2c16fdca569e0f6d80ede7184d584ace56267",
+              "faustEnergy": 8873.239604517625
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "4f78d5b496e2a809e33415c9e3a6cba8eada3502b256a0c4ecf7cc4ee0bccd47",
+            "referenceEnergy": 11046.030403343046,
+            "scheduleSha256": "37644ca5a7aa3bb18ebc2d067e406716dcc23b54e676f4c675861cfad9e8a1ef",
+            "original": {
+              "score": 0.9370320407560603,
+              "pass": false,
+              "faustOutputSha256": "514c5493c5f995656bc033d305b6686f947c55bfcdd43eafd9c9c367dd3cb904",
+              "faustEnergy": 10594.885760290628
+            },
+            "candidate": {
+              "score": 7.882016676632369e-05,
+              "pass": true,
+              "faustOutputSha256": "ecb7b71e6a4236abeac7923a7d08711cee034eccb155861a0eae1391dd56e206",
+              "faustEnergy": 11046.04276145931
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "0ee3e1edc71d0727d8d942dcdc6475ecb459b9716df9da9e14d19a8c0cb37cbd"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "dc5a8c00bddb10a540ae1a6ac9d1073b31c26478e440e362d6b63d74ff6a95e9"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid05",
+      "source": "examples/direct/Acid - 05 Dub acide.scd",
+      "sourceHashes": {
+        "faust": "a0cda86bfc95b1dbdc3b4c0a13b9cc752bc112adbb647f5239eb6a052af28911",
+        "synthDef": "c79a75746ba1b95003e61d0d28c02869fab5bfe432c43c3d25d08e6062556371"
+      },
+      "metric": "waveform",
+      "tolerance": 0.034,
+      "candidateSha256": "cfbc236da9b695b689bf9b79efdbb00a26e55cd8b74c176fc189576e0172f422",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "78f9f0f35dcc1a3e5ca30c278dafdee4f8eb2875e31f5539c66381328b22c309",
+            "referenceEnergy": 6392.845874152052,
+            "original": {
+              "score": 0.10092756788147748,
+              "pass": false,
+              "faustOutputSha256": "1f6f537f95feaa8d0474a7a5824605ee5ead6957fd2f6c4cd4d0b9a8cd6cf724",
+              "faustEnergy": 6396.530517989655
+            },
+            "candidate": {
+              "score": 2.9121474171090113e-05,
+              "pass": true,
+              "faustOutputSha256": "b5b11cb1dbf25355509e767fb60fa5bff0bed9444987afbc55b4e4ddf74d8ff8",
+              "faustEnergy": 6392.848832062842
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "5a8dc5baffc5a37db1005119fee6bf6ab2ecaebdb97a4ad8819072570b62738a",
+            "referenceEnergy": 6392.845878232927,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 2.9103110189721485e-05,
+              "pass": true,
+              "faustOutputSha256": "d93b91beaf8452c0415edbdb87a836142d1981d292428bf289eaee5b57952d58",
+              "faustEnergy": 6392.847228746124
+            },
+            "candidate": {
+              "score": 2.9103110189721485e-05,
+              "pass": true,
+              "faustOutputSha256": "d93b91beaf8452c0415edbdb87a836142d1981d292428bf289eaee5b57952d58",
+              "faustEnergy": 6392.847228746124
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "60033c94fced7bf23a46ebb103016a655be8bbb79bab8798538f32dee27f4707",
+            "referenceEnergy": 7863.403633553098,
+            "scheduleSha256": "6b9c76e24b0b0218bc6b6270377b260949288cd8f833487665a498dcdc89377a",
+            "original": {
+              "score": 0.5523779041975021,
+              "pass": false,
+              "faustOutputSha256": "5738af3434bcc234adc9674ce0b066885f91acc038c081ee16c59e39d81abf93",
+              "faustEnergy": 7820.511680493184
+            },
+            "candidate": {
+              "score": 0.004322235926496118,
+              "pass": true,
+              "faustOutputSha256": "41c6c509106a0a624d9cadf5ea8e83d332392d59b9c647c35cc42190765c976b",
+              "faustEnergy": 7863.271483570989
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "c05a7fa707cbb56903173cc8a1fca9bd87fc08ca76cd68b17d3c63481d136f77",
+            "referenceEnergy": 4289.8227613459,
+            "original": {
+              "score": 0.08549983694358758,
+              "pass": false,
+              "faustOutputSha256": "0d2e7b65533cc64c8ac900d8094baac9594e48bbbf6b341e7e83089088311ebc",
+              "faustEnergy": 4266.925275293641
+            },
+            "candidate": {
+              "score": 4.7950191578707664e-05,
+              "pass": true,
+              "faustOutputSha256": "85de07f63c4ff1fbeab3c5424c299701ae5465bb32f663dfa9fe25f07e6d599b",
+              "faustEnergy": 4289.822027287128
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "a180d729233502a558f5690a96f8829c3d0c5227a82897305ed30a551277edce",
+            "referenceEnergy": 4289.822763809812,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 4.789623063078316e-05,
+              "pass": true,
+              "faustOutputSha256": "360011de92e32e01ebbf50856668a52cd2d613e126c3632f6c9959b31f2cfcaa",
+              "faustEnergy": 4289.823610160675
+            },
+            "candidate": {
+              "score": 4.789623063078316e-05,
+              "pass": true,
+              "faustOutputSha256": "360011de92e32e01ebbf50856668a52cd2d613e126c3632f6c9959b31f2cfcaa",
+              "faustEnergy": 4289.823610160675
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "62a939dba2b0d571b1c8537d5b0605e464a79c5ea9a3eacae43b96af9798bd19",
+            "referenceEnergy": 3096.2830889357156,
+            "scheduleSha256": "6b9c76e24b0b0218bc6b6270377b260949288cd8f833487665a498dcdc89377a",
+            "original": {
+              "score": 0.6823218836415932,
+              "pass": false,
+              "faustOutputSha256": "cf2b88049cc39a4f9299d6121bf587ddf10c045c526612dd1f464b1fd8d7cf3e",
+              "faustEnergy": 3121.0183110685794
+            },
+            "candidate": {
+              "score": 0.008084763687607265,
+              "pass": true,
+              "faustOutputSha256": "d7d106c69c4afbf9af47067e5a32095c3f2593713cf3f014b43ec3cb0bbaa512",
+              "faustEnergy": 3095.651166384802
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "4d981b6a89617e7a399a488fdddeb6e71d74cb4a182c48db1db13d7abb5e9e23"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "a8ab7e26d03307cd0827269de035b1b065fadaef1208dbe790ed0d04f5fbc988"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid11",
+      "source": "examples/direct/Acid - 11 Squelch.scd",
+      "sourceHashes": {
+        "faust": "1b1f5837313f3326198808d82766bc9c21bebc22ffc06f0d778869822f3cfc12",
+        "synthDef": "7b2e5fd282e30a80f80b0bc935afbe99385cb0181e3656bb033cc99def09d4d3"
+      },
+      "metric": "waveform",
+      "tolerance": 0.02,
+      "candidateSha256": "c0c859aa474ce38517154cb912d6c1a6f474bc0c771ca1efdaa7952d924b3727",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "647c11aaee075d7cb7367b9662a2eba2199e4c6aa2317b9cffd00b8ca5617ca8",
+            "referenceEnergy": 12795.6560412823,
+            "original": {
+              "score": 0.8422934277209891,
+              "pass": false,
+              "faustOutputSha256": "166c4c22b5a0f15d534b93fa9230484bf343eda9d1a1ecdfd911654ab4e7b69d",
+              "faustEnergy": 12771.70035513827
+            },
+            "candidate": {
+              "score": 0.00026569638755895986,
+              "pass": true,
+              "faustOutputSha256": "ae13e9537a3452bb56bc8812e572648b91d7f37fb2a8f87789832be9504802dc",
+              "faustEnergy": 12795.651684531273
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "141205d9eeecc6593264e16fd816c492e63f24327c1fedb1b124d14b997bbe6f",
+            "referenceEnergy": 12795.655908671546,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 0.00026545455548101826,
+              "pass": true,
+              "faustOutputSha256": "bf0c26bc2ffc3e8222651d9a3d207c0d9c01768af79eea869070b4d43d170e65",
+              "faustEnergy": 12795.653669143067
+            },
+            "candidate": {
+              "score": 0.00026545455548101826,
+              "pass": true,
+              "faustOutputSha256": "bf0c26bc2ffc3e8222651d9a3d207c0d9c01768af79eea869070b4d43d170e65",
+              "faustEnergy": 12795.653669143067
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "638dc67c73768bc3b53cbe132366c77e80a29ce9fae63d1f78d1b2ef73f20537",
+            "referenceEnergy": 18319.4253438875,
+            "scheduleSha256": "115a97e5257ba50e07a3dc3d847bf158dd4969518912ff48b0c10d720fd6b956",
+            "original": {
+              "score": 0.9961868546126013,
+              "pass": false,
+              "faustOutputSha256": "b039145d27d2ed63b8a9a6485f6a039fe2ff09138e517057d69701fa86747fc4",
+              "faustEnergy": 18602.015448836002
+            },
+            "candidate": {
+              "score": 0.004957655638743783,
+              "pass": true,
+              "faustOutputSha256": "8fd331596a6bc0a7bbe1d45a8376688eb4014b20f0c7a86ae8d609d51360a1d0",
+              "faustEnergy": 18301.11514930128
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "6d54ffbfc31839bfe312f26e9eb130938feaeea916e9678c4dd4d613a8250150",
+            "referenceEnergy": 10447.932921486208,
+            "original": {
+              "score": 0.9410540789935156,
+              "pass": false,
+              "faustOutputSha256": "4467d1aa44c8ff3302e86cae8e8c6292a759332a9734cd1faed3c93ea8c1b279",
+              "faustEnergy": 10654.38962534214
+            },
+            "candidate": {
+              "score": 0.00024188427466407392,
+              "pass": true,
+              "faustOutputSha256": "58152c157df15fbeb9b186889d5b6dcaee4fbe51e2585969d7aed3d58878cff0",
+              "faustEnergy": 10447.924186548289
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "6f15010f8024b3f7facbae6952d3859107df91a8ad4cf0fb018ce3f83bd894a0",
+            "referenceEnergy": 10447.93258216629,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 0.00024173253730286475,
+              "pass": true,
+              "faustOutputSha256": "774c11d3450a06097061ebac85b96e99f4420010dff19e88df98081b5899e55b",
+              "faustEnergy": 10447.924154032653
+            },
+            "candidate": {
+              "score": 0.00024173253730286475,
+              "pass": true,
+              "faustOutputSha256": "774c11d3450a06097061ebac85b96e99f4420010dff19e88df98081b5899e55b",
+              "faustEnergy": 10447.924154032653
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "76a01681177e23da78e8b6d3a0143102bca9647c0815dd166d8a2c9fc130d3c3",
+            "referenceEnergy": 14195.998612985339,
+            "scheduleSha256": "115a97e5257ba50e07a3dc3d847bf158dd4969518912ff48b0c10d720fd6b956",
+            "original": {
+              "score": 1.0674142277425942,
+              "pass": false,
+              "faustOutputSha256": "b22d0aede3d545d33ee96e454ff370b73a58051bfdce6e9c9efb080557f580ac",
+              "faustEnergy": 14761.507685835271
+            },
+            "candidate": {
+              "score": 0.0035693510932943776,
+              "pass": true,
+              "faustOutputSha256": "f9ade6860937f72cc6915d9193bd88894e83f1cd9bd80e217de117c7a89394bb",
+              "faustEnergy": 14188.964240730624
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "86ea731afab1b292f33a7539320790a9c09035d02cee026fedc718f851aa1bb2"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "9b2b7018de7d8a17cce4282b1d0dfadc0ef7e1fa7718e5faba0496cffd769bf0"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid13",
+      "source": "examples/direct/Acid - 13 Corde.scd",
+      "sourceHashes": {
+        "faust": "ba579fe891d0ffb62614678992372195f434dd0e09552c4e4e9a3dd1d12d045d",
+        "synthDef": "2c2ed48a799e2ff40115246689a355864fffe89f45871794d55ac178914c4370"
+      },
+      "metric": "waveform",
+      "tolerance": 0.0003,
+      "candidateSha256": "ffffc45d59157daa0d4c827ac8b95d8239329afb1e055a0af3ea6ed0b6233a92",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "59813f60aae83a9d4080cd8f9b13aebbb1279e7a929f8a0dca2248e41d84dd57",
+            "referenceEnergy": 4995.151030494754,
+            "original": {
+              "score": 1.3479085839199603,
+              "pass": false,
+              "faustOutputSha256": "d84434abf5d01850d0f6fd589c384921568f321ffa8f1726f1b1659ec530d1cf",
+              "faustEnergy": 4419.1085878911945
+            },
+            "candidate": {
+              "score": 3.75937139865143e-05,
+              "pass": true,
+              "faustOutputSha256": "a19774625023bd06f23832816712c83dfe1c9e069f104100602dcb470ad3e183",
+              "faustEnergy": 4995.141776155789
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "59813f60aae83a9d4080cd8f9b13aebbb1279e7a929f8a0dca2248e41d84dd57",
+            "referenceEnergy": 4995.151030494754,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 3.75937139865143e-05,
+              "pass": true,
+              "faustOutputSha256": "a19774625023bd06f23832816712c83dfe1c9e069f104100602dcb470ad3e183",
+              "faustEnergy": 4995.141776155789
+            },
+            "candidate": {
+              "score": 3.75937139865143e-05,
+              "pass": true,
+              "faustOutputSha256": "a19774625023bd06f23832816712c83dfe1c9e069f104100602dcb470ad3e183",
+              "faustEnergy": 4995.141776155789
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "f28776e7a393e185b6e662a8aa10e4b8613eb030cf99cac2261850ce74d36eda",
+            "referenceEnergy": 7487.259991043587,
+            "scheduleSha256": "66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9",
+            "original": {
+              "score": 1.4228651464384308,
+              "pass": false,
+              "faustOutputSha256": "a261776553b51b1fb0117a2a942e55fe11b21d1f18593d417e2d0dfd95ead18a",
+              "faustEnergy": 8663.737390589673
+            },
+            "candidate": {
+              "score": 0.00048243260378476224,
+              "pass": false,
+              "faustOutputSha256": "13ba82bcaeaf683afdb94bec403259e0421a689d3e5eec919907e522f4911a10",
+              "faustEnergy": 7487.239697127057
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "ddaece2e9d849519c2ea67901c0aa30397f649deff9589537cfed5869429c840",
+            "referenceEnergy": 4031.9650889542927,
+            "original": {
+              "score": 1.440901901245156,
+              "pass": false,
+              "faustOutputSha256": "1b372e801f93dcd5c35273f2eb0bfbf9744b112f083ce5655ccf5ad71f4c7afe",
+              "faustEnergy": 7230.408120470831
+            },
+            "candidate": {
+              "score": 1.287436753979989e-05,
+              "pass": true,
+              "faustOutputSha256": "c18715c66114a13fcc8a9457388b6dcfbf39dccc586f5714642a00fafc45f574",
+              "faustEnergy": 4031.960726022274
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "ddaece2e9d849519c2ea67901c0aa30397f649deff9589537cfed5869429c840",
+            "referenceEnergy": 4031.9650889542927,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 1.287436753979989e-05,
+              "pass": true,
+              "faustOutputSha256": "c18715c66114a13fcc8a9457388b6dcfbf39dccc586f5714642a00fafc45f574",
+              "faustEnergy": 4031.960726022274
+            },
+            "candidate": {
+              "score": 1.287436753979989e-05,
+              "pass": true,
+              "faustOutputSha256": "c18715c66114a13fcc8a9457388b6dcfbf39dccc586f5714642a00fafc45f574",
+              "faustEnergy": 4031.960726022274
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "bbb6dfef3d79678e03535643b598f1b3866f74cd865cea521e972cdda4f7bd33",
+            "referenceEnergy": 6488.1829436724265,
+            "scheduleSha256": "66cc065046e33f74539597dbd836e6582894a92897c786a4b3bcc2a25368e7b9",
+            "original": {
+              "score": 1.37450331696843,
+              "pass": false,
+              "faustOutputSha256": "a7049ff197e8aa5a563d075e5141388542d7fc0b8c8aeb129b4ef0462abd1a55",
+              "faustEnergy": 9065.983539057772
+            },
+            "candidate": {
+              "score": 0.0007333906669892501,
+              "pass": false,
+              "faustOutputSha256": "6168292e1bc2158c7ab2d731b1830668baafc7a78c6da4fb96dbda2f3c9f8f8b",
+              "faustEnergy": 6488.2787010750335
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "3cc4c43ce82665bca3d9e7a4207ed0fec131b334792b25853de491f55c2fc639"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "56d7c6e6ccf98510bc97ebff2be330cfaf3565e46b6ec8473ac876e982d431b5"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid14",
+      "source": "examples/direct/Acid - 14 Metal.scd",
+      "sourceHashes": {
+        "faust": "77b62ed6f7f33c0a1d235a38d68b80414715aa4b6f102b26056ab936248530a2",
+        "synthDef": "afe23878704243d4b757fbdf6c60a5dda3cc9c418fd802e52becd8dfdafba219"
+      },
+      "metric": "waveform",
+      "tolerance": 0.005,
+      "candidateSha256": "b25c016e099f9ff6fbc7b92a7f758fcc9f01e9f7bb65d7ba98076baa40841a00",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "2805bafb81dabec54eda0d63cf59fbd20122b8e3d34ad04c43478807ef90386e",
+            "referenceEnergy": 2065.146280117724,
+            "original": {
+              "score": 1.3397471350342947,
+              "pass": false,
+              "faustOutputSha256": "f9680df74b2155a42513a3289669e62613959808bee23c4da5fb93a7857d74f3",
+              "faustEnergy": 1960.0198505060916
+            },
+            "candidate": {
+              "score": 0.0012476923680801208,
+              "pass": true,
+              "faustOutputSha256": "361ea2e46ca58e5c4dc987d3ef8838470459c0593ee0ada331125d9274033add",
+              "faustEnergy": 2065.330701962768
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "ac136e3df7fcf1d6ce3244766dd56a801bd3cbaca51efbfe75616699abd66123",
+            "referenceEnergy": 2065.149716317495,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 0.0012482525185847273,
+              "pass": true,
+              "faustOutputSha256": "885d99883ea6eb196e65ce115a18d6fddbefc62638cec3cbabf6c6cf8c5ff333",
+              "faustEnergy": 2065.347419236179
+            },
+            "candidate": {
+              "score": 0.0012482525185847273,
+              "pass": true,
+              "faustOutputSha256": "885d99883ea6eb196e65ce115a18d6fddbefc62638cec3cbabf6c6cf8c5ff333",
+              "faustEnergy": 2065.347419236179
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "3ebae0a85fc189adabd4d4bb67c35198f9675513e45ea081884ab1931588760e",
+            "referenceEnergy": 3364.8404864678337,
+            "scheduleSha256": "e157646c229b10ce77c64d978920d3949e7c8a57ebc65bcb0451edc96500de1f",
+            "original": {
+              "score": 1.5583923981282681,
+              "pass": false,
+              "faustOutputSha256": "cd573cce1e6e400f4dca475b2b4029bfe14f90676c943fcea512328055cf918e",
+              "faustEnergy": 4333.9370698450675
+            },
+            "candidate": {
+              "score": 0.0010363057799142965,
+              "pass": true,
+              "faustOutputSha256": "7e5b5542369932e72629c91ecc93d0b14d0c875136d150450f9aa4c257d6bf99",
+              "faustEnergy": 3365.120800705765
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "edc5ec99ffd75bf39e1a2490adf4037eb47c9056d224940942f6c27c28dab6ee",
+            "referenceEnergy": 3455.099312332305,
+            "original": {
+              "score": 1.0947516378124895,
+              "pass": false,
+              "faustOutputSha256": "dbad9f74b4ef7ad3b7fc16017685640b3578b1049069e2a7c074bba2c8d82c06",
+              "faustEnergy": 6583.199203574235
+            },
+            "candidate": {
+              "score": 0.0013399050183544414,
+              "pass": true,
+              "faustOutputSha256": "6e6520d3415c8bc468bba98135e6993342348fc272d54e9f4e04ac22c4e0d4f6",
+              "faustEnergy": 3455.543995287203
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "909e6b26ea6a169ab155c0020a9941a7c9bf8d7251f156ba16e86d533544deed",
+            "referenceEnergy": 3455.095703773628,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 0.0013434796784665588,
+              "pass": true,
+              "faustOutputSha256": "d549bcb55c39b1a7d9f93f0ba90fa0a3aaecec67d4e925cc4d5cb3484ca4c1e2",
+              "faustEnergy": 3455.6076793019574
+            },
+            "candidate": {
+              "score": 0.0013434796784665588,
+              "pass": true,
+              "faustOutputSha256": "d549bcb55c39b1a7d9f93f0ba90fa0a3aaecec67d4e925cc4d5cb3484ca4c1e2",
+              "faustEnergy": 3455.6076793019574
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "289427aeba81a2fbbeda257db34637218e7aaaa002d3ce5315d44163d939a7b0",
+            "referenceEnergy": 8290.968225264276,
+            "scheduleSha256": "e157646c229b10ce77c64d978920d3949e7c8a57ebc65bcb0451edc96500de1f",
+            "original": {
+              "score": 1.1169385064034483,
+              "pass": false,
+              "faustOutputSha256": "4aadb6e9785b4be3b94c8145a357f53878fac08432389c207f56cc9c3172788a",
+              "faustEnergy": 13784.179310066853
+            },
+            "candidate": {
+              "score": 0.0024257776176533122,
+              "pass": true,
+              "faustOutputSha256": "d57254ea86ba95205289df9809d080507ce843e04a0a27dff153ac051ed08836",
+              "faustEnergy": 8290.839291960849
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "5f6a4811c693fb7d6fd1b0865c2137a35d3fabfca5539928e50d1cd029eeaf42"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "77ef31ba846797e208957de37d90e9f06d5c48613555c69edd69120366183bf3"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid17",
+      "source": "examples/direct/Acid - 17 Pixels.scd",
+      "sourceHashes": {
+        "faust": "ae64dc8372903dc41c45e0b9e142dd1736c98d23beccf19d892254d8ab033134",
+        "synthDef": "f81e065f8390a614583d2237d4c92719d485855d6a0bc62c986f6697ad7f4743"
+      },
+      "metric": "waveform",
+      "tolerance": 0.0003,
+      "candidateSha256": "c47f7859a9423da19672fec828685f4983fbd1b15701acd9d2270c6c91f6d4f5",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "7d9b4adbf5fc621e77e998f6dc1dd6ae4ba932df040b5b3546dac74577d6cfa6",
+            "referenceEnergy": 17737.790672891577,
+            "original": {
+              "score": 0.27705140886561186,
+              "pass": false,
+              "faustOutputSha256": "e763b94904a9b2645eafb7261541e572688597567dbd42ceecd292efbd58ce4c",
+              "faustEnergy": 17737.31343218025
+            },
+            "candidate": {
+              "score": 2.1221355342607625e-07,
+              "pass": true,
+              "faustOutputSha256": "6809789bb8aa8e93904e8cc6950956c2fe21115e8c35b7fbbb4e7238105a1e49",
+              "faustEnergy": 17737.790809694656
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "72594c721588e3049169b45bb9e112bbef8deee5a24aea966d42994436eb4827",
+            "referenceEnergy": 17737.44495011942,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 2.1168815363938333e-07,
+              "pass": true,
+              "faustOutputSha256": "7229243ef80c7990204a26de1a2dc4cde10f0166e19a5ee2ae8305735546f8cf",
+              "faustEnergy": 17737.445114677386
+            },
+            "candidate": {
+              "score": 2.1168815363938333e-07,
+              "pass": true,
+              "faustOutputSha256": "7229243ef80c7990204a26de1a2dc4cde10f0166e19a5ee2ae8305735546f8cf",
+              "faustEnergy": 17737.445114677386
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "0d178dbb8cef2499bf12d3d40f7a6e46930ba7d66eb53558b4a1bde0d8f41587",
+            "referenceEnergy": 20310.7112257652,
+            "scheduleSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d",
+            "original": {
+              "score": 0.28490275948705956,
+              "pass": false,
+              "faustOutputSha256": "d9ab2de1afc14ba97b5d66969f23074bf1e8d0db1ac9d130050eb801c60f69cc",
+              "faustEnergy": 20300.307268817814
+            },
+            "candidate": {
+              "score": 2.8699799133499346e-07,
+              "pass": true,
+              "faustOutputSha256": "f94f09e89b3da95aa2f5494acbdddfd9a9ae519286e62bd2a15ec4f83efa7ec8",
+              "faustEnergy": 20310.713443787256
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "a7da50dea8eb750e90e54d5e8e77c997a56a0a34a80614651552ef42285095d5",
+            "referenceEnergy": 14140.311996441294,
+            "original": {
+              "score": 0.2890178212359383,
+              "pass": false,
+              "faustOutputSha256": "a602b5fbba8ee76e600097b98482d331f378ee525575e85ed528129ef76d9fa6",
+              "faustEnergy": 14094.40592202968
+            },
+            "candidate": {
+              "score": 2.1043433562308515e-07,
+              "pass": true,
+              "faustOutputSha256": "7269156b24629963078dcafd7a038f5de5cfc29c5cb7d49404e3c2b2ed898d44",
+              "faustEnergy": 14140.312032828882
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "df51970f6a863afe57abc858633815e9d12ed5bbb3b716dd88590e39301aa544",
+            "referenceEnergy": 14140.230821439243,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 2.1259211543096747e-07,
+              "pass": true,
+              "faustOutputSha256": "6a9f96144e62a29be9e721f5e99225277e5bc221a57e0cfbbcd9b1bbc1f9d4be",
+              "faustEnergy": 14140.230846174572
+            },
+            "candidate": {
+              "score": 2.1259211543096747e-07,
+              "pass": true,
+              "faustOutputSha256": "6a9f96144e62a29be9e721f5e99225277e5bc221a57e0cfbbcd9b1bbc1f9d4be",
+              "faustEnergy": 14140.230846174572
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "a1c2c5d50aba8c20df71460700ac606ace3120d6c1ee182f70335b10b4b0c0b4",
+            "referenceEnergy": 16008.521809496118,
+            "scheduleSha256": "7ca48e2a638e511e0ddc7829ac07751a119248fb4475c9ede9b69cb95cbbd91d",
+            "original": {
+              "score": 0.29908712968735934,
+              "pass": false,
+              "faustOutputSha256": "c4f4605520452c068a50290bd8f88238bf6c889f31ca4248d8d88bd6dc6fede7",
+              "faustEnergy": 16005.670310000653
+            },
+            "candidate": {
+              "score": 2.955121077688654e-07,
+              "pass": true,
+              "faustOutputSha256": "f920ab205161addad331e11489ec852df0323a017d39524091707e8d7d4034a1",
+              "faustEnergy": 16008.522710139863
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "4159861a69f8d93f44552692091a5afa3bd126520ee79000aa84b001ce7797fc"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "31c7028bb8d780bf0b283cfcbfe26843adbe17076acb8ef812626a6864f8ed31"
+        }
+      }
+    },
+    {
+      "id": "scvst.acid18",
+      "source": "examples/direct/Acid - 18 Hangar.scd",
+      "sourceHashes": {
+        "faust": "5619659674981aae26a1954da0031be8a38652dc9b9e92da42212f3a4d387696",
+        "synthDef": "4eecfb7754afe6f4773dfe70728fce71e62d0ceed6e5165a133044bb12ea71eb"
+      },
+      "metric": "waveform",
+      "tolerance": 0.0003,
+      "candidateSha256": "12a3a9c264e75f4c84f75f0f67236c66f0399463153070f3450996fac20798b5",
+      "rates": {
+        "44100": {
+          "free": {
+            "referenceF32Sha256": "30de6a919cae345450282afd6233e08211face055c16886236fb3cc15f5b6c48",
+            "referenceEnergy": 3921.3922830066494,
+            "original": {
+              "score": 0.7298465791302255,
+              "pass": false,
+              "faustOutputSha256": "bcfd9eaeb40ff9ac1e13c2e8c59d642738de1bb25ae6263dd79c98ca99d5503b",
+              "faustEnergy": 3749.4810355869386
+            },
+            "candidate": {
+              "score": 0.00027968498294698166,
+              "pass": true,
+              "faustOutputSha256": "12bfb39b0e196565d47205a17f3c069cf5806f4e3c15de33b9cfc86dc7e38c70",
+              "faustEnergy": 3921.3854554609343
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "127b79f8c5a76d87b896f29f4d2b782caf90dfbd910700922992db06ed3efec7",
+            "referenceEnergy": 3921.3917218673823,
+            "scheduleSha256": "9254fab1a63c1ec145113c2ac6cea3357c59c5b71a9ef0dd4b6529bb5cff90f2",
+            "original": {
+              "score": 0.00027968444976983844,
+              "pass": true,
+              "faustOutputSha256": "9950eb49b4d217eec7a0aebfacea8d6cd08ece35f1aa1239b26615c6fbf740da",
+              "faustEnergy": 3921.3834719828337
+            },
+            "candidate": {
+              "score": 0.00027968444976983844,
+              "pass": true,
+              "faustOutputSha256": "9950eb49b4d217eec7a0aebfacea8d6cd08ece35f1aa1239b26615c6fbf740da",
+              "faustEnergy": 3921.3834719828337
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "0ec09a4402389ad9f0d9a7a24d2095fc70201f64ecef238dd61cc42a972dad5d",
+            "referenceEnergy": 3842.8734727027168,
+            "scheduleSha256": "43624668556a7b30623bb3826e6231461b3500b0fca1b5b49f755ceb851f9d86",
+            "original": {
+              "score": 0.545336707104587,
+              "pass": false,
+              "faustOutputSha256": "24cc9a0ed563b48ffb795934c57251020d486a8c55ba24fa59a571b582832a28",
+              "faustEnergy": 4112.90902777374
+            },
+            "candidate": {
+              "score": 0.00023829172415111425,
+              "pass": true,
+              "faustOutputSha256": "6deef9045fd24229b9b86b165aff7a3301552942cab3272eb205c22314c1b8db",
+              "faustEnergy": 3842.8675872599524
+            }
+          }
+        },
+        "96000": {
+          "free": {
+            "referenceF32Sha256": "8b6521ef05d4d49f1576032a9d7228b7c8ce30138d24d4c5a685f8ac83a23b2c",
+            "referenceEnergy": 7659.079381871608,
+            "original": {
+              "score": 0.6250578887450884,
+              "pass": false,
+              "faustOutputSha256": "8d4058f73c2fcb531b6c5105b3ff702cfa457200bcfdee862fe7012875933531",
+              "faustEnergy": 7856.628374842341
+            },
+            "candidate": {
+              "score": 0.00011014513332510535,
+              "pass": true,
+              "faustOutputSha256": "47469f727a45e69b35b5a602addb5b002fd7206f63c01829d1520ada19aa735d",
+              "faustEnergy": 7659.076607116757
+            }
+          },
+          "phase-sweep": {
+            "referenceF32Sha256": "26072b9c9dccb02e3b6aca5f3ed7f6289346f0065e5cc3da243d837569fa3725",
+            "referenceEnergy": 7659.078744683004,
+            "scheduleSha256": "277bcb7c422c6883a8e956a9ee87f7ab189fa30d6fce426423f1f1305e825fc7",
+            "original": {
+              "score": 0.00011014119542885794,
+              "pass": true,
+              "faustOutputSha256": "62dab3c9c8ec345f4d854fe5ba77a58a78086774246402c1333dc658fb810219",
+              "faustEnergy": 7659.075884867996
+            },
+            "candidate": {
+              "score": 0.00011014119542885794,
+              "pass": true,
+              "faustOutputSha256": "62dab3c9c8ec345f4d854fe5ba77a58a78086774246402c1333dc658fb810219",
+              "faustEnergy": 7659.075884867996
+            }
+          },
+          "macro-joint": {
+            "referenceF32Sha256": "605c0539723f69de25d779889d65b66fbf71ce6b092ec47f5ad54c7a8ab31549",
+            "referenceEnergy": 3537.3545753805374,
+            "scheduleSha256": "43624668556a7b30623bb3826e6231461b3500b0fca1b5b49f755ceb851f9d86",
+            "original": {
+              "score": 0.8206357226944982,
+              "pass": false,
+              "faustOutputSha256": "d35a713c5738e66630d1b4c1dbae7df52b0667ffc470c8a382b5b484eb7300f7",
+              "faustEnergy": 6480.77942788431
+            },
+            "candidate": {
+              "score": 5.567001822972991e-05,
+              "pass": true,
+              "faustOutputSha256": "8a7b671bf23d8ad1b2bbb34674be6ff0d38f7b512582dc84dff866abd20a5585",
+              "faustEnergy": 3537.3532977082064
+            }
+          }
+        }
+      },
+      "same48kInputComparison": {
+        "free": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "f758e43afc61725129dff8c93d8ad8551e40921a5d15f5e0cd187a482887b872"
+        },
+        "macro-joint": {
+          "identical": true,
+          "maxError": 0.0,
+          "inputF32Sha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "outputSha256": "0a18d43d7016bc68a8cd730e5ebc1034336951b45eb035f4cad3f4254a55377c"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "original": 18,
+    "candidate": 52
+  }
+}
