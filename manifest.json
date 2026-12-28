@@ -18,5 +18,13 @@
   [
     "SCMixer-0.2.52-ubuntu26.04-amd64.deb",
     "c940eca16ea0aa6581e4b9737221f739ffe7b1ac9a7b990072c266bcf8ce8817"
+  ],
+  [
+    "SCMixer-0.2.53-debian13-amd64.deb",
+    "08cded8cc327f27c765e97e419d4e050414f37ede58e512809aecb720c991b1b"
+  ],
+  [
+    "SCMixer-0.2.53-ubuntu26.04-amd64.deb",
+    "8d679b3ec14c21ed8c2b14ae4bafd811dcefdde3f42353a5d21efc86f99f1961"
   ]
 ]
