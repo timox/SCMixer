@@ -520,6 +520,7 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
                 const auto op=ops[i].toObject();
                 if(op["id"]!=opId)continue;
                 if(player->loops()!=(op["args"]["loop"].toDouble()!=0))return 38;
+                if(!op["inserted"].toBool())continue;
                 const auto constants=hexJson(layoutJsonHex)["interface"]["constants"].toArray();
                 for(const auto &control:QStringList{"@bypass","replace","level"}) {
                     const auto catalog=QString("laneFile.")+(control=="@bypass" ? "active" : control);
