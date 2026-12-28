@@ -15,7 +15,7 @@ template<class Layout> struct DevicePanel : QWidget
     {
         return devices->currentIndex() > 0
             && (!wasapi()
-                || (wasapiInput->currentIndex() > 0 && wasapiOutput->currentIndex() > 0
+                || ((inputless || wasapiInput->currentIndex() > 0) && wasapiOutput->currentIndex() > 0
                     && wasapiMode->currentIndex() > 0));
     }
     void listWasapi(const QJsonObject &inventory)
@@ -23,7 +23,9 @@ template<class Layout> struct DevicePanel : QWidget
         const auto inputs = inventory["inputs"].toArray();
         auto fillInputs = [this, inputs] {
             wasapiInput->clear();
-            wasapiInput->addItem("Choisir une entrée…");
+            wasapiInput->addItem(inputless ? "Aucune entrée requise" : "Choisir une entrée…");
+            wasapiInput->setEnabled(!inputless);
+            if(inputless)return;
             const auto group = wasapiOutput->currentData(Qt::UserRole + 1).toString();
             for (const auto &value : inputs) {
                 const auto row = value.toObject();
@@ -39,7 +41,7 @@ template<class Layout> struct DevicePanel : QWidget
         wasapiOutput->addItem("Choisir une sortie…");
         for (const auto &value : inventory["outputs"].toArray()) {
             const auto row = value.toObject();
-            if (row["interface"].toString().isEmpty())
+            if (!inputless && row["interface"].toString().isEmpty())
                 continue;
             wasapiOutput->addItem(QString("%1 · %2 canaux").arg(row["name"].toString()).arg(row["channels"].toInt()),
                                   row["id"].toString());
