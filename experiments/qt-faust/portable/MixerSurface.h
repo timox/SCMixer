@@ -1796,8 +1796,8 @@ public:
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));
         if (eqPage)
             tabs->addTab(eqPage,
-                         options.graph["host"].isObject() ? QObject::tr("Égaliseur")
-                                                          : QObject::tr("Égaliseur des sorties"));
+                         options.graph.contains("host") ? QObject::tr("Égaliseur")
+                                                        : QObject::tr("Égaliseur des sorties"));
         // Every lane has its own tab: Mixeur would be empty. Its rank stays, the other tabs keep their numbers.
         if (pages[0]->count() == 1 && !tabNames.isEmpty()) {
             tabs->setTabVisible(0, false);
