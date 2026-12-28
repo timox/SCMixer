@@ -32,7 +32,7 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition()]
         cpp = work / "check.cpp"
         cpp.write_text(CPP, encoding="utf-8")
         exe = work / "check.exe"
-        flags=[cxx,"-std=c++17","-O2","-DNOMINMAX","-I",include,"-I",str(Path(__file__).parent)]
+        flags=[cxx,"-std=c++17","-O2","-DNOMINMAX","-I",include,"-I",str(work),"-I",str(Path(__file__).parent)]
         if sndfile:
             flags += ["-DTEST_LOADER"]
             if os.name=="nt":
@@ -104,6 +104,12 @@ int main() {
     t.set("loop",1);t.run();
     check(t.get("ended")==1 && t.get("active")==0,"loop toggle does not restart a finished track");
     t.seek(0);t.run();check(t.get("ended")==0,"explicit seek clears the Faust end latch");
+    Test loopOff(1024);loopOff.set("ready",1);loopOff.set("playing",1);loopOff.set("loop",1);
+    for(int k=0;k<20;++k)loopOff.run();
+    loopOff.set("loop",0);loopOff.run();
+    check(loopOff.get("ended")==0,"disabling loop finishes its current iteration");
+    for(int k=0;k<13;++k)loopOff.run();
+    check(loopOff.get("ended")==1,"disabled loop stops at the next file boundary");
     // Same processor split into unequal callbacks: transitions/cursor cannot depend on callback size.
     Test full(8192),split(8192);
     for(auto p:{&full,&split}) {p->set("ready",1);p->set("playing",1);}

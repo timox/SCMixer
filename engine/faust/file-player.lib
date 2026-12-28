@@ -19,7 +19,10 @@ with {
     reset = (ba.time == 0) | (ready != ready') | (seekSerial != seekSerial');
     elapsed = it.raise(reset, playing * ready * rate / ma.SR, length);
     absolute = seek * rate + elapsed;
-    atEnd = (absolute >= length) & (loop == 0);
+    // Disabling Loop finishes the current iteration, including after several
+    // turns. A seek/load starts a new file-relative iteration.
+    cycle = select2(reset, floor(absolute/length), 0) : ba.sAndH(loop | reset);
+    atEnd = (absolute >= (cycle+1)*length) & (loop == 0);
     // End remains a Faust transport state until an explicit seek/load. Merely
     // enabling Loop must not restart a track that has already finished.
     ended = atEnd : ba.sAndH(atEnd | reset);
