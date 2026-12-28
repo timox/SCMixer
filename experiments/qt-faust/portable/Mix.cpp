@@ -688,9 +688,19 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     other.first[1] = 6;
     if (!other.overlap(true))
         return 24;
-    // Exercise the same interleaved path as the WASAPI callback without opening a device. A model made of audio files only
-    // is played by SuperCollider, never by this path.
-    if (graph::inputCount) {
+    // The real panel accepts an output-only endpoint for a graph without inputs.
+    if (!graph::inputCount) {
+        DevicePanel<PortRouting> outputOnly(defaultRouting(),portNames());
+        outputOnly.inputless=true;
+        outputOnly.listWasapi(QJsonObject{{"inputs",QJsonArray{}},{"outputs",QJsonArray{QJsonObject{
+            {"id","output-only"},{"name","Output only"},{"interface",""},{"channels",4},{"sampleRate",48000}}}}});
+        outputOnly.devices->setCurrentIndex(outputOnly.devices->findData(QStringLiteral("wasapi")));
+        outputOnly.wasapiOutput->setCurrentIndex(1);outputOnly.wasapiMode->setCurrentIndex(1);
+        auto route=defaultRouting();
+        if(!outputOnly.ready() || !outputOnly.apply(route).isEmpty() || route.count(true)!=0)return 41;
+    }
+    // Exercise the actual interleaved render path, including a null capture for
+    // file-only models, without claiming a physical WASAPI device was opened.
     d.audio = w.factory(&d.data);
     if (!d.audio)
         return 2;
@@ -698,11 +708,12 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     w.wasapi.renderChannels = d.routing.last();
     std::vector<float> capture(size_t(80) * w.wasapi.captureChannels, .25f),
         render(size_t(80) * w.wasapi.renderChannels, 0.f);
-    w.wasapi.render(capture.data(), render.data(), 80);
+    w.wasapi.render(capture.empty() ? nullptr : capture.data(), render.data(), 80);
     for (float sample : render)
         if (!std::isfinite(sample))
             return 30;
     w.wasapi.close();
+    if (graph::inputCount) {
     d.filled = 0;
     d.audio = w.factory(&d.data);
     if (!d.audio)
