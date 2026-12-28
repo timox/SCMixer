@@ -1,4 +1,5 @@
 """Build and run test_graph.cpp on a graph without SynthDef: the routing of Graph.h, independent of Faust."""
+from copy import deepcopy
 import subprocess
 import sys
 import tempfile
@@ -39,9 +40,18 @@ GRAPH = {
 }
 
 
-def prepare_fixture(out):
+def prepare_fixture(out, wide=False):
     """Generate the routing fixture shared by the test and the Meter benchmark."""
-    write_graph_data(GRAPH, [{}, {"gain": 2}], out, [(0, 0), (0, 2), (2, 2), (2, 256), (3, 256)])
+    graph = GRAPH
+    if wide:
+        # Keep the existing output mapping; exercise two additional measured channels.
+        graph = deepcopy(GRAPH)
+        graph["lanes"][2]["width"] = 4
+        graph["lanes"][0]["destinations"][1]["channelMap"] += M([(1, 3), (2, 4)])
+    points = [(0, 0), (0, 2), (2, 2), (2, 256), (3, 256)]
+    if wide:
+        points.append((1, 0))
+    write_graph_data(graph, [{}, {"gain": 2}], out, points)
     (out / "Dsps.h").write_text(
         "#pragma once\n#include <faust/dsp/dsp.h>\n#include <faust/gui/MapUI.h>\ninline constexpr int defCount = 2;\n"
         # Mix without processing: the executor applies its volume.
@@ -72,7 +82,7 @@ def main(include, compiler="g++"):
     """include: folder holding faust/dsp/dsp.h."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        prepare_fixture(out)
+        prepare_fixture(out, wide=True)
         exe = out / "test-graph.exe"
         subprocess.run([compiler, "-std=c++17", "-O2", "-I", out, "-I", HERE, "-I", include,
                         HERE / "test_graph.cpp", "-o", exe], check=True, timeout=240)

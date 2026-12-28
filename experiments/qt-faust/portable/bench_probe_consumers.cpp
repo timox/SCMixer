@@ -85,6 +85,9 @@ int main(int argc, char **argv)
     std::sort(times.begin(), times.end());
     size_t bytesPerProbe = sizeof(StereoProbe);
 #ifndef BASELINE
+    bytesPerProbe = probes.front().bytes();
+#endif
+#ifndef BASELINE
     if (longTerm)
         bytesPerProbe += sizeof(StereoProbe::LoudnessHistory);
 #endif

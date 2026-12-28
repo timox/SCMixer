@@ -165,7 +165,7 @@ int main(int argc, char **argv)
                 for (double x : f.bands)
                     printf("%.10g ", x);
                 printf("%.10g %.10g %.0f %.10g %.10g %.10g %.10g %.10g %.10g %.10g %.10g\n", f.peak, f.power, f.invalid,
-                       f.rms, f.offset, f.correlation, f.truePeak, f.left, f.right, averages[i][k * 50 / 75].momentary,
+                       f.rms, f.offset, f.correlation, f.truePeak, f.levels[0], f.levels[1], averages[i][k * 50 / 75].momentary,
                        averages[i][k * 50 / 75].shortTerm);
             }
 }

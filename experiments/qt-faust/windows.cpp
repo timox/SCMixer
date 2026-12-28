@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 6; i++) {
         for (int k = 0; k < 123; k++) {
             const auto &s = engine->spectrum[i][k];
-            if (k > 64 && (!(s.left > 0) || !(s.right > 0) || s.invalid))
+            if (k > 64 && (!(s.levels[0] > 0) || !(s.levels[1] > 0) || s.invalid))
                 return 6;
             if (fwrite(&s, sizeof(s), 1, f) != 1)
                 return 7;
