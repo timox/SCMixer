@@ -121,6 +121,29 @@ Les trois PR sont séparées et empilées sur #256 à `c6e3244aa328aaa472bed271e
 
 DSP-04 : AMD EPYC 9V74, g++ 14.2, -O3 -ffp-contract=off, 5 couloirs, Meter stéréo, blocs 64, sept essais alternés d'un million de blocs sur même CPU. Plages finales avant 1,765010–2,238795, après 1,725967–1,904272 µs/bloc. À 48 kHz, suppression de 96000 paires abs/max/s et 1500 accès atomiques/s par Meter stéréo. Le test et le banc partagent la fixture, sans pilote ni calcul des sondes Spectrum dans le temps mesuré. Repro depuis la branche #259 : `git show c6e3244aa328aaa472bed271e7a49b18f68997b6:experiments/qt-faust/portable/Graph.h > /tmp/Graph.h` puis `python -B experiments/qt-faust/portable/bench_meter.py --baseline /tmp/Graph.h --faust-include /chemin/vers/include`.
 
+
+### DSP-04b — historique de sonde uniquement pour les lecteurs concernés (28 décembre 2026)
+
+- Constat sur `487dbe6365880235fd355f85a1297c0cdf061b29` : `StereoProbe::process` calcule le cumul glissant de trois secondes (`longRing[2250]`, `longSum`) pour chaque bloc et chaque point. Recherche des usages : `portable/Audio.cpp` (couloirs + points), `portable/Headless.cpp` (profil) transmettent toujours `nullptr` au résultat Loudness ; les seuls véritables lecteurs 3 s sont `live.cpp` et `windows.cpp`, qui publient à 10 Hz. Le cumul de 400 ms, le poids K, le spectre, le RMS, le peak et les autres éléments de Frame sont réellement consommés et conservés. [SuperCollider 3.14.1, RunningSum, FeatureDetection.cpp:346–395](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/FeatureDetection.cpp#L346-L395), blob `0849065acfa83600eb711dc9cb9113b55390049c` : le tampon d'historique appartient à l'instance du UGen qui le calcule ; notre `engine/sc/lane-spectrum.scd` produit le short-term lorsque son SendReply loudness le consomme. On conserve l'algorithme existant, sans ajouter un DSP ni recopier la mesure.
+- Propriété : chaque lecteur de Loudness conserve son unique historique 3 s (initialisé avec la sonde et alimenté à chaque bloc même sans publication). La routine commune fournit la même énergie de bloc déjà calculée à ce lecteur ; les consommateurs de Frame seuls n'allouent ni ne mettent à jour cet historique. Aucun changement de format Frame, de sélection de points, de fréquence de publication, de valeurs mesurées ou d'audio. Pas de cache ni de deuxième calcul de poids K, pas de modification Graph/SDK/sidechain/FilePlayer.
+- Preuve locale C++17, GCC 14.2, AMD EPYC 9V74, `-O3 -ffp-contract=off -mavx2 -mfma`, 48 kHz, blocs 64, FTZ/DAZ, 6 sondes × 6000 blocs, signaux déterministes stéréo corrélés/anticorrélés/indépendants/silence et NaN/Inf de test. Publication Frame tous les 50 blocs, Loudness tous les 75. Durée 8 s, plus de deux rotations de l'historique long. Avant/après **strictement bit à bit** : sans lecteur 3 s 230400 octets SHA256 `28427ac713220a181bd983c65591324047e26a162dc2d7e3c0003d5dfbc1522e` ; avec lecteur 3 s 238080 octets SHA256 `8aa4ca06d80bbd973e4ac3c4239bb72a68289646f730230522efa79f8c476e31`. `sizeof(StereoProbe)` 35400 → 17392 octets (18008 économisés, ~50,87 % par sonde), sonde + historique 3 s inchangés à 35400. Compilation effective de `Audio.cpp` en ELF partagé à partir de la fixture Graph existante du même SHA réussie ; ce n'est pas une fabrication complète Linux. clang-format 18.1.8 vérifié. Les exécutables historiques live/windows et le matériel ne sont pas exécutés localement.
+- Banc `experiments/qt-faust/portable/bench_probe_consumers.cpp`, basé sur le banc de sonde utilisé précédemment pour les profils CPU, une seule fixture pour les deux modes. Sur CPU logique 0, sept essais alternés avant/après, 6000 blocs par essai dont 5800 chronométrés, médiane des moyennes : 6 sondes 46,023296 → 46,917163 µs/bloc (+1,94 %), 32 sondes 224,094039 → 226,665630 µs/bloc (+1,15 %). Première série locale sur la même boucle : 43,549903 → 41,737535 et 295,956106 → 275,865027 µs/bloc. Variabilité du runner importante : **aucun gain CPU établi**. En revanche un cumul long inutile et 18008 octets par sonde sans lecteur 3 s sont retirés de façon déterministe. Aucun xrun ni mesure ASIO/PipeWire revendiqués. Le coût des autres mesures par consommateur et le périmètre multicanal DSP-05 restent à traiter.
+- Reproduction en utilisant le dossier de référence et le code du banc livré, sans modifier la source audio ni lancer un nouveau test CI redondant :
+
+```sh
+mkdir -p /tmp/probe-consumer-before
+git show 487dbe6365880235fd355f85a1297c0cdf061b29:experiments/qt-faust/Probe.h > /tmp/probe-consumer-before/Probe.h
+p=experiments/qt-faust
+g++ -std=c++17 -O3 -ffp-contract=off -mavx2 -mfma -DBASELINE -I/tmp/probe-consumer-before "$p/portable/bench_probe_consumers.cpp" -o /tmp/probe-before
+g++ -std=c++17 -O3 -ffp-contract=off -mavx2 -mfma -I"$p" "$p/portable/bench_probe_consumers.cpp" -o /tmp/probe-after
+for mode in 0 1; do
+  /tmp/probe-before 6 6000 "$mode" /tmp/probe-before.raw &&
+  /tmp/probe-after 6 6000 "$mode" /tmp/probe-after.raw &&
+  cmp /tmp/probe-before.raw /tmp/probe-after.raw &&
+  sha256sum /tmp/probe-after.raw || exit 1
+done
+```
+
 ### Réutilisation des références libres et preuves
 
 - ARC-03 : computeOrder existant et validate_graph, SuperCollider 3.13 SHA `31885032db394f4d2b7d39eaf90e17927383e39d`, `server/scsynth/SC_Group.cpp:65` Group_Calc, `SC_Graph.cpp:537` Graph_Calc parcourent l'ordre établi. Aucun code amont copié ; pas de généralisation sur les cycles SC. Conserver plan existant, refuser ordre invalidé. La validation miroir JS/Python reste un chantier.

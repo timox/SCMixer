@@ -45,6 +45,7 @@ struct Output
 static bool analyze = true, active = false;
 static jack_port_t *in[8], *out[4];
 static StereoProbe probes[6];
+static StereoProbe::LoudnessHistory loudness[6];
 static StereoProbe::Frame frames[6][256];
 static StereoProbe::Loudness averages[6][192];
 static unsigned block;
@@ -55,7 +56,7 @@ static void probe(int id, const float *l, const float *r)
 {
     if (analyze)
         probes[id].process(l, r, block % 50 ? nullptr : &frames[id][block / 50],
-                           block % 75 ? nullptr : &averages[id][block / 75]);
+                           loudness[id], block % 75 ? nullptr : &averages[id][block / 75]);
 }
 static int process(jack_nframes_t n, void *)
 {
