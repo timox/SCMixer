@@ -99,6 +99,7 @@ export const filePlayerSheet = {
   label: 'Lecteur Link Audio',
   def: 'scmixer.file-source.N',
   engine: 'faust',
+  category: 'Sources',
   vst3: false,
   summary:
     'Source fichier RAM mono/stéréo. Grille manuelle corrigeable puis figée ; aucune détection automatique ni phase continue. Le transport Link est partagé par tous les lecteurs, Follower au départ. La publication audio demande une action explicite.',
