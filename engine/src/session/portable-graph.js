@@ -93,12 +93,18 @@ function familyOf(op, variant) {
     };
   }
   if (variant) {
-    const hex = variant.def.match(/^mx_(?:output_)?variant_([0-9a-f]+)_/)?.[1] ?? variant.def;
+    const identity =
+      variant.def.match(/^mx_(?:output_)?variant_([0-9a-f]+)_([0-9a-f]+)$/) ??
+      variant.def.match(/^mx_variant_([0-9a-f]+)_([0-9a-f]+)_/);
+    const hex = identity?.[1] ?? variant.def;
     // Fiche d'une variante SC-DSP : son effet dans le catalogue (même uuid que l'identifiant de la variante).
     const effect = scDsp.effects.find((e) => e.uuid.replaceAll('-', '') === hex);
+    // Ne jamais grouper deux domaines de gain différents sous le même réglage figé.
+    const gainMax = effect?.id === 'scmixer.volume' && variant.controls?.[0]?.max;
+    const extended = gainMax && gainMax !== effect.parameters[0].max;
     return {
-      id: 'variant.' + hex,
-      label: variant.name ?? 'Variante',
+      id: 'variant.' + hex + (extended ? identity[2] : ''),
+      label: (variant.name ?? 'Variante') + (extended ? ' · 0–' + gainMax + '×' : ''),
       fields: [],
       // Variante SC-DSP : sa fiche ; variante de l'utilisateur : la fiche de l'étage qu'elle remplace.
       sheet: effect ? { scope: 'lane', stage: effect.id } : { scope: variant.scope ?? 'source', stage: variant.stage },
@@ -457,7 +463,10 @@ export function portableGraph(session) {
       host: {
         input: { lane: host.id, width: host.width },
         output: { lane: host.id, width: host.width },
-        ...(result[0].ops.some((op) => op.kind === HOST_SIDECHAIN.stage) && {
+        ...(result[0].ops.some(
+          (op) =>
+            op.kind === HOST_SIDECHAIN.stage || defs[op.def]?.faust?.modulation?.some((m) => m.source === 'envelope'),
+        ) && {
           sidechain: { lane: host.id, width: HOST_SIDECHAIN.width },
         }),
       },

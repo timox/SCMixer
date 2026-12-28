@@ -804,6 +804,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
               shape: 'lamp',
             },
             '#5': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'signal' },
+            '#6': { kind: 'meter', lane: 's1', at: inputPoint(sourceLanes[1]), shape: 'clip' },
           },
         },
       },
@@ -815,7 +816,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   const meterSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
     (element) => element.properties.kind?.const === 'meter',
   );
-  for (const key of ['#2', '#3', '#5'])
+  for (const key of ['#2', '#3', '#5', '#6'])
     assert.ok(meterSpec.properties.shape.enum.includes(layout.interface.pages[1].elements[key].shape));
   const draft = { ...revisions, layout, icon: '' };
   for (const bad of [
@@ -1683,6 +1684,15 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   const low = sheets.find((sheet) => sheet.id === 'faust.lowend');
   assert.equal(low.engine, 'faust');
   assert.equal(low.parameters.length, 8);
+  for (const [name, min, max] of [
+    ['punch', -36, 36],
+    ['sustain', -36, 36],
+    ['threshold', -72, 0],
+    ['ratio', 1, 100],
+  ]) {
+    const parameter = low.parameters.find((p) => p.name === name);
+    assert.deepEqual([parameter.min, parameter.max], [min, max]);
+  }
   const volume = sheets.find((sheet) => sheet.id === 'scmixer.volume').variantId;
   const effects = [{ id: low.id, profile: 'Tight Kick' }, volume, { id: low.id, profile: 'Deep Bass' }];
   const request = { name: 'Low end', template: 'vst3', width: 2, effects };
@@ -1702,6 +1712,8 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   assert.equal(ops[0].def, ops[2].def);
   assert.notDeepEqual(ops[0].args, ops[2].args);
   assert.equal(ops[0].controls.length, 8);
+  const punch = ops[0].controls.find((c) => c.control === 'punch');
+  assert.deepEqual([punch.min, punch.max], [-36, 36]);
   assert.equal(model.portable.defs[ops[0].def].faust.id, low.id);
   assert.match(model.portable.defs[ops[0].def].faust.sourceSha256, /^[0-9a-f]{64}$/);
   const saved = await h.call('PUT', url + '/layout', {
@@ -1719,19 +1731,52 @@ test('VST3 : deux profils Faust natifs partagent la définition, pas les réglag
   assert.deepEqual(exported.body.graph, model.portable);
 });
 
-test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transport exclu', async (t) => {
+test('VST3 : LowEnd Boost Extended expose les réglages natifs et refuse un bus mono', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const sheets = Object.values((await h.call('GET', '/api/parameters')).body.source.lp.scDsp);
+  const boost = sheets.find((sheet) => sheet.id === 'faust.lowendboostextended');
+  assert.equal(boost.engine, 'faust');
+  assert.deepEqual(
+    boost.parameters.map(({ name, min, max, default: initial }) => [name, min, max, initial]),
+    [
+      ['Boost', 0, 36, 6],
+      ['Focus', 0.5, 4, 1.4],
+      ['Frequency', 20, 500, 80],
+    ],
+  );
+  const request = { name: 'LowEnd Boost Extended', template: 'vst3', width: 2, effects: [boost.id] };
+  assert.equal((await h.call('POST', '/api/presets', { ...request, width: 1 })).status, 400);
+  const created = await h.call('POST', '/api/presets', request);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const result = await h.call('GET', '/api/models/' + created.body.id);
+  assert.equal(result.status, 200);
+  const graph = result.body.portable;
+  const [op] = graph.lanes[0].ops;
+  assert.equal(graph.defs[op.def].faust.id, boost.id);
+  assert.deepEqual(op.args, { Boost: 6, Focus: 1.4, Frequency: 80 });
+});
+
+test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profondeur indépendante et transport exclu', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
   const m = (parameter, rateHz, depth) => ({ source: 'lfo', parameter, rateHz, depth });
-  const a = { id: 'faust.lowend', modulation: [m('mix', 2, 80), m('punch', 3, -10)] };
-  const b = { id: 'faust.lowend', modulation: [m('punch', 3, 2), m('mix', 2, 0)] };
-  const acid = { id: 'scvst.acid17', modulation: [m('niveau', 2, 0.2)] };
-  const request = { name: 'LFO', template: 'vst3', width: 2, effects: [a, b, acid] };
+  const e = (parameter, attackMs, releaseMs, depth) => ({ source: 'envelope', parameter, attackMs, releaseMs, depth });
+  const a = { id: 'faust.lowend', modulation: [e('mix', 10, 100, 80), e('punch', 30, 200, -10), m('threshold', 2, 2)] };
+  const b = { id: 'faust.lowend', modulation: [m('threshold', 2, 0), e('punch', 30, 200, 2), e('mix', 10, 100, 0)] };
+  const acid = { id: 'scvst.acid17', modulation: [e('niveau', 10, 100, 0.2)] };
+  const request = { name: 'Modulation', template: 'vst3', width: 2, effects: [a, b, acid] };
   const { body: spec } = await h.call('GET', '/api/openapi.json');
   const selection = spec.components.schemas.PresetCreate.properties.effects.items.oneOf.find(
     (item) => item.type === 'object',
   );
-  assert.deepEqual(selection.properties.modulation.items.required, ['source', 'parameter', 'rateHz', 'depth']);
+  assert.deepEqual(
+    selection.properties.modulation.items.oneOf.map((item) => item.required),
+    [
+      ['source', 'parameter', 'rateHz', 'depth'],
+      ['source', 'parameter', 'attackMs', 'releaseMs', 'depth'],
+    ],
+  );
   const sheets = (await h.call('GET', '/api/parameters')).body.source.lp.scDsp;
   assert.deepEqual(
     sheets['faust.lowend'].lfoTargets.find((target) => target.parameter === 'mix'),
@@ -1751,10 +1796,12 @@ test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transp
 
   for (const invalid of [
     { ...a, modulation: [m('absent', 2, 1)] },
-    { ...a, modulation: [m('mix', 2, 1), m('mix', 3, 2)] },
+    { ...a, modulation: [m('mix', 2, 1), e('mix', 10, 100, 2)] },
     { ...a, modulation: [m('mix', 2, 101)] },
     { ...a, modulation: [m('mix', 0, 1)] },
-    { ...acid, modulation: [m('hostPhase', 2, 0.1)] },
+    { ...a, modulation: [e('mix', 0, 100, 1)] },
+    { ...a, modulation: [e('mix', 10, 1e-45, 1)] },
+    { ...acid, modulation: [e('hostPhase', 10, 100, 0.1)] },
     { ...a, id: 'inputCompressor' },
   ])
     assert.equal((await h.call('POST', '/api/presets', { ...request, effects: [invalid] })).status, 400);
@@ -1768,16 +1815,18 @@ test('Faust natif : LFO sur deux paramètres, profondeur indépendante et transp
   const [first, second, pixels] = lanes[0].ops;
   assert.equal(defs.length, 2);
   assert.equal(first.def, second.def);
+  assert.deepEqual(model.portable.host.sidechain, { lane: 'host-main', width: 1 });
   assert.deepEqual(defs[first.def].faust.modulation, [
-    { source: 'lfo', parameter: 'mix', rateHz: 2 },
-    { source: 'lfo', parameter: 'punch', rateHz: 3 },
+    { source: 'envelope', parameter: 'mix', attackMs: 10, releaseMs: 100 },
+    { source: 'envelope', parameter: 'punch', attackMs: 30, releaseMs: 200 },
+    { source: 'lfo', parameter: 'threshold', rateHz: 2 },
   ]);
   assert.equal(first.args.mix, second.args.mix);
   assert.equal(first.args.modDepth_mix, 80);
   assert.equal(second.args.modDepth_mix, 0);
   assert.equal(first.args.modDepth_punch, -10);
   assert.equal(pixels.args.modDepth_niveau, 0.2);
-  assert.equal(first.controls.length, 10);
+  assert.equal(first.controls.length, 11);
   assert.equal(pixels.controls.length, 9);
   assert.equal(first.controls.find((c) => c.control === 'modDepth_mix').min, -100);
   assert.ok(!pixels.controls.some((c) => c.control.startsWith('host')));

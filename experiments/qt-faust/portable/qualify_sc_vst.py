@@ -1,4 +1,4 @@
-"""Probe the upstream SC-VST Acid bank with the existing FaustCollision translator.
+"""Probe the upstream SC-VST bank with the existing FaustCollision translator.
 
 This is an offline compatibility test, not a catalogue generator or an admission
 decision. The SC-VST direct compiler and original effect files are used unchanged.
@@ -15,10 +15,13 @@ import tempfile
 
 
 from faust_ui import verify_faust_ui
+from compile_options import faust_precision
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--campaign", type=Path, help="Replay the exact sources and compiler settings in an audit")
+    parser.add_argument("--bank", choices=("Acid", "Direct"), default="Acid")
     parser.add_argument("--sc-vst", required=True, type=Path)
     parser.add_argument("--faustcollision", required=True, type=Path)
     parser.add_argument("--sclang", default="sclang")
@@ -30,9 +33,17 @@ def main():
     args = parser.parse_args()
     sc_vst = args.sc_vst.resolve()
     compiler = sc_vst / "direct/compile.scd"
-    bank = sorted((sc_vst / "examples/direct").glob("Acid - *.scd"))
+    bank = sorted((sc_vst / "examples/direct").glob(f"{args.bank} - *.scd"))
     if not compiler.is_file() or not bank:
-        parser.error("SC-VST checkout must contain the direct compiler and Acid bank")
+        parser.error("SC-VST checkout must contain the direct compiler and selected bank")
+    settings = {}
+    if args.campaign:
+        campaign = json.loads(args.campaign.read_text(encoding="utf-8"))
+        settings = {row["source"]: row for row in campaign["results"]}
+        selected = settings.keys() | campaign.get("untranslated", {}).keys()
+        bank = [f for f in bank if f.relative_to(sc_vst).as_posix() in selected]
+        if not bank or len(bank) != len(selected):
+            parser.error("Incomplete bank or incompatible campaign")
     translator = args.faustcollision.resolve()
     if not (translator / "translator/codegen.py").is_file():
         parser.error("FaustCollision checkout required")
@@ -67,7 +78,7 @@ def main():
             shutil.copyfile(lib / name, output / name)
     results = []
     for source in bank:
-        result = {"source": str(source.relative_to(sc_vst))}
+        result = {"source": source.relative_to(sc_vst).as_posix()}
         with tempfile.TemporaryDirectory(prefix="sc-vst-qualification-") as directory:
             work = Path(directory)
             shutil.copyfile(source, work / "effect.scd")
@@ -111,7 +122,7 @@ def main():
                             specs[name] = dict(min=lo, max=hi, default=value, warp="lin")
                         (output / (source.stem + ".scsyndef")).write_bytes(compiled.read_bytes())
                         result["macroSlots"] = [dict(id=name, **spec) for name, spec in specs.items()]
-                        bound, metadata = bind_direct(definition, scsyndef, specs)
+                        bound, metadata = bind_direct(definition, scsyndef, specs, with_transport=args.bank == "Acid")
                         translation = codegen.translate(bound, metadata, table)
                         if (translation.inputs, translation.outputs) != (2, 2):
                             raise ValueError("Expected stereo inputs and outputs")
@@ -120,9 +131,11 @@ def main():
                         result["translated"] = list(translation.controls)
                         result["comparison"] = {"metric": translation.compare, "tolerance": translation.tol}
                         dsp = output / (source.stem + ".dsp")
-                        dsp.write_text(translation.code, encoding="utf-8")
+                        program = translation.code
+                        profile = settings.get(result["source"], {})
+                        dsp.write_bytes(program.encode("utf-8"))
                         build = subprocess.run([args.faust, "-I", str(output), "-lang", "cpp",
-                                                "-single", "-ftz", "2", "-json", dsp.name,
+                                                faust_precision(profile), "-ftz", "2", "-json", dsp.name,
                                                 "-o", dsp.with_suffix(".hpp").name],
                                                cwd=output, capture_output=True, text=True, timeout=120)
                         if build.returncode:
@@ -131,6 +144,8 @@ def main():
                             info = json.loads(dsp.with_suffix(".dsp.json").read_text())
                             verify_faust_ui(info, translation.inputs, translation.outputs, translation.controls)
                             result["faustCompiled"] = True
+                            if "precision" in profile:
+                                result["precision"] = profile["precision"]
                 except (codegen.TranslationError, ValueError) as error:
                     result["translationError"] = str(error)
         results.append(result)

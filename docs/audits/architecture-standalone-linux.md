@@ -2,6 +2,27 @@
 
 **27 décembre 2026 — audit en cours.** Finalité : produire depuis SCMixer un standalone natif Linux et Windows sans fork de logique, sans traitement de secours et sans redondance. Les constats ci-dessous constituent un registre de suivi, non une attestation de conformité.
 
+## [PR #320](https://github.com/timox/SCMixer/pull/320) · Direct natif · 28 décembre 2026
+
+Sur la base `23ff96c`, les 40 Direct ont été traduits avec FaustCollision
+`df1fc95`. Le [relevé de fidélité](sc-vst-direct-native.json) conserve
+126 réussites sur 140 scénarios à 48 kHz, blocs de 64. Les 14 écarts
+concernent neuf effets exclus. Parmi les 31 conformes, 12 correspondent à
+des fonctions déjà disponibles dans SC-DSP et 19 rejoignent le catalogue
+FAUST. Les équivalences fonctionnelles ne garantissent pas la même course
+de réglage. Par exemple, Division douce règle le volume à 1/diviseur.
+
+Les neuf Acid de main et Low End sont inchangés. Les adaptations locales
+des primitives ont été retirées. Les résultats des essais sur ces adaptations
+restent dans l’historique de la branche et ne justifient aucune admission.
+La suite Acid dépend des corrections acceptées dans FaustCollision.
+
+Le test du graphe stéréo Direct sous Linux donne une erreur maximale nulle
+face aux classes FAUST en série. Sur 1 500 blocs, moyenne 47,5 µs et maximum
+806 µs. Essai hors ligne sur machine partagée, sans hôte VST3 matériel.
+Les autres fréquences et les échéances en conditions réelles restent à qualifier.
+[Sources et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#banque-direct).
+
 ## PR et livraisons associées
 
 | PR | Périmètre | État |
@@ -739,3 +760,10 @@ Builder régénère le graphe depuis hostContent avec le catalogue du moteur ép
 - [#317](https://github.com/timox/SCMixer/pull/317) fusionnée `530c63b059e1531b2cea24397a3ccdcdf5b07dae`, arbre identique au merge testé `80c634678a50c6ed657715712cac81c38dd71059`, 10 checks. Oracle et partitions du graphe Faust à 44,1/48/96 kHz : écart 0. [#316](https://github.com/timox/SCMixer/pull/316) fusionnée par son propriétaire sur #317. L'arbre final diffère du merge CI `0d45ef6ecd28013a19f4f6632de56d3bd74827a0` par les dix fichiers de #317. La CI historique de #316 ne qualifie pas cet arbre combiné.
 - [Builder #12](https://github.com/timox/SCMixer-Builder/pull/12) fusionnée par son propriétaire `99a053a21ac2092cd669fe4bdd48a27569fa81a7`, arbre identique au synthétique testé `57b6bd97c9f1deb4ea738b19cac8001067a0cdab`. Le LowEnd témoin passe le rendu et le Validator (47/0). Le validateur de contrat, exécuté avec l'épingle SCMixer `e40fd929` et un LowEnd modulé créé par #317, refuse la clé `modulation`. Le même modèle passe le même contrôle sur #317. La fabrication des modèles modulés attend l'alignement et la qualification de Builder. Le workflow historique Warm Channel JUCE est toujours actif. [Reproduction et coordination](https://github.com/timox/SCMixer-Builder/pull/12#issuecomment-8150783815).
 - Correctifs communs soumis à FaustCollision : [ControlDur](https://github.com/vanderaalle/faustcollision/pull/1), [DelayC](https://github.com/vanderaalle/faustcollision/pull/2) et [Pluck](https://github.com/vanderaalle/faustcollision/pull/3). Avec ces correctifs combinés localement, Corde passe 12/12 à 48 kHz et les six essais ciblés à 44,1 et 96 kHz. Le conjoint à 48 kHz descend de 0,000806222 à 0,000031046 avec un seuil de 0,0003. Les correctifs amont et la qualification du traducteur restent en attente. Aucun changement de dépendance ou de catalogue dans ce lot.
+
+### Studio — enveloppe auxiliaire Faust, sans moteur supplémentaire
+
+- [#327](https://github.com/timox/SCMixer/pull/327) fusionnée `0e8d155307897e90484c0cca0256e1be3f31fcc3`, HEAD `1ae04ae6688cebac523dc2eff53543300c57e15a`, merge testé `a3eb64729dfa111bd49631ca5942a516e9a854d8`, arbre identique dans les deux sens. CI 52392059562 / 52392059484 : dix checks verts, Qt 19/19 dont MixerPreview, moteur 649 réussis/5 ignorés/zéro échec, portable transitions 0, manifeste ZIP exact. Codex propre, aucun fil. Le CLIP est uniquement une forme du Meter commun, jamais un traitement audio ; pas de qualification matérielle ni d'interface VST3 annoncée.
+- Décision utilisateur : conserver la valeur de base, ajouter une profondeur signée en unité du paramètre multipliée par l'enveloppe unipolaire, borner au domaine du descripteur canonique ; profondeur nulle neutre. Faust officiel 2.95.5, `libraries/analyzers.lib`, `an.amp_follower_ar(att,rel) = abs : si.onePoleSwitching(att,rel)` (secondes) ; syntaxe native de modulation et primitive `route` déjà qualifiées en #309. Une seule entrée auxiliaire mono déclarée si nécessaire, distribuée à chaque cible par le code Faust généré ; aucun autre suiveur, moteur, bus ou état de contrôle. Aux absent à l'initialisation : enveloppe nulle ; après retrait d'un signal actif : relâchement naturel sur entrée nulle, aucun repli sur le signal principal.
+- Réutilisation de PresetsTab et de la fiche existante, valeurs attaque/relâchement en ms fixées à la conception, profondeur réglable par les contrôles existants. LFO et enveloppe peuvent cibler des paramètres distincts, pas le transport. Le contrat moteur reste propriétaire ; ni SDK ni Graph.h ni catalogue DSP modifiés. Les 29 programmes/descripteurs natifs LFO seuls (115 cibles) comparés exactement avant/après, identiques. 34 API, 51 gardes desktop, preuve Qt réelle requise en CI.
+- Banc existant de modulation, quatre instances (deux LowEnd indépendantes, Morsure LFO, Pixels enveloppe avec option propre), Faust officiel 2.95.5, C++17 -O2 -ffp-contract=off, 1500 blocs64 par fréquence, aux nul au départ/actif/nul à nouveau, profondeurs modifiées, transport conservé. 44,1/48/96 kHz : écart maximal 0 devant les mêmes programmes originaux pilotés par l'oracle des fonctions Faust officielles, partitions 17+1+29+17 : 0 ; énergies 16825,8925 / 17319,8911 / 17816,0419. Enveloppe maximale 0,792154431 / 0,79114902 / 0,772398055 ; relâchement premier bloc sans aux puis dernier bloc 0,225342885→0,000161340198 / 0,246547908→0,000317910046 / 0,420591205→0,0150911603. Moyennes 36,461 / 38,303 / 32,945 µs/bloc sur runner partagé, aucune revendication de gain ou de temps réel. Pas encore d'essai hôte SDK/Validator de ce modèle, de publication ni de test Renoise.

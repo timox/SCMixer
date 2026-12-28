@@ -7,7 +7,7 @@
       "category": "Dynamics",
       "descriptor": {
         "schema": 1,
-        "sourceSha256": "af7f1aac02a80eff5356ac36e030999cc2a702c2da1c6496b1022d29b77664e7",
+        "sourceSha256": "182b71113ace99b2915e1cf1c898bbd559afa8d2c23232dacd03021bf7167611",
         "inputs": 2,
         "outputs": 2,
         "parameters": [
@@ -54,8 +54,8 @@
           {
             "id": "punch",
             "address": "/Low_End/punch",
-            "min": -6,
-            "max": 9,
+            "min": -36,
+            "max": 36,
             "default": 0,
             "step": 0.1,
             "unit": "dB",
@@ -65,7 +65,7 @@
             "id": "ratio",
             "address": "/Low_End/ratio",
             "min": 1,
-            "max": 6,
+            "max": 100,
             "default": 1,
             "step": 0.1,
             "unit": "",
@@ -74,8 +74,8 @@
           {
             "id": "sustain",
             "address": "/Low_End/sustain",
-            "min": -6,
-            "max": 6,
+            "min": -36,
+            "max": 36,
             "default": 0,
             "step": 0.1,
             "unit": "dB",
@@ -84,7 +84,7 @@
           {
             "id": "threshold",
             "address": "/Low_End/threshold",
-            "min": -48,
+            "min": -72,
             "max": 0,
             "default": -24,
             "step": 0.1,
@@ -94,7 +94,7 @@
         ]
       },
       "sourcePath": "LowEnd/LowEnd.dsp",
-      "source": "declare name \"Low End\";\ndeclare description \"Stereo-linked low-band envelope shaping with offline-calibrated profiles\";\nimport(\"stdfaust.lib\");\n\nsmooth = si.smoo;\ncutoff = hslider(\"crossover[unit:Hz][scale:log]\",120,50,300,1) : smooth : max(50);\npunch = hslider(\"punch[unit:dB]\",0,-6,9,0.1) : smooth;\nsustain = hslider(\"sustain[unit:dB]\",0,-6,6,0.1) : smooth;\nthreshold = hslider(\"threshold[unit:dB]\",-24,-48,0,0.1) : smooth;\nratio = hslider(\"ratio\",1,1,6,0.1) : smooth : max(1);\nattack = hslider(\"detectorAttack[unit:ms]\",45,15,100,1) : smooth : max(15);\nrelease = hslider(\"detectorRelease[unit:ms]\",120,50,300,1) : smooth : max(50);\nmix = hslider(\"mix[unit:%]\",100,0,100,1) : *(0.01) : smooth;\nmeterDb(x) = 20 * log10(max(1e-6,x));\nclamp(lo,hi,x) = max(lo,min(hi,x));\n\nshape(l,r) = l*g,r*g with {\n    peak = max(abs(l),abs(r));\n    fast = peak : an.amp_follower_ar(0.002,0.035);\n    slow = peak : an.amp_follower_ar(attack*0.001,release*0.001);\n    onset = clamp(0,1,(meterDb(fast)-meterDb(slow))/12);\n    // Suppress onset detection near silence.\n    activity = clamp(0,1,(meterDb(fast)+75)/20);\n    transient = onset*activity;\n    reduction = min(12,max(0,meterDb(slow)-threshold)*(1-1/ratio));\n    db = (punch*transient+sustain*(1-transient)-reduction) : si.smooth(ba.tau2pole(0.003));\n    g = 1+mix*(ba.db2linear(db)-1);\n};\n\nprocess = fi.crossover2LR4(cutoff),fi.crossover2LR4(cutoff)\n    : route(4,4,(1,1),(3,2),(2,3),(4,4))\n    : shape,_,_\n    : route(4,2,(1,1),(3,1),(2,2),(4,2));\n",
+      "source": "declare name \"Low End\";\ndeclare description \"Stereo-linked low-band envelope shaping with offline-calibrated profiles\";\nimport(\"stdfaust.lib\");\n\nsmooth = si.smoo;\ncutoff = hslider(\"crossover[unit:Hz][scale:log]\",120,50,300,1) : smooth : max(50);\npunch = hslider(\"punch[unit:dB]\",0,-36,36,0.1) : smooth;\nsustain = hslider(\"sustain[unit:dB]\",0,-36,36,0.1) : smooth;\nthreshold = hslider(\"threshold[unit:dB]\",-24,-72,0,0.1) : smooth;\nratio = hslider(\"ratio\",1,1,100,0.1) : smooth : max(1);\nattack = hslider(\"detectorAttack[unit:ms]\",45,15,100,1) : smooth : max(15);\nrelease = hslider(\"detectorRelease[unit:ms]\",120,50,300,1) : smooth : max(50);\nmix = hslider(\"mix[unit:%]\",100,0,100,1) : *(0.01) : smooth;\nmeterDb(x) = 20 * log10(max(1e-6,x));\nclamp(lo,hi,x) = max(lo,min(hi,x));\n\nshape(l,r) = l*g,r*g with {\n    peak = max(abs(l),abs(r));\n    fast = peak : an.amp_follower_ar(0.002,0.035);\n    slow = peak : an.amp_follower_ar(attack*0.001,release*0.001);\n    onset = clamp(0,1,(meterDb(fast)-meterDb(slow))/12);\n    // Suppress onset detection near silence.\n    activity = clamp(0,1,(meterDb(fast)+75)/20);\n    transient = onset*activity;\n    reduction = max(0,meterDb(slow)-threshold)*(1-1/ratio);\n    db = (punch*transient+sustain*(1-transient)-reduction) : si.smooth(ba.tau2pole(0.003));\n    g = 1+mix*(ba.db2linear(db)-1);\n};\n\nprocess = fi.crossover2LR4(cutoff),fi.crossover2LR4(cutoff)\n    : route(4,4,(1,1),(3,2),(2,3),(4,4))\n    : shape,_,_\n    : route(4,2,(1,1),(3,1),(2,2),(4,2));\n",
       "profiles": {
         "Tight Kick": {
           "parameters": {
@@ -235,6 +235,52 @@
           "rmse_db": 0.435
         }
       }
+    },
+    {
+      "id": "faust.lowendboostextended",
+      "name": "LowEnd Boost Extended",
+      "category": "EQ",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "cb00ad270dc0592fa4c40612809c8a148ff5fbbd1602750af6a7ae7bfda6ae2d",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "Boost",
+            "address": "/LowEnd_Boost_Extended/Boost",
+            "min": 0,
+            "max": 36,
+            "default": 6,
+            "step": 0.1,
+            "unit": "dB",
+            "scale": "linear"
+          },
+          {
+            "id": "Focus",
+            "address": "/LowEnd_Boost_Extended/Focus",
+            "min": 0.5,
+            "max": 4,
+            "default": 1.4,
+            "step": 0.1,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "Frequency",
+            "address": "/LowEnd_Boost_Extended/Frequency",
+            "min": 20,
+            "max": 500,
+            "default": 80,
+            "step": 1,
+            "unit": "Hz",
+            "scale": "log"
+          }
+        ]
+      },
+      "sourcePath": "LowEndBoostExtended/LowEndBoostExtended.dsp",
+      "source": "declare name \"LowEnd Boost Extended\";\ndeclare description \"Stereo bass bell with explicit gain, no automatic protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,20,500,1) : si.smoo : max(20);\nboost = hslider(\"Boost[unit:dB]\",6,0,36,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\nprocess = par(i,2,fi.svf.bell(freq,q,boost));\n",
+      "profiles": {}
     },
     {
       "id": "scvst.acid01",
@@ -1542,6 +1588,965 @@
         "originalSha256": "2a040c48eba9ecf137bdc1186a04761341491cf5f220d8ae3e17b774d361b190",
         "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
         "qualificationSha256": "eb060024eb7351f2b9af472c60dbf20e8924488cad8c91701eba792f3e5e2b95"
+      }
+    },
+    {
+      "id": "scvst.direct.chaine-dub",
+      "name": "Direct - Chaine - Dub",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "02f0376c14f48582e7196e6f271d0979dcee3e0eb214d5a3d4d4f85c58831647",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "coupure",
+            "address": "/timoxDirect/coupure",
+            "min": 700.0,
+            "max": 8500.0,
+            "default": 700.0,
+            "step": 0.78,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 5.0,
+            "default": 1.0,
+            "step": 0.0004,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "retard",
+            "address": "/timoxDirect/retard",
+            "min": 0.0799999982,
+            "max": 0.479999989,
+            "default": 0.0799999982,
+            "step": 4e-05,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Chaine - Dub.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_drive = hslider(\"drive\", 1.0, 1.0, 5.0, 0.0004);\nctl_retard = hslider(\"retard\", 0.0799999982, 0.0799999982, 0.479999989, 3.9999999080000006e-05);\nctl_coupure = hslider(\"coupure\", 700.0, 700.0, 8500.0, 0.78);\n\nprocess(in0, in1) = u12, u17\nwith {\n    u3 = (in0, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u4 = (u3) : \\(w_a).(sc.ntanh(w_a));\n    u5 = (in1, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (u5) : \\(w_a).(sc.ntanh(w_a));\n    u7 = sc.a2k((ctl_drive) : \\(w_a).(sc.ssqrt(w_a)));\n    u8 = (u4, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a / w_b));\n    u9 = (u8, ctl_retard) : \\(w_in, w_delaytime).(sc.comb(1, w_in, 0.5, w_delaytime, 1.2000000476837158));\n    u10 = (u9) : \\(w_a).((w_a * 0.30000001192092896));\n    u11 = (u8, u10) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.699999988079071), w_add));\n    u12 = (u11, ctl_coupure) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u13 = (u6, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a / w_b));\n    u14 = (u13, ctl_retard) : \\(w_in, w_delaytime).(sc.comb(1, w_in, 0.5, w_delaytime, 1.2000000476837158));\n    u15 = (u14) : \\(w_a).((w_a * 0.30000001192092896));\n    u16 = (u13, u15) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.699999988079071), w_add));\n    u17 = (u16, ctl_coupure) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Chaine - Dub.scd",
+        "originalSha256": "832db0cf21afd15499a16107c76974ee4538b68fb4e10819fc9a2415d2e372cc",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.chaine-voix",
+      "name": "Direct - Chaine - Voix",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "68d2a10a37ae6feebc78dca4e65247367ebf788a2593694426050f015d030d30",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "coupe",
+            "address": "/timoxDirect/coupe",
+            "min": 60.0,
+            "max": 180.0,
+            "default": 60.0,
+            "step": 0.012,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "espace",
+            "address": "/timoxDirect/espace",
+            "min": 0.0199999996,
+            "max": 0.349999994,
+            "default": 0.0199999996,
+            "step": 3.3e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "seuilDb",
+            "address": "/timoxDirect/seuilDb",
+            "min": -30.0,
+            "max": -8.0,
+            "default": -30.0,
+            "step": 0.0022,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Chaine - Voix.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_coupe = hslider(\"coupe\", 60.0, 60.0, 180.0, 0.012);\nctl_seuilDb = hslider(\"seuilDb\", -30.0, -30.0, -8.0, 0.0022);\nctl_espace = hslider(\"espace\", 0.0199999996, 0.0199999996, 0.349999994, 3.299999944e-05);\n\nprocess(in0, in1) = u7, u9\nwith {\n    u3 = (in0, ctl_coupe) : \\(w_in, w_freq).(sc.hpf(w_in, w_freq));\n    u4 = (in1, ctl_coupe) : \\(w_in, w_freq).(sc.hpf(w_in, w_freq));\n    u5 = sc.a2k((ctl_seuilDb) : \\(w_a).(pow(10.0, w_a * 0.05)));\n    u6 = (u3, u3, u5) : \\(w_in, w_control, w_thresh).(sc.compander(w_in, w_control, w_thresh, 1.0, 0.3499999940395355, 0.009999999776482582, 0.11999999731779099));\n    u7 = (u6, ctl_espace) : \\(w_in, w_mix).(sc.freeverb(w_in, w_mix, 0.44999998807907104, 0.6000000238418579));\n    u8 = (u4, u4, u5) : \\(w_in, w_control, w_thresh).(sc.compander(w_in, w_control, w_thresh, 1.0, 0.3499999940395355, 0.009999999776482582, 0.11999999731779099));\n    u9 = (u8, ctl_espace) : \\(w_in, w_mix).(sc.freeverb(w_in, w_mix, 0.44999998807907104, 0.6000000238418579));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Chaine - Voix.scd",
+        "originalSha256": "4c57b1e00f383ad159e02a72f469eec8e955e7e4f183c6d79da20b7e864c695d",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.clip-apres-calcul",
+      "name": "Direct - Clip apres calcul",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "7b56d435e5b1adc469a50f472558cb0f43b29809d222149b1e511c39bc434a8d",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "commande",
+            "address": "/timoxDirect/commande",
+            "min": 0.0,
+            "max": 2.0,
+            "default": 0.0,
+            "step": 0.0002,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Clip apres calcul.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_commande = hslider(\"commande\", 0.0, 0.0, 2.0, 0.0002);\n\nprocess(in0, in1) = u5, u6\nwith {\n    u3 = sc.a2k((ctl_commande) : \\(w_a).((w_a * 3.0)));\n    u4 = sc.a2k((u3) : \\(w_in).(sc.uclip_std(w_in, 1.0, 4.0)));\n    u5 = (in0, sc.kr2ar(u4)) : \\(w_a, w_b).((w_a / w_b));\n    u6 = (in1, sc.kr2ar(u4)) : \\(w_a, w_b).((w_a / w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Clip apres calcul.scd",
+        "originalSha256": "6514afed49e07577dc9e8ca55745cb96a0b463f470e94a86e4f1eba55085d0b5",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.compression-anticipee",
+      "name": "Direct - Compression anticipee",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "96cc4a673ca294b1b15691373372ca2defb871081971454da5b743cf334b3552",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "attaqueMs",
+            "address": "/timoxDirect/attaqueMs",
+            "min": 1.0,
+            "max": 40.0,
+            "default": 1.0,
+            "step": 0.0039,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "seuilDb",
+            "address": "/timoxDirect/seuilDb",
+            "min": -36.0,
+            "max": -3.0,
+            "default": -36.0,
+            "step": 0.0033,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Compression anticipee.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_attaqueMs = hslider(\"attaqueMs\", 1.0, 1.0, 40.0, 0.0039);\nctl_seuilDb = hslider(\"seuilDb\", -36.0, -36.0, -3.0, 0.0033);\n\nprocess(in0, in1) = u7, u8\nwith {\n    u3 = sc.a2k((ctl_attaqueMs) : \\(w_a).((w_a / 1000.0)));\n    u4 = (in0, u3) : \\(w_in, w_delaytime).(sc.delayn(w_in, 0.03999999910593033, w_delaytime));\n    u5 = (in1, u3) : \\(w_in, w_delaytime).(sc.delayn(w_in, 0.03999999910593033, w_delaytime));\n    u6 = sc.a2k((ctl_seuilDb) : \\(w_a).(pow(10.0, w_a * 0.05)));\n    u7 = (u4, in0, u6, u3) : \\(w_in, w_control, w_thresh, w_clampTime).(sc.compander(w_in, w_control, w_thresh, 1.0, 0.25, w_clampTime, 0.11999999731779099));\n    u8 = (u5, in1, u6, u3) : \\(w_in, w_control, w_thresh, w_clampTime).(sc.compander(w_in, w_control, w_thresh, 1.0, 0.25, w_clampTime, 0.11999999731779099));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Compression anticipee.scd",
+        "originalSha256": "9cb445837ecc455dde604594e309b8dce9c672f8a85541fe8a92d20dace94c91",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.compression-par-ratio",
+      "name": "Direct - Compression par ratio",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "9528ad6febebadf4445c4d26c9606394ae973ac79712c1c6d13af15e1a0f021f",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "ratio",
+            "address": "/timoxDirect/ratio",
+            "min": 1.0,
+            "max": 12.0,
+            "default": 1.0,
+            "step": 0.0011,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "seuilDb",
+            "address": "/timoxDirect/seuilDb",
+            "min": -40.0,
+            "max": -3.0,
+            "default": -40.0,
+            "step": 0.0037,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Compression par ratio.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_seuilDb = hslider(\"seuilDb\", -40.0, -40.0, -3.0, 0.0037);\nctl_ratio = hslider(\"ratio\", 1.0, 1.0, 12.0, 0.0011);\n\nprocess(in0, in1) = u5, u6\nwith {\n    u3 = sc.a2k((ctl_seuilDb) : \\(w_a).(pow(10.0, w_a * 0.05)));\n    u4 = sc.a2k((ctl_ratio) : \\(w_b).((1.0 / w_b)));\n    u5 = (in0, in0, u3, u4) : \\(w_in, w_control, w_thresh, w_slopeAbove).(sc.compander(w_in, w_control, w_thresh, 1.0, w_slopeAbove, 0.009999999776482582, 0.15000000596046448));\n    u6 = (in1, in1, u3, u4) : \\(w_in, w_control, w_thresh, w_slopeAbove).(sc.compander(w_in, w_control, w_thresh, 1.0, w_slopeAbove, 0.009999999776482582, 0.15000000596046448));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Compression par ratio.scd",
+        "originalSha256": "c0b358ce8fe895410225ae802659bb76cf3c1278202f0d51d02069eadbe6c180",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.coupe-bande",
+      "name": "Direct - Coupe-bande",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "d2cdae9e46b3983ad3cab64e73495b2202c9825d4adca096e7b82accd5e36114",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "centre",
+            "address": "/timoxDirect/centre",
+            "min": 120.0,
+            "max": 4000.0,
+            "default": 120.0,
+            "step": 0.388,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "largeur",
+            "address": "/timoxDirect/largeur",
+            "min": 0.0500000007,
+            "max": 0.600000024,
+            "default": 0.0500000007,
+            "step": 5.5e-05,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ],
+        "precision": "double"
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Coupe-bande.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_centre = hslider(\"centre\", 120.0, 120.0, 4000.0, 0.388);\nctl_largeur = hslider(\"largeur\", 0.0500000007, 0.0500000007, 0.600000024, 5.500000233e-05);\n\nprocess(in0, in1) = u3, u4\nwith {\n    u3 = (in0, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n    u4 = (in1, ctl_centre, ctl_largeur) : \\(w_in, w_freq, w_rq).(sc.brf(w_in, w_freq, w_rq));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Coupe-bande.scd",
+        "originalSha256": "c739e85a5b968e48dfe6e87a91fdcc6765b0e33cd5095a38e4b756be610600d2",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.derive-continue",
+      "name": "Direct - Derive continue",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "64a84a455fd260e7d2ac3a669c4bb6dc3d44709b6bc1fd1decfa522849502d96",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "decalage",
+            "address": "/timoxDirect/decalage",
+            "min": 0.0,
+            "max": 0.5,
+            "default": 0.0,
+            "step": 5e-05,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 4.0,
+            "default": 1.0,
+            "step": 0.0003,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Derive continue.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_decalage = hslider(\"decalage\", 0.0, 0.0, 0.5, 5e-05);\nctl_drive = hslider(\"drive\", 1.0, 1.0, 4.0, 0.0003);\n\nprocess(in0, in1) = u6, u10\nwith {\n    u3 = (in0, sc.kr2ar(ctl_decalage)) : \\(w_a, w_b).((w_a + w_b));\n    u4 = (u3, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u5 = (u4) : \\(w_a).(sc.ntanh(w_a));\n    u6 = (u5) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n    u7 = (in1, sc.kr2ar(ctl_decalage)) : \\(w_a, w_b).((w_a + w_b));\n    u8 = (u7, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u9 = (u8) : \\(w_a).(sc.ntanh(w_a));\n    u10 = (u9) : \\(w_in).(sc.leakdc(w_in, 0.9950000047683716));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Derive continue.scd",
+        "originalSha256": "8081269b6ec3d123b6639434b2970436d2e69da19d8172a14e7bf6ccd645391a",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.echo-court",
+      "name": "Direct - Echo court",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "792abbc763a3e8de29c8a03df149cdbb9768e49957faff113464a82ed2bba704",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "dureeMs",
+            "address": "/timoxDirect/dureeMs",
+            "min": 10.0,
+            "max": 300.0,
+            "default": 10.0,
+            "step": 0.029,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "melange",
+            "address": "/timoxDirect/melange",
+            "min": 0.0,
+            "max": 0.600000024,
+            "default": 0.0,
+            "step": 6e-05,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Echo court.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_dureeMs = hslider(\"dureeMs\", 10.0, 10.0, 300.0, 0.029);\nctl_melange = hslider(\"melange\", 0.0, 0.0, 0.600000024, 6.000000239999999e-05);\n\nprocess(in0, in1) = u9, u10\nwith {\n    u3 = sc.a2k((ctl_dureeMs) : \\(w_a).((w_a / 1000.0)));\n    u4 = (in0, u3) : \\(w_in, w_delaytime).(sc.delayc(w_in, 0.30000001192092896, w_delaytime));\n    u5 = (u4, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (in1, u3) : \\(w_in, w_delaytime).(sc.delayc(w_in, 0.30000001192092896, w_delaytime));\n    u7 = (u6, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u8 = sc.a2k((ctl_melange) : \\(w_b).((1.0 - w_b)));\n    u9 = (in0, sc.kr2ar(u8), u5) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u10 = (in1, sc.kr2ar(u8), u7) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Echo court.scd",
+        "originalSha256": "bd876977d6aa17747f39a8c0a1d04f7c37ba29d86e8df22301944d0c6e1e5783",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.filtre-et-niveau",
+      "name": "Direct - Filtre et niveau",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "95582e615e62c028266dac7ec7ac3194698d0cd59ff275521ef0a257ece55218",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "frequence",
+            "address": "/timoxDirect/frequence",
+            "min": 100.0,
+            "max": 12000.0,
+            "default": 100.0,
+            "step": 1.19,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "gain",
+            "address": "/timoxDirect/gain",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Filtre et niveau.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_frequence = hslider(\"frequence\", 100.0, 100.0, 12000.0, 1.19);\nctl_gain = hslider(\"gain\", 0.0, 0.0, 1.0, 0.0001);\n\nprocess(in0, in1) = u4, u6\nwith {\n    u3 = (in0, ctl_frequence) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u4 = (u3, sc.kr2ar(ctl_gain)) : \\(w_a, w_b).((w_a * w_b));\n    u5 = (in1, ctl_frequence) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u6 = (u5, sc.kr2ar(ctl_gain)) : \\(w_a, w_b).((w_a * w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Filtre et niveau.scd",
+        "originalSha256": "cfdfab6b4cc9a76991fe989e589a70a5a1b12e0a4d3cb9fd3486149b53bd8380",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.filtre-suiveur",
+      "name": "Direct - Filtre suiveur",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "ebab3522eb436b5b5f22a133dde92d73b3fd50b1b7cf8c2a9c0e66a18af84892",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "baseHz",
+            "address": "/timoxDirect/baseHz",
+            "min": 120.0,
+            "max": 1500.0,
+            "default": 120.0,
+            "step": 0.138,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "excursionHz",
+            "address": "/timoxDirect/excursionHz",
+            "min": 0.0,
+            "max": 7000.0,
+            "default": 0.0,
+            "step": 0.7,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Filtre suiveur.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_excursionHz = hslider(\"excursionHz\", 0.0, 0.0, 7000.0, 0.7);\nctl_baseHz = hslider(\"baseHz\", 120.0, 120.0, 1500.0, 0.138);\n\nprocess(in0, in1) = u8, u10\nwith {\n    u2 = sc.krhold((in0) : \\(w_in).(sc.amplitude_kr(0.009999999776482582, 0.18000000715255737, w_in)));\n    u3 = sc.a2k((u2) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u4 = sc.krhold((in1) : \\(w_in).(sc.amplitude_kr(0.009999999776482582, 0.18000000715255737, w_in)));\n    u5 = sc.a2k((u4) : \\(w_in).(sc.uclip_std(w_in, 0.0, 1.0)));\n    u7 = sc.a2k((u3, ctl_excursionHz, ctl_baseHz) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add)));\n    u8 = (in0, u7) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n    u9 = sc.a2k((u5, ctl_excursionHz, ctl_baseHz) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add)));\n    u10 = (in1, u9) : \\(w_in, w_freq).(sc.lpf(w_in, w_freq));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Filtre suiveur.scd",
+        "originalSha256": "ee6150c018c1c36516710314196f40212818392781ee88d8cec37309273d68a0",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.limiteur-de-cretes",
+      "name": "Direct - Limiteur de cretes",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "cab0d61bd7c554c7a3467b38bd91b2bd05b3cd22f872423f5fa00d6555f2f6c7",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "plafondDb",
+            "address": "/timoxDirect/plafondDb",
+            "min": -18.0,
+            "max": -0.5,
+            "default": -18.0,
+            "step": 0.00175,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Limiteur de cretes.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_plafondDb = hslider(\"plafondDb\", -18.0, -18.0, -0.5, 0.00175);\n\nprocess(in0, in1) = u4, u5\nwith {\n    u3 = sc.a2k((ctl_plafondDb) : \\(w_a).(pow(10.0, w_a * 0.05)));\n    u4 = (in0, u3) : \\(w_in, w_level).(sc.limiter(w_in, w_level, 0.009999999776482582));\n    u5 = (in1, u3) : \\(w_in, w_level).(sc.limiter(w_in, w_level, 0.009999999776482582));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Limiteur de cretes.scd",
+        "originalSha256": "17461dbf6ec5a0e1937f727fe0c299975d3c8f62c20ed1bfd2860e4f20431301",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.modulation-en-anneau",
+      "name": "Direct - Modulation en anneau",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "207191a15e2843f3062858d23b2447e551c1b1f2695fccf08290cee856a2d892",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "melange",
+            "address": "/timoxDirect/melange",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "porteuseHz",
+            "address": "/timoxDirect/porteuseHz",
+            "min": 20.0,
+            "max": 900.0,
+            "default": 20.0,
+            "step": 0.088,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Modulation en anneau.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_porteuseHz = hslider(\"porteuseHz\", 20.0, 20.0, 900.0, 0.088);\nctl_melange = hslider(\"melange\", 0.0, 0.0, 1.0, 0.0001);\n\nprocess(in0, in1) = u9, u10\nwith {\n    u3 = (ctl_porteuseHz) : \\(w_freq).(sc.sinosc_d(w_freq, 0.0));\n    u4 = (in0, u3) : \\(w_a, w_b).((w_a * w_b));\n    u5 = (u4, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (in1, u3) : \\(w_a, w_b).((w_a * w_b));\n    u7 = (u6, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u8 = sc.a2k((ctl_melange) : \\(w_b).((1.0 - w_b)));\n    u9 = (in0, sc.kr2ar(u8), u5) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u10 = (in1, sc.kr2ar(u8), u7) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Modulation en anneau.scd",
+        "originalSha256": "6231ac31ee2ec6893bef77ddbf3807432e1315f7b918ef14c6ce72b47a06a30f",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.panoramique-mobile",
+      "name": "Direct - Panoramique mobile",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "78044e0913fa0254665e7a0768f070298b243e3c97a583c8e74f5a0a70acfeaf",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "largeur",
+            "address": "/timoxDirect/largeur",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "vitesseHz",
+            "address": "/timoxDirect/vitesseHz",
+            "min": 0.0500000007,
+            "max": 3.0,
+            "default": 0.0500000007,
+            "step": 0.000295,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Panoramique mobile.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_vitesseHz = hslider(\"vitesseHz\", 0.0500000007, 0.0500000007, 3.0, 0.00029499999993);\nctl_largeur = hslider(\"largeur\", 0.0, 0.0, 1.0, 0.0001);\n\nprocess(in0, in1) = u7_0, u7_1\nwith {\n    u2 = (in0, in1) : \\(w_a, w_b).((w_a + w_b));\n    u3 = (u2) : \\(w_a).((w_a * 0.5));\n    u5 = sc.a2k((ctl_vitesseHz) : \\(w_freq).(sc.sinosc_kr(w_freq, 0.0)));\n    u6 = sc.a2k((u5, ctl_largeur) : \\(w_a, w_b).((w_a * w_b)));\n    u7 = (u3, u6) : \\(w_in, w_pos).(sc.pan2(w_in, w_pos, 1.0));\n    u7_0 = u7 : _, !;\n    u7_1 = u7 : !, _;\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Panoramique mobile.scd",
+        "originalSha256": "9f1be0d8a85a3996f4170b76c1a159a8e2daa9942c896d49284a44cd9d618754",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.peigne-resonnant",
+      "name": "Direct - Peigne resonnant",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "7044eaa60b807f6b56b9073ac094eaa1ff77796ed4664f0bb051e97576dc10f3",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "decroissance",
+            "address": "/timoxDirect/decroissance",
+            "min": 0.0500000007,
+            "max": 1.20000005,
+            "default": 0.0500000007,
+            "step": 0.000115,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "noteHz",
+            "address": "/timoxDirect/noteHz",
+            "min": 60.0,
+            "max": 900.0,
+            "default": 60.0,
+            "step": 0.084,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Peigne resonnant.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_noteHz = hslider(\"noteHz\", 60.0, 60.0, 900.0, 0.084);\nctl_decroissance = hslider(\"decroissance\", 0.0500000007, 0.0500000007, 1.20000005, 0.00011500000493);\n\nprocess(in0, in1) = u6, u9\nwith {\n    u3 = sc.a2k((ctl_noteHz) : \\(w_b).((1.0 / w_b)));\n    u4 = (in0, u3, ctl_decroissance) : \\(w_in, w_delaytime, w_decaytime).(sc.comb(1, w_in, 0.019999999552965164, w_delaytime, w_decaytime));\n    u5 = (u4) : \\(w_a).((w_a * 0.20000000298023224));\n    u6 = (in0, u5) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.699999988079071), w_add));\n    u7 = (in1, u3, ctl_decroissance) : \\(w_in, w_delaytime, w_decaytime).(sc.comb(1, w_in, 0.019999999552965164, w_delaytime, w_decaytime));\n    u8 = (u7) : \\(w_a).((w_a * 0.20000000298023224));\n    u9 = (in1, u8) : \\(w_in, w_add).(sc.fadd(sc.fmul(w_in, 0.699999988079071), w_add));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Peigne resonnant.scd",
+        "originalSha256": "2c0707a2df90757a6cd1635a99351766db05c6cf8291c832edd686c1f210434a",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.quantification",
+      "name": "Direct - Quantification",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "b9531477256e539410d00df7b32ac9fc4c606fffb01939527c03398f2758d129",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "niveaux",
+            "address": "/timoxDirect/niveaux",
+            "min": 4.0,
+            "max": 256.0,
+            "default": 4.0,
+            "step": 0.0252,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Quantification.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_niveaux = hslider(\"niveaux\", 4.0, 4.0, 256.0, 0.0252);\n\nprocess(in0, in1) = u5, u6\nwith {\n    u3 = sc.a2k((ctl_niveaux) : \\(w_a).(sc.qround(w_a, 1.0)));\n    u4 = sc.a2k((u3) : \\(w_b).((1.0 / w_b)));\n    u5 = (in0, sc.kr2ar(u4)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n    u6 = (in1, sc.kr2ar(u4)) : \\(w_a, w_b).(sc.qround(w_a, w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Quantification.scd",
+        "originalSha256": "6a738a5f4248949c17a2337bcbf9651ce39837ce322d55e7d6693d341f73b328",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.reduction-cadence",
+      "name": "Direct - Reduction cadence",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "b313ff04b0d799e3283d541f090c5f34846adcd23a637b6a929cd3eb41cb484a",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "cadenceHz",
+            "address": "/timoxDirect/cadenceHz",
+            "min": 500.0,
+            "max": 16000.0,
+            "default": 500.0,
+            "step": 1.55,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Reduction cadence.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_cadenceHz = hslider(\"cadenceHz\", 500.0, 500.0, 16000.0, 1.55);\n\nprocess(in0, in1) = u4, u5\nwith {\n    u3 = (ctl_cadenceHz) : \\(w_freq).(sc.impulse(w_freq, 0.0));\n    u4 = (in0, u3) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n    u5 = (in1, u3) : \\(w_in, w_trig).(sc.latch_ar(w_in, w_trig));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Reduction cadence.scd",
+        "originalSha256": "ce7707f8abce8292a974d06b13f1d0fb2477e1c1bc88e5668224bc7d7ee20a21",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.saturation-compensee",
+      "name": "Direct - Saturation compensee",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "0d52505321a3b5542ccaa4c05843677c12a099ab4c931b8fdfa77332d8fcbb52",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "drive",
+            "address": "/timoxDirect/drive",
+            "min": 1.0,
+            "max": 8.0,
+            "default": 1.0,
+            "step": 0.0007,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Saturation compensee.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_drive = hslider(\"drive\", 1.0, 1.0, 8.0, 0.0007);\n\nprocess(in0, in1) = u8, u9\nwith {\n    u3 = (in0, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u4 = (u3) : \\(w_a).(sc.ntanh(w_a));\n    u5 = (in1, sc.kr2ar(ctl_drive)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (u5) : \\(w_a).(sc.ntanh(w_a));\n    u7 = sc.a2k((ctl_drive) : \\(w_a).(sc.ssqrt(w_a)));\n    u8 = (u4, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a / w_b));\n    u9 = (u6, sc.kr2ar(u7)) : \\(w_a, w_b).((w_a / w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Saturation compensee.scd",
+        "originalSha256": "5e43a55f868a7e3f10e30e686842e74153aedfa20de23fd7077842e9ad852f02",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.transposeur",
+      "name": "Direct - Transposeur",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "2b0f25f5f56304a25ba7529e31bbb920881e73df76a6d3f483b87f5b85219d09",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "demiTons",
+            "address": "/timoxDirect/demiTons",
+            "min": -12.0,
+            "max": 12.0,
+            "default": -12.0,
+            "step": 0.0024,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "melange",
+            "address": "/timoxDirect/melange",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Transposeur.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_demiTons = hslider(\"demiTons\", -12.0, -12.0, 12.0, 0.0024);\nctl_melange = hslider(\"melange\", 0.0, 0.0, 1.0, 0.0001);\n\nprocess(in0, in1) = u9, u10\nwith {\n    u3 = sc.a2k((ctl_demiTons) : \\(w_a).(pow(2.0, w_a * 0.083333333333)));\n    u4 = (in0, u3) : \\(w_in, w_pitchRatio).(sc.pitchshift(4800, 16384, 0.00041666667675599456, w_pitchRatio, w_in));\n    u5 = (u4, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u6 = (in1, u3) : \\(w_in, w_pitchRatio).(sc.pitchshift(4800, 16384, 0.00041666667675599456, w_pitchRatio, w_in));\n    u7 = (u6, sc.kr2ar(ctl_melange)) : \\(w_a, w_b).((w_a * w_b));\n    u8 = sc.a2k((ctl_melange) : \\(w_b).((1.0 - w_b)));\n    u9 = (in0, sc.kr2ar(u8), u5) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n    u10 = (in1, sc.kr2ar(u8), u7) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Transposeur.scd",
+        "originalSha256": "9e09f5a72ad38253a5a9ddbb8c2dad704bcfd2950c61040e66249035e2372cc3",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
+      }
+    },
+    {
+      "id": "scvst.direct.tremolo",
+      "name": "Direct - Tremolo",
+      "category": "Direct",
+      "descriptor": {
+        "schema": 1,
+        "sourceSha256": "5ce933e1def5cae579bf983687a38b292fc8d33df7abf448329af9a502074891",
+        "inputs": 2,
+        "outputs": 2,
+        "parameters": [
+          {
+            "id": "profondeur",
+            "address": "/timoxDirect/profondeur",
+            "min": 0.0,
+            "max": 1.0,
+            "default": 0.0,
+            "step": 0.0001,
+            "unit": "",
+            "scale": "linear"
+          },
+          {
+            "id": "vitesseHz",
+            "address": "/timoxDirect/vitesseHz",
+            "min": 0.100000001,
+            "max": 12.0,
+            "default": 0.100000001,
+            "step": 0.00119,
+            "unit": "",
+            "scale": "linear"
+          }
+        ],
+        "libraries": [
+          "sc.lib",
+          "sctables.lib"
+        ],
+        "compilerOptions": [
+          "-ftz",
+          "2"
+        ]
+      },
+      "sourcePath": "https://github.com/timox/SC-VST/blob/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct/Direct - Tremolo.scd",
+      "source": "// Generated by translator/codegen.py from timoxDirect.scsyndef. Do not edit.\ndeclare name \"timoxDirect\";\nimport(\"stdfaust.lib\");\nsc = library(\"sc.lib\");\n\nctl_vitesseHz = hslider(\"vitesseHz\", 0.100000001, 0.100000001, 12.0, 0.0011899999999);\nctl_profondeur = hslider(\"profondeur\", 0.0, 0.0, 1.0, 0.0001);\n\nprocess(in0, in1) = u9, u10\nwith {\n    u3 = sc.a2k((ctl_vitesseHz) : \\(w_freq).(sc.sinosc_kr(w_freq, 0.0)));\n    u4 = sc.a2k((ctl_profondeur) : \\(w_b).((1.0 - w_b)));\n    u5 = sc.a2k((u4) : \\(w_b).((1.0 - w_b)));\n    u6 = sc.a2k((u5) : \\(w_a).((w_a * 0.5)));\n    u7 = sc.a2k((u6, u4) : \\(w_a, w_b).((w_a + w_b)));\n    u8 = sc.a2k((u3, u6, u7) : \\(w_in, w_mul, w_add).(sc.fadd(sc.fmul(w_in, w_mul), w_add)));\n    u9 = (in0, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n    u10 = (in1, sc.kr2ar(u8)) : \\(w_a, w_b).((w_a * w_b));\n};\n",
+      "profiles": {},
+      "provenance": {
+        "repository": "timox/SC-VST",
+        "commit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+        "path": "examples/direct/Direct - Tremolo.scd",
+        "originalSha256": "0fad91ccdede82395ab92770c0e6464b2030d4a37694d29444eba179bff8c907",
+        "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+        "qualificationSha256": "32a3eb870b1b28054b0007e76ffea793afbac2e49678805be6298da0416a47e3"
       }
     }
   ]

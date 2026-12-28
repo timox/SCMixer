@@ -41,6 +41,8 @@ class CompileOptionsTest(unittest.TestCase):
             validate_model_compilation(chosen, record, plan)
             with self.assertRaisesRegex(ValueError, "correspond pas au modèle"):
                 model_options(path, model + " ")
+            with self.assertRaisesRegex(ValueError, "Sources Faust effectives"):
+                validate_model_compilation(chosen, record, [dict(plan[0], descriptor={"precision": "double"})])
             dsp.write_text("process = +;")
             with self.assertRaisesRegex(ValueError, "Sources Faust effectives"):
                 validate_model_compilation(chosen, record, plan)

@@ -9,15 +9,17 @@ TRANSPORT_SPECS = {
 
 
 
-def bind_direct(definition, scsyndef, macro_specs):
+def bind_direct(definition, scsyndef, macro_specs, *, with_transport=True):
     """Translate bus reads, not effects; reject unfamiliar graph topology."""
-    transport = TRANSPORT_SPECS
+    transport = TRANSPORT_SPECS if with_transport else {}
     Const, Ref, UGen = scsyndef.Const, scsyndef.Ref, scsyndef.UGen
     if definition.params or definition.param_names or definition.variants:
         raise ValueError("Unexpected controls in SC-VST direct SynthDef")
-    if len(macro_specs) != 16 or set(macro_specs) & set(transport):
+    if len(macro_specs) != 16 or set(macro_specs) & set(TRANSPORT_SPECS):
         raise ValueError("Expected sixteen distinct physical macro slots")
-    expected = {("ar", 2): 2, ("kr", 0): 16, ("kr", 16): 3}
+    expected = {("ar", 2): 2, ("kr", 0): 16}
+    if with_transport:
+        expected[("kr", 16)] = len(transport)
     seen = set()
     ugens = [UGen(0, "NumOutputBuses", "ir", 0, [], ["ir"])]
     params, param_names = [], {}

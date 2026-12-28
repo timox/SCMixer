@@ -1,5 +1,5 @@
 import { MAX_CHANNELS } from './channel-limits.js';
-import { VariantControls, VariantValues, validValues, clashesWithStage } from './variant-controls.js';
+import { VariantControls, VariantValues, validValues, clashesWithStage, HostGainMax } from './variant-controls.js';
 import { z } from 'zod';
 import { lanesSchema, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
@@ -494,10 +494,12 @@ export const PresetCreate = z.union([
               profile: z.string().min(1).optional(),
               parallel: z.literal(true).optional(),
               modulation: NativeFaustModulations.optional(),
+              gainMax: HostGainMax.optional(),
             })
             .refine(
-              ({ profile, parallel, modulation }) => profile !== undefined || parallel || modulation !== undefined,
-              'Préciser le profil, le mode parallèle ou la modulation.',
+              ({ profile, parallel, modulation, gainMax }) =>
+                profile !== undefined || parallel || modulation !== undefined || gainMax !== undefined,
+              'Préciser le profil, le mode parallèle, la modulation ou le gain maximal.',
             ),
         ]),
       )

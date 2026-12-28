@@ -3,6 +3,8 @@ import { ApiError } from './errors.js';
 
 // scsynth transporte les réglages au format Float32. Aucun écrêtage implicite.
 const scalar = z.number().refine((n) => Number.isFinite(Math.fround(n)), 'Valeur hors plage Float32.');
+// Le plafond est un domaine de commande choisi au design, pas une protection de niveau.
+export const HostGainMax = scalar.refine((value) => value >= 1, 'Gain maximal au moins unitaire.');
 const identifier = z
   .string()
   .regex(/^[a-z][A-Za-z0-9_]*$/)

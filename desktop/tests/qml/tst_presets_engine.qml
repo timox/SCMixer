@@ -247,6 +247,7 @@ Item {
                     inputCompressor: {vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
                     lp: {scDsp: {
                         warm:{name:"Warm Channel",variantId:"warm",vst3:true},
+                        volume:{name:"Volume seul",variantId:"volume",vst3:true,hostGainMax:true},
                         low:{name:"Low End",variantId:"faust.lowend",vst3:true,engine:"faust",inputs:2,outputs:2,
                             profiles:["Tight Kick","Deep Bass"], lfoTargets:[
                                 {parameter:"mix",depthControl:"modDepth_mix",min:-100,max:100,unit:"%"},
@@ -263,7 +264,7 @@ Item {
                 verify(!child(presets, "save-model").visible)
                 field.text = "Warm"
                 const library = child(presets, "vst3-dsp-library")
-                compare(library.count, 4)
+                compare(library.count, 5)
                 library.currentIndex = library.find("Warm Channel")
                 const configure = child(presets, "vst3-configure-lfo")
                 verify(!configure.visible)
@@ -272,12 +273,12 @@ Item {
                 const profile = child(presets, "vst3-dsp-profile")
                 compare(profile.count, 3)
                 profile.currentIndex = 2
-                const addLfo = child(presets, "vst3-add-lfo")
-                const rate = child(presets, "vst3-lfo-rate")
-                const depth = child(presets, "vst3-lfo-depth")
-                const parameter = child(presets, "vst3-lfo-parameter")
+                const addLfo = child(presets, "vst3-add-modulation")
+                const rate = child(presets, "vst3-modulation-rate")
+                const depth = child(presets, "vst3-modulation-depth")
+                const parameter = child(presets, "vst3-modulation-parameter")
                 configure.clicked()
-                verify(child(presets, "vst3-lfo-sheet").visible)
+                verify(child(presets, "vst3-modulation-sheet").visible)
                 verify(!addLfo.enabled)
                 parameter.currentIndex = parameter.find("mix")
                 compare(rate.validator.locale, "C")
@@ -288,11 +289,15 @@ Item {
                 depth.text = "-20"
                 verify(addLfo.enabled)
                 addLfo.clicked()
-                configure.clicked()
+                child(presets, "vst3-configure-envelope").clicked()
                 compare(parameter.count, 1)
                 compare(parameter.currentText, "punch")
                 rate.text = "3.25"
                 depth.text = "-5.5"
+                const release = child(presets, "vst3-modulation-release")
+                verify(release.visible)
+                verify(!addLfo.enabled)
+                release.text = "100.25"
                 verify(addLfo.enabled)
                 addLfo.clicked()
                 verify(!configure.visible)
@@ -301,6 +306,17 @@ Item {
                 child(presets, "vst3-add-parallel-dsp").clicked()
                 library.currentIndex = library.find("Égaliseur paramétrique")
                 child(presets, "vst3-add-dsp").clicked()
+                library.currentIndex = library.find("Volume seul")
+                const gainMax = child(presets, "vst3-gain-max")
+                const add = child(presets, "vst3-add-dsp")
+                verify(gainMax.visible)
+                compare(gainMax.validator.locale, "C")
+                compare(gainMax.text, "1")
+                gainMax.text = "0.75"
+                verify(!add.enabled)
+                gainMax.text = "8.5"
+                verify(add.enabled)
+                add.clicked()
                 const width = child(presets, "vst3-host-width")
                 const save = child(presets, "create-vst3-model")
                 width.currentIndex = 0
@@ -313,8 +329,8 @@ Item {
                 compare(presetModel.vstRequest.width, 2)
                 compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass",modulation:[
                     {source:"lfo",parameter:"mix",rateHz:0.5,depth:-20},
-                    {source:"lfo",parameter:"punch",rateHz:3.25,depth:-5.5}
-                ]}, {id:"inputCompressor",parallel:true}, "output.eq"])
+                    {source:"envelope",parameter:"punch",attackMs:3.25,releaseMs:100.25,depth:-5.5}
+                ]}, {id:"inputCompressor",parallel:true}, "output.eq", {id:"volume",gainMax:8.5}])
             } finally {
                 presets.vstChain = []
                 presets.parameters = ({})

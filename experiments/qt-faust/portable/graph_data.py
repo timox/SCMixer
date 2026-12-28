@@ -43,13 +43,19 @@ def build_tables(graph, def_controls, points=()):
     # The atelier exports logical host buses rather than physical ports.
     host = graph.get("host")
     host_lane = -1
+
+    def external_modulation(op):
+        definition = graph["defs"][op["def"]] if "def" in op else None
+        faust = definition.get("faust") if isinstance(definition, dict) else None
+        return isinstance(faust, dict) and any(m["source"] == "envelope" for m in faust.get("modulation", []))
+
     if host is not None:
         if len(lanes) != 1 or lanes[0]["kind"] != "source":
             raise ValueError("Le circuit hôte doit avoir un seul couloir")
         lane = lanes[0]
         bus = {"lane": lane["id"], "width": lane["width"]}
         expected = {"input": bus, "output": bus}
-        if any(op["kind"] == "inputCompressor" for op in lane["ops"]):
+        if any(op["kind"] == "inputCompressor" or external_modulation(op) for op in lane["ops"]):
             expected["sidechain"] = {"lane": lane["id"], "width": 1}
         if (lane["width"] not in (1, 2) or host != expected
                 or lane.get("inputs") or lane["destinations"] or lane.get("file")
@@ -149,6 +155,10 @@ def build_tables(graph, def_controls, points=()):
                 row["kind"] = OP_KINDS["Split" if kind == "laneSplit" else "Mix" if kind == "mix" else "Dsp"]
                 if kind == "laneSplit":
                     row["a"], row["b"] = op["low"], op["high"]
+                if external_modulation(op):
+                    if i != host_lane:
+                        raise ValueError("Modulation auxiliaire hors circuit hôte")
+                    row["key"] = host_lane
                 if kind == "inputCompressor":
                     if i == host_lane:
                         row["key"] = host_lane
@@ -161,8 +171,9 @@ def build_tables(graph, def_controls, points=()):
                 used = def_controls[op["def"]]
                 # The host's SC-VST ABI is input data, never a model parameter.
                 transport = set(used) & TRANSPORT_SPECS.keys()
-                if transport and (i != host_lane or not graph["defs"][op["def"]].get("faust")
-                                  or transport != TRANSPORT_SPECS.keys() or transport & args.keys()):
+                if TRANSPORT_SPECS.keys() & args.keys() or (transport and (
+                        i != host_lane or not graph["defs"][op["def"]].get("faust")
+                        or transport != TRANSPORT_SPECS.keys())):
                     raise ValueError("Transport hôte incompatible avec le circuit")
                 for name, initial in args.items():
                     value(name, initial)
