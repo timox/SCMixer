@@ -2084,6 +2084,28 @@ private slots:
         QCOMPARE(peaks->estimatedPeak(), -1.);
         QCOMPARE(peaks->clipCount(), 0);
         QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("peak"));
+        QTRY_VERIFY(window.preview->findChild<QAbstractButton *>("maquette-meter-signal"));
+        window.preview->findChild<QAbstractButton *>("maquette-meter-signal")->click();
+        QTRY_COMPARE(int(editor->surface()->laneMeters[4][0]->drawnAs()), int(Mixer::Meter::Signal));
+        QCOMPARE(document.captions("page:0")["#1"].toObject()["shape"].toString(), QString("signal"));
+        auto *signal = editor->surface()->laneMeters[4][0];
+        const QStringList unavailable{"—", "—", "—", "—"};
+        QCOMPARE(signal->signalReadings(), unavailable);
+        frame.rms = .5;
+        frame.offset = .125;
+        frame.correlation = -.75;
+        frame.invalid = 0;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(signal->signalReadings(), (QStringList{"−6.0", "12.50", "−0.75", "Non"}));
+        frame.channels = 4;
+        frame.rms = 0;
+        frame.offset = 0;
+        frame.correlation = -2;
+        frame.invalid = 1;
+        editor->surface()->feed(4, frame);
+        QCOMPARE(signal->signalReadings(), (QStringList{"−∞", "0.00", "—", "Oui"}));
+        editor->surface()->resetMeters();
+        QCOMPARE(signal->signalReadings(), unavailable);
     }
 
     // The surface moves the controls, and follows them.
@@ -2132,8 +2154,8 @@ private slots:
         QTest::mouseDClick(pad, Qt::LeftButton, {}, pad->pointOf(.5, .5).toPoint());
         QVERIFY(std::abs(unit(x) - startX) < 1e-6 && std::abs(unit(y) - startY) < 1e-6);
         // A meter keeps its drawing in a cell of any shape.
-        for (const auto shape :
-             {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric, Mixer::Meter::Peak})
+        for (const auto shape : {Mixer::Meter::Bars, Mixer::Meter::Leds, Mixer::Meter::Needle, Mixer::Meter::Numeric,
+                                 Mixer::Meter::Peak, Mixer::Meter::Signal})
             for (const QSize size : {QSize(18, 90), QSize(24, 24), QSize(300, 40), QSize(80, 160)}) {
                 Mixer::Meter meter({}, shape);
                 meter.resize(size);
@@ -2154,7 +2176,7 @@ private slots:
                 if (shape == Mixer::Meter::Peak) {
                     QCOMPARE(meter.samplePeak(), .625);
                     QCOMPARE(meter.estimatedPeak(), -1.);
-                } else {
+                } else if (shape != Mixer::Meter::Signal) {
                     QCOMPARE(meter.channelCount(), 4);
                     QCOMPARE(meter.channelLevel(2), .625);
                     QCOMPARE(meter.channelLevel(3), .25);

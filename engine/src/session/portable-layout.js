@@ -39,7 +39,7 @@ const line = z.string().regex(/^(0|[1-9]\d{0,2})$/);
 // d'une surface ; dans un panneau, ils suivent sa tranche et le vumètre mesure après le traitement.
 const elementKey = z.string().regex(/^#[1-9]\d{0,2}$/);
 const laneKey = z.string().regex(/^[so](0|[1-9]\d{0,2})$/);
-const meterShapes = ['bars', 'leds', 'needle', 'numeric', 'peak'];
+const meterShapes = ['bars', 'leds', 'needle', 'numeric', 'peak', 'signal'];
 const pointKey = name(1024).regex(/^(end|(?:op|entry):.+)$/u);
 const stackKey = name(1030).regex(/^(level|mix|step:.+|probe:(?:end|(?:op|entry):.+))$/u);
 const elements = (width) => {
