@@ -1201,11 +1201,12 @@ private:
             frame->addRow(new QLabel(QObject::tr("Tous les réglages sont figés.")));
             return frame;
         }
-        expect(strip, "output.eq");
+        const auto previewKey = "output.eq:" + op["id"].toString();
+        expect(strip, previewKey);
         const int which = editors.size() - 1;
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
         preview->setProperty("portableDsp", "output.eq");
-        claim(preview, strip, "output.eq");
+        claim(preview, strip, previewKey);
         editor->changed = [preview, this, id, index](const QStringList &fields) {
             preview->update();
             QStringList keys;
@@ -1420,9 +1421,13 @@ private:
             if (faderOp == index)
                 faderStep = naming.step;
             if (family == "output.eq") {
-                if (auto *preview = eqPreview(strip, index, op))
-                    stack->addWidget(preview);
-                measureAfter(index, QObject::tr("Après %1").arg(naming.step), -1, home);
+                if (auto *preview = eqPreview(strip, index, op)) {
+                    if (band >= 0)
+                        static_cast<QVBoxLayout *>(bandColumn(band, home)->layout())->addWidget(preview);
+                    else
+                        stack->addWidget(preview);
+                }
+                measureAfter(index, QObject::tr("Après %1").arg(naming.step), band, home);
                 continue;
             }
             const int tab = movable(family) && tabOf(family) ? tabOf(family) : home;
@@ -1604,7 +1609,8 @@ private:
             auto choice = new QToolButton;
             const auto outputId = lane(editorLane[i])["outputId"].toString();
             choice->setObjectName("eq-choose-" + (outputId.isEmpty() ? QString::number(i) : outputId));
-            choice->setText(stripName(editorLane[i]));
+            const QString name = stripName(editorLane[i]);
+            choice->setText(outputId.isEmpty() && editors.size() > 1 ? QString("%1 · %2").arg(name).arg(i + 1) : name);
             choice->setCheckable(true);
             choice->setChecked(!i);
             eqChoice->addButton(choice, i);
@@ -1797,7 +1803,9 @@ public:
             if (pages[tab]->count() == 1)
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));
         if (eqPage)
-            tabs->addTab(eqPage, QObject::tr("Égaliseur des sorties"));
+            tabs->addTab(eqPage,
+                         options.graph.contains("host") ? QObject::tr("Égaliseur")
+                                                        : QObject::tr("Égaliseur des sorties"));
         // Every lane has its own tab: Mixeur would be empty. Its rank stays, the other tabs keep their numbers.
         if (pages[0]->count() == 1 && !tabNames.isEmpty()) {
             tabs->setTabVisible(0, false);
