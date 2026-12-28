@@ -49,7 +49,7 @@ struct Ramp
         if (first)
             reset(next);
         else if (next != target) {
-            from = remaining() ? from + (target - from) * (float(elapsed) / length) : target;
+            from = at(0);
             target = next;
             elapsed = 0;
         }
@@ -57,12 +57,22 @@ struct Ramp
 
     int remaining() const { return length - elapsed; }
 
+    float interpolate(int position) const { return from + (target - from) * (float(position) / length); }
+
+    float at(int offset) const
+    {
+        const int position = elapsed + offset;
+        return position < length ? interpolate(position) : target;
+    }
+
+    void advance(int count) { elapsed += std::min(count, remaining()); }
+
     template<class Apply> void run(int count, Apply apply)
     {
         const int span = std::min(count, remaining());
         for (int j = 0; j < span; ++j)
-            apply(j, from + (target - from) * ((elapsed + j + 1.f) / length));
-        elapsed += span;
+            apply(j, interpolate(elapsed + j + 1));
+        advance(span);
         for (int j = span; j < count; ++j)
             apply(j, target);
     }
@@ -247,7 +257,7 @@ private:
     std::vector<LaneState> lanesState;
     std::vector<Instance> instances;
     std::vector<std::pair<float *, int>> transportLinks; // resolved once, host-only
-    Ramp selects[opCount ? opCount : 1];
+    Ramp operationGain[opCount ? opCount : 1], sumRightGain[opCount ? opCount : 1];
     float pointSignal[pointCount ? pointCount : 1][2][Frames]{};
 
     static constexpr bool needsKey()
@@ -412,18 +422,42 @@ private:
         case Tap:
             tap(op, state, count, width);
             break;
-        case Sum:
-            for (int c = 0; c < width; ++c) {
-                const float *a = channel(state.buses[op.a], c), *b = channel(state.buses[op.b], c);
-                float *x = channel(bus, c);
-                const float ga = v[op.values], gb = v[op.values + 1];
-                for (int j = 0; j < count; ++j)
-                    x[j] = a[j] * ga + b[j] * gb;
+        case Sum: {
+            auto &left = operationGain[i], &right = sumRightGain[i];
+            left.setTarget(v[op.values]);
+            right.setTarget(v[op.values + 1]);
+            auto &a = state.buses[op.a], &b = state.buses[op.b];
+            // SC audio * control starts at the old gain, reaching the new one at sample 64.
+            // Advancing once per block preserves that phase for any callback partition.
+            const auto steady = [&](int start) {
+                const float ga = left.target, gb = right.target;
+                for (int c = 0; c < width; ++c) {
+                    const float *x = channel(a, c), *y = channel(b, c);
+                    float *out = channel(bus, c);
+                    for (int j = start; j < count; ++j)
+                        out[j] = x[j] * ga + y[j] * gb;
+                }
+            };
+            const int remaining = std::max(left.remaining(), right.remaining());
+            if (!remaining) {
+                steady(0);
+                break;
             }
+            const int span = std::min(count, remaining);
+            for (int j = 0; j < span; ++j) {
+                const float ga = left.at(j), gb = right.at(j);
+                for (int c = 0; c < width; ++c)
+                    channel(bus, c)[j] = channel(a, c)[j] * ga + channel(b, c)[j] * gb;
+            }
+            if (span < count)
+                steady(span);
+            left.advance(span);
+            right.advance(span);
             break;
+        }
         case Select:
-            selects[i].setTarget(v[op.values]);
-            selects[i].run(count, [&](int j, float g) {
+            operationGain[i].setTarget(v[op.values]);
+            operationGain[i].run(count, [&](int j, float g) {
                 for (int c = 0; c < width; ++c) {
                     float *a = channel(bus, c);
                     const float b = channel(state.buses[op.a], c)[j];

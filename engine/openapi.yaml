@@ -3327,16 +3327,18 @@ components:
           type: array
           minItems: 1
           maxItems: 256
-          description: Identifiants de DSP admis pour VST3 et profil Faust facultatif, dans l’ordre du traitement.
+          description: DSP admis dans l’ordre du traitement, profil Faust et copie parallèle facultatifs.
           items:
             oneOf:
               - { type: string, minLength: 1 }
               - type: object
-                required: [id, profile]
+                required: [id]
+                anyOf: [{ required: [profile] }, { required: [parallel] }]
                 additionalProperties: false
                 properties:
                   id: { type: string, minLength: 1 }
                   profile: { type: string, minLength: 1 }
+                  parallel: { const: true, description: Copie sèche et branche traitée réunies par le sommateur. }
       if: { required: [template], properties: { template: { const: pairStrips } } }
       then: { required: [sourceId] }
       else: { not: { required: [sourceId] } }
