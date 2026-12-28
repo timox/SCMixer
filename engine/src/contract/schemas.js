@@ -3,6 +3,7 @@ import { VariantControls, VariantValues, validValues, clashesWithStage } from '.
 import { z } from 'zod';
 import { lanesSchema, LaneClip, LaneTone, LaneFile, LaneRecord, LANE_FILE_EXTENSIONS } from './lanes.js';
 import { outputSynthDefModelIds, synthDefModelIds, SYNTHDEF_CATALOG } from './synthdef-catalog.js';
+import { NativeFaustModulations } from './faust-dsp.js';
 import { VARIANT_ID, variantDefName } from './variant-identity.js';
 
 export { MAX_CHANNELS };
@@ -487,10 +488,11 @@ export const PresetCreate = z.union([
               id: z.string().min(1),
               profile: z.string().min(1).optional(),
               parallel: z.literal(true).optional(),
+              modulation: NativeFaustModulations.optional(),
             })
             .refine(
-              ({ profile, parallel }) => profile !== undefined || parallel,
-              'Préciser le profil ou le mode parallèle.',
+              ({ profile, parallel, modulation }) => profile !== undefined || parallel || modulation !== undefined,
+              'Préciser le profil, le mode parallèle ou la modulation.',
             ),
         ]),
       )

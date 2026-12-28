@@ -1,3 +1,4 @@
+import { nativeFaustEffect, nativeFaustModulation } from '../contract/faust-dsp.js';
 import { variantArgs } from '../contract/variant-controls.js';
 import { isDeepStrictEqual } from 'node:util';
 import { sourceControls, outputControls, bandCompressorControls } from '../contract/controls.js';
@@ -152,12 +153,14 @@ function compiler(session, portable = false, laneKind = 'source') {
       const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
       if (step.type === 'faust') {
         if (!portable || laneKind !== 'host') throw Error('DSP Faust natif réservé au modèle hôte VST3.');
+        const { plan, args, fields } = nativeFaustModulation(nativeFaustEffect(step.effect), step.modulation);
         ops.push({
           kind: 'faust',
           id: step.id,
           bus,
-          args: step.values,
-          faust: { id: step.effect, sourceSha256: step.sourceSha256 },
+          args: { ...step.values, ...args },
+          modulationFields: fields,
+          faust: { id: step.effect, sourceSha256: step.sourceSha256, ...(plan && { modulation: plan }) },
         });
       } else if (step.type === 'tap') {
         ops.push({
