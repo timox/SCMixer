@@ -177,6 +177,13 @@ int main() {
             if(frame>sampleRate*11/10)tailEnergy+=left[n]*left[n];
             previous=left[n];
         }
+        if(block==70) {
+            const double held=stretched.audiblePosition();
+            *zones.getParamZone("playing")=0;
+            stretched.setPlaybackRate(1);stretched.compute(256,nullptr,result);
+            check(stretched.audiblePosition()==held,"pause and tempo edits do not move the audible position");
+            stretched.setPlaybackRate(2);*zones.getParamZone("playing")=1;
+        }
         if(block==150)check(!stretched.finished(),"2s file is still audible before 1s at ratio2");
     }
     check(crossings>=215 && crossings<=225,"time stretch preserves 440Hz pitch");

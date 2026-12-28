@@ -15,7 +15,7 @@ class FileTimeStretch final : public decorator_dsp {
     graph::ResourceUI controls;
     signalsmith::stretch::SignalsmithStretch<float> stretch;
     int channels, frameLimit, capacity=0, rate=0;
-    double maximumRatio, requestedRatio=1, fraction=0;
+    double maximumRatio, requestedRatio=1, appliedRatio=1, fraction=0;
     bool split, wasPlaying=false, primed=false, observed=false;
     float previousSerial=0;
     float *ready, *playing, *serial, *position, *ended, *padding, *cycle;
@@ -34,9 +34,9 @@ class FileTimeStretch final : public decorator_dsp {
     }
 public:
     FileTimeStretch(dsp *reader,int maximumOutputFrames,double maximumPlaybackRatio,bool splitComputation)
-        : decorator_dsp(reader),channels(reader->getNumOutputs()),frameLimit(maximumOutputFrames),
+        : decorator_dsp(reader),channels(reader ? reader->getNumOutputs() : 0),frameLimit(maximumOutputFrames),
           maximumRatio(maximumPlaybackRatio),split(splitComputation) {
-        if (reader->getNumInputs()!=0 || channels<1 || frameLimit<1 ||
+        if (!reader || reader->getNumInputs()!=0 || channels<1 || frameLimit<1 ||
             !std::isfinite(maximumRatio) || maximumRatio<1)
             throw std::runtime_error("Configuration du lecteur Signalsmith incompatible");
         reader->buildUserInterface(&controls);
@@ -58,7 +58,7 @@ public:
         capacity=int(needed);
         input.resize(size_t(channels)*capacity);inputs.resize(channels);
         for (int c=0;c<channels;++c) inputs[c]=input.data()+size_t(c)*capacity;
-        wasPlaying=primed=observed=false;fraction=0;previousSerial=*serial;
+        wasPlaying=primed=observed=false;fraction=0;appliedRatio=1;previousSerial=*serial;
         failure.store(nullptr,std::memory_order_relaxed);
     }
     void instanceClear() override {
@@ -76,18 +76,19 @@ public:
     int inputLatency() const {return stretch.inputLatency();}
     int outputLatency() const {return stretch.outputLatency();}
     double latencySeconds() const {
-        return (inputLatency()+requestedRatio*outputLatency())/rate;
+        return (inputLatency()+appliedRatio*outputLatency())/rate;
     }
     bool hasObservation() const {return observed;}
     const char *error() const {return failure.load(std::memory_order_relaxed);}
     bool finished() const {
-        return observed && *ended>0 && *padding+1>=inputLatency()+requestedRatio*outputLatency();
+        return !error() && observed && *ended>0 && *padding+1>=inputLatency()+appliedRatio*outputLatency();
     }
     double audiblePosition() const {
         const auto resource=*controls.resource;
         if (error() || !observed) return std::numeric_limits<double>::quiet_NaN();
         if (!resource || rate<=0) return 0;
         const double duration=double(resource->fLength[0])/resource->fSR[0];
+        if (!primed) return *position;
         double at=double(*position)+1./rate-latencySeconds();
         if (*ended>0) at=duration+(*padding+1)/rate-latencySeconds();
         else if (*cycle>0 && at<0) at+=duration;
@@ -111,7 +112,8 @@ public:
         const bool seek=*serial!=previousSerial;
         const bool start=active && !wasPlaying;
         previousSerial=*serial;wasPlaying=active;
-        if (seek || start) {failure.store(nullptr);primed=false;fraction=0;}
+        if (seek || start) failure.store(nullptr);
+        if (seek) {primed=false;observed=false;fraction=0;}
         if (count>frameLimit || rate<=0) return stop(output,count,"Capacité/fréquence du lecteur modifiée");
         if (!std::isfinite(requestedRatio) || requestedRatio<=0 || requestedRatio>maximumRatio)
             return stop(output,count,"Ratio Signalsmith hors du contrat déclaré");
@@ -119,7 +121,13 @@ public:
         if (!resource || !resource->fIsDouble)
             return stop(output,count,"Soundfile double attendu, ressource absente/incompatible");
         if (auto reason=error()) return stop(output,count,reason);
-        if (active && !primed) {
+        if (!active) {
+            // Pause freezes the Faust cursor and the processor history.
+            if (!observed || seek) {fDSP->compute(1,nullptr,inputs.data());observed=true;}
+            for (int c=0;c<channels;++c) std::fill_n(output[c],count,0.f);
+            return;
+        }
+        if (!primed) {
             // Official outputSeek consumes inputLatency + ratio*outputLatency
             // ahead of playback, so its next output starts at the requested seek.
             const int lookAhead=stretch.outputSeekLength(float(requestedRatio));
@@ -135,5 +143,6 @@ public:
         fDSP->compute(frames,nullptr,inputs.data());
         if (frames>0) observed=true;
         stretch.process(inputs.data(),frames,output,count);
+        appliedRatio=requestedRatio;
     }
 };
