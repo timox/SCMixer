@@ -377,6 +377,18 @@ private:
             sheet->click();
             return;
         }
+        // A selector changes only presentation and stays operable while editing the surface.
+        if (auto *choice = widgetAt<QTabBar>(at, "mixer-view-choice")) {
+            const auto local = choice->mapFromGlobal(mapToGlobal(at));
+            if (auto *button = qobject_cast<QAbstractButton *>(choice->childAt(local)))
+                button->click();
+            else if (const int index = choice->tabAt(local); index >= 0) {
+                choice->setFocus(Qt::MouseFocusReason);
+                choice->setCurrentIndex(index);
+            }
+            pressed = {};
+            return;
+        }
         anchor = at;
         pressed = partAt(at);
         if (pressed.kind == MaquettePick::None)
@@ -451,8 +463,8 @@ private:
         if (!surface || !editing || !workable() || !shown->isAncestorOf(target) || key->key() == Qt::Key_Tab
             || key->key() == Qt::Key_Backtab)
             return false;
-        return target->objectName() != "brick-sheet" && !target->objectName().startsWith("eq-choose-")
-            && !qobject_cast<const QAbstractScrollArea *>(target);
+        return target->objectName() != "brick-sheet" && target->objectName() != "mixer-view-choice"
+            && !target->objectName().startsWith("eq-choose-") && !qobject_cast<const QAbstractScrollArea *>(target);
     }
     struct KeyGuard : QObject
     {
@@ -497,6 +509,8 @@ public:
         sources = sourceByLane;
         surface->installEventFilter(this);
         connect(surface->tabWidget(), &QTabWidget::currentChanged, this, [this] { follow(); });
+        for (auto *choice : surface->findChildren<QTabBar *>("mixer-view-choice"))
+            connect(choice, &QTabBar::currentChanged, this, [this] { follow(); });
         for (auto *scroll : surface->findChildren<QScrollArea *>()) {
             scroll->viewport()->installEventFilter(this);
             if (scroll->widget())

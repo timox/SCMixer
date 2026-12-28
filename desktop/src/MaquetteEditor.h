@@ -271,6 +271,11 @@ private:
                     offsets.insert(renamed(area->objectName()),
                                    {area->horizontalScrollBar()->value(), area->verticalScrollBar()->value()});
         const int equalizer = surface_ ? surface_->shownEqualizer() : -1;
+        QHash<QString, QString> selectedViews;
+        if (surface_)
+            for (int i = 0; i < surface_->tabWidget()->count(); ++i)
+                if (const auto key = surface_->selectedView(i); !key.isEmpty())
+                    selectedViews.insert(renamed(surface_->tabWidget()->widget(i)->objectName()), key);
         delete surface_;
         auto options = surfaceOptions();
         // The values being tried live in the editor: a redrawn surface finds them again.
@@ -323,6 +328,7 @@ private:
             auto *menu = new QMenu(bar);
             menu->setAttribute(Qt::WA_DeleteOnClose);
             menu->addAction(tr("Carte et dimensions de l’onglet"), this, [this] { showMap(); });
+            menu->addAction(tr("Sélecteur de tranches…"), this, [this, tab] { editSelector(tab); });
             if (tab > 0) {
                 for (int dir : {-1, 1}) {
                     const int next = tab + dir;
@@ -351,6 +357,9 @@ private:
         // An empty Mixeur is hidden: the first tab replaces it.
         tabs->setCurrentIndex(tabs->isTabVisible(again) ? again : 1);
         surface_->showEqualizer(equalizer);
+        for (int i = 0; i < tabs->count(); ++i)
+            if (const auto key = selectedViews.value(tabs->widget(i)->objectName()); !key.isEmpty())
+                surface_->selectView(i, key);
         connect(tabs, &QTabWidget::currentChanged, this, [this] {
             measure.start();
             // The table of the page follows the page shown.
@@ -427,8 +436,8 @@ private:
         for (auto *box : surface_->findChildren<QGroupBox *>()) {
             const int lane = box->property("mixerStrip").toInt(), strip = ranks.value(lane, -1);
             const bool main = box->objectName() == "mixer-strip";
-            if ((!main && box->objectName() != "mixer-band") || strip < 0 || unfolded.contains(strip)
-                || !crowded.contains(strip))
+            if ((!main && box->objectName() != "mixer-band") || qobject_cast<QStackedWidget *>(box->parentWidget())
+                || strip < 0 || unfolded.contains(strip) || !crowded.contains(strip))
                 continue;
             box->hide();
             if (!main)
@@ -452,8 +461,12 @@ private:
     QSet<int> crowdedStrips() const
     {
         QHash<int, QList<int>> pages;
-        for (int strip = 0; strip < sources(); ++strip)
-            pages[document.blockTab(QString("s%1").arg(strip))] << strip;
+        for (int strip = 0; strip < sources(); ++strip) {
+            const auto key = QString("s%1").arg(strip);
+            const int tab = document.blockTab(key);
+            if (!document.selectorContainsLane(key))
+                pages[tab] << strip;
+        }
         QSet<int> crowded;
         for (const auto &strips : std::as_const(pages))
             if (strips.size() > 1)
@@ -609,6 +622,12 @@ private:
 
     void moveLane(const QString &key, int tab)
     {
+        if (tab != document.blockTab(key) && document.selectorContainsLane(key)) {
+            if (message)
+                message(
+                    tr("Retirez la tranche et ses branches du sélecteur avant de les déplacer vers un autre onglet."));
+            return;
+        }
         if (!document.moveBlockTo(key, tab))
             return;
         openAfterRedraw = tab;
@@ -1301,14 +1320,17 @@ private:
         Grid grid;
         grid.id = MaquetteDocument::pageTable(page);
         const auto table = document.table(grid.id);
-        const auto boxes = surface_->blocksOf(page);
+        const auto boxes = surface_->pageBlocksOf(page);
         grid.columns = table["columns"].toInt(std::clamp(int(boxes.size()), 1, Mixer::mostPageColumns));
         grid.most = document.maxPageColumns;
         grid.accent = colors.accent;
         for (const auto *box : boxes) {
-            const auto key = box->property("blockKey").toString();
+            const auto key = Mixer::Surface::pageBlockKey(box);
             const auto span = table["spans"][key].toArray();
-            grid.items << MaquettePalettes::CellMap::Item{key, shortName(key), {}, false, surface_->blockName(key)};
+            const auto label
+                = box->objectName() == "mixer-view-selector" ? tr("Sélecteur de tranches") : shortName(key);
+            grid.items << MaquettePalettes::CellMap::Item{
+                key, label, {}, false, box->objectName() == "mixer-view-selector" ? label : surface_->blockName(key)};
             grid.spans << QSize(std::max(1, span.at(0).toInt()), std::max(1, span.at(1).toInt()));
             grid.pins << table["cells"][key].toInt(-1);
         }
@@ -1896,7 +1918,7 @@ private:
         flow->setToolTip(tr("Chaque élément reprend la première case libre, sans ligne vide ni taille imposée"));
         connect(flow, &QPushButton::clicked, this, [this, id = grid.id] {
             line = {};
-            const int blocks = MaquetteDocument::isPage(id) ? int(surface_->blocksOf(shownPage()).size()) : 0;
+            const int blocks = MaquetteDocument::isPage(id) ? int(surface_->pageBlocksOf(shownPage()).size()) : 0;
             if (document.flow(id, std::clamp(blocks, 1, Mixer::mostPageColumns)))
                 refresh();
         });
@@ -1962,8 +1984,59 @@ private:
             menu->addAction(tr("Sélectionner la colonne"), this, [this, block] { choose(pickOf(block), true); });
         }
         menu->addAction(tr("Carte et dimensions de l’onglet"), this, [this] { showMap(); });
+        menu->addAction(tr("Sélecteur de tranches…"), this, [this] { editSelector(shownPage()); });
         menu->addAction(tr("Éditer le thème…"), this, [this] { editTheme(); });
         menu->popup(pos);
+    }
+    void editSelector(int page)
+    {
+        // Select presentation blocks already belonging to this page, not a second list of DSP or controls.
+        const auto before = document.selector(page);
+        QStringList candidates = before;
+        for (const auto *box : surface_->blocksOf(page)) {
+            const auto key = box->property("blockKey").toString();
+            if (document.blockTab(key.section('.', 0, 0)) == page && !candidates.contains(key))
+                candidates << key;
+        }
+        if (candidates.size() < 2) {
+            if (message)
+                message(tr("Le sélecteur demande au moins deux tranches ou branches de cet onglet."));
+            return;
+        }
+        QDialog dialog(this);
+        dialog.setObjectName("maquette-selector-dialog");
+        dialog.setWindowTitle(tr("Sélecteur de tranches"));
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *help = new QLabel(tr("Cochez les blocs à afficher à tour de rôle. Les autres restent visibles. "
+                                   "Décochez tout pour retirer le sélecteur."));
+        help->setWordWrap(true);
+        layout->addWidget(help);
+        auto *list = new QListWidget;
+        list->setObjectName("maquette-selector-members");
+        for (const auto &key : candidates) {
+            auto *item = new QListWidgetItem(surface_->blockName(key), list);
+            item->setData(Qt::UserRole, key);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(before.contains(key) ? Qt::Checked : Qt::Unchecked);
+        }
+        layout->addWidget(list);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        layout->addWidget(buttons);
+        auto selected = [list] {
+            QStringList keys;
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->checkState() == Qt::Checked)
+                    keys << list->item(i)->data(Qt::UserRole).toString();
+            return keys;
+        };
+        connect(list, &QListWidget::itemChanged, &dialog,
+                [buttons, selected] { buttons->button(QDialogButtonBox::Ok)->setEnabled(selected().size() != 1); });
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() == QDialog::Accepted && document.setSelector(page, selected())) {
+            openAfterRedraw = page;
+            refresh();
+        }
     }
     void showMap()
     {
@@ -1977,6 +2050,10 @@ private:
         const auto grid = gridOf(page);
         if (grid.items.isEmpty())
             return into->addWidget(text(tr("L’onglet « %1 » ne contient aucune tranche.").arg(name)));
+        auto *selector = new QPushButton(tr("Sélecteur de tranches…"));
+        selector->setObjectName("maquette-selector");
+        connect(selector, &QPushButton::clicked, this, [this, page] { editSelector(page); });
+        into->addWidget(selector);
         const auto picked = grid.rects.contains(blockOf(pick)) ? blockOf(pick) : QString();
         auto *dimensions = new QPushButton(tr("Dimensions de l’onglet…"));
         dimensions->setObjectName("maquette-dimensions");
@@ -3372,6 +3449,8 @@ public:
         overlay->mark(pick);
         if (const int page = pageOf(pick, onSurface); page >= 0 && page < surface_->tabWidget()->count())
             surface_->tabWidget()->setCurrentIndex(page);
+        if (const auto key = blockOf(pick); !key.isEmpty())
+            surface_->selectView(shownPage(), key);
         overlay->follow();
         // The bands of a folded strip have no stand-in of their own.
         if (pick.kind == Pick::Block && pick.id.startsWith('s') && !overlay->shows(pick)) {

@@ -1533,19 +1533,26 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
     [dry.bus, wet.bus],
   );
   assert.ok(model.bricks.some((family) => family.params.some((p) => p.key === 'band.level')));
-  const saved = await h.call('PUT', url + '/layout', {
-    revision: model.revision,
-    layoutRevision: '',
-    layout: model.proposal,
-    icon: '',
-  });
-  assert.equal(saved.status, 200);
+  const layout = structuredClone(model.proposal);
+  const page = layout.interface.blocks?.s0?.tab ?? 0;
+  layout.interface.pages = {
+    ...layout.interface.pages,
+    [page]: { ...layout.interface.pages?.[page], selector: ['s0.b0', 's0.b1'] },
+  };
+  const duplicate = structuredClone(layout);
+  duplicate.interface.pages[page].selector = ['s0.b0', 's0.b0'];
+  const requestLayout = { revision: model.revision, layoutRevision: '', icon: '' };
+  assert.equal((await h.call('PUT', url + '/layout', { ...requestLayout, layout: duplicate })).status, 400);
+  const saved = await h.call('PUT', url + '/layout', { ...requestLayout, layout });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const exported = await h.call('POST', url + '/export', {
     revision: saved.body.revision,
     layoutRevision: saved.body.layoutRevision,
   });
   assert.equal(exported.status, 200);
   assert.deepEqual(exported.body.graph, model.portable);
+  assert.deepEqual(exported.body.layout.interface.pages[page].selector, ['s0.b0', 's0.b1']);
+  assert.deepEqual((await h.call('GET', url)).body.maquette.layout, layout);
 });
 
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {

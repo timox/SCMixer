@@ -2567,6 +2567,12 @@ components:
                 type: object
                 description: Case imposée à un bloc ou à une étiquette, numérotée de gauche à droite puis de haut en bas depuis 0.
                 additionalProperties: { type: integer, minimum: 0, maximum: 1023 }
+              selector:
+                type: array
+                minItems: 2
+                uniqueItems: true
+                description: Blocs propres à cet onglet affichés à tour de rôle. Le premier porte la position du sélecteur. Aucun changement audio.
+                items: { type: string, pattern: '^[so](0|[1-9]\d{0,2})(\.b(0|[1-9]\d{0,2}))?$' }
               spans:
                 type: object
                 description: Nombre de cases d’un bloc en largeur puis en hauteur, une sur une par défaut.

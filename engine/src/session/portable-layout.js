@@ -212,6 +212,8 @@ const brickSchema = z.strictObject({
       z.strictObject({
         ...table(blockKey, { columns: 24, cell: 1023, size: 1200 }),
         spans: z.record(blockKey, z.tuple([z.int().min(1).max(4), z.int().min(1).max(4)])).optional(),
+        // Une seule zone commutable par onglet. Le premier bloc porte sa position dans le tableau.
+        selector: z.array(blockKey).min(2).optional(),
       }),
     )
     .optional(),
@@ -610,9 +612,15 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (block.tab !== undefined && key.includes('.')) fail('Une bande suit l’onglet de sa tranche : ' + key + '.');
     if (block.label && /^s\d+$/.test(key)) fail('Le titre d’une tranche se donne dans columnLabels : ' + key + '.');
   }
-  for (const [page, { cells = {}, spans = {}, elements = {}, columns = Math.min(24, blocks.size) }] of Object.entries(
-    style.pages ?? {},
-  )) {
+  for (const [
+    page,
+    { cells = {}, spans = {}, elements = {}, columns = Math.min(24, blocks.size), selector = [] },
+  ] of Object.entries(style.pages ?? {})) {
+    if (
+      new Set(selector).size !== selector.length ||
+      selector.some((key) => !blocks.has(key) || (style.blocks?.[key.split('.')[0]]?.tab ?? 0) !== Number(page))
+    )
+      fail('Sélecteur de tranches : chaque bloc doit être unique et appartenir à cet onglet : ' + page + '.');
     if (Number(page) > (style.tabs ?? []).length) fail('Tableau d’un onglet inexistant : ' + page + '.');
     for (const key of [...Object.keys(cells), ...Object.keys(spans)])
       if (!blocks.has(key) && !Object.hasOwn(elements, key))
