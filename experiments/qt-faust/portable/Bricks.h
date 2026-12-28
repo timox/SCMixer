@@ -1264,6 +1264,23 @@ private:
     void nextCheckState() override { setChecked(!isChecked()); }
 
 public:
+    QList<std::function<void(bool)>> watchers;
+    // The primary switch may be refreshed from the model with signals blocked: its other views must still follow.
+    void syncState(bool checked)
+    {
+        const bool changed = isChecked() != checked;
+        const QSignalBlocker blocker(this);
+        setChecked(checked);
+        if (changed)
+            for (const auto &watch : watchers)
+                watch(checked);
+    }
+    Switch *linkedView(const Colors &palette, Style shape) const
+    {
+        Look chosen;
+        chosen.toggle = shape;
+        return new Switch(accessibleName(), on, off, isChecked(), palette, chosen);
+    }
     Switch(const QString &title, const QString &onText, const QString &offText, bool checked, const Colors &palette,
            Look chosen = {})
         : colors(palette)
@@ -1274,6 +1291,10 @@ public:
         setObjectName("brick-switch");
         setCheckable(true);
         setChecked(checked);
+        connect(this, &QAbstractButton::toggled, this, [this](bool on) {
+            for (const auto &watch : watchers)
+                watch(on);
+        });
         setAccessibleName(title);
         setToolTip(title);
         setFocusPolicy(Qt::StrongFocus);
