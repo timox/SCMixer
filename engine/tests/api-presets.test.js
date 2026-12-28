@@ -1565,19 +1565,36 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
     [dry.bus, wet.bus],
   );
   assert.ok(model.bricks.some((family) => family.params.some((p) => p.key === 'band.level')));
-  const saved = await h.call('PUT', url + '/layout', {
-    revision: model.revision,
-    layoutRevision: '',
-    layout: model.proposal,
-    icon: '',
-  });
-  assert.equal(saved.status, 200);
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  const linkedSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'control',
+  );
+  assert.deepEqual(linkedSpec.properties.render.enum, ['knob', 'fader']);
+  const layout = structuredClone(model.proposal);
+  const pages = (layout.interface.pages ??= {});
+  const linked = { kind: 'control', lane: 's0', op: dry.id, control: 'band.level', render: 'fader', shape: 'marker' };
+  pages['0'] = { ...pages['0'], columns: 8, elements: { '#1': linked, '#2': { ...linked, op: wet.id } } };
+  const save = (layout) =>
+    h.call('PUT', url + '/layout', {
+      revision: model.revision,
+      layoutRevision: '',
+      layout,
+      icon: '',
+    });
+  for (const op of ['missing-branch', sum.id]) {
+    const invalid = structuredClone(layout);
+    invalid.interface.pages['0'].elements['#2'].op = op;
+    assert.equal((await save(invalid)).status, 400);
+  }
+  const saved = await save(layout);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const exported = await h.call('POST', url + '/export', {
     revision: saved.body.revision,
     layoutRevision: saved.body.layoutRevision,
   });
   assert.equal(exported.status, 200);
   assert.deepEqual(exported.body.graph, model.portable);
+  assert.deepEqual(exported.body.layout, layout);
 });
 
 test('VST3 : deux profils Faust natifs partagent la définition, pas les réglages', async (t) => {
