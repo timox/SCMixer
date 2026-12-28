@@ -1495,6 +1495,32 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   const exported = await h.call('POST', url + '/export', revisions);
   assert.equal(exported.status, 200);
   assert.equal(exported.body.deliveryTarget, 'vst3');
+  assert.deepEqual(exported.body.hostContent, model.graph);
+  const target = { repository: 'timox/Essai', ref: 'essais' };
+  await h.call('PUT', '/api/github', { ...target, token: 'jeton_enregistre' });
+  const realFetch = globalThis.fetch;
+  let sent;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = (path, options) => {
+    if (!String(path).startsWith('https://api.github.com/')) return realFetch(path, options);
+    sent = JSON.parse(options.body);
+    assert.equal(String(path), 'https://api.github.com/repos/timox/Essai/actions/workflows/vst3.yml/dispatches');
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  assert.equal((await h.call('POST', url + '/build', { ...revisions, target, verifyAudio: true })).status, 400);
+  assert.equal(
+    (await h.call('POST', url + '/build', { ...revisions, target: { ...target, ref: 'main' } })).status,
+    409,
+  );
+  assert.equal(sent, undefined);
+  const launched = await h.call('POST', url + '/build', { ...revisions, target });
+  assert.equal(launched.status, 202, JSON.stringify(launched.body));
+  assert.equal(launched.body.runs, 'https://github.com/timox/Essai/actions/workflows/vst3.yml');
+  assert.equal(sent.ref, 'essais');
+  assert.equal(sent.inputs.model_name, request.name);
+  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported.body);
   assert.deepEqual(exported.body.graph, model.portable);
   assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
   assert.equal((await h.call('POST', '/api/presets/' + id + '/apply')).status, 400);

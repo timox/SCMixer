@@ -25,12 +25,16 @@ Item {
         .concat(Object.values(parameters?.source ?? {}).concat(Object.values(parameters?.output ?? {}))
             .filter(stage => stage.vst3Effect).map(stage => stage.vst3Effect))
         .sort((a,b) => a.name.localeCompare(b.name))
-    readonly property var vstChoices: vstEffects.filter(effect => !effect.width || effect.width === hostWidth.currentIndex + 1)
+    function acceptsWidth(effect, width) {
+        return !!effect && (!effect.width || effect.width === width)
+            && (effect.engine !== "faust" || (effect.inputs === width && effect.outputs === width))
+    }
+    readonly property var vstChoices: vstEffects.filter(effect => acceptsWidth(effect, hostWidth.currentIndex + 1))
     property var vstChain: []
     readonly property bool vstWidthMismatch: vstChain.some(selection => {
         const id = typeof selection === "string" ? selection : selection.id
         const effect = vstEffects.find(entry => entry.variantId === id)
-        return effect?.width && effect.width !== hostWidth.currentIndex + 1
+        return !acceptsWidth(effect, hostWidth.currentIndex + 1)
     })
     readonly property var vstSidechain: vstEffects.find(effect => effect.sidechainWidth &&
         vstChain.some(id => effect.variantId === (typeof id === "string" ? id : id.id)))
@@ -88,6 +92,22 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+            Label { text: qsTr("Studio de design · Cible"); color: Theme.textSecondary }
+            Styled.ComboBox {
+                id: target
+                objectName: "model-delivery-target"
+                Accessible.name: qsTr("Cible du modèle")
+                model: [qsTr("Standalone"), qsTr("VST3")]
+            }
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: target.currentIndex === 1 ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
+                color: Theme.textSecondary
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
             Label { text: qsTr("Nom"); color: Theme.textSecondary }
             Styled.TextField {
                 id: nameField
@@ -96,19 +116,13 @@ Item {
                 maximumLength: 60
                 placeholderText: qsTr("Nom de la session ou du modèle")
             }
-            Label { text: qsTr("Cible"); color: Theme.textSecondary }
-            Styled.ComboBox {
-                id: target
-                objectName: "model-delivery-target"
-                Accessible.name: qsTr("Cible du modèle")
-                model: [qsTr("Standalone"), qsTr("VST3")]
-            }
         }
         Flow {
             Layout.fillWidth: true
             spacing: 6
             Toggle {
                 objectName: "button-save"
+                visible: target.currentIndex === 0
                 label: qsTr("Sauvegarder la session")
                 onToggled: tab.pendingSave = tab.resource.save(nameField.text)
             }
@@ -300,7 +314,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 4
-            model: tab.resource?.list || []
+            model: (tab.resource?.list || []).filter(item => (item.deliveryTarget === "vst3") === (target.currentIndex === 1))
             delegate: Rectangle {
                 required property var modelData
                 objectName: "preset-" + modelData.id
@@ -317,7 +331,7 @@ Item {
                     ActionButton {
                         objectName: "optimize-model"
                         visible: !!modelData.withOutputs || modelData.deliveryTarget === "vst3"
-                        text: qsTr("Préparer la maquette…")
+                        text: qsTr("Ouvrir le studio…")
                         Accessible.description: qsTr("Ouvrir la maquette de la cible du modèle")
                         onClicked: tab.resource.preparePortable(modelData.id)
                     }
