@@ -1266,3 +1266,50 @@ CI scsynth nécessaire : les contre-épreuves locales ne sont pas un
 test live, ni une mesure de décrochage ou de latence matérielle.
 Pas de modification DSP, catalogue, traducteur, API ou SDK ; aucune
 livraison VST3.
+
+### Couloirs : distinguer préparation, bascule et libération (29/12)
+
+La PR #360 est fusionnée : `5448ca7ae3c2b34904c3712ff06b38082c599675`,
+arbre `7b944d51d9d4bb68605c1dfc4c6261156a9d6004` identique au merge testé
+`aff656d69e6eabb010cf975f03242001da84b91b`, CI 52523156988/52523156962,
+neuf checks applicables, moteur 653 réussis/5 ignorés/zéro échec dont
+la matrice réelle, portable transitions 0 et manifeste exact. Revue
+propre sur le HEAD, aucun fil. [Preuve](https://github.com/timox/SCMixer/pull/360#issuecomment-8186137000).
+
+Trois contre-épreuves distinctes sur `~mxLaneInstall` (sclang 3.13,
+messages OSC réels produits avec les primitives SC, réponses simulées) :
+
+- Préparation refusée : ancien nœud 1202 réactivé inutilement avant
+  correction ; candidat 1000 seul libéré après, allocations précédentes
+  [260, 262] inchangées.
+- Réponse de libération perdue : propriétaire encore référencé par 1202
+  déjà libéré, candidat 1000 actif et bus privé ancien 260 non libéré.
+  Après : propriétaire 1000, allocations effectives [262, 264],
+  bus 260 libéré, erreur propagée.
+- Enregistrement repris : ancien bus 260 restauré, mais sans retour
+  de la position de 1203 devant 1202. Après : position et bus rétablis
+  dans le même bundle, ancien programme conservé et candidat libéré.
+
+Le propriétaire de la référence live reste l'entrée `laneProgram`
+du couloir. Réutilisation de la réponse de préparation
+`~mxQueryStageGroup` pour relever l'ordre effectif avant déplacement
+du seul enregistreur repris. Requête nécessaire seulement si un
+enregistreur est déplacé sans nouveau nœud candidat ; aucune réplique
+persistante. Après bascule confirmée, publication du programme et de
+ses points de commande puis libération des seules anciennes ressources.
+Les échecs restent explicites. Le relevé du serveur et les primitives
+`Synth.newMsg`, `Node.runMsg`, `Node.freeMsg`, `/n_before`,
+`/g_queryTree.reply` de SC 3.13 (Node.sc, Server Command Reference)
+sont réutilisés ; allocateur existant `ContiguousBlockAllocator.blocks`
+(Engine.sc), aucune formule ou définition DSP modifiée.
+
+Tests ciblés dans le banc de couloir/enregistrement existant
+`engine/tests/sc/source-defs.scd` : erreur injectée après réponse
+réelle du serveur à la préparation, à la libération finale, puis à la
+bascule avec enregistreur en cours, conservation des nœuds, ordre,
+bus, allocations, fichier et mesure du signal du programme confirmé.
+Les scripts SC modifiés sont analysés localement sous sclang 3.13.
+Le test réel scsynth Windows doit réussir en CI ; pas de serveur audio
+local (JACK indisponible), pas de mesure de latence ou de gain CPU.
+Aucun lecteur, SDK, modèle, catalogue, traducteur ou DSP de fabrication
+modifié ; aucune livraison VST3.
