@@ -893,3 +893,120 @@ et qualification Faust 2.95.5 encore nécessaires. Pas de SDK,
 Validator, Renoise, mesure du callback ni fabrication/livraison
 VST3 dans ce complément. Le catalogue reste 30 natifs
 (9 Acid, 19 Direct, 2 LowEnd), pas de nouvelle admission.
+
+
+## Complément — profondeurs maximales des 30 DSP natifs (29 décembre)
+
+Ce complément consolide les **preuves déjà exécutées**, sans nouveaux rendus
+ni modification d'admission. Référence SCMixer `73e25d0e9dec7802ff53b4a2d3d01e728edcc61b`
+(#348), blobs contrat JS `8f13457632962bdbb55856cbb40f7f45f9423946` et
+catalogue JSON `1cef36323c86285f76752faa7f03b353d6b937e3`. Faust officiel
+2.95.5 `ba7873735a7168ae2a7492f3a75312c6cbccd917`, bibliothèques
+`d02cd2479fa657bf25e0fe714efb01a26e33d811`, traducteur épinglé
+`df1fc95e8ffc453b85e6a56276a56f494c8bd22e` (sc.lib
+`8fd419c0c478179bf689a7550bef09e0170e4e40`), g++ 14.2 -O2 sans
+contraction, options propres à chaque effet, Pixels seul NO_NORM parmi les Acid.
+
+96000 frames par cas à 44,1/48/96 kHz, blocs64 et partitions 17+1+29+17.
+Le générateur natif existant produit LFO 17+3i Hz ou enveloppe
+(5+i)/(80+11i) ms, toutes les cibles de l'effet simultanément, base au milieu
+du domaine et profondeur 0/+étendue/−étendue/+étendue/0/−étendue
+aux indices 0/123/24013/48023/72007/85003. Entrée stéréo synthétique
+d'amplitude nominale .1/4/32/4 ; auxiliaire nul, actif puis nul.
+Oracle : mêmes circuits Faust de modulation extraits du générateur,
+puis classe originale pilotée par échantillon. Comparaison au seuil
+absolu existant 1e-5, résultats finis, partitions égales, limites effectives
+atteintes. Ce n'est pas une comparaison au moteur SC d'origine.
+
+| Famille réellement présente | DSP | Cibles | Cas | Conformes au seuil oracle |
+|---|---:|---:|---:|---:|
+| LowEnd / Boost Extended | 2 | 11 | 12 | 12 (bit-identiques) |
+| Acid | 9 | 72 | 54 | 43 (bit-identiques) |
+| Direct | 19 | 35 | 114 | 114 (après correction de précision de l'oracle, voir ci-dessous) |
+| Total | 30 | 118 | 180 | 169 |
+
+Les 180 cas initiaux sont finis, partitions bit-identiques et toutes les
+cibles touchent leurs deux bornes dans les deux modes. Le total est une
+consolidation des trois campagnes et du diagnostic ciblé, non une nouvelle
+CI verte. Les crêtes flottantes observées dépassent 1 lorsqu'autorisées
+par le traitement original (LowEnd 189,64578 en enveloppe, Boost Extended
+51,67113, Direct Filtre suiveur 5152,934082). Un limiteur explicitement
+choisi conserve son action ; aucun écrêtage, réserve ou protection ajouté.
+
+### Direct : distinguer précision interne et interface de l'oracle
+
+Premier banc : [CI 52479059054](https://github.com/timox/SCMixer/actions/runs/52479059054),
+HEAD `4a0a06834ea0e112af3f02241feadf08874b0c59`, arbre
+`e7c6e6ce428a3885b06eb1b8f4f6e623da616b98`. 95 sources vérifiées,
+102/114 sorties bit-identiques, 106/114 sous 1e-5. Les 8 dépassements
+(5 Coupe-bande, 3 Filtre et niveau) concernent uniquement les deux sources
+qui utilisent déjà -double. Le pire écart était 8,96453857e-5.
+
+[Diagnostic 52480639284](https://github.com/timox/SCMixer/actions/runs/52480639284),
+HEAD `9dcd9622ad89e98e7b3be6c5afae43eb144f4243`, arbre
+`4a5186d7d077806c083bacfd64a9663856959ab3` : seulement ces deux effets,
+douze cas, mêmes dix sources, entrées et automations vérifiées.
+`FAUSTFLOAT=double` est utilisé **exclusivement dans le renderer de banc**.
+En arrondissant ses sorties modulées, valeurs oracle et références à
+Float32, les 12 SHA historiques de chaque série sont reproduits,
+ainsi que les 12 calendriers arrondis et les 12 erreurs initiales.
+En conservant la précision native double des valeurs effectives jusqu'à
+l'oracle de la classe originale, max absolu 5,82076609e-11 en double et
+7,45058060e-9 après conversion Float32 ; 12/12 sous le seuil initial,
+partitions 0. Sept cas double exacts et cinq résidus non nuls : **la CI du
+diagnostic est rouge** car son assertion supplémentaire imposait
+l'égalité double absolue, pas parce que le seuil oracle 1e-5 est dépassé.
+L'autre CI est rouge à cause des huit dépassements reproduits.
+Aucun seuil modifié, ni changement de précision ou interface du produit.
+Ce résultat isole les huit écarts dans la quantification des valeurs du
+banc, pas un défaut d'amplitude à compenser dans le DSP.
+
+### Acid : les deux divergences restent ouvertes
+
+Corde : cinq cas sur six hors seuil oracle sur l'épingle ; Hangar :
+six sur six. Les sept autres Acid ont les 42 sorties exactes.
+Le vrai SynthDef SC 3.13 NRT a en outre été rendu à 48 kHz/64 pour les
+deux effets, source SC-VST bc1a4dfa, contrôles échantillonnés aux ticks
+et mêmes calendriers extrêmes. [CI 52477499410](https://github.com/timox/SCMixer/actions/runs/52477499410),
+HEAD `7167842340604e1a4560dca1cd35f497a27e94de`, arbre
+`4286f33c7b770571a0b549d2dd7964dfd9c3b44d`.
+Le maintien du contrôle après bornage est une contre-épreuve locale,
+pas un changement du contrat distribué.
+
+| Cas | Audio-rate épingle | Maintien épingle | Maintien + Pluck amont #3 |
+|---|---:|---:|---:|
+| Corde LFO | .25877931435 | .00121739597 | .00001694666 |
+| Corde enveloppe | .08473024085 | .00031786645 | .00006676364 |
+| Hangar LFO | .21035255813 | .00031691046 | — |
+| Hangar enveloppe | .06210938519 | .00034579906 | — |
+
+Seuil waveform historique .0003. Les deux Corde candidats passent avec
+la bibliothèque exacte de la PR Pluck #3 toujours ouverte
+(`845cf053e5d95bb1e8b4e2ce30be8be233a9c7b2`, sc.lib
+`4d2639fbf7e8c9143c6416490855862a354117bb`).
+Hangar reste hors seuil, CI rouge réelle. L'instrumentation locale
+2.79.3 situe l'écart de room dès le premier tap FreeVerb2 (frame 1115).
+La prise de diagnostic reproduit les sorties originales bit à bit
+lorsqu'elle est désactivée ou réalimentée par la même classe ; elle
+isole la contribution dominante de cette prise, mais **ne constitue
+pas un traitement candidat**. Ne pas embarquer une correction locale
+divergente ni contourner le refus de PR FreeVerb2. Aucun choix de
+normalisation globale, de cadence ou de substitution.
+
+### Preuves vérifiées, sans réexécution
+
+| Campagne / commentaire détaillé | Artefact GitHub | SHA256 du ZIP téléchargé | SHA256 results.json |
+|---|---|---|---|
+| [LowEnd 2.95.5](https://github.com/timox/SCMixer/pull/348#issuecomment-8178300839), CI 52473842218 | [18124442545](https://github.com/timox/SCMixer/actions/runs/52473842218/artifacts/18124442545) | `c5a62bd73f674b6875ef079a35221fb0a00b87dc2e598d2f88148e56ed4d97bd` | `3763090d8309a0ca40407241e87e6324a2107f907c9463aee70c4c74a0fef407` |
+| [Acid 2.95.5](https://github.com/timox/SCMixer/pull/333#issuecomment-8178575514), CI 52475372697 | [18125297763](https://github.com/timox/SCMixer/actions/runs/52475372697/artifacts/18125297763) | `a71feeb9229ab94f683086040331558e252758871e7bbe12ba94a0ec8ac2064c` | `346ae681c727590b35152829014fecec53656b75300bbe3e7f12514f20f7850f` |
+| [Direct](https://github.com/timox/SCMixer/pull/342#issuecomment-8179266473) | [18128160025](https://github.com/timox/SCMixer/actions/runs/52479059054/artifacts/18128160025) | `673925d17ebf62fce745e44758be9e2d8c6fbed6135c2e97e02167e5c413fb94` | `090ca17d3a114716ba5bc6de4cb169b6ef49bc7c9da409b046c010ac653bcdb4` |
+| [Diagnostic double Direct](https://github.com/timox/SCMixer/pull/342#issuecomment-8179391740) | [18126384830](https://github.com/timox/SCMixer/actions/runs/52480639284/artifacts/18126384830) | `735764f70ac5001fd5e586c853ba58f344180934f82b47572416f0de4fdc8447` | `bdeaebe2549d1192bcb914fe478ef6e7b91a977f6cf897342b0b97555f82a58d` |
+| [SC NRT Corde/Hangar et isolation room](https://github.com/timox/SCMixer/pull/333#issuecomment-8178955568) | [18125827909](https://github.com/timox/SCMixer/actions/runs/52477499410/artifacts/18125827909) | `9b451e375b6365acc5b904beee0ba98deb2cfc989a9a18408acfadc1541b0ea4` | `f7ee0e328ea6ece1a385969e11d19083300ab585ee8a44762ea45c8847e0a944` |
+
+Aucun changement des sources, catalogues, identités, seuils, moteur ou
+épingles. Les branches de banc ne sont pas destinées à fusionner.
+Pas de mesure CPU/callback RT, ni qualification SDK/Validator, Renoise,
+fabrication ou livraison VST3 dans ce complément. Les huit candidats
+Acid traduisibles et les sept incompatibles demeurent exclus ;
+Corde et Hangar conservent leurs admissions historiques, sans prétendre
+que leurs cas extrêmes de modulation sont conformes.
