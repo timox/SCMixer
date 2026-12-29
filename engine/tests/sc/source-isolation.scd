@@ -17,7 +17,7 @@ server.waitForBoot({
     ~mxSynthDefTimeout = 5;
     ~mxSources = Dictionary.new;
     ~mxBuildSourceDefs.(2).do { |def| if([\mx_inputCompressor_2, \mx_inputGain_2, \mx_dyn_2, \mx_mix_2].includes(def.name)) { def.add } };
-    ~mxMatrixSendDef.add;
+    ~mxMatrixSendDef.value.add;
     SynthDef(\mxKeyTest, { |bus, amount=0| ReplaceOut.ar(bus, [DC.ar(0), K2A.ar(amount)]) }).add;
     // À Fs × 5/24, l’harmonique 3 se replie à Fs × 9/24. Projection sur 24 échantillons.
     SynthDef(\mxClipSine, { |bus| ReplaceOut.ar(bus,SinOsc.ar(SampleRate.ir * (5/24))) }).add;
@@ -118,7 +118,6 @@ server.waitForBoot({
     ~mxSidechain.("src-1",nil);
     measure.(0.4 * (4 ** -0.75));
     group.freeAll;
-    ~mxBuiltWidths = Set[2];
     Synth.tail(group,\mxDcTest,[\bus,bus]);
     mix = Synth.tail(group,\mxDcProbe,[\bus,bus]);
     ~mxSources["src-1"] = (group:group,width:2,bus:bus,nodes:(mix:mix));

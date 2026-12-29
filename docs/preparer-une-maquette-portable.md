@@ -60,7 +60,7 @@ Le JSON enregistré et exporté utilise le graphe commun avec des bus logiques
 `graph.host.input`, `graph.host.output` et, si nécessaire, `graph.host.sidechain`, et la cible explicite `deliveryTarget: vst3`.
 Il ne peut être appliqué à la session ni envoyé au workflow standalone.
 
-Le studio affiche les modèles de la cible sélectionnée. Pour VST3, la bibliothèque propose les traitements compatibles avec la largeur du bus. Choisissez **Créer le modèle VST3**, puis **Ouvrir le studio…** et enregistrez la maquette. L’export contient aussi `hostContent` pour permettre à Builder de vérifier le graphe, y compris les branches parallèles.
+Le studio affiche les modèles de la cible sélectionnée. Chaque cible conserve sa saisie du nom pendant les allers-retours. Changer de cible annule l’ouverture en cours et laisse les fenêtres déjà ouvertes sur leur modèle d’origine. Pour VST3, la bibliothèque propose les traitements compatibles avec la largeur du bus. Choisissez **Créer le modèle VST3**, puis **Ouvrir le studio…** et enregistrez la maquette. L’export contient aussi `hostContent` pour permettre à Builder de vérifier le graphe, y compris les branches parallèles.
 
 Pour un DSP Faust qui affiche **Configurer un LFO**, sélectionnez le paramètre, saisissez la fréquence
 en Hz et la profondeur signée dans l’unité indiquée, puis choisissez **Ajouter le LFO**. Vous pouvez
@@ -69,7 +69,9 @@ sa valeur de base et borne le résultat à son domaine. Une profondeur de zéro 
 intacte. Dans la maquette, la profondeur se règle comme les autres valeurs de l’étage. Fabriquer un
 modèle modulé nécessite une révision de Builder qui accepte le contrat introduit par SCMixer #317.
 
-Dans **Exporter → Réglages GitHub…**, vérifiez le dépôt et la branche. Pour un modèle confidentiel, choisissez une copie privée. **Déposer ou mettre à jour le modèle et compiler le VST3…** lance `vst3.yml` et demande confirmation avant l’envoi. Le workflow vérifie le rendu et le bundle avec le Validator Steinberg avant d’écrire `vst/<nom>/model.json` dans l’historique de la branche. Le suivi dans GitHub Actions distingue la compilation et le dépôt. Le plugin expose les paramètres dans l’éditeur générique du DAW. Voir le [guide Builder](https://github.com/timox/SCMixer-Builder/blob/main/vst/README.md).
+Dans la fenêtre de maquette VST3, **Nom VST3** désigne le plugin et son dossier pour les exports JSON et les compilations de cette fenêtre. Un nom local comme « Égalisation » propose « Egalisation ». Vérifiez ce nom à chaque réouverture, notamment si vous avez personnalisé la suggestion. Utilisez 1 à 60 caractères, une lettre ASCII ou un chiffre au début, puis des lettres ASCII, chiffres, espaces, tirets ou soulignements. Les noms réservés de Windows et les espaces finaux sont refusés. Conservez le même nom pour mettre à jour le même plugin.
+
+Dans **Exporter → Réglages GitHub…**, vérifiez le dépôt et la branche. Pour un modèle confidentiel, choisissez une copie privée. **Déposer ou mettre à jour le modèle et compiler le VST3…** lance `vst3.yml` et demande confirmation avant l’envoi. Le workflow vérifie le rendu et le bundle avec le Validator Steinberg avant d’écrire `vst/<nom>/model.json` dans l’historique de la branche. Le suivi dans GitHub Actions distingue la compilation et le dépôt. **Ouvrir les compilations VST3** mène aux essais. **Télécharger les installeurs VST3 publiés…** ouvre les releases du dépôt sélectionné. Une compilation depuis le studio ne publie aucune release. Sous Windows, le plugin reprend la maquette et expose ses paramètres au DAW. Voir le [guide Builder](https://github.com/timox/SCMixer-Builder/blob/main/vst/README.md).
 
 Le chemin standalone conserve le workflow `portable.yml` et ses options de vérification audio.
 

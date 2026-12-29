@@ -100,7 +100,7 @@ export function registerSourceRoutes(api, engine) {
       const session = await engine.configureSources((current, { meterIdFor }) => {
         const result = addSource(current, req.body, device.inputChannelCount);
         created = result.source;
-        return { session: result.session, code: addSourceCode(created, meterIdFor(created.id)) };
+        return { session: result.session, code: addSourceCode(created, meterIdFor(created.id), result.session) };
       });
       res.status(201).json(sourceOf(session, created.id));
     }),
@@ -152,7 +152,11 @@ export function registerSourceRoutes(api, engine) {
         // Lecture, pause et boucle d'une source fichier se règlent en place sur son lecteur.
         const transport =
           after.file && (before.file.playing !== after.file.playing || before.file.loop !== after.file.loop);
-        const code = moved ? replaceSourceCode(after, meterIdFor(id)) : transport ? sourceFileSetCode(after) : null;
+        const code = moved
+          ? replaceSourceCode(after, meterIdFor(id), next)
+          : transport
+            ? sourceFileSetCode(after)
+            : null;
         return { session: next, code };
       });
       res.json(sourceOf(session, id));

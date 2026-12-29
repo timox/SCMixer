@@ -239,6 +239,31 @@ Item {
             compare(presetModel.loaded, "");
         }
 
+        function test_targetDraftsAndLateSave() {
+            const target = child(presets, "model-delivery-target")
+            const field = child(presets, "field-preset-name")
+            try {
+                field.text = "Soirée"
+                child(presets, "save-model").clicked()
+                presetModel.preparePortable("standalone")
+                target.currentIndex = 1
+                compare(field.text, "")
+                verify(!presets.buildInfo.phase)
+                field.text = "Soirée"
+                presetModel.saved(8, "Soirée")
+                compare(field.text, "Soirée")
+                field.text = "Concert"
+                target.currentIndex = 0
+                compare(field.text, "Soirée")
+                target.currentIndex = 1
+                compare(field.text, "Concert")
+            } finally {
+                field.clear()
+                target.currentIndex = 0
+                field.clear()
+            }
+        }
+
         function test_vst3CreationUsesFilteredLibrary() {
             const target = child(presets, "model-delivery-target")
             const field = child(presets, "field-preset-name")
@@ -333,6 +358,8 @@ Item {
                 ]}, {id:"inputCompressor",parallel:true}, "output.eq", {id:"volume",gainMax:8.5}])
                 compare(presetModel.vstRequest.standalone, false)
                 target.currentIndex = 2
+                compare(field.text, "")
+                field.text = "Chaîne"
                 verify(!save.enabled)
                 presets.vstChain = ["faust.lowend"]
                 verify(save.enabled)

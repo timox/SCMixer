@@ -178,10 +178,8 @@ server.waitForBoot({
     raised = false;
     try { ~mxInit.(server, 256) } { |error| raised = error.errorString.find("déjà exécuté").notNil };
     check.(raised, "~mxInit ré-exécuté sans erreur");
-    // CompanderD : maxdelaytime du DelayN fixé à la plage d'attaque maximale (0.1 s), pas à l'argument d'attaque.
-    delays = SynthDescLib.global[\mx_output_companderD].def.children.select { |u| u.class == DelayN };
-    check.(delays.size == 2, "DelayN du modèle CompanderD : " ++ delays.size);
-    delays.do { |u| check.(u.inputs[1].isNumber and: { u.inputs[1] == ~mxCompanderDMaxDelay }, "maxdelaytime de DelayN : " ++ u.inputs[1]) };
+    check.([\mx_output_compander, \mx_output_companderD, \mx_output_faustRMS, \mx_output_limiter].every { |name|
+      SynthDescLib.global.at(name).isNil }, "inserts absents du graphe construits au démarrage");
     // Marge du fondu : plancher à la période de test (hardwareBufferSize non posé), 8 périodes au-delà.
     check.(~mxFadeMargin.(server) == ~mxFadeMarginFloorSeconds, "marge de fondu au plancher : " ++ ~mxFadeMargin.(server));
     check.((~mxFadeMargin.((options: (hardwareBufferSize: 2048), sampleRate: 48000)) - (8 * 2048 / 48000)).abs < 1e-9,
@@ -212,10 +210,6 @@ server.waitForBoot({
       defs = query.(~mxOutputGroup.nodeID)[\children].select { |c| ids.includes(c[\id]) }.collect { |c| c[\def] }.asArray;
       check.(defs == step[\defs], "Master, étape " ++ i ++ " : " ++ defs ++ " au lieu de " ++ step[\defs]);
     };
-
-    // Construction des SynthDefs par largeur, sans reconstruction.
-    check.([1, 2, 5].collect { |w| ~mxEnsureWidth.(w) } == [true, true, true], "~mxEnsureWidth ne construit pas");
-    check.([1, 2, 5].collect { |w| ~mxEnsureWidth.(w) } == [false, false, false], "~mxEnsureWidth reconstruit");
 
     ~mxAddSource.("src-1", 1, 1, 1, defaultProc.());
     ~mxAddSource.("src-2", 2, 2, 2, defaultProc.());
@@ -358,7 +352,7 @@ server.waitForBoot({
     // Même paire non symétrique aux deux bouts d’une source huit canaux, sans entrée ni sortie matérielle.
     {
       var group, input, main, cue, meters, tone, second, mixer, first, last, spatial;
-      ~mxEnsureWidth.(8);
+      ~mxLoadDefs.(~mxSourceFactoriesFor.(8, [\mix]));
       SynthDef(\mx_test_stereo_pair, { |bus, offset| Out.ar(bus + offset, DC.ar([0.1, 0.2])) }).add;
       SynthDef(\mx_test_read_mix, { |main, cue, bus|
         Out.kr(bus, A2K.kr(In.ar(main, 2) ++ In.ar(cue, 2)))
@@ -402,11 +396,22 @@ server.waitForBoot({
     }.value;
     {
       // Plan de couloir : opérations calculées par le moteur, appliquées par ~mxSourceApply.
-      ~mxAddSource.("src-7", 7, 1, 2, ~mxFixture[\opsProc]);
+      var names = [\mx_in_3, \mx_inputGain_3, \mx_mix_3], descs, loaded;
+      // Largeur encore inutilisée : le vrai couloir vide ne charge que ses trois SynthDefs.
+      ~mxAddSource.("src-7", 7, 1, 3, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 3, [\in, \inputGain, \mix]);
+      loaded = ~mxSourceDefFactories.(3).collect(_.first).select { |name| SynthDescLib.global.at(name).notNil };
+      check.(loaded.asSet == names.asSet, "définitions inutilisées chargées : " ++ loaded);
+      descs = names.collect { |name| SynthDescLib.global.at(name) };
+      ~mxReplaceSource.("src-7", 7, 7, 3, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 3, [\in, \inputGain, \mix]);
+      check.(names.collect { |name| SynthDescLib.global.at(name) }.every { |desc,i| desc === descs[i] },
+        "reconstruction des définitions d'une source vide");
+      // Les étapes du plan sont donc réellement chargées au premier usage.
       ~mxFixture[\sourceOps].do { |step, i|
         var before = ~mxNodeIds.("src-7");
         step[\code].value;
-        expectChain.("src-7", 2, step[\defs]);
+        expectChain.("src-7", 3, step[\defs]);
         if(step[\stable]) {
           check.(before.asSet == ~mxNodeIds.("src-7").asSet, "déplacement par le plan sans recréation de nœud (étape " ++ i ++ ")");
         };
@@ -520,6 +525,10 @@ server.waitForBoot({
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
     check.(outputDefs == (["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"] ++ ["mx_output_companderD",cueDef]).sort,
       "bascule de compresseur inattendue " ++ outputDefs);
+    // CompanderD : maxdelaytime du DelayN fixé à la plage d'attaque maximale (0.1 s), pas à l'argument d'attaque.
+    delays = SynthDescLib.global[\mx_output_companderD].def.children.select { |u| u.class == DelayN };
+    check.(delays.size == 2, "DelayN du modèle CompanderD : " ++ delays.size);
+    delays.do { |u| check.(u.inputs[1].isNumber and: { u.inputs[1] == ~mxCompanderDMaxDelay }, "maxdelaytime de DelayN : " ++ u.inputs[1]) };
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
     setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
     setOut.(\cue, \eq, outStage.(\eq, [\eqLow, 0.6, \eqHigh, 0.4, \eqLowFreq, 150, \eqMidRq, 0.5]));
@@ -574,7 +583,6 @@ server.waitForBoot({
     // Review Focus 5 : changer la largeur de src-2 laisse src-1 et src-3 intacts.
     ids1 = ~mxNodeIds.("src-1");
     ids3 = ~mxNodeIds.("src-3");
-    check.(~mxEnsureWidth.(3), "~mxEnsureWidth(3) ne construit pas");
     ~mxRemoveSource.("src-2");
     ~mxAddSource.("src-2", 2, 2, 1, defaultProc.());
     server.sync;
@@ -649,6 +657,53 @@ server.waitForBoot({
     ~mxLaneSet.("source","xf","ab",(selectedB:0));
     0.05.wait; probe.set(\reset,1); 0.1.wait;
     check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001,"~mxLaneSet : réglage en place d'une étape de couloir");
+    // La préparation n'a pas touché au programme actif ; la libération finale, elle, suit une bascule confirmée.
+    {
+      var owner = ~mxSources["xf"], originalQuery = ~mxQueryStageGroup;
+      var old = owner[\laneProgram], oldIds = old[\nodes].collect(_.nodeID).asArray;
+      var oldTree = originalQuery.(owner[\group], []).collect(_.first), seen = List.new;
+      var oldBusIds = old[\buses].collect(_.index), allocated = { server.audioBusAllocator.blocks.collect(_.start) };
+      var before = allocated.();
+      var plan = (busCount:1,blocks:[(anchors:["mix"],ops:[(kind:"laneTap",bus:0,left:1),
+        (kind:"inputGain",id:"next",bus:0,args:(gain:0.5,meterId:(-1)))])]);
+      var calls = 0, rejected = false, current, tree;
+      protect {
+        ~mxQueryStageGroup = { |group,bundle,flat=true|
+          var answer = originalQuery.(group,bundle,flat);
+          if(group === owner[\group]) {
+            calls = calls + 1; seen.addAll(bundle);
+            if(calls == 1) { Error("test : réponse de préparation perdue").throw };
+          };
+          answer
+        };
+        try { ~mxLaneInstall.("source","xf",plan) } { |err| rejected = err.errorString.contains("réponse de préparation perdue") };
+      } { ~mxQueryStageGroup = originalQuery };
+      check.(rejected and: { calls == 2 }, "refus de préparation du couloir non propagé ou nettoyage absent");
+      check.(seen.any { |msg| (msg[0] == 12) and: { oldIds.includes(msg[1]) } }.not, "préparation refusée : ancien nœud touché");
+      check.(owner[\laneProgram] === old and: { originalQuery.(owner[\group], []).collect(_.first) == oldTree },
+        "préparation refusée : ancien programme perdu ou arbre modifié");
+      check.(allocated.() == before, "préparation refusée : allocation de bus modifiée");
+      calls = 0; rejected = false;
+      protect {
+        ~mxQueryStageGroup = { |group,bundle,flat=true|
+          var answer = originalQuery.(group,bundle,flat);
+          if(group === owner[\group]) {
+            calls = calls + 1;
+            if(calls == 3) { Error("test : réponse de libération perdue").throw };
+          };
+          answer
+        };
+        try { ~mxLaneInstall.("source","xf",plan) } { |err| rejected = err.errorString.contains("réponse de libération perdue") };
+      } { ~mxQueryStageGroup = originalQuery };
+      current = owner[\laneProgram]; tree = originalQuery.(owner[\group], []).collect(_.first);
+      check.(rejected and: { calls == 3 }, "erreur de libération non propagée");
+      check.(current !== old and: { current[\anchors]["next"].notNil }, "programme confirmé perdu après libération");
+      check.(oldIds.any { |id| tree.includes(id) }.not and: { current[\nodes].every { |n| tree.includes(n.nodeID) } },
+        "référence de programme différente des nœuds scsynth après libération");
+      check.(oldBusIds.any { |id| allocated.().includes(id) }.not, "bus de l’ancien programme non libéré");
+      0.05.wait; probe.set(\reset,1); 0.1.wait;
+      check.((getBus.(peakBus) - (steadyA * 0.5)).abs < 0.001, "signal du programme confirmé perdu après libération");
+    }.value;
     // Enregistreur de couloir : nœud DiskOut suspendu à l'installation, fichier ouvert au démarrage, même nœud
     // repris quand le couloir change (fichier continu), signal intact, fichier fermé si l'étape disparaît.
     {
@@ -701,6 +756,32 @@ server.waitForBoot({
         check.(~mxSources["xf"][\laneProgram][\records]["rec"][\node] === recNode, "enregistreur non repris entre deux blocs");
         check.(tree.indexOf(recNode.nodeID) < tree.indexOf(gainNode.nodeID), "enregistreur placé après le traitement suivant");
       }.value;
+      // La bascule a déplacé l'enregistreur actif derrière un candidat. Une réponse perdue doit
+      // rétablir sa position et son bus précédents, sans rouvrir ni remplacer son fichier.
+      {
+        var owner = ~mxSources["xf"], originalQuery = ~mxQueryStageGroup, old = owner[\laneProgram];
+        var tree = originalQuery.(owner[\group], []).collect(_.first), record = old[\records]["rec"];
+        var calls = 0, raised = false;
+        protect {
+          ~mxQueryStageGroup = { |group,bundle,flat=true|
+            var answer = originalQuery.(group,bundle,flat);
+            if(group === owner[\group]) {
+              calls = calls + 1;
+              if(calls == 2) { Error("test : réponse de bascule perdue").throw };
+            };
+            answer
+          };
+          try {
+            ~mxLaneInstall.("source","xf",(busCount:1,blocks:[(anchors:["mix"],ops:[(kind:"laneTap",bus:0,left:1),
+              (kind:"inputGain",bus:1,args:(gain:0.25,meterId:(-1))),(kind:"laneRecord",id:"rec",bus:1)])]));
+          } { |err| raised = err.errorString.contains("réponse de bascule perdue") };
+        } { ~mxQueryStageGroup = originalQuery };
+        check.(raised and: { calls == 3 }, "refus de bascule avec enregistrement non propagé");
+        check.(owner[\laneProgram] === old and: { old[\records]["rec"] === record } and: { record[\buffer].notNil },
+          "enregistreur actif perdu au refus de bascule");
+        check.(tree == originalQuery.(owner[\group], []).collect(_.first) and: { getControl.(recNode, \bus) == record[\bus] },
+          "position ou bus précédent de l'enregistreur non rétabli");
+      }.value;
       ~mxLaneInstall.("source","xf",plan.([]));
       0.6.wait;
       check.(~mxLaneNodeQuery.([], recNode.nodeID).isNil, "enregistreur retiré encore présent dans scsynth");
@@ -711,6 +792,11 @@ server.waitForBoot({
     }.value;
     ~mxLaneInstall.("source","xf",(busCount:0,blocks:[]));
     node = ~mxSources["xf"][\nodes];
+    ~mxSetLaneSends.("xf", 0.5, 0.25);
+    0.1.wait;
+    probe.set(\reset, 1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.5)).abs < 0.001, "Envoi Master avant déplacement");
+    steadyA = getBus.(peakBus);
     // Échantillonneur : réinitialise la sonde puis lit le maximum à chaque tour, pendant tout le déplacement.
     samples = List.new;
     sampler = Routine({ loop { probe.set(\reset, 1); 0.002.wait; samples.add(getBus.(peakBus)) } }).play(SystemClock);
@@ -727,7 +813,12 @@ server.waitForBoot({
       reader.free; server.sync; errorBus.free;
     }.value;
     oldGroupId = ~mxSources["xf"][\group].nodeID;
-    ~mxReplaceSource.("xf", 21, 100, 3, defaultProc.());
+    {
+      var proc = defaultProc.();
+      proc[\mix][\masterSend] = 0.5;
+      proc[\mix][\cueOverride] = 0.25;
+      ~mxReplaceSource.("xf", 21, 100, 3, proc);
+    }.value;
     server.sync;
     // Guides/Order-of-execution : la nouvelle chaîne suit l'ancienne dans le groupe des sources.
     sourcesTree = query.(~mxSourcesGroup.nodeID);
@@ -736,6 +827,8 @@ server.waitForBoot({
     // Un seul vumètre par identifiant : celui de l'ancienne chaîne est coupé (meterId -1).
     check.(getControl.(node[\inputGain], \meterId) == -1, "vumètre de l'ancienne chaîne non coupé");
     check.(getControl.(~mxSources["xf"][\nodes][\inputGain], \meterId) == 21, "vumètre de la nouvelle chaîne");
+    check.(getControl.(~mxSources["xf"][\nodes][\mix], \masterSend) == 0.5, "Envoi Master du nouveau mix");
+    check.(getControl.(~mxSources["xf"][\nodes][\mix], \cueOverride) == 0.25, "Envoi Cue du nouveau mix");
     0.6.wait;
     sampler.stop;
     peak = samples.maxItem;
@@ -781,6 +874,19 @@ server.waitForBoot({
     try { ~mxAddSource.("src-wide", 10, 250, 10, defaultProc.()) } { |error| raised = error.errorString.find("au-delà").notNil };
     check.(raised, "~mxAddSource accepte des canaux au-delà des entrées");
     check.(~mxSources["src-wide"].isNil, "réservation résiduelle après refus");
+    // Le même refus sur un remplacement ne compile aucune définition de la largeur inutilisable.
+    {
+      var old = ~mxSource.("src-1"), ids = ~mxNodeIds.("src-1");
+      check.(SynthDescLib.global.at(\mx_in_10).isNil, "la largeur 10 doit être absente avant le refus");
+      raised = false;
+      try { ~mxReplaceSource.("src-1", 1, 250, 10, defaultProc.()) } { |error|
+        raised = error.errorString.find("au-delà").notNil
+      };
+      check.(raised, "~mxReplaceSource accepte des canaux au-delà des entrées");
+      check.(SynthDescLib.global.at(\mx_in_10).isNil, "définitions chargées pour un remplacement invalide");
+      check.(~mxSource.("src-1") === old and: { ~mxNodeIds.("src-1") == ids }, "source modifiée malgré le refus");
+      check.(sourceTree.("src-1")[\children].collect { |c| c[\id] }.asArray == ids, "nœuds serveur modifiés malgré le refus");
+    }.value;
 
     // scsynth muet (aucune réponse /synced) : ~mxSync lève une erreur au bout de ~mxSyncTimeout au lieu d'attendre
     // indéfiniment. Serveur fantôme : port sans scsynth. Sur le vrai serveur, ~mxSync rend la main sans erreur.
@@ -800,6 +906,26 @@ server.waitForBoot({
     ~mxSyncTimeout = 30;
     check.(raised, "création sans réponse de scsynth acceptée");
     check.(~mxSources["src-stall"].isNil, "réservation résiduelle après scsynth muet");
+    // Un remplacement valide réserve lui aussi l'identité avant toute attente, sans modifier l'ancienne chaîne.
+    {
+      var old = ~mxSource.("src-1"), pending, blocked;
+      // Largeur absente : attente du chargement. Largeur existante : attente finale des nœuds.
+      [[1, 9], [old[\inputChannels], old[\width]]].do { |routing|
+        pending = false; blocked = false; raised = false;
+        protect {
+          ~mxSync = { |s|
+            pending = ~mxSources["src-1"][\pending] == true;
+            try { ~mxSource.("src-1") } { |error| blocked = error.errorString.find("en cours de création").notNil };
+            Error("scsynth ne répond pas (test)").throw
+          };
+          try { ~mxReplaceSource.("src-1", 1, routing[0], routing[1], defaultProc.()) } { |error|
+            raised = error.errorString.find("ne répond pas").notNil
+          };
+        } { ~mxSync = realSync };
+        check.(raised and: { pending } and: { blocked }, "remplacement sans réservation ou refus perdu : " ++ routing);
+        check.(~mxSource.("src-1") === old, "ancienne source perdue après le refus du remplacement");
+      };
+    }.value;
     ~mxAddSource.("src-stall", 11, 1, 9, defaultProc.());
     ~mxRemoveSource.("src-stall");
 

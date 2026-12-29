@@ -293,7 +293,11 @@ private slots:
         const auto openSheet = [](auto, auto, auto) {
             return true;
         };
-        MixerPreview preview("Warm Channel", profile, theme, openSheet, revision, {}, [](auto, auto, auto, auto) {});
+        MixerPreview preview("Warm Channel", profile, theme, openSheet, revision, {},
+                             [](auto action, auto, auto, ApiClient::Callback done) {
+                                 if (action == MixerPreview::ModelAction::Github)
+                                     done({destination("prive/Copie", "main"), {}, {}});
+                             });
         preview.show();
         auto *editor = editorOf(preview);
         QVERIFY(editor);
@@ -301,6 +305,18 @@ private slots:
         QVERIFY(editor->surface()->coversControls());
         QVERIFY(preview.findChild<QAction *>("launch-portable-build")->isVisible());
         QVERIFY(!preview.findChild<QAction *>("verify-portable-audio")->isVisible());
+        QCOMPARE(preview.findChild<QLineEdit *>("vst3-public-name")->text(), QString("Warm Channel"));
+        openExports(preview);
+        auto published = preview.findChild<QAction *>("open-portable-releases");
+        QVERIFY(published->isVisible() && published->isEnabled());
+        Browser browser;
+        QDesktopServices::setUrlHandler("https", &browser, "open");
+        preview.findChild<QAction *>("open-portable-runs")->trigger();
+        published->trigger();
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(browser.urls,
+                 (QStringList{"https://github.com/prive/Copie/actions/workflows/vst3.yml",
+                              "https://github.com/prive/Copie/releases"}));
         QCOMPARE(editor->surface()->configurationTab(), -1);
         const auto graph = model["portable"].toObject();
         const auto family = model["bricks"].toArray().at(0).toObject()["id"].toString();

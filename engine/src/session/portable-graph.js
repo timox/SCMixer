@@ -518,7 +518,8 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     '  played.("s" ++ index, def);',
     '};',
   ];
-  const widths = new Set();
+  const sourceKinds = new Map();
+  const outputNames = new Set();
   const laneNames = new Set();
   const playedWidths = new Set(playedDir ? laneWidths : []);
   defs.forEach((d, index) => {
@@ -556,10 +557,18 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
       if (!d.name.startsWith('mx_output_') && !d.name.endsWith('_' + d.width))
         fail('Largeur incohérente de SynthDef : ' + d.name);
       if (d.name.startsWith('mx_lane')) laneNames.add(d.name);
-      else if (!d.name.startsWith('mx_output_')) widths.add(d.width);
+      else if (d.name.startsWith('mx_output_')) outputNames.add(d.name);
+      else {
+        if (!sourceKinds.has(d.width)) sourceKinds.set(d.width, new Set());
+        sourceKinds.get(d.width).add(d.name.slice(3, -(String(d.width).length + 1)));
+      }
     }
   });
-  for (const w of widths) lines.push(`~mxBuildSourceDefs.(${w}).do { |def| natives[def.name.asSymbol] = def };`);
+  for (const [w, kinds] of sourceKinds) {
+    lines.push(
+      `~mxSourceFactoriesFor.(${w}, [${[...kinds].map(sc).join(',')}]).do { |entry| natives[entry[0]] = entry[1].value };`,
+    );
+  }
   for (const w of playedWidths) {
     if (!Number.isInteger(w) || w < 1 || w > 16) fail('Largeur de couloir portable invalide.');
     for (const kind of ['laneTap', 'laneSum', 'laneSelect']) laneNames.add(`mx_${kind}_${w}`);
@@ -578,8 +587,10 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
       if (laneNames.has(name)) lines.push(`natives[\\${name}] = ~mxLaneClipDef.(${w}, ${twice});`);
     }
   }
-  if (defs.some((d) => !d.variant && d.name.startsWith('mx_output_')))
-    lines.push('~mxBuildOutputDefs.(false).do { |def| natives[def.name.asSymbol] = def };');
+  if (outputNames.size)
+    lines.push(
+      `~mxOutputFactoriesFor.(false, [${[...outputNames].map((name) => '\\' + name).join(', ')}]).do { |entry| natives[entry[0]] = entry[1].value };`,
+    );
   defs.forEach((d, index) => {
     if (d.faust) return;
     const values = toValues(d.fixed);

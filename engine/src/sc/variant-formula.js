@@ -306,10 +306,9 @@ export function variantSynthDefCode({ scope, stage, nativeModel, defName, width,
   );
   const name = `\\${defName}`;
   if (scope === 'source') {
-    return definition.replace(/^pass\.\(name\.\(\\\w+\), w,/, `~mxPassDef.(${name}, ${width},`).replace(/,$/, '');
+    const prefix = /^pass\.\(defName, w,/;
+    if (!prefix.test(definition)) throw invalid('Constructeur de filtre source inconnu.');
+    return definition.replace(prefix, `~mxPassDef.(${name}, ${width},`);
   }
-  return definition
-    .replace(/^~mxOutputLimiterDef = /, '')
-    .replace(/^(SynthDef|~mxOutputCompressorDef\.)\(\\\w+,/, `$1(${name},`)
-    .replace(/[;,]$/, '');
+  return definition.replace(/^(SynthDef|~mxOutputCompressorDef\.)\(\\\w+,/, `$1(${name},`).replace(/[;,]$/, '');
 }

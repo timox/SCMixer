@@ -104,7 +104,7 @@ P0 = incohérence de conception / blocage Linux ; P1 = coût ou traitement super
 | EVT-06 | P1 | TimoxVasio `src/vasio_driver.cpp:477–497,645–650` : substitution du régime de priorité et de l'exécuteur de nettoyage | Choix RT explicite ; analyser durée de vie du nettoyage avant de supprimer la seconde méthode. À qualifier. |
 | DSP-01 | P0 | `portable/Graph.h:248–269,349–355,431–449` fondu dépendant de la taille de bloc ; SC A/B VarLag 20 ms, envoi 5 ms, bypass immédiat dans `scengine/player.scd:151–154` | Définir sémantique de transition unique en temps/échantillons ; refuser l'export d'une sémantique différente. Banc existant de transitions à compléter. |
 | DSP-02 | P1 | `graph_data.py:200–201`, `sc_plan.py:27–30`, `build.py:48–50` reconstruisent tables/sondes pour deux exécuteurs | Abaisser le plan une fois pour le moteur retenu. À traiter avec ARC-01. |
-| DSP-03 | P1 | `engine/sc/lane-spectrum.scd:4,81–91`, `viz.scd:3–23`, `vst-host.scd:4–19,187–198` : registres de présence parallèles à la bibliothèque ; sondes déplacées en série et toutes libérées lors d'échec | Réutiliser SynthDescLib global, déplacer uniquement les ancres modifiées ; erreur observable. À traiter. |
+| DSP-03 | P1 | `engine/sc/lane-spectrum.scd`, `viz.scd`, `vst-host.scd` : registres de présence parallèles à la bibliothèque ; sondes déplacées en série et toutes libérées lors d'échec | Spectre et onde : réutilisation de `~mxLoadDefs` / `SynthDescLib.global`, retrait des seules définitions nouvellement chargées si confirmation refusée ; contrôle local sclang 3.13 à frontière serveur simulée, après relecture 4→2 synchronisations et confirmations, deux SynthDefs sérialisées identiques. Test live de spectre étendu pour vérifier aussi le chargement de l'onde (test audio d'onde ignoré en CI sur carte virtuelle) ; qualification scsynth réelle en CI. [PR #350](https://github.com/timox/SCMixer/pull/350) fusionnée `0712398684f89e23b1da25e79833766ec621cd1d` (arbre exact, CI 52485271697/52485271716, 9 verts, 653 réussis/5 ignorés/0 échoué moteur). Refus de sonde : la demande rejetée était encore mémorisée dans `~mxLaneSpectrumLast` et rejouée par `~mxLaneSpectrumRefresh` lors de l'ouverture/retrait d'un VST (`vst-host.scd`). sclang 3.13, frontière serveur simulée : 1 confirmation, 1 sync, 1 bundle de nettoyage et 1 d_free au refus, chacun à 2 après refresh avant correction ; chacun reste à 1 après correction, cibles vides et cause inchangée. Réinitialisation de la demande existante au refus, aucun retry ni état ajouté. Test live existant étendu à la confirmation refusée puis refresh, [PR #351](https://github.com/timox/SCMixer/pull/351) fusionnée `64d4a944af0a1f4faff061b1114f6b23e69ffbe1` (arbre exact, CI 52488002976/52488003171, 9 verts, scsynth réel et 653 réussis/5 ignorés/0 échoué moteur). Refus pendant le refresh après ouverture d’insert : avant correction, une sonde active est libérée mais le résultat `failed|cause` n’est pas relayé, donc le client conserve un affichage obsolète. sclang 3.13 à frontière scsynth simulée et récepteur OSC localhost réel : une sonde active et un point VST en attente, ouverture puis confirmation refusée ; 1 événement normal avant correction, 2 événements (résultat normal et cause du refus) après. Même canal de placement, même acceptation du résultat et même alerte, pas de nouveau flux ni de relance. API : 2 abonnés informés, points actifs vides, aucune nouvelle commande ; tests spectre/relais et contrat OpenAPI verts (28 tests distincts). QML : retrait des trames et statistiques, arrêt de la capture/comparaison existantes, sélection conservée ; test Qt et scénario réel scsynth étendus, qualification native en CI requise. CI initiale 52490788608, test scsynth 518 : le récepteur OSC fournit un Symbol, confirmé par sclang 3.13 réel ; assertion corrigée par `asString` sans changer le résultat exigé. Nettoyage avant envoi du bundle : un `basicNew` préparé mais jamais envoyé ne crée pas de nœud serveur. Vrai sclang à frontière serveur simulée : active 3001, préparée 3002, refus largeur 3 ; avant libération des deux identifiants, après 3001 seule. Rejeu des bundles sur scsynth 3.13 NRT avec la vraie SynthDef de spectre : `FAILURE IN SERVER /n_free Node 3002 not found` → aucun échec. Refus avant toute création : bundle vide 1→0 ; refus de sync après envoi : même `n_free` du nœud engagé. Cause inchangée, pas de relance. Test live étendu à la sonde préparée et aux erreurs de libération, CI réelle requise. Registre VST, déplacement et libération sélective en cas d'échec partiel restent à traiter ; les déplacements explicites après changement de graphe sont conservés (un autre nœud peut s'intercaler sans changement d'identité de l'ancre). Aucun gain CPU ou test matériel revendiqué. |
 | DSP-04 | P1 | `Graph.h:359–365` Meter calcule maxima non consommés ; `Audio.cpp:32–49` sondes calculées sur tous points ; `Probe.h:140–147` ring LUFS calculé même sans utilisateur | Retirer calculs morts après vérification de consommateurs ; traiter les seules mesures effectivement demandées ; mesurer coût CPU avant/après. [PR #259](https://github.com/timox/SCMixer/pull/259) : maxima inutilisés retirés, ancrages conservés, banc livré. Coût des sondes réellement consommées et ring LUFS restent à examiner. |
 | DSP-05 | P1 | Standalone mesure stéréo, Atelier SC mesure largeur entière ; opérations `SetEvent` dans callbacks | Définir contrat des mesures ; qualifier coût réel avant changement du mécanisme de notification. À traiter ; aucun décrochage démontré. |
 | CI-01 | P1 | `portable/build.py:60–62` tests génériques par chaque maquette ; `portable.yml:63` répète test_profile déjà en CI ; `version.py:121–124` répète les trois tests CPU après `build.py:76–85` | [PR #262](https://github.com/timox/SCMixer/pull/262) : suites invariantes déplacées vers CI existante ; une qualification du binaire par cible CPU ; version et intégrité du modèle contrôlées après téléchargement. |
@@ -761,6 +761,12 @@ Builder régénère le graphe depuis hostContent avec le catalogue du moteur ép
 - [Builder #12](https://github.com/timox/SCMixer-Builder/pull/12) fusionnée par son propriétaire `99a053a21ac2092cd669fe4bdd48a27569fa81a7`, arbre identique au synthétique testé `57b6bd97c9f1deb4ea738b19cac8001067a0cdab`. Le LowEnd témoin passe le rendu et le Validator (47/0). Le validateur de contrat, exécuté avec l'épingle SCMixer `e40fd929` et un LowEnd modulé créé par #317, refuse la clé `modulation`. Le même modèle passe le même contrôle sur #317. La fabrication des modèles modulés attend l'alignement et la qualification de Builder. Le workflow historique Warm Channel JUCE est toujours actif. [Reproduction et coordination](https://github.com/timox/SCMixer-Builder/pull/12#issuecomment-8150783815).
 - Correctifs communs soumis à FaustCollision : [ControlDur](https://github.com/vanderaalle/faustcollision/pull/1), [DelayC](https://github.com/vanderaalle/faustcollision/pull/2) et [Pluck](https://github.com/vanderaalle/faustcollision/pull/3). Avec ces correctifs combinés localement, Corde passe 12/12 à 48 kHz et les six essais ciblés à 44,1 et 96 kHz. Le conjoint à 48 kHz descend de 0,000806222 à 0,000031046 avec un seuil de 0,0003. Les correctifs amont et la qualification du traducteur restent en attente. Aucun changement de dépendance ou de catalogue dans ce lot.
 
+### Studio — clés des réglages Direct dans une maquette
+
+- Qualification Direct : [#341](https://github.com/timox/SCMixer/pull/341) fusionnée `63766da12eb0ed8a7e041c1927624d4db1d7217d`, synthétique testé `d3135236865e822ff4a535d3334c17ba46cf9424`, six checks applicables, arbre exact ; 129/136 essais 44,1 et 96 kHz sur l'épingle. [#342](https://github.com/timox/SCMixer/pull/342) fusionnée `99707f71100361ff14423bf727ee90c4738356e7`, synthétique testé `85e4eff9307f460b461539dc19243b595cce0a61`, neuf checks applicables, arbre exact. Filtre et niveau seul : précision double officielle, 12/12 SC/Faust aux trois taux, 6/6 modulation, aucun seuil ou source modifié, coût isolé documenté dans [le rapport](sc-vst-filter-double-20261229.md). Pas de nouvelle admission ni qualification hôte.
+- Les 19 effets Direct déjà présents portent leurs identifiants source `scvst.direct.<effet>` ; leurs 35 réglages ajoutent un quatrième segment. Le validateur syntaxique commun `familyKey` de `portable-layout.js` refusait ces clés (et les tirets), y compris les profondeurs de modulation. Reproduction : création du modèle hôte réussie, PUT layout HTTP 400. Autoriser les segments de ces clés existantes dans le même validateur et dans OpenAPI, sans changer l'identité ni le contrôle sémantique du graphe, la limite de longueur ou les domaines DSP.
+- Après correction : 37/37 API presets, dont le cas initial et le refus explicite d'une cible absente ; création, sauvegarde et export réels des 19 Direct avec 35 réglages liés et graphes identiques. Modèle Filtre et niveau à deux modulations (fréquence par enveloppe auxiliaire, gain par LFO) : quatre contrôles liés et un Meter, contrat Builder `check.mjs` / `test_contract.mjs` sur `e6e8160638aa3709e7e1027e529a6904c430a825` accepté. Ce sont des preuves API et contrat de fabrication, pas des essais Qt, SDK ni Renoise. Aucune modification du moteur ou de la présentation graphique.
+
 ### Studio — enveloppe auxiliaire Faust, sans moteur supplémentaire
 
 - [#327](https://github.com/timox/SCMixer/pull/327) fusionnée `0e8d155307897e90484c0cca0256e1be3f31fcc3`, HEAD `1ae04ae6688cebac523dc2eff53543300c57e15a`, merge testé `a3eb64729dfa111bd49631ca5942a516e9a854d8`, arbre identique dans les deux sens. CI 52392059562 / 52392059484 : dix checks verts, Qt 19/19 dont MixerPreview, moteur 649 réussis/5 ignorés/zéro échec, portable transitions 0, manifeste ZIP exact. Codex propre, aucun fil. Le CLIP est uniquement une forme du Meter commun, jamais un traitement audio ; pas de qualification matérielle ni d'interface VST3 annoncée.
@@ -817,3 +823,736 @@ Dans le studio de design, sélectionner **Chaîne autonome**, puis **Stéréo**.
 Après intégration des enveloppes auxiliaires et des fiches de limites, nouvelle comparaison des six inserts compilés contre les rendus scsynth 3.13 à 48 kHz. Les 120 signaux de 96 000 trames, commandes physiques et transport par bloc ont été rejoués, avec vidange puis retrait des 64 échantillons de tampon. Écart maximal nul avec les sorties du pilote. Le critère de forme d’onde reste à 10⁻⁵ face à scsynth. Portail passe 20/20, Banquise 16/20, Éclats 12/20, Peigne 13/20, Brume 3/20 et Silhouette 16/20. Les cinq fiches incomplètement validées signalent cette limite et référencent les mesures par comparisonSha256. Toute attribution de qualificationSha256 à des résultats en échec fait échouer le contrôle.
 
 La compilation Windows définit PFFFT_STATIC_DEFINE pour les sources directement intégrées au module audio. Le manifeste et le banc utilisent les seules bibliothèques matérialisées par la préparation du modèle. Low End seul ne nécessite aucun fichier .lib local.
+
+### DSP-03c — inserts VST existants : définitions réellement nécessaires (29 décembre 2026)
+
+Sur main `ce9acfda684ebfffd19e16b2bbc7af9aa03a1721`, le registre
+`~mxVstWidths` du moteur live duplique la présence déjà détenue par
+`SynthDescLib.global`. Une demande stéréo dans un bus de huit canaux
+charge aussi le traitement huit canaux complet, jamais utilisé pour
+cette insertion. Le rechargement du script oublie le registre parallèle,
+mais pas les définitions de SuperCollider.
+
+Références : SuperCollider 3.13, `SynthDef.add` et
+`SynthDescLib.global` dans la bibliothèque de classes officielle ;
+VSTPlugin 0.6.2, classes et UGen officiels issus de l'artefact Debian
+[CI 52492023650, artefact 18132062182](https://github.com/timox/SCMixer/actions/runs/52492023650/artifacts/18132062182),
+ZIP SHA256 `bac73e71c6c0964ea78074b6715b95ff47d095c9c1390367f038b71fab2a15b5`,
+somme du .deb vérifiée. Blobs `vst-host.scd` et `graph.scd` extraits
+identiques à main (`89a1670156b5c2da3f534f5a035cff17df00c830`,
+`e445d36b02de1a1848497517d9c8105eb54ac382`).
+Réutilisation de `~mxLoadDefs` : une sélection de disposition, deux
+constructeurs nécessaires, un seul chargement si absent. La destination
+est déterminée avant toute compilation. Le chemin des nœuds effectifs
+confirme l'ordre et les ports comme auparavant ; seules les définitions
+nouvellement chargées sont retirées si cette confirmation échoue.
+Les définitions confirmées restent en bibliothèque même si le plug-in
+refuse ensuite son ouverture ou sa disposition. Aucun traitement,
+routage, délai ni mode de fabrication supplémentaire.
+
+Vrai sclang 3.13 et classes VSTPlugin 0.6.2, frontière de synchronisation
+scsynth simulée : ouverture de la bibliothèque de définitions pour
+8→2 canaux, puis 8→8, puis rechargement du script :
+
+| Observation | Avant | Après |
+| --- | ---: | ---: |
+| Définitions après demande partielle | 3 | 2 |
+| Synchronisations de cette demande | 2 | 1 |
+| Synchronisations après demande pleine puis rechargement | 4 | 2 |
+| Objets SynthDesc conservés au rechargement | 0/3 | 3/3 |
+
+Les trois SynthDefs sérialisées sont **strictement identiques** avant/après
+(huit canaux `695fc08f…`, partielle `28c208c1…`, retour `ffb047c1…`).
+Sur refus simulé de confirmation des nœuds pour une nouvelle disposition
+8→4 après 8→2 : avant la définition 8→4 reste enregistrée, après elle
+est retirée ; les deux définitions partagées gardent leur identité,
+la même cause est renvoyée et le retrait existant est confirmé.
+Deux interrogations de groupe, inchangées.
+
+Vrai scsynth 3.13 NRT avec le module VSTPlugin 0.6.2 extrait du même
+paquet : les deux dispositions et le retour sont chargés et instanciés,
+sans erreur serveur. Sur un signal de huit valeurs distinctes
+`(1..8)/16`, 48 kHz, blocs64, chemin direct explicitement contourné :
+1152 frames avec la disposition partielle, 1600 avec la pleine,
+écart maximal 0 pour les huit canaux. Aucun plug-in tiers ouvert
+dans cet essai NRT ; il ne qualifie ni l'effet de celui-ci ni un hôte.
+Le test VST3 live existant est étendu au chargement partiel puis
+au refus de la disposition pleine avec conservation du retour commun.
+La suite live VST3 complète n'est pas exécutée localement.
+Aucune mesure de durée CPU ou de callback, aucun changement de catalogue,
+moteur Faust, wrapper SDK ni fabrication VST3.
+Les déplacements et le retrait concurrent des instances restent
+des sujets distincts de ce lot.
+
+### ARC — remplacement de source : refuser le routage avant la compilation (29 décembre 2026)
+
+[PR #353](https://github.com/timox/SCMixer/pull/353) fusionnée
+`636259af383f9c0e7fdd9bf3e4d086c3dfaffb7a`, arbre identique au merge testé
+`e279a6396c4258bf025f69a096a3d60767d477ae`, CI 52498791481 tentative 2 et
+52498791356 : neuf checks applicables réussis, revue propre, aucun fil.
+La première tentative échouait seulement au téléchargement par nom de
+l'artefact immédiatement après publication ; relance ciblée du job
+concerné, téléchargement et vérification Windows du manifeste réussis.
+Aucun changement de code/de workflow pour cette relance.
+
+Sur cette base, `~mxReplaceSource` appelle `~mxEnsureWidth` avant les
+préconditions de `~mxCreateSource`. Une largeur nouvelle, avec entrées
+hors de la capacité déclarée, construit et confirme toute sa banque
+avant de refuser la commande. Une attente de cette préconstruction
+laisse aussi l'identité de la source accessible à d'autres commandes
+alors que la transaction de remplacement est en cours.
+
+Un seul chemin : `~mxSource` résout l'identité courante, puis la création
+commune valide les canaux et l'affectation, réserve l'identité avant
+`~mxEnsureWidth` et conserve sa transaction de libération/restauration
+existante. Aucun changement de SynthDef, de fondu ou de bundle de
+bascule. Aucun nouvel état, aucune répétition de commande.
+
+Vrai sclang 3.13 (classes officielles), frontière de synchronisation et
+confirmation scsynth simulée, avant/après sur les mêmes scripts : source
+existante, largeur 10, canaux 250 à 259 pour une capacité 256. Cause
+identique, ancienne source identique. 18 nouvelles SynthDefs, 1 sync,
+18 confirmations avant ; **0, 0, 0** après. Temps d'une exécution isolée
+0,7645 s → 0,000165 s sur le runner local, à frontière serveur simulée
+(ce n'est ni une mesure matérielle ni un gain CPU du traitement DSP).
+Remplacement avec routage valide et refus simulé de la première sync :
+1 sync avant/après, réservation absente avant et active après, autre
+accès à l'identité refusé pendant la réservation, cause et ancienne
+source conservées. Pas de modification de la chaîne réellement jouée.
+
+La même réservation doit rester en place jusqu'à la confirmation finale.
+Avec une largeur déjà connue et les vrais objets sclang Server/Bus/Synth
+(sans serveur audio ; seule la frontière de réponse est simulée), le
+refus de l'unique sync finale expose auparavant prématurément la nouvelle
+source. Après déplacement de la publication derrière cette attente, le
+même refus laisse l'identité réservée pendant l'attente, rend l'accès
+concurrent impossible, puis restaure le même objet et les mêmes IDs.
+Un sync dans les deux cas, aucun changement de bundle ou de DSP.
+
+Le test de graphe live existant couvre déjà les changements de largeur
+et les fondus ; il est étendu au routage invalide et aux refus des deux attentes. Syntaxe compilée
+avec sclang 3.13. La suite live locale n'a pas été exécutée : JACK dummy
+refusé à la création du socket serveur (`Operation not permitted`).
+Qualification scsynth réelle requise en CI. Le registre de largeur et
+la construction des 18 définitions pour une largeur valide, ainsi que
+les confirmations par nœuds de test, restent un sujet distinct à traiter
+avec les vrais nœuds candidats de la création et des insertions ; aucun
+changement de ce contrat dans ce lot.
+
+### DSP-03d — source live : charger les définitions réellement utilisées (29 décembre 2026)
+
+[#354](https://github.com/timox/SCMixer/pull/354) fusionnée
+`67d3b470920ec1ef355cda1c283cadc5c321ae7e`, merge effectivement testé
+`70aaa587eaad168eb53d7b11e33ace053c915a75`, arbre identique
+`d65b865ebe9e05d76a93b5fbed8524b942621f84`. CI 52503950000 et
+52503950036 : neuf checks applicables, moteur 653 réussis/5 ignorés,
+fondu maxError 0, portable transitions 0, revue propre et aucun fil.
+
+Sur cette base une source vide charge encore les 18 SynthDefs de sa
+largeur alors que trois sont réellement utilisées. Le chargement de
+largeur et ses 18 nœuds de contrôle doublent le propriétaire existant
+`SynthDescLib.global`. Les constructeurs de `source-defs.scd` (sans
+modification du DSP) deviennent sélectionnables par nom ; l'export et
+l'introspection hors serveur conservent le même constructeur commun.
+Suppression de `~mxEnsureWidth`, `~mxBuiltWidths` et de la commande
+JS sans appelant. Une création, un remplacement ou un insert ne charge
+que les définitions absentes requises via `~mxLoadDefs`. Les vrais
+nœuds de la nouvelle source sont préparés en pause dans leur groupe
+et vérifiés avant le bundle de bascule ; la même rampe complémentaire
+et la publication derrière la sync finale sont conservées. Les
+insertions du plan et le banc compresseur utilisent les mêmes
+constructeurs. Pour un lecteur live, les définitions sont confirmées
+par le vrai lecteur déjà vérifié dans la transaction, sans nœud
+préliminaire supplémentaire ; ni le DSP ni le contrat de lecture ne
+changent. L'état confirmé appartient à la bibliothèque existante et
+au groupe réel, la réservation appartient à `~mxCreateSource`.
+Sur refus de préparation, seules les ressources effectivement
+engagées sont libérées et les nouvelles définitions non confirmées
+retirées ; l'ancien fondu n'a pas été modifié. Sur refus après
+bascule, rétablissement de l'ancienne chaîne comme dans #354.
+
+Références : SuperCollider officiel 3.13 (classes Node/Group,
+`Node.run(false)` sur le groupe et ses enfants, `Server.makeBundle(false)`
+collecte les commandes sans les émettre, guides Bundled-Messages et
+Order-of-execution, `SynthDef.add`, `SynthDescLib.global`). Réutilisation
+des mécanismes de réponse `~mxQueryStageGroup` et `~mxInstallStage`
+existants. Aucun UGen ajouté, ni cache, ni second registre, ni modification
+du dimensionnement des ressources ; aucune évolution de l'exécutable
+Faust ou du SDK.
+
+Pilote sclang 3.13 : les 72 SynthDefs sérialisées des largeurs
+1/2/8/64 et les 20 métadonnées tracées sont identiques octet pour octet
+au constructeur d'origine ; les corps des constructeurs du candidat
+restent identiques à ce pilote. Construction et sérialisation des
+18 définitions ou des trois réellement nécessaires, médiane de trois
+passages alternés, sans serveur audio :
+
+| Largeur | Temps avant (ms) | Temps après (ms) | Octets avant | Octets après |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 208,40 | 6,68 | 83 356 | 3 870 |
+| 8 | 596,27 | 19,58 | 163 499 | 10 451 |
+| 64 | 6 602,85 | 97,18 | 796 257 | 55 114 |
+
+Sur le candidat local, vrais objets Server/Bus/Group/Synth et
+`~mxLoadDefs`, seules réponses serveur simulées : 13 assertions,
+première source vide (6 canaux) 3 définitions, 2 syncs
+(chargement puis bascule), 1 confirmation du groupe ; remplacement
+même largeur 0 reconstruction, 1 sync finale et 1 confirmation.
+Candidat incomplet à largeur 9 refusé, anciennes identité et IDs
+inchangés, nouvelles définitions retirées ; refus de la sync finale
+avec réservation maintenue, mêmes identité et IDs conservés.
+Vrai scsynth 3.13 NRT, 48 kHz blocs64, test comparatif de la création
+au moment de la bascule et de la préparation en pause (4 nœuds
+originaux, DC et sinus 107/239 Hz) : deux rendus de 19 264 frames,
+4 canaux, identiques bit à bit, crêtes 0,010210145 et 0,28374794.
+Ce sont des preuves locales de compilation, protocole et signal
+hors ligne, pas de temps de callback, ni de qualification ASIO/JACK.
+
+Les tests existants sont adaptés : le plan de couloir part d'une vraie
+source vide à largeur encore inutilisée, contrôle les trois définitions,
+leur identité au remplacement, puis insère les étages du plan ;
+le test de module absent doit refuser le vrai groupe candidat.
+Syntaxe sclang vérifiée, 29 tests JS d'API/commandes/extraits/contrat
+réussis individuellement et 9 dimensionnements JS réussis. Mesure
+wirebufs complète non terminée dans la limite locale de 35 s
+(elle reste à qualifier en CI) ; eslint/Prettier ciblés. La suite
+scsynth live n'est pas exécutée localement (socket JACK refusé).
+CI native et revue requises avant fusion.
+
+[#355](https://github.com/timox/SCMixer/pull/355) fusionnée
+`8027f8154aa2a586edc189cf80d065075795775d`, HEAD
+`b775d9023154f614f620f98c6c4fa8896574958f`, merge effectivement testé
+`8fdc914f03045a9f43f0769c5c09b20a62671311`, même arbre (comparaisons
+dans les deux sens vides). CI 52510708081 et 52510708052 : neuf
+contrôles applicables réussis, moteur 652 réussis/5 ignorés/0 échoué,
+portable transitions 0 et manifeste exact. Deux constats de revue
+corrigés : extrait de formule native utilisant désormais le préfixe
+du constructeur commun, aperçu de réponse d'une définition demandée
+non encore chargée construit exclusivement hors serveur via le même
+constructeur. Tests réels 333/514/634 réussis, deux fils fermés après
+preuve, revue propre HEAD exact. Qt ignoré par filtre.
+
+### DSP-03e — export : construire uniquement les définitions de source demandées (29 décembre 2026)
+
+Sur #355, `portableSynthDefScript` appelle encore `~mxBuildSourceDefs`
+pour chaque largeur de source native, même si deux définitions seulement
+sont exportées. Le plan validé `defs` détermine directement les noms et
+largeurs ; utiliser `~mxSourceFactoriesFor`, le sélecteur commun de
+`source-defs.scd`, puis les mêmes fonctions de `SynthDef` et de
+sérialisation. Les variantes, définitions Faust natives, sorties et
+opérations de couloirs restent inchangées. Aucun autre constructeur,
+registre, cache, mécanisme de chargement ou moteur. Une référence
+inconnue est refusée par le sélecteur existant. Référence SuperCollider
+officiel 3.13 : classe SynthDef, `func`, `asBytes` ; même fonction
+originale reconstruite avec les métadonnées de l'export, aucun
+traitement remplacé.
+
+Pilote local avec les vrais `defaultPortableExport` et `portableModel`
+(révision #355 ; quatre sources aux largeurs 1/3/8/16, EQ original),
+sclang 3.13, trois passages alternés par version. Les deux exports
+finaux, avec fichiers de contrôle et définitions jouées, donnent :
+
+| Modèle | Constructions source avant / après | Fichiers identiques | Octets identiques | Médiane construction source avant / après (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Référence | 18 / 2 | 22 | 156 598 | 161,830 / 7,049 |
+| Quatre largeurs | 72 / 12 | 55 | 783 411 | 1 126,973 / 1 269,191 |
+
+Les 77 fichiers `.scsyndef` et `.controls` comparés sont bit-identiques.
+La réduction du nombre de constructions est démontrée ; le second
+modèle ne montre pas de gain de temps sur le runner partagé. Ce n'est
+ni une mesure de CPU audio, ni une qualification matérielle. Le
+script généré par le candidat conserve le même appel que le pilote
+(chaîne/symbole équivalents dans le sélecteur commun). Le test
+existant des SynthDefs jouées est étendu au seul nouveau choix
+d'export : rouge sur l'appel global, vert avec les deux noms attendus.
+37 tests API de presets exécutés localement, tous réussis ; Prettier
+et ESLint ciblés verts. CI réelle requise avant fusion.
+
+[#356](https://github.com/timox/SCMixer/pull/356) fusionnée
+`938aaeb42697af245ffd7ee92cdd2857d0e19986`, HEAD
+`113bebc3b3c9be02e5df51316659569ce10766b8`, merge effectivement testé
+`16d5fbcfbde7940bf5941af78b841ca2833347eb`, comparaison dans les
+deux sens vide. CI 52513249142 et 52513249091 : neuf contrôles
+applicables verts (Qt ignoré par filtre), moteur 652 réussis/5 ignorés,
+transitions 0, lecteur FAUST Linux PCM/source/insert/pause/seek/loop/end/
+segmentation/rate/fichier long réussi après le long checkout de la
+dépendance Link. Revue propre HEAD exact, aucun fil. Artefact
+18141157449, manifeste et digest ZIP vérifiés par la CI.
+
+### DSP-03f — export : sélection des définitions de sortie (29 décembre 2026)
+
+Le même export construit toute la banque de sortie même lorsque
+le plan ne demande que les étages EQ et volume. Le filtrage commun
+de la liste de constructeurs, extrait du sélecteur de source de #355,
+refuse les noms absents avant toute matérialisation. Les trois
+constructeurs des compresseurs et les cinq étages fixes restent les
+expressions originales de `graph.scd` ; mêmes marqueurs dsp/formula,
+noms, contrôles et chemin de sérialisation. `~mxBuildOutputDefs`
+continue de matérialiser la banque complète pour ses consommateurs
+actuels (initialisation live et introspection). L'export spécifie
+uniquement les noms demandés, issus de `defs`. Le sélecteur ne
+registre ni ne met en cache les définitions ; aucune compilation
+alternative, aucune modification du moteur Faust ou du catalogue.
+Référence SuperCollider officiel 3.13 : `SynthDef.func`, `asBytes`,
+fonctions et dictionnaires existants. Le lecteur/limiteur déjà
+construits au chargement du script ne sont pas rendus paresseux dans
+ce lot ; l'initialisation du moteur reste inchangée.
+
+Pilote local avec les deux modèles réels de #356, trois passages
+alternés et comparaison à chaque passage :
+
+| Modèle | Définitions sélectionnées avant / après | Nouvelles constructions au point mesuré | Fichiers identiques | Médiane avant / après (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Référence | 9 / 2 | 7 / 2 | 22 | 148,316 / 96,982 |
+| Quatre largeurs | 9 / 2 | 7 / 2 | 55 | 161,007 / 149,329 |
+
+Dispersion importante sur runner partagé, aucune revendication de
+gain de CPU audio ou de temps réel. Le vrai script JS du candidat
+produit lui aussi les 77 fichiers identiques au résultat de #356.
+Troisième modèle réellement construit par `portableModel` : cinq
+étages fixes, les compresseurs Compander et CompanderD, limiteur
+explicitement inséré ; 34 fichiers (155 497 octets) identiques avant/
+après. Au total 111 fichiers de trois exports comparés, tous exacts.
+
+Sur sclang 3.13, comparaison de la banque complète et de chaque
+définition sélectionnée : 18/18 identités (neuf définitions stock),
+20/20 avec la classe sclang MixetteFaustRMS du dépôt chargée (dix
+définitions, sans exécution du plug-in scsynth). Deux refus par cas
+(nom inconnu et modèle non disponible). Le sélecteur source commun
+reproduit les 12 définitions demandées aux largeurs 1/2/6/16,
+refus et message du nom inconnu conservés. Le test existant de
+l'export des SynthDefs jouées est rouge sur l'appel global et vert
+sur les deux noms attendus ; 120/120 tests locaux API presets,
+parameters et variant-formula, y compris les compilations sclang
+réelles des formules, ESLint et Prettier ciblés verts. Pas de nouveau
+test redondant ni de nouveau DSP. CI et revue requises.
+
+Preuve de fusion #357 : `2abc27841d876289efcd2a9c3aa5c2ab1e31d4f4`,
+HEAD `609f97cfa1f75f3ea8d8c8bc982e4d2233fa1af9`, merge checkouté
+`e6e15a5ccf88bda96103081b6f9bfda669feaf08`, comparaisons dans les deux
+sens vides, main et merged=true vérifiés. CI 52516119612/52516119580 :
+neuf contrôles applicables, moteur 652/5 ignorés/0 échoué, lecteur
+Faust Linux et portable transitions 0, artefact CI 18143735644
+manifeste/digest exacts. Codex propre HEAD, aucun fil. Preuve détaillée
+[8185060376](https://github.com/timox/SCMixer/pull/357#issuecomment-8185060376).
+
+### DSP-03g — initialisation des sorties : confirmer les vrais nœuds (29 décembre 2026)
+
+Cause : `~mxInit` chargeait tous les inserts de sortie, contrôlait
+neuf SynthDefs par nœuds fictifs sur SuperCollider stock (dix avec
+FaustRMS), puis créait les deux chaînes et se contentait d'un sync;
+l'écrivain matériel n'était pas inclus dans ces contrôles. Un sync
+n'est pas une preuve de réussite de création. Référence SuperCollider
+3.13 : `SCClassLibrary/Common/Control/Server.sc:makeBundle` (restaure
+aussi NetAddr sur erreur), `Node.sc:Synth.newMsg`, `HelpSource/Reference/Server-Command-Reference.schelp`
+`/g_queryTree` et `/g_queryTree.reply`, `Common/Audio/SynthDef.sc:add`, `SynthDescLib`
+comme bibliothèque de définitions. Réutilisation de la transaction
+de source `~mxLoadDefs`, `~mxQueryStageGroup`, `~mxForgetDefs`,
+`~mxInstallStage` sans autre registre ni DSP.
+
+États : préconditions serveur/bus, chargement des définitions
+nécessaires aux sorties, préparation des vrais groupes et chaînes,
+confirmation unique des 14 nœuds de sortie (ID, nom, ordre),
+publication de l'état seulement après succès. Si échec, retrait
+des groupes envoyés, des bus alloués et des seules définitions
+ajoutées par cette opération, retour d'erreur, aucune reprise.
+La sonde de capacité du plug-in optionnel FaustRMS reste distincte
+et inchangée. À l'insertion explicite d'un compresseur/limiteur,
+le même chargeur et le même installateur de stage sont utilisés ;
+les définitions déjà présentes ne sont pas construites. Le limiteur
+n'est plus construit au chargement du script ; le marqueur de
+formule conserve l'expression DSP native. L'introspection conserve
+la banque entière. Les bancs et la matrice toujours chargés au boot
+ne sont pas modifiés dans ce lot. Ni modification du plan/signal,
+ni changement de catalogue, cible ou moteur Faust.
+
+Reproduction locale, sclang 3.13 avec réponses serveur simulées
+(diagnostic du protocole, pas de scsynth audio) : ancienne
+initialisation déclare prêt avec neuf sondes fictives réussies, zéro
+requête au vrai groupe. Candidat : une requête de groupe avec le
+bundle réel des 14 nœuds, zéro sonde fictive, un sync de chargement;
+14 lignes confirmées => prêt ; 13 lignes => erreur, pas d'état
+publié, zéro définition ajoutée restante, allocateur audio revenu
+à son premier bus privé (260). Classe FaustRMS absente dans ce pilote;
+la sonde de disponibilité est conservée lorsque la classe est présente.
+Le premier lancement simulé avec la classe optionnelle n'a pas reçu
+la réponse du serveur, non utilisé comme preuve.
+
+Construction et sérialisation des définitions effectivement chargées,
+stock 3.13, cinq passages alternés incluant chargement du script :
+17 -> 14 définitions, 73 507 -> 66 677 octets, 70/70 comparaisons
+bit à bit des définitions sérialisées conservées. Médianes 270,125 -> 260,591 ms
+(dispersion 237–425/252–363 ms, pas de gain de démarrage réel établi,
+aucune mesure CPU audio). SynthDef du limiteur 2 349 octets identique.
+120/120 tests API presets, parameters et variant-formula exécutés
+localement, y compris les formules compilées par le vrai sclang ;
+format/ESLint ciblés verts. Tests existants : vérification des inserts
+absents au boot et Delays CompanderD après première insertion ;
+le test réel `models.scd` fait échouer le chargement du vrai écrivain
+avec le plug-in absent et vérifie le refus, les groupes et bus libérés,
+la bibliothèque nettoyée puis une nouvelle opération explicite de test.
+Le banc de mesure privé charge les inserts qu'il utilise par le même
+chargeur. Compilation syntaxique sclang des scripts de test réussie,
+mais leurs essais audio/scsynth réels restent à la CI. Aucun test
+matériel, ni garantie temps réel ni nouvelle admission DSP revendiqués.
+Export réel supplémentaire ciblé sur le déplacement du constructeur
+du limiteur : même `portableModel` avec cinq étages fixes, Compander /
+CompanderD et limiteurs de durées structurelles 10 et 30 ms sur
+les deux sorties, mêmes 37 fichiers `.scsyndef`/`.controls` (156 959
+octets) générés avant/après, bit à bit. Cela couvre la capture des
+constantes par `def.func`, sans rejouer les exports inchangés.
+
+### ARC-boot — preuve de fusion du lot des sorties et bancs à la demande
+
+La PR #358 est fusionnée : `d9676e7690c4b5c76865ab28f418dc4003040169`,
+HEAD `ab0ffb669748d7c3e5333d5dbe9673601ea5fef6`, merge réellement
+checkouté `2d81acca2c8ea7594665b28159ee1f2db7eeedee`. Deux comparaisons
+finales vides, ancêtre HEAD, arbre final/testé identique.
+CI 52518630752/52518630782 : neuf checks applicables réussis, moteur
+Windows 652/5 ignorés/0 échoué dont le refus de l'écrivain réel,
+lecteur Faust Linux, portable (transitions 0), empaquetage et smoke
+Debian/Ubuntu réussis, Qt ignoré par filtre. Revue Codex propre sur le
+HEAD exact, aucun fil ; [preuve](https://github.com/timox/SCMixer/pull/358#issuecomment-8185414489).
+Artefact portable CI 18142624030 digest
+`03be89935ba076aaf14c603371f662d7925f39b86446330da60fa6744643d266`,
+téléchargement et manifeste vérifiés par la CI ; pas d'essai matériel.
+
+Les six SynthDefs de bancs n'ont pas de lecteur au démarrage. Elles
+utilisent désormais les mêmes fabriques et `~mxLoadDefs` que les autres
+étages. Le banc de compression charge uniquement sa source et sa sonde
+ainsi que le compresseur existant. Le banc EQ charge le bruit rose,
+la méthode demandée et le moniteur ; l'autre méthode reste absente.
+Aucun changement des six traitements : sérialisation des six SynthDefs
+avant/après strictement identique (3 561 octets au total).
+SC 3.13 stock, cinq passages alternés, construction et sérialisation
+des définitions de boot : 14 -> 8, 66 677 -> 63 116 octets,
+40/40 identités bit à bit des huit définitions conservées.
+Médianes 242,038 -> 245,530 ms (dispersion 238–250/235–269 ms),
+aucun gain temporel établi ; nombres/octets réellement comptés,
+pas de mesure CPU audio ni de promesse de temps réel.
+
+Le démarrage du banc EQ renvoyait running même sans confirmation
+des vrais nœuds. Pilote local réel sclang (réponses de scsynth
+simulées, pas de serveur audio) : baseline zéro requête de groupe,
+zéro attente de synchronisation, état running et réservations 260 -> 264.
+Candidat : préparation des deux vrais nœuds en pause, confirmation
+du groupe, seulement ensuite création du moniteur en pause à sa
+position existante, confirmation du groupe de sortie puis activation
+des trois nœuds dans un bundle unique. Aucun moniteur actif avant
+confirmation de la chaîne. En cas de processeur absent : une seule
+requête, refus, aucun moniteur créé, état stopped, bus 260 -> 260.
+En cas de moniteur absent : deux requêtes sur les deux groupes,
+refus, bus 260 -> 260. Sélection de méthode existante :
+`~mxInstallStage` remplace `Synth.replace`, garde l'ancien
+processeur si le candidat manque et ne publie pas les nouveaux réglages.
+Le pilote inspecte les messages réels `/s_new` et `/n_run` de
+`Server.makeBundle(false)` ; le cas de remplacement refusé conserve
+l'état et l'objet précédent, la définition non confirmée est retirée.
+Pas de mécanisme de réparation/reprise automatique.
+
+Les tests existants `tests/sc/benches.scd` retirent la définition
+réelle côté scsynth après son chargement (`/d_free` puis `/sync`)
+pour les deux refus distincts, vérifient groupes/bus/définitions et
+état stopped, puis démarrent explicitement le banc normal. Ils
+vérifient également le remplacement refusé, la conservation de
+l'ancien nœud et le retour effectif à la première méthode.
+Compilation syntaxique sclang réussie, cinq tests API du banc verts
+localement ; la qualification scsynth réelle reste à la CI.
+Références : SC 3.13 `Node.sc` (newMsg, runMsg, Synth.replace) et
+`Server.sc` (makeBundle), `Server Command Reference`
+(/d_free, /g_queryTree.reply). Aucun nouveau DSP, catalogue,
+contrat API, traitement Faust ou SDK modifié ; aucune livraison VST3.
+La matrice demeure sur son chemin historique.
+
+### Matrice : confirmer le basculement avant de libérer l'ancien graphe (29/12)
+
+La PR #359 est fusionnée : `819389bdf3d7f93bc86740910d6fbac2a3c1c888`,
+arbre `fe08e76a4e067f0e951c0b92302846a5918e869d` identique au merge testé
+`6b0f7ddd826dd81d05067f6b848c83b318846d04`. CI Windows 52520506161
+(652 réussis, 5 ignorés, zéro échec, banc EQ réel), Linux 52520506189,
+9 checks applicables, revue sans constat sur la tête, aucun fil ouvert.
+[Preuve](https://github.com/timox/SCMixer/pull/359#issuecomment-8185722910).
+
+Quatre contre-épreuves sclang 3.13 (vraies commandes OSC produites par
+`Server.makeBundle(false)`, réponses serveur simulées) :
+
+- refus des nouveaux nœuds avant basculement : l'ancien chemin envoyait
+  quand même une réactivation et une écriture du gain de sortie. Après
+  correction : zéro commande sur les anciens nœuds/écrivains ;
+  la définition déjà enregistrée reste présente ;
+- première matrice refusée : les trois groupes créés restaient présents.
+  Après : racine et groupe physique libérés, racine/source/physique à nil,
+  définition nouvellement ajoutée retirée, allocateur inchangé (266→266) ;
+- refus après basculement : l'ancien ordre des bus a,b restait remplacé
+  par b,a. Réutilisation de la requête réelle `mxQueryStageGroup` pour
+  mémoriser uniquement l'ordre serveur avant déplacement et le rétablir
+  sur refus, sans état miroir persistant ;
+- perte de réponse lors du sync final : l'ancien code libérait aussi
+  le nouveau nœud après avoir détruit l'ancien, gardant une signature
+  obsolète. La signature, les niveaux et les nouveaux nœuds confirmés
+  sont maintenant conservés avant la libération ; l'erreur est propagée
+  à la transaction appelante.
+
+Le chemin existant de chargement des définitions construit `mx_lane_send`
+uniquement quand une matrice a des arêtes. Une matrice vide ne crée ni
+groupes ni définition ; le retrait de tous les bus/arêtes libère ses
+groupes. Cinq alternances de construction/sérialisation sclang :
+8→7 définitions au démarrage (63116→62619 octets), 35/35 identités des
+définitions conservées ; les 497 octets de `mx_lane_send` restent
+strictement identiques. Médianes 161,065→148,976 ms, dispersions
+149–166/140–191 ms, pas de gain de temps démontré.
+
+81 tests de contrat/API locaux réussis et 29 tests API lanes sur le
+fichier de base exact réussis (le premier passage de ce fichier local
+ancien échouait à l'import de Lanes). Analyse syntaxique des tests
+contrôles, wirebufs, isolation et matrice, ESLint/Prettier verts ;
+le test VST externe historique ne peut être analysé sans sa classe
+VSTPlugin locale absente. Le banc de matrice existant est raccordé à
+la suite d'intégration et vérifie les niveaux réels historiques,
+les groupes/allocations, le refus avant et après basculement et la
+perte de réponse après un sync réel (erreur volontaire).
+CI scsynth nécessaire : les contre-épreuves locales ne sont pas un
+test live, ni une mesure de décrochage ou de latence matérielle.
+Pas de modification DSP, catalogue, traducteur, API ou SDK ; aucune
+livraison VST3.
+
+### Couloirs : distinguer préparation, bascule et libération (29/12)
+
+La PR #360 est fusionnée : `5448ca7ae3c2b34904c3712ff06b38082c599675`,
+arbre `7b944d51d9d4bb68605c1dfc4c6261156a9d6004` identique au merge testé
+`aff656d69e6eabb010cf975f03242001da84b91b`, CI 52523156988/52523156962,
+neuf checks applicables, moteur 653 réussis/5 ignorés/zéro échec dont
+la matrice réelle, portable transitions 0 et manifeste exact. Revue
+propre sur le HEAD, aucun fil. [Preuve](https://github.com/timox/SCMixer/pull/360#issuecomment-8186137000).
+
+Trois contre-épreuves distinctes sur `~mxLaneInstall` (sclang 3.13,
+messages OSC réels produits avec les primitives SC, réponses simulées) :
+
+- Préparation refusée : ancien nœud 1202 réactivé inutilement avant
+  correction ; candidat 1000 seul libéré après, allocations précédentes
+  [260, 262] inchangées.
+- Réponse de libération perdue : propriétaire encore référencé par 1202
+  déjà libéré, candidat 1000 actif et bus privé ancien 260 non libéré.
+  Après : propriétaire 1000, allocations effectives [262, 264],
+  bus 260 libéré, erreur propagée.
+- Enregistrement repris : ancien bus 260 restauré, mais sans retour
+  de la position de 1203 devant 1202. Après : position et bus rétablis
+  dans le même bundle, ancien programme conservé et candidat libéré.
+
+Le propriétaire de la référence live reste l'entrée `laneProgram`
+du couloir. Réutilisation de la réponse de préparation
+`~mxQueryStageGroup` pour relever l'ordre effectif avant déplacement
+du seul enregistreur repris. Requête nécessaire seulement si un
+enregistreur est déplacé sans nouveau nœud candidat ; aucune réplique
+persistante. Après bascule confirmée, publication du programme et de
+ses points de commande puis libération des seules anciennes ressources.
+Les échecs restent explicites. Le relevé du serveur et les primitives
+`Synth.newMsg`, `Node.runMsg`, `Node.freeMsg`, `/n_before`,
+`/g_queryTree.reply` de SC 3.13 (Node.sc, Server Command Reference)
+sont réutilisés ; allocateur existant `ContiguousBlockAllocator.blocks`
+(Engine.sc), aucune formule ou définition DSP modifiée.
+
+Tests ciblés dans le banc de couloir/enregistrement existant
+`engine/tests/sc/source-defs.scd` : erreur injectée après réponse
+réelle du serveur à la préparation, à la libération finale, puis à la
+bascule avec enregistreur en cours, conservation des nœuds, ordre,
+bus, allocations, fichier et mesure du signal du programme confirmé.
+Les scripts SC modifiés sont analysés localement sous sclang 3.13.
+Le test réel scsynth Windows doit réussir en CI ; pas de serveur audio
+local (JACK indisponible), pas de mesure de latence ou de gain CPU.
+Aucun lecteur, SDK, modèle, catalogue, traducteur ou DSP de fabrication
+modifié ; aucune livraison VST3.
+
+### Couloirs : initialiser les départs du nouveau mix avant activation (29/12)
+
+La PR #361 est fusionnée : `1811e93a0a07dd706840312c5749fcb6292ac7e4`,
+HEAD `3c2ac8667ab24d24326f891303d0a29e96bc418b`, merge réellement
+checkouté `59283708f0ba81bb8e989e406c20006299d9caeb`, deux comparaisons
+finales vides, ancêtre HEAD, arbre final/testé identique.
+CI Windows 52525584443/Linux 52525584433 : neuf checks applicables,
+moteur 653 réussis/5 ignorés/zéro échec, cas réels de refus et
+enregistrement réussis, portable transitions 0 et manifeste exact.
+Revue propre sur HEAD, aucun fil. [Preuve](https://github.com/timox/SCMixer/pull/361#issuecomment-8186483376).
+
+Le propriétaire des départs Master/Cue est le modèle de session
+(`lane.destinations`, `monitorSends` et `laneSends`). Au remplacement
+de la source, le diff des gains ne détectait pas de changement, alors
+que `~mxCreateSource` construisait un nouveau mix avec les valeurs par
+défaut du SynthDef (masterSend=1, cueOverride=-1). À la création et à la
+restauration, les valeurs étaient envoyées après la création.
+Reproduction avec le vrai modèle et le vrai générateur JS :
+départ Master -12 dB et Cue -6 dB, déplacement de 1–2 vers 3–4.
+sclang 3.13, messages `/s_new` réels du groupe candidat suspendu,
+réponses serveur simulées : avant, Master 1 et Cue override -1 à
+l'ajout et au remplacement ; après, 0,25118863582611 et
+0,50118720531464 aux deux opérations. Le niveau Master n'est plus
+initialisé 12 dB au-dessus du réglage. Ces valeurs sont issues du
+même calcul Float32 déjà utilisé pour les contrôles live ; aucune
+nouvelle formule, aucun état miroir, aucune modification du DSP.
+
+Réutilisation du contrat SC 3.13 `Synth.newMsg` dans Node.sc et
+`/s_new` (Server Command Reference), de `~mxCreateSource`,
+`~mxControls` et `~mxForDef` (graph.scd). Les arguments sont fournis
+au même nœud mix en pause avant le fondu existant.
+Le chemin `~mxSetLaneSends` reste réservé à une variation effective
+sur un nœud conservé. Création, restauration au boot, preset et
+rétablissement transmettent les départs lors de la construction ;
+chaque source reconstruite évite ainsi l'ancienne commande
+supplémentaire `/n_set` + `/s_get` après création (comptage des
+commandes, pas mesure de temps). Les changements de sidechain et
+les liaisons de vumètres ne sont pas modifiés.
+
+Tests locaux du contrat et API ciblés : 13/13 commandes, 72/72 API sources et moteur
+sur les fichiers de base exacts (première exécution avec deux fichiers
+de tests anciens écartée), 2/2 parcours départs et preset après extension
+des assertions (démarrage, déplacement, refus avec rétablissement,
+annulation, preset). Format/ESLint ciblés verts. Le banc de fondu
+existant mesure désormais le déplacement largeur 2 vers 3 avec
+Master à demi-niveau et Cue indépendant, et vérifie les contrôles
+du vrai nœud candidat. Syntaxe sclang vérifiée ; scsynth Windows
+réel reste à la CI. Pas de mesure de latence ou de CPU, aucune
+qualification matérielle, aucun DSP/catalogue/SDK de fabrication
+modifié et aucune livraison VST3.
+
+La PR #362 est fusionnée : `854a62b251dd5c1e4bce118e9454007b55a5171f`,
+HEAD `6d91dfdf77baf9362969235160a30f17f4ce4463`, merge testé
+`d7dafb5b7131a024531efdae0d1725337eb67ba1` (arbres strictement identiques).
+CI Windows 52528307625 et Linux 52528307616 : neuf checks applicables
+verts, Qt ignoré par filtre, 653 tests moteur réussis, 5 ignorés,
+aucun échec, y compris le vrai test de graphe SC (fondu et départs 2→3).
+Artefact portable CI 18148582590, empreinte ZIP vérifiée
+`0cc31dd30d31454b9296ddac29147cb654f07701e4a33ac857460df78132de82`,
+transitions 0 et commit exact dans le manifeste. Revue propre au HEAD,
+aucun fil.
+
+### Liaisons natives des vumètres : uniquement si les nœuds ou les destinations changent
+
+Un renommage de source sans changement de routage, avec un spectre
+demandé, envoyait encore une commande à sclang contenant
+`~mxLinkNativeMeters` et `~mxLaneSpectrumSet`. La première reconstruit
+le dictionnaire indexé par les nodeID des nœuds de mix et des writers
+de sortie ; la seconde repositionne les sondes et confirme leur
+placement par `~mxSync`. Aucun de ces objets ne change lors d'un
+renommage.
+
+Le générateur existant compare ses liaisons dérivées des deux sessions
+et réutilise la condition de reconstruction des sources. Il transmet
+les liaisons au démarrage, après création/remplacement d'un mix (nodeID
+différent), après retrait, ou modification des destinations effectivement
+adressées. Le writer de sortie est construit au démarrage et le mix
+d'une source ne peut être recréé que par `~mxCreateSource`
+(`graph.scd`). Aucun cache, registre ou nouveau protocole. Les niveaux
+et les routes sidechain/matrice conservent leurs traitements existants :
+ce lot ne supprime pas les commandes de matrice ni de sidechain.
+Une mutation audio continue à repositionner les sondes selon le chemin
+existant.
+
+Reproduction avec le vrai moteur API, ses sessions et sa file de
+commandes (réponses sclang simulées) : A → B, même point d'analyse,
+1 → 0 commande sclang. Le test existant de spectre échoue sur le
+nombre de commandes avant la correction (4 au lieu de 3 au total)
+et réussit après. Les assertions existantes de départs vérifient
+aussi les liaisons après démarrage, déplacement, rétablissement,
+permutation Master/Cue et retrait. Après sourdine, la mise à jour
+du spectre reste confirmée ; seul le dictionnaire inchangé n'est
+plus reconstruit. Suites ciblées : 119/119 (commandes, couloirs,
+spectres, sources, moteur), format et ESLint verts. Pas de mesure
+CPU, temps réel ou matérielle ; aucun DSP ni contrat de fabrication
+modifié.
+
+La première CI Windows 52530289294 (job moteur 162521769603,
+650 réussis, 3 échoués, 5 ignorés) a mis en évidence trois essais
+de rétablissement qui modifiaient uniquement `session.outputs`,
+une vue dérivée sans mutation du couloir, en injectant une
+commande `~mxOutputApply` vide à la place du plan réel. La commande
+inutile de liaison masquait l'absence de plan inverse.
+Reproduction locale du fichier exact : 3 échecs au même emplacement.
+Le test utilise désormais `setOutputStage`, comme la route officielle,
+pour insérer réellement le limiteur existant dans Master ; le plan
+effectif propose sa création, le rétablissement restaure le plan
+précédent (keep sans limiteur) et confirme `~mxSync`. Les trois cas
+conservent leurs assertions de conservation de session enregistrée
+et d'état moteur ; deux commandes exactement, aucune liaison de
+vumètre superflue. 5/5 du fichier existant après correction,
+format et ESLint verts. Seule la mise en situation du test est
+corrigée, aucun changement du runtime depuis la première tête.
+
+Fusion de [#363](https://github.com/timox/SCMixer/pull/363) vérifiée :
+`4b934ebc1dcc96a01bd9d082040d864b21053da1`,
+HEAD `717106702a031b355afbfa147cd9fd71a647ebdd`,
+base `854a62b251dd5c1e4bce118e9454007b55a5171f`,
+merge synthétique `87fd5097af27f36fd731a37bd3b422c0fa7a2ed2`.
+Deux comparaisons de l'arbre final avec le synthétique sans différence,
+ancêtre commun HEAD, merged=true sur main. CI 52531698656 et
+52531698649, neuf checks applicables verts ; moteur Windows 653
+réussis/5 ignorés/0 échoué, Qt ignoré par filtre, console autonome
+transitions écart 0 et manifeste exact (artefact 18148992557,
+SHA256 ZIP 9170448100c0cec556b85498630f017ddad461c07aae752bc94fa5a969c57ba6).
+Revue Codex propre sur la tête, aucun fil.
+[Preuve](https://github.com/timox/SCMixer/pull/363#issuecomment-8187490167).
+
+### Routage live : commandes de clé et de matrice nécessaires
+
+Deux commandes restaient déclenchées sans changement effectif par
+`laneSendCode` : la liaison du bus de clé par `~mxSidechain` et
+la transmission du plan de matrice par `~mxApplyMatrix`.
+La première modifie le contrôle `keyBus` du compresseur d'entrée
+effectivement présent ; la seconde résout les indices de bus privés
+et compare la signature des nœuds de matrice dans sclang.
+
+Le générateur compare désormais le plan avant/après, sans conserver
+un autre état. La condition existante `sourceNeedsRebuild` indique
+aussi les sources dont les bus ou nœuds peuvent changer : elle est
+partagée pour les départs, les liaisons de vumètres, la clé et la
+matrice. Une clé est envoyée si elle change, si le compresseur est
+créé ou si l'une des deux sources change de bus. Retirer un
+compresseur ne déclenche pas de commande sur le nœud absent ;
+sa réinsertion réaffecte la clé conservée dans le couloir.
+Le plan de matrice est dérivé par le même générateur uniquement
+lorsque ses entrées utiles ou les sources reconstruites le demandent.
+Un nouveau bus privé effectivement référencé impose l'envoi même
+si les arêtes logiques sont identiques. La comparaison de la
+signature réelle dans sclang est conservée : elle comprend les
+indices effectivement alloués, que les sessions Node ne contiennent
+pas. Pas de cache ni de deuxième calcul de routage audio.
+
+Mesures sur le vrai moteur API, ses sessions et sa file de commandes,
+avec réponses sclang simulées :
+
+| Mutation | Avant | Après |
+| --- | --- | --- |
+| Renommer une source avec clé existante | Sidechain | aucune commande |
+| Renommer un bus avec matrice et clé existantes | Sidechain + matrice | aucune commande |
+| Modifier le gain d'une arête | Sidechain + matrice | matrice seule |
+| Déplacer la source de commande | Remplacement + plan source + sidechain + vumètres | mêmes commandes |
+| Déplacer une source sans arête de matrice qui sert de clé | Remplacement + plan source + sidechain + vumètres + matrice | mêmes commandes sans matrice |
+
+Les deux tests API existants échouent sur les comptages avant
+correction et réussissent après. Ils couvrent les réaffectations
+de la clé lorsque l'une des sources est déplacée, le retrait et
+la réinsertion du compresseur, la permutation et le rétablissement
+des destinations, le refus d'une écriture de matrice (session
+confirmée et commande inverse avec le gain précédent), ainsi que
+les cas déjà vérifiés de démarrage et de retrait.
+156/156 tests ciblés (commandes, couloirs, spectres, sources,
+moteur et presets), 5/5 du test existant de rétablissement,
+format et ESLint verts. La copie locale partielle ne permet
+pas de qualifier la suite intégrale (tests hors périmètre
+avec fichiers d'autres révisions et sclang absent) ; la CI
+sur l'arbre exact est requise. Aucun changement scsynth/sclang,
+DSP, SDK ou format de modèle ; aucun gain CPU ou temps réel
+mesuré et aucune qualification matérielle revendiquée.
+
+Microbanc du seul générateur JS `laneSendCode` sur les paires de
+sessions réelles du pilote (Node 24.24.0, Xeon Platinum 8573C,
+runner Linux partagé, non épinglé, 10 000 appels d'échauffement
+par version et cas puis cinq séries alternées de 30 000) :
+médianes en µs/appel, avant → après : renommage sans matrice ni
+clé 18,28 → 18,59 ; renommage avec clé 11,05 → 11,66 ; renommage
+avec matrice 14,38 → 17,13 ; gain de matrice 15,60 → 24,33 ;
+déplacement d'une source référencée 10,43 → 17,91.
+La comparaison et la projection ont donc un coût supplémentaire
+côté Node sur ce banc ; le bénéfice démontré est la suppression
+des envois et setters inutiles, pas un gain CPU du générateur.
+La durée d'exécution dans sclang, le coût de la mutation complète,
+le callback audio et les xruns ne sont pas mesurés.

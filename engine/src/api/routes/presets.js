@@ -13,7 +13,7 @@ import {
 import { portableModel, portableReview } from '../../session/portable.js';
 import { graphCatalog } from '../../session/portable-graph.js';
 import { portableEqContract } from '../../session/portable-eq.js';
-import { dispatchPortableBuild } from '../../session/portable-build.js';
+import { checkedVst3Name, dispatchPortableBuild, suggestedVst3Name } from '../../session/portable-build.js';
 import { GithubSettingsUpdate } from '../../session/github-settings.js';
 import { graphWithValues } from '../../session/portable-values.js';
 import { assertLocal } from '../local-request.js';
@@ -180,6 +180,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         ...modelMetadata(preset.id, saved),
         name: preset.name,
         deliveryTarget: preset.content.deliveryTarget === 'vst3' ? 'vst3' : 'standalone',
+        ...(preset.content.deliveryTarget === 'vst3' && { vst3Name: suggestedVst3Name(preset.name) }),
         graph: preset.content,
         ...review,
         ...(bricks && { bricks, portableEq: portableEqContract(), proposal, omittedMeasures }),
@@ -215,12 +216,14 @@ export function registerPresetRoutes(api, engine, presets, github) {
     checkLayoutRevision(request, saved);
     if (!saved.layoutRevision)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Enregistrez la maquette avant de demander son export.');
+    if (model.deliveryTarget !== 'vst3' && request.vst3Name !== undefined)
+      throw new ApiError('VALIDATION', codes.VALIDATION, 'Nom VST3 réservé aux modèles VST3.');
     const draft = model.maquette;
     const graph = compiled(model);
     return {
       format: 'scmixer.mixer.v3',
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),
-      modelName: preset.name,
+      modelName: model.deliveryTarget === 'vst3' ? checkedVst3Name(request.vst3Name ?? preset.name) : preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
       graph: graphWithValues(graph, draft.layout.interface?.values),
       layout: draft.layout,

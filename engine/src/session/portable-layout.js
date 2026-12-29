@@ -144,7 +144,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/);
 // Clé d'une famille de traitements du graphe portable (graphCatalog) ou d'un de ses réglages.
 const familyKey = z
   .string()
-  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$/)
+  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$/)
   .max(96);
 const brickSchema = z.strictObject({
   theme: z
@@ -346,6 +346,7 @@ const rev = z.string().regex(/^[a-f0-9]{64}$/);
 export const LayoutRevision = z.strictObject({ revision: rev, layoutRevision: z.union([z.literal(''), rev]) });
 export const LayoutSave = LayoutRevision.extend({ layout: layoutSchema, icon: z.base64().max(54616) });
 export const LayoutExport = LayoutRevision.extend({
+  vst3Name: z.string().max(60).optional(),
   scmixerVersion: z
     .string()
     .regex(/^\d{1,5}(\.\d{1,5}){2,3}$/)

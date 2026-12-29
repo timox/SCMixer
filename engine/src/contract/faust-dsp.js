@@ -191,6 +191,72 @@ const acidDetails = {
 };
 
 const directDetails = {
+  'scvst.direct.compression-anticipee': {
+    summary:
+      'Détecteur sur l’entrée directe, signal traité retardé ; ratio fixe 4:1 au-dessus du seuil, relâchement fixe 120 ms.',
+    attaqueMs:
+      'Le même réglage 1–40 ms fixe l’attaque et le retard du signal traité (lookahead) ; le retard maximal réservé est 40 ms.',
+    seuilDb: 'Pente 1 sous le seuil et 0,25 au-dessus. Ce compresseur ne promet pas un plafond de crête.',
+  },
+  'scvst.direct.compression-par-ratio': {
+    summary: 'Compresseur sans plafond de crête explicite ; attaque fixe 10 ms, relâchement fixe 150 ms.',
+    ratio: 'Pente au-dessus du seuil = 1/ratio ; à 1, pente unitaire.',
+  },
+  'scvst.direct.coupe-bande': {
+    summary: 'Filtre coupe-bande BRF, sans commande de gain de sortie.',
+    largeur:
+      'Largeur de bande rejetée relative à la fréquence centrale (réciproque de Q), de 0,05 à 0,6 ; ce n’est pas une largeur en Hz.',
+  },
+  'scvst.direct.derive-continue': {
+    summary:
+      'Décalage puis saturation tanh avant suppression de la composante continue (LeakDC) ; tanh ne constitue pas un plafond de la sortie du filtre.',
+    drive: 'Multiplicateur avant tanh, non un gain de sortie.',
+    decalage: 'Décalage ajouté avant la saturation ; la composante continue est ensuite supprimée.',
+  },
+  'scvst.direct.filtre-suiveur': {
+    summary:
+      'Passe-bas piloté par l’enveloppe du signal ; attaque fixe 10 ms, relâchement fixe 180 ms. Seule l’enveloppe de commande est bornée, pas l’audio.',
+    excursionHz:
+      'Coupure = base + excursion × enveloppe bornée à 0–1. À enveloppe maximale, coupure = base + excursion (au plus 8 500 Hz).',
+  },
+  'scvst.direct.limiteur-de-cretes': {
+    summary:
+      'Limiteur explicite de la source, uniquement si ce DSP est inséré. Fenêtre fixe de 10 ms ; le lookahead ajoute 20 ms de latence aux fréquences 44,1/48/96 kHz.',
+    plafondDb: 'Plafond choisi de −18 à −0,5 dBFS, converti en amplitude pour le limiteur.',
+  },
+  'scvst.direct.modulation-en-anneau': {
+    summary: 'Multiplication par un sinus et mélange linéaire direct/traité ; pas d’amplification indépendante.',
+    melange: '0 = direct ; 1 = multiplication intégrale par la porteuse (facteur −1 à 1).',
+  },
+  'scvst.direct.panoramique-mobile': {
+    summary:
+      'Dans cet effet, les deux canaux sont moyennés en mono avant le panoramique à puissance constante. Des signaux en opposition de phase s’annulent.',
+    largeur:
+      'Amplitude du déplacement du panoramique, de 0 (centre) à 1 (course complète). Ne règle pas la largeur stéréo d’entrée.',
+  },
+  'scvst.direct.peigne-resonnant': {
+    summary:
+      'Somme fixe : signal direct × 0,7 + résonance CombL × 0,2. Pas de normalisation du mélange ni plafond de sortie.',
+    noteHz: 'Période du retard = 1/fréquence ; réservation maximale 20 ms.',
+    decroissance: 'Temps de décroissance de la résonance, pas un réglage de niveau du mélange.',
+  },
+  'scvst.direct.quantification': {
+    summary: 'Arrondi des amplitudes sur un pas de quantification ; pas d’écrêtage à ±1.',
+    niveaux: 'Pas = 1 / round(niveaux), le dénominateur est arrondi à l’entier le plus proche ; de 1/4 à 1/256.',
+  },
+  'scvst.direct.reduction-cadence': {
+    summary: 'Maintien du dernier échantillon jusqu’à la prochaine impulsion de l’horloge, sans plafond d’amplitude.',
+    cadenceHz: 'Fréquence de l’horloge de maintien, pas la fréquence d’échantillonnage de l’hôte.',
+  },
+  'scvst.direct.transposeur': {
+    summary: 'PitchShift avec fenêtre fixe 100 ms et mélange linéaire direct/traité.',
+    demiTons: 'Rapport de transposition 0,5–2 (−12 à +12 demi-tons).',
+  },
+  'scvst.direct.tremolo': {
+    summary: 'Modulation du niveau par un sinus lent ; le facteur reste entre 1 − profondeur et 1.',
+    profondeur:
+      'À 0, gain unitaire. À 1, modulation de 0 à 1. Le facteur ne permet pas une amplification ; ce n’est pas un plafond de crête.',
+  },
   'scvst.direct.saturation-compensee': {
     summary: 'Saturation tanh avec compensation fixe en fonction du drive, non réglable indépendamment.',
     drive: 'Le signal saturé est divisé par la racine carrée du drive ; à 8, crête maximale 0,353553 (−9,03 dBFS).',

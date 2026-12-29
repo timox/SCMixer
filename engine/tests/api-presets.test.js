@@ -112,6 +112,8 @@ test("presets : création, liste, application qui restaure exactement l'instanta
   assert.match(code, new RegExp(`~mxRemoveSource\\.\\("${c.id}"\\)`));
   assert.match(code, new RegExp(`~mxReplaceSource\\.\\("${b.id}"`));
   assert.match(code, new RegExp(`~mxAddSource\\.\\("${a.id}"`));
+  assert.equal((code.match(/masterSend: 1, cueOverride: 0/g) ?? []).length, 2);
+  assert.doesNotMatch(code, /~mxSetLaneSends/);
   assert.ok(code.indexOf('~mxRemoveSource') < code.indexOf('~mxAddSource'), 'retrait avant ajout');
   assert.match(code, /~mxOutputApply\.\(\\cue, \[\(op: \\ensure, key: \\infraHpf, /);
 
@@ -921,6 +923,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 409);
   const latest = { ...revisions, layoutRevision: saved.body.layoutRevision };
+  assert.equal((await h.call('POST', modelPath + '/export', { ...latest, vst3Name: 'Mix' })).status, 400);
   const exported = await h.call('POST', modelPath + '/export', latest);
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.model, { id: created.id, ...latest });
@@ -1247,6 +1250,10 @@ test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à tradui
   assert.match(script, /"C:\/b" \+\/\+ name/);
   assert.match(script, /mxPlayed: true/);
   assert.match(script, /mx_laneSpectrum_2/);
+  assert.match(script, /~mxSourceFactoriesFor\.\(2, \["inputGain","mix"\]\)/);
+  assert.doesNotMatch(script, /~mxBuildSourceDefs\./);
+  assert.match(script, /~mxOutputFactoriesFor\.\(false, \[\\mx_output_eq, \\mx_output_mix\]\)/);
+  assert.doesNotMatch(script, /~mxBuildOutputDefs\./);
   assert.equal(script.match(/~mxLaneFactories\.\([12]\)/g).length, 2);
   assert.doesNotMatch(script, /~mxLaneDefs\./);
   assert.match(script, /played\.\("mx_laneTap_2", natives\[\\mx_laneTap_2\]\)/);
@@ -1493,7 +1500,10 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   const saved = await h.call('PUT', url + '/layout', draft);
   assert.equal(saved.status, 200);
   const revisions = { revision: saved.body.revision, layoutRevision: saved.body.layoutRevision };
-  const exported = await h.call('POST', url + '/export', revisions);
+  for (const vst3Name of ['Écho', 'con', 'Dossier/', 'Nom '])
+    assert.equal((await h.call('POST', url + '/export', { ...revisions, vst3Name })).status, 400);
+  const delivery = { ...revisions, vst3Name: 'Warm_Channel' };
+  const exported = await h.call('POST', url + '/export', delivery);
   assert.equal(exported.status, 200);
   assert.equal(exported.body.deliveryTarget, 'vst3');
   assert.deepEqual(exported.body.hostContent, model.graph);
@@ -1516,11 +1526,11 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
     409,
   );
   assert.equal(sent, undefined);
-  const launched = await h.call('POST', url + '/build', { ...revisions, target });
+  const launched = await h.call('POST', url + '/build', { ...delivery, target });
   assert.equal(launched.status, 202, JSON.stringify(launched.body));
   assert.equal(launched.body.runs, 'https://github.com/timox/Essai/actions/workflows/vst3.yml');
   assert.equal(sent.ref, 'essais');
-  assert.equal(sent.inputs.model_name, request.name);
+  assert.equal(sent.inputs.model_name, delivery.vst3Name);
   assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported.body);
   assert.deepEqual(exported.body.graph, model.portable);
   assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
@@ -1667,7 +1677,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   assert.equal((await save(duplicate)).status, 400);
   const saved = await save(layout);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(model.vst3Name, 'Compression parallele');
   const exported = await h.call('POST', url + '/export', {
+    vst3Name: model.vst3Name,
     revision: saved.body.revision,
     layoutRevision: saved.body.layoutRevision,
   });
@@ -1757,6 +1769,49 @@ test('VST3 : LowEnd Boost Extended expose les réglages natifs et refuse un bus 
   assert.deepEqual(op.args, { Boost: 6, Focus: 1.4, Frequency: 80 });
 });
 
+test('Direct natif : les clés du catalogue restent les mêmes dans les contrôles de maquette', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const family = 'scvst.direct.filtre-et-niveau';
+  const effects = [{ id: family, modulation: [{ source: 'lfo', parameter: 'gain', rateHz: 17, depth: 0.08 }] }];
+  const created = await h.call('POST', '/api/presets', { name: 'Direct', template: 'vst3', width: 2, effects });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const url = '/api/models/' + created.body.id;
+  const { status, body: model } = await h.call('GET', url);
+  assert.equal(status, 200);
+  const op = model.portable.lanes[0].ops[0];
+  const key = family + '.modDepth_gain';
+  assert.equal(op.family, family);
+  assert.ok(op.controls.some((c) => c.control === 'modDepth_gain'));
+  const layout = structuredClone(model.proposal);
+  const linked = { kind: 'control', lane: 's0', op: op.id, control: key, render: 'knob' };
+  layout.interface.pages ??= {};
+  layout.interface.pages['0'] = { columns: 8, elements: { '#1': linked } };
+  layout.interface.dsp = { ...layout.interface.dsp, [family]: { order: [key] } };
+  layout.interface.labels = { ...layout.interface.labels, [key]: 'Profondeur gain' };
+  const save = (layout) =>
+    h.call('PUT', url + '/layout', { revision: model.revision, layoutRevision: '', layout, icon: '' });
+  const invalid = structuredClone(layout);
+  invalid.interface.pages['0'].elements['#1'].control = family + '.modDepth_absent';
+  const rejected = await save(invalid);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error.message, /modDepth_absent/);
+  const saved = await save(layout);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  const controlSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'control',
+  );
+  assert.match(key, new RegExp(controlSpec.properties.control.pattern));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.equal(exported.body.layout.interface.pages['0'].elements['#1'].control, key);
+  assert.deepEqual(exported.body.graph, model.portable);
+});
+
 test('Faust natif : les fiches exposent les plafonds et compensations des sources SC-VST', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
@@ -1778,6 +1833,19 @@ test('Faust natif : les fiches exposent les plafonds et compensations des source
   assert.match(help('scvst.direct.filtre-et-niveau', 'gain'), /aucune amplification/);
   assert.match(help('scvst.direct.echo-court', 'melange'), /40 %/);
   assert.match(help('scvst.direct.chaine-voix', 'seuilDb'), /2,86/);
+  assert.match(help('scvst.direct.compression-anticipee', 'attaqueMs'), /retard.*lookahead/);
+  assert.match(sheets['scvst.direct.compression-par-ratio'].summary, /10 ms.*150 ms/);
+  assert.match(help('scvst.direct.coupe-bande', 'largeur'), /relative.*Q/);
+  assert.match(sheets['scvst.direct.derive-continue'].summary, /tanh.*LeakDC/);
+  assert.match(help('scvst.direct.filtre-suiveur', 'excursionHz'), /8 500 Hz/);
+  assert.match(sheets['scvst.direct.limiteur-de-cretes'].summary, /10 ms.*20 ms de latence/);
+  assert.match(help('scvst.direct.modulation-en-anneau', 'melange'), /−1 à 1/);
+  assert.match(sheets['scvst.direct.panoramique-mobile'].summary, /mono.*opposition de phase/);
+  assert.match(sheets['scvst.direct.peigne-resonnant'].summary, /0,7.*0,2/);
+  assert.match(help('scvst.direct.quantification', 'niveaux'), /1\/4.*1\/256/);
+  assert.match(help('scvst.direct.reduction-cadence', 'cadenceHz'), /maintien.*pas la fréquence/);
+  assert.match(sheets['scvst.direct.transposeur'].summary, /100 ms/);
+  assert.match(help('scvst.direct.tremolo', 'profondeur'), /gain unitaire.*0 à 1/);
 });
 
 test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profondeur indépendante et transport exclu', async (t) => {

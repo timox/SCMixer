@@ -66,9 +66,18 @@
     if(changes[\definition].notNil) { name = changes[\definition] };
     if(changes[\present] == 0) { include = false };
     if(include and: { name.notNil }) {
-      var desc = SynthDescLib.global.at(name), args, pairs, def;
-      if(desc.isNil or: { desc.def.isNil }) { Error("Définition compilée absente : " ++ name).throw };
-      def = desc.def;
+      var args, pairs, def;
+      if(output.not and: { changes[\definition].notNil } and: { row.isNil or: { row[0] != name } }) {
+        // Un modèle natif demandé par l'aperçu peut ne jamais avoir été utilisé en live.
+        // Construire uniquement la définition du Score, sans l'enregistrer ni la charger sur le serveur.
+        var factory = ~mxSourceDefFactories.(width).detect { |entry| entry[0] == name };
+        if(factory.isNil) { Error("Définition d'aperçu inconnue : " ++ name).throw };
+        def = factory[1].value
+      } {
+        var desc = SynthDescLib.global.at(name);
+        if(desc.isNil or: { desc.def.isNil }) { Error("Définition compilée absente : " ++ name).throw };
+        def = desc.def
+      };
       kind = if(laneId.isNil) { stage } { program[\info][laneId][\kind] };
       if([\pitch,\dyn,\inputCompressor].includes(kind) or: { def.children.any { |u| u.class == SendPeakRMS } }) {
         // scsynth -N sous Windows ne dispose pas du destinataire OSC de SendPeakRMS.

@@ -1995,6 +1995,18 @@ Rectangle {
                 tryVerify(() => inMap(view,"lane-spectrum-unplaced-map-low@map-comp")?.visible === true)
                 fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([])})
                 tryVerify(() => !inMap(view,"lane-spectrum-unplaced-map-low@map-comp").visible)
+                // Un refus pendant le repositionnement arrête la mesure, pas la sélection.
+                fakeApi.eventReceived("laneSpectrum",{point:points[1],bands:Array(31).fill(-50),peakDb:-3})
+                tryVerify(() => !!view.spectra[points[1]])
+                const beforeRefusal = targets.spectrumRequests.length
+                const reason = "Analyse de couloir non chargée"
+                fakeApi.eventReceived("laneSpectrumPlacement",{unplaced:targets.sequence([]),error:reason})
+                tryCompare(view,"spectrumError",reason)
+                verify(!view.spectra[points[1]])
+                verify(!view.probeStats[points[1]])
+                compare(view.spectrumWanted,[points[1]])
+                wait(150)
+                compare(targets.spectrumRequests.length,beforeRefusal)
             } finally {
                 view.setVisibleFields("map-master@map-eq",null)
                 points.forEach(p => view.setSpectrumPoint(p, false))

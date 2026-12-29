@@ -1408,7 +1408,14 @@ ColumnLayout {
                 if (data?.bandsHz)
                     view.spectrumBandsHz = Array.from(data.bandsHz);
                 view.spectrumUnplaced = data?.unplaced ? Array.from(data.unplaced) : [];
-                view.pruneSpectra(view.spectrumWanted);
+                view.spectrumError = data?.error || "";
+                if (view.spectrumError) {
+                    view.pruneSpectra([]);
+                    view.stopCapture(view.spectrumError);
+                    view.cancelCpu();
+                } else {
+                    view.pruneSpectra(view.spectrumWanted);
+                }
                 return;
             }
             if (type === "laneSpectrum") {
@@ -1607,7 +1614,7 @@ ColumnLayout {
         Layout.fillWidth: true
         // Erreurs seulement : une commande en cours est signalée sur sa carte (contour pointillé). Un message de
         // progression ici décalait toute la carte à chaque réglage d'un potentiomètre.
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || (view.pending ? "" : view.message) || view.limitsError || view.spectrumError || (!view.running ? qsTr("Démarrez le moteur pour le rendu hors ligne.") : "")
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.spectrumError || (view.pending ? "" : view.message) || view.limitsError || (!view.running ? qsTr("Démarrez le moteur pour le rendu hors ligne.") : "")
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap

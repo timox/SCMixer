@@ -21,6 +21,7 @@ import {
 import { variantSessionCode, nativeVariantFormula } from '../src/sc/variant-code.js';
 import { laneSplitterCode } from '../src/sc/lane-splitters.js';
 import { renderImpulse } from '../src/runtime/impulse-render.js';
+import { responseSettings, previewCode } from '../src/runtime/measured-response.js';
 import { responsePoints, measuredMarks, warmupFrames, impulseFrames } from '../src/runtime/impulse-spectrum.js';
 
 const execute = promisify(execFile);
@@ -49,7 +50,11 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   active = setSourceStage(active, 'src-1', 'lp', { enabled: true, inserted: true, freq: 0.6 }, true);
   active = setSourceStage(active, 'src-1', 'eq', { lowMul: 0.5 }, true);
   const bypassed = setSourceStage(active, 'src-1', 'eq', { bypass: true }, true);
+  const eqOnly = setSourceStage(base, 'src-1', 'eq', { lowMul: 0.5 }, true);
+  const eqPreview = previewCode(responseSettings(base, 'src-1', false, { eq: { lowMul: 0.5 } }).preview);
   const stageCode = {
+    eqOnly: sourceLaneCode(eqOnly, base),
+    eqNeutral: sourceLaneCode(base, eqOnly),
     active: sourceLaneCode(active, base),
     bypass: sourceLaneCode(bypassed, active),
     restored: sourceLaneCode(active, bypassed),
@@ -202,6 +207,12 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         // Silence physique garanti pour ce serveur de test, y compris pendant les instantanés.
         ~mxOutputs.values.do { |output| output[\writer].run(false) };
         ~mxAddSource.("src-1", 0, [1], 1, ${processingEventCode(proc)});
+        if(SynthDescLib.global.at(\mx_eq_1).notNil) { Error("EQ déjà compilé avant aperçu").throw };
+        capture.("unloadedEq", false, ${eqPreview});
+        if(SynthDescLib.global.at(\mx_eq_1).notNil) { Error("Aperçu EQ enregistré en live").throw };
+        ${stageCode.eqOnly}; server.sync;
+        capture.("liveEq");
+        ${stageCode.eqNeutral}; server.sync;
         ~mxApplyMatrix.([["lr4-bus",2]],[],[]);
         ${laneSplitterCode(extraLanes)};
         capture.("laneOutput",true);
@@ -223,6 +234,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         [\limiter,\clipper].do { |kind|
           gain = nil;
           measuredNode = if(kind == \limiter) {
+            ~mxLoadDefs.(~mxOutputFactoriesFor.(~mxModels[\FaustRMS], [\mx_output_limiter]));
             Synth.tail(group,\mx_output_limiter,[\bus,privateBus.index,\limiterEnabled,1,\limiterCeilingDb,-6])
           } {
             Synth.tail(group,\mx_output_clipper,[\in,privateBus.index,\out,privateBus.index,\clipperEnabled,1,\clipperLo,(-6).dbamp.neg,\clipperHi,(-6).dbamp])
@@ -233,6 +245,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         };
         if(~mxModels[\FaustRMS] == true) {
           SynthDef(\mxTestReductionRead,{ |bus| SendPeakRMS.kr(In.ar(bus,1),10,0,'/mx/test-faust-level') }).add; server.sync;
+          ~mxLoadDefs.(~mxOutputFactoriesFor.(true, [\mx_output_faustRMS]));
           measuredNode = Synth.tail(group,\mx_output_faustRMS,[\bus,privateBus.index,\compressorBypass,0,\compressorThresholdDb,-12]);
           gain = nil;
           listener = OSCFunc({ |message| gain = message[3] },'/mx/gain-reduction',server.addr,argTemplate:[measuredNode.nodeID]);
@@ -260,8 +273,14 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         before = getControl.(hp, \freq);
         capture.("highpass");
         capture.("parity", false, (hp: ${toScEvent({ freq, q, mul })}));
+        [\mx_hpBHiPass4_1,\mx_hpRHPF_1].do { |name|
+          if(SynthDescLib.global.at(name).notNil) { Error("Filtre déjà compilé avant aperçu : " ++ name).throw };
+        };
         capture.("parity4", false, (hp: (freq: ${freq}, q: ${q}, mul: ${mul}, definition: \mx_hpBHiPass4_1)));
         capture.("resonant", false, (hp: (definition: \mx_hpRHPF_1, q: 4)));
+        [\mx_hpBHiPass4_1,\mx_hpRHPF_1].do { |name|
+          if(SynthDescLib.global.at(name).notNil) { Error("Aperçu de filtre enregistré en live : " ++ name).throw };
+        };
         after = getControl.(hp, \freq);
         if((after != before) or: { getControl.(hp, \mul) != 1 }) { Error("live HP changed").throw };
         ${installVariant};
@@ -423,6 +442,9 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
     flat.every((p) => Number.isFinite(p.mid) && Math.abs(p.mid) < 0.1),
     JSON.stringify(flat.slice(0, 3)),
   );
+  const eqPreviewPoints = await measure('unloadedEq');
+  assertSameResponse(eqPreviewPoints, await measure('liveEq'));
+  assert.ok(Math.abs(eqPreviewPoints[0].mid + 6.02) < 0.1);
   const eqGroup = await measure('eqGroupActive');
   assert.ok(eqGroup[0].mid < -10 && eqGroup.at(-1).mid < -10);
   const filtered = await measure('eqGroupBypass');

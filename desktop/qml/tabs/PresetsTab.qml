@@ -130,11 +130,21 @@ Item {
                 objectName: "model-delivery-target"
                 Accessible.name: qsTr("Cible du modèle")
                 model: [qsTr("Standalone"), qsTr("VST3"), qsTr("Chaîne autonome")]
+                property string otherName: ""
+                readonly property bool vst: currentIndex === 1
+                onVstChanged: {
+                    const previous = nameField.text
+                    nameField.text = otherName
+                    otherName = previous
+                    tab.pendingSave = 0
+                    tab.probeError = ""
+                    if (tab.buildInfo.phase) tab.resource.dismissPortable()
+                }
             }
             Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: tab.standaloneEffects ? qsTr("Effets sur entrée audio") : target.currentIndex === 1 ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
+                text: tab.standaloneEffects ? qsTr("Effets sur entrée audio") : target.vst ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
                 color: Theme.textSecondary
             }
         }
@@ -146,7 +156,7 @@ Item {
                 objectName: "field-preset-name"
                 Layout.fillWidth: true
                 maximumLength: 60
-                placeholderText: qsTr("Nom de la session ou du modèle")
+                placeholderText: target.vst ? qsTr("Nom local du modèle VST3") : qsTr("Nom de la session ou du modèle")
             }
         }
         Flow {
@@ -492,7 +502,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 4
-            model: (tab.resource?.list || []).filter(item => tab.standaloneEffects ? item.effectsOnly : !item.effectsOnly && (item.deliveryTarget === "vst3") === (target.currentIndex === 1))
+            model: (tab.resource?.list || []).filter(item => tab.standaloneEffects ? item.effectsOnly : !item.effectsOnly && (item.deliveryTarget === "vst3") === (target.vst))
             delegate: Rectangle {
                 required property var modelData
                 objectName: "preset-" + modelData.id

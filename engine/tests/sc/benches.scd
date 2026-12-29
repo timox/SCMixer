@@ -38,7 +38,7 @@ server.waitForBoot({
   try {
     var result, cells, rms, busTop, synthsBefore, state, probe, readLevels, sequence = 0;
     var input, output, base, sender, receiver, peaks, readClip;
-    var w, alpha, halfSpan, middle, testFreqs;
+    var w, alpha, halfSpan, middle, testFreqs, failLoad, outputTree;
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxInit.(server, 0);
     server.sync;
@@ -47,6 +47,9 @@ server.waitForBoot({
     server.status;
     0.5.wait;
     synthsBefore = server.numSynths;
+
+    check.(~mxBenchDefFactories.().every { |entry| SynthDescLib.global.at(entry[0]).isNil },
+      "définitions de banc chargées au démarrage");
 
     // Banc compresseur : cinq cas, ordre de l'API (aucune, grave, médium, aigu, toutes).
     result = ~mxCompressorBenchRun.(1.5, [[1, 1, 1], [0, 1, 1], [1, 0, 1], [1, 1, 0], [0, 0, 0]]);
@@ -64,17 +67,50 @@ server.waitForBoot({
     check.(server.numSynths == synthsBefore, "Synths du banc compresseur non libérés : " ++ server.numSynths ++ " au lieu de " ++ synthsBefore);
     check.(probeBus.value == busTop, "bus du banc compresseur non libérés");
 
-    // Banc EQ.
+    // Banc EQ. Retirer une définition réelle côté serveur après son chargement : /sync n'est pas
+    // une preuve de création des nœuds. Le moniteur ne doit pas prendre Master si le processeur manque.
+    failLoad = { |name, operation, reason|
+      var originalLoad = ~mxLoadDefs, raised = false;
+      protect {
+        ~mxLoadDefs = { |factories|
+          var added = originalLoad.(factories);
+          server.sendMsg('/d_free', name);
+          server.sync;
+          added
+        };
+        try { operation.value } { |error| raised = error.errorString.find(reason).notNil };
+      } { ~mxLoadDefs = originalLoad };
+      check.(raised, "refus du serveur non signalé : " ++ name);
+      check.(SynthDescLib.global.at(name).isNil, "définition non confirmée conservée : " ++ name);
+    };
+    outputTree = ~mxQueryStageGroup.(~mxOutputGroup);
+    [\mx_eqlab_threeband, \mx_lab_monitor].do { |missing, i|
+      failLoad.(missing, { ~mxEqBenchStart.(\threeBand, 0.5, 0.25, 0.75) },
+        ["Chaîne du banc EQ non confirmée", "Moniteur du banc EQ non confirmé"][i]);
+      check.(~mxQueryStageGroup.(~mxBenchGroup).isEmpty, "nœuds de banc EQ orphelins : " ++ missing);
+      check.(~mxQueryStageGroup.(~mxOutputGroup) == outputTree, "sorties modifiées malgré le refus : " ++ missing);
+      check.(probeBus.value == busTop, "bus du banc EQ non libérés après refus : " ++ missing);
+      check.(~mxBenchFactoriesFor.([\mx_eqlab_noise, \mx_eqlab_threeband, \mx_lab_monitor]).every { |entry| SynthDescLib.global.at(entry[0]).isNil },
+        "définitions du banc refusé conservées : " ++ missing);
+      check.(~mxEqBenchState.value == "stopped", "banc EQ publié malgré le refus");
+    };
     check.(~mxEqBenchState.value == "stopped", "état initial");
     check.(~mxEqBenchSet.(\threeBand, 0.5, 0.5, 0.5) == "refused|BENCH_NOT_RUNNING", "réglage sans banc accepté");
     state = ~mxEqBenchStart.(\threeBand, 0.5, 0.25, 0.75);
     check.(state == "running|threeBand|0.5|0.25|0.75", "démarrage : " ++ state);
     check.(~mxEqBenchStart.(\threeBand, 0.5, 0.5, 0.5) == "refused|BENCH_RUNNING", "second démarrage accepté");
+    check.(SynthDescLib.global.at(\mx_eqlab_legacy).isNil, "méthode EQ inutilisée chargée");
+    failLoad.(\mx_eqlab_legacy, { ~mxEqBenchSet.(\legacyStack, 0.2, 0.5, 0.9) }, "Installation non confirmée");
+    check.(~mxEqBenchState.value == state, "état EQ modifié malgré le refus");
+    check.(~mxQueryStageGroup.(~mxBenchGroup).collect(_.first) == [~mxEqBench[\noise].nodeID, ~mxEqBench[\processor].nodeID],
+      "ancien processeur EQ perdu après refus");
     state = ~mxEqBenchSet.(\legacyStack, 0.2, 0.5, 0.9);
     check.(state == "running|legacyStack|0.2|0.5|0.9", "changement de méthode : " ++ state);
     check.(~mxEqBench[\processor].defName == \mx_eqlab_legacy, "SynthDef non remplacée : " ++ ~mxEqBench[\processor].defName);
     state = ~mxEqBenchSet.(\legacyStack, 0.3, 0.5, 0.9);
     check.(state == "running|legacyStack|0.3|0.5|0.9", "réglage : " ++ state);
+    state = ~mxEqBenchSet.(\threeBand, 0.5, 0.25, 0.75);
+    check.(state == "running|threeBand|0.5|0.25|0.75", "retour à la première méthode : " ++ state);
     check.(~mxEqBenchStop.value == "stopped", "arrêt");
     check.(~mxEqBenchStop.value == "stopped", "arrêt répété");
     server.sync;

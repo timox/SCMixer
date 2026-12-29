@@ -1,7 +1,6 @@
 // Spectre des couloirs à la demande : un nœud par point de mesure, en fin de couloir (avant ses envois) ou
 // juste après une étape. Le nœud lit le bus sans l'écrire : aucun effet sur le son.
 // Sans couloir demandé, aucun nœud ni message. Le moteur reconstruit l'ensemble après chaque mutation.
-~mxLaneSpectrumDefs = Set.new;
 ~mxLaneSpectrumSynths = Dictionary.new;
 ~mxLaneSpectrumTargets = Dictionary.new;
 ~mxLaneSpectrumLast = nil;
@@ -80,13 +79,13 @@
 
 ~mxLaneSpectrumEnsure = { |server, width, bands, rate|
   var name = ~mxDefName.(\laneSpectrum, width);
-  if(~mxLaneSpectrumDefs.includes(name).not) {
-    ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate, server.options.blockSize).add;
-    ~mxSync.(server);
-    if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
-      Error("Analyse de couloir non chargée : " ++ name).throw;
-    };
-    ~mxLaneSpectrumDefs.add(name);
+  var added = ~mxLoadDefs.([[name, { ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate, server.options.blockSize) }]]);
+  if(added.notEmpty) {
+    try {
+      if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
+        Error("Analyse de couloir non chargée : " ++ name).throw;
+      };
+    } { |error| ~mxForgetDefs.(added); error.throw };
   };
   name
 };
@@ -162,6 +161,7 @@
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
 ~mxLaneSpectrumSet = { |entries, bands, rate|
   var server = ~mxServer, kept = Dictionary.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
+  var submitted = false;
   ~mxLaneSpectrumLast = if(entries.isEmpty) { nil } { [entries, bands, rate] };
   try {
     entries.do { |entry|
@@ -191,13 +191,21 @@
     ~mxLaneSpectrumSynths.values.do { |item|
       if(targets[item[1].nodeID].isNil) { messages.addFirst(item[1].freeMsg) };
     };
-    if(messages.notEmpty) { server.listSendBundle(nil, messages.asArray) };
+    if(messages.notEmpty) {
+      submitted = true;
+      server.listSendBundle(nil, messages.asArray);
+    };
     ~mxSync.(server);
     ~mxLaneSpectrumSynths = kept;
     ~mxLaneSpectrumTargets = targets;
     "ok|" ++ skipped.join(",")
   } { |error|
-    server.listSendBundle(nil, (~mxLaneSpectrumSynths.values.asArray ++ kept.values.asArray).collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg));
+    var engaged = ~mxLaneSpectrumSynths.values.asArray;
+    // Un basicNew préparé sans envoi du bundle n'a pas créé de nœud sur le serveur.
+    if(submitted) { engaged = engaged ++ kept.values.asArray };
+    // Le moteur retire les demandes refusées ; une mutation du graphe ne doit pas les rejouer.
+    ~mxLaneSpectrumLast = nil;
+    if(engaged.notEmpty) { server.listSendBundle(nil, engaged.collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg)) };
     ~mxLaneSpectrumSynths = Dictionary.new;
     ~mxLaneSpectrumTargets = Dictionary.new;
     "failed|" ++ error.errorString
@@ -205,14 +213,14 @@
 };
 
 // Après l'ouverture ou le retrait d'un insert VST3 : les points demandés sont reposés sur le graphe actuel.
-// Les points non posés sont relayés au moteur (/mx/lane-spectrum-placement), qui met à jour son état et l'interface.
+// Le résultat existant (ok|points non posés ou failed|cause) est relayé au moteur.
 ~mxLaneSpectrumRefresh = {
   var last = ~mxLaneSpectrumLast, reply;
   if(~mxBeat.notNil and: { ~mxBeat[\entry].notNil }) { ~mxBeatRefresh.(~mxBeat[\entry]) };
   last !? {
     reply = ~mxLaneSpectrumSet.(*last);
-    if(reply.beginsWith("ok|") and: { ~mxRelayPort.notNil }) {
-      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg(*(['/mx/lane-spectrum-placement'] ++ reply.drop(3).split($,).reject(_.isEmpty)));
+    if(~mxRelayPort.notNil) {
+      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/lane-spectrum-placement', reply);
     };
   };
 };

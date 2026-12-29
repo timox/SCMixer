@@ -147,7 +147,7 @@
   })
 };
 // dsp:end mxLaneFile
-// Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name) ; échoue si le fichier est illisible.
+// Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name, channels, added) ; échoue si le fichier est illisible.
 ~mxLaneFileCue = { |path, width|
   var server = ~mxServer, file = SoundFile.openRead(path), channels, name, added, buffer;
   if(file.isNil) { Error("Fichier audio illisible (WAV, AIFF ou FLAC attendu) : " ++ path).throw };
@@ -155,15 +155,16 @@
   if(channels < 1) { Error("Fichier audio sans canal : " ++ path).throw };
   name = ~mxDefName.(("laneFile" ++ channels).asSymbol, width);
   added = ~mxLoadDefs.([[name, { ~mxLaneFileDef.(width, channels) }]]);
-  // La création d'une source fichier ne relit pas son nœud : confirmer la première définition seulement.
-  if(added.notEmpty) {
-    try {
-      if(~mxSynthDefLoaded.(server,name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw }
-    } { |error| ~mxForgetDefs.(added); error.throw };
+  // L'appelant confirme le vrai lecteur, pas un Synth de vérification supplémentaire.
+  try {
+    buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
+    ~mxSync.(server);
+  } { |error|
+    if(buffer.notNil) { ~mxLaneFileRelease.([buffer]) };
+    ~mxForgetDefs.(added);
+    error.throw;
   };
-  buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
-  ~mxSync.(server);
-  (buffer: buffer, name: name, channels: channels)
+  (buffer: buffer, name: name, channels: channels, added: added)
 };
 // Tampons de lecture : fermés et libérés après la libération des nœuds qui les lisent.
 ~mxLaneFileRelease = { |buffers|
@@ -186,7 +187,7 @@
 // Rend (node, buffer, name) ; l'appelant libère l'ancien nœud et son tampon.
 ~mxFileNodeRestart = { |old, path, width, bus, args, label|
   var cue = ~mxLaneFileCue.(path, width), node = Synth.basicNew(cue[\name], ~mxServer), reply;
-  var switchSent = false, nodeMayExist = true;
+  var switchSent = false, nodeMayExist = true, confirmed = false;
   try {
     reply = ~mxLaneNodeQuery.([
       node.newMsg(old, [\bus, bus, \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
@@ -194,6 +195,7 @@
     ], node.nodeID);
     nodeMayExist = reply.notNil;
     if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ label).throw };
+    confirmed = true;
     switchSent = true;
     reply = ~mxLaneNodeQuery.([node.runMsg(true), old.runMsg(false)], node.nodeID);
     if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ label).throw };
@@ -201,6 +203,7 @@
     var recovery = if(switchSent) { [old.runMsg(true)] } { [] };
     if(nodeMayExist) { recovery = recovery.add(node.freeMsg) };
     if(recovery.notEmpty) { ~mxServer.sendBundle(nil, *recovery) };
+    if(confirmed.not) { ~mxForgetDefs.(cue[\added]) };
     ~mxLaneFileRelease.([cue[\buffer]]);
     error.throw;
   };
@@ -364,7 +367,8 @@
   var old = owner[\laneProgram], program = (buses:List.new,nodes:List.new,bands:Dictionary.new,info:Dictionary.new,buffers:List.new,files:Dictionary.new);
   var entries = Dictionary.new, anchors = Dictionary.new, builds = List.new, oldNodes = if(old.isNil) { [] } { old[\nodes] };
   var query = { |messages| ~mxQueryStageGroup.(group,messages,scope != "bus") };
-  var tree, prepare = List.new, switched = false, added = [], confirmed = false, dispatched = false;
+  var tree, prepare = List.new, switched = false, added = [], confirmed = false, preparedSent = false, switchSent = false;
+  var restoreMoves = List.new;
   // Enregistreurs en cours dans l'ancien programme : le même nœud DiskOut est déplacé dans le nouveau, pour
   // que le fichier continue sans coupure. Il ne fait pas partie des nœuds suspendus ou libérés à la bascule.
   // Seuls les enregistreurs encore présents dans le nouveau plan sont repris ; les autres sont suspendus et
@@ -397,8 +401,8 @@
       if(kinds.includes(\laneClip2x)) {
         factories = factories.add([~mxDefName.(\laneClip2x,width), { ~mxLaneClipDef.(width,true) }])
       };
-      // Les autres traitements natifs viennent de la banque source déjà chargée par la source.
-      if(kinds.any { |kind| kind.asString.beginsWith("lane").not }) { ~mxEnsureWidth.(width) };
+      // Les traitements natifs partagent les mêmes constructeurs que les étages fixes.
+      factories = factories ++ ~mxSourceFactoriesFor.(width, kinds.asArray.reject { |kind| kind.asString.beginsWith("lane") });
       // Les vrais nœuds candidats seront vérifiés ensemble ci-dessous : aucune instanciation de test.
       added = ~mxLoadDefs.(factories ++ (variants ? []));
     };
@@ -406,6 +410,7 @@
     plan[\blocks].do { |block| block[\ops].do { |op|
       if(op[\kind].asSymbol == \laneFile) {
         var cue = ~mxLaneFileCue.(op[\path], width);
+        added = added ++ cue[\added];
         program[\buffers].add(cue[\buffer]);
         program[\files][op[\id]] = (path: op[\path], buffer: cue[\buffer], name: cue[\name]);
       }
@@ -467,7 +472,7 @@
     };
     // Les candidats sont suspendus jusqu'à confirmation de leur identité et de leur place.
     if(prepare.notEmpty) {
-      dispatched = true;
+      preparedSent = true;
       tree = query.(prepare.asArray);
     };
     builds.do { |row|
@@ -478,8 +483,27 @@
       }
     };
     confirmed = true;
+    if(moves.notEmpty) {
+      // La réponse de préparation contient déjà l'ordre effectif. Sans nouveau nœud, le lire
+      // uniquement parce que le déplacement des enregistreurs peut devoir être annulé.
+      var order = (if(preparedSent) { tree } { query.([]) }).collect(_.first);
+      var candidates = program[\nodes].collect(_.nodeID).asSet;
+      order = order.reject { |id| candidates.includes(id) };
+      if(moves.any { |move|
+        var index = order.indexOf(move[\node].nodeID);
+        index.isNil or: { index == (order.size - 1) }
+      }) { Error("Position précédente d'un enregistreur non confirmée").throw };
+      // Le successeur précédent peut lui-même être repris : remettre d'abord le dernier.
+      order.reverseDo { |id|
+        var move = moves.detect { |item| item[\node].nodeID == id };
+        if(move.notNil) {
+          restoreMoves.add(['/n_before', id, order[order.indexOf(id)+1]]);
+          restoreMoves.add(['/n_set', id, \bus, move[\oldBus]]);
+        };
+      };
+    };
     // Déplacements dans l'ordre inverse : le successeur d'un enregistreur repris est déjà à sa place.
-    dispatched = true;
+    switchSent = true;
     tree = query.(oldNodes.collect(_.runMsg(false)).asArray
       ++ moves.reverse.collect { |move| [['/n_before', move[\node].nodeID, (move[\successor] ?? { move[\target] }).nodeID],
         ['/n_set', move[\node].nodeID, \bus, move[\bus]]] }.flatten(1).asArray
@@ -494,8 +518,8 @@
         old[\records].removeAt(step);
       }
     };
-    if(oldNodes.notEmpty) { query.(oldNodes.collect(_.freeMsg).asArray) };
-    ~mxLaneForget.(old);
+    // Le nouveau programme est confirmé. Publier sa référence réelle avant d'envoyer
+    // la libération de l'ancien : une réponse perdue ne peut pas ressusciter ses nœuds.
     owner[\laneProgram] = program;
     program[\anchors] = anchors;
     program[\bands].keysValuesDo { |key,value| ~mxLaneBands[key] = value };
@@ -503,17 +527,22 @@
       if(info[\meter].notNil) { ~mxLaneMeterTargets[node] = info[\meter] };
       if([\dyn,\inputCompressor,\laneClip,\laneClip2x].includes(info[\kind])) { ~mxLaneGainTargets[node] = info[\step] };
     };
+    // Les anciens nœuds sont suspendus et leur libération est envoyée avant celle des
+    // ressources associées. Même si la réponse finale manque, les ressources ne restent
+    // pas orphelines et le programme confirmé ne change pas.
+    protect {
+      if(oldNodes.notEmpty) { query.(oldNodes.collect(_.freeMsg).asArray) };
+    } { ~mxLaneForget.(old) };
   } { |error|
     if(confirmed.not) { ~mxForgetDefs.(added) };
     if(switched.not) {
-      // Un enregistreur repris retrouve son bus d'origine si la bascule n'a pas abouti.
-      // Avant le premier envoi de nœuds, le serveur n'a rien à rétablir.
-      if(dispatched) {
-        query.(moves.collect { |move| ['/n_set', move[\node].nodeID, \bus, move[\oldBus]] }.asArray
-          ++ program[\nodes].collect(_.freeMsg).asArray
-          ++ oldNodes.reject { |n| oldIdle.includes(n) }.collect(_.runMsg(true)).asArray)
-      };
-      ~mxLaneForget.(program)
+      var recovery = if(switchSent) { restoreMoves.asArray ++
+        oldNodes.reject { |n| oldIdle.includes(n) }.collect(_.runMsg(true)).asArray } { [] };
+      if(preparedSent) { recovery = recovery ++ program[\nodes].collect(_.freeMsg).asArray };
+      // Aucun changement de l'ancien programme avant l'envoi de la bascule.
+      protect {
+        if(recovery.notEmpty) { query.(recovery) };
+      } { ~mxLaneForget.(program) };
     };
     error.throw;
   };

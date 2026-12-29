@@ -7,11 +7,11 @@
  *   - graph.scd        ce fichier : aucune valeur de configuration, le serveur
  *                      est passé à ~mxInit ; il est donc chargeable tel quel par
  *                      les tests contre leur propre serveur ;
- *   - source-defs.scd  ~mxEnsureWidth : SynthDefs de source par largeur.
+ *   - source-defs.scd  constructeurs de SynthDefs de source par largeur.
  *
  * Toutes les fonctions qui créent des nœuds ou des SynthDefs (~mxInit,
- * ~mxEnsureWidth, ~mxAddSource) appellent server.sync : les appeler depuis une
- * Routine. Les autres fonctions envoient leurs messages sans attente.
+ * ~mxAddSource) attendent la confirmation du serveur : les appeler depuis une
+ * Routine.
  *
  * Création en cours : ~mxAddSource réserve l'identifiant (marqueur `pending`)
  * avant toute attente. Pendant la réservation, un second ~mxAddSource du même
@@ -23,7 +23,6 @@
  *   ~mxInit.(server, inputChannels)             -> inputChannels : borne de
  *                                                 chaque numéro de canal physique (défaut :
  *                                                 server.options.numInputBusChannels)
- *   ~mxEnsureWidth.(width)                      -> true si construite, false si déjà présente
  *   ~mxAddSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (entrée en fondu, voir plus bas)
  *   ~mxReplaceSource.(id, meterId, inputChannels, width, proc)   -> ~mxNodeIds.(id)  (fondu enchaîné)
  *   ~mxRemoveSource.(id)                        -> fondu à zéro puis /n_free différé (voir plus bas)
@@ -69,8 +68,8 @@
  *   Entrée en fondu : le VarLag de \mx_mix_<w> part de 0 (start: 0, constante fixe, Filter.sc : `start = start ? in`) vers
  *   fadeGate 1 (défaut) : toute chaîne monte de 0 à 1 en fadeSeconds = ~mxRemoveRamp dès son premier bloc de contrôle.
  *   Déplacement (PATCH de largeur ou de canaux, ~mxReplaceSource.(id, meterId, inputChannels, width, proc)) : les SynthDefs
- *   de la largeur sont construits d'abord (~mxEnsureWidth, avec attente), puis UN bundle fait descendre l'ancienne chaîne
- *   (fadeGate 0) et créer la nouvelle juste après elle (Group.after : Guides/Order-of-execution, les deux restent dans le
+ *   nécessaires sont chargés, puis les vrais nœuds candidats de la nouvelle chaîne sont préparés en pause,
+ *   juste après l'ancienne. Après confirmation, UN bundle fait descendre l'ancienne chaîne (fadeGate 0) et lance la nouvelle (Group.after : Guides/Order-of-execution, les deux restent dans le
  *   groupe des sources, avant les sorties) : les deux rampes démarrent dans le même bloc, sans creux ni surcharge. Loi : amplitude linéaire
  *   complémentaire (g_ancien + g_nouveau = 1 à chaque instant, VarLag linéaire de même durée) : pour un matériau
  *   corrélé (même canal d'entrée) la somme garde le gain unitaire, alors que la loi à puissance égale donnerait
@@ -259,64 +258,78 @@
 };
 // dsp:end mxOutputCompressorDef
 
-// dsp:begin mx_output_limiter
-~mxOutputLimiterDef = SynthDef(\mx_output_limiter, {
-  var bus = \bus.kr(0);
-  var lg = { |field, default| ~mxLg.(\limiter, field, default) };
-  var sig = ~mxIn.(bus, 2);
-  // Portable : la durée est une constante de la SynthDef, prise dans les réglages du modèle (~mxPortableValues).
-  var durMs = if(~mxPortable.()) { ~mxPortableValues[\limiterDurMs] ? 10 } { ~mxName.(\limiter, \durMs).ir(10) };
-  var dur = (durMs / 1000).min(~mxLimiterDurMaxSeconds);
-  // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
-  var limited =
-    // formula:begin
-    Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur)
-    // formula:end
-  ;
-  if((UGen.buildSynthDef.name == \mx_output_limiter) and: { UGen.buildSynthDef.metadata[\mxOfflineResponse] != true }) {
-    var delay = (dur * SampleRate.ir).ceil * 2 * SampleDur.ir;
-    ~mxMeasuredGain.(DelayN.ar(sig,delay,delay),limited,lg.(\enabled,0))
-  };
-  ~mxReplaceOut.(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
-});
-// dsp:end mx_output_limiter
+~mxOutputLimiterDef = {
+  // dsp:begin mx_output_limiter
+  SynthDef(\mx_output_limiter, {
+    var bus = \bus.kr(0);
+    var lg = { |field, default| ~mxLg.(\limiter, field, default) };
+    var sig = ~mxIn.(bus, 2);
+    // Portable : la durée est une constante de la SynthDef, prise dans les réglages du modèle (~mxPortableValues).
+    var durMs = if(~mxPortable.()) { ~mxPortableValues[\limiterDurMs] ? 10 } { ~mxName.(\limiter, \durMs).ir(10) };
+    var dur = (durMs / 1000).min(~mxLimiterDurMaxSeconds);
+    // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
+    var limited =
+      // formula:begin
+      Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur)
+      // formula:end
+    ;
+    if((UGen.buildSynthDef.name == \mx_output_limiter) and: { UGen.buildSynthDef.metadata[\mxOfflineResponse] != true }) {
+      var delay = (dur * SampleRate.ir).ceil * 2 * SampleDur.ir;
+      ~mxMeasuredGain.(DelayN.ar(sig,delay,delay),limited,lg.(\enabled,0))
+    };
+    ~mxReplaceOut.(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
+  });
+  // dsp:end mx_output_limiter
+};
 
 // SynthDefs de sortie : la base fixe et un insert par variante de compresseur.
-~mxBuildOutputDefs = { |faust|
-  var defs = [
-    ~mxOutputReaderDef,
-    ~mxOutputLimiterDef,
-    // dsp:begin mx_output_compander
-    ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      Compander.ar(sig, sig, threshold.dbamp, below, above, attack / 1000, release / 1000, mul, add)
-      // formula:end
-    }),
-    // dsp:end mx_output_compander
+~mxOutputDefFactories = { |faust|
+  var factories = [
+    [\mx_output_reader, { ~mxOutputReaderDef }],
+    [\mx_output_limiter, ~mxOutputLimiterDef],
+    [\mx_output_compander, {
+      // dsp:begin mx_output_compander
+      ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        Compander.ar(sig, sig, threshold.dbamp, below, above, attack / 1000, release / 1000, mul, add)
+        // formula:end
+      })
+      // dsp:end mx_output_compander
+    }],
     // Équivalent de CompanderD.ar (Compander.sc : DelayN.ar(in, clampTime, clampTime) en entrée de traitement,
     // signal direct en contrôle) mais avec un maxdelaytime fixe (~mxCompanderDMaxDelay) : une attaque
     // modifiée après la création du Synth reste valide.
-    // dsp:begin mx_output_companderD
-    ~mxOutputCompressorDef.(\mx_output_companderD, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      Compander.ar(DelayN.ar(sig, ~mxCompanderDMaxDelay, (attack / 1000).min(~mxCompanderDMaxDelay)), sig,
-        threshold.dbamp, below, above, attack / 1000, release / 1000).madd(mul, add)
-      // formula:end
-    })
-    // dsp:end mx_output_companderD
+    [\mx_output_companderD, {
+      // dsp:begin mx_output_companderD
+      ~mxOutputCompressorDef.(\mx_output_companderD, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        Compander.ar(DelayN.ar(sig, ~mxCompanderDMaxDelay, (attack / 1000).min(~mxCompanderDMaxDelay)), sig,
+          threshold.dbamp, below, above, attack / 1000, release / 1000).madd(mul, add)
+        // formula:end
+      })
+      // dsp:end mx_output_companderD
+    }]
   ];
   if(faust) {
-    defs = defs ++ [
-    // dsp:begin mx_output_faustRMS
-    ~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      \MixetteFaustRMS.asClass.ar(sig[0], sig[1], threshold, below, above, attack, release) * mul + add
-      // formula:end
-    })
-    // dsp:end mx_output_faustRMS
-    ];
+    factories = factories ++ [[\mx_output_faustRMS, {
+      // dsp:begin mx_output_faustRMS
+      ~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        \MixetteFaustRMS.asClass.ar(sig[0], sig[1], threshold, below, above, attack, release) * mul + add
+        // formula:end
+      })
+      // dsp:end mx_output_faustRMS
+    }]];
   };
-  defs ++ ~mxOutputChainStages.collect { |stage| ~mxOutputDef.(~mxOutputStageDefs[stage], stage) }
+  factories ++ ~mxOutputChainStages.collect { |stage|
+    [~mxOutputStageDefs[stage], { ~mxOutputDef.(~mxOutputStageDefs[stage], stage) }]
+  }
+};
+
+~mxBuildOutputDefs = { |faust| ~mxOutputDefFactories.(faust).collect { |entry| entry[1].value } };
+
+~mxOutputFactoriesFor = { |faust, names|
+  ~mxFactoriesFor.(~mxOutputDefFactories.(faust), names, "de sortie")
 };
 
 // Écrivain matériel unique ; la chaîne de traitement est calculée sur son bus fixe avant lui.
@@ -333,31 +346,31 @@
 // dsp:end mx_output_writer
 
 // === BANCS DE MESURE (bus privés uniquement, sauf \mx_lab_monitor) ===
-~mxBenchDefs = {
+~mxBenchDefFactories = {
   [
     // Signal de mesure du compresseur multibande ; jamais relié à Master ou Cue.
-    SynthDef(\mx_bench_dynamics_source, { |out|
+    [\mx_bench_dynamics_source, { SynthDef(\mx_bench_dynamics_source, { |out|
       var mono = Mix(SinOsc.ar([100, 1000, 8000], 0, 0.25));
       Out.ar(out, [mono, mono]);
-    }),
-    SynthDef(\mx_bench_dynamics_meter, { |in, caseId=0|
+    }) }],
+    [\mx_bench_dynamics_meter, { SynthDef(\mx_bench_dynamics_meter, { |in, caseId=0|
       var stereo = In.ar(in, 2);
       var monoRms = ((stereo[0].squared + stereo[1].squared) * 0.5).sqrt;
       SendPeakRMS.kr(monoRms, 1, 0.25, '/mx/dynamics-bench', caseId);
-    }),
-    SynthDef(\mx_eqlab_noise, { |out, amp=0.2|
+    }) }],
+    [\mx_eqlab_noise, { SynthDef(\mx_eqlab_noise, { |out, amp=0.2|
       Out.ar(out, PinkNoise.ar(amp ! 2));
-    }),
+    }) }],
     // Reproduit l'ancien empilement de multiplicateurs scalaires source + sortie.
-    SynthDef(\mx_eqlab_legacy, { |in, out, low=0.5, mid=0.5, high=0.5|
+    [\mx_eqlab_legacy, { SynthDef(\mx_eqlab_legacy, { |in, out, low=0.5, mid=0.5, high=0.5|
       var sig = In.ar(in, 2);
       var gain = low.lag(0.05).linlin(0, 1, 0.5, 2.0)
         * mid.lag(0.05).linlin(0, 1, 0.5, 2.0)
         * high.lag(0.05).linlin(0, 1, 0.5, 2.0);
       ReplaceOut.ar(out, sig * gain * gain);
-    }),
+    }) }],
     // Plateau grave, cloche médium, plateau aigu, répétés pour source + sortie.
-    SynthDef(\mx_eqlab_threeband, { |in, out, low=0.5, mid=0.5, high=0.5|
+    [\mx_eqlab_threeband, { SynthDef(\mx_eqlab_threeband, { |in, out, low=0.5, mid=0.5, high=0.5|
       var sig = In.ar(in, 2);
       var lowDb = (low.lag(0.05) * 2 - 1) * 12;
       var midDb = (mid.lag(0.05) * 2 - 1) * 12;
@@ -368,12 +381,16 @@
         sig = BHiShelf.ar(sig, 8000, 0.5, highDb);
       };
       ReplaceOut.ar(out, sig);
-    }),
+    }) }],
     // Seul écrivain matériel direct, réservé au banc EQ démarré explicitement.
-    SynthDef(\mx_lab_monitor, { |in, out|
+    [\mx_lab_monitor, { SynthDef(\mx_lab_monitor, { |in, out|
       ReplaceOut.ar(out, In.ar(in, 2));
-    })
+    }) }]
   ]
+};
+
+~mxBenchFactoriesFor = { |names|
+  ~mxFactoriesFor.(~mxBenchDefFactories.(), names, "de banc")
 };
 
 // Sonde côté serveur d'un UGen : ajoute un SynthDef puis vérifie son chargement par ~mxSynthDefLoaded
@@ -391,7 +408,8 @@
 };
 
 ~mxInit = { |server, inputChannels|
-  var models, faustLoaded, outputDefs, missingOutputDefs;
+  var models, faustLoaded, factories, added = [], allocatedBuses = List.new, expected = List.new;
+  var sourcesGroup, benchGroup, outputGroup, masterBus, cueBus, outputs, preparation, actual, dispatched = false;
   if(~mxInitDone == true) { Error("~mxInit déjà exécuté : groupes et bus déjà créés").throw };
   // Contrat de bus : sorties matérielles 0..7 (paires choisies pour Master/Cue), entrées 8..263, premier bus
   // privé 260 (ServerOptions : les entrées suivent les sorties ; numAudioBusChannels les inclut).
@@ -406,11 +424,6 @@
     Error("~mxInit : allocateur de bus audio non vierge (top=" ++ server.audioBusAllocator.top ++ ")").throw;
   };
   ~mxServer = server;
-  // Borne des canaux d'entrée acceptés par ~mxAddSource ; par défaut, les entrées du serveur.
-  ~mxInputChannels = inputChannels ?? { server.options.numInputBusChannels };
-  ~mxSources = Dictionary.new;
-  ~mxBuiltWidths = Set.new;
-
   // Disponibilité des modèles de compresseur de sortie. Compander et DelayN sont des UGens du
   // jeu standard de scsynth : Compander et CompanderD (construit ici avec un DelayN à délai maximal fixe)
   // sont toujours disponibles. FaustRMS exige la classe sclang ET le chargement effectif du plug-in
@@ -421,50 +434,63 @@
     })
   };
   models = (Compander: true, CompanderD: true, FaustRMS: faustLoaded);
+  // Seules les définitions de sortie présentes au démarrage sont matérialisées.
+  // Les inserts, les bancs et la matrice chargent leurs définitions à la demande.
+  factories = ~mxOutputFactoriesFor.(faustLoaded, [\mx_output_reader] ++ ~mxOutputChainStages.collect { |stage| ~mxOutputStageDefs[stage] });
+  factories = factories ++ [[~mxOutputWriterDef.name, { ~mxOutputWriterDef }]];
+  try {
+    added = ~mxLoadDefs.(factories);
+    // Ordre d'exécution : sources, bancs, sorties. Préparer les vrais nœuds, sans sonde fictive.
+    preparation = server.makeBundle(false, {
+      sourcesGroup = Group.head(server.defaultGroup);
+      benchGroup = Group.after(sourcesGroup);
+      outputGroup = Group.after(benchGroup);
+      masterBus = Bus.audio(server, 2); allocatedBuses.add(masterBus);
+      cueBus = Bus.audio(server, 2); allocatedBuses.add(cueBus);
+      if(masterBus.index != server.options.firstPrivateBus) {
+        Error("~mxInit : le premier bus privé devrait être " ++ server.options.firstPrivateBus
+          ++ ", obtenu " ++ masterBus.index).throw;
+      };
+      outputs = IdentityDictionary.new;
+      [\master, \cue].do { |name, index|
+        var bus = Bus.audio(server, 2);
+        var state = (name:name, bus:bus, model:\Compander, limiterDurMs:10, nodes:IdentityDictionary.new);
+        allocatedBuses.add(bus);
+        state[\reader] = Synth.tail(outputGroup, \mx_output_reader, [
+          \in, if(name == \master) { masterBus.index } { cueBus.index }, \out, bus.index]);
+        expected.add([state[\reader].nodeID, -1, state[\reader].defName.asSymbol]);
+        ~mxOutputChainStages.do { |stage|
+          var node = Synth.tail(outputGroup, ~mxOutputStageDefs[stage], [\in,bus.index,\out,bus.index,\meterId,index]);
+          state[\nodes][stage] = node;
+          expected.add([node.nodeID, -1, node.defName.asSymbol]);
+        };
+        state[\writer] = Synth.tail(outputGroup, \mx_output_writer, [
+          \in,bus.index,\out,if(~mxOnly.notNil) { 0 } { index*2 },\meterId,index*2]);
+        expected.add([state[\writer].nodeID, -1, state[\writer].defName.asSymbol]);
+        if(~mxOnly.notNil and: { name != ~mxOnly }) { state[\writer].run(false) };
+        outputs[name] = state;
+      };
+    });
+    dispatched = true;
+    actual = ~mxQueryStageGroup.(outputGroup, preparation).collect { |row| [row[0], row[1], row[2].asSymbol] };
+    if(actual != expected.asArray) {
+      Error("Chaînes de sortie non confirmées : attendu " ++ expected ++ "; observé " ++ actual).throw;
+    };
+  } { |error|
+    if(dispatched) { server.sendBundle(nil, outputGroup.freeMsg, benchGroup.freeMsg, sourcesGroup.freeMsg) };
+    allocatedBuses.do { |bus| bus.free };
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
+  // Publier uniquement après confirmation des deux chaînes.
+  ~mxInputChannels = inputChannels ?? { server.options.numInputBusChannels };
+  ~mxSources = Dictionary.new;
   ~mxModels = models;
-
-  outputDefs = ~mxBuildOutputDefs.(faustLoaded);
-  outputDefs.do { |def| def.add };
-  ~mxOutputWriterDef.add;
-  ~mxMatrixSendDef.add;
   ~mxLaneBuses = Dictionary.new;
   ~mxMatrixNodes = []; ~mxMatrixScratch = [];
   ~mxMatrixRoot = nil; ~mxMatrixPhysical = nil; ~mxMatrixSignature = nil;
-  ~mxBenchDefs.().do { |def| def.add };
-  server.sync;
-  missingOutputDefs = outputDefs.reject { |def| ~mxSynthDefLoaded.(server, def.name, ~mxSynthDefTimeout) };
-  if(missingOutputDefs.notEmpty) {
-    Error("SynthDef(s) de sortie non chargé(s) par scsynth : "
-      ++ missingOutputDefs.collect { |def| def.name }.join(", ") ++ " (voir la sortie de scsynth)").throw;
-  };
-
-  // Ordre d'exécution : sources, bancs, sorties.
-  ~mxSourcesGroup = Group.head(server.defaultGroup);
-  ~mxBenchGroup = Group.after(~mxSourcesGroup);
-  ~mxOutputGroup = Group.after(~mxBenchGroup);
-  ~mxMasterBus = Bus.audio(server, 2);
-  ~mxCueBus = Bus.audio(server, 2);
-  if(~mxMasterBus.index != server.options.firstPrivateBus) {
-    Error("~mxInit : le premier bus privé devrait être " ++ server.options.firstPrivateBus
-      ++ ", obtenu " ++ ~mxMasterBus.index).throw;
-  };
-
-  ~mxOutputs = IdentityDictionary.new;
-  [\master, \cue].do { |name, index|
-    var bus = Bus.audio(server, 2);
-    var state = (name:name, bus:bus, model:\Compander, limiterDurMs:10, nodes:IdentityDictionary.new);
-    state[\reader] = Synth.tail(~mxOutputGroup, \mx_output_reader, [
-      \in, if(name == \master) { ~mxMasterBus.index } { ~mxCueBus.index }, \out, bus.index]);
-    ~mxOutputChainStages.do { |stage|
-      state[\nodes][stage] = Synth.tail(~mxOutputGroup, ~mxOutputStageDefs[stage],
-        [\in,bus.index,\out,bus.index,\meterId,index]);
-    };
-    state[\writer] = Synth.tail(~mxOutputGroup, \mx_output_writer, [
-      \in,bus.index,\out,if(~mxOnly.notNil) { 0 } { index*2 },\meterId,index*2]);
-    if(~mxOnly.notNil and: { name != ~mxOnly }) { state[\writer].run(false) };
-    ~mxOutputs[name] = state;
-  };
-  server.sync;
+  ~mxSourcesGroup = sourcesGroup; ~mxBenchGroup = benchGroup; ~mxOutputGroup = outputGroup;
+  ~mxMasterBus = masterBus; ~mxCueBus = cueBus; ~mxOutputs = outputs;
   ~mxInitDone = true;
   true
 };
@@ -719,17 +745,18 @@
 // Nom de la SynthDef du nœud `key` de la source.
 ~mxNodeDef = { |source, key| ~mxDefName.(source[\kinds][key], source[\width]) };
 
-// Création d'une source. `old` (source à remplacer, ou nil) : le fondu de sortie de l'ancienne chaîne et la création de la
-// nouvelle partent dans le MÊME bundle (mêmes blocs de contrôle), la nouvelle chaîne étant placée juste après l'ancienne.
+// Création d'une source. Les vrais nœuds sont confirmés en pause. `old` (source à remplacer, ou nil) : le fondu
+// de sortie de l'ancienne chaîne et le démarrage de la nouvelle partent dans le MÊME bundle.
 ~mxCreateSource = { |id, meterId, inputChannels, width, proc, old, sides, file|
   var server = ~mxServer;
-  var source, group, bus, keyBus, nodes, kinds, args, bands, channels, cue;
+  var source, group, bus, keyBus, nodes, kinds, args, bands, channels, cue, order, active, preparation, actual, expected;
+  var added = [], dispatched = false, confirmed = false, switchSent = false;
   var ramp = ~mxRemoveRamp.(server);
   if(old.isNil and: { ~mxSources[id].notNil }) {
     if(~mxSources[id][\pending] == true) { Error("Source en cours de création : " ++ id).throw };
     Error("Source déjà présente : " ++ id).throw;
   };
-  if(width.isInteger.not or: { width < 1 }) { Error("Largeur invalide : " ++ width).throw };
+  if(width.isInteger.not or: { width < 1 } or: { width > 256 }) { Error("Largeur invalide : " ++ width).throw };
   // Les anciens appels sclang acceptent encore le premier canal d'un bloc contigu.
   channels = if(inputChannels.isInteger) { inputChannels + (0..(width-1)) } { inputChannels };
   // Source fichier : aucune entrée TimoxVasio, la lecture du fichier remplace SoundIn.
@@ -751,10 +778,14 @@
     kinds = (input: \in, smoothing: \smoothing, inputCompressor: \inputCompressor, inputGain: \inputGain, eq: ~mxEqKind.(~mxStageValues.(proc, \eq)), hp: ~mxHpKind.(~mxStageValues.(proc, \hp)),
       lp: ~mxLpKind.(~mxStageValues.(proc, \lp)), pitch: \pitch, dyn: \dyn, mix: \mix);
     bands = ~mxStageValues.(proc, \bandCompressor);
-    ~mxEnsureWidth.(width);
+    order = [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix];
+    active = order.select { |key| ~mxSourceOptional.includes(key).not or: { ~mxStagePresent.(proc, key) } };
+    added = ~mxLoadDefs.(~mxSourceFactoriesFor.(width,
+      active.reject { |key| file.notNil and: { key == \input } }.collect { |key| kinds[key] }));
     if(old.notNil and: { old[\viz].notNil }) { ~mxVizEnsure.(server, width) };
     if(file.notNil) {
       cue = ~mxLaneFileCue.(file[\path], width);
+      added = added ++ cue[\added];
       kinds[\input] = ("laneFile" ++ cue[\channels]).asSymbol;
     };
     args = (
@@ -762,68 +793,79 @@
         [\buf, cue[\buffer].bufnum, \playing, file[\playing].binaryValue, \loop, file[\loop].binaryValue, \replace, 1, \level, 1]
       } { ~mxForDef.(~mxDefName.(\in, width), ~mxControls.(proc[\input].reject { |v, k| [\gain, \dcBlock].includes(k) }), true) },
       inputGain: ~mxForDef.(~mxDefName.(\inputGain, width), ~mxControls.(proc[\input].select { |v, k| [\gain, \dcBlock, \controlLag].includes(k) }), true),
-      smoothing: ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true),
-      inputCompressor: ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true),
-      eq: if(kinds[\eq] == \eq) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
-      hp: if(~mxStagePresent.(proc, \hp)) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
-      lp: if(~mxStagePresent.(proc, \lp)) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
-      pitch: ~mxForDef.(~mxDefName.(\pitch, width), ~mxControls.(~mxStageValues.(proc, \pitch)), true),
-      dyn: ~mxForDef.(~mxDefName.(\dyn, width), ~mxBandGroups.collect { |g|
-        ~mxControls.(~mxStageValues.(bands, g)) }.flatten, true),
+      smoothing: if(active.includes(\smoothing)) { ~mxForDef.(~mxDefName.(\smoothing, width), ~mxControls.(proc[\smoothing] ? ()), true) } { [] },
+      inputCompressor: if(active.includes(\inputCompressor)) { ~mxForDef.(~mxDefName.(\inputCompressor, width), ~mxControls.(~mxStageValues.(proc, \inputCompressor)), true) } { [] },
+      eq: if(active.includes(\eq) and: { kinds[\eq] == \eq }) { ~mxForDef.(~mxDefName.(\eq, width), ~mxControls.(proc[\eq]), true) } { [] },
+      hp: if(active.includes(\hp)) { ~mxForDef.(~mxDefName.(kinds[\hp], width), ~mxControls.(proc[\hp]), false) } { [] },
+      lp: if(active.includes(\lp)) { ~mxForDef.(~mxDefName.(kinds[\lp], width), ~mxControls.(proc[\lp]), false) } { [] },
+      pitch: if(active.includes(\pitch)) { ~mxForDef.(~mxDefName.(\pitch, width), ~mxControls.(~mxStageValues.(proc, \pitch)), true) } { [] },
+      dyn: if(active.includes(\dyn)) { ~mxForDef.(~mxDefName.(\dyn, width), ~mxBandGroups.collect { |g|
+        ~mxControls.(~mxStageValues.(bands, g)) }.flatten, true) } { [] },
       mix: ~mxForDef.(~mxDefName.(\mix, width), ~mxControls.(~mxStageValues.(proc, \mix)), true)
     );
 
     bus = Bus.audio(server, width);
     keyBus = Bus.audio(server, 1);
     nodes = IdentityDictionary.new;
-    // Groupe et ses Synths dans un seul bundle sans horodatage (Bundled-Messages : les messages d'un
-    // bundle sont exécutés ensemble) : le serveur ne voit jamais une chaîne partielle.
-    server.makeBundle(nil, {
-      if(old.notNil) {
-        // Fondu enchaîné : l'ancienne chaîne descend (fadeGate 0) dans le bundle où la nouvelle monte (VarLag start 0).
-        old[\nodes][\mix].set(\fadeSeconds, ramp, \fadeGate, 0);
-        old[\nodes][\inputGain].set(\meterId, -1);
-      };
+    // Les vrais nœuds sont préparés et suspendus dans le bundle de la requête de groupe.
+    // Server.makeBundle(false) ne transmet pas les messages ; ~mxQueryStageGroup est l'unique envoi.
+    preparation = server.makeBundle(false, {
       // Guides/Order-of-execution : la nouvelle chaîne reste dans le groupe des sources (avant les sorties), juste après l'ancienne.
       group = if(old.notNil) { Group.after(old[\group]) } { Group.tail(~mxSourcesGroup) };
       nodes[\input] = Synth.tail(group, ~mxDefName.(kinds[\input], width), [\bus, bus.index] ++ channels.collect { |n, i| [("inputChannel" ++ i).asSymbol, n-1] }.flat ++ args[\input]);
       // Seuls les étages présents sont créés : une source neuve n'a que la lecture, le gain d'entrée et le mix.
       [\smoothing, \inputCompressor, \inputGain].do { |stage|
-        if(stage == \inputGain or: { ~mxStagePresent.(proc, stage) }) {
+        if(active.includes(stage)) {
           nodes[stage] = Synth.tail(group, ~mxDefName.(stage, width), [\bus, bus.index] ++ args[stage]
             ++ if(stage == \inputGain) { [\meterId, meterId] } { [] });
         };
       };
-      if(~mxStagePresent.(proc, \eq)) { nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]) };
-      if(~mxStagePresent.(proc, \hp)) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
-      if(~mxStagePresent.(proc, \lp)) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
-      if(~mxStagePresent.(proc, \pitch)) { nodes[\pitch] = Synth.tail(group, ~mxDefName.(\pitch, width), [\bus, bus.index] ++ args[\pitch]) };
-      if(~mxStagePresent.(proc, \dyn)) { nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]) };
+      if(active.includes(\eq)) { nodes[\eq] = Synth.tail(group, ~mxDefName.(kinds[\eq], width), [\bus, bus.index] ++ args[\eq]) };
+      if(active.includes(\hp)) { nodes[\hp] = Synth.tail(group, ~mxDefName.(kinds[\hp], width), [\bus, bus.index] ++ args[\hp]) };
+      if(active.includes(\lp)) { nodes[\lp] = Synth.tail(group, ~mxDefName.(kinds[\lp], width), [\bus, bus.index] ++ args[\lp]) };
+      if(active.includes(\pitch)) { nodes[\pitch] = Synth.tail(group, ~mxDefName.(\pitch, width), [\bus, bus.index] ++ args[\pitch]) };
+      if(active.includes(\dyn)) { nodes[\dyn] = Synth.tail(group, ~mxDefName.(\dyn, width), [\bus, bus.index] ++ args[\dyn]) };
       nodes[\mix] = Synth.tail(group, ~mxDefName.(\mix, width), [\bus, bus.index, \keyOut, keyBus.index,
         \out, ~mxMasterBus.index, \cueOut, ~mxCueBus.index] ++ args[\mix]
         ++ if(width > 1) { sides.collect { |side,i| [("pairSide" ++ i).asSymbol, side] }.flat } { [] }
         ++ [\fadeSeconds, ramp]);
+      group.run(false);
+    });
+    expected = active.collect { |key| [nodes[key].nodeID, -1, nodes[key].defName.asSymbol] };
+    dispatched = true;
+    actual = ~mxQueryStageGroup.(group, preparation).collect { |row| [row[0], row[1], row[2].asSymbol] };
+    if(actual != expected) { Error("Chaîne de source non confirmée : " ++ id ++ "; attendu " ++ expected ++ "; observé " ++ actual).throw };
+    confirmed = true;
+    // Le candidat n'a exécuté aucun bloc. Les deux VarLag démarrent ensemble, comme précédemment.
+    switchSent = true;
+    server.makeBundle(nil, {
+      if(old.notNil) {
+        old[\nodes][\mix].set(\fadeSeconds, ramp, \fadeGate, 0);
+        old[\nodes][\inputGain].set(\meterId, -1);
+      };
+      group.run(true);
     });
 
     source = (id: id, meterId: meterId, inputChannels: channels, width: width,
       group: group, bus: bus, keyBus: keyBus, nodes: nodes, kinds: kinds,
       file: file !? { (path: file[\path], buffer: cue[\buffer]) },
-      order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
+      order: order,
       pitchWindow: proc[\pitch][\windowSize]);
-    ~mxSources[id] = source;
     ~mxSync.(server);
     if(old.notNil) {
       if(old[\viz].notNil) { ~mxVizAttach.(source, old.removeAt(\viz)) };
       ~mxScheduleFree.(old);
     };
+    ~mxSources[id] = source;
   } { |error|
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
-    if(group.notNil) { group.free };
+    if(dispatched) { group.free };
+    if(confirmed.not) { ~mxForgetDefs.(added) };
     if(bus.notNil) { bus.free };
     if(keyBus.notNil) { keyBus.free };
     if(cue.notNil) { ~mxLaneFileRelease.([cue[\buffer]]) };
     if(old.notNil) {
-      if(group.notNil) {
+      if(switchSent) {
         old[\nodes][\mix].set(\fadeGate, 1);
         old[\nodes][\inputGain].set(\meterId, old[\meterId]);
       };
@@ -838,14 +880,10 @@
   ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil, sides, file)
 };
 
-// Déplacement ou remplacement d'une source existante (PATCH de largeur ou de canaux) : les SynthDefs de la largeur sont
-// construits d'abord (~mxEnsureWidth, avec attente), puis un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle.
+// Déplacement ou remplacement : la création commune valide le routage et réserve l'identifiant
+// avant de construire les SynthDefs. Un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle confirmée.
 ~mxReplaceSource = { |id, meterId, inputChannels, width, proc, sides, file|
-  var old = ~mxSource.(id);
-  ~mxEnsureWidth.(width);
-  // L'attente ci-dessus a pu laisser passer une autre commande : l'ancienne chaîne doit être toujours la source de l'id.
-  if(~mxSources[id] !== old) { Error("Source modifiée pendant la construction : " ++ id).throw };
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old, sides, file)
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, ~mxSource.(id), sides, file)
 };
 
 // Libération différée du groupe et du bus d'une source dont le fondu de sortie est lancé.
@@ -959,10 +997,16 @@
 
 // Installe (création après `predecessor`, ou remplacement en place) le nœud `key` avec la SynthDef `kind`.
 ~mxSourceInstall = { |source, key, kind, controls, predecessor|
-  var extra = if(key == \inputGain) { [\meterId, source[\meterId]] } { [] };
+  var extra = if(key == \inputGain) { [\meterId, source[\meterId]] } { [] }, added = [];
   if([\input, \mix].includes(key)) { Error("Le nœud " ++ key ++ " n'est recréé qu'avec la source").throw };
-  source[\nodes][key] = ~mxInstallStage.(source[\nodes][key], predecessor, ~mxDefName.(kind, source[\width]),
-    [\bus, source[\bus].index] ++ ~mxSourceStageArgs.(source, key, kind, controls) ++ extra);
+  try {
+    added = ~mxLoadDefs.(~mxSourceFactoriesFor.(source[\width], [kind]));
+    source[\nodes][key] = ~mxInstallStage.(source[\nodes][key], predecessor, ~mxDefName.(kind, source[\width]),
+      [\bus, source[\bus].index] ++ ~mxSourceStageArgs.(source, key, kind, controls) ++ extra);
+  } { |error|
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
   source[\kinds][key] = kind;
   // PitchShift alloue son tampon à la création : windowSize n'est lu qu'à l'installation.
   if(key == \pitch) { source[\pitchWindow] = controls[\windowSize] };
@@ -1067,16 +1111,22 @@
 
 // Installe le nœud `key` (création après `predecessor`, ou remplacement en place) avec la SynthDef `defName`.
 ~mxOutputInstall = { |state, key, defName, controls, predecessor|
-  var model;
+  var model, added = [];
   if(key == \compressor) {
     model = ~mxCompressorDefs.findKeyForValue(defName);
     if(model.isNil) { Error("SynthDef de compresseur inconnue : " ++ defName).throw };
     if(~mxModels[model] != true) { Error("Modèle de compresseur indisponible : " ++ model).throw };
   };
-  state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
-    ~mxForDef.(defName, [\bus,state[\bus].index,\in,state[\bus].index,\out,state[\bus].index,
-      \meterId,if(state[\name] == \master) { 0 } { 1 }], false)
-      ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+  try {
+    added = ~mxLoadDefs.(~mxOutputFactoriesFor.(~mxModels[\FaustRMS], [defName]));
+    state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
+      ~mxForDef.(defName, [\bus,state[\bus].index,\in,state[\bus].index,\out,state[\bus].index,
+        \meterId,if(state[\name] == \master) { 0 } { 1 }], false)
+        ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+  } { |error|
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
   if(key == \compressor) { state[\model] = model };
   if(key == \limiter) { state[\limiterDurMs] = controls[\limiterDurMs] };
 };
@@ -1134,7 +1184,7 @@
   true
 };
 
-// === BANCS DE MESURE : fonctions (SynthDefs : ~mxBenchDefs) ===
+// === BANCS DE MESURE : fonctions (SynthDefs : ~mxBenchDefFactories) ===
 // Appelées par la file de commandes Node (Routine : .wait et server.sync autorisés). Chaque fonction
 // renvoie une chaîne décodée par src/api/routes/benches.js. Les bus des bancs sont alloués par
 // l'allocateur à la demande (marge de numAudioBusChannels : src/runtime/server-options.js) et libérés
@@ -1147,14 +1197,15 @@
 // sans mesure reçue), amplitudes linéaires.
 ~mxCompressorBenchRun = { |seconds, cases|
   var server = ~mxServer, busses = List.new, synths = List.new;
-  var results = Array.newClear(cases.size), resp, cleanup;
+  var results = Array.newClear(cases.size), resp, cleanup, added = [], confirmed = false;
   cleanup = {
     resp !? { resp.free };
     synths.do { |synth| synth.free };
     busses.do { |bus| bus.free };
   };
   try {
-    ~mxEnsureWidth.(2);
+    added = ~mxLoadDefs.(~mxBenchFactoriesFor.([\mx_bench_dynamics_source, \mx_bench_dynamics_meter])
+      ++ ~mxSourceFactoriesFor.(2, [\dyn]));
     resp = OSCFunc({ |msg|
       var id = msg[2].asInteger;
       if(id >= 0 and: { id < cases.size }) { results[id] = [msg[3], msg[4]] };
@@ -1167,10 +1218,17 @@
         \lowBypass, bypass[0], \midBypass, bypass[1], \highBypass, bypass[2]]));
       synths.add(Synth.tail(~mxBenchGroup, \mx_bench_dynamics_meter, [\in, bus.index, \caseId, i]));
     };
+    if(added.notEmpty) {
+      var actual = ~mxQueryStageGroup.(~mxBenchGroup), expected = synths.collect { |node| [node.nodeID, -1, node.defName.asSymbol] };
+      actual = actual.select { |row| expected.any { |entry| entry[0] == row[0] } }.collect { |row| [row[0], row[1], row[2].asSymbol] };
+      if(actual != expected.asArray) { Error("Chaîne du banc de compression non confirmée").throw };
+    };
+    confirmed = true;
     seconds.wait;
     cleanup.value;
   } { |error|
     cleanup.value;
+    if(confirmed.not) { ~mxForgetDefs.(added) };
     error.throw;
   };
   ([if(results.every(_.notNil)) { "complete" } { "partial" }]
@@ -1187,25 +1245,65 @@
   if(b.isNil) { "stopped" } { ["running", b[\method], b[\low], b[\mid], b[\high]].collect(_.asString).join("|") }
 };
 ~mxEqBenchStart = { |method, low, mid, high|
-  var server = ~mxServer, inBus, outBus, noise, processor, monitor;
+  var server = ~mxServer, inBus, outBus, noise, processor, monitor, defName = ~mxEqBenchDefs[method];
+  var added = [], preparation, actual, expected, candidates = [], monitorMayExist = false;
   if(~mxEqBench.notNil) { "refused|BENCH_RUNNING" } {
-    inBus = Bus.audio(server, 2);
-    outBus = Bus.audio(server, 2);
-    noise = Synth.tail(~mxBenchGroup, \mx_eqlab_noise, [\out, inBus.index]);
-    processor = Synth.tail(~mxBenchGroup, ~mxEqBenchDefs[method],
-      [\in, inBus.index, \out, outBus.index, \low, low, \mid, mid, \high, high]);
-    monitor = Synth.tail(~mxOutputGroup, \mx_lab_monitor, [\in, outBus.index, \out, 0]);
-    ~mxEqBench = (method: method, low: low, mid: mid, high: high,
-      noise: noise, processor: processor, monitor: monitor, busses: [inBus, outBus]);
+    try {
+      added = ~mxLoadDefs.(~mxBenchFactoriesFor.([\mx_eqlab_noise, defName, \mx_lab_monitor]));
+      inBus = Bus.audio(server, 2);
+      outBus = Bus.audio(server, 2);
+      preparation = server.makeBundle(false, {
+        noise = Synth.tail(~mxBenchGroup, \mx_eqlab_noise, [\out, inBus.index]);
+        processor = Synth.tail(~mxBenchGroup, defName,
+          [\in, inBus.index, \out, outBus.index, \low, low, \mid, mid, \high, high]);
+        noise.run(false);
+        processor.run(false);
+      });
+      expected = [noise, processor].collect { |node| [node.nodeID, -1, node.defName.asSymbol] };
+      candidates = [noise, processor];
+      actual = ~mxQueryStageGroup.(~mxBenchGroup, preparation)
+        .select { |row| expected.any { |entry| entry[0] == row[0] } }
+        .collect { |row| [row[0], row[1], row[2].asSymbol] };
+      candidates = candidates.select { |node| actual.any { |row| row[0] == node.nodeID } };
+      if(actual != expected) { Error("Chaîne du banc EQ non confirmée ; attendu " ++ expected ++ "; observé " ++ actual).throw };
+      // Le moniteur ne doit pas remplacer Master avant la confirmation du vrai processeur.
+      preparation = server.makeBundle(false, {
+        monitor = Synth.tail(~mxOutputGroup, \mx_lab_monitor, [\in, outBus.index, \out, 0]);
+        monitor.run(false);
+      });
+      monitorMayExist = true;
+      actual = ~mxQueryStageGroup.(~mxOutputGroup, preparation).collect { |row| [row[0], row[1], row[2].asSymbol] };
+      monitorMayExist = actual.any { |row| row[0] == monitor.nodeID };
+      if(actual.isEmpty or: { actual.last != [monitor.nodeID, -1, \mx_lab_monitor] }) {
+        Error("Moniteur du banc EQ non confirmé ; attendu en fin de groupe " ++ monitor.nodeID ++ "; observé " ++ actual).throw;
+      };
+      server.makeBundle(nil, { [noise, processor, monitor].do { |node| node.run(true) } });
+      ~mxSync.(server);
+      ~mxEqBench = (method: method, low: low, mid: mid, high: high,
+        noise: noise, processor: processor, monitor: monitor, busses: [inBus, outBus]);
+    } { |error|
+      if(monitorMayExist) { monitor.free };
+      candidates.reverseDo { |node| node.free };
+      if(outBus.notNil) { outBus.free };
+      if(inBus.notNil) { inBus.free };
+      ~mxForgetDefs.(added);
+      error.throw;
+    };
     ~mxEqBenchState.value
   }
 };
 ~mxEqBenchSet = { |method, low, mid, high|
-  var b = ~mxEqBench;
+  var b = ~mxEqBench, added = [];
   if(b.isNil) { "refused|BENCH_NOT_RUNNING" } {
     if(b[\method] != method) {
-      b[\processor] = Synth.replace(b[\processor], ~mxEqBenchDefs[method],
-        [\in, b[\busses][0].index, \out, b[\busses][1].index, \low, low, \mid, mid, \high, high]);
+      try {
+        added = ~mxLoadDefs.(~mxBenchFactoriesFor.([~mxEqBenchDefs[method]]));
+        b[\processor] = ~mxInstallStage.(b[\processor], nil, ~mxEqBenchDefs[method],
+          [\in, b[\busses][0].index, \out, b[\busses][1].index, \low, low, \mid, mid, \high, high]);
+      } { |error|
+        ~mxForgetDefs.(added);
+        error.throw;
+      };
     } {
       b[\processor].set(\low, low, \mid, mid, \high, high);
     };

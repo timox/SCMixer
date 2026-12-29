@@ -146,7 +146,16 @@ test('répartiteurs, bandes et copies de traitements sont réversibles par révi
 });
 
 test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async (t) => {
-  const h = await startHarness();
+  let refuseMove = false;
+  const h = await startHarness({
+    lang: {
+      reject: (code) => {
+        if (!refuseMove || !code.includes('~mxReplaceSource.')) return null;
+        refuseMove = false;
+        return 'Déplacement refusé';
+      },
+    },
+  });
   t.after(() => h.close());
   await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const lanes = (await h.call('GET', '/api/lanes')).body;
@@ -160,10 +169,41 @@ test('envois de source indépendants vers Master et Cue avec refus, reprise et a
   assert.equal(changed.status, 200);
   assert.deepEqual(changed.body.lane.destinations, sends);
   assert.equal((await apply([sends[0], sends[0]])).status, 400);
+  const gain = Math.fround(10 ** (-6 / 20));
+  const assertInitialSends = (code, action) => {
+    assert.ok(code.includes('~mx' + action));
+    assert.ok(code.includes('masterSend: ' + gain + ', cueOverride: 0'));
+    assert.doesNotMatch(code, /~mxSetLaneSends/);
+    assert.ok(code.includes('~mxLinkNativeMeters.('), 'le nodeID du mix vient de changer');
+  };
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'), /~mxSetLaneSends/);
+  assertInitialSends(h.langs.at(-1).commands().join('\n'), 'AddSource');
+  const moved = await h.call('PATCH', '/api/sources/' + lane.sourceId, { firstChannel: 3, width: 2 });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assertInitialSends(h.langs.at(-1).commands().at(-1), 'ReplaceSource');
+  // Le rétablissement reconstruit éventuellement la source : il reçoit aussi ses valeurs confirmées.
+  refuseMove = true;
+  const before = h.engine.session();
+  const refused = await h.call('PATCH', '/api/sources/' + lane.sourceId, { firstChannel: 5, width: 2 });
+  assert.equal(refused.status, 502, JSON.stringify(refused.body));
+  assert.deepEqual(h.engine.session(), before);
+  assertInitialSends(h.langs.at(-1).commands().at(-1), 'ReplaceSource');
+  const reordered = await apply([...sends].reverse());
+  assert.equal(reordered.status, 200);
+  const links = h.langs.at(-1).commands().at(-1);
+  assert.ok(
+    links.includes(
+      `["${lane.sourceId}",["${lane.id}/destination/1","${lane.id}/destination/1","${lane.id}/destination/0","${lane.id}/destination/0"]]`,
+    ),
+  );
+  assert.doesNotMatch(links, /~mxSetLaneSends/);
   const undo = await apply(changed.body.inverse);
   assert.deepEqual(undo.body.lane.destinations, lane.destinations);
+  const removed = await h.call('DELETE', '/api/sources/' + lane.sourceId);
+  assert.equal(removed.status, 204);
+  const afterRemove = h.langs.at(-1).commands().at(-1).split('~mxLinkNativeMeters.(')[1];
+  assert.ok(afterRemove, 'suppression du lien du nodeID retiré');
+  assert.doesNotMatch(afterRemove, new RegExp(lane.id + '/destination/'));
 });
 
 test('réglages et contournements du couloir avec annulation exacte, y compris les bandes', async (t) => {
@@ -408,7 +448,16 @@ test('retirer une source publie la dernière révision plus un et retire son cou
 });
 
 test('bus multicanaux, matrice explicite et cycle refusé avant mutation', async (t) => {
-  const h = await startHarness();
+  let refuseMatrix = false;
+  const h = await startHarness({
+    lang: {
+      reject: (code) => {
+        if (!refuseMatrix || !code.includes('~mxApplyMatrix.')) return null;
+        refuseMatrix = false;
+        return 'Matrice refusée';
+      },
+    },
+  });
   t.after(() => h.close());
   const send = (laneId, from, to) => ({ kind: 'lane', laneId, levelDb: -3, mute: false, channelMap: [{ from, to }] });
   const create = (width, destinations) => h.call('POST', '/api/lanes', { name: 'Aux', width, destinations });
@@ -427,6 +476,28 @@ test('bus multicanaux, matrice explicite et cycle refusé avant mutation', async
   const source = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
   assert.equal((await put(source.id, [send(b.id, 3, 2)])).status, 200);
   assert.equal((await h.call('PATCH', '/api/sources/' + source.sourceId, { width: 2 })).status, 400);
+  const commands = () => h.langs.at(-1).commands();
+  const beforeRename = commands().length;
+  const renamed = await h.call('PATCH', '/api/sources/' + source.sourceId, { name: 'Source de matrice renommée' });
+  assert.equal(renamed.status, 200);
+  assert.equal(commands().length, beforeRename, 'pas de réapplication de la matrice pour un nom');
+  const moved = await h.call('PATCH', '/api/sources/' + source.sourceId, { firstChannel: 4, width: 3 });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.match(commands().at(-1), /~mxReplaceSource.*~mxApplyMatrix/s);
+  assert.equal((await put(source.id, [{ ...send(b.id, 3, 2), levelDb: -6 }])).status, 200);
+  assert.match(commands().at(-1), /~mxApplyMatrix/);
+  const confirmed = h.engine.session();
+  refuseMatrix = true;
+  const refused = await put(source.id, [{ ...send(b.id, 3, 2), levelDb: -9 }]);
+  assert.equal(refused.status, 502);
+  assert.deepEqual(h.engine.session(), confirmed);
+  assert.match(commands().at(-1), /~mxApplyMatrix/);
+  assert.ok(
+    commands()
+      .at(-1)
+      .includes(String(Math.fround(10 ** (-6 / 20)))),
+  );
+
   const outputs = [
     { kind: 'physical', firstChannel: 1, width: 2, mute: true },
     { kind: 'physical', firstChannel: 5, width: 2, levelDb: -6 },
@@ -634,7 +705,32 @@ test('commande avant fader : choix, cycles, annulation, redémarrage et retrait'
   assert.equal(undo.status, 200);
   assert.equal(undo.body.lane.sidechainSourceId, undefined);
   assert.match(code(), /~mxSidechain\.\("src-1", nil\)/);
-  assert.equal((await set(undo.body.lane, b.sourceId)).status, 200);
+  const reselected = await set(undo.body.lane, b.sourceId);
+  assert.equal(reselected.status, 200);
+  const commands = () => h.langs.at(-1).commands();
+  const beforeRename = commands().length;
+  const renamed = await h.call('PATCH', path(a), { revision: reselected.body.lane.revision, name: 'Piste renommée' });
+  assert.equal(renamed.status, 200);
+  assert.equal(commands().length, beforeRename, 'pas de réaffectation de la clé pour un nom');
+  const keyMoved = await h.call('PATCH', '/api/sources/' + b.sourceId, { firstChannel: 5, width: 1 });
+  assert.equal(keyMoved.status, 200, JSON.stringify(keyMoved.body));
+  assert.match(commands().at(-1), /~mxReplaceSource.*~mxSidechain\.\("src-1", "src-2"\)/s);
+  const targetMoved = await h.call('PATCH', '/api/sources/' + a.sourceId, { firstChannel: 3, width: 2 });
+  assert.equal(targetMoved.status, 200, JSON.stringify(targetMoved.body));
+  assert.match(commands().at(-1), /~mxReplaceSource.*~mxSidechain\.\("src-1", "src-2"\)/s);
+  const current = (await h.call('GET', path(a))).body;
+  const comp = current.steps.find((s) => s.stage === 'inputCompressor' && !s.custom);
+  const removed = await h.call('DELETE', `${path(a)}/steps/${comp.id}?revision=${current.revision}`);
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.doesNotMatch(commands().at(-1), /~mxSidechain/);
+  assert.equal(removed.body.lane.sidechainSourceId, b.sourceId);
+  const restored = await h.call('PATCH', `${path(a)}/steps/${comp.id}`, {
+    revision: removed.body.lane.revision,
+    settings: removed.body.inverse.settings,
+  });
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.match(commands().at(-1), /~mxSourceApply.*~mxSidechain\.\("src-1", "src-2"\)/s);
+
   await h.engine.restart();
   assert.match(code(), /~mxSidechain\.\("src-1", "src-2"\)/);
   assert.ok((await h.call('DELETE', '/api/sources/' + b.sourceId)).status < 300);

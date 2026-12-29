@@ -19,7 +19,9 @@ test('formule DSP : analyse syntaxique, appels et contrôles réservés', () => 
   assert.equal(nativeVariantFormula('source', 'eq', 'EQ'), null);
   assert.match(nativeVariantFormula('source', 'hp', 'BHiPass'), /^BHiPass\.ar\(dry, cutoff,/);
   const formula = 'BHiPass.ar(dry, cutoff * 2, lg.(\\q, 1).reciprocal)';
-  assert.match(variantSynthDefCode({ ...spec, formula }), /BHiPass\.ar\(dry, cutoff \* 2/);
+  const generated = variantSynthDefCode({ ...spec, formula });
+  assert.match(generated, /^~mxPassDef\.\(\\mx_test_formula, 2,/);
+  assert.match(generated, /BHiPass\.ar\(dry, cutoff \* 2/);
   // Seul LagUD accepte la cadence de contrôle : il lisse un réglage sans passer les filtres en aval à l’échantillon.
   assert.match(
     variantSynthDefCode({ ...spec, formula: 'BHiPass.ar(dry, LagUD.kr(cutoff, 0.08, 0.08))' }),

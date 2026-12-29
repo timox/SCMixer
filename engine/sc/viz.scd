@@ -1,11 +1,10 @@
 // Sondes de télémétrie : seules les sources activées possèdent des nœuds, buffers et une routine.
 (
-~mxVizDefs = IdentitySet.new;
 ~mxVizDefName = { |width| ("mx_viz_" ++ width).asSymbol };
 
 ~mxVizEnsure = { |server, width|
   var name = ~mxVizDefName.(width);
-  if(~mxVizDefs.includes(name).not) {
+  var added = ~mxLoadDefs.([[name, {
     SynthDef(name, { |buffer, phaseBus|
       var channels = Array.fill(width, { |i| ("bus" ++ i).asSymbol.ir(i) });
       var frames = BufFrames.kr(buffer);
@@ -13,12 +12,14 @@
       BufWr.ar(Mix(In.ar(channels, 1)) / width, buffer, head);
       // A2K prend le début du bloc, le curseur exporté pointe le prochain échantillon à écrire.
       ReplaceOut.kr(phaseBus, (A2K.kr(head) + BlockSize.ir) % frames);
-    }).add;
-    ~mxSync.(server);
-    if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
-      Error("Sonde d'onde non chargée : " ++ name).throw;
-    };
-    ~mxVizDefs.add(name);
+    })
+  }]]);
+  if(added.notEmpty) {
+    try {
+      if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
+        Error("Sonde d'onde non chargée : " ++ name).throw;
+      };
+    } { |error| ~mxForgetDefs.(added); error.throw };
   };
   name
 };

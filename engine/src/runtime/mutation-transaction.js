@@ -91,7 +91,7 @@ export class MutationTransaction {
       outputLaneCode(session, this.#host.session(), replaceAllSources),
       variantSessionCode(session, this.#host.session(), replaceAllSources),
       laneVstOrderCode(session, this.#host.session()),
-      laneSendCode(session, this.#host.session()),
+      laneSendCode(session, this.#host.session(), replaceAllSources),
       laneSplitterCode(session, this.#host.session(), replaceAllSources, undefined, installedLanes),
     ]
       .filter(Boolean)
@@ -191,7 +191,7 @@ export class MutationTransaction {
             restoreSessionCode(this.#host.session(), session, this.#host.meterIds(), ctx.viz, replaceAllSources),
             variantSessionCode(this.#host.session(), session, replaceAllSources),
             laneVstOrderCode(this.#host.session(), session),
-            laneSendCode(this.#host.session(), session),
+            laneSendCode(this.#host.session(), session, replaceAllSources),
             laneSplitterCode(this.#host.session(), session, replaceAllSources),
           ]
             .filter(Boolean)

@@ -27,7 +27,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 
 server.waitForBoot({
-  var tone, sourceId, input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes;
+  var tone, sourceId, input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes, name, desc;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
@@ -72,7 +72,19 @@ server.waitForBoot({
     db = { |amp| if(amp > 0) { 20 * amp.log10 } { -120 } };
     peakOf = { |values| values.keep(31).maxIndex };
 
+    // Une définition déjà chargée demeure celle de SynthDescLib global après relecture du script.
+    name = ~mxLaneSpectrumEnsure.(server, 2, bands, 15);
+    desc = SynthDescLib.global.at(name);
+    (root +/+ "sc" +/+ "lane-spectrum.scd").load;
     reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"], ["l-bus", "bus", "absent"]], bands, 15);
+    check.(SynthDescLib.global.at(name) === desc, "définition d'analyse recréée malgré sa présence");
+    // Le test d'onde audio est ignoré sur la carte virtuelle CI ; vérifier son chargement ici,
+    // sur le même serveur réel, sans dépendre de l'horloge de lecture de la forme d'onde.
+    name = ~mxVizEnsure.(server, 2);
+    desc = SynthDescLib.global.at(name);
+    (root +/+ "sc" +/+ "viz.scd").load;
+    check.(~mxVizEnsure.(server, 2) == name and: { SynthDescLib.global.at(name) === desc },
+      "définition d'onde recréée malgré sa présence");
     check.(reply == "ok|l-bus", "réponse : " ++ reply);
     check.(~mxLaneSpectrumTargets.size == 2, "deux nœuds d'analyse");
     nodes = ~mxLaneSpectrumTargets.keys.asArray;
@@ -157,7 +169,6 @@ server.waitForBoot({
 
     // Mesures avant et après un filtre de répartition, y compris les bandes sans traitement.
     tone.set(\test,0,\offset,0);
-    ~mxBuiltWidths = Set[2]; // la source est le doubleur du test, aucun étage fixe à construire.
     ~mxSources["src-1"][\nodes] = (input:route,mix:Synth.tail(group,\mxLaneSpectrumSinkTest,[\bus,bus.index]));
     ~mxLaneInstall.("source","src-1",(busCount:2,blocks:[(anchors:["mix"],ops:[
       (kind:"laneSplit",id:"split",bus:0,low:1,high:2,hz:300),
@@ -186,6 +197,57 @@ server.waitForBoot({
     received.clear;
     0.3.wait;
     check.(received.isEmpty and: { ~mxLaneSpectrumTargets.isEmpty }, "messages après l'arrêt");
+    // Un refus de chargement arrête l'analyse. L'ouverture/retrait d'un insert
+    // (refresh) ne doit pas rejouer la demande refusée, même si le serveur est de nouveau prêt.
+    {
+      var confirm = ~mxSynthDefLoaded, confirmations = 0;
+      ~mxSynthDefLoaded = { |s, defName, timeout|
+        confirmations = confirmations + 1;
+        if(confirmations == 1) { false } { confirm.(s, defName, timeout) };
+      };
+      protect {
+        reply = ~mxLaneSpectrumSet.([["refused","source","src-1",nil,0,1]],bands,15);
+        check.(reply.beginsWith("failed|"), "refus de chargement attendu : " ++ reply);
+        ~mxLaneSpectrumRefresh.();
+      } { ~mxSynthDefLoaded = confirm };
+      check.(confirmations == 1 and: { ~mxLaneSpectrumTargets.isEmpty }, "demande refusée rejouée");
+    }.value;
+    // Une ouverture d'insert rend un point posable, mais le nouveau chargement est refusé.
+    // Le résultat doit parvenir au moteur sur le canal de placement, même sans commande API.
+    {
+      var confirm = ~mxSynthDefLoaded, port = ~mxRelayPort, slots = ~mxVstSlots, placement, event;
+      var failures = List.new, failureReceiver;
+      ~mxVstSlots = Dictionary.new;
+      ~mxVstSlots["test-prepare"] = (direct:true, selector:route, bus:bus, width:2);
+      ~mxVstSlots["test-pending"] = (direct:true, selector:route, bus:bus, width:3);
+      ~mxRelayPort = NetAddr.langPort;
+      placement = OSCFunc({ |msg| event = msg[1] }, '/mx/lane-spectrum-placement');
+      failureReceiver = OSCFunc({ |msg| if(msg[1].asString == "/n_free") { failures.add(msg) } }, '/fail', server.addr);
+      protect {
+        reply = ~mxLaneSpectrumSet.([["active","source","src-1"],["prepared","source","src-1","test-prepare"],
+          ["pending","source","src-1","test-pending"]],bands,15);
+        check.(reply == "ok|prepared,pending", "points en attente : " ++ reply);
+        nodes = ~mxLaneSpectrumTargets.keys.asArray;
+        check.(nodes.size == 1, "une sonde active attendue");
+        ~mxVstSlots["test-prepare"][\direct] = false;
+        ~mxVstSlots["test-pending"][\direct] = false;
+        ~mxSynthDefLoaded = { |s, defName, timeout|
+          if(defName == ~mxDefName.(\laneSpectrum, 3)) { false } { confirm.(s, defName, timeout) };
+        };
+        ~mxLaneSpectrumRefresh.();
+        waitFor.({ event.notNil });
+        check.(event.notNil and: { event.asString.beginsWith("failed|") }, "cause du refus non relayée : " ++ event);
+        query.value;
+        check.(nodes.every { |id| tree.includes(id).not }, "sonde restante après le refus");
+        check.(failures.isEmpty, "libération d'un nœud non engagé : " ++ failures);
+      } {
+        failureReceiver.free;
+        placement.free;
+        ~mxSynthDefLoaded = confirm;
+        ~mxRelayPort = port;
+        ~mxVstSlots = slots;
+      };
+    }.value;
     finish.("MX-TEST-OK");
   } { |error|
     finish.("MX-TEST-FAIL " ++ error.errorString);
