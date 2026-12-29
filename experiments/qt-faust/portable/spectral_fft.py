@@ -39,7 +39,9 @@ def prepare():
             raise ValueError("Unexpected FFTW CMake options")
         cmake.write_text(text.replace(flags, scoped))
         (source / ".prepared").touch()
-    generator = ["-G", "MinGW Makefiles"] if os.name == "nt" else []
+    # FFTW kernel/kalloc.c provides its own matched allocator/free for MinGW,
+    # where neither memalign nor posix_memalign is available.
+    generator = ["-G", "MinGW Makefiles", "-DCMAKE_C_FLAGS=-DWITH_OUR_MALLOC=1"] if os.name == "nt" else []
     subprocess.run(["cmake", "-S", source, "-B", build, *generator,
                     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", "-DCMAKE_BUILD_TYPE=Release",
                     "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_TESTS=OFF", "-DENABLE_FLOAT=ON",
