@@ -13,7 +13,7 @@ import { inputChannels } from './source-inputs.js';
 import { ApiError } from '../contract/errors.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 import { controlName } from '../contract/controls.js';
-import { HOST_SIDECHAIN } from '../contract/lanes.js';
+import { HOST_SIDECHAIN, reaches } from '../contract/lanes.js';
 import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
 
 /*
@@ -272,7 +272,7 @@ const fail = (message) => {
 
 function laneWidth(session, lane) {
   if (lane.kind === 'output') return 2;
-  if (lane.kind === 'bus' || lane.kind === 'host') return lane.width;
+  if (['bus', 'host', 'entry', 'exit'].includes(lane.kind)) return lane.width;
   return session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
 }
 
@@ -310,6 +310,13 @@ function computeOrder(lanes) {
 export function portableGraph(session) {
   const problems = [];
   const lanes = session.lanes.filter((l) => l.kind !== 'band');
+  const circuitInput = lanes.find((l) => l.kind === 'entry');
+  const newHost = session.deliveryTarget === 'vst3' && circuitInput;
+  if (circuitInput) {
+    for (const lane of lanes.filter((l) => l.kind === 'exit'))
+      if (!reaches(lanes, circuitInput.id, lane.id)) problems.push(`« ${lane.name} » · sortie non raccordée.`);
+    if (problems.length) return { problems };
+  }
   const defs = [];
   const defIndex = new Map();
   const variants = new Map();
@@ -359,6 +366,7 @@ export function portableGraph(session) {
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
+      if (newHost && op.kind === HOST_SIDECHAIN.stage) fixed.sidechainWidth = circuitInput.width;
       if (op.kind === 'laneFile') {
         const linked = !op.inserted && session.sources.find((source) => op.id === source.id + '#file')?.file?.link;
         const reader = filePlayerDefinition(width, linked ? 'source' : 'player');
@@ -379,11 +387,15 @@ export function portableGraph(session) {
       const variant = op.definition && variants.get(op.definition);
       const family = familyOf(op, variant);
       const { faust, modulationFields: _modulationFields, ...operation } = op;
+      const native =
+        newHost && faust?.modulation?.some((m) => m.source === 'envelope')
+          ? { ...faust, auxWidth: circuitInput.width }
+          : faust;
       return {
         ...operation,
         args,
         // Les SynthDefs de sortie sont stéréo, même insérées dans un couloir plus large (deux premières voies).
-        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, faust),
+        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, native),
         ...(family && {
           family: family.id,
           familyName: family.label,
@@ -411,7 +423,7 @@ export function portableGraph(session) {
     const entry = {
       id: lane.id,
       name: label,
-      kind: lane.kind === 'host' ? 'source' : lane.kind,
+      kind: ['host', 'entry'].includes(lane.kind) ? 'source' : lane.kind === 'exit' ? 'output' : lane.kind,
       width,
       ...(lane.sourceId && { sourceId: lane.sourceId }),
       ...(lane.outputId && { outputId: lane.outputId }),
@@ -429,7 +441,7 @@ export function portableGraph(session) {
       entry.inputs = Array.from({ length: width }, (_, i) => i + 1);
       entry.destinations.push({ physical: 1, width, levelDb: 0, mute: false });
     }
-    if (lane.kind === 'source') {
+    if (lane.kind === 'source' || (lane.kind === 'entry' && session.deliveryTarget === 'standalone')) {
       const source = session.sources.find((s) => s.id === lane.sourceId);
       // Une source fichier n'a pas d'entrée physique. Le fichier se choisit dans le portable : son chemin reste sur ce poste.
       if (source?.file) entry.file = { loop: source.file.loop, ...(source.file.link && { link: true }) };
@@ -444,6 +456,8 @@ export function portableGraph(session) {
       if (lane.sidechainSourceId)
         entry.sidechain = session.lanes.find((l) => l.sourceId === lane.sidechainSourceId)?.id ?? null;
     }
+    if (lane.kind === 'exit' && session.deliveryTarget === 'standalone')
+      entry.destinations.push({ physical: lane.firstChannel, width: lane.width, levelDb: 0, mute: false });
     if (lane.kind === 'output') entry.physical = session.outputChannels?.[lane.outputId];
     // Chaque sortie physique est un port du portable (DevicePanel) : deux destinations n’écrivent pas les mêmes canaux.
     for (const d of entry.destinations) {
@@ -459,12 +473,29 @@ export function portableGraph(session) {
     result.push(entry);
   }
   if (problems.length) return { problems };
-  const host = session.deliveryTarget === 'vst3' && lanes[0];
+  const circuitOutput = lanes.find((l) => l.kind === 'exit');
+  const host = session.deliveryTarget === 'vst3' && !circuitInput && lanes[0];
+  const auxiliary =
+    newHost &&
+    result.some((l) =>
+      l.ops.some(
+        (op) =>
+          op.kind === HOST_SIDECHAIN.stage || defs[op.def]?.faust?.modulation?.some((m) => m.source === 'envelope'),
+      ),
+    );
+
   return {
     format: 'scmixer.graph.v1',
     order: computeOrder(lanes),
     lanes: result,
     defs,
+    ...(newHost && {
+      host: {
+        input: { lane: circuitInput.id, width: circuitInput.width },
+        output: { lane: circuitOutput.id, width: circuitOutput.width },
+        ...(auxiliary && { sidechain: { lane: circuitInput.id, width: circuitInput.width } }),
+      },
+    }),
     ...(host && {
       host: {
         input: { lane: host.id, width: host.width },
@@ -534,8 +565,9 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
-        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation'].includes(key)) ||
+        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation', 'auxWidth'].includes(key)) ||
         (d.faust.modulation !== undefined && !nativeFaustEffect(d.faust.id)) ||
+        (d.faust.auxWidth !== undefined && d.faust.auxWidth !== 2) ||
         (effect.descriptor.purpose === 'filePreparation'
           ? 2 * d.width
           : effect.descriptor.purpose === 'fileSource'
@@ -547,7 +579,7 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
       )
         fail('Référence Faust native invalide : ' + d.name);
       if (playedDir || !emitNative) fail('Le DSP Faust natif exige une fabrication Faust : ' + d.name);
-      const compiled = modulatedNativeFaust(effect, d.faust.modulation);
+      const compiled = modulatedNativeFaust(effect, d.faust.modulation, d.faust.auxWidth);
       if (!compiled) fail('Modulation Faust native invalide : ' + d.name);
       emitNative(index, compiled);
       return;
@@ -593,6 +625,11 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     );
   defs.forEach((d, index) => {
     if (d.faust) return;
+    if (
+      d.fixed?.sidechainWidth !== undefined &&
+      (d.variant || d.name !== 'mx_inputCompressor_' + d.width || d.fixed.sidechainWidth !== 2)
+    )
+      fail('Largeur auxiliaire du compresseur invalide.');
     const values = toValues(d.fixed);
     if (d.variant) {
       const code = buildVariant(d.variant, d.width);
@@ -622,7 +659,11 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
 
 function toValues(fixed = {}) {
   const pairs = Object.entries(fixed).map(([key, value]) => {
-    if (!CREATION_ARGS.includes(key) || typeof value !== 'number' || !Number.isFinite(value))
+    if (
+      (!CREATION_ARGS.includes(key) && key !== 'sidechainWidth') ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value)
+    )
       fail('Constante de création invalide : ' + key);
     return `${key}: ${value}`;
   });

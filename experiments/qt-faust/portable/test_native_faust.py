@@ -182,7 +182,9 @@ int main() {{
     check_sc_vst(tools, fc, Path(sc_vst).resolve())
     check_effect_chain(tools, fc)
     check_sidechain(tools, fc)
+    check_circuit_sidechain(tools, fc)
     check_modulation(tools, fc)
+    check_stereo_modulation(tools, fc)
     check_gain_domain(tools, fc)
     check_boost_catalogue(tools, fc)
 
@@ -243,6 +245,45 @@ console.log(JSON.stringify(portableModel({content}).graph));
             rates = (48000,) if width == 1 else (44100, 48000, 96000)
             for rate in rates:
                 subprocess.run([exe, str(rate)], check=True, timeout=30)
+
+
+def check_circuit_sidechain(tools, fc):
+    """Actual stereo host circuit versus the historical compressor with linked external key."""
+    js = """
+import {newCircuit, CircuitContent} from './engine/src/session/circuit-model.js';
+import {hostModel, insertHostEffect} from './engine/src/session/host-model.js';
+import {portableGraph} from './engine/src/session/portable-graph.js';
+const content = newCircuit('vst3');
+const [entry, exit] = content.lanes;
+const dest = laneId => ({kind:'lane',laneId,levelDb:0,mute:false,
+                         channelMap:[{from:1,to:1},{from:2,to:2}]});
+const transit = {kind:'bus',id:'compress',name:'Compression',width:2,revision:1,steps:[],destinations:[dest(exit.id)]};
+entry.destinations = [dest(transit.id)];
+content.lanes.push(transit);
+insertHostEffect(content,transit,'inputCompressor',2).settings.bypass = false;
+const legacy = hostModel(2,['inputCompressor']);
+legacy.lanes[0].steps[0].settings.bypass = false;
+const graph = portableGraph(CircuitContent.parse(content));
+console.log(JSON.stringify({graph,legacy:portableGraph(legacy)}));
+"""
+    data = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    graph, legacy = data["graph"], data["legacy"]
+    assert graph["host"]["sidechain"]["width"] == 2 and legacy["host"]["sidechain"]["width"] == 1
+    # The second class is only the oracle; no processing step refers to it.
+    graph["defs"].extend(legacy["defs"])
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        controls = generate_dsps(graph["defs"], root / "work", out, tools["sclang"], tools["faust"], tools["lib"], fc)
+        write_graph_data(graph, controls, out)
+        exe = out / "check.exe"
+        cpp = ROOT / "experiments/qt-faust/portable/test_host_sidechain.cpp"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+        for rate in (44100, 48000, 96000):
+            subprocess.run([exe, str(rate)], check=True, timeout=30)
 
 
 def check_sc_vst(tools, fc, sc_vst):
@@ -573,6 +614,120 @@ int main() {
 }
 '''.replace("BOUNDS", bounds), encoding="utf-8")
         exe = out / "check.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=180)
+        subprocess.run([exe], check=True, timeout=60)
+
+
+def check_stereo_modulation(tools, fc):
+    """New 2+2->2 circuit: actual catalogue DSP, compared to its historical mono-key generator."""
+    js = """
+import {hostModel, insertHostEffect} from './engine/src/session/host-model.js';
+import {newCircuit, CircuitContent} from './engine/src/session/circuit-model.js';
+import {portableGraph} from './engine/src/session/portable-graph.js';
+const selection = {id:'faust.lowend',modulation:[
+  {source:'envelope',parameter:'mix',attackMs:10,releaseMs:100,depth:-40},
+  {source:'envelope',parameter:'punch',attackMs:30,releaseMs:200,depth:10},
+  {source:'lfo',parameter:'threshold',rateHz:2,depth:2}
+]};
+const circuit = newCircuit('vst3');
+const [entry, exit] = circuit.lanes;
+const transit = {kind:'bus',id:'transit',name:'Transit',revision:1,width:2,steps:[],
+  destinations:entry.destinations};
+entry.destinations=[{...entry.destinations[0],laneId:transit.id}];
+circuit.lanes.push(transit);
+const step=insertHostEffect(circuit,transit,selection,2);
+Object.assign(step.values,{punch:12,sustain:-8,ratio:3,threshold:-36,mix:60});
+const graph=portableGraph(CircuitContent.parse(circuit));
+const legacy=portableGraph(hostModel(2,[selection]));
+console.log(JSON.stringify({graph,legacy:legacy.defs}));
+"""
+    data = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    graph, legacy = data["graph"], data["legacy"]
+    assert graph["host"]["sidechain"]["width"] == 2 and len(graph["defs"]) == len(legacy) == 1
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        controls = generate_dsps(graph["defs"] + legacy, root / "work", out, "not-a-sclang",
+                                 tools["faust"], tools["lib"], fc)
+        assert controls[0] == controls[1]
+        write_graph_data(graph, controls[:1], out)
+        cpp = out / "stereo.cpp"
+        cpp.write_text(r'''#include "Graph.h"
+#include <cstdio>
+#include <cmath>
+
+int main() {
+    static_assert(graph::inputCount==4 && graph::outputCount==2 && graph::opCount==1);
+    for (int sr : {44100,48000,96000}) {
+        graph::Values values, divided;
+        graph::Executor full(values,sr), parts(divided,sr);
+        std::unique_ptr<dsp> mono(makeDef(1)), absent(makeDef(1));
+        if(mono->getNumInputs()!=3 || absent->getNumInputs()!=3) return 1;
+        MapUI ui, silent;
+        mono->init(sr); absent->init(sr);
+        mono->buildUserInterface(&ui); absent->buildUserInterface(&silent);
+        for(auto name=defControls[0];**name;++name) {
+            const int index=graph::Values::find(0,*name);
+            if(index<0 || !ui.getParamZone(*name) || !silent.getParamZone(*name)) return 2;
+            *ui.getParamZone(*name)=*silent.getParamZone(*name)=values[index];
+        }
+        double error=0, partition=0, delta[6]{};
+        for(int phase=0;phase<6;++phase) {
+            // Absent, left only, right only, opposed polarity, depth zero, absent again.
+            if(phase>=4) {
+                for(auto setting : {std::pair{"modDepth_mix",-40.f}, {"modDepth_punch",10.f}}) {
+                    const int index=graph::Values::find(0,setting.first);
+                    values.at(index)=divided.at(index)=*ui.getParamZone(setting.first)=*silent.getParamZone(setting.first)=phase==4?0:setting.second;
+                }
+            }
+            // Let the declared attack/release and the original smoothing settle,
+            // including at 96 kHz. Absence does not forcibly clear DSP state.
+            const int blocks=phase==5?3000:1000;
+            for(int block=0;block<blocks;++block) {
+                float input[4][64]{}, key[64]{}, zero[64]{}, a[2][64]{}, b[2][64]{}, oracle[2][64]{}, baseline[2][64]{};
+                float *in[]{input[0],input[1],phase==0||phase==5?nullptr:input[2],phase==0||phase==5?nullptr:input[3]};
+                float *refIn[]{input[0],input[1],key}, *baseIn[]{input[0],input[1],zero};
+                float *outA[]{a[0],a[1]}, *refOut[]{oracle[0],oracle[1]}, *baseOut[]{baseline[0],baseline[1]};
+                for(int j=0;j<64;++j) {
+                    const int t=block*64+j;
+                    input[0][j]=.35f*std::sin(t*.015f);
+                    input[1][j]=.29f*std::cos(t*.018f);
+                    const float k=.8f*std::sin(t*.013f);
+                    if(phase==1||phase==3||phase==4) input[2][j]=k;
+                    if(phase==2||phase==3||phase==4) input[3][j]=-k;
+                    // Same linked peak detector as the authoritative Low End source, fed to the historical mono key.
+                    key[j]=std::max(std::abs(input[2][j]),std::abs(input[3][j]));
+                }
+                if(!full.process(in,outA,2,64)) return 3;
+                int offset=0;
+                for(int count : {17,1,29,17}) {
+                    float* pi[]{in[0]+offset,in[1]+offset,in[2]?in[2]+offset:nullptr,in[3]?in[3]+offset:nullptr};
+                    float* po[]{b[0]+offset,b[1]+offset};
+                    if(!parts.process(pi,po,2,count)) return 4;
+                    offset+=count;
+                }
+                mono->compute(64,refIn,refOut); absent->compute(64,baseIn,baseOut);
+                for(int c=0;c<2;++c) for(int j=0;j<64;++j) {
+                    if(!std::isfinite(a[c][j])) return 5;
+                    const float y=input[c][j]+(oracle[c][j]-input[c][j]);
+                    error=std::max(error,double(std::abs(a[c][j]-y)));
+                    partition=std::max(partition,double(std::abs(a[c][j]-b[c][j])));
+                    const float silentValue=input[c][j]+(baseline[c][j]-input[c][j]);
+                    if(block>=blocks-100) delta[phase]=std::max(delta[phase],double(std::abs(a[c][j]-silentValue)));
+                }
+            }
+        }
+        printf("Stereo key Low End 2+2->2 %d Hz: oracle %.9g, partitions %.9g, absent %.9g, L %.9g, R %.9g, opposed %.9g, zero %.9g, absent after %.9g\n",
+               sr,error,partition,delta[0],delta[1],delta[2],delta[3],delta[4],delta[5]);
+        if(error>1e-5 || partition!=0 || delta[0]>1e-5 || delta[1]<.001 || delta[2]<.001 ||
+           delta[3]<.001 || delta[4]>1e-5 || delta[5]>1e-5) return 6;
+    }
+}
+''', encoding="utf-8")
+        exe = out / "stereo.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
                         "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)

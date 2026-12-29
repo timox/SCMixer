@@ -130,7 +130,7 @@ ColumnLayout {
         return qsTr("Traitements")
     }
     function keyOf(e) {
-        return JSON.stringify([e.type,e.pluginId || e.pluginPath || e.variantId || e.stage || e.mode || e.label])
+        return JSON.stringify([e.type,e.pluginId || e.pluginPath || e.variantId || e.selection || e.stage || e.mode || e.label])
     }
     function remember(e) {
         memory.lastChoice = keyOf(e)
@@ -302,7 +302,7 @@ ColumnLayout {
             }
             // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
             // sélecteur ni de somme), et seulement à la place de l'étape visée.
-            readonly property bool replaceable: ["processing", "vst3"].includes(offer.type) && library.targetAfter(offer) !== undefined
+            readonly property bool replaceable: ["processing", "vst3", "effect"].includes(offer.type) && library.targetAfter(offer) !== undefined
             readonly property bool selector: offer.type === "selector"
             readonly property string reason: {
                 if (offer.header) return "";
@@ -375,7 +375,7 @@ ColumnLayout {
                     highlighted: !entry.offer.header && library.keyOf(entry.offer) === memory.lastChoice
                     visible: !entry.offer.header
                     Layout.fillWidth: true
-                    objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
+                    objectName: "lane-library-" + (entry.offer.type === "fixed" ? "fixed-" : "") + (entry.offer.variantId || entry.offer.selection || entry.offer.pluginPath || entry.offer.stage || entry.offer.type) + (entry.offer.mode ? "-" + entry.offer.mode : "")
                     text: entry.offer.label || entry.offer.type
                     implicitHeight: 32
                     leftPadding: 8

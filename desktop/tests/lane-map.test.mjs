@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes', 'targetsChanged', 'keepReread',
-    'describeGroup', 'blockLayout', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
+    'sameOffer', 'describeGroup', 'blockLayout', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
     'stepCounts', 'sessionLayout', 'sessionLinks', 'sessionOrder', 'isIo', 'isAbsent', 'linkSides', 'snapPort'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
@@ -567,4 +567,32 @@ test('transit isolé et cadres agrandis : aucun faux port physique ni recouvreme
                 assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
             }
     }
+});
+
+
+test('circuit : entrée et sortie neutres, transit et deux choix Faust distincts', () => {
+    const route = id => ({kind: 'lane', laneId: id, channelMap: [{from: 1, to: 1}, {from: 2, to: 2}]});
+    const low = {type: 'effect', selection: 'faust.lowend', label: 'Low End', after: [null]};
+    const eq = {type: 'effect', selection: 'output.eq', label: 'Égaliseur', after: [null]};
+    const entry = {id: 'entry', kind: 'entry', name: 'Entrée hôte', width: 2, revision: 1, steps: [], destinations: [route('transit')]};
+    const transit = {id: 'transit', kind: 'bus', width: 2, revision: 1, steps: [], destinations: [route('exit')], library: [low, eq]};
+    const exit = {id: 'exit', kind: 'exit', name: 'Sortie hôte', width: 2, revision: 1, steps: [], destinations: []};
+    const lanes = [entry, transit, exit];
+    const inputMap = Map_.laneMap(lanes, 'entry', defaults);
+    assert.deepEqual(inputMap.inputs.map(n => n.kind), ['source']);
+    assert.equal(inputMap.outputs[0].target, 'transit');
+    const exitMap = Map_.laneMap(lanes, 'exit', defaults);
+    assert.deepEqual(exitMap.outputs.map(n => [n.kind, n.width]), [['exit', 2]]);
+    assert.equal(exitMap.outputs[0].firstChannel, undefined);
+    assert.ok(Map_.isIo(exitMap.outputs[0]));
+    assert.deepEqual(exitMap.inputs.map(n => n.lane), ['transit']);
+    const order = Map_.sessionOrder(lanes);
+    assert.ok(order.entry.column < order.transit.column && order.transit.column < order.exit.column);
+    const transitMap = Map_.laneMap(lanes, 'transit', defaults);
+    const choices = Map_.insertionChoices(lanes, transitMap.edges[0], defaults).library;
+    assert.equal(choices.find(c => Map_.sameOffer(c.entry, eq)).entry.selection, 'output.eq');
+    assert.equal(choices.find(c => Map_.sameOffer(c.entry, low)).entry.selection, 'faust.lowend');
+    assert.equal(Map_.sameOffer(low, eq), false);
+    const standalone = Map_.laneMap([entry, transit, {...exit, firstChannel: 11}], 'exit', defaults);
+    assert.equal(standalone.outputs[0].firstChannel, 11);
 });

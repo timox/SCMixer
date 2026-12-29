@@ -101,8 +101,10 @@ export function nativeFaustModulation(effect, selections) {
   };
 }
 
-export function modulatedNativeFaust(effect, selections) {
-  if (selections === undefined) return effect;
+export function modulatedNativeFaust(effect, selections, auxWidth = 1) {
+  // The missing width denotes the existing mono-key ABI, not a runtime fallback.
+  if (auxWidth !== 1 && auxWidth !== 2) return null;
+  if (selections === undefined) return auxWidth === 1 ? effect : null;
   if (!modulationPlan.safeParse(selections).success) return null;
   const modulation = nativeFaustModulation(effect, selections);
   if (!modulation) return null;
@@ -117,7 +119,13 @@ export function modulatedNativeFaust(effect, selections) {
     return `"${parameter}" : (${sum} : min(${target.max}) : max(${target.min}))`;
   });
   const external = modulation.plan.filter(({ source }) => source === 'envelope').length;
+  // Spectral adapters currently accept at most one external control input; do not
+  // silently change their FFT processing to fit the new host contract.
+  if (auxWidth === 2 && (!external || effect.descriptor.spectral)) return null;
   const inputs = effect.descriptor.spectral ? 0 : effect.descriptor.inputs;
+  // Reuse Low End's linked peak detector once, before the existing envelope
+  // fan-out. Both aux channels reach Faust; the main signal is untouched.
+  const linkedKey = auxWidth === 2 ? `(par(i,${inputs},_), (abs,abs : max)) : ` : '';
   const route = external
     ? `route(${inputs + 1},${inputs + external},${[
         ...Array.from({ length: external }, (_, i) => `(${inputs + 1},${i + 1})`),
@@ -125,13 +133,13 @@ export function modulatedNativeFaust(effect, selections) {
       ].join(',')}) : `
     : '';
   const root = effect.descriptor.parameters[0].address.split('/')[1];
-  const source = `declare name "${root}";\nimport("stdfaust.lib");\noriginal = environment {\n${effect.source}\n};\nprocess = ${route}[${modifiers.join(', ')} -> original.process];\n`;
+  const source = `declare name "${root}";\nimport("stdfaust.lib");\noriginal = environment {\n${effect.source}\n};\nprocess = ${linkedKey}${route}[${modifiers.join(', ')} -> original.process];\n`;
   return {
     ...effect,
     source,
     descriptor: {
       ...effect.descriptor,
-      inputs: effect.descriptor.inputs + Number(external > 0),
+      inputs: effect.descriptor.inputs + (external ? auxWidth : 0),
       sourceSha256: createHash('sha256').update(source).digest('hex'),
       parameters: [...effect.descriptor.parameters, ...modulation.descriptors],
     },
@@ -334,6 +342,9 @@ export const nativeFaustSheets = Object.fromEntries(
           (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
           effect.sourcePath +
           ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
+          (effect.descriptor.spectral
+            ? ' Enveloppe auxiliaire stéréo non qualifiée pour cet adaptateur spectral.'
+            : ' Nouveaux circuits VST3 : détection liée max(|G|, |D|) avant le suiveur (source Low End) ; modèles historiques : clé mono inchangée.') +
           (notes.summary ? ' ' + notes.summary : ''),
         parameters: userParameters(effect).map((p) => ({
           name: p.id,
@@ -405,6 +416,7 @@ export const nativeFaustSheets = Object.fromEntries(
           { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
           { name: 'os.osc', arguments: ['freq'], doc: null },
           { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
+          ...(!effect.descriptor.spectral ? [{ name: 'abs', arguments: ['x'], doc: null }] : []),
           { name: 'min', arguments: ['x', 'y'], doc: null },
           { name: 'max', arguments: ['x', 'y'], doc: null },
         ],

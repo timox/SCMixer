@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
 import { startHarness } from './helpers/api-harness.js';
+import catalog from '../src/contract/sc-dsp.json' with { type: 'json' };
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
 import { materialize } from '../src/session/session-lanes.js';
@@ -1479,4 +1480,232 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   const changed = (await h.call('GET', '/api/lanes/' + lane.id)).body;
   assert.deepEqual(changed.inputPairs, [3, 1]);
   assert.ok(changed.revision > lane.revision);
+});
+
+test('les mêmes routes éditent un circuit enregistré sans toucher à la session active', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 });
+  assert.equal(source.status, 201);
+  const sourceId = h.engine.session().sources[0].id;
+  const live = structuredClone(h.engine.session());
+  const commands = h.langs.at(-1).commands().length;
+  const events = [];
+  h.engine.on('lanes.changed', (event) => events.push(event));
+  const modelEvents = [];
+  h.engine.on('models.changed', (event) => modelEvents.push(event));
+  const create = async (data) => {
+    const result = await h.call('POST', '/api/presets', { name: 'Circuit', ...data });
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    return result.body.id;
+  };
+  const host = await create({ template: 'vst3Circuit' });
+  const other = await create({ template: 'vst3Circuit' });
+  const standalone = await create({
+    template: 'standaloneCircuit',
+    sourceId,
+    outputPorts: [{ firstChannel: 7, width: 2 }],
+  });
+  const call = (method, suffix, body, model = host) =>
+    h.call(method, '/api/lanes' + suffix + (suffix.includes('?') ? '&' : '?') + 'model=' + model, body);
+  const rows = (await call('GET', '')).body;
+  const [entry, exit] = rows;
+  assert.deepEqual(
+    rows.map((l) => [l.kind, l.width, l.steps, l.library, l.instrumented]),
+    [
+      ['entry', 2, [], [], undefined],
+      ['exit', 2, [], [], undefined],
+    ],
+  );
+  assert.equal((await call('GET', '', undefined, standalone)).body[1].firstChannel, 7);
+  assert.equal(
+    (await call('POST', '/' + entry.id + '/steps', { type: 'effect', selection: 'faust.lowend', revision: 1 })).status,
+    400,
+  );
+  const send = (laneId) => ({
+    kind: 'lane',
+    laneId,
+    levelDb: 0,
+    mute: false,
+    channelMap: [
+      { from: 1, to: 1 },
+      { from: 2, to: 2 },
+    ],
+  });
+  const oldModel = (await h.call('GET', '/api/models/' + host)).body;
+  const added = await call('POST', '', { name: 'Transit', width: 2, destinations: [send(exit.id)] });
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  const updatedModel = (await h.call('GET', '/api/models/' + host)).body;
+  assert.notEqual(updatedModel.revision, oldModel.revision);
+  assert.equal(modelEvents.length, 1);
+  assert.equal(modelEvents[0].id, host);
+  assert.equal(modelEvents[0].maquette.revision, updatedModel.revision);
+  assert.equal(modelEvents[0].revision, updatedModel.eventRevision);
+  assert.equal(modelEvents[0].maquette.layoutRevision, '');
+  const laneId = added.body.id;
+  const at = '/' + laneId;
+  assert.ok(added.body.library.some((e) => e.selection === 'faust.lowend'));
+  const connected = await call('PUT', '/' + entry.id + '/destinations', { revision: 1, destinations: [send(laneId)] });
+  assert.equal(connected.status, 200);
+  assert.equal(connected.body.lane.revision, 2);
+  assert.deepEqual(events.at(-1), { laneId: entry.id, revision: 2, modelId: host });
+  const count = events.length;
+  const modelCount = modelEvents.length;
+  assert.equal(
+    (await call('PUT', at + '/destinations', { revision: 1, destinations: [send(laneId)] })).body.error.code,
+    'CYCLE',
+  );
+  assert.equal(
+    (await call('PUT', '/' + entry.id + '/destinations', { revision: 1, destinations: [] })).body.error.code,
+    'LANE_CHANGED',
+  );
+  assert.equal(events.length, count);
+  assert.equal(modelEvents.length, modelCount);
+  const first = await call('POST', at + '/steps', { revision: 1, type: 'effect', selection: 'faust.lowend' });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const native = first.body.lane.steps[0];
+  const updated = await call('PATCH', at + '/steps/' + native.id, {
+    revision: first.body.lane.revision,
+    values: { mix: 35 },
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  const modulated = await call('PATCH', at + '/steps/' + native.id, {
+    revision: updated.body.lane.revision,
+    modulation: [{ source: 'lfo', parameter: 'threshold', rateHz: 2, depth: 2 }],
+  });
+  assert.equal(modulated.status, 200, JSON.stringify(modulated.body));
+  assert.equal(
+    (
+      await call('PATCH', at + '/steps/' + native.id, {
+        revision: modulated.body.lane.revision,
+        values: { unknown: 1 },
+      })
+    ).status,
+    400,
+  );
+  const restored = await call('POST', at + '/undo', modulated.body.inverse);
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.lane.steps[0].modulation, undefined);
+  assert.equal(restored.body.lane.steps[0].values.mix, 35);
+  const compressor = (await h.call('GET', '/api/parameters')).body.source.inputCompressor.vst3Effect;
+  const offer = restored.body.lane.library.find((entry) => entry.selection === compressor.variantId);
+  assert.ok(offer, 'Le compresseur à clé externe doit être proposé par la bibliothèque VST3');
+  assert.equal(offer.type, 'effect');
+  assert.ok(offer.after.includes(native.id));
+  const inserted = await call('POST', at + '/steps', {
+    revision: restored.body.lane.revision,
+    type: offer.type,
+    selection: offer.selection,
+    after: native.id,
+  });
+  assert.equal(inserted.status, 200, JSON.stringify(inserted.body));
+  assert.equal(inserted.body.lane.steps[1].stage, compressor.variantId);
+  const exported = (await h.call('GET', '/api/models/' + host)).body.portable;
+  assert.deepEqual(exported.host.sidechain, { lane: entry.id, width: 2 });
+  await call('PUT', at + '/destinations', { revision: inserted.body.lane.revision, destinations: [] });
+  assert.deepEqual(h.presets.get(host).content.lanes.find((l) => l.id === laneId).destinations, []);
+  assert.equal(h.presets.get(other).content.lanes.length, 2);
+  assert.equal((await call('GET', '', undefined, 'preset-999')).status, 404);
+  assert.equal((await call('PUT', '/beat', { mode: 'off' })).status, 400);
+  assert.deepEqual(h.engine.session(), live);
+  assert.equal(h.langs.at(-1).commands().length, commands);
+  assert.ok(events.every((e) => e.modelId === host));
+});
+
+test('les circuits éditables conservent les noms Faust et le routage des variantes', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 });
+  assert.equal(source.status, 201);
+  const sourceId = h.engine.session().sources[0].id;
+  for (const template of ['vst3Circuit', 'standaloneCircuit']) {
+    const created = await h.call('POST', '/api/presets', {
+      name: template,
+      template,
+      ...(template === 'standaloneCircuit' && { sourceId, outputPorts: [{ firstChannel: 7, width: 2 }] }),
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const model = created.body.id;
+    const call = (method, suffix, body) => h.call(method, '/api/lanes' + suffix + '?model=' + model, body);
+    const [entry, exit] = (await call('GET', '')).body;
+    const send = (laneId) => ({
+      kind: 'lane',
+      laneId,
+      levelDb: 0,
+      mute: false,
+      channelMap: [
+        { from: 1, to: 1 },
+        { from: 2, to: 2 },
+      ],
+    });
+    const added = await call('POST', '', { name: 'Transit', width: 2, destinations: [send(exit.id)] });
+    assert.equal(added.status, 201);
+    const at = '/' + added.body.id;
+    assert.equal(
+      (await call('PUT', '/' + entry.id + '/destinations', { revision: 1, destinations: [send(added.body.id)] }))
+        .status,
+      200,
+    );
+    const native = await call('POST', at + '/steps', {
+      type: 'effect',
+      selection: 'faust.lowendboostextended',
+      revision: 1,
+    });
+    assert.equal(native.status, 200, JSON.stringify(native.body));
+    const id = native.body.lane.steps[0].id;
+    const patch = await call('PATCH', at + '/steps/' + id, {
+      revision: native.body.lane.revision,
+      values: { Boost: 12, Focus: 2, Frequency: 120 },
+    });
+    assert.equal(patch.status, 200, JSON.stringify(patch.body));
+    const expected = { Boost: 12, Focus: 2, Frequency: 120 };
+    assert.deepEqual(patch.body.lane.steps[0].values, expected);
+    for (const values of [{ boost: 12 }, { Boost: 37 }, { Boost: 1e40 }, { Unknown: 1 }]) {
+      assert.equal(
+        (await call('PATCH', at + '/steps/' + id, { revision: patch.body.lane.revision, values })).status,
+        400,
+      );
+    }
+    const filterId = 'variant-' + catalog.effects.find((effect) => effect.id === 'gfx.lpf').uuid;
+    const filter = added.body.library.find((offer) => offer.variantId === filterId);
+    assert.ok(filter, JSON.stringify(added.body.library.map((o) => [o.selection, o.effectId])));
+    const selected = await call('POST', at + '/steps', {
+      type: 'effect',
+      selection: filter.selection ?? filter.variantId,
+      after: id,
+      revision: patch.body.lane.revision,
+    });
+    assert.equal(selected.status, 200, JSON.stringify(selected.body));
+    const step = selected.body.lane.steps[1];
+    assert.equal(step.canRouteChannels, true);
+    const routed = await call('PATCH', at + '/steps/' + step.id, {
+      revision: selected.body.lane.revision,
+      channels: { first: 2, width: 1 },
+    });
+    assert.equal(routed.status, 200, JSON.stringify(routed.body));
+    assert.deepEqual(routed.body.lane.steps[1].channels, { first: 2, width: 1 });
+    assert.deepEqual(h.presets.get(model).content.lanes.find((l) => l.id === added.body.id).steps[0].values, expected);
+    const modelView = (await h.call('GET', '/api/models/' + model)).body;
+    const ops = modelView.portable.lanes.find((lane) => lane.id === added.body.id).ops;
+    const nativeOp = ops.find((op) => op.id === id);
+    assert.deepEqual(nativeOp.args, expected);
+    const op = ops.find((op) => op.id === step.id);
+    assert.equal(op.args.mxFirst, 1);
+    assert.equal(op.args.mxCount, 1);
+    assert.equal(
+      (
+        await call('PATCH', at + '/steps/' + step.id, {
+          revision: routed.body.lane.revision,
+          channels: { first: 2, width: 2 },
+        })
+      ).status,
+      400,
+    );
+    const reset = await call('PATCH', at + '/steps/' + step.id, {
+      revision: routed.body.lane.revision,
+      channels: null,
+    });
+    assert.equal(reset.status, 200, JSON.stringify(reset.body));
+    assert.equal(reset.body.lane.steps[1].channels, undefined);
+  }
 });

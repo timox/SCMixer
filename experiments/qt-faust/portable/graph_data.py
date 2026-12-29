@@ -11,6 +11,7 @@ from bind_direct import TRANSPORT_SPECS
 OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8}
 LANE_KINDS = {"source": 0, "bus": 1, "output": 2}
 HOST_LANE_KIND = 3
+HOST_OUTPUT_KIND = 4
 
 
 def runs(channels):
@@ -42,7 +43,7 @@ def build_tables(graph, def_controls, points=()):
     order = [index[i] for i in graph["order"]]
     # The atelier exports logical host buses rather than physical ports.
     host = graph.get("host")
-    host_lane = -1
+    host_lane = host_output = -1
 
     def external_modulation(op):
         definition = graph["defs"][op["def"]] if "def" in op else None
@@ -50,18 +51,29 @@ def build_tables(graph, def_controls, points=()):
         return isinstance(faust, dict) and any(m["source"] == "envelope" for m in faust.get("modulation", []))
 
     if host is not None:
-        if len(lanes) != 1 or lanes[0]["kind"] != "source":
-            raise ValueError("Le circuit hôte doit avoir un seul couloir")
-        lane = lanes[0]
-        bus = {"lane": lane["id"], "width": lane["width"]}
-        expected = {"input": bus, "output": bus}
-        if any(op["kind"] == "inputCompressor" or external_modulation(op) for op in lane["ops"]):
-            expected["sidechain"] = {"lane": lane["id"], "width": 1}
-        if (lane["width"] not in (1, 2) or host != expected
-                or lane.get("inputs") or lane["destinations"] or lane.get("file")
-                or lane.get("sidechain") or any(op["kind"] in ("input", "mix") for op in lane["ops"])):
+        host_lane = index.get(host["input"]["lane"], -1)
+        host_output = index.get(host["output"]["lane"], -1)
+        if host_lane < 0 or host_output < 0:
+            raise ValueError("Port hôte absent du circuit")
+        entry, exit = lanes[host_lane], lanes[host_output]
+        external = any(op["kind"] == "inputCompressor" or external_modulation(op)
+                       for lane in lanes for op in lane["ops"])
+        # Keep the historical one-lane host ABI, including its mono key.
+        legacy = host_lane == host_output
+        expected = {"input": {"lane": entry["id"], "width": entry["width"]},
+                    "output": {"lane": exit["id"], "width": exit["width"]}}
+        if external:
+            expected["sidechain"] = {"lane": entry["id"], "width": 1 if legacy else 2}
+        if (host != expected
+                or (legacy and (len(lanes) != 1 or entry["width"] not in (1, 2) or entry["destinations"]))
+                or (not legacy and (entry["width"] != 2 or exit["width"] != 2
+                                    or entry["ops"] or exit["ops"] or exit["destinations"]))
+                or any(lane["kind"] != ("source" if i == host_lane else "output" if i == host_output else "bus")
+                       or lane.get("inputs") or lane.get("file") or lane.get("sidechain")
+                       or any("physical" in d or d.get("lane") == entry["id"] for d in lane["destinations"])
+                       or any(op["kind"] in ("input", "mix") for op in lane["ops"])
+                       for i, lane in enumerate(lanes))):
             raise ValueError("Bus hôte incompatibles avec le circuit")
-        host_lane = 0
     values, ops, sends, maps, inputs, ports, controls, families, meters = [], [], [], [], [], [], [], [], []
     family_index = {}
 
@@ -81,7 +93,7 @@ def build_tables(graph, def_controls, points=()):
         for first, width in runs(lane.get("inputs", [])):
             ports.append((i, width, first, True))
     port_base = {}
-    logical_out = logical_in if host_lane >= 0 else 0
+    logical_out = lanes[host_output]["width"] if host_output >= 0 else 0
     if host_lane >= 0 and "sidechain" in host:
         logical_in += host["sidechain"]["width"]
     for i, lane in enumerate(lanes):
@@ -156,11 +168,11 @@ def build_tables(graph, def_controls, points=()):
                 if kind == "laneSplit":
                     row["a"], row["b"] = op["low"], op["high"]
                 if external_modulation(op):
-                    if i != host_lane:
+                    if host_lane < 0:
                         raise ValueError("Modulation auxiliaire hors circuit hôte")
                     row["key"] = host_lane
                 if kind == "inputCompressor":
-                    if i == host_lane:
+                    if host_lane >= 0:
                         row["key"] = host_lane
                     elif lane.get("sidechain"):
                         row["key"] = index[lane["sidechain"]]
@@ -222,8 +234,8 @@ def build_tables(graph, def_controls, points=()):
             if not cmap and (lane["kind"] != "source" or lanes[target]["kind"] != "output"):
                 raise ValueError(f"« {lane['name']} » : envoi sans affectation de canaux")
             sends.append((target, -1, 2, gain, mute, first_map, len(cmap)))
-        mute = -1 if i == host_lane else value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
-        lane_rows.append((HOST_LANE_KIND if i == host_lane else LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
+        mute = -1 if i in (host_lane, host_output) else value("@mute", 1 if lane.get("mute") else 0, f"{lane['id']}:@mute")
+        lane_rows.append((HOST_LANE_KIND if i == host_lane else HOST_OUTPUT_KIND if i == host_output else LANE_KINDS[lane["kind"]], width, lane["busCount"], first_op, len(ops) - first_op,
                           first_send, len(sends) - first_send, first_input, mute, lane["id"], lane["name"]))
     if len(set(keys)) != len(keys):
         raise ValueError("Clé de valeur répétée dans le graphe")

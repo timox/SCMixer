@@ -18,6 +18,7 @@ public:
         // One tab per lane, as the engine proposes it for this model.
         QJsonObject proposal;
         std::function<bool(QString, QString, QString)> openSheet;
+        bool presentationOnly = false;
     };
     MaquetteDocument document;
     // The document changed (edit, undo, load) or its measured size did.
@@ -392,6 +393,14 @@ private:
             if (setup.graph.contains("host")) {
                 const auto auxiliary = setup.graph["host"]["sidechain"].toObject();
                 auto label = tr("Bus hôte · %1 voies").arg(lane["width"].toInt());
+                if (document.presentationOnly()) {
+                    if (setup.graph["host"]["input"]["lane"] == lane["id"])
+                        label = tr("Entrée hôte · %1 voies").arg(lane["width"].toInt());
+                    else if (setup.graph["host"]["output"]["lane"] == lane["id"])
+                        label = tr("Sortie hôte · %1 voies").arg(lane["width"].toInt());
+                    else
+                        label = tr("Transit interne · %1 voies").arg(lane["width"].toInt());
+                }
                 if (auxiliary["lane"] == lane["id"])
                     label += tr(" · Sidechain %1 voie(s)").arg(auxiliary["width"].toInt());
                 surface->pair(i, label);
@@ -887,11 +896,14 @@ private:
                         row->setForeground(column, colors.muted);
                 if (document.values().contains(key))
                     row->setForeground(1, colors.accent);
-                row->setToolTip(1,
-                                !frozen ? tr("Valeur du modèle · figez le réglage pour lui en donner une autre")
-                                    : MaquetteValues::describe(setup.graph, key).boolean
-                                    ? tr("Réglage figé · sa valeur se choisit dans les propriétés")
-                                    : tr("Cliquez pour changer la valeur figée"));
+                if (document.presentationOnly())
+                    row->setToolTip(1, tr("Valeur du circuit · éditeur de chaîne"));
+                else
+                    row->setToolTip(1,
+                                    !frozen ? tr("Valeur du modèle · figez le réglage pour lui en donner une autre")
+                                        : MaquetteValues::describe(setup.graph, key).boolean
+                                        ? tr("Réglage figé · sa valeur se choisit dans les propriétés")
+                                        : tr("Cliquez pour changer la valeur figée"));
                 holds |= pick == Pick{Pick::Setting, key};
             }
             // The eight points of the equalizer start closed: they repeat the same settings.
@@ -999,6 +1011,8 @@ private:
     // Values written in the unit shown by the control. False when the text is not a value of its range.
     bool typeValue(const QString &key, const QString &typed)
     {
+        if (document.presentationOnly())
+            return false;
         const auto conversion = MaquetteValues::describe(effective, key).conversion();
         const auto value = MaquetteValues::parse(typed, conversion.scale);
         if (!value) {
@@ -2773,11 +2787,22 @@ private:
             visibility->addWidget(button);
         }
         into->addLayout(visibility);
-        into->addWidget(text(frozen ? tr("Garde la valeur ci-dessous, sans commande. Il figure dans la Notice.")
-                                    : tr("Une commande apparaît dans le portable. Figez le réglage pour lui donner une "
-                                         "valeur constante.")));
-        if (frozen)
-            return valueProperties(into, key);
+        if (document.presentationOnly()) {
+            if (frozen) {
+                into->addWidget(text(tr("Masqué · conserve la valeur du circuit.")));
+                into->addWidget(text(tr("Valeur du circuit · %1").arg(surface_->savedText(key)), false));
+                return;
+            }
+            into->addWidget(text(tr("Une commande apparaît dans le portable.")));
+        } else {
+            if (frozen) {
+                into->addWidget(text(tr("Garde la valeur ci-dessous, sans commande. Il figure dans la Notice.")));
+                return valueProperties(into, key);
+            }
+            const auto instruction = tr("Une commande apparaît dans le portable. "
+                                        "Figez le réglage pour lui en donner une valeur constante.");
+            into->addWidget(text(instruction));
+        }
         into->addWidget(text(tr("Valeur du modèle · %1").arg(surface_->savedText(key)), false));
         into->addWidget(text(tr("Nom affiché")));
         auto *name = nameField(document.label(key), document.plainName(key), 48);
@@ -3273,7 +3298,8 @@ private:
             if (columnIndex == 2 && Tree::partOf(item).kind == Pick::Setting && !document.frozen(Tree::partOf(item).id))
                 table->editItem(item, 2);
             const auto key = Tree::partOf(item).id;
-            if (columnIndex == 1 && document.frozen(key) && !MaquetteValues::describe(setup.graph, key).boolean)
+            if (columnIndex == 1 && !document.presentationOnly() && document.frozen(key)
+                && !MaquetteValues::describe(setup.graph, key).boolean)
                 table->editItem(item, 1);
         });
         connect(table, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
@@ -3309,7 +3335,7 @@ private:
 
 public:
     MaquetteEditor(const Setup &given, const QJsonArray &catalog, const QStringList &strips)
-        : document(catalog, strips)
+        : document(catalog, strips, given.presentationOnly)
         , setup(given)
         , effective(given.graph)
         , colors(Mixer::Colors::from(given.theme))

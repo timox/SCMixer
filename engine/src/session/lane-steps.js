@@ -45,6 +45,7 @@ const fail = (code, message) => {
 const id = (kind) => kind + '-' + randomUUID();
 
 export function library(lanes, lane) {
+  if (['entry', 'exit'].includes(lane.kind)) return [];
   const steps = lane.steps,
     band = lane.kind === 'band',
     depth = laneDepth(lanes, lane);

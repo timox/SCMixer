@@ -49,6 +49,7 @@ private:
     QString lastTag;
     QList<Family> families_;
     QStringList stripNames;
+    bool presentationOnly_ = false;
 
     static void drop(QJsonObject &object, const char *key, const QJsonValue &standard)
     {
@@ -140,10 +141,12 @@ private:
 
 public:
     MaquetteDocument() = default;
-    MaquetteDocument(const QJsonArray &catalog, QStringList strips)
+    MaquetteDocument(const QJsonArray &catalog, QStringList strips, bool presentationOnly = false)
         : families_(read(catalog))
         , stripNames(std::move(strips))
+        , presentationOnly_(presentationOnly)
     { }
+    bool presentationOnly() const { return presentationOnly_; }
     static QList<Family> read(const QJsonArray &catalog)
     {
         QList<Family> list;
@@ -609,7 +612,7 @@ public:
     // Value of a frozen setting, or null to go back to the one of the model. A drag makes a single undo step.
     bool setValue(const QString &key, const QJsonValue &value)
     {
-        if (!frozen(key))
+        if (presentationOnly_ || !frozen(key))
             return false;
         return editUi(
             [&](QJsonObject &ui) {

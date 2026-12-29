@@ -704,6 +704,44 @@ private slots:
         QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 1, "eqLowFreq"))->load(), 340.f);
     }
 
+    void insertedOutputEqualizerHasIndependentStepBypass()
+    {
+        auto graph = portableGraph();
+        const int master = 4;
+        auto lane = graph["lanes"].toArray().at(master).toObject();
+        auto first = lane["ops"].toArray().at(opOf(graph, master, "output.eq")).toObject();
+        first["id"] = "eq-first";
+        first["inserted"] = true;
+        first["bypass"] = true;
+        auto second = first;
+        second["id"] = "eq-second";
+        lane["id"] = "transit";
+        lane["kind"] = "bus";
+        lane.remove("outputId");
+        lane.remove("inputs");
+        lane["destinations"] = QJsonArray{};
+        lane["ops"] = QJsonArray{first, second};
+        graph["lanes"] = QJsonArray{lane};
+        Bench bench(graph);
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto bypass = Mixer::valueKey("transit", 0, "@bypass");
+        const auto other = Mixer::valueKey("transit", 1, "@bypass");
+        const auto eqBypass = Mixer::valueKey("transit", 0, "eqBypass");
+        const float initialEq = bench.store.bind(eqBypass)->load();
+        auto *toggle = control<Mixer::Switch>(&mixer, 0, bypass);
+        QVERIFY(toggle);
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        toggle->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(bench.store.bind(other)->load(), 1.f);
+        QCOMPARE(bench.store.bind(eqBypass)->load(), initialEq);
+        mixer.equalizer(0)->apply({{"bypass", initialEq == 0}});
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(bench.store.bind(other)->load(), 1.f);
+        QCOMPARE(bench.store.bind(eqBypass)->load(), initialEq == 0 ? 1.f : 0.f);
+    }
+
     void outputEqualizerFollowsScmixer()
     {
         auto graph = portableGraph();
@@ -1710,6 +1748,33 @@ private slots:
     }
 
     // The value of a constant is chosen in the maquette: the graph of the model keeps its own.
+    void circuitStudioDoesNotEditFrozenValues()
+    {
+        Window window([](QJsonObject &model) { model["circuit"] = true; });
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const QString key = "mix.balance";
+        QVERIFY(document.presentationOnly());
+        editor->choose({MaquettePick::Setting, key});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-freeze"));
+        window.preview->findChild<QPushButton *>("maquette-freeze")->click();
+        QVERIFY(document.frozen(key));
+        QVERIFY(!document.setValue(key, 0.5));
+        QVERIFY(document.values().isEmpty());
+        QVERIFY(!window.preview->findChild<QLineEdit *>("maquette-value"));
+        QVERIFY(!window.preview->findChild<QWidget *>("maquette-value-bar"));
+        editor->undo();
+        QVERIFY(!document.frozen(key));
+        QTRY_VERIFY(window.controlOf(key));
+        window.preview->findChild<QPushButton *>("maquette-mode-try")->click();
+        auto *knob = window.controlOf(key);
+        const auto initial = knob->value();
+        knob->setValueNotify(initial + 10);
+        QVERIFY(knob->value() != initial);
+        QVERIFY(!document.dirty());
+        QVERIFY(document.values().isEmpty());
+    }
+
     void frozenValuesAreEdited()
     {
         Window window;

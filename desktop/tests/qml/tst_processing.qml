@@ -117,10 +117,12 @@ Rectangle {
         function monitorLane(lane,fields,revision,owner,done) { change={lane,fields,revision,done:committing(done)} }
         function editLaneStep(lane,step,fields,revision,owner,done) { change={lane,step,fields,revision,done:committing(done)} }
         property int laneReads: 0
+        property string lastModel: ""
         property int singleReads: 0
         property var served: ({})
         function readLanes(owner, done) {
             ++laneReads
+            lastModel = owner.modelId || ""
             for (const lane of laneData) served[lane.id] = true
             done(root.clone(laneData), "")
         }
@@ -234,9 +236,59 @@ Rectangle {
             tryVerify(function () { return tab.workspace.chain.length > 0; });
         }
 
-        function cleanup() { tab.workspace.page = "input"; }
+        function cleanup() { tab.showSession(); tab.workspace.page = "input"; }
 
 
+
+        function test_circuitUsesCommonMapWithOwnerScope() {
+            targets.laneData = [
+                {id:"circuit-entry",kind:"entry",name:"Entrée hôte",width:2,revision:1,steps:[],destinations:[{kind:"lane",laneId:"transit"}]},
+                {id:"transit",kind:"bus",name:"Transit",width:2,revision:1,steps:[],destinations:[{kind:"lane",laneId:"circuit-exit"}]},
+                {id:"circuit-exit",kind:"exit",name:"Sortie hôte",width:2,revision:1,steps:[],destinations:[]}
+            ]
+            root.standalone = false
+            try {
+                tab.openCircuit("preset-7","vst3","VST")
+                tryVerify(() => laneView()?.loaded === true)
+                const first = laneView()
+                compare(first.modelId,"preset-7")
+                compare(targets.lastModel,"preset-7")
+                const libraryOffer = {type:"effect",stage:"lp",label:"Passe-bas",selection:"gfx.lpf",after:[null]}
+                targets.laneData[1].library = [libraryOffer]
+                const variantRead = targets.laneReads
+                fakeApi.eventReceived("dspVariants.changed",{id:"source.lp",variantId:"mine",category:"Filters",label:"Mon filtre"})
+                tryCompare(targets,"laneReads",variantRead+1)
+                compare(first.lanes[1].library.length,1)
+                compare(first.lanes[1].library[0].selection,"gfx.lpf")
+                compare(targets.lastModel,"preset-7")
+                // Even with a processing offer in the canonical list, do not add an excluded user variant.
+                targets.laneData[1].library = [{type:"processing",stage:"hp",label:"Passe-haut",after:[null]}]
+                fakeApi.eventReceived("dspVariants.changed",{id:"source.hp",variantId:"mine",category:"Filters",label:"Mon filtre"})
+                tryCompare(targets,"laneReads",variantRead+2)
+                compare(first.lanes[1].library.length,1)
+                verify(!first.lanes[1].library[0].variantId)
+                verify(first.editable)
+                verify(!first.running)
+                const before = targets.singleReads
+                fakeApi.eventReceived("lanes.changed",{laneId:"transit",revision:2})
+                fakeApi.eventReceived("lanes.changed",{laneId:"transit",revision:2,modelId:"preset-other"})
+                wait(40)
+                compare(targets.singleReads,before)
+                targets.laneData[1].revision = 2
+                fakeApi.eventReceived("lanes.changed",{laneId:"transit",revision:2,modelId:"preset-7"})
+                tryCompare(targets,"singleReads",before+1)
+                tab.openCircuit("preset-8","vst3","Copie")
+                tryVerify(() => laneView()?.loaded === true)
+                compare(laneView().modelId,"preset-8")
+                compare(targets.lastModel,"preset-8")
+                tab.showSession()
+                tryVerify(() => laneView()?.loaded === true)
+                compare(laneView().modelId,"")
+                compare(targets.lastModel,"")
+            } finally {
+                tab.showSession()
+            }
+        }
 
         function test_nestedCanvasKeepsParentOutsideChildren() {
             const row = {owner:{id:"root"},steps:[{id:"split",type:"splitter",bands:[{laneId:"low"},{laneId:"high"}]},{id:"sum",type:"sum",splitterId:"split"}]}

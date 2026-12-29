@@ -670,6 +670,8 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
 
   /api/lanes:
+    parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
     post:
       tags: [Couloirs]
       summary: Créer un bus multicanal
@@ -834,6 +836,7 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       tags: [Couloirs]
@@ -849,6 +852,7 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}/replace:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
       - { name: stepId, in: path, required: true, schema: { type: string } }
     post:
@@ -867,6 +871,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/monitor:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       tags: [Couloirs]
@@ -889,6 +894,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/undo:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       tags: [Couloirs]
@@ -998,6 +1004,7 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}/cuts:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
       - { name: stepId, in: path, required: true, schema: { type: string } }
     post:
@@ -1026,6 +1033,7 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/steps/{stepId}:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
       - { name: stepId, in: path, required: true, schema: { type: string } }
     patch:
@@ -1064,6 +1072,7 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/lanes/{id}/destinations:
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string } }
     put:
       tags: [Couloirs]
@@ -1106,6 +1115,7 @@ paths:
         '200': { description: Bus supprimé et action inverse, content: { application/json: { schema: { $ref: '#/components/schemas/LaneStructuralReply' } } } }
         '409': { $ref: '#/components/responses/Error' }
     parameters:
+      - { $ref: '#/components/parameters/CircuitModel' }
       - { name: id, in: path, required: true, schema: { type: string, minLength: 1 } }
     patch:
       tags: [Couloirs]
@@ -2164,6 +2174,7 @@ x-websocket:
         properties:
           laneId: { type: string, minLength: 1 }
           revision: { type: integer, minimum: 1 }
+          modelId: { type: string, description: Présent uniquement pour une mutation dans un circuit enregistré. }
     response.changed:
       description: La cible a changé de révision. Relire sa réponse impulsionnelle.
       data:
@@ -2384,6 +2395,12 @@ x-websocket:
 
 components:
   parameters:
+    CircuitModel:
+      name: model
+      in: query
+      required: false
+      description: Identifiant du circuit enregistré à éditer. Absent, la session audio actuelle est visée. Aucun repli vers la session si le modèle est inconnu ou historique.
+      schema: { type: string, pattern: '^preset-[1-9][0-9]*$' }
     SourceId:
       name: id
       in: path
@@ -2512,7 +2529,7 @@ components:
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$' }
         values:
           type: object
-          description: Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
+          description: Modèles historiques seulement. Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
           propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$' }
           additionalProperties: { type: number }
         sizes:
@@ -2717,6 +2734,7 @@ components:
         revision: { type: string }
         eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
         deliveryTarget: { enum: [standalone, vst3] }
+        circuit: { const: true, description: Circuit éditable. Le Studio ne modifie que sa présentation et ses liaisons ; les valeurs se règlent dans l’éditeur de chaîne. }
         vst3Name: { type: string, description: Suggestion de nom pour la fabrication VST3. }
         graph:
           oneOf:
@@ -2755,6 +2773,19 @@ components:
                       width: { enum: [1, 2] }
                       steps: { type: array, items: { type: object } }
                       destinations: { type: array, maxItems: 0 }
+            - type: object
+              required: [deliveryTarget, sources, lanes]
+              properties:
+                deliveryTarget: { enum: [standalone, vst3] }
+                sources: { type: array, maxItems: 1, items: { type: object } }
+                lanes:
+                  type: array
+                  minItems: 2
+                  contains:
+                    type: object
+                    required: [kind]
+                    properties: { kind: { const: entry } }
+                  items: { $ref: '#/components/schemas/Lane' }
         portableEq:
           type: object
           description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.
@@ -2814,11 +2845,11 @@ components:
             output: *hostBus
             sidechain:
               type: object
-              description: Bus audio auxiliaire VST3, dérivé du compresseur d’entrée externe, activé par l’hôte.
+              description: Bus audio auxiliaire VST3, activé par l’hôte. Mono pour les modèles historiques, stéréo pour les nouveaux circuits.
               required: [lane, width]
               properties:
                 lane: { type: string }
-                width: { const: 1 }
+                width: { enum: [1, 2] }
         order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
         lanes:
           type: array
@@ -2867,7 +2898,7 @@ components:
             properties:
               name: { type: string }
               width: { type: integer, minimum: 1, maximum: 16 }
-              fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs).' }
+              fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs, sidechainWidth du nouveau compresseur hôte).' }
               variant: { type: object, description: Formule et contrôles de la variante, recompilés et validés par le moteur. }
               faust:
                 type: object
@@ -2875,6 +2906,7 @@ components:
                 properties:
                   id: { type: string }
                   sourceSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  auxWidth: { const: 2, description: 'Enveloppe native sur les deux canaux auxiliaires, avec détection liée max(|G|, |D|). Absent dans la définition mono historique.' }
     PortableExport:
       type: object
       required: [format, modelName, model, graph, layout]
@@ -2914,7 +2946,8 @@ components:
       required: [type, revision]
       additionalProperties: false
       properties:
-        type: { enum: [processing, splitter, vst3, selector] }
+        type: { enum: [processing, splitter, vst3, selector, effect] }
+        selection: { $ref: '#/components/schemas/PresetCreate/properties/effects/items' }
         mode: { enum: [bands, copy], description: "Répartiteur seulement. bands (défaut) sépare par fréquence ; copy (traitement parallèle) envoie le signal entier à chaque branche, sans coupure (cuts refusé), 2 branches par défaut." }
         pointB: { type: string }
         pluginPath: { type: string, minLength: 1 }
@@ -2933,6 +2966,7 @@ components:
         - { properties: { type: { const: splitter } }, not: { required: [stage] } }
         - { properties: { type: { const: vst3 } }, required: [pluginPath] }
         - { properties: { type: { const: selector } }, required: [pointB] }
+        - { properties: { type: { const: effect } }, required: [selection] }
     LaneStructuralReply:
       type: object
       required: [lane, inverse]
@@ -2951,6 +2985,7 @@ components:
           stage: { type: string }
           after: { type: array, items: { type: [string, 'null'] } }
           variantId: { type: string }
+          selection: { type: string, description: Identité du DSP de la collection. }
           pointsAfter: { type: object, additionalProperties: { type: array, items: { type: string } } }
     LaneChannels:
       type: object
@@ -2981,7 +3016,16 @@ components:
         firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal du couloir pour un VST3 actif plus étroit. }
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
-        values: { $ref: '#/components/schemas/VariantValues' }
+        values:
+          type: object
+          minProperties: 1
+          description: Valeurs des variables de variante ou noms exacts des contrôles du catalogue Faust, validées selon leur domaine déclaré.
+          additionalProperties: { type: number }
+        modulation:
+          oneOf:
+            - { $ref: '#/components/schemas/PresetCreate/properties/effects/items/oneOf/1/properties/modulation' }
+            - { type: 'null' }
+          description: Configuration de la modulation Faust du circuit ; null la retire.
         settings: { type: object, minProperties: 1 }
         revision: { type: integer, minimum: 1 }
       oneOf:
@@ -2992,6 +3036,7 @@ components:
         - { required: [bypass] }
         - { required: [settings] }
         - { required: [values] }
+        - { required: [modulation] }
     LaneMeterHint:
       type: object
       readOnly: true
@@ -3043,6 +3088,10 @@ components:
       oneOf:
         - properties: { kind: { const: source }, inputPairs: {type: array, readOnly: true, items: {type: integer, minimum: 1}}, sourceId: { type: string, minLength: 1 } }
           required: [sourceId]
+        - properties: { kind: { const: entry }, sourceId: { type: string }, steps: { maxItems: 0 } }
+          required: [width]
+        - properties: { kind: { const: exit }, firstChannel: { type: integer, minimum: 1 }, steps: { maxItems: 0 }, destinations: { maxItems: 0 } }
+          required: [width]
         - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 } }
           required: [width]
         - properties: { kind: { const: output }, outputId: { enum: [master, cue] }, destinations: { minItems: 1 } }
@@ -3168,6 +3217,14 @@ components:
                 then:
                   properties:
                     settings: { $ref: '#/components/schemas/LaneRecord' }
+        - properties:
+            type: { const: faust }
+            effect: { type: string, minLength: 1 }
+            sourceSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+            profile: { type: string }
+            modulation: { $ref: '#/components/schemas/PresetCreate/properties/effects/items/oneOf/1/properties/modulation' }
+            values: { type: object, additionalProperties: { type: number } }
+          required: [effect, sourceSha256, values, custom]
         - properties:
             type: { const: vst3 }
             pluginWidth: { type: integer, minimum: 1, readOnly: true, description: Nombre de canaux traités par le VST3 ouvert. }
@@ -3341,9 +3398,15 @@ components:
       allOf:
         - if: { required: [probes] }
           then: { required: [template], properties: { template: { const: session } } }
-        - if: { required: [template], properties: { template: { const: vst3 } } }
+        - if: { required: [template], properties: { template: { enum: [vst3, standaloneEffects] } } }
           then: { required: [width, effects] }
           else: { not: { anyOf: [{ required: [width] }, { required: [effects] }] } }
+        - if: { required: [template], properties: { template: { enum: [pairStrips, standaloneCircuit] } } }
+          then: { required: [sourceId] }
+          else: { not: { required: [sourceId] } }
+        - if: { required: [template], properties: { template: { const: standaloneCircuit } } }
+          then: { required: [outputPorts] }
+          else: { not: { required: [outputPorts] } }
       additionalProperties: false
       required: [name]
       properties:
@@ -3351,9 +3414,19 @@ components:
         probes: { $ref: '#/components/schemas/ModelProbes' }
         template:
           type: string
-          enum: [session, fourStereo, pairStrips, vst3, standaloneEffects]
+          enum: [session, fourStereo, pairStrips, vst3, standaloneEffects, vst3Circuit, standaloneCircuit]
           description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle. pairStrips remplace la source sélectionnée dans une copie de session par une tranche DJ par paire, avec Master et Cue. standaloneEffects crée une chaîne avec ports audio et tempo interne, sans session SuperCollider."
-        sourceId: { type: string, minLength: 1, description: "Source à plusieurs paires stéréo pour pairStrips." }
+        sourceId: { type: string, minLength: 1, description: "Source pour pairStrips ou pour le nouveau circuit standalone." }
+        outputPorts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [firstChannel, width]
+            properties:
+              firstChannel: { type: integer, minimum: 1, maximum: 256 }
+              width: { type: integer, minimum: 1, maximum: 256 }
         width: { enum: [1, 2], description: Largeur des bus principaux VST3 ou des ports de la chaîne autonome. }
         effects:
           type: array
@@ -3398,9 +3471,6 @@ components:
                             attackMs: { type: number, exclusiveMinimum: 0 }
                             releaseMs: { type: number, exclusiveMinimum: 0 }
                             depth: { type: number }
-      if: { required: [template], properties: { template: { const: pairStrips } } }
-      then: { required: [sourceId] }
-      else: { not: { required: [sourceId] } }
     PresetSummary:
       type: object
       required: [id, name, createdAt]
@@ -3412,6 +3482,7 @@ components:
         reused: { type: boolean, description: Le modèle de départ existe déjà et son identifiant est réutilisé. }
         withOutputs: { type: boolean, description: "Restaure aussi les destinations physiques Master et Cue." }
         effectsOnly: { type: boolean, description: Chaîne autonome ouvrable dans le studio sans application à la session. }
+        circuit: { type: boolean, description: Circuit sans étages fixes éditable par les routes des couloirs. }
         deliveryTarget: { enum: [standalone, vst3], description: Cible des modèles uniquement. }
     EqBench:
       type: object

@@ -283,8 +283,12 @@
       ~mxFinalizeTrace.(SynthDef(defName, { |bus, keyBus=0|
         var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
         // Si la source de commande suit cette piste, son dernier bloc reste disponible.
-        var key = if(~mxPortable.()) { SoundIn.ar(w) } { InFeedback.ar(keyBus, 1) };
-        var control = Select.ar(keyBus > 0, [linked.(sig, w), key]);
+        // Le contrat stéréo du nouveau circuit est fixé à la fabrication, indépendant du bus principal.
+        var stereoKey = ~mxPortable.() and: { ~mxPortableValues[\sidechainWidth] == 2 };
+        var key = if(~mxPortable.()) {
+          if(stereoKey) { linked.(SoundIn.ar([w, w + 1]), 2) } { SoundIn.ar(w) }
+        } { InFeedback.ar(keyBus, 1) };
+        var control = if(stereoKey) { key } { Select.ar(keyBus > 0, [linked.(sig, w), key]) };
         // graph:begin compressInput
         sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
         // graph:end compressInput
