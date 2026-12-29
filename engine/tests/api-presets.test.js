@@ -2067,3 +2067,84 @@ test('collection : copie stéréo historique et circuit éditable, sans réécri
   assert.equal(mono.status, 201, JSON.stringify(mono.body));
   assert.equal((await create({ name: 'Mono refusé', template: 'circuitCopy', presetId: mono.body.id })).status, 400);
 });
+
+test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, pour les deux cibles', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  assert.equal((await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 })).status, 201);
+  const sourceId = h.engine.session().sources[0].id;
+  for (const template of ['vst3Circuit', 'standaloneCircuit']) {
+    const created = await h.call('POST', '/api/presets', {
+      name: template,
+      template,
+      ...(template === 'standaloneCircuit' && { sourceId, outputPorts: [{ firstChannel: 7, width: 2 }] }),
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const { id } = created.body;
+    const call = (method, suffix, body) => h.call(method, '/api/lanes' + suffix + '?model=' + id, body);
+    const [entry, exit] = (await call('GET', '')).body;
+    const send = (laneId) => ({
+      kind: 'lane',
+      laneId,
+      levelDb: 0,
+      mute: false,
+      channelMap: [
+        { from: 1, to: 1 },
+        { from: 2, to: 2 },
+      ],
+    });
+    const bus = await call('POST', '', { name: 'Effets', width: 2, destinations: [send(exit.id)] });
+    assert.equal(bus.status, 201);
+    assert.equal(
+      (
+        await call('PUT', '/' + entry.id + '/destinations', {
+          revision: entry.revision,
+          destinations: [send(bus.body.id)],
+        })
+      ).status,
+      200,
+    );
+    const effect = await call('POST', '/' + bus.body.id + '/steps', {
+      type: 'effect',
+      selection: 'faust.lowend',
+      revision: 1,
+    });
+    assert.equal(effect.status, 200, JSON.stringify(effect.body));
+    const step = effect.body.lane.steps[0];
+    assert.equal(
+      (
+        await call('PATCH', '/' + bus.body.id + '/steps/' + step.id, {
+          revision: effect.body.lane.revision,
+          values: { mix: 35 },
+        })
+      ).status,
+      200,
+    );
+    const url = '/api/models/' + id;
+    const model = (await h.call('GET', url)).body;
+    const key = model.bricks.flatMap((f) => f.params).find((p) => p.key.endsWith('.mix')).key;
+    const layout = structuredClone(model.proposal);
+    layout.interface ??= {};
+    layout.interface.constants = [key];
+    const draft = { revision: model.revision, layoutRevision: '', layout, icon: '' };
+    const sourceFile = h.presets.fileOf(id);
+    const before = fs.readFileSync(sourceFile);
+    const bad = structuredClone(draft);
+    bad.layout.interface.values = { [key]: 25 };
+    const rejected = await h.call('PUT', url + '/layout', bad);
+    assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
+    assert.equal(model.circuit, true);
+    assert.deepEqual(fs.readFileSync(sourceFile), before);
+    assert.equal((await h.call('GET', url)).body.maquette.layoutRevision, '');
+    const saved = await h.call('PUT', url + '/layout', draft);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const exported = await h.call('POST', url + '/export', {
+      revision: model.revision,
+      layoutRevision: saved.body.layoutRevision,
+    });
+    assert.equal(exported.status, 200, JSON.stringify(exported.body));
+    assert.deepEqual(exported.body.graph, model.portable);
+    assert.deepEqual(exported.body.layout, layout);
+    assert.deepEqual(fs.readFileSync(sourceFile), before);
+  }
+});

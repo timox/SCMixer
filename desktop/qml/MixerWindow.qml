@@ -712,6 +712,7 @@ FenetrePanneaux {
                     id: traitements
                     sourceCommands: win.sourceCommands
                     processingResources: win.processingResources
+                    presetsResource: win.presetsResource
                     objectName: "processing"
                     anchors.fill: parent
                     client: win.client

@@ -46,7 +46,7 @@ signals:
 private:
     void portableState(const QString &phase, const QString &message);
     QVariantMap m_portable;
-    QString m_selected, m_pendingModel;
+    QString m_selected, m_selectedId, m_pendingModel;
     QJsonObject m_pendingModelEvent;
     quint64 m_ticket = 0;
     void setError(const QString &message);

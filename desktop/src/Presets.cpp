@@ -177,7 +177,7 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
 
 void Presets::portableState(const QString &phase, const QString &message)
 {
-    m_portable = {{"phase", phase}, {"message", message}, {"name", m_selected}};
+    m_portable = {{"phase", phase}, {"message", message}, {"name", m_selected}, {"id", m_selectedId}};
     emit portableChanged();
 }
 
@@ -185,6 +185,7 @@ void Presets::dismissPortable()
 {
     ++m_ticket;
     m_portable.clear();
+    m_selectedId.clear();
     m_pendingModel.clear();
     m_pendingModelEvent = {};
     emit portableChanged();
@@ -193,6 +194,7 @@ void Presets::dismissPortable()
 void Presets::preparePortable(const QString &id)
 {
     m_selected.clear();
+    m_selectedId = id;
     m_pendingModel.clear();
     m_pendingModelEvent = {};
     for (auto &entry : std::as_const(m_list)) {
@@ -235,6 +237,15 @@ void Presets::preparePortable(const QString &id)
         }
         if (!graph.isEmpty() && (graph["format"].toString() != "scmixer.graph.v1" || !graph["lanes"].isArray())) {
             portableState("error", tr("Graphe portable incorrect. Vérifiez la version du moteur."));
+            return;
+        }
+        if (obj["circuit"].toBool() && (graph.isEmpty() || graph["lanes"].toArray().size() < 2)) {
+            QStringList problems;
+            for (const auto &problem : obj["problems"].toArray())
+                problems << problem.toString();
+            if (problems.isEmpty())
+                problems << tr("Le circuit doit être raccordé et compilable.");
+            portableState("error", problems.join("\n"));
             return;
         }
         QString description;

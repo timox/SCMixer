@@ -2529,7 +2529,7 @@ components:
           items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$' }
         values:
           type: object
-          description: Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
+          description: Modèles historiques seulement. Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
           propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$' }
           additionalProperties: { type: number }
         sizes:
@@ -2734,6 +2734,7 @@ components:
         revision: { type: string }
         eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
         deliveryTarget: { enum: [standalone, vst3] }
+        circuit: { const: true, description: Circuit éditable. Le Studio ne modifie que sa présentation et ses liaisons ; les valeurs se règlent dans l’éditeur de chaîne. }
         vst3Name: { type: string, description: Suggestion de nom pour la fabrication VST3. }
         graph:
           oneOf:
@@ -2772,6 +2773,19 @@ components:
                       width: { enum: [1, 2] }
                       steps: { type: array, items: { type: object } }
                       destinations: { type: array, maxItems: 0 }
+            - type: object
+              required: [deliveryTarget, sources, lanes]
+              properties:
+                deliveryTarget: { enum: [standalone, vst3] }
+                sources: { type: array, maxItems: 1, items: { type: object } }
+                lanes:
+                  type: array
+                  minItems: 2
+                  contains:
+                    type: object
+                    required: [kind]
+                    properties: { kind: { const: entry } }
+                  items: { $ref: '#/components/schemas/Lane' }
         portableEq:
           type: object
           description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.

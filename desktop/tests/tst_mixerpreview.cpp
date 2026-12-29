@@ -1710,6 +1710,33 @@ private slots:
     }
 
     // The value of a constant is chosen in the maquette: the graph of the model keeps its own.
+    void circuitStudioDoesNotEditFrozenValues()
+    {
+        Window window([](QJsonObject &model) { model["circuit"] = true; });
+        auto *editor = window.editor;
+        auto &document = editor->document;
+        const QString key = "mix.balance";
+        QVERIFY(document.presentationOnly());
+        editor->choose({MaquettePick::Setting, key});
+        QTRY_VERIFY(window.preview->findChild<QPushButton *>("maquette-freeze"));
+        window.preview->findChild<QPushButton *>("maquette-freeze")->click();
+        QVERIFY(document.frozen(key));
+        QVERIFY(!document.setValue(key, 0.5));
+        QVERIFY(document.values().isEmpty());
+        QVERIFY(!window.preview->findChild<QLineEdit *>("maquette-value"));
+        QVERIFY(!window.preview->findChild<QWidget *>("maquette-value-bar"));
+        editor->undo();
+        QVERIFY(!document.frozen(key));
+        QTRY_VERIFY(window.controlOf(key));
+        window.preview->findChild<QPushButton *>("maquette-mode-try")->click();
+        auto *knob = window.controlOf(key);
+        const auto initial = knob->value();
+        knob->setValueNotify(initial + 10);
+        QVERIFY(knob->value() != initial);
+        QVERIFY(!document.dirty());
+        QVERIFY(document.values().isEmpty());
+    }
+
     void frozenValuesAreEdited()
     {
         Window window;

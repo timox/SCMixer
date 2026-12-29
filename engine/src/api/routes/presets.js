@@ -173,6 +173,15 @@ export function registerPresetRoutes(api, engine, presets, github) {
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Modèle VST3 : cette action est réservée aux standalones.');
   }
 
+  function checkPresentation(circuit, layout) {
+    if (circuit && Object.keys(layout.interface?.values ?? {}).length)
+      throw new ApiError(
+        'VALIDATION',
+        codes.VALIDATION,
+        'Les valeurs du circuit se règlent dans l’éditeur de chaîne, pas dans le Studio graphique.',
+      );
+  }
+
   function modelFor(id, standaloneOnly = false) {
     const preset = presets.get(id);
     if (standaloneOnly) assertStandalone(preset);
@@ -181,7 +190,9 @@ export function registerPresetRoutes(api, engine, presets, github) {
     const revision = modelRevision(preset);
     const review = portableReview(preset.content);
     const bricks = review.portable && graphCatalog(review.portable);
+    const circuit = preset.content.lanes.some((lane) => lane.kind === 'entry');
     const stored = layoutFor(preset.id, revision);
+    checkPresentation(circuit, stored.layout);
     // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
     // Un modèle sans maquette enregistrée s'ouvre avec un onglet par couloir.
     const omittedMeasures = [];
@@ -200,6 +211,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         name: preset.name,
         deliveryTarget: preset.content.deliveryTarget === 'vst3' ? 'vst3' : 'standalone',
         ...(preset.content.deliveryTarget === 'vst3' && { vst3Name: suggestedVst3Name(preset.name) }),
+        ...(circuit && { circuit: true }),
         graph: preset.content,
         ...review,
         ...(bricks && { bricks, portableEq: portableEqContract(), proposal, omittedMeasures }),
@@ -221,6 +233,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
       const draft = parse(LayoutSave, req.body, 'Maquette');
       const { preset, saved, model } = modelFor(req.params.id);
       checkLayoutRevision(draft, saved);
+      checkPresentation(model.circuit, draft.layout);
       validatePortableLayout(compiled(model), model.bricks, draft);
       const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
       const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
@@ -244,7 +257,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),
       modelName: model.deliveryTarget === 'vst3' ? checkedVst3Name(request.vst3Name ?? preset.name) : preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
-      graph: graphWithValues(graph, draft.layout.interface?.values),
+      graph: model.circuit ? graph : graphWithValues(graph, draft.layout.interface?.values),
       layout: draft.layout,
       ...(draft.icon && { icon: draft.icon }),
       ...(request.scmixerVersion && { scmixerVersion: request.scmixerVersion }),

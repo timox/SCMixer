@@ -46,11 +46,14 @@ Item {
     property var dspLibrary: null
     property var sourceCommands: null
     property var processingResources: null
+    property var presetsResource: null
     property var client: null
     // Each LaneView instance owns exactly one context, including its in-flight API requests.
     property string circuitId: ""
     property string circuitTarget: ""
     property string circuitName: ""
+    readonly property var studioStatus: presetsResource?.portable?.id === circuitId
+        ? presetsResource.portable : ({})
     property bool switchingContext: false
     signal circuitStudioRequested(string id)
     function openCircuit(id, target, name) {
@@ -174,30 +177,42 @@ Item {
         function onModelReset() { tab.refresh() }
     }
 
-    RowLayout {
+    ColumnLayout {
         id: circuitHeader
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         visible: !!tab.circuitId
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            color: Theme.textStrong
-            elide: Text.ElideRight
-            text: (tab.circuitTarget === "vst3" ? qsTr("Éditeur de chaîne VST3") : qsTr("Éditeur de chaîne Standalone"))
-                + " · " + tab.circuitName
+            Label {
+                Layout.fillWidth: true
+                color: Theme.textStrong
+                elide: Text.ElideRight
+                text: (tab.circuitTarget === "vst3" ? qsTr("Éditeur de chaîne VST3") : qsTr("Éditeur de chaîne Standalone"))
+                    + " · " + tab.circuitName
+            }
+            ActionButton {
+                objectName: "circuit-open-studio"
+                text: tab.studioStatus.phase === "reading" ? qsTr("Vérification…") : qsTr("Studio graphique…")
+                enabled: !!laneLoader.item?.loaded && !laneLoader.item?.pending && !laneLoader.item?.readError
+                    && tab.studioStatus.phase !== "reading"
+                onClicked: tab.circuitStudioRequested(tab.circuitId)
+            }
+            ActionButton {
+                objectName: "circuit-return-session"
+                text: qsTr("Couloirs de la session")
+                enabled: !laneLoader.item?.pending
+                onClicked: tab.showSession()
+            }
         }
-        ActionButton {
-            objectName: "circuit-open-studio"
-            text: qsTr("Studio graphique…")
-            enabled: !!laneLoader.item?.loaded && !laneLoader.item?.pending && !laneLoader.item?.readError
-            onClicked: tab.circuitStudioRequested(tab.circuitId)
-        }
-        ActionButton {
-            objectName: "circuit-return-session"
-            text: qsTr("Couloirs de la session")
-            enabled: !laneLoader.item?.pending
-            onClicked: tab.showSession()
+        Label {
+            objectName: "circuit-studio-error"
+            Layout.fillWidth: true
+            visible: tab.studioStatus.phase === "error"
+            color: Theme.warn
+            wrapMode: Text.Wrap
+            text: tab.studioStatus.message ?? ""
         }
     }
 

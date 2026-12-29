@@ -904,6 +904,39 @@ private slots:
         QVERIFY(presets.portable().isEmpty());
     }
 
+    void circuitStudioRequiresACompiledGraph()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        transport.reply(transport.requests.size() - 1, 200,
+                        R"([{"id":"a","name":"A","deliveryTarget":"vst3","circuit":true}])");
+        QSignalSpy previews(&presets, &Presets::previewRequested);
+        presets.preparePortable("a");
+        QCOMPARE(presets.portable()["id"].toString(), QString("a"));
+        QJsonObject model{{"id", "a"}, {"circuit", true}, {"revision", QString(64, 'a')}};
+        model["columns"] = QJsonArray{};
+        model["maquette"] = QJsonObject{};
+        model["problems"] = QJsonArray{"Sortie non raccordée"};
+        transport.reply(transport.requests.size() - 1, 200, QJsonDocument(model).toJson());
+        QCOMPARE(previews.size(), 0);
+        QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
+        QCOMPARE(presets.portable()["message"].toString(), QString("Sortie non raccordée"));
+        QCOMPARE(presets.portable()["id"].toString(), QString("a"));
+        presets.preparePortable("a");
+        QJsonArray lanes;
+        lanes.append(QJsonObject{{"id", "entry"}, {"kind", "source"}});
+        lanes.append(QJsonObject{{"id", "exit"}, {"kind", "output"}});
+        model["portable"] = QJsonObject{{"format", "scmixer.graph.v1"}, {"lanes", lanes}};
+        model.remove("problems");
+        transport.reply(transport.requests.size() - 1, 200, QJsonDocument(model).toJson());
+        QCOMPARE(previews.size(), 1);
+        QCOMPARE(presets.portable()["phase"].toString(), QString("ready"));
+    }
+
     void identicalMixerReportsExistingModelWithoutRefreshing()
     {
         FakeTransport transport;
