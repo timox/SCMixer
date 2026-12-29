@@ -810,12 +810,12 @@
       file: file !? { (path: file[\path], buffer: cue[\buffer]) },
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
-    ~mxSources[id] = source;
     ~mxSync.(server);
     if(old.notNil) {
       if(old[\viz].notNil) { ~mxVizAttach.(source, old.removeAt(\viz)) };
       ~mxScheduleFree.(old);
     };
+    ~mxSources[id] = source;
   } { |error|
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
     if(group.notNil) { group.free };
@@ -838,14 +838,10 @@
   ~mxCreateSource.(id, meterId, inputChannels, width, proc, nil, sides, file)
 };
 
-// Déplacement ou remplacement d'une source existante (PATCH de largeur ou de canaux) : les SynthDefs de la largeur sont
-// construits d'abord (~mxEnsureWidth, avec attente), puis un seul bundle fait descendre l'ancienne chaîne et monter la nouvelle.
+// Déplacement ou remplacement : la création commune valide le routage et réserve l'identifiant
+// avant de construire les SynthDefs. Un seul bundle fait ensuite descendre l'ancienne chaîne et monter la nouvelle.
 ~mxReplaceSource = { |id, meterId, inputChannels, width, proc, sides, file|
-  var old = ~mxSource.(id);
-  ~mxEnsureWidth.(width);
-  // L'attente ci-dessus a pu laisser passer une autre commande : l'ancienne chaîne doit être toujours la source de l'id.
-  if(~mxSources[id] !== old) { Error("Source modifiée pendant la construction : " ++ id).throw };
-  ~mxCreateSource.(id, meterId, inputChannels, width, proc, old, sides, file)
+  ~mxCreateSource.(id, meterId, inputChannels, width, proc, ~mxSource.(id), sides, file)
 };
 
 // Libération différée du groupe et du bus d'une source dont le fondu de sortie est lancé.

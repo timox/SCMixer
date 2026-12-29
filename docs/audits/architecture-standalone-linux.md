@@ -834,3 +834,58 @@ Aucune mesure de durée CPU ou de callback, aucun changement de catalogue,
 moteur Faust, wrapper SDK ni fabrication VST3.
 Les déplacements et le retrait concurrent des instances restent
 des sujets distincts de ce lot.
+
+### ARC — remplacement de source : refuser le routage avant la compilation (29 décembre 2026)
+
+[PR #353](https://github.com/timox/SCMixer/pull/353) fusionnée
+`636259af383f9c0e7fdd9bf3e4d086c3dfaffb7a`, arbre identique au merge testé
+`e279a6396c4258bf025f69a096a3d60767d477ae`, CI 52498791481 tentative 2 et
+52498791356 : neuf checks applicables réussis, revue propre, aucun fil.
+La première tentative échouait seulement au téléchargement par nom de
+l'artefact immédiatement après publication ; relance ciblée du job
+concerné, téléchargement et vérification Windows du manifeste réussis.
+Aucun changement de code/de workflow pour cette relance.
+
+Sur cette base, `~mxReplaceSource` appelle `~mxEnsureWidth` avant les
+préconditions de `~mxCreateSource`. Une largeur nouvelle, avec entrées
+hors de la capacité déclarée, construit et confirme toute sa banque
+avant de refuser la commande. Une attente de cette préconstruction
+laisse aussi l'identité de la source accessible à d'autres commandes
+alors que la transaction de remplacement est en cours.
+
+Un seul chemin : `~mxSource` résout l'identité courante, puis la création
+commune valide les canaux et l'affectation, réserve l'identité avant
+`~mxEnsureWidth` et conserve sa transaction de libération/restauration
+existante. Aucun changement de SynthDef, de fondu ou de bundle de
+bascule. Aucun nouvel état, aucune répétition de commande.
+
+Vrai sclang 3.13 (classes officielles), frontière de synchronisation et
+confirmation scsynth simulée, avant/après sur les mêmes scripts : source
+existante, largeur 10, canaux 250 à 259 pour une capacité 256. Cause
+identique, ancienne source identique. 18 nouvelles SynthDefs, 1 sync,
+18 confirmations avant ; **0, 0, 0** après. Temps d'une exécution isolée
+0,7645 s → 0,000165 s sur le runner local, à frontière serveur simulée
+(ce n'est ni une mesure matérielle ni un gain CPU du traitement DSP).
+Remplacement avec routage valide et refus simulé de la première sync :
+1 sync avant/après, réservation absente avant et active après, autre
+accès à l'identité refusé pendant la réservation, cause et ancienne
+source conservées. Pas de modification de la chaîne réellement jouée.
+
+La même réservation doit rester en place jusqu'à la confirmation finale.
+Avec une largeur déjà connue et les vrais objets sclang Server/Bus/Synth
+(sans serveur audio ; seule la frontière de réponse est simulée), le
+refus de l'unique sync finale expose auparavant prématurément la nouvelle
+source. Après déplacement de la publication derrière cette attente, le
+même refus laisse l'identité réservée pendant l'attente, rend l'accès
+concurrent impossible, puis restaure le même objet et les mêmes IDs.
+Un sync dans les deux cas, aucun changement de bundle ou de DSP.
+
+Le test de graphe live existant couvre déjà les changements de largeur
+et les fondus ; il est étendu au routage invalide et aux refus des deux attentes. Syntaxe compilée
+avec sclang 3.13. La suite live locale n'a pas été exécutée : JACK dummy
+refusé à la création du socket serveur (`Operation not permitted`).
+Qualification scsynth réelle requise en CI. Le registre de largeur et
+la construction des 18 définitions pour une largeur valide, ainsi que
+les confirmations par nœuds de test, restent un sujet distinct à traiter
+avec les vrais nœuds candidats de la création et des insertions ; aucun
+changement de ce contrat dans ce lot.
