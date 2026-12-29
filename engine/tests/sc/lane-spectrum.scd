@@ -198,6 +198,21 @@ server.waitForBoot({
     received.clear;
     0.3.wait;
     check.(received.isEmpty and: { ~mxLaneSpectrumTargets.isEmpty }, "messages après l'arrêt");
+    // Un refus de chargement arrête l'analyse. L'ouverture/retrait d'un insert
+    // (refresh) ne doit pas rejouer la demande refusée, même si le serveur est de nouveau prêt.
+    {
+      var confirm = ~mxSynthDefLoaded, confirmations = 0;
+      ~mxSynthDefLoaded = { |s, defName, timeout|
+        confirmations = confirmations + 1;
+        if(confirmations == 1) { false } { confirm.(s, defName, timeout) };
+      };
+      protect {
+        reply = ~mxLaneSpectrumSet.([["refused","source","src-1",nil,0,1]],bands,15);
+        check.(reply.beginsWith("failed|"), "refus de chargement attendu : " ++ reply);
+        ~mxLaneSpectrumRefresh.();
+      } { ~mxSynthDefLoaded = confirm };
+      check.(confirmations == 1 and: { ~mxLaneSpectrumTargets.isEmpty }, "demande refusée rejouée");
+    }.value;
     finish.("MX-TEST-OK");
   } { |error|
     finish.("MX-TEST-FAIL " ++ error.errorString);

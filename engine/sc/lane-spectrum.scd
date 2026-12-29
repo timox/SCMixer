@@ -196,6 +196,8 @@
     ~mxLaneSpectrumTargets = targets;
     "ok|" ++ skipped.join(",")
   } { |error|
+    // Le moteur retire les demandes refusées ; une mutation du graphe ne doit pas les rejouer.
+    ~mxLaneSpectrumLast = nil;
     server.listSendBundle(nil, (~mxLaneSpectrumSynths.values.asArray ++ kept.values.asArray).collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg));
     ~mxLaneSpectrumSynths = Dictionary.new;
     ~mxLaneSpectrumTargets = Dictionary.new;
