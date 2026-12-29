@@ -160,7 +160,6 @@ s.waitForBoot({
                     "signal huit canaux " ++ label);
                 ("MX-VST-EIGHT " ++ label ++ " " ++ values).postln;
             };
-            ~mxMatrixSendDef.add;
             SynthDef(\vstLabEightDry, { |bus| Out.ar(bus, DC.ar(channels)) }).add;
             SynthDef(\vstLabEightTap, { |bus|
                 SendReply.kr(Impulse.kr(20), '/vstLabEight', A2K.kr(In.ar(bus,8)));
