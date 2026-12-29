@@ -141,7 +141,7 @@ public:
             double beat;
             if(auto refusal=fileBeat(beat)){fail(refusal);silence(count,output);return {};}
             scheduledBeat=quantizedLaunchBeat(state,beat,transition);
-            startRequest=transition;launchArmed=true;launchRefusal=nullptr;
+            startRequest=transition;launchArmed=true;actualPlaying=false;launchRefusal=nullptr;
         }
         const double trackBpm=*(source.hasObservation() ? tempo : manualTempo);
         if(!std::isfinite(trackBpm) || trackBpm<20 || trackBpm>999) {
@@ -149,7 +149,13 @@ public:
         }
         source.setPlaybackRate(synchronized ? (bpm+nudge)/trackBpm : 1.);
         if(synchronized) {
-        if(requested && launchArmed)transition=std::max(transition,state.timeAtBeat(scheduledBeat,timox_link::quantum));
+        if(requested && launchArmed) {
+            transition=std::max(transition,state.timeAtBeat(scheduledBeat,timox_link::quantum));
+            if(!actualPlaying && transition<start) {
+                launchArmed=false;
+                launchRefusal="Lancement refusé : échéance Link antérieure au bloc de rendu ; relancer explicitement";
+            }
+        }
         auto render=[&](int offset,int frames,bool playing) {
             if(!frames)return;
             *this->playing=playing ? 1.f : 0.f;

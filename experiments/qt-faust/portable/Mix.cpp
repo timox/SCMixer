@@ -206,6 +206,7 @@ struct Window : PortableWindow
 
             },
             options);
+        surface->setParent(this);
 #if SCMIXER_LINK_FILES
         for(auto *widget:surface->findChildren<QWidget*>())
             if(auto *player=dynamic_cast<LinkPlayer*>(widget))player->beatGrid->setReference(hexJson(filePlayerSheetHex).object());
@@ -575,6 +576,19 @@ static bool testLinkFile(Window &w, Audio &audio)
             if(key.endsWith(":gridOffset")){if(knob->value()!=.125)return false;++refreshed;}
         }
         if(refreshed!=2)return false;
+        Mixer::Options fixed;
+        fixed.graph=hexJson(graphJsonHex).object();fixed.layout=hexJson(layoutJsonHex).object();
+        auto interfaceSpec=fixed.layout["interface"].toObject();auto constants=interfaceSpec["constants"].toArray();
+        constants.append("fileLink.gridBpm");interfaceSpec["constants"]=constants;fixed.layout["interface"]=interfaceSpec;
+        fixed.bind=[&d](const QString &key)->std::atomic<float>* {const int index=valueIndex(key);return index<0 ? nullptr : &d.data.values.at(index);};
+        auto fixedSurface=std::make_unique<Mixer::Surface>([]{},fixed);
+        const auto bpmIndex=valueIndex(bpmControl->property("mixerKey").toString());
+        const QJsonObject incompatible{{player->property("fileLaneId").toString(),QJsonObject{{"gridBpm",d.data.values[bpmIndex]==120 ? 121 : 120},{"gridOffset",.125}}}};
+        bool refused=false;
+        try {
+            Mixer::FaustFiles invalid(*fixedSurface,d.data,w.worker,[]{return false;},nullptr,fixed.graph,incompatible,[](const QJsonObject&){});
+        } catch(const std::runtime_error &error) {refused=QString::fromUtf8(error.what()).contains("paramètres fixés");}
+        if(!refused)return false;
     }
     std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and bidirectional grid observations passed");
     return true;
@@ -923,19 +937,27 @@ int main(int argc, char **argv)
     }
     auto preparation=reinterpret_cast<FilePreparationFactory>(lib.resolve("createFilePreparation"));
     if (!preparation) {journal(lib.errorString());return 1;}
-    Window w(factory, preparation, variant);
-    w.show();
-    if (check)
-        return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
-    if(app.arguments().contains("--beat-grid")) {
-        LinkPlayer *player=nullptr;
-        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
-            if(player){QMessageBox::critical(&w,"Link player","Le lancement commun exige un seul lecteur Link dans le modèle.");return 38;}
-            player=linked;
+    try {
+        Window w(factory, preparation, variant);
+        w.show();
+        if (check)
+            return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
+        if(app.arguments().contains("--beat-grid")) {
+            LinkPlayer *player=nullptr;
+            for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+                if(player){QMessageBox::critical(&w,"Link player","Le lancement commun exige un seul lecteur Link dans le modèle.");return 38;}
+                player=linked;
+            }
+            if(!player){QMessageBox::critical(&w,"Link player","Ce modèle ne contient aucun lecteur Link.");return 38;}
+            player->findChild<QPushButton*>("file-beat-editor")->click();
         }
-        if(!player){QMessageBox::critical(&w,"Link player","Ce modèle ne contient aucun lecteur Link.");return 38;}
-        player->findChild<QPushButton*>("file-beat-editor")->click();
+        return app.exec();
+    } catch(const std::exception &failure) {
+        const auto error=QString::fromUtf8(failure.what())+"\n"+Window::choices("fichiers");
+        journal("Démarrage refusé · "+error);
+        std::fprintf(stderr,"Démarrage refusé : %s\n",qPrintable(error));
+        if(!check)QMessageBox::critical(nullptr,"Lecteur — démarrage refusé",error);
+        return 42;
     }
-    return app.exec();
 }
 

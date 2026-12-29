@@ -160,7 +160,7 @@ public:
                FilePreparationFactory preparation,const QJsonObject &model,const QJsonObject &kept,
                std::function<void(const QJsonObject&)> persist)
         : surface(view),data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
-        loader.moveToThread(&thread);thread.start();
+        loader.moveToThread(&thread);
         for (auto *child:surface.findChildren<QWidget*>()) {
             auto *widget=dynamic_cast<FilePlayer*>(child);
             if (!widget) continue;
@@ -256,6 +256,7 @@ public:
             }
         };
 #endif
+        thread.start();
     }
     void shutdown() {thread.quit();thread.wait();}
     ~FaustFiles() override {shutdown();}

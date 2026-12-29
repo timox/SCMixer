@@ -2,6 +2,21 @@
 
 ## Corrections de revue du 29 décembre 2026
 
+La revue suivante traite deux refus terminaux. Le loader de `FaustFiles` n'est
+démarré qu'après validation de toutes les entrées enregistrées. Une exception
+de démarrage libère ainsi les ressources engagées ; `main` journalise et affiche
+la cause avec le chemin du fichier de calage, puis termine avec le code 42.
+Aucun calage par défaut ni effacement du fichier enregistré n'est substitué.
+Le test du paquet construit un modèle à BPM fixé et vérifie le refus d'un
+calage enregistré incompatible sans destruction d'un QThread actif.
+
+`LinkFilePlayer::process` refuse un lancement dont l'échéance calculée par le
+SDK est antérieure au bloc de rendu avant le premier échantillon joué. Le
+lecteur reste en pause, signale le refus et exige une nouvelle commande explicite,
+sans avancer le fichier pour masquer le retard ni décaler automatiquement le
+départ au beat suivant. Le banc compilé couvre ce refus, l'absence de rejeu et
+la nouvelle demande explicite ; les références SDK restent celles ci-dessous.
+
 La seconde revue ajoute l'observation inverse : `Surface::valuesEdited` transmet
 les changements de BPM, premier beat et gel à l'éditeur déjà ouvert. Sans
 brouillon, celui-ci suit les valeurs acceptées ; avec un brouillon, l'application

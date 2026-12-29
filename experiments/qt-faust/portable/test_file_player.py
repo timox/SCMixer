@@ -393,13 +393,29 @@ int main() {
     double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
     check(!client.error() && observation.playing && ongoingEnergy>1e-8 && linkSource.audiblePosition()>beforeRefusalRender,
           "refused control leaves active file rendering and publication running");
+    const auto pauseAt=continuedAt+timox_link::Time(5334);
+    client.requestTransport(false);client.process(256,result,pauseAt);
+    auto missed=session.captureAudioSessionState();
+    missed.setIsPlaying(true,pauseAt+timox_link::Time(5000));
+    const double missedBeat=(linkSource.audiblePosition()-*grid.getParamZone("gridOrigin"))*(*grid.getParamZone("gridTempo"))/60.;
+    const auto missedDeadline=missed.timeAtBeat(LinkFilePlayer::quantizedLaunchBeat(missed,missedBeat,missed.timeForIsPlaying()),4);
+    session.commitAudioSessionState(missed);
+    const auto lateAt=std::max(pauseAt+timox_link::Time(25000),missedDeadline+timox_link::Time(25000));
+    const double heldHead=linkSource.audiblePosition();
+    observation=client.process(256,result,lateAt);
+    check(client.launchError() && !client.error() && !observation.playing && !observation.waiting && linkSource.audiblePosition()==heldHead,"expired quantized start is refused instead of launching the unchanged head off-grid");
+    client.process(256,result,lateAt+timox_link::Time(5334));
+    check(client.launchError() && linkSource.audiblePosition()==heldHead,"expired start is not automatically replayed");
+    client.requestTransport(true);
+    observation=client.process(256,result,lateAt+timox_link::Time(10668));
+    check(!client.launchError() && observation.playing,"a new explicit transport request may start after a refused deadline");
     std::vector<float> incompatible(128,.1f);
     std::unique_ptr<Soundfile> wrongType(createSoundfileFromParts<float>({{{incompatible.data(),incompatible.data()},128,sampleRate}}));
     linkSource.bindResource(wrongType.get());
-    client.process(256,result,continuedAt+timox_link::Time(5334));
+    client.process(256,result,lateAt+timox_link::Time(16002));
     check(client.error() && left[255]==0,"incompatible source remains a terminal render fault");
     linkSource.bindResource(music.get());
-    client.process(256,result,continuedAt+timox_link::Time(10668));
+    client.process(256,result,lateAt+timox_link::Time(21336));
     check(client.error() && left[255]==0,"valid source alone must not retry an aborted render operation");
     std::puts("Link SDK: independent default, explicit sync, quantized grid launch, future transport and shared Send PASS");
 #endif
