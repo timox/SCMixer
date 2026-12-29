@@ -281,41 +281,53 @@
 // dsp:end mx_output_limiter
 
 // SynthDefs de sortie : la base fixe et un insert par variante de compresseur.
-~mxBuildOutputDefs = { |faust|
-  var defs = [
-    ~mxOutputReaderDef,
-    ~mxOutputLimiterDef,
-    // dsp:begin mx_output_compander
-    ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      Compander.ar(sig, sig, threshold.dbamp, below, above, attack / 1000, release / 1000, mul, add)
-      // formula:end
-    }),
-    // dsp:end mx_output_compander
+~mxOutputDefFactories = { |faust|
+  var factories = [
+    [\mx_output_reader, { ~mxOutputReaderDef }],
+    [\mx_output_limiter, { ~mxOutputLimiterDef }],
+    [\mx_output_compander, {
+      // dsp:begin mx_output_compander
+      ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        Compander.ar(sig, sig, threshold.dbamp, below, above, attack / 1000, release / 1000, mul, add)
+        // formula:end
+      })
+      // dsp:end mx_output_compander
+    }],
     // Équivalent de CompanderD.ar (Compander.sc : DelayN.ar(in, clampTime, clampTime) en entrée de traitement,
     // signal direct en contrôle) mais avec un maxdelaytime fixe (~mxCompanderDMaxDelay) : une attaque
     // modifiée après la création du Synth reste valide.
-    // dsp:begin mx_output_companderD
-    ~mxOutputCompressorDef.(\mx_output_companderD, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      Compander.ar(DelayN.ar(sig, ~mxCompanderDMaxDelay, (attack / 1000).min(~mxCompanderDMaxDelay)), sig,
-        threshold.dbamp, below, above, attack / 1000, release / 1000).madd(mul, add)
-      // formula:end
-    })
-    // dsp:end mx_output_companderD
+    [\mx_output_companderD, {
+      // dsp:begin mx_output_companderD
+      ~mxOutputCompressorDef.(\mx_output_companderD, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        Compander.ar(DelayN.ar(sig, ~mxCompanderDMaxDelay, (attack / 1000).min(~mxCompanderDMaxDelay)), sig,
+          threshold.dbamp, below, above, attack / 1000, release / 1000).madd(mul, add)
+        // formula:end
+      })
+      // dsp:end mx_output_companderD
+    }]
   ];
   if(faust) {
-    defs = defs ++ [
-    // dsp:begin mx_output_faustRMS
-    ~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
-      // formula:begin
-      \MixetteFaustRMS.asClass.ar(sig[0], sig[1], threshold, below, above, attack, release) * mul + add
-      // formula:end
-    })
-    // dsp:end mx_output_faustRMS
-    ];
+    factories = factories ++ [[\mx_output_faustRMS, {
+      // dsp:begin mx_output_faustRMS
+      ~mxOutputCompressorDef.(\mx_output_faustRMS, { |sig, threshold, below, above, attack, release, mul, add|
+        // formula:begin
+        \MixetteFaustRMS.asClass.ar(sig[0], sig[1], threshold, below, above, attack, release) * mul + add
+        // formula:end
+      })
+      // dsp:end mx_output_faustRMS
+    }]];
   };
-  defs ++ ~mxOutputChainStages.collect { |stage| ~mxOutputDef.(~mxOutputStageDefs[stage], stage) }
+  factories ++ ~mxOutputChainStages.collect { |stage|
+    [~mxOutputStageDefs[stage], { ~mxOutputDef.(~mxOutputStageDefs[stage], stage) }]
+  }
+};
+
+~mxBuildOutputDefs = { |faust| ~mxOutputDefFactories.(faust).collect { |entry| entry[1].value } };
+
+~mxOutputFactoriesFor = { |faust, names|
+  ~mxFactoriesFor.(~mxOutputDefFactories.(faust), names, "de sortie")
 };
 
 // Écrivain matériel unique ; la chaîne de traitement est calculée sur son bus fixe avant lui.
