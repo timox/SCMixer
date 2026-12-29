@@ -214,8 +214,7 @@ pas un rendu audio long.
 Le même exécutable C++ généré par Faust 2.95.5, compilé g++14.2 -O2
 -ffp-contract=off (SHA256
 `fe6908e6968ba51f50c089705fe0f5404cf398f79ee34d8ad2b569f7201355b6`
-pour la version précédant la correction d'horloge ; le résultat définitif est
-identifié par ses empreintes de sources et de sorties ci-dessous), est initialisé
+pour le candidat final avec correction d'horloge), est initialisé
 aux trois taux pour le banc Direct. Les huit références 44,1/96 kHz sont
 réutilisées ; quatre nouvelles comparaisons 48 kHz avec le même banc et le
 Faust actuel confirment l'absence de changement.
@@ -241,7 +240,7 @@ Le résultat amont 25 voies a pour SHA256
 ### Coût et limites
 
 Même outil Faust officiel measure_dsp_real<float> (taux de banc 48000),
-g++14.2 -O3 -ffp-contract=off, CPU logique 2, blocs 64, 50 000 blocs
+g++14.2 -O3 -ffp-contract=off, AMD EPYC 9V74, CPU logique 2, blocs 64, 50 000 blocs
 d'échauffement puis 50 000 mesurés, trois passages en ordre alterné,
 signal synthétique du banc. Médianes des trois médianes, en µs/bloc
 DSP isolé (fixe / contrôle aléatoire) et taille de la classe compilée :
