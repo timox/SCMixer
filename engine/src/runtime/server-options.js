@@ -111,11 +111,11 @@ export function serverNeeds({
   const wireBufs = wireBufsNeeded(maxSourceWidth);
   const nodes = NODES_PER_SOURCE * sources + ENGINE_NODES;
   const wireBufBytes = pow2ceil(wireBufs * WIRE_MARGIN) * BLOCK_SIZE * 4;
-  // ~mxSynthDefLoaded instancie brièvement chaque def de la largeur construite (la plus lourde : pitch, avec ses
-  // tampons) pendant que les sources existantes vivent : un pic transitoire d'une def de largeur maximale.
-  const probeBytes = maxSourceWidth * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL);
+  // Réserve transitoire existante (étage pitch de largeur maximale et ses tampons).
+  // Le chargement sélectif ne change pas ce dimensionnement.
+  const transientBytes = maxSourceWidth * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL);
   const memoryBytes =
-    probeBytes +
+    transientBytes +
     channels * (pitchBytesPerChannel(sampleRate) + SYNTH_BYTES_PER_CHANNEL) +
     sources * SYNTH_BYTES_PER_SOURCE +
     outputBytes(sampleRate) +

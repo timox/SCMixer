@@ -213,10 +213,6 @@ server.waitForBoot({
       check.(defs == step[\defs], "Master, étape " ++ i ++ " : " ++ defs ++ " au lieu de " ++ step[\defs]);
     };
 
-    // Construction des SynthDefs par largeur, sans reconstruction.
-    check.([1, 2, 5].collect { |w| ~mxEnsureWidth.(w) } == [true, true, true], "~mxEnsureWidth ne construit pas");
-    check.([1, 2, 5].collect { |w| ~mxEnsureWidth.(w) } == [false, false, false], "~mxEnsureWidth reconstruit");
-
     ~mxAddSource.("src-1", 1, 1, 1, defaultProc.());
     ~mxAddSource.("src-2", 2, 2, 2, defaultProc.());
     ~mxAddSource.("src-3", 3, 4, 5, defaultProc.());
@@ -358,7 +354,7 @@ server.waitForBoot({
     // Même paire non symétrique aux deux bouts d’une source huit canaux, sans entrée ni sortie matérielle.
     {
       var group, input, main, cue, meters, tone, second, mixer, first, last, spatial;
-      ~mxEnsureWidth.(8);
+      ~mxLoadDefs.(~mxSourceFactoriesFor.(8, [\mix]));
       SynthDef(\mx_test_stereo_pair, { |bus, offset| Out.ar(bus + offset, DC.ar([0.1, 0.2])) }).add;
       SynthDef(\mx_test_read_mix, { |main, cue, bus|
         Out.kr(bus, A2K.kr(In.ar(main, 2) ++ In.ar(cue, 2)))
@@ -402,11 +398,22 @@ server.waitForBoot({
     }.value;
     {
       // Plan de couloir : opérations calculées par le moteur, appliquées par ~mxSourceApply.
-      ~mxAddSource.("src-7", 7, 1, 2, ~mxFixture[\opsProc]);
+      var names = [\mx_in_6, \mx_inputGain_6, \mx_mix_6], descs, loaded;
+      // Largeur encore inutilisée : le vrai couloir vide ne charge que ses trois SynthDefs.
+      ~mxAddSource.("src-7", 7, 1, 6, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 6, [\in, \inputGain, \mix]);
+      loaded = ~mxSourceDefFactories.(6).collect(_.first).select { |name| SynthDescLib.global.at(name).notNil };
+      check.(loaded.asSet == names.asSet, "définitions inutilisées chargées : " ++ loaded);
+      descs = names.collect { |name| SynthDescLib.global.at(name) };
+      ~mxReplaceSource.("src-7", 7, 7, 6, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 6, [\in, \inputGain, \mix]);
+      check.(names.collect { |name| SynthDescLib.global.at(name) }.every { |desc,i| desc === descs[i] },
+        "reconstruction des définitions d'une source vide");
+      // Les étapes du plan sont donc réellement chargées au premier usage.
       ~mxFixture[\sourceOps].do { |step, i|
         var before = ~mxNodeIds.("src-7");
         step[\code].value;
-        expectChain.("src-7", 2, step[\defs]);
+        expectChain.("src-7", 6, step[\defs]);
         if(step[\stable]) {
           check.(before.asSet == ~mxNodeIds.("src-7").asSet, "déplacement par le plan sans recréation de nœud (étape " ++ i ++ ")");
         };
@@ -574,7 +581,6 @@ server.waitForBoot({
     // Review Focus 5 : changer la largeur de src-2 laisse src-1 et src-3 intacts.
     ids1 = ~mxNodeIds.("src-1");
     ids3 = ~mxNodeIds.("src-3");
-    check.(~mxEnsureWidth.(3), "~mxEnsureWidth(3) ne construit pas");
     ~mxRemoveSource.("src-2");
     ~mxAddSource.("src-2", 2, 2, 1, defaultProc.());
     server.sync;

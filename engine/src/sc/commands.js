@@ -263,15 +263,10 @@ export function sourceFileRestartCode(source) {
   return `~mxSourceFileRestart.(${sourceId(source.id)}, (playing: ${source.file.playing ? 1 : 0}, loop: ${source.file.loop ? 1 : 0}))`;
 }
 
-/** Remplacement d'une source existante (déplacement) : construction de la largeur puis fondu enchaîné en un seul bundle. */
+/** Remplacement d'une source existante (déplacement) : préparation des nœuds candidats puis fondu enchaîné en un seul bundle. */
 export function replaceSourceCode(source, meterId) {
   if (!Number.isInteger(meterId) || meterId < 0) throw new Error(`meterId invalide : ${meterId}`);
   return `~mxReplaceSource.(${sourceId(source.id)}, ${meterId}, [${inputChannels(source).map(number).join(', ')}], ${number(source.width)}, ${processingEventCode(source.processing)}, [${mixSides(source)}]${sourceFileCode(source)})`;
-}
-
-export function ensureWidthCode(width) {
-  if (!Number.isInteger(width) || width < 1 || width > 256) throw new Error(`Largeur invalide : ${width}`);
-  return `~mxEnsureWidth.(${width})`;
 }
 
 export function removeSourceCode(id) {

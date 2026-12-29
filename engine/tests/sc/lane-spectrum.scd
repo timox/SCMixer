@@ -169,7 +169,6 @@ server.waitForBoot({
 
     // Mesures avant et après un filtre de répartition, y compris les bandes sans traitement.
     tone.set(\test,0,\offset,0);
-    ~mxBuiltWidths = Set[2]; // la source est le doubleur du test, aucun étage fixe à construire.
     ~mxSources["src-1"][\nodes] = (input:route,mix:Synth.tail(group,\mxLaneSpectrumSinkTest,[\bus,bus.index]));
     ~mxLaneInstall.("source","src-1",(busCount:2,blocks:[(anchors:["mix"],ops:[
       (kind:"laneSplit",id:"split",bus:0,low:1,high:2,hz:300),

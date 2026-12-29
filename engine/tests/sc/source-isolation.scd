@@ -118,7 +118,6 @@ server.waitForBoot({
     ~mxSidechain.("src-1",nil);
     measure.(0.4 * (4 ** -0.75));
     group.freeAll;
-    ~mxBuiltWidths = Set[2];
     Synth.tail(group,\mxDcTest,[\bus,bus]);
     mix = Synth.tail(group,\mxDcProbe,[\bus,bus]);
     ~mxSources["src-1"] = (group:group,width:2,bus:bus,nodes:(mix:mix));

@@ -6,7 +6,7 @@
  * MixetteFaustRMS existe (includePaths du lanceur de test) mais scsynth ne peut pas charger le
  * plug-in .scx. ~mxInit doit alors signaler FaustRMS indisponible (sonde côté serveur), alors qu'un
  * test de simple présence de la classe répondrait vrai.
- * Vérifie aussi qu'un échec de /d_recv côté serveur n'est pas pris pour une largeur construite.
+ * Vérifie aussi qu'un échec de /d_recv côté serveur empêche de publier la vraie source candidate.
  * Verdict : "MX-TEST-OK" ou "MX-TEST-FAIL <raison>", puis 0.exit.
  */
 (
@@ -41,7 +41,7 @@ server.waitForBoot({
     var raised;
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     check.(\MixetteFaustRMS.asClass.notNil, "la classe MixetteFaustRMS devrait exister (includePaths)");
-    ~mxInit.(server, 0);
+    ~mxInit.(server, 3); // entrées logiques, sans matériel pour ce test de création
     check.(~mxModels[\FaustRMS] == false, "FaustRMS déclaré disponible alors que scsynth n'a pas chargé le plug-in : " ++ ~mxModels);
     check.(~mxModels[\Compander] == true and: { ~mxModels[\CompanderD] == true }, "modèles standard " ++ ~mxModels);
     check.(~mxCompressorDefs[\FaustRMS].notNil, "table des défs");
@@ -54,14 +54,32 @@ server.waitForBoot({
     check.(~mxOutputs[\master][\nodes][\compressor].isNil, "compresseur indisponible présent dans le graphe");
     check.(raised, "insertion de FaustRMS indisponible acceptée");
 
-    // Échec de /d_recv côté serveur (UGen absent) : ~mxEnsureWidth lève et ne marque pas la largeur.
-    ~mxBuildSourceDefs = { |w|
-      [SynthDef(~mxDefName.(\in, w), { Out.ar(0, \MixetteFaustRMS.asClass.ar(DC.ar(0), DC.ar(0), -20, 1, 0.25, 10, 100)) })]
-    };
-    raised = false;
-    try { ~mxEnsureWidth.(3) } { |error| raised = error.errorString.find("Échec serveur").notNil };
-    check.(raised, "~mxEnsureWidth n'a pas signalé l'échec du serveur");
-    check.(~mxBuiltWidths.includes(3).not, "largeur marquée construite malgré l'échec");
+    // Un /d_recv avec UGen absent échoue : le vrai groupe candidat ne contient pas la chaîne attendue.
+    {
+      var originalFactories = ~mxSourceDefFactories;
+      var proc = (input: (), mix: (), eq: (inserted: 0), hp: (inserted: 0, model: \BHiPass),
+        lp: (inserted: 0, model: \BLowPass), bandCompressor: (inserted: 0), smoothing: (inserted: 0),
+        inputCompressor: (inserted: 0), pitch: (inserted: 0, windowSize: 0.2));
+      var groups = ~mxQueryStageGroup.(~mxSourcesGroup, nil, false), name = ~mxDefName.(\in, 3);
+      protect {
+        ~mxSourceDefFactories = { |width|
+          originalFactories.(width).collect { |entry|
+            if(entry[0] == name) {
+              [name, { SynthDef(name, { |bus| Out.ar(bus, \MixetteFaustRMS.asClass.ar(DC.ar(0), DC.ar(0), -20, 1, 0.25, 10, 100)) }) }]
+            } { entry }
+          }
+        };
+        raised = false;
+        try { ~mxAddSource.("missing-ugen", 1, 1, 3, proc) } { |error|
+          raised = error.errorString.find("Chaîne de source non confirmée").notNil
+        };
+      } { ~mxSourceDefFactories = originalFactories };
+      check.(raised, "échec du vrai nœud non signalé");
+      check.(~mxSources["missing-ugen"].isNil, "source publiée malgré le refus du serveur");
+      check.(~mxSourceDefFactories.(3).every { |entry| SynthDescLib.global.at(entry[0]).isNil },
+        "définition non confirmée conservée dans la bibliothèque");
+      check.(~mxQueryStageGroup.(~mxSourcesGroup, nil, false) == groups, "groupe candidat orphelin");
+    }.value;
 
     // Délai de vérification : obligatoire, et une absence de réponse du serveur est une erreur explicite
     // (serveur fantôme jamais démarré : aucun /n_info ni /fail ne revient).

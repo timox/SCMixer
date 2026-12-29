@@ -147,7 +147,7 @@
   })
 };
 // dsp:end mxLaneFile
-// Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name) ; échoue si le fichier est illisible.
+// Ouvre le fichier et prépare son tampon de lecture. Renvoie (buffer, name, channels, added) ; échoue si le fichier est illisible.
 ~mxLaneFileCue = { |path, width|
   var server = ~mxServer, file = SoundFile.openRead(path), channels, name, added, buffer;
   if(file.isNil) { Error("Fichier audio illisible (WAV, AIFF ou FLAC attendu) : " ++ path).throw };
@@ -155,15 +155,16 @@
   if(channels < 1) { Error("Fichier audio sans canal : " ++ path).throw };
   name = ~mxDefName.(("laneFile" ++ channels).asSymbol, width);
   added = ~mxLoadDefs.([[name, { ~mxLaneFileDef.(width, channels) }]]);
-  // La création d'une source fichier ne relit pas son nœud : confirmer la première définition seulement.
-  if(added.notEmpty) {
-    try {
-      if(~mxSynthDefLoaded.(server,name,~mxSynthDefTimeout).not) { Error("Lecteur de fichier absent dans scsynth").throw }
-    } { |error| ~mxForgetDefs.(added); error.throw };
+  // L'appelant confirme le vrai lecteur, pas un Synth de vérification supplémentaire.
+  try {
+    buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
+    ~mxSync.(server);
+  } { |error|
+    if(buffer.notNil) { ~mxLaneFileRelease.([buffer]) };
+    ~mxForgetDefs.(added);
+    error.throw;
   };
-  buffer = Buffer.cueSoundFile(server, path, 0, channels, 65536);
-  ~mxSync.(server);
-  (buffer: buffer, name: name, channels: channels)
+  (buffer: buffer, name: name, channels: channels, added: added)
 };
 // Tampons de lecture : fermés et libérés après la libération des nœuds qui les lisent.
 ~mxLaneFileRelease = { |buffers|
@@ -186,7 +187,7 @@
 // Rend (node, buffer, name) ; l'appelant libère l'ancien nœud et son tampon.
 ~mxFileNodeRestart = { |old, path, width, bus, args, label|
   var cue = ~mxLaneFileCue.(path, width), node = Synth.basicNew(cue[\name], ~mxServer), reply;
-  var switchSent = false, nodeMayExist = true;
+  var switchSent = false, nodeMayExist = true, confirmed = false;
   try {
     reply = ~mxLaneNodeQuery.([
       node.newMsg(old, [\bus, bus, \buf, cue[\buffer].bufnum] ++ ~mxForDef.(cue[\name], args.asKeyValuePairs, false), \addBefore),
@@ -194,6 +195,7 @@
     ], node.nodeID);
     nodeMayExist = reply.notNil;
     if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Lecteur de fichier non confirmé par scsynth : " ++ label).throw };
+    confirmed = true;
     switchSent = true;
     reply = ~mxLaneNodeQuery.([node.runMsg(true), old.runMsg(false)], node.nodeID);
     if(reply.isNil or: { reply[3] != old.nodeID }) { Error("Basculement du lecteur de fichier non confirmé : " ++ label).throw };
@@ -201,6 +203,7 @@
     var recovery = if(switchSent) { [old.runMsg(true)] } { [] };
     if(nodeMayExist) { recovery = recovery.add(node.freeMsg) };
     if(recovery.notEmpty) { ~mxServer.sendBundle(nil, *recovery) };
+    if(confirmed.not) { ~mxForgetDefs.(cue[\added]) };
     ~mxLaneFileRelease.([cue[\buffer]]);
     error.throw;
   };
@@ -397,8 +400,8 @@
       if(kinds.includes(\laneClip2x)) {
         factories = factories.add([~mxDefName.(\laneClip2x,width), { ~mxLaneClipDef.(width,true) }])
       };
-      // Les autres traitements natifs viennent de la banque source déjà chargée par la source.
-      if(kinds.any { |kind| kind.asString.beginsWith("lane").not }) { ~mxEnsureWidth.(width) };
+      // Les traitements natifs partagent les mêmes constructeurs que les étages fixes.
+      factories = factories ++ ~mxSourceFactoriesFor.(width, kinds.asArray.reject { |kind| kind.asString.beginsWith("lane") });
       // Les vrais nœuds candidats seront vérifiés ensemble ci-dessous : aucune instanciation de test.
       added = ~mxLoadDefs.(factories ++ (variants ? []));
     };
@@ -406,6 +409,7 @@
     plan[\blocks].do { |block| block[\ops].do { |op|
       if(op[\kind].asSymbol == \laneFile) {
         var cue = ~mxLaneFileCue.(op[\path], width);
+        added = added ++ cue[\added];
         program[\buffers].add(cue[\buffer]);
         program[\files][op[\id]] = (path: op[\path], buffer: cue[\buffer], name: cue[\name]);
       }

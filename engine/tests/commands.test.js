@@ -6,7 +6,6 @@ import {
   removeSourceCode,
   resetMoogCode,
   applySessionCode,
-  ensureWidthCode,
   replaceSourceCode,
   sourceLaneCode,
   outputLaneCode,
@@ -177,13 +176,6 @@ test('replaceSourceCode : un seul appel ~mxReplaceSource avec le traitement comp
   assert.match(addSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
   assert.match(replaceSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
   assert.throws(() => replaceSourceCode(source('src-1', 'x'), -1));
-});
-
-test('ensureWidthCode : largeur entière de 1 à 256 uniquement', () => {
-  assert.equal(ensureWidthCode(4), '~mxEnsureWidth.(4)');
-  assert.throws(() => ensureWidthCode(0));
-  assert.throws(() => ensureWidthCode(257));
-  assert.throws(() => ensureWidthCode(1.5));
 });
 
 test('couloir vide : la source neuve ne garde que lecture, gain et mix ; insérer crée, retirer libère', () => {
