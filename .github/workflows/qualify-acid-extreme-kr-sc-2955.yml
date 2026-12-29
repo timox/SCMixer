@@ -1,0 +1,136 @@
+name: Qualification ponctuelle Acid : cadence kr et fidélité SC aux profondeurs maximales — Faust 2.95.5
+on:
+  push:
+    branches:
+      - codex/acid-extreme-kr-sc-qualification-20261229
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    container: mirror.gcr.io/library/debian:13
+    timeout-minutes: 55
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      QT_QPA_PLATFORM: offscreen
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+      SCMIXER_SC_PLUGIN_DIR: /usr/lib/SuperCollider/plugins
+      SCMIXER_SC_CLASSLIB: /usr/share/SuperCollider/SCClassLibrary
+    steps:
+      - name: Dépendances Debian
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkg-config libsndfile1-dev libmicrohttpd-dev supercollider-language supercollider-server util-linux
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: grame-cncm/faust
+          ref: ba7873735a7168ae2a7492f3a75312c6cbccd917
+          path: faust-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vanderaalle/faustcollision
+          ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
+          path: fc-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: timox/faustcollision
+          ref: 845cf053e5d95bb1e8b4e2ce30be8be233a9c7b2
+          path: pluck-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: timox/SC-VST
+          ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
+          path: sc-vst
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances des bancs existants
+        shell: bash
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0
+          npm ci --no-audit --no-fund --prefix engine
+      - name: Compiler Faust officiel épinglé
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/faust-source"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/faust-source/libraries"
+          git -C faust-source submodule update --init libraries
+          make -C faust-source/build cmake BACKENDS=regular.cmake TARGETS=regular.cmake
+          make -C faust-source/build -j2
+      - name: Comparer Corde et Hangar avec leurs vrais SynthDefs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export FC_ROOT="$GITHUB_WORKSPACE/fc-source"
+          export PLUCK_ROOT="$GITHUB_WORKSPACE/pluck-source"
+          export SCVST_ROOT="$GITHUB_WORKSPACE/sc-vst"
+          git config --global --add safe.directory "$PLUCK_ROOT"
+          git config --global --add safe.directory "$SCVST_ROOT"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/kr-runtime"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          ulimit -s 262144
+          git config --global --add safe.directory "$FC_ROOT"
+          export SCMIXER_ROOT="$GITHUB_WORKSPACE"
+          export FAUST_INCLUDE="$GITHUB_WORKSPACE/faust-source/architecture"
+          export FAUST_LIB="$GITHUB_WORKSPACE/faust-source/libraries"
+          export PATH="$GITHUB_WORKSPACE/faust-source/build/bin:$PATH"
+          mkdir "$RUNNER_TEMP/acid-extreme-kr-proof"
+          cp -a qualifications/acid-extreme-kr-sc/. "$RUNNER_TEMP/acid-extreme-kr-proof/"
+          cd "$RUNNER_TEMP/acid-extreme-kr-proof"
+          {
+            git -C "$SCMIXER_ROOT" rev-parse HEAD
+            git -C "$FC_ROOT" rev-parse HEAD
+            git -C "$FC_ROOT" hash-object translator/faust/sc.lib
+            git -C "$PLUCK_ROOT" rev-parse HEAD
+            git -C "$PLUCK_ROOT" hash-object translator/faust/sc.lib
+            git -C "$SCVST_ROOT" rev-parse HEAD
+            git -C "$GITHUB_WORKSPACE/faust-source" rev-parse HEAD
+            git -C "$FAUST_LIB" rev-parse HEAD
+            git -C "$SCMIXER_ROOT" hash-object engine/src/contract/faust-dsp.js
+            git -C "$SCMIXER_ROOT" hash-object engine/src/contract/faust-dsp.json
+            faust --version
+            sclang -v
+            scsynth -v
+            g++ --version
+            python -c 'import numpy; print(numpy.__version__)'
+            node --version
+          } | tee toolchain.txt
+          grep -F 'FAUST Version 2.95.5' toolchain.txt
+          grep -Fx 'df1fc95e8ffc453b85e6a56276a56f494c8bd22e' toolchain.txt
+          grep -Fx '8fd419c0c478179bf689a7550bef09e0170e4e40' toolchain.txt
+          grep -Fx '845cf053e5d95bb1e8b4e2ce30be8be233a9c7b2' toolchain.txt
+          grep -Fx '4d2639fbf7e8c9143c6416490855862a354117bb' toolchain.txt
+          grep -Fx 'bc1a4dfa30bc1822dfb346172d1579d138941b46' toolchain.txt
+          grep -F 'scsynth 3.13.0' toolchain.txt
+          grep -F 'sclang 3.13.0' toolchain.txt
+          grep -Fx '8f13457632962bdbb55856cbb40f7f45f9423946' toolchain.txt
+          grep -Fx '1cef36323c86285f76752faa7f03b353d6b937e3' toolchain.txt
+          node generate.mjs
+          python qualify.py
+      - name: Conserver les preuves, y compris les divergences
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/acid-extreme-kr-results"
+          d="$RUNNER_TEMP/acid-extreme-kr-proof"
+          for f in toolchain.txt build-results.json source-results.json results.json; do
+            if test -f "$d/$f"; then cp "$d/$f" "$RUNNER_TEMP/acid-extreme-kr-results/"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preuve-acid-extreme-kr-sc-2955
+          path: ${{ runner.temp }}/acid-extreme-kr-results
+          if-no-files-found: warn
