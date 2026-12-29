@@ -234,6 +234,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         [\limiter,\clipper].do { |kind|
           gain = nil;
           measuredNode = if(kind == \limiter) {
+            ~mxLoadDefs.(~mxOutputFactoriesFor.(~mxModels[\FaustRMS], [\mx_output_limiter]));
             Synth.tail(group,\mx_output_limiter,[\bus,privateBus.index,\limiterEnabled,1,\limiterCeilingDb,-6])
           } {
             Synth.tail(group,\mx_output_clipper,[\in,privateBus.index,\out,privateBus.index,\clipperEnabled,1,\clipperLo,(-6).dbamp.neg,\clipperHi,(-6).dbamp])
@@ -244,6 +245,7 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
         };
         if(~mxModels[\FaustRMS] == true) {
           SynthDef(\mxTestReductionRead,{ |bus| SendPeakRMS.kr(In.ar(bus,1),10,0,'/mx/test-faust-level') }).add; server.sync;
+          ~mxLoadDefs.(~mxOutputFactoriesFor.(true, [\mx_output_faustRMS]));
           measuredNode = Synth.tail(group,\mx_output_faustRMS,[\bus,privateBus.index,\compressorBypass,0,\compressorThresholdDb,-12]);
           gain = nil;
           listener = OSCFunc({ |message| gain = message[3] },'/mx/gain-reduction',server.addr,argTemplate:[measuredNode.nodeID]);

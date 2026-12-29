@@ -41,6 +41,27 @@ server.waitForBoot({
     var raised;
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     check.(\MixetteFaustRMS.asClass.notNil, "la classe MixetteFaustRMS devrait exister (includePaths)");
+    // Écrivain impossible à charger : les vrais nœuds de sortie ne doivent pas être publiés.
+    {
+      var originalWriter = ~mxOutputWriterDef, first = server.audioBusAllocator.top;
+      protect {
+        ~mxOutputWriterDef = SynthDef(originalWriter.name, { |in, out|
+          Out.ar(out, \MixetteFaustRMS.asClass.ar(DC.ar(0), DC.ar(0), -20, 1, 0.25, 10, 100))
+        });
+        raised = false;
+        try { ~mxInit.(server, 3) } { |error|
+          raised = error.errorString.find("Chaînes de sortie non confirmées").notNil
+        };
+      } { ~mxOutputWriterDef = originalWriter };
+      check.(raised, "initialisation acceptée malgré l'écrivain absent");
+      check.(~mxInitDone.not and: { ~mxOutputs.isNil }, "sorties publiées malgré le refus du serveur");
+      check.(~mxQueryStageGroup.(server.defaultGroup, nil, false).isEmpty, "groupes de démarrage orphelins");
+      check.(server.audioBusAllocator.top == first, "bus de démarrage non libérés");
+      check.(~mxOutputFactoriesFor.(false, [\mx_output_reader] ++ ~mxOutputChainStages.collect { |stage| ~mxOutputStageDefs[stage] })
+        .every { |entry| SynthDescLib.global.at(entry[0]).isNil } and: { SynthDescLib.global.at(originalWriter.name.asSymbol).isNil },
+        "définitions de sortie non confirmées conservées");
+    }.value;
+    // Nouvelle opération demandée explicitement par le test, avec le vrai écrivain.
     ~mxInit.(server, 3); // entrées logiques, sans matériel pour ce test de création
     check.(~mxModels[\FaustRMS] == false, "FaustRMS déclaré disponible alors que scsynth n'a pas chargé le plug-in : " ++ ~mxModels);
     check.(~mxModels[\Compander] == true and: { ~mxModels[\CompanderD] == true }, "modèles standard " ++ ~mxModels);

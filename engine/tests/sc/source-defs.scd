@@ -178,10 +178,8 @@ server.waitForBoot({
     raised = false;
     try { ~mxInit.(server, 256) } { |error| raised = error.errorString.find("déjà exécuté").notNil };
     check.(raised, "~mxInit ré-exécuté sans erreur");
-    // CompanderD : maxdelaytime du DelayN fixé à la plage d'attaque maximale (0.1 s), pas à l'argument d'attaque.
-    delays = SynthDescLib.global[\mx_output_companderD].def.children.select { |u| u.class == DelayN };
-    check.(delays.size == 2, "DelayN du modèle CompanderD : " ++ delays.size);
-    delays.do { |u| check.(u.inputs[1].isNumber and: { u.inputs[1] == ~mxCompanderDMaxDelay }, "maxdelaytime de DelayN : " ++ u.inputs[1]) };
+    check.([\mx_output_compander, \mx_output_companderD, \mx_output_faustRMS, \mx_output_limiter].every { |name|
+      SynthDescLib.global.at(name).isNil }, "inserts absents du graphe construits au démarrage");
     // Marge du fondu : plancher à la période de test (hardwareBufferSize non posé), 8 périodes au-delà.
     check.(~mxFadeMargin.(server) == ~mxFadeMarginFloorSeconds, "marge de fondu au plancher : " ++ ~mxFadeMargin.(server));
     check.((~mxFadeMargin.((options: (hardwareBufferSize: 2048), sampleRate: 48000)) - (8 * 2048 / 48000)).abs < 1e-9,
@@ -527,6 +525,10 @@ server.waitForBoot({
     outputDefs = query.(~mxOutputGroup.nodeID)[\children].collect { |c| c[\def] }.asArray.sort;
     check.(outputDefs == (["mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer","mx_output_reader","mx_output_infraHpf","mx_output_sideHpf","mx_output_eq","mx_output_mix","mx_output_clipper","mx_output_writer"] ++ ["mx_output_companderD",cueDef]).sort,
       "bascule de compresseur inattendue " ++ outputDefs);
+    // CompanderD : maxdelaytime du DelayN fixé à la plage d'attaque maximale (0.1 s), pas à l'argument d'attaque.
+    delays = SynthDescLib.global[\mx_output_companderD].def.children.select { |u| u.class == DelayN };
+    check.(delays.size == 2, "DelayN du modèle CompanderD : " ++ delays.size);
+    delays.do { |u| check.(u.inputs[1].isNumber and: { u.inputs[1] == ~mxCompanderDMaxDelay }, "maxdelaytime de DelayN : " ++ u.inputs[1]) };
     // Une attaque de 100 ms après la création du Synth reste valide pour CompanderD.
     setOut.(\master, \compressor, outStage.(\compressor, [\inserted, 1, \model, \CompanderD, \compressorAttackMs, 100, \compressorBypass, 0]));
     setOut.(\cue, \eq, outStage.(\eq, [\eqLow, 0.6, \eqHigh, 0.4, \eqLowFreq, 150, \eqMidRq, 0.5]));
