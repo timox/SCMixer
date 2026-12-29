@@ -139,7 +139,10 @@ export function hostStepIssue(step, width, deliveryTarget, editable = false) {
         step.model === effect.model &&
         step.scope === effect.scope &&
         isDeepStrictEqual(step.settings, step.variant.settings);
-  if (!admitted || !step.custom || step.channels || step.inputFold) return 'Traitement non admis dans le circuit VST3.';
+  // Les circuits éditables passent par validateLanes, qui vérifie déjà l’admissibilité du routage.
+  const invalidChannels = step.channels && (!editable || step.channels.first + step.channels.width - 1 > width);
+  if (!admitted || !step.custom || invalidChannels || step.inputFold)
+    return 'Traitement non admis dans le circuit VST3.';
   if (
     editable &&
     effect &&

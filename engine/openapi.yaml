@@ -3002,7 +3002,11 @@ components:
         firstChannel: { type: integer, minimum: 1, maximum: 256, description: Premier canal du couloir pour un VST3 actif plus étroit. }
         after: { type: [string, 'null'], minLength: 1 }
         bypass: { type: boolean }
-        values: { $ref: '#/components/schemas/VariantValues' }
+        values:
+          type: object
+          minProperties: 1
+          description: Valeurs des variables de variante ou noms exacts des contrôles du catalogue Faust, validées selon leur domaine déclaré.
+          additionalProperties: { type: number }
         modulation:
           oneOf:
             - { $ref: '#/components/schemas/PresetCreate/properties/effects/items/oneOf/1/properties/modulation' }

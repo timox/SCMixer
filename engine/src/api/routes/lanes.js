@@ -754,6 +754,20 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
     '/lanes/:id/steps/:stepId',
     route(async (req, res) => {
       const version = { revision: z.number().int().positive().optional() };
+      const initial = findLane(currentSession(req), req.params.id);
+      const selected = locateStep(initial, req.params.stepId).step;
+      const values =
+        selected.type === 'faust'
+          ? z
+              .record(
+                z
+                  .string()
+                  .min(1)
+                  .refine((name) => !Object.hasOwn(Object.prototype, name)),
+                z.number().refine((v) => Number.isFinite(Math.fround(v))),
+              )
+              .refine((v) => Object.keys(v).length > 0)
+          : VariantValues;
       const edit = parse(
         z.union([
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
@@ -767,7 +781,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
           }),
           z.strictObject({ ...version, channels: LaneChannels.nullable() }),
           z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(MAX_CHANNELS) }),
-          z.strictObject({ ...version, values: VariantValues }),
+          z.strictObject({ ...version, values }),
           z.strictObject({ ...version, modulation: NativeFaustModulations.nullable() }),
           z.strictObject({
             ...version,
@@ -778,8 +792,6 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
         'Étape',
       );
       const { after, revision } = edit;
-      const initial = findLane(currentSession(req), req.params.id);
-      const selected = locateStep(initial, req.params.stepId).step;
       if ('firstChannel' in edit && selected.type !== 'vst3')
         throw new ApiError('VALIDATION', 400, 'Choix des canaux réservé aux inserts VST3.');
       if (edit.pairRouting)
