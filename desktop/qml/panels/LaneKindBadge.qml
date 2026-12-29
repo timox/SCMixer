@@ -4,7 +4,7 @@ import "../controls"
 
 Badge {
     required property string kind
-    tone: kind === "output" ? "out" : kind
-    text: ({source: qsTr("ENTRÉE"), bus: qsTr("TRANSIT"), output: qsTr("SORTIE")})[kind] ?? kind
+    tone: ["output", "exit"].includes(kind) ? "out" : kind === "entry" ? "source" : kind
+    text: ({source: qsTr("ENTRÉE"), entry: qsTr("ENTRÉE"), bus: qsTr("TRANSIT"), output: qsTr("SORTIE"), exit: qsTr("SORTIE")})[kind] ?? kind
     small: true
 }

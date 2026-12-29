@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
 import { laneChanges, storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
-import { CircuitContent } from './circuit-model.js';
+import { CircuitContent, copyCircuit } from './circuit-model.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -100,6 +100,11 @@ export class PresetStore {
           ...(content.outputDestinations && { withOutputs: true, deliveryTarget: 'standalone' }),
           ...(content.deliveryTarget && { deliveryTarget: content.deliveryTarget }),
           ...(content.lanes.some((lane) => lane.kind === 'entry') && { circuit: true }),
+          ...(content.deliveryTarget === 'vst3' &&
+            content.lanes[0]?.kind === 'host' &&
+            content.lanes[0].width === 2 && {
+              circuitTemplate: true,
+            }),
           ...(content.deliveryTarget === 'standalone' && { withOutputs: true }),
           ...(content.deliveryTarget === 'standalone' && content.lanes[0]?.kind === 'host' && { effectsOnly: true }),
         });
@@ -176,6 +181,10 @@ export class PresetStore {
   createCircuit(name, content) {
     const request = parse(PresetCreate, { name }, 'Preset');
     return this.insert(request.name, parse(CircuitContent, content, 'Circuit'));
+  }
+
+  copyCircuit(name, id) {
+    return this.createCircuit(name, copyCircuit(this.read(id).content));
   }
 
   circuit(id) {

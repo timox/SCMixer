@@ -39,7 +39,7 @@ Item {
         probes.spectrumChannels = JSON.stringify(channels)
         probes.spectrumFields = JSON.stringify(fields)
         probes.spectrumPoints = JSON.stringify(points)
-        if (laneLoader.item) laneLoader.item.resetModelProbes()
+        if (laneLoader.item && !tab.circuitId) laneLoader.item.resetModelProbes()
     }
     property var vstCatalog: null
     property var vstInserts: null
@@ -47,6 +47,35 @@ Item {
     property var sourceCommands: null
     property var processingResources: null
     property var client: null
+    // Each LaneView instance owns exactly one context, including its in-flight API requests.
+    property string circuitId: ""
+    property string circuitTarget: ""
+    property string circuitName: ""
+    property bool switchingContext: false
+    signal circuitStudioRequested(string id)
+    function openCircuit(id, target, name) {
+        if (!id || !["vst3", "standalone"].includes(target)) return
+        if (circuitId === id) return
+        switchingContext = true
+        closeInspector()
+        mapRequest = null
+        pendingFocus = false
+        circuitId = id
+        circuitTarget = target
+        circuitName = name
+        switchingContext = false
+    }
+    function showSession() {
+        if (!circuitId) return
+        switchingContext = true
+        closeInspector()
+        mapRequest = null
+        pendingFocus = false
+        circuitId = ""
+        circuitTarget = ""
+        circuitName = ""
+        switchingContext = false
+    }
     property var store: null
     property var curves: null
     property var waveformStream: null
@@ -67,11 +96,13 @@ Item {
     function show(id) { notice = ""; scope = "source"; sourceId = id; refresh() }
     function showOutput(name) { notice = ""; scope = "output"; output = name }
     function followLane(lane) {
+        if (circuitId) return
         pendingFocus = false
         if (lane.kind === "source" && lane.sourceId) show(lane.sourceId)
         else if (lane.kind === "output" && lane.outputId) showOutput(lane.outputId)
     }
     function focusTarget(id, isOutput, stage) {
+        showSession()
         if (isOutput) showOutput(id)
         else show(id)
         pendingStage = stage || ""
@@ -81,6 +112,7 @@ Item {
     }
     property var mapRequest: null
     function requestMap(action, lane) {
+        showSession()
         pendingFocus = false
         mapRequest = {action, lane}
         Qt.callLater(applyFocus)
@@ -142,19 +174,57 @@ Item {
         function onModelReset() { tab.refresh() }
     }
 
+    RowLayout {
+        id: circuitHeader
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        visible: !!tab.circuitId
+        Label {
+            Layout.fillWidth: true
+            color: Theme.textStrong
+            elide: Text.ElideRight
+            text: (tab.circuitTarget === "vst3" ? qsTr("Éditeur de chaîne VST3") : qsTr("Éditeur de chaîne Standalone"))
+                + " · " + tab.circuitName
+        }
+        ActionButton {
+            objectName: "circuit-open-studio"
+            text: qsTr("Studio graphique…")
+            enabled: !!laneLoader.item?.loaded && !laneLoader.item?.pending && !laneLoader.item?.readError
+            onClicked: tab.circuitStudioRequested(tab.circuitId)
+        }
+        ActionButton {
+            objectName: "circuit-return-session"
+            text: qsTr("Couloirs de la session")
+            enabled: !laneLoader.item?.pending
+            onClicked: tab.showSession()
+        }
+    }
+
     Loader {
         id: laneLoader
-        anchors.fill: parent
-        active: tab.visible
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.top: circuitHeader.visible ? circuitHeader.bottom : parent.top
+        active: tab.visible && !tab.switchingContext
         onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
-            runtime: tab.store?.runtime ?? null
-            mixerCheck: tab.store?.engine?.mixerCheck ?? null
-            probeSettings: probes
+            modelId: tab.circuitId
+            deliveryTarget: tab.circuitTarget
+            runtime: tab.circuitId ? null : tab.store?.runtime ?? null
+            mixerCheck: tab.circuitId ? null : tab.store?.engine?.mixerCheck ?? null
+            probeSettings: tab.circuitId ? circuitProbes : probes
+            QtObject {
+                id: circuitProbes
+                property string spectrumPoints: "{}"
+                property string spectrumChannels: "{}"
+                property string spectrumFields: "{}"
+            }
             renderRate: tab.store?.engine?.audioClock?.sampleRate ?? 0
             stageDsp: workspace.stageDsp
-            sourceModel: tab.sources
+            sourceModel: tab.circuitId ? null : tab.sources
             sourceCommands: tab.sourceCommands
             curves: tab.curves
             vstCatalog: tab.vstCatalog
@@ -162,7 +232,7 @@ Item {
             dspLibrary: tab.dspLibrary
             resources: tab.processingResources
             client: tab.client
-            running: tab.store?.engine.status === "running"
+            running: !tab.circuitId && tab.store?.engine.status === "running"
             parameters: tab.store?.parameters || ({})
             onLoadedChanged: if (tab.mapRequest) Qt.callLater(tab.applyFocus)
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
@@ -184,11 +254,11 @@ Item {
         dspLibrary: tab.dspLibrary
         waveformStream: tab.waveformStream
         id: workspace
-        dspTarget: tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
+        dspTarget: tab.circuitId ? null : tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
                                             : tab.processingResources?.output(tab.output)
         parent: laneLoader.item?.settingsHost ?? null
         anchors.fill: parent
-        visible: !!parent && (tab.scope === "output" || tab.source !== null)
+        visible: !tab.circuitId && !!parent && (tab.scope === "output" || tab.source !== null)
         client: tab.client
         store: tab.store
         curves: tab.curves

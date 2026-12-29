@@ -3,7 +3,12 @@ import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect, scDspSheets } from '../../contract/sc-dsp.js';
 import { MAX_CHANNELS, Lanes, HostEffectSelection } from '../../contract/schemas.js';
-import { NativeFaustModulations, nativeFaustSheets } from '../../contract/faust-dsp.js';
+import {
+  NativeFaustModulations,
+  nativeFaustEffect,
+  nativeFaustSheets,
+  nativeFaustValues,
+} from '../../contract/faust-dsp.js';
 import { insertHostEffect } from '../../session/host-model.js';
 import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
 import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
@@ -783,6 +788,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
           z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(MAX_CHANNELS) }),
           z.strictObject({ ...version, values }),
           z.strictObject({ ...version, modulation: NativeFaustModulations.nullable() }),
+          z.strictObject({ ...version, profile: z.string().min(1).nullable() }),
           z.strictObject({
             ...version,
             settings: z.record(z.string(), z.json()).refine((v) => Object.keys(v).length > 0),
@@ -815,6 +821,19 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
         });
       if (selected.stage === 'laneFile' && edit.settings && 'path' in edit.settings)
         assertLocal(req, 'Choix de fichier local attendu.');
+      if ('profile' in edit) {
+        if (!modelId(req) || selected.type !== 'faust')
+          throw new ApiError('VALIDATION', 400, 'Le profil vise un DSP Faust de ce circuit.');
+        return change(req, res, revision ?? initial.revision, (lane) => {
+          const { step } = locateStep(lane, selected.id);
+          const effect = nativeFaustEffect(step.effect);
+          const values = effect && nativeFaustValues(effect, edit.profile ?? undefined);
+          if (!values) throw new ApiError('VALIDATION', 400, 'Profil Faust inconnu.');
+          if (edit.profile === null) delete step.profile;
+          else step.profile = edit.profile;
+          step.values = values;
+        });
+      }
       if ('modulation' in edit) {
         if (!modelId(req) || selected.type !== 'faust')
           throw new ApiError('VALIDATION', 400, 'La modulation vise un DSP Faust de ce circuit.');

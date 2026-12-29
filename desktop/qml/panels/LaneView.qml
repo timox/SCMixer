@@ -22,6 +22,10 @@ ColumnLayout {
     required property var client
     required property bool running
     required property var parameters
+    // Set on creation of this editor instance; never retarget an outstanding request.
+    property string modelId: ""
+    property string deliveryTarget: ""
+    readonly property bool circuitMode: modelId !== ""
     signal rootSelected(var lane)
     signal returnToCard()
     readonly property alias settingsHost: settingsHost
@@ -54,11 +58,11 @@ ColumnLayout {
     property bool completed: false
     property string readError: ""
     readonly property bool connected: client?.connected === true
-    readonly property bool editable: connected && running && !pending && !readError
+    readonly property bool editable: connected && (running || circuitMode) && !pending && !readError
     // Réglages (potentiomètres) : jamais désactivés par une commande en cours, sinon le glissement est coupé
     // au premier envoi. Les valeurs reçues pendant la commande sont fusionnées par étape et partent dès la fin de
     // la commande, à la révision rendue par le moteur.
-    readonly property bool adjustable: connected && running && !readError
+    readonly property bool adjustable: connected && (running || circuitMode) && !readError
     // File des réglages : {"couloir/étape": {laneId, stepId, fields}}.
     property var editQueue: ({})
     // Dernière révision rendue par une réponse du moteur, par couloir (peut précéder lanes.changed).
@@ -212,7 +216,7 @@ ColumnLayout {
     // et leurs bandes, étape présente dans le moteur).
     readonly property var displayedLanes: listedLanes.map(l => l.id)
     readonly property var spectrumWanted: {
-        if (!(visible && running && connected && resources?.setLaneSpectrum)) return []
+        if (circuitMode || !(visible && running && connected && resources?.setLaneSpectrum)) return []
         if (fixedMode && !fixedProblem) return lanes.map(Plan.point).sort()
         return Object.keys(spectrumPoints).filter(point => {
             const at = point.indexOf("@"), lane = lanes.find(l => l.id === point.slice(0, at))
@@ -241,7 +245,7 @@ ColumnLayout {
     }
     function sendSpectrum() {
         const ids = spectrumWanted, key = JSON.stringify(ids);
-        if (key === spectrumSent || !connected || !resources?.setLaneSpectrum)
+        if (circuitMode || key === spectrumSent || !connected || !resources?.setLaneSpectrum)
             return;
         const connection = epoch;
         spectrumSent = key;
@@ -272,7 +276,7 @@ ColumnLayout {
     // - sessionFrames : positions des cadres sur la carte commune.
     Settings {
         id: mapSettings
-        category: "LaneMap"
+        category: view.circuitMode ? "LaneMap/" + view.modelId : "LaneMap"
         property bool compactCards: false
         property bool hideBypassed: true
         property string hidden: "{}"
@@ -332,7 +336,7 @@ ColumnLayout {
         const list = [];
         for (const step of row?.owner.steps || []) {
             if (!step.custom || step.type !== "processing" || step.stage === "bandCompressor") continue;
-            const descriptor = stepDescriptor(row.lane, step), settings = step.settings || {};
+            const descriptor = stepDescriptor(row.lane, step), settings = step.type === "faust" ? step.values : step.settings || {};
             const fields = (step.variant?.controls || []).map(c => Object.assign({}, c, {key: c.name, label: c.name, type: "number", variable: true,
                     unit: descriptor?.implementation?.parameters?.find(p => p.name === c.name)?.unit || c.unit || ""}))
                 .concat((descriptor?.fields || []).filter(f => Contract.applies(f, settings, {width: row.lane.width})));
@@ -400,6 +404,7 @@ ColumnLayout {
         probeSettings.spectrumChannels = JSON.stringify(next)
     }
     function setSpectrumPoint(point, on) {
+        if (circuitMode) return;
         const next = Object.assign({}, spectrumPoints);
         if (on)
             next[point] = on;
@@ -597,7 +602,7 @@ ColumnLayout {
         syncBeatWatch()
     }
     function syncBeatWatch() {
-        if (!connected || !running) {
+        if (circuitMode || !connected || !running) {
             beatWatchSent = false
             return
         }
@@ -638,7 +643,7 @@ ColumnLayout {
         beatError = ""
     }
     function openBeat(point) {
-        if (beatPending && point !== beatPoint) return
+        if (circuitMode || (beatPending && point !== beatPoint)) return
         if (beatActive && point !== beatPoint) {
             message = qsTr("Arrêtez l’horloge active avant de déplacer le bloc.")
             point = beatPoint
@@ -653,6 +658,7 @@ ColumnLayout {
     // Vue recréée (retour sur l'onglet) : l'état du tempo arrive seulement à ses changements, le dernier reçu
     // par le client sert de départ.
     function restoreBeat() {
+        if (circuitMode) return
         const retained = client && client.retained ? client.retained("laneBeat") : null
         if (retained && retained.mode && retained.mode !== "off" && connected && running) receiveBeat(retained)
     }
@@ -666,7 +672,7 @@ ColumnLayout {
         else measurementDelay.stop()
     }
     function applyBeat(config, confirmed) {
-        if (beatPending || !connected || !running) return
+        if (circuitMode || beatPending || !connected || !running) return
         const connection = epoch
         beatPending = true
         beatError = ""
@@ -692,6 +698,7 @@ ColumnLayout {
             {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
             {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
         ].map(t => Object.assign(t, {tool:true, after}));
+        if (circuitMode) return tools.filter(t => t.type === "note");
         for (const tool of tools) {
             if (!["stereoMeter","meter","spectrum","spectrogram"].includes(tool.type)) continue
             tool.after = after.filter(id => !spectrumPoints[row.owner.id + "@" + (id ?? "entry")])
@@ -747,6 +754,7 @@ ColumnLayout {
         if (entry.stage) body.stage = entry.stage;
         if (entry.variantId) body.variantId = entry.variantId;
         if (entry.pluginPath) body.pluginPath = entry.pluginPath;
+        if (entry.selection) body.selection = entry.selection;
         withVstPair(row, body, () => mutate(row, step.id, qsTr("Remplacement demandé…"), done => resources.replaceLaneStep(row.lane.id, step.id, body, row.lane.revision, view, done), "structural", false));
     }
     // « Dupliquer vers un autre couloir » : le type est instancié en fin de couloir, avec les réglages copiés.
@@ -837,7 +845,7 @@ ColumnLayout {
     }
     function receivedText(id) {
         const lane = lanes.find(l => l.id === id);
-        if (lane?.kind === "source") return qsTr("source");
+        if (["source", "entry"].includes(lane?.kind)) return qsTr("source");
         const n = receivedCount(id);
         return n === 1 ? qsTr("reçoit 1 couloir") : qsTr("reçoit %1 couloirs").arg(n);
     }
@@ -885,7 +893,7 @@ ColumnLayout {
     function inputsText(id) {
         const lane = lanes.find(l => l.id === id);
         if (!lane) return "";
-        if (lane.kind !== "source") return qsTr("reçoit %1").arg(receivedCount(id));
+        if (!["source", "entry"].includes(lane.kind)) return qsTr("reçoit %1").arg(receivedCount(id));
         return sourceInputs(lane) ?? qsTr("%1 canaux").arg(lane.width ?? "—");
     }
     function laneCount(id) {
@@ -898,8 +906,8 @@ ColumnLayout {
         const lane = lanes.find(l => l.id === id);
         if (!lane) return "";
         const c = stepCounts(id);
-        const inputs = lane.kind === "source" ? sourceInputs(lane) : null;
-        const io = lane.kind !== "source" ? receivedText(id) : inputs ? qsTr("Entrées %1").arg(inputs) : qsTr("%1 canaux").arg(lane.width ?? "—");
+        const inputs = ["source", "entry"].includes(lane.kind) ? sourceInputs(lane) : null;
+        const io = !["source", "entry"].includes(lane.kind) ? receivedText(id) : inputs ? qsTr("Entrées %1").arg(inputs) : qsTr("%1 canaux").arg(lane.width ?? "—");
         return [io, c.active === 1 ? qsTr("1 active") : qsTr("%1 actives").arg(c.active)].join(" · ");
     }
     // Ligne de la présentation (Presentation.rows) d'un couloir donné : cible des commandes existantes.
@@ -938,7 +946,7 @@ ColumnLayout {
     property var dropHint: null
     function matchingOffer(row, offer) {
         if (offer.tool) return toolOffers(row).find(t => t.type === offer.type && t.stage === offer.stage);
-        return row?.owner.library?.find(e => e.type === offer.type && e.stage === offer.stage && e.variantId === offer.variantId && e.mode === offer.mode);
+        return row?.owner.library?.find(e => LaneMap.sameOffer(e, offer));
     }
     function locateOffer(entry, pointer, x, y) {
         dropHint = laneMapCanvas?.offerAt(entry.offer, pointer, x, y);
@@ -1099,6 +1107,7 @@ ColumnLayout {
         onAccepted: applyChoice(options[pairList.currentIndex].first)
     }
     function stereoMeter(point) {
+        if (circuitMode) return;
         const lane = lanes.find(l => l.id === point.split("@")[0])
         if (!lane || lane.width < 2) return
         if (lane.width === 2 || probePair(point)) {
@@ -1166,6 +1175,7 @@ ColumnLayout {
         const body = {
             type: entry.type
         };
+        if (entry.type === "effect") body.selection = entry.selection;
         if (entry.type === "selector") {
             if (!entry.pointsAfter?.[after ?? ""]?.includes(pointB))
                 return;
@@ -1230,7 +1240,8 @@ ColumnLayout {
             mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        const key = row.lane.id + "/" + step.id + (fields.values ? "/values" : Object.prototype.hasOwnProperty.call(fields, "channels") ? "/channels" : ""), previous = editQueue[key];
+        const part = ["values", "channels", "profile", "modulation"].find(name => Object.prototype.hasOwnProperty.call(fields, name));
+        const key = row.lane.id + "/" + step.id + (part ? "/" + part : ""), previous = editQueue[key];
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
         if (previous?.fields.values && fields.values)
             merged.values = Object.assign({}, previous.fields.values, fields.values);
@@ -1280,6 +1291,15 @@ ColumnLayout {
             }, u.inverse, true);
     }
     function stepDescriptor(lane, step) {
+        if (step?.type === "faust") {
+            const effect = parameters?.source?.lp?.scDsp?.[step.effect];
+            if (!effect) return;
+            return Object.assign(Dictionary.effectDescriptor(effect), {
+                fields: (effect.parameters || []).map(p => Object.assign({}, p, {
+                    key: p.name, label: p.name, type: "number", description: p.help || ""
+                }))
+            });
+        }
         if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
         if (step?.stage === "laneFile") return parameters?.internalSynthDefs?.["mx_laneFile_{width}"];
         if (step?.stage === "laneRecord") return parameters?.internalSynthDefs?.["mx_laneRecord_{width}"];
@@ -1313,7 +1333,7 @@ ColumnLayout {
     // shortcut: « clé » = les deux premiers champs retenus ; à remplacer si l'API publie les réglages clés d'une étape.
     function keySettings(lane, step) {
         const descriptor = stepDescriptor(lane, step);
-        const settings = step.settings;
+        const settings = step.type === "faust" ? step.values : step.settings;
         const params = descriptor?.implementation?.parameters;
         if (step.variant && params)
             return params.slice(0, 2).map(p => [p.name, Theme.formatValue(step.variant.values?.[p.name] ?? p["default"], p.unit, 0)]);
@@ -1335,7 +1355,7 @@ ColumnLayout {
     }
     function readLimits() {
         const connection = epoch;
-        if (connected)
+        if (connected && !circuitMode)
             vstCatalog?.refresh();
         if (connected)
             resources?.readLaneLimits?.(view, (data, error) => {
@@ -1347,6 +1367,10 @@ ColumnLayout {
             });
     }
     Component.onCompleted: {
+        // Detach the construction binding; this owner must never switch API scope.
+        const initialModel = modelId, initialTarget = deliveryTarget;
+        modelId = initialModel;
+        deliveryTarget = initialTarget;
         completed = true;
         readLimits();
         refresh();
@@ -1388,10 +1412,11 @@ ColumnLayout {
         function onEventReceived(type, data) {
             if (type === "dspVariants.changed") view.updateOffer(data);
             if (type === "lanes.changed") {
-                if (data?.modelId) return; // Révisions de circuits enregistrés, pas de la session active.
+                if ((data?.modelId || "") !== view.modelId) return;
                 view.laneChanged(data?.laneId, Number(data?.revision));
                 return;
             }
+            if (view.circuitMode) return;
             // Enregistreur de couloir démarré ou arrêté (sans nouvelle révision) : le couloir est relu.
             if (type === "laneRecordingChanged") {
                 if (data?.stepId === "master-render-" + data?.laneId && data.state === "stopped")
@@ -1565,13 +1590,15 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
         ActionButton {
             objectName: "open-fixed"
+            visible: !view.circuitMode
             text: qsTr("Console fixe")
             enabled: !view.pending && !view.probeLog?.active
             onClicked: view.openFixed()
         }
-        ActionButton { visible: !view.fixedProblem; text: view.measureStart ? qsTr("Mesure CPU…") : qsTr("Comparer"); onClicked: compareCpu.open() }
+        ActionButton { visible: !view.circuitMode && !view.fixedProblem; text: view.measureStart ? qsTr("Mesure CPU…") : qsTr("Comparer"); onClicked: compareCpu.open() }
         ActionButton {
             objectName: "lane-render-master"
+            visible: !view.circuitMode
             text: view.width < 850 ? qsTr("Rendu…") : qsTr("Rendu hors ligne…")
             Accessible.name: qsTr("Rendu hors ligne")
             Styled.ToolTip.visible: hovered || visualFocus
@@ -1622,7 +1649,7 @@ ColumnLayout {
         Layout.fillWidth: true
         // Erreurs seulement : une commande en cours est signalée sur sa carte (contour pointillé). Un message de
         // progression ici décalait toute la carte à chaque réglage d'un potentiomètre.
-        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.spectrumError || (view.pending ? "" : view.message) || view.limitsError || (!view.running ? qsTr("Démarrez le moteur pour le rendu hors ligne.") : "")
+        text: !view.connected ? qsTr("Moteur déconnecté") : view.readError || view.spectrumError || (view.pending ? "" : view.message) || view.limitsError || (!view.running && !view.circuitMode ? qsTr("Démarrez le moteur pour le rendu hors ligne.") : "")
         visible: text.length > 0
         color: Theme.warn
         wrapMode: Text.Wrap
@@ -1961,7 +1988,7 @@ ColumnLayout {
         }
     }
 
-    readonly property var busTargets: lanes.filter(l => l.kind === "output" || l.kind === "bus").map(l => ({
+    readonly property var busTargets: lanes.filter(l => ["output", "bus", "exit"].includes(l.kind)).map(l => ({
                 kind: "lane",
                 laneId: l.id,
                 width: l.width,

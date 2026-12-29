@@ -26,6 +26,7 @@ AbstractButton {
         entry: lane?.kind === "output" ? [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg] : [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg],
         send: node.targetKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
         physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
+        exit: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
         disconnected: [qsTr("ROUTAGE"), Theme.textSecondary, Theme.bgSubtle]
     })[node.kind] || [node.kind, Theme.textSecondary, Theme.bgSubtle]
     readonly property string direction: node.kind === "send" ? qsTr("Vers") : qsTr("Depuis")
@@ -53,6 +54,7 @@ AbstractButton {
         }
         if (navigable) return pathLabel
         if (node.kind === "entry") return qsTr("aucun couloir n’arrive")
+        if (node.kind === "exit") return node.firstChannel === undefined ? qsTr("%1 canaux").arg(node.width) : qsTr("Canaux %1").arg(view.channelRange(node.firstChannel, node.width))
         if (node.kind === "disconnected") return qsTr("Choisir une destination…")
         return view.destinationsText(node.destinations)
     }

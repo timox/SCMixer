@@ -64,6 +64,11 @@ export function registerPresetRoutes(api, engine, presets, github) {
     route(async (req, res) => {
       const data = parse(PresetCreate, req.body, 'Preset');
       const { name, template, sourceId, probes } = data;
+      if (template === 'circuitCopy') {
+        const { id, createdAt, content } = presets.copyCircuit(name, data.presetId);
+        changed(id);
+        return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
+      }
       if (template === 'vst3Circuit' || template === 'standaloneCircuit') {
         const deliveryTarget = template === 'vst3Circuit' ? 'vst3' : 'standalone';
         const source =

@@ -1997,3 +1997,73 @@ test('SC-VST · insertion et export autonome des huit effets stéréo', async (t
     assert.equal(graph.defs[lane.ops[1].def].faust.id, id);
   }
 });
+
+test('collection : copie stéréo historique et circuit éditable, sans réécriture du modèle source', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const create = (body) => h.call('POST', '/api/presets', body);
+  const old = await create({
+    name: 'Stéréo historique',
+    template: 'vst3',
+    width: 2,
+    effects: ['faust.lowend', 'output.eq'],
+  });
+  assert.equal(old.status, 201, JSON.stringify(old.body));
+  const file = h.presets.fileOf(old.body.id);
+  const before = fs.readFileSync(file);
+  const original = JSON.parse(before);
+  const copied = await create({ name: 'Variante libre', template: 'circuitCopy', presetId: old.body.id });
+  assert.equal(copied.status, 201, JSON.stringify(copied.body));
+  assert.equal(copied.body.circuit, true);
+  assert.notEqual(copied.body.id, old.body.id);
+  const lanesUrl = '/api/lanes?model=' + copied.body.id;
+  const lanes = (await h.call('GET', lanesUrl)).body;
+  const bus = lanes.find((l) => l.kind === 'bus');
+  assert.deepEqual(
+    bus.steps.map((s) => s.id),
+    original.content.lanes[0].steps.map((s) => s.id),
+  );
+  assert.equal(lanes.find((l) => l.kind === 'entry').destinations[0].laneId, bus.id);
+  assert.equal(bus.destinations[0].laneId, lanes.find((l) => l.kind === 'exit').id);
+  const native = bus.steps.find((s) => s.type === 'faust');
+  const edit = await h.call('PATCH', '/api/lanes/' + bus.id + '/steps/' + native.id + '?model=' + copied.body.id, {
+    revision: bus.revision,
+    values: { mix: 35 },
+  });
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  const copy = await create({ name: 'Copie deuxième génération', template: 'circuitCopy', presetId: copied.body.id });
+  assert.equal(copy.status, 201, JSON.stringify(copy.body));
+  const payload = (id) => JSON.parse(fs.readFileSync(h.presets.fileOf(id))).content;
+  assert.deepEqual(payload(copy.body.id), payload(copied.body.id));
+  assert.equal(payload(copy.body.id).lanes.find((l) => l.kind === 'bus').steps[0].values.mix, 35);
+  const copyLane = payload(copy.body.id).lanes.find((l) => l.kind === 'bus');
+  const nativeStep = copyLane.steps[0];
+  const nativeUrl = '/api/lanes/' + copyLane.id + '/steps/' + nativeStep.id + '?model=' + copy.body.id;
+  const modulation = [{ source: 'lfo', parameter: 'mix', rateHz: 1.25, depth: -10 }];
+  const modulated = await h.call('PATCH', nativeUrl, { revision: copyLane.revision, modulation });
+  assert.equal(modulated.status, 200, JSON.stringify(modulated.body));
+  const profile = await h.call('PATCH', nativeUrl, {
+    revision: modulated.body.lane.revision,
+    profile: 'Deep Bass',
+  });
+  assert.equal(profile.status, 200, JSON.stringify(profile.body));
+  assert.equal(profile.body.lane.steps[0].id, nativeStep.id);
+  assert.equal(profile.body.lane.steps[0].profile, 'Deep Bass');
+  assert.equal(profile.body.lane.steps[0].values.crossover, 100);
+  assert.deepEqual(profile.body.lane.steps[0].modulation, modulation);
+  assert.equal(
+    (await h.call('PATCH', nativeUrl, { revision: profile.body.lane.revision, profile: 'absent' })).status,
+    400,
+  );
+  const reset = await h.call('PATCH', nativeUrl, { revision: profile.body.lane.revision, profile: null });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  assert.equal(reset.body.lane.steps[0].profile, undefined);
+  assert.equal(reset.body.lane.steps[0].id, nativeStep.id);
+  assert.equal(payload(copied.body.id).lanes.find((l) => l.kind === 'bus').steps[0].values.mix, 35);
+  assert.deepEqual(fs.readFileSync(file), before);
+  const modelList = (await h.call('GET', '/api/presets')).body;
+  assert.equal(modelList.find((p) => p.id === old.body.id).circuitTemplate, true);
+  const mono = await create({ name: 'Mono historique', template: 'vst3', width: 1, effects: ['inputCompressor'] });
+  assert.equal(mono.status, 201, JSON.stringify(mono.body));
+  assert.equal((await create({ name: 'Mono refusé', template: 'circuitCopy', presetId: mono.body.id })).status, 400);
+});

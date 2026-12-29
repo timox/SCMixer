@@ -549,6 +549,37 @@ private slots:
         QCOMPARE(transport.requests.last().url.query(), "revision=9");
     }
 
+    void circuitLaneRequestsAreScopedByOwner()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        SourceListModel sources;
+        ProcessingResources resources(&api, &sources);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QQmlEngine engine;
+        QObject live, a, b;
+        a.setProperty("modelId", "preset-1");
+        b.setProperty("modelId", "preset-2");
+        for (auto *owner : {&live, &a, &b})
+            QQmlEngine::setContextForObject(owner, engine.rootContext());
+        const auto done = engine.evaluate("() => {}");
+        resources.readLanes(&a, done);
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.readLane("circuit-entry", &b, done);
+        QCOMPARE(transport.requests.last().url.path(), "/api/lanes/circuit-entry");
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-2");
+        resources.insertLaneStep("transit", {{"type", "effect"}, {"selection", "faust.lowend"}}, 8, &a, done);
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.removeLaneStep("transit", "eq", 9, &b, done);
+        QCOMPARE(transport.requests.last().url.query(), "revision=9&model=preset-2");
+        resources.setLaneSpectrum({}, &a, done); // Rejected by the API, never sent to live.
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.readLanes(&live, done);
+        QVERIFY(transport.requests.last().url.query().isEmpty());
+    }
+
     void processingTargetsShareIdentityAndUseConfirmedGraphs()
     {
         FakeTransport transport;
@@ -908,6 +939,39 @@ private slots:
         QVERIFY(presets.modelNotice().contains("1 sonde"));
         QCOMPARE(presets.modelNoticeDetails(), QString("lane-old@entry"));
         QVERIFY(presets.error().isEmpty());
+    }
+
+    void circuitCreationUsesExplicitTargetAndConfirmedId()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        QSignalSpy opened(&presets, &Presets::circuitCreated);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const auto first = presets.saveCircuit("VST", "vst3");
+        const int request = transport.requests.size() - 1;
+        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), host);
+        const QVariantList ports{QVariantMap{{"firstChannel", 9}, {"width", 2}}};
+        const auto second = presets.saveCircuit("Console", "standalone", "src-3", ports);
+        const QVariantMap physical{{"name", "Console"},
+                                   {"template", "standaloneCircuit"},
+                                   {"sourceId", "src-3"},
+                                   {"outputPorts", ports}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), physical);
+        QVERIFY(second > first);
+        transport.reply(request, 201, R"({"id":"preset-1","deliveryTarget":"vst3","circuit":true})");
+        QCOMPARE(opened.size(), 0);
+        transport.reply(request + 1, 201, R"({"id":"preset-2","deliveryTarget":"standalone","circuit":true})");
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.last().at(0).toULongLong(), second);
+        QCOMPARE(opened.last().at(1).toString(), "preset-2");
+        QCOMPARE(opened.last().at(2).toString(), "standalone");
+        presets.copyCircuit("Variante", "preset-2");
+        const QVariantMap copy{{"name", "Variante"}, {"template", "circuitCopy"}, {"presetId", "preset-2"}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), copy);
     }
 
     void presetsIgnoreStaleListsAndReportFailedSaves()

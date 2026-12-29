@@ -141,3 +141,18 @@ export function newCircuit(deliveryTarget, source, outputPorts) {
     'Circuit',
   );
 }
+
+// Copy the existing stereo host graph, including all band owners and step identities.
+// The host's old single root becomes a transit; the two new endpoints are neutral.
+export function copyCircuit(content) {
+  if (content.lanes.some((lane) => lane.kind === 'entry'))
+    return parse(CircuitContent, structuredClone(content), 'Circuit');
+  const [host, ...bands] = structuredClone(content.lanes);
+  if (content.deliveryTarget !== 'vst3' || host?.kind !== 'host' || host.width !== 2)
+    throw new ApiError('VALIDATION', 400, 'Le modèle historique doit avoir une entrée hôte stéréo.');
+  const circuit = newCircuit('vst3');
+  const [entry, exit] = circuit.lanes;
+  entry.destinations = [route(host.id, 1, 1, 2)];
+  circuit.lanes.push({ ...host, kind: 'bus', destinations: [route(exit.id, 1, 1, 2)] }, ...bands);
+  return parse(CircuitContent, circuit, 'Circuit');
+}

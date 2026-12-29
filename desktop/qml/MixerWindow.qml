@@ -720,6 +720,7 @@ FenetrePanneaux {
                     curves: win.curves
                     waveformStream: win.waveformStream
                     inlineMeasures: false
+                    onCircuitStudioRequested: id => win.presetsResource.preparePortable(id)
                 }
             }
             Panneau {
@@ -756,8 +757,14 @@ FenetrePanneaux {
                     resource: win.presetsResource
                     parameters: win.store.parameters
                     sources: win.store.sources
+                    engine: win.store.engine
+                    physicalOutputs: win.physicalOutputs
                     enabled: win.client.connected
                     running: win.store.engine.status === "running"
+                    onCircuitRequested: (id, target, name) => {
+                        traitements.openCircuit(id, target, name)
+                        win.ouvrir(processingPane)
+                    }
                     onRenderRequested: { win.ouvrir(processingPane); traitements.requestMap("render", "") }
                 }
             }
@@ -874,7 +881,7 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onLanesRequested: { win.ouvrir(processingPane); traitements.closeInspector() }
+                    onLanesRequested: { win.ouvrir(processingPane); traitements.showSession(); traitements.closeInspector() }
                     notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
