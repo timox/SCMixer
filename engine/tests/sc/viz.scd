@@ -26,7 +26,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 
 server.waitForBoot({
-  var input, bus, group, source, tone, route, ids, buffers, tree, query, bufferFrames, verifyFreed;
+  var input, bus, group, source, tone, route, ids, buffers, tree, query, bufferFrames, verifyFreed, name, desc;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
@@ -69,7 +69,12 @@ server.waitForBoot({
       };
     };
     check.(source[\viz].isNil and: { packets == 0 }, "télémétrie présente avant activation");
+    // La définition chargée appartient à la bibliothèque, pas au script de présentation.
+    name = ~mxVizEnsure.(server, source[\width]);
+    desc = SynthDescLib.global.at(name);
+    (root +/+ "sc" +/+ "viz.scd").load;
     ~mxSetViz.("src-1", true, 2048, 12);
+    check.(SynthDescLib.global.at(name) === desc, "définition d'onde recréée malgré sa présence");
     waitFor.({ received.every(_.notNil) });
     check.(received.every(_.notNil), "trames pré/post manquantes");
     received.do { |msg|

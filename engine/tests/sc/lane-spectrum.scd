@@ -27,7 +27,7 @@ Server.default = server;
 (root +/+ "sc" +/+ "graph.scd").load;
 
 server.waitForBoot({
-  var tone, sourceId, input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes;
+  var tone, sourceId, input, bus, outBus, group, route, writer, reply, bands, db, peakOf, tree, query, nodes, name, desc;
   try {
     ("MX-TEST-SCSYNTH-PID " ++ server.pid).postln;
     ~mxServer = server;
@@ -72,7 +72,12 @@ server.waitForBoot({
     db = { |amp| if(amp > 0) { 20 * amp.log10 } { -120 } };
     peakOf = { |values| values.keep(31).maxIndex };
 
+    // Une définition déjà chargée demeure celle de SynthDescLib global après relecture du script.
+    name = ~mxLaneSpectrumEnsure.(server, 2, bands, 15);
+    desc = SynthDescLib.global.at(name);
+    (root +/+ "sc" +/+ "lane-spectrum.scd").load;
     reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"], ["l-bus", "bus", "absent"]], bands, 15);
+    check.(SynthDescLib.global.at(name) === desc, "définition d'analyse recréée malgré sa présence");
     check.(reply == "ok|l-bus", "réponse : " ++ reply);
     check.(~mxLaneSpectrumTargets.size == 2, "deux nœuds d'analyse");
     nodes = ~mxLaneSpectrumTargets.keys.asArray;
