@@ -19,6 +19,8 @@ int main()
         in[0][j] = .5f; // A gauche
         in[1][j] = .25f; // A droite
         in[2][j] = .1f; // B (mono)
+        for (int c = 0; c < 6; ++c)
+            in[3 + c][j] = float(c + 1) / 8.f;
     }
     const float bus = std::pow(10.f, -6 / 20.f);
     const float mix = .5f; // volume of A
@@ -42,6 +44,15 @@ int main()
     expect("Mesure entrée A gauche", executor.point(0, 0)[63], .5f);
     expect("Mesure entrée A droite", executor.point(0, 1)[63], .25f);
     expect("Mesure du Mix de A", executor.point(1, 0)[63], .5f * mix);
+    expect("Sonde source avec Mix", graph::probeWidth(0), 2);
+    expect("Sonde après Mix", executor.probe(0, 0)[63], .5f * mix);
+    // The neutral entry must observe its real six-channel bus, not an unwritten post-Mix.
+    expect("Largeur entrée neutre", graph::probeWidth(5), 6);
+    for (int c = 0; c < 6; ++c) {
+        expect("Sortie circuit neutre", out[4 + c][63], in[3 + c][63]);
+        if (c < graph::probeWidth(5))
+            expect("Sonde entrée neutre", executor.probe(5, c)[63], in[3 + c][63]);
+    }
     expect("Mesure du bus", executor.point(2, 0)[63], .25f * bus);
     expect("Entrée du bus", executor.point(3, 0)[63], .25f * bus);
     expect("Entrée Master gauche", executor.point(4, 0)[63], out[0][63]);

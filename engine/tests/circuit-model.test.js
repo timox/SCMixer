@@ -140,30 +140,32 @@ test('nouveau VST3 : deux ports stéréo, dix transits, variantes et copie/somme
   assert.equal(CircuitContent.safeParse(circuit).success, false);
 });
 
-test('égaliseur inséré dans un circuit autonome : actif et contournement exportés', () => {
-  const source = assignInputs({ id: 'src-1', name: 'Stéréo' }, [{ first: 1, width: 2 }]);
-  const circuit = newCircuit('standalone', source, [{ firstChannel: 1, width: 2 }]);
-  const [entry, exit] = circuit.lanes;
-  const transit = {
-    kind: 'bus',
-    id: 'transit',
-    name: 'EQ',
-    width: 2,
-    revision: 1,
-    steps: [],
-    destinations: [route(exit.id)],
-  };
-  circuit.lanes.push(transit);
-  entry.destinations = [route(transit.id)];
-  const eq = insertHostEffect(circuit, transit, 'output.eq', 2);
-  eq.bypass = true;
-  const op = () =>
-    portableGraph(CircuitContent.parse(circuit))
-      .lanes.find((l) => l.id === transit.id)
-      .ops.find((o) => o.id === eq.id);
-  assert.equal(op().bypass, true);
-  assert.equal(op().inserted, true);
-  eq.bypass = false;
-  assert.equal(!!op().bypass, false);
-  assert.equal(op().inserted, true);
-});
+for (const target of ['standalone', 'vst3'])
+  test(`égaliseur inséré dans un circuit ${target} : actif et contournement exportés`, () => {
+    const source = assignInputs({ id: 'src-1', name: 'Stéréo' }, [{ first: 1, width: 2 }]);
+    const circuit =
+      target === 'vst3' ? newCircuit(target) : newCircuit(target, source, [{ firstChannel: 1, width: 2 }]);
+    const [entry, exit] = circuit.lanes;
+    const transit = {
+      kind: 'bus',
+      id: 'transit',
+      name: 'EQ',
+      width: 2,
+      revision: 1,
+      steps: [],
+      destinations: [route(exit.id)],
+    };
+    circuit.lanes.push(transit);
+    entry.destinations = [route(transit.id)];
+    const eq = insertHostEffect(circuit, transit, 'output.eq', 2);
+    eq.bypass = true;
+    const op = () =>
+      portableGraph(CircuitContent.parse(circuit))
+        .lanes.find((l) => l.id === transit.id)
+        .ops.find((o) => o.id === eq.id);
+    assert.equal(op().bypass, true);
+    assert.equal(op().inserted, true);
+    eq.bypass = false;
+    assert.equal(!!op().bypass, false);
+    assert.equal(op().inserted, true);
+  });

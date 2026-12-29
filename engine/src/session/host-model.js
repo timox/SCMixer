@@ -121,7 +121,7 @@ export function hostStepIssue(step, width, deliveryTarget, editable = false) {
     : equalizer
       ? width === HOST_EQUALIZER.width &&
         step.model === HOST_EQUALIZER.stage &&
-        !step.bypass &&
+        (editable || !step.bypass) &&
         !step.variantId &&
         !step.variant &&
         variantSettingsSchema(HOST_EQUALIZER.scope, HOST_EQUALIZER.stage).safeParse(step.settings).success

@@ -142,12 +142,19 @@ inline constexpr int keyWidth(int lane)
     return lane >= 0 && lane == hostLane ? hostAuxWidth : 1;
 }
 
-// A source output is measured after its stereo Mix; other lane and operation
-// points observe the actual bus width. Derive operation widths from the same
-// generated table that locates each measurement, not from its presentation.
+// Only sources with an actual Mix have a stereo post-Mix signal. Neutral
+// circuit entries retain their bus width. Both probe access and width use the
+// same compile-time fact from the operation table.
+inline constexpr auto sourceMix = [] {
+    std::array<bool, laneCount> result{};
+    for (int i = 0; i < opCount; ++i)
+        if (ops[i].kind == Mix && lanes[ops[i].lane].kind == Source)
+            result[ops[i].lane] = true;
+    return result;
+}();
 inline constexpr int probeWidth(int lane)
 {
-    return lanes[lane].kind == Source ? 2 : lanes[lane].width;
+    return sourceMix[lane] ? 2 : lanes[lane].width;
 }
 inline constexpr auto pointWidths = [] {
     std::array<int, pointCount> result{};
@@ -333,11 +340,11 @@ public:
         return true;
     }
 
-    // Signal shown by the lane's probe: stereo after Mix for a source, the whole bus otherwise.
+    // Signal shown by the lane's probe: post-Mix when present, the whole bus otherwise.
     const float *probe(int lane, int side)
     {
         auto &state = lanesState[lane];
-        if (lanes[lane].kind == Source)
+        if (sourceMix[lane])
             return state.post.data() + side * Frames;
         return channel(state.buses[0], side);
     }

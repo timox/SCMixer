@@ -49,6 +49,17 @@ def prepare_fixture(out, wide=False):
         graph = deepcopy(GRAPH)
         graph["lanes"][2]["width"] = 4
         graph["lanes"][0]["destinations"][1]["channelMap"] += M([(1, 3), (2, 4)])
+        # Neutral circuit ports: no Mix, six independent inputs and outputs.
+        graph["lanes"] += [
+            dict(id="entry", name="Entrée", kind="source", width=6, busCount=0,
+                 inputs=[9, 10, 13, 14, 21, 22],
+                 ops=[dict(kind="input", bus=0, args=dict(mul=1, add=0))],
+                 destinations=[dict(lane="exit", levelDb=0, mute=False,
+                                    channelMap=M([(c, c) for c in range(1, 7)]))]),
+            dict(id="exit", name="Sortie", kind="output", width=6, busCount=0, ops=[],
+                 destinations=[dict(physical=5, width=6, levelDb=0, mute=False)]),
+        ]
+        graph["order"] += ["entry", "exit"]
     points = [(0, 0), (0, 2), (2, 2), (2, 256), (3, 256)]
     if wide:
         points.append((1, 0))
