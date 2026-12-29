@@ -5,6 +5,9 @@ name: CI
 # créé dans une PR ne sert qu'à elle). Personne n'attend ce passage.
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/audits/**/*.md'
+      - 'experiments/qt-faust/portable/SC-VST-compatibility.md'
   workflow_dispatch:
   push:
     branches: [main]
