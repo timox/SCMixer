@@ -40,12 +40,13 @@ const TIMEOUT_MS = 60000;
 // Le test du graphe reconstruit toute la chaîne en parallèle de la banque à 256 canaux.
 const GRAPH_TIMEOUT_MS = process.platform === 'linux' ? 95000 : TIMEOUT_MS;
 
-function runSclang(file, timeout = TIMEOUT_MS) {
+function runSclang(file, timeout = TIMEOUT_MS, env = process.env) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-sclang-'));
   const conf = path.join(dir, 'sclang_conf.yaml');
   return new Promise((resolve) => {
     const child = spawn(sclang, sclangArgs(conf, SCLANG_TEST_PORT, file), {
       windowsHide: true,
+      env,
       detached: process.platform === 'linux',
     });
     let output = '';
@@ -296,6 +297,19 @@ test(
     const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'source-isolation.scd'));
     assert.equal(timedOut, false, output.slice(-4000));
     assert.match(output, /^MX-TEST-OK$/m, output.slice(-4000));
+  },
+);
+
+test(
+  'matrice réelle : sommation, ordre, refus avant/après basculement et nettoyage',
+  { timeout: TIMEOUT_MS + 10000 },
+  async () => {
+    const { output, timedOut } = await runSclang(path.resolve(here, 'sc', 'lane-matrix-lab.scd'), TIMEOUT_MS, {
+      ...process.env,
+      SCMIXER_MATRIX_PORT: '57157',
+    });
+    assert.equal(timedOut, false, output.slice(-4000));
+    assert.match(output, /^MX-MATRIX-PASS$/m, output.slice(-4000));
   },
 );
 

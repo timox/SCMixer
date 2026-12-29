@@ -435,9 +435,9 @@
   };
   models = (Compander: true, CompanderD: true, FaustRMS: faustLoaded);
   // Seules les définitions de sortie présentes au démarrage sont matérialisées.
-  // Les inserts et les bancs chargent leurs définitions à la demande ; la matrice garde ici son chemin existant.
+  // Les inserts, les bancs et la matrice chargent leurs définitions à la demande.
   factories = ~mxOutputFactoriesFor.(faustLoaded, [\mx_output_reader] ++ ~mxOutputChainStages.collect { |stage| ~mxOutputStageDefs[stage] });
-  factories = factories ++ [~mxOutputWriterDef, ~mxMatrixSendDef].collect { |def| [def.name, { def }] };
+  factories = factories ++ [[~mxOutputWriterDef.name, { ~mxOutputWriterDef }]];
   try {
     added = ~mxLoadDefs.(factories);
     // Ordre d'exécution : sources, bancs, sorties. Préparer les vrais nœuds, sans sonde fictive.

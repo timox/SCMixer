@@ -1214,3 +1214,55 @@ Références : SC 3.13 `Node.sc` (newMsg, runMsg, Synth.replace) et
 (/d_free, /g_queryTree.reply). Aucun nouveau DSP, catalogue,
 contrat API, traitement Faust ou SDK modifié ; aucune livraison VST3.
 La matrice demeure sur son chemin historique.
+
+### Matrice : confirmer le basculement avant de libérer l'ancien graphe (29/12)
+
+La PR #359 est fusionnée : `819389bdf3d7f93bc86740910d6fbac2a3c1c888`,
+arbre `fe08e76a4e067f0e951c0b92302846a5918e869d` identique au merge testé
+`6b0f7ddd826dd81d05067f6b848c83b318846d04`. CI Windows 52520506161
+(652 réussis, 5 ignorés, zéro échec, banc EQ réel), Linux 52520506189,
+9 checks applicables, revue sans constat sur la tête, aucun fil ouvert.
+[Preuve](https://github.com/timox/SCMixer/pull/359#issuecomment-8185722910).
+
+Quatre contre-épreuves sclang 3.13 (vraies commandes OSC produites par
+`Server.makeBundle(false)`, réponses serveur simulées) :
+
+- refus des nouveaux nœuds avant basculement : l'ancien chemin envoyait
+  quand même une réactivation et une écriture du gain de sortie. Après
+  correction : zéro commande sur les anciens nœuds/écrivains ;
+  la définition déjà enregistrée reste présente ;
+- première matrice refusée : les trois groupes créés restaient présents.
+  Après : racine et groupe physique libérés, racine/source/physique à nil,
+  définition nouvellement ajoutée retirée, allocateur inchangé (266→266) ;
+- refus après basculement : l'ancien ordre des bus a,b restait remplacé
+  par b,a. Réutilisation de la requête réelle `mxQueryStageGroup` pour
+  mémoriser uniquement l'ordre serveur avant déplacement et le rétablir
+  sur refus, sans état miroir persistant ;
+- perte de réponse lors du sync final : l'ancien code libérait aussi
+  le nouveau nœud après avoir détruit l'ancien, gardant une signature
+  obsolète. La signature, les niveaux et les nouveaux nœuds confirmés
+  sont maintenant conservés avant la libération ; l'erreur est propagée
+  à la transaction appelante.
+
+Le chemin existant de chargement des définitions construit `mx_lane_send`
+uniquement quand une matrice a des arêtes. Une matrice vide ne crée ni
+groupes ni définition ; le retrait de tous les bus/arêtes libère ses
+groupes. Cinq alternances de construction/sérialisation sclang :
+8→7 définitions au démarrage (63116→62619 octets), 35/35 identités des
+définitions conservées ; les 497 octets de `mx_lane_send` restent
+strictement identiques. Médianes 161,065→148,976 ms, dispersions
+149–166/140–191 ms, pas de gain de temps démontré.
+
+81 tests de contrat/API locaux réussis et 29 tests API lanes sur le
+fichier de base exact réussis (le premier passage de ce fichier local
+ancien échouait à l'import de Lanes). Analyse syntaxique des tests
+contrôles, wirebufs, isolation et matrice, ESLint/Prettier verts ;
+le test VST externe historique ne peut être analysé sans sa classe
+VSTPlugin locale absente. Le banc de matrice existant est raccordé à
+la suite d'intégration et vérifie les niveaux réels historiques,
+les groupes/allocations, le refus avant et après basculement et la
+perte de réponse après un sync réel (erreur volontaire).
+CI scsynth nécessaire : les contre-épreuves locales ne sont pas un
+test live, ni une mesure de décrochage ou de latence matérielle.
+Pas de modification DSP, catalogue, traducteur, API ou SDK ; aucune
+livraison VST3.
