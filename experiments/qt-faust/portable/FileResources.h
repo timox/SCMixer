@@ -27,6 +27,7 @@ struct FileChange {
 #endif
     double seconds = 0;
     double gridBpm = 0;
+    float gridBpmBefore=0,gridOriginBefore=0;
     bool gridChanged=false;
     int gridTempo=-1,gridOrigin=-1,gridFrozen=-1;
     std::unique_ptr<Soundfile> resource;
@@ -57,6 +58,8 @@ struct FileResources {
                 change->refusal="Commandes de grille absentes";
             else if(shared[change->gridTempo]==float(change->gridBpm) && shared[change->gridOrigin]==float(change->seconds))continue;
             else if(shared[change->gridFrozen]!=0)change->refusal="Grille verrouillée : déverrouiller avant modification";
+            else if(shared[change->gridTempo]!=change->gridBpmBefore || shared[change->gridOrigin]!=change->gridOriginBefore)
+                change->refusal="Application de grille refusée : BPM ou premier beat différent des valeurs capturées à la demande";
             else {
                 shared.at(change->gridTempo)=float(change->gridBpm);
                 shared.at(change->gridOrigin)=float(change->seconds);

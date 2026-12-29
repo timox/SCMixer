@@ -210,8 +210,16 @@ int main() {
     resources.requested[1]=&fileOne;resources.requested[2]=&fileTwo;resources.begin(values);graphBlock(out);resources.end();
     graph::FileChange edited(1);edited.kind=graph::FileChange::GridEdit;edited.gridBpm=128.125;edited.seconds=.25;
     edited.gridTempo=graph::Values::find(1,"gridBpm");edited.gridOrigin=graph::Values::find(1,"gridOffset");edited.gridFrozen=graph::Values::find(1,"gridFrozen");
+    edited.gridBpmBefore=values[edited.gridTempo];edited.gridOriginBefore=values[edited.gridOrigin];
     resources.requested[1]=&edited;resources.begin(values);graphBlock(out);resources.end();
     check(!edited.refusal && values[edited.gridTempo]==128.125 && values[edited.gridOrigin]==.25,"graphical grid applies the canonical Faust controls together");
+    graph::FileChange stale(1);stale.kind=graph::FileChange::GridEdit;stale.gridBpm=140;stale.seconds=.5;
+    stale.gridTempo=edited.gridTempo;stale.gridOrigin=edited.gridOrigin;stale.gridFrozen=edited.gridFrozen;
+    stale.gridBpmBefore=128.125f;stale.gridOriginBefore=.25f;
+    values.at(edited.gridTempo)=130;
+    resources.requested[1]=&stale;resources.begin(values);graphBlock(out);resources.end();
+    check(stale.refusal && values[edited.gridTempo]==130 && values[edited.gridOrigin]==.25,"grid changed before the audio block refuses the stale command without overwriting controls");
+    values.at(edited.gridTempo)=128.125f;
     values.at(edited.gridFrozen)=1;edited.gridBpm=160;
     resources.requested[1]=&edited;resources.begin(values);graphBlock(out);resources.end();
     check(edited.refusal && values[edited.gridTempo]==128.125,"locked grid refuses an edit without changing its tempo");

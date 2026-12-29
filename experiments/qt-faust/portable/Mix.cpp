@@ -552,6 +552,19 @@ static bool testLinkFile(Window &w, Audio &audio)
     if(!(peak>0) || !std::isfinite(peak))return false;
     play->click();render();
     if(w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")) {
+        Mixer::ValueControl *bpmControl=nullptr;
+        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget))
+            if(knob->property("mixerKey").toString().startsWith(player->property("fileLaneId").toString()+":") && knob->property("mixerKey").toString().endsWith(":gridBpm"))bpmControl=knob;
+        if(!bpmControl)return false;
+        auto *tempo=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-bpm");
+        auto *origin=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-origin");
+        auto *apply=player->beatGrid->findChild<QPushButton*>("beat-grid-apply");
+        bpmControl->setValueNotify(127.5);
+        if(tempo->value()!=127.5)return false;
+        origin->setValue(.5);bpmControl->setValueNotify(128);
+        if(apply->isEnabled() || origin->value()!=.5)return false;
+        player->editing();
+        if(tempo->value()!=128 || !apply->isEnabled())return false;
         player->beatGrid->requested(128.125,.125);render();
         int refreshed=0;
         for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget)) {
@@ -563,7 +576,7 @@ static bool testLinkFile(Window &w, Audio &audio)
         }
         if(refreshed!=2)return false;
     }
-    std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and grid controls passed");
+    std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and bidirectional grid observations passed");
     return true;
 }
 #endif

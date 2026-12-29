@@ -42,6 +42,10 @@ int main(int argc,char **argv) {
     tempo->setValue(128.125);QTest::mouseClick(apply,Qt::LeftButton);
     CHECK(calls==1 && bpm==128.125 && first==origin->value());
     editor.setGrid(100,1,true);CHECK(!apply->isEnabled());
+    editor.observeGrid(128,2,false);CHECK(tempo->value()==128 && origin->value()==2 && apply->isEnabled());
+    origin->setValue(3);editor.observeGrid(130,2,false);
+    CHECK(origin->value()==3 && tempo->value()==128 && !apply->isEnabled());
+    editor.setGrid(130,2,false);CHECK(tempo->value()==130 && apply->isEnabled());
     editor.setEditable(false,true);editor.setGrid(100,1,false);
     QTest::mouseClick(wave,Qt::LeftButton,Qt::ShiftModifier,QPoint(beatX,40));
     CHECK(!tempo->isEnabled() && tempo->value()==100 && origin->isEnabled());

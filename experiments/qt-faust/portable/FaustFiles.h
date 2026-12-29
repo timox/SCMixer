@@ -78,12 +78,10 @@ class FaustFiles : public QObject {
             one.widget->fail("Grille hors du contrat du lecteur");return;
         }
         if(!one.resource){one.widget->fail("Charger un fichier avant de modifier sa grille");return;}
-        if((!surface.controlEditable("fileLink.gridBpm") && float(bpm)!=data.values[graph::Values::find(one.op,"gridBpm")]) ||
-           (!surface.controlEditable("fileLink.gridOffset") && float(origin)!=data.values[graph::Values::find(one.op,"gridOffset")])) {
-            one.widget->fail("Grille refusée : paramètre fixé par le modèle exporté");return;
-        }
         if(!begin(one))return;
         one.pending->kind=graph::FileChange::GridEdit;one.pending->gridBpm=bpm;one.pending->seconds=origin;
+        one.pending->gridBpmBefore=data.values[graph::Values::find(one.op,"gridBpm")];
+        one.pending->gridOriginBefore=data.values[graph::Values::find(one.op,"gridOffset")];
         one.pending->gridTempo=graph::Values::find(one.op,"gridBpm");
         one.pending->gridOrigin=graph::Values::find(one.op,"gridOffset");
         one.pending->gridFrozen=graph::Values::find(one.op,"gridFrozen");
@@ -158,10 +156,10 @@ class FaustFiles : public QObject {
         });
     }
 public:
-    FaustFiles(Surface &surface,Data &shared,QObject &worker,std::function<bool()> active,
+    FaustFiles(Surface &view,Data &shared,QObject &worker,std::function<bool()> active,
                FilePreparationFactory preparation,const QJsonObject &model,const QJsonObject &kept,
                std::function<void(const QJsonObject&)> persist)
-        : surface(surface),data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
+        : surface(view),data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
         loader.moveToThread(&thread);thread.start();
         for (auto *child:surface.findChildren<QWidget*>()) {
             auto *widget=dynamic_cast<FilePlayer*>(child);
@@ -247,6 +245,17 @@ public:
             entries.push_back(std::move(one));
             if (!prior["path"].toString().isEmpty()) load(*entry,prior["path"].toString());
         }
+#if SCMIXER_LINK_FILES
+        const auto controlsEdited=surface.valuesEdited;
+        surface.valuesEdited=[this,controlsEdited](const QStringList &keys) {
+            if(controlsEdited)controlsEdited(keys);
+            for(const auto &one:entries)if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget)) {
+                const auto bpm=graph::Values::find(one->op,"gridBpm"),origin=graph::Values::find(one->op,"gridOffset"),frozen=graph::Values::find(one->op,"gridFrozen");
+                if(keys.contains(QString::fromUtf8(graph::valueKeys[bpm])) || keys.contains(QString::fromUtf8(graph::valueKeys[origin])) || keys.contains(QString::fromUtf8(graph::valueKeys[frozen])))
+                    linked->beatGrid->observeGrid(data.values[bpm],data.values[origin],data.values[frozen]>0);
+            }
+        };
+#endif
     }
     void shutdown() {thread.quit();thread.wait();}
     ~FaustFiles() override {shutdown();}

@@ -2,6 +2,21 @@
 
 ## Corrections de revue du 29 décembre 2026
 
+La seconde revue ajoute l'observation inverse : `Surface::valuesEdited` transmet
+les changements de BPM, premier beat et gel à l'éditeur déjà ouvert. Sans
+brouillon, celui-ci suit les valeurs acceptées ; avec un brouillon, l'application
+est invalidée explicitement jusqu'à une nouvelle ouverture, sans écrasement du
+réglage récent ni remise à niveau automatique. `FileResources::begin` refuse
+aussi une commande dont les valeurs de départ ont changé avant le bloc audio.
+Le test Qt couvre le dégel et le conflit de brouillon ; le banc compilé couvre
+le refus sans écriture ; le paquet Link exerce les deux sens d'observation.
+
+Le run 52623773466 a révélé une capture de variable invalide dans le constructeur
+de `FaustFiles`. Le paramètre de surface est renommé pour que les callbacks
+référencent sans ambiguïté le membre détenu par l'objet. La qualification de
+ce correctif exige un nouveau paquet ; le précédent run n'est pas présenté
+comme réussi.
+
 Le lecteur et la fiche restent en Qt Widgets, conformément au choix utilisateur.
 `BeatGridEditor::setReference` présente le contrat `filePlayerSheet` existant
 (`engine/src/contract/file-player.js`) et son code Faust, incorporés par `build.py`

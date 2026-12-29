@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSlider>
+#include <QSignalBlocker>
 #include <QTextBrowser>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -97,6 +98,7 @@ class BeatGridEditor final : public QDialog {
     QPushButton *reference=new QPushButton(tr("Fiche DSP"));
     QLabel *state=new QLabel;
     double duration=0;
+    bool draft=false;
     void preview() {wave->setGrid(tempo->value(),first->value());}
     void view() {
         const double span=duration/zoom->value();
@@ -137,8 +139,8 @@ public:
             }
             tempo->setValue(bpm);
         };
-        connect(tempo,&QDoubleSpinBox::valueChanged,this,[this]{preview();});
-        connect(first,&QDoubleSpinBox::valueChanged,this,[this]{preview();});
+        connect(tempo,&QDoubleSpinBox::valueChanged,this,[this]{draft=true;preview();});
+        connect(first,&QDoubleSpinBox::valueChanged,this,[this]{draft=true;preview();});
         connect(zoom,&QSlider::valueChanged,this,[this]{view();});
         connect(pan,&QSlider::valueChanged,this,[this]{view();});
         connect(apply,&QPushButton::clicked,this,[this]{if(requested)requested(tempo->value(),first->value());});
@@ -173,9 +175,15 @@ public:
     }
     void setAudio(FileWaveform value) {duration=value.duration;wave->setAudio(std::move(value));view();}
     void setGrid(double bpm,double origin,bool locked) {
+        const QSignalBlocker a(tempo),b(first);draft=false;
         tempo->setValue(bpm);first->setValue(origin);preview();
         apply->setEnabled(duration>0 && !locked && (tempo->isEnabled() || first->isEnabled()));
         state->setText(locked ? tr("Grille verrouillée. Cet aperçu montre les paramètres proposés ; ils peuvent différer des valeurs figées dans Faust. Déverrouiller avant d’appliquer.") : tr("Les modifications restent une prévisualisation jusqu’à leur application au lecteur."));
+    }
+    void observeGrid(double bpm,double origin,bool locked) {
+        if(!draft){setGrid(bpm,origin,locked);return;}
+        apply->setEnabled(false);
+        state->setText(tr("Brouillon invalidé : la grille du lecteur a changé (%1 BPM, premier beat %2 s, verrouillage %3). Fermer et rouvrir l’éditeur pour repartir de ces valeurs.").arg(bpm,0,'g',15).arg(origin,0,'g',15).arg(locked));
     }
     void setPosition(double value) {wave->setPosition(value);}
     void setSynchronized(bool enabled) {apply->setText(enabled ? tr("Appliquer la grille et suspendre la lecture") : tr("Appliquer la grille au lecteur"));}
