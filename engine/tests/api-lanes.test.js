@@ -146,7 +146,16 @@ test('répartiteurs, bandes et copies de traitements sont réversibles par révi
 });
 
 test('envois de source indépendants vers Master et Cue avec refus, reprise et annulation', async (t) => {
-  const h = await startHarness();
+  let refuseMove = false;
+  const h = await startHarness({
+    lang: {
+      reject: (code) => {
+        if (!refuseMove || !code.includes('~mxReplaceSource.')) return null;
+        refuseMove = false;
+        return 'Déplacement refusé';
+      },
+    },
+  });
   t.after(() => h.close());
   await h.sourceWithStages({ firstChannel: 1, width: 2 });
   const lanes = (await h.call('GET', '/api/lanes')).body;
@@ -160,8 +169,24 @@ test('envois de source indépendants vers Master et Cue avec refus, reprise et a
   assert.equal(changed.status, 200);
   assert.deepEqual(changed.body.lane.destinations, sends);
   assert.equal((await apply([sends[0], sends[0]])).status, 400);
+  const gain = Math.fround(10 ** (-6 / 20));
+  const assertInitialSends = (code, action) => {
+    assert.ok(code.includes('~mx' + action));
+    assert.ok(code.includes('masterSend: ' + gain + ', cueOverride: 0'));
+    assert.doesNotMatch(code, /~mxSetLaneSends/);
+  };
   await h.engine.restart();
-  assert.match(h.langs.at(-1).commands().join('\n'), /~mxSetLaneSends/);
+  assertInitialSends(h.langs.at(-1).commands().join('\n'), 'AddSource');
+  const moved = await h.call('PATCH', '/api/sources/' + lane.sourceId, { firstChannel: 3, width: 2 });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assertInitialSends(h.langs.at(-1).commands().at(-1), 'ReplaceSource');
+  // Le rétablissement reconstruit éventuellement la source : il reçoit aussi ses valeurs confirmées.
+  refuseMove = true;
+  const before = h.engine.session();
+  const refused = await h.call('PATCH', '/api/sources/' + lane.sourceId, { firstChannel: 5, width: 2 });
+  assert.equal(refused.status, 502, JSON.stringify(refused.body));
+  assert.deepEqual(h.engine.session(), before);
+  assertInitialSends(h.langs.at(-1).commands().at(-1), 'ReplaceSource');
   const undo = await apply(changed.body.inverse);
   assert.deepEqual(undo.body.lane.destinations, lane.destinations);
 });

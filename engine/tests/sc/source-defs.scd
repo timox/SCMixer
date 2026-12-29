@@ -792,6 +792,11 @@ server.waitForBoot({
     }.value;
     ~mxLaneInstall.("source","xf",(busCount:0,blocks:[]));
     node = ~mxSources["xf"][\nodes];
+    ~mxSetLaneSends.("xf", 0.5, 0.25);
+    0.1.wait;
+    probe.set(\reset, 1); 0.1.wait;
+    check.((getBus.(peakBus) - (steadyA * 0.5)).abs < 0.001, "Envoi Master avant déplacement");
+    steadyA = getBus.(peakBus);
     // Échantillonneur : réinitialise la sonde puis lit le maximum à chaque tour, pendant tout le déplacement.
     samples = List.new;
     sampler = Routine({ loop { probe.set(\reset, 1); 0.002.wait; samples.add(getBus.(peakBus)) } }).play(SystemClock);
@@ -808,7 +813,12 @@ server.waitForBoot({
       reader.free; server.sync; errorBus.free;
     }.value;
     oldGroupId = ~mxSources["xf"][\group].nodeID;
-    ~mxReplaceSource.("xf", 21, 100, 3, defaultProc.());
+    {
+      var proc = defaultProc.();
+      proc[\mix][\masterSend] = 0.5;
+      proc[\mix][\cueOverride] = 0.25;
+      ~mxReplaceSource.("xf", 21, 100, 3, proc);
+    }.value;
     server.sync;
     // Guides/Order-of-execution : la nouvelle chaîne suit l'ancienne dans le groupe des sources.
     sourcesTree = query.(~mxSourcesGroup.nodeID);
@@ -817,6 +827,8 @@ server.waitForBoot({
     // Un seul vumètre par identifiant : celui de l'ancienne chaîne est coupé (meterId -1).
     check.(getControl.(node[\inputGain], \meterId) == -1, "vumètre de l'ancienne chaîne non coupé");
     check.(getControl.(~mxSources["xf"][\nodes][\inputGain], \meterId) == 21, "vumètre de la nouvelle chaîne");
+    check.(getControl.(~mxSources["xf"][\nodes][\mix], \masterSend) == 0.5, "Envoi Master du nouveau mix");
+    check.(getControl.(~mxSources["xf"][\nodes][\mix], \cueOverride) == 0.25, "Envoi Cue du nouveau mix");
     0.6.wait;
     sampler.stop;
     peak = samples.maxItem;
