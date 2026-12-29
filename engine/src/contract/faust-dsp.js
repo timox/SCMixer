@@ -117,7 +117,7 @@ export function modulatedNativeFaust(effect, selections) {
     return `"${parameter}" : (${sum} : min(${target.max}) : max(${target.min}))`;
   });
   const external = modulation.plan.filter(({ source }) => source === 'envelope').length;
-  const inputs = effect.descriptor.inputs;
+  const inputs = effect.descriptor.spectral ? 0 : effect.descriptor.inputs;
   const route = external
     ? `route(${inputs + 1},${inputs + external},${[
         ...Array.from({ length: external }, (_, i) => `(${inputs + 1},${i + 1})`),
@@ -131,7 +131,7 @@ export function modulatedNativeFaust(effect, selections) {
     source,
     descriptor: {
       ...effect.descriptor,
-      inputs: inputs + Number(external > 0),
+      inputs: effect.descriptor.inputs + Number(external > 0),
       sourceSha256: createHash('sha256').update(source).digest('hex'),
       parameters: [...effect.descriptor.parameters, ...modulation.descriptors],
     },
@@ -156,6 +156,13 @@ function sliderFunction(p, purpose) {
 
 // Descriptions of the reviewed original SC-VST revision, not audio constraints added by SCMixer.
 const acidDetails = {
+  'scvst.acid16': { dispersion: 'Dispersion de hauteur et de temps des quatre têtes de lecture.' },
+  'scvst.acid19': { flou: 'Rayon du lissage spectral arrondi au bin entier.' },
+  'scvst.acid20': { pulses: 'Nombre de pas arrondi pour le déclenchement de la redistribution.' },
+  'scvst.acid21': { facteur: 'Rapport après modulation borné entre 0,35 et 3.' },
+  'scvst.acid22': { cycles: 'Nombre de cycles arrondi pour le déplacement du peigne.' },
+  'scvst.acid23': { etendue: 'Variation du rayon de lissage, ajouté au minimum puis arrondi au bin entier.' },
+  'scvst.acid24': { seuil: 'Magnitude minimale pour retenir un maximum spectral local.' },
   'scvst.acid01': {
     base: 'La fréquence calculée est bornée à 60–12 000 Hz.',
     octaves: 'Le balayage calculé est borné à 60–12 000 Hz.',
@@ -321,7 +328,10 @@ export const nativeFaustSheets = Object.fromEntries(
             : [];
         }),
         summary:
-          'DSP Faust natif · ' +
+          (effect.descriptor.spectral
+            ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+            : 'DSP Faust natif · ') +
+          (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
           effect.sourcePath +
           ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
           (notes.summary ? ' ' + notes.summary : ''),

@@ -44,7 +44,7 @@ const hostStep = z.union([
 ]);
 export const HostContent = z
   .strictObject({
-    deliveryTarget: z.literal('vst3'),
+    deliveryTarget: z.enum(['vst3', 'standalone']),
     lanes: z
       .tuple([
         z.strictObject({
@@ -66,7 +66,7 @@ export const HostContent = z
       .rest(bandLaneSchema(hostStep))
       .superRefine(validateLanes),
   })
-  .superRefine(({ lanes }, ctx) => {
+  .superRefine(({ lanes, deliveryTarget }, ctx) => {
     const { width } = lanes[0];
     for (const [laneIndex, lane] of lanes.entries()) {
       for (const [i, step] of lane.steps.entries()) {
@@ -75,6 +75,7 @@ export const HostContent = z
           const effect = nativeFaustEffect(step.effect);
           if (
             !effect ||
+            (deliveryTarget === 'standalone' && step.modulation?.some((m) => m.source === 'envelope')) ||
             effect.descriptor.inputs !== width ||
             effect.descriptor.outputs !== width ||
             effect.descriptor.sourceSha256 !== step.sourceSha256 ||
@@ -94,7 +95,8 @@ export const HostContent = z
         const gainMax = supportsHostGainMax(step.variantId) ? step.variant?.controls?.[0]?.max : undefined;
         const effect = sidechain || equalizer ? undefined : hostLaneEffect(step.variantId, gainMax);
         const admitted = sidechain
-          ? step.model === HOST_SIDECHAIN.stage &&
+          ? deliveryTarget === 'vst3' &&
+            step.model === HOST_SIDECHAIN.stage &&
             !step.variant &&
             !step.scope &&
             step.settings.inserted === true &&
@@ -124,9 +126,10 @@ export const HostContent = z
     }
   });
 
-export function hostModel(width, effects) {
+export function hostModel(width, effects, deliveryTarget = 'vst3') {
   const lane = { kind: 'host', id: 'host-main', name: 'Signal hôte', revision: 1, width, steps: [], destinations: [] };
-  const content = { deliveryTarget: 'vst3', lanes: [lane] };
+  if (deliveryTarget === 'standalone') lane.name = 'Entrée audio';
+  const content = { deliveryTarget, lanes: [lane] };
   for (const selection of effects) {
     const id = typeof selection === 'string' ? selection : selection.id;
     const profile = typeof selection === 'string' ? undefined : selection.profile;
@@ -154,6 +157,8 @@ export function hostModel(width, effects) {
       const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
       if (!values || inputs !== width || outputs !== width)
         throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
+      if (deliveryTarget === 'standalone' && modulation?.some((m) => m.source === 'envelope'))
+        throw new ApiError('VALIDATION', codes.VALIDATION, 'Une enveloppe externe nécessite un bus hôte.');
       if (!nativeFaustModulation(nativeEffect, modulation))
         throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation Faust invalide : ' + id);
       target.steps.push({
@@ -192,6 +197,8 @@ export function hostModel(width, effects) {
       continue;
     }
     const sidechain = id === HOST_SIDECHAIN.stage;
+    if (sidechain && deliveryTarget === 'standalone')
+      throw new ApiError('VALIDATION', codes.VALIDATION, 'Le sidechain externe nécessite un bus hôte.');
     const variant = sidechain ? undefined : hostLaneEffect(id, gainMax);
     if (!variant && !sidechain) throw new ApiError('VALIDATION', codes.VALIDATION, 'DSP non admis pour VST3 : ' + id);
     // Même instanciation des étapes que dans les couloirs. Aucun calcul audio dans l'atelier.

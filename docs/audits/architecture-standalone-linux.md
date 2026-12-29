@@ -774,6 +774,55 @@ Builder régénère le graphe depuis hostContent avec le catalogue du moteur ép
 - Réutilisation de PresetsTab et de la fiche existante, valeurs attaque/relâchement en ms fixées à la conception, profondeur réglable par les contrôles existants. LFO et enveloppe peuvent cibler des paramètres distincts, pas le transport. Le contrat moteur reste propriétaire ; ni SDK ni Graph.h ni catalogue DSP modifiés. Les 29 programmes/descripteurs natifs LFO seuls (115 cibles) comparés exactement avant/après, identiques. 34 API, 51 gardes desktop, preuve Qt réelle requise en CI.
 - Banc existant de modulation, quatre instances (deux LowEnd indépendantes, Morsure LFO, Pixels enveloppe avec option propre), Faust officiel 2.95.5, C++17 -O2 -ffp-contract=off, 1500 blocs64 par fréquence, aux nul au départ/actif/nul à nouveau, profondeurs modifiées, transport conservé. 44,1/48/96 kHz : écart maximal 0 devant les mêmes programmes originaux pilotés par l'oracle des fonctions Faust officielles, partitions 17+1+29+17 : 0 ; énergies 16825,8925 / 17319,8911 / 17816,0419. Enveloppe maximale 0,792154431 / 0,79114902 / 0,772398055 ; relâchement premier bloc sans aux puis dernier bloc 0,225342885→0,000161340198 / 0,246547908→0,000317910046 / 0,420591205→0,0150911603. Moyennes 36,461 / 38,303 / 32,945 µs/bloc sur runner partagé, aucune revendication de gain ou de temps réel. Pas encore d'essai hôte SDK/Validator de ce modèle, de publication ni de test Renoise.
 
+### SC-VST — suite de la qualification des huit effets
+
+- [SCMixer #320](https://github.com/timox/SCMixer/pull/320) fusionnée en `6a585f6`. Les 19 Direct indépendants sont intégrés. Les huit effets étudiés ci-dessous restent hors catalogue. Aucune modification du graphe, du moteur ou de l'épingle FaustCollision.
+- Banc Linux, FAUST 2.79.3 en simple précision, 48 kHz, blocs de 64, deux entrées et deux sorties. Sources [SC-VST bc1a4df](https://github.com/timox/SC-VST/tree/bc1a4dfa30bc1822dfb346172d1579d138941b46/examples/direct) et [FaustCollision df1fc95](https://github.com/vanderaalle/faustcollision/tree/df1fc95e8ffc453b85e6a56276a56f494c8bd22e). Référence scsynth 3.13.0 et sonde stéréo de deux secondes de `experiments/qt-faust/portable/compare_sc_vst.py`.
+- Acid 16 Prisme. Essai local dans le traducteur commun, `translator/faust/sc.lib`, `mapping.toml` et `codegen.py`. [DelayUGens.cpp](https://github.com/supercollider/supercollider/blob/Version-3.13.0/server/plugins/DelayUGens.cpp#L4643) fixe les dispersions à la relance de chaque tête. PitchShift_Ctor initialise le premier emplacement avec l'entrée. L'oubli de cet échantillon expliquait le score synchronisé de 0,000144 à dispersion nulle, ramené à 0,000000637. Trois scénarios sans dispersion sous 0,00001. Avec dispersion, 12/12 sous 1,5 dB sur cette exécution, maximum 1,3394 dB. Comparaison statistique, graines distinctes. Transposeur 4/4. Proposition locale à faire accepter en amont.
+- Direct Passe-bas quatre pôles. Le calcul de [sc_reciprocal](https://github.com/supercollider/supercollider/blob/Version-3.13.0/include/plugin_interface/SC_InlineUnaryOp.h) change les coefficients des deux SOS en cascade. La division seule passe 1/4. En laboratoire, la table de 4096 estimations RCPSS du processeur AMD EPYC 9V74 suivie d'une itération de Newton en FAUST passe 4/4, maximum 3,30 × 10⁻⁸. Aucune garantie de correspondance avec les autres processeurs. Aucun profil matériel incorporé à SCMixer.
+- Acid 19 à 24. Six SynthDefs originaux rendus par scsynth, canaux distincts, sorties finies et actives, premier échantillon non nul à l'indice 449 sur cette sonde. Deux LocalBuf mono de 1024 par effet, pas de 512. Banquise utilise MagFreeze et MagSmear, Éclats BinScramble et MagSmear, Portail BinShift, Peigne MagSmear et RectComb, Brume MagSmear, Silhouette LocalMax, MagSmear et BinShift. Les six traductions sont refusées dès MaxLocalBufs. [excluded.toml](https://github.com/vanderaalle/faustcollision/blob/df1fc95e8ffc453b85e6a56276a56f494c8bd22e/translator/excluded.toml) exclut également LocalBuf, FFT, IFFT et les chaînes PV. Le contrat du traducteur doit évoluer avant toute admission. Aucun substitut audio.
+
+### Acid 23 Brume — pilote PFFFT et FAUST hors catalogue
+
+Essai local dans le dossier de travail Brume, SCMixer 6a585f6, SC-VST bc1a4df, FaustCollision df1fc95 inchangé, PFFFT c136dfb, SuperCollider 3.13.0. bench.cpp reprend les conversions de SC_Complex.h et l’échéance du bloc de FFT_UGens.cpp. smear.dsp calcule en FAUST la moyenne de PV_UGens.cpp:333 sur les magnitudes, sans toucher à DC, Nyquist ou la phase. control.dsp et post.dsp réutilisent sc.lib. Aucune PR.
+
+Deux rendus indépendants, mêmes résultats de fidélité sur 19 cas à 48 kHz/64. Pics d’impulsion décalés de 960 échantillons dans les deux moteurs. Les douze tests de commande dépassent le repère exploratoire de 10⁻⁵ RMS relatif, maximum de 3,96 × 10⁻⁵. Sur deux sinusoïdes le score atteint 3,19 × 10⁻⁴. Le diagnostic FFTW ne suffit pas à résorber l’écart. Charge moyenne de 0,34 à 0,57 % d’un cœur AMD EPYC 9V74 virtualisé, 74 dépassements muraux sur 450 000 blocs. Vérification sur machine audio et analyse des écarts nécessaires avant extension. Les cinq autres effets restent en attente.
+
+### Acid 23 Brume — seconde qualification hors catalogue
+
+Le pilote local calcule désormais le rayon une seule fois par bloc de 64 avec un pas de contrôle explicite. Les buffers FAUST de sortie sont distincts des entrées. Sonde probe.scd, stages.cpp et stages.py, 186 trames complètes pour chacune de cinq entrées à gauche. En mode libre, remplacer uniquement les phases par celles de SuperCollider 3.13.0 fait passer l’erreur RMS relative avant post-traitement de 2,79 × 10⁻⁵ à 1,07 × 10⁻⁶. Remplacer seulement les magnitudes laisse 2,79 × 10⁻⁵. Le passage de PFFFT en double précision ne règle pas cet écart. Aucun seuil modifié.
+
+Les 19 comparaisons après reconstruction et nouveau rendu NRT conservent les scores initiaux. Les deux versions produisent les mêmes octets. Aucun diagnostic ASan ou UBSan. Mesures alternées de compare_runs.py, 450 000 blocs par version, CPU moyen de 0,457 % à 0,320 % d’un cœur, 83 puis 28 dépassements muraux. En cadence simulée sur 9 000 blocs, 205 fins tardives avec Brume, dont 190 démarrages déjà tardifs. Le témoin sans DSP présente 66 démarrages tardifs sur 9 000. Sur machine virtuelle, la tenue du délai de 1,33 ms reste non garantie. Pas d’admission, de publication ni d’extension aux cinq autres effets.
+
+### Six effets Acid spectraux — banc commun local, hors catalogue
+
+Dans AcidSpectral/engine.hpp, plan PFFFT c136dfb commun aux deux canaux, états séparés, trames de 1 024 points et pas de 512. Opérations FAUST de gel, flou, masque, déplacement, maxima et redistribution. Référence SuperCollider 3.13.0, PV_UGens.cpp et FFT_UGens.cpp, SC-VST bc1a4df. Éclats utilise RGen et deux graines contrôlées. Les 19 sorties de Brume V2 sont reproduites octet par octet. Banc Linux 48 kHz/64, FAUST 2.79.3, en-têtes 2.95.5. Aucun diagnostic ASan/UBSan sur les 120 cas principaux.
+
+AcidSpectral/results/summary.json consigne, dans l'ordre Brume, Banquise, Peigne, Portail, Silhouette et Éclats (7213), 0/12, 12/12, 9/12, 12/12, 11/12 et 8/12 sous le repère exploratoire RMS relatif de 10⁻⁵. Éclats avec 39341 passe 0/12. Seul Portail est sous le repère sur ses 20 essais. Les pics mesurables coïncident avec la référence, avec déplacements variables sur Portail et Éclats. Le gel de Banquise masque les impulsions libres dans les deux moteurs. Reprise des impulsions à position fixe.
+
+CPU moyen par instance en continu de 0,269 à 0,462 % d'un cœur, 129 dépassements sur 2 700 000 blocs. Retards de démarrage également présents sans DSP en cadence simulée. Mesures en machine virtuelle, aucune garantie matérielle. Aucun changement de production, de catalogue ou d'épingle et aucune PR FaustCollision.
+
+### Intégration SCMixer — vérification préalable
+
+La bibliothèque de PresetsTab lit déjà les fiches du dictionnaire DSP (maquette 8). La cible de session ne sait pas instancier de FAUST dans scsynth. Une chaîne autonome peut réutiliser le sélecteur, les commandes, les événements de sauvegarde et la maquette de chaîne existants. Aucun nouveau panneau, style, rechargement de session ou pilote audio. Le bus auxiliaire externe requiert toujours une cible hôte.
+
+### Huit effets intégrés localement sur la base de SCMixer 0e8d155
+
+Les mentions de travaux hors bibliothèque ci-dessus décrivent les essais antérieurs. Les entrées Direct Passe-bas quatre pôles, Acid 16 Prisme et Acid 19 à 24 figurent maintenant dans `engine/src/contract/faust-dsp.json`, avec les autres effets FAUST. Le dictionnaire de l’API et le sélecteur Qt lisent les mêmes fiches. Le filtre incorpore la table de réciproques du banc EPYC dans son programme FAUST, Prisme sa fonction de dispersion. L’épingle FaustCollision reste df1fc95.
+
+Dans le studio de design, sélectionner **Chaîne autonome**, puis **Stéréo**. Ajouter l’effet, créer le modèle, ouvrir le studio et enregistrer la maquette. La chaîne dispose de ports physiques affectables et utilise le tempo interne. Une commande externe de sidechain nécessite toujours un hôte. Le modèle autonome ne se charge pas dans la session scsynth. La cible VST3 conserve l’ABI de transport SC-VST.
+
+- Huit créations et relectures de modèle, enregistrements de maquette et exports via l’API, puis huit imports stricts de ces exports par le générateur standalone.
+- Linux x86-64, FAUST 2.79.3, 48 kHz. Les huit graphes exécutés sur deux secondes produisent les mêmes échantillons par blocs de 37 et de 64. Les huit modules Audio.cpp compilés avec AVX2/FMA produisent un signal fini et non nul sur chaque voie, identique avec les découpes 1+63 à 63+1. Essai complémentaire du LFO sur l’étendue de Brume.
+- Six rendus en tempo libre identiques au pilote après décalage explicite de 64 échantillons et calcul du mixage d’insert. Ce tampon ajoute 1,33 ms à 48 kHz. Les écarts du pilote par rapport à scsynth sont conservés dans [les résultats de référence](sc-vst-eight.json). Pas de compensation automatique en parallèle.
+- Test de la bibliothèque et des deux chaînes hôte Direct et Acid avec le graphe C++ commun. Écart maximal nul entre les points de mesure du graphe et les instances FAUST de référence. Les tests de fidélité face à scsynth restent distincts.
+- Test QML ciblé de PresetsTab sous Qt 6.8.2 hors écran avec la ressource simulée du test de bureau. Ni le paquet Windows avec pilotes ASIO ni un plug-in chargé dans un séquenceur n’ont été vérifiés ici.
+
+### SCMixer #332 — revue et intégration à main 4f1cb89
+
+Après intégration des enveloppes auxiliaires et des fiches de limites, nouvelle comparaison des six inserts compilés contre les rendus scsynth 3.13 à 48 kHz. Les 120 signaux de 96 000 trames, commandes physiques et transport par bloc ont été rejoués, avec vidange puis retrait des 64 échantillons de tampon. Écart maximal nul avec les sorties du pilote. Le critère de forme d’onde reste à 10⁻⁵ face à scsynth. Portail passe 20/20, Banquise 16/20, Éclats 12/20, Peigne 13/20, Brume 3/20 et Silhouette 16/20. Les cinq fiches incomplètement validées signalent cette limite et référencent les mesures par comparisonSha256. Toute attribution de qualificationSha256 à des résultats en échec fait échouer le contrôle.
+
+La compilation Windows définit PFFFT_STATIC_DEFINE pour les sources directement intégrées au module audio. Le manifeste et le banc utilisent les seules bibliothèques matérialisées par la préparation du modèle. Low End seul ne nécessite aucun fichier .lib local.
 
 ### DSP-03c — inserts VST existants : définitions réellement nécessaires (29 décembre 2026)
 
@@ -1507,3 +1556,11 @@ côté Node sur ce banc ; le bénéfice démontré est la suppression
 des envois et setters inutiles, pas un gain CPU du générateur.
 La durée d'exécution dans sclang, le coût de la mutation complète,
 le callback audio et les xruns ne sont pas mesurés.
+
+### SCMixer #332 — correction des phases avant fusion
+
+Les cinq échecs de qualification du pilote ont deux causes communes. SC_fftlib.cpp emploie une constante π arrondie en float puis calcule le sinus en double. Sur la deuxième trame gauche libre de Brume, 435 des 1 024 valeurs fenêtrées différaient avant correction, aucune après. Le changement de fenêtre seul permet à Brume de passer 11 cas sur 20. Le lissage de magnitude amplifie encore les différences de phase liées aux arrondis de la FFT directe.
+
+La FFT directe utilise maintenant FFTW 3.3.10 en place comme scsynth 3.13 sous Linux. Les traitements restent en FAUST et la synthèse utilise PFFFT. Un plan partagé est créé avant le traitement. La première compilation d’un modèle spectral construit FFTW en statique et inclut ses sources dans l’archive. Aucun chargement de bibliothèque FFTW au démarrage de l’export.
+
+Sur Linux x86-64, GCC 14.2, FAUST 2.79.3, 48 kHz, blocs de 64, les six inserts compilés passent chacun les 20 scénarios de [sc-vst-eight.json](sc-vst-eight.json). Les commandes et les entrées stéréo sont rejouées sur 96 000 trames avec vidange du tampon de 64 trames. Le seuil RMS relatif reste à 10⁻⁵. Le pire score est de 3,322 × 10⁻⁶ sur l’impulsion de Brume. Le test de provenance rejette désormais toute comparaison en échec. La comparaison numérique porte sur cette plateforme et ce plan FFTW. Les autres processeurs et versions de scsynth peuvent employer des plans différents.

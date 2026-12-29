@@ -1,4 +1,5 @@
 from pathlib import Path
+import spectral_fft
 import subprocess as sp
 import shutil
 import os
@@ -10,7 +11,7 @@ from graph_data import write_graph_data
 from profile_data import probe_points
 from lean import narrow
 from version import stamp
-from compile_options import new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
+from compile_options import faust_libraries, new_record, record_generated, run_native, write_record, model_options, validate_model_compilation
 import midi_device
 import file_codec
 import link_sources
@@ -61,9 +62,8 @@ write_graph_data(graph, controls, out, probe_points(graph, layout))
 record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
 if profile and profile["generated"] != {name: digest for name, digest in record["generated"].items() if name != "Model.h"}:
     raise ValueError("Sources C++ générées différentes de celles mesurées")
-faust_sources = Path("win-bench/portable/build/faust").resolve()
-record["faustLibraries"] = {name: hashlib.sha256((faust_sources/name).read_bytes()).hexdigest()
-                            for name in ("sc.lib", "sctables.lib")}
+faust_sources = work / "build/faust"
+record["faustLibraries"] = faust_libraries(faust_sources)
 exe = stamp(out)
 def run(*args, **kwargs):
     print(*args,flush=True)
@@ -81,7 +81,7 @@ if profile:
     targets = [("fma", [])]
 for target, cpu in targets:
     native_flags = ["g++", *profile["cxxFlags"], "-DNOMINMAX", "-D_USE_MATH_DEFINES",*link_flags] if profile else [*flags, *cpu]
-    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp",*(["-lws2_32","-liphlpapi","-lavrt","-lwinmm"] if has_link else []),"-o",out/f"mix-{target}.dll"], target)
+    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp",*spectral_fft.flags(out),*(["-lws2_32","-liphlpapi","-lavrt","-lwinmm"] if has_link else []),"-o",out/f"mix-{target}.dll"], target)
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
@@ -105,7 +105,15 @@ for name in ["libgcc_s_seh-1.dll","libstdc++-6.dll","libwinpthread-1.dll"]:
     shutil.copy2(shutil.which(name) or Path(shutil.which("g++")).parent/name,out)
 shutil.copy2("fc/LICENSE",out/"GPL-3.txt")
 shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt")
-shutil.copytree(src.parent,out/"sources",ignore=shutil.ignore_patterns("__pycache__"))
+# Kernel .dsp files are archived once below with the other compiler inputs.
+shutil.copytree(src.parent, out/"sources", ignore=shutil.ignore_patterns("__pycache__", "spectral"))
+if "dAcid.hpp" in record["generated"]:
+    shutil.copy2(spectral_fft.ARCHIVE, out/"sources")
+    record["fftw"] = {"url": spectral_fft.URL, "sha256": spectral_fft.SHA256}
+    spectral = out/"sources"/"portable"/"spectral"
+    shutil.copytree(src/"spectral", spectral, ignore=shutil.ignore_patterns("*.dsp"))
+    record["spectralSources"] = {path.relative_to(spectral).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                                 for path in sorted(spectral.rglob("*")) if path.is_file()}
 if has_link:
     for name,spec in dependencies.items():
         destination=out/"sources"/"link-file"/name
@@ -207,7 +215,7 @@ if benchmark_requested:
     commands = {}
     for target,folder,opts in targets:
         command = [*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,
-                   '-I',tools['include'],src/'Headless.cpp','-o',target+'.exe']
+                   '-I',tools['include'],src/'Headless.cpp',*spectral_fft.flags(folder),'-o',target+'.exe']
         run(*command)
         commands[target] = [str(arg) for arg in command]
     benchmark(tools,graph,out,20 if generic else 12,commands)

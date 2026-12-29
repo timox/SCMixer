@@ -1960,3 +1960,40 @@ test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profond
   assert.equal(exported.body.layout.interface.labels[control], 'Profondeur mix');
   assert.deepEqual(exported.body.graph, model.portable);
 });
+
+test('SC-VST · insertion et export autonome des huit effets stéréo', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const ids = ['scvst.direct.passe-bas-quatre-poles', ...[16, 19, 20, 21, 22, 23, 24].map((n) => 'scvst.acid' + n)];
+  const template = 'standaloneEffects';
+  const create = (width, effects) => h.call('POST', '/api/presets', { template, width, effects, name: 'Acid' });
+  assert.equal((await create(1, ids)).status, 400);
+  assert.equal((await create(2, ['inputCompressor'])).status, 400);
+  for (const id of ids) {
+    const created = await create(2, [id]);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const url = '/api/models/' + created.body.id;
+    const { body: model } = await h.call('GET', url);
+    assert.equal(model.deliveryTarget, 'standalone', JSON.stringify(model.problems ?? model.error));
+    const saved = await h.call('PUT', url + '/layout', {
+      revision: model.revision,
+      layoutRevision: '',
+      layout: model.proposal,
+      icon: '',
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const exported = await h.call('POST', url + '/export', {
+      revision: saved.body.revision,
+      layoutRevision: saved.body.layoutRevision,
+    });
+    assert.equal(exported.status, 200, JSON.stringify(exported.body));
+    const { graph } = exported.body;
+    assert.equal(graph.host, undefined);
+    const [lane] = graph.lanes;
+    assert.deepEqual(lane.inputs, [1, 2]);
+    assert.equal(lane.destinations[0].physical, 1);
+    assert.equal(lane.destinations[0].width, 2);
+    assert.equal(lane.ops[0].kind, 'input');
+    assert.equal(graph.defs[lane.ops[1].def].faust.id, id);
+  }
+});

@@ -10,6 +10,7 @@ from faust_ui import verify_faust_ui
 import stereo_eq
 import lean
 import native_biquads
+import spectral_build
 import json
 import math
 import os
@@ -79,6 +80,7 @@ def prepare_faust(project, controls):
     """Materialize the compiler inputs and native-binding plan once, before choosing a variant."""
     gen = project / "build/faust"
     plan = []
+    kernels_planned = False
     for name, known in controls.items():
         dsp = gen / f"{name}.dsp"
         if not dsp.is_file():
@@ -89,9 +91,17 @@ def prepare_faust(project, controls):
             environment = descriptor.get("compilerEnvironment", {})
             if environment not in ({}, {"FAUST_OPT": "FAUST_SIG_NO_NORM"}):
                 raise ValueError("Environnement de compilation Faust natif non admis")
+            spectral = descriptor.get("spectral")
+            kernels = []
+            if spectral is not None:
+                if spectral not in spectral_build.EFFECTS or (descriptor["inputs"], descriptor["outputs"]) not in ((2, 2), (3, 2)):
+                    raise ValueError("Invalid spectral stereo binding")
+                if not kernels_planned:
+                    kernels = spectral_build.prepare_kernels()
+                    kernels_planned = True
             # Native source is already Faust: do not run the SC-specific rewrites.
             plan.append(dict(name=name, dsp=dsp, ctrl=None, sections=[], count=0,
-                             indices=None, controls=known, descriptor=descriptor, environment=environment))
+                             indices=None, controls=known, kernels=kernels, descriptor=descriptor, environment=environment))
             continue
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
@@ -131,6 +141,11 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         descriptor = entry.get("descriptor")
         flags = [faust, "-I", lib, "-lang", "cpp", faust_precision(descriptor), *faust_options, "-cn", name]
         gen = dsp.parent
+        spectral = descriptor.get("spectral") if descriptor else None
+        if spectral is not None:
+            if entry["kernels"]:
+                spectral_build.compile_kernels(entry["kernels"], record, run, faust, lib, gen, out)
+            flags[-1] = name + "Buses"
         native = ctrl is not None or bool(sections)
         if ctrl is not None:
             ctrl_header = ctrl.with_suffix(".hpp")
@@ -146,9 +161,13 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
                                 dsp.name, "-o", header], dsp, cwd=gen, environment=entry.get("environment"))
         if descriptor:
             info = json.loads(dsp.with_suffix(".dsp.json").read_text(encoding="utf-8"))
-            verify_faust_ui(info, descriptor["inputs"], descriptor["outputs"],
+            io = (descriptor["inputs"] - 2, 11) if spectral else (descriptor["inputs"], descriptor["outputs"])
+            verify_faust_ui(info, *io,
                             {p["id"]: p for p in descriptor["parameters"]},
                             resources=descriptor.get("resources", []), observations=descriptor.get("observations", []))
+        if spectral:
+            with header.open("a", encoding="utf-8") as stream:
+                stream.write(f'\n#include "dAcid.hpp"\nusing {name} = acid::Stereo<{name}Buses, acid::{spectral}>;\n')
         if native:
             bound = header.read_text(encoding="utf-8")
             if sections:

@@ -71,10 +71,14 @@ quint64 Presets::saveModel(const QString &name, bool decks, const QVariantList &
     return request;
 }
 
-quint64 Presets::saveVst3(const QString &name, int width, const QVariantList &effects)
+quint64 Presets::saveEffects(const QString &name, int width, const QVariantList &effects, bool standalone)
 {
     const quint64 request = ++m_save;
-    mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", "vst3"}, {"width", width}, {"effects", effects}},
+    mutate(ApiRoutes::postPresets(),
+           {{"name", name},
+            {"template", standalone ? "standaloneEffects" : "vst3"},
+            {"width", width},
+            {"effects", effects}},
            request);
     return request;
 }

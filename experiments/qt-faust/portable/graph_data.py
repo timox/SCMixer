@@ -172,7 +172,7 @@ def build_tables(graph, def_controls, points=()):
                 # The host's SC-VST ABI is input data, never a model parameter.
                 transport = set(used) & TRANSPORT_SPECS.keys()
                 if TRANSPORT_SPECS.keys() & args.keys() or (transport and (
-                        i != host_lane or not graph["defs"][op["def"]].get("faust")
+                        not graph["defs"][op["def"]].get("faust")
                         or transport != TRANSPORT_SPECS.keys())):
                     raise ValueError("Transport hôte incompatible avec le circuit")
                 for name, initial in args.items():

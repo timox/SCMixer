@@ -31,7 +31,9 @@ Item {
         return !!effect && (!effect.width || effect.width === width)
             && (effect.engine !== "faust" || (effect.inputs === width && effect.outputs === width))
     }
-    readonly property var vstChoices: vstEffects.filter(effect => acceptsWidth(effect, hostWidth.currentIndex + 1))
+    readonly property bool standaloneEffects: target.currentIndex === 2
+    readonly property var vstChoices: vstEffects.filter(effect => acceptsWidth(effect, hostWidth.currentIndex + 1)
+        && (!standaloneEffects || !effect.sidechainWidth))
     readonly property var vstEffect: vstChoices[vstDsp.currentIndex]
     property var vstModulations: []
     property string modulationSource: ""
@@ -127,7 +129,7 @@ Item {
                 id: target
                 objectName: "model-delivery-target"
                 Accessible.name: qsTr("Cible du modèle")
-                model: [qsTr("Standalone"), qsTr("VST3")]
+                model: [qsTr("Standalone"), qsTr("VST3"), qsTr("Chaîne autonome")]
                 property string otherName: ""
                 readonly property bool vst: currentIndex === 1
                 onVstChanged: {
@@ -142,7 +144,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: target.vst ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
+                text: tab.standaloneEffects ? qsTr("Effets sur entrée audio") : target.vst ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
                 color: Theme.textSecondary
             }
         }
@@ -162,12 +164,12 @@ Item {
             spacing: 6
             Toggle {
                 objectName: "button-save"
-                visible: !target.vst
+                visible: target.currentIndex === 0
                 label: qsTr("Sauvegarder la session")
                 onToggled: tab.pendingSave = tab.resource.save(nameField.text)
             }
             ActionButton {
-                visible: !target.vst
+                visible: target.currentIndex === 0
                 objectName: "save-model"
                 text: qsTr("Enregistrer comme modèle")
                 onClicked: tab.saveCurrentModel()
@@ -175,10 +177,10 @@ Item {
         }
         ColumnLayout {
             Layout.fillWidth: true
-            visible: target.vst
+            visible: target.currentIndex !== 0
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: qsTr("Bus principal de l’hôte"); color: Theme.textSecondary }
+                Label { text: tab.standaloneEffects ? qsTr("Entrée et sortie") : qsTr("Bus principal de l’hôte"); color: Theme.textSecondary }
                 Styled.ComboBox {
                     id: hostWidth
                     objectName: "vst3-host-width"
@@ -247,7 +249,7 @@ Item {
                 }
                 ActionButton {
                     objectName: "vst3-configure-envelope"
-                    visible: !tab.modulationSource && tab.modulationChoices.length > 0
+                    visible: !tab.standaloneEffects && !tab.modulationSource && tab.modulationChoices.length > 0
                     text: qsTr("Configurer une enveloppe")
                     onClicked: tab.openModulation("envelope")
                 }
@@ -377,7 +379,10 @@ Item {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: tab.vstWidthMismatch
-                        ? qsTr("Un DSP de la chaîne est incompatible avec la largeur du bus.")
+                        ? qsTr("Un DSP de la chaîne nécessite un bus stéréo.")
+                        : tab.standaloneEffects
+                        ? (tab.vstAuxiliary ? qsTr("Retirez le sidechain externe, qui nécessite un hôte.")
+                           : qsTr("Ports audio configurables dans l’application. Les effets Acid utilisent leur tempo interne."))
                         : tab.vstAuxiliary
                         ? qsTr("Bus auxiliaire mono · raccordement du sidechain par l’hôte.")
                         : qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
@@ -385,15 +390,15 @@ Item {
                 }
                 ActionButton {
                     objectName: "create-vst3-model"
-                    text: qsTr("Créer le modèle VST3")
+                    text: tab.standaloneEffects ? qsTr("Créer la chaîne autonome") : qsTr("Créer le modèle VST3")
                     enabled: nameField.text.trim().length > 0 && tab.vstChain.length > 0 && !tab.vstWidthMismatch
-                        && !tab.modulationSource && !tab.vstModulations.length
-                    onClicked: tab.pendingSave = tab.resource.saveVst3(nameField.text.trim(), hostWidth.currentIndex + 1, tab.vstChain)
+                        && !tab.modulationSource && !tab.vstModulations.length && !(tab.standaloneEffects && tab.vstAuxiliary)
+                    onClicked: tab.pendingSave = tab.resource.saveEffects(nameField.text.trim(), hostWidth.currentIndex + 1, tab.vstChain, tab.standaloneEffects)
                 }
             }
         }
         Label {
-            visible: !target.vst
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Enregistrer comme modèle conserve les sorties physiques Master et Cue et les sondes de la carte, sans historique. Appliquer remplace la session.")
@@ -401,13 +406,13 @@ Item {
             font.pixelSize: Theme.fontSmall
         }
         Label {
-            visible: !target.vst
+            visible: target.currentIndex === 0
             text: qsTr("Créer un point de départ DJ")
             color: Theme.textPrimary
             font.weight: Font.DemiBold
         }
         RowLayout {
-            visible: !target.vst
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             Styled.ComboBox {
                 id: mixer
@@ -431,7 +436,7 @@ Item {
             }
         }
         Label {
-            visible: !target.vst
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.textSecondary
@@ -453,7 +458,7 @@ Item {
             Styled.ToolTip.text: details
         }
         RowLayout {
-            visible: !target.vst
+            visible: target.currentIndex === 0
             Layout.fillWidth: true
             ActionButton {
                 objectName: "session-render"
@@ -497,7 +502,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 4
-            model: (tab.resource?.list || []).filter(item => (item.deliveryTarget === "vst3") === target.vst)
+            model: (tab.resource?.list || []).filter(item => tab.standaloneEffects ? item.effectsOnly : !item.effectsOnly && (item.deliveryTarget === "vst3") === (target.vst))
             delegate: Rectangle {
                 required property var modelData
                 objectName: "preset-" + modelData.id
@@ -520,7 +525,7 @@ Item {
                     }
                     ConfirmButton {
                         objectName: "apply"
-                        visible: modelData.deliveryTarget !== "vst3"
+                        visible: !modelData.effectsOnly && modelData.deliveryTarget !== "vst3"
                         text: "Appliquer"
                         confirmText: modelData.withOutputs ? qsTr("Remplacer session et sorties") : qsTr("Remplacer la session")
                         onConfirmed: tab.resource.load(modelData.id)

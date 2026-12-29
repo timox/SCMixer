@@ -3,13 +3,15 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import spectral_fft
 import subprocess
 import sys
 import tempfile
 
-from portable_defs import ROOT, generate_dsps, prepare_dsps
+from portable_defs import ROOT, generate_dsps, prepare_dsps, prepare_faust, compile_dsps
 from graph_data import build_tables, write_graph_data
 from sync_sc_vst import sha
+from compile_options import faust_libraries, validate_model_compilation
 
 
 def main(tools_path, fc, sc_vst):
@@ -157,6 +159,8 @@ int main() {{
         assert generate_dsps(defs[:1], pure / "work", pure_out, "not-a-sclang", tools["faust"],
                              tools["lib"], root / "no-translator") == controls[:1]
 
+        assert faust_libraries(pure / "work/build/faust") == {}
+
         for tag, change in (
                 ("hash", {"faust": {**defs[0]["faust"], "sourceSha256": "0"*64}}),
                 ("width", {"width": 1}),
@@ -176,10 +180,34 @@ int main() {{
             raise AssertionError("Native definition accepted by the legacy SC executor")
     print("Native Faust: mixed build, host graph, independent automation, pure native and refusals passed")
     check_sc_vst(tools, fc, Path(sc_vst).resolve())
+    check_effect_chain(tools, fc)
     check_sidechain(tools, fc)
     check_modulation(tools, fc)
     check_gain_domain(tools, fc)
     check_boost_catalogue(tools, fc)
+
+def check_effect_chain(tools, fc):
+    """Run the standalone audio factory with a modulated spectral insert, without a host clock."""
+    js = """
+import { hostModel } from './engine/src/session/host-model.js';
+import { portableModel } from './engine/src/session/portable.js';
+const modulation = [{source:'lfo', parameter:'etendue', rateHz:2, depth:4}];
+const content = hostModel(2, [{id:'scvst.acid23', modulation}], 'standalone');
+console.log(JSON.stringify(portableModel({content}).graph));
+"""
+    graph = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    src = ROOT / "experiments/qt-faust/portable"
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        controls = generate_dsps(graph["defs"], out / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc)
+        write_graph_data(graph, controls, out)
+        exe = out / "chain.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", src, "-I", out,
+                        "-I", tools["include"], src / "Audio.cpp", src / "test_effect_chain.cpp", *spectral_fft.flags(out), "-o", exe],
+                       check=True, timeout=180)
+        subprocess.run([exe], check=True, timeout=30)
+
 
 def check_sidechain(tools, fc):
     """External key routing with the existing input compressor; SDK activation is a separate host test."""
@@ -232,11 +260,36 @@ def check_sc_vst(tools, fc, sc_vst):
         for result in evidence["results"]:
             if result["source"] not in equivalents and all(s["pass"] for s in result.get("compilerQualification", result)["scenarios"].values()):
                 proofs[result["source"]] = digest
+    pilot = ROOT / "docs/audits/sc-vst-eight.json"
+    digest = sha(pilot, canonical_text=True)
+    spectral_sources = {fx["provenance"]["path"]: fx["descriptor"]["spectral"]
+                        for fx in catalogue["effects"] if fx["descriptor"].get("spectral")}
+    assert len(spectral_sources) == 6
+    for result in json.loads(pilot.read_text(encoding="utf-8"))["results"]:
+        path = result["source"]
+        assert path not in proofs
+        spectral = path in spectral_sources
+        scenarios = result["scenarios"]
+        assert scenarios and (not spectral or len(scenarios) == 20), path
+        tolerance = result["comparison"]["tolerance"]
+        if spectral:
+            assert result["spectral"] == spectral_sources[path]
+            assert result["comparison"] == {"metric": "waveform", "tolerance": 1e-5}
+        failed = []
+        for name, scenario in scenarios.items():
+            passed = scenario["passed" if spectral else "pass"]
+            assert passed is (0 <= scenario["score"] <= tolerance), (path, name)
+            if not passed:
+                failed.append(name)
+        assert not failed, (path, failed)
+        proofs[path] = digest
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
         if origin.get("repository") == "timox/SC-VST":
-            assert sha(sc_vst / origin["path"], canonical_text=True) == origin["originalSha256"], origin["path"]
-            assert proofs.pop(origin["path"]) == origin["qualificationSha256"], fx["id"]
+            path = origin["path"]
+            assert sha(sc_vst / path, canonical_text=True) == origin["originalSha256"], path
+            assert "comparisonSha256" not in origin, fx["id"]
+            assert proofs.pop(path) == origin["qualificationSha256"], fx["id"]
     assert not proofs, proofs
     for bank in ("Direct", "Acid"):
         check_bank(tools, fc, sc_vst, bank)
@@ -273,12 +326,17 @@ console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.compil
         root = Path(directory)
         out = root / "out"
         out.mkdir()
-        record = {"faust": []}
-        controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
-        assert len(controls) == len(ids) == len(record["faust"])
-        assert [call.get("environment", {}) for call in record["faust"]] == data["opts"]
+        identity = {"modelSha256": hashlib.sha256(json.dumps(graph).encode()).hexdigest(), "toolchain": tools}
+        record = {**identity, "faust": []}
+        work = root / "work"
+        plan = prepare_faust(work, prepare_dsps(graph["defs"], work, "not-a-sclang", fc))
+        controls = compile_dsps(graph["defs"], plan, out, tools["faust"], tools["lib"], record=record)
+        validate_model_compilation({**identity, "faustInvocations": record["faust"]}, record, plan)
+        calls = [call for call in record["faust"] if call["source"].startswith("d") and call["source"][1:-4].isdigit()]
+        assert len(controls) == len(ids) == len(calls)
+        assert [call.get("environment", {}) for call in calls] == data["opts"]
         acid = bank == "Acid"
-        assert all(("hostBpm" in c) == acid and "-ftz" in call["argv"] for c, call in zip(controls, record["faust"]))
+        assert all(("hostBpm" in c) == acid and "-ftz" in call["argv"] for c, call in zip(controls, calls))
         points = [(0, i) for i in range(len(ids))]
         tables = write_graph_data(graph, controls, out, points)
         assert not any(n in {"hostBpm", "hostPhase", "hostPositioned"} for n, _ in tables["values"])
@@ -372,7 +430,7 @@ int main() {
 ''', encoding="utf-8")
         exe = out / "bank.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
-                        "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
+                        "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, *spectral_fft.flags(out), "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)
 
 

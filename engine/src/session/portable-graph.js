@@ -352,6 +352,8 @@ export function portableGraph(session) {
       problems.push(`« ${label} » · ${error.message}`);
       continue;
     }
+    const physicalChain = lane.kind === 'host' && session.deliveryTarget === 'standalone';
+    if (physicalChain) program.ops.unshift({ kind: 'input', id: 'physical-input', bus: 0, args: { mul: 1, add: 0 } });
     const ops = program.ops.map((op) => {
       if (EXECUTOR_OPS.has(op.kind)) return op;
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
@@ -423,6 +425,10 @@ export function portableGraph(session) {
           : { physical: d.firstChannel, width: d.width, levelDb: d.levelDb ?? 0, mute: !!d.mute },
       ),
     };
+    if (physicalChain) {
+      entry.inputs = Array.from({ length: width }, (_, i) => i + 1);
+      entry.destinations.push({ physical: 1, width, levelDb: 0, mute: false });
+    }
     if (lane.kind === 'source') {
       const source = session.sources.find((s) => s.id === lane.sourceId);
       // Une source fichier n'a pas d'entrée physique. Le fichier se choisit dans le portable : son chemin reste sur ce poste.

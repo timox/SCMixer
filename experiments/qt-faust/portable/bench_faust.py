@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import spectral_fft
 import platform
 import statistics
 import subprocess
@@ -12,7 +13,7 @@ import subprocess
 import numpy as np
 
 from bench import RATE, BLOCK, SEED, prepare_input
-from compile_options import new_record, record_generated, run_native, sha256, write_record
+from compile_options import faust_libraries, new_record, record_generated, run_native, sha256, write_record
 from graph_data import OP_KINDS, write_graph_data
 from lean import narrow
 from portable_defs import HERE, prepare_dsps, prepare_faust, compile_dsps, run
@@ -112,8 +113,7 @@ def main(args):
     report["inputSha256"] = sha256(out/"input.wav")
     common = new_record(out / "model.json", args.target, tools["faust"], "g++", fc)
     common.update(engine="Faust", scope=report["scope"])
-    source = work / "build/faust"
-    common["faustLibraries"] = {n: sha256(source/n) for n in ("sc.lib", "sctables.lib")}
+    common["faustLibraries"] = faust_libraries(work / "build/faust")
     table = write_graph_data(graph, [entry["controls"] for entry in plan], out, probe_points(graph, layout))
     motion_plan(table, out / "changes.txt")
     report["changesSha256"] = sha256(out / "changes.txt")
@@ -128,7 +128,7 @@ def main(args):
         exe = candidate / ("headless.exe" if os.name == "nt" else "headless")
         run_native(record, run, ["g++", "-std=c++17", "-O3", "-ffp-contract=off", *CPU[args.cpu],
                                 "-I", candidate, "-I", out, "-I", HERE, "-I", tools["include"],
-                                HERE/"Headless.cpp", "-o", exe], "headless-graph")
+                                HERE/"Headless.cpp", *spectral_fft.flags(candidate), "-o", exe], "headless-graph")
         manifest = write_record(record, candidate / "compile-options.json")
         executables[name] = exe
         report["candidates"][name] = dict(faustOptions=options, compileOptionsSha256=manifest,
