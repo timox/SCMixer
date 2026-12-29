@@ -175,9 +175,10 @@ checks = [("FMA", ["--fma"])] if profile else [
 for cpu_profile, option in checks:
     # Host contracts are independent of CPU dispatch; exercise them once on the reference model.
     host_tests = ["--test-controllers", "--test-asio-capacity"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested) else []
+    link_tests = ["--test-link-file"] if has_link and cpu_profile == checks[0][0] else []
     report = out/"audio-test.txt"
     try:
-        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*host_tests,env=env,cwd=out)
+        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*host_tests,*link_tests,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)

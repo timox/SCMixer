@@ -2,6 +2,14 @@
 
 ## Corrections de revue du 29 décembre 2026
 
+Rectification de qualification : les paquets 52626262443 et 52628479229 ont
+compilé `testLinkFile` sans passer son option d'exécution. Ils ne prouvent donc
+pas le chargement PCM par `FaustFiles`, les observations bidirectionnelles ni
+le refus du calage enregistré incompatible. `build.py` passe désormais
+`--test-link-file` une fois, sur le premier profil CPU d'un modèle Link. Les
+fils correspondants restent ouverts jusqu'à une réussite réelle de cette
+commande. Les tests Qt et Faust/SDK exécutés séparément restent valides.
+
 La revue suivante traite deux refus terminaux. Le loader de `FaustFiles` n'est
 démarré qu'après validation de toutes les entrées enregistrées. Une exception
 de démarrage libère ainsi les ressources engagées ; `main` journalise et affiche
