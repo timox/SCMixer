@@ -815,20 +815,23 @@ server.waitForBoot({
     check.(~mxSources["src-stall"].isNil, "réservation résiduelle après scsynth muet");
     // Un remplacement valide réserve lui aussi l'identité avant toute attente, sans modifier l'ancienne chaîne.
     {
-      var old = ~mxSource.("src-1"), pending = false, blocked = false;
-      raised = false;
-      protect {
-        ~mxSync = { |s|
-          pending = ~mxSources["src-1"][\pending] == true;
-          try { ~mxSource.("src-1") } { |error| blocked = error.errorString.find("en cours de création").notNil };
-          Error("scsynth ne répond pas (test)").throw
-        };
-        try { ~mxReplaceSource.("src-1", 1, 1, 9, defaultProc.()) } { |error|
-          raised = error.errorString.find("ne répond pas").notNil
-        };
-      } { ~mxSync = realSync };
-      check.(raised and: { pending } and: { blocked }, "remplacement sans réservation ou refus perdu");
-      check.(~mxSource.("src-1") === old, "ancienne source perdue après le refus du remplacement");
+      var old = ~mxSource.("src-1"), pending, blocked;
+      // Largeur absente : attente du chargement. Largeur existante : attente finale des nœuds.
+      [[1, 9], [old[\inputChannels], old[\width]]].do { |routing|
+        pending = false; blocked = false; raised = false;
+        protect {
+          ~mxSync = { |s|
+            pending = ~mxSources["src-1"][\pending] == true;
+            try { ~mxSource.("src-1") } { |error| blocked = error.errorString.find("en cours de création").notNil };
+            Error("scsynth ne répond pas (test)").throw
+          };
+          try { ~mxReplaceSource.("src-1", 1, routing[0], routing[1], defaultProc.()) } { |error|
+            raised = error.errorString.find("ne répond pas").notNil
+          };
+        } { ~mxSync = realSync };
+        check.(raised and: { pending } and: { blocked }, "remplacement sans réservation ou refus perdu : " ++ routing);
+        check.(~mxSource.("src-1") === old, "ancienne source perdue après le refus du remplacement");
+      };
     }.value;
     ~mxAddSource.("src-stall", 11, 1, 9, defaultProc.());
     ~mxRemoveSource.("src-stall");

@@ -871,8 +871,17 @@ Remplacement avec routage valide et refus simulé de la première sync :
 accès à l'identité refusé pendant la réservation, cause et ancienne
 source conservées. Pas de modification de la chaîne réellement jouée.
 
+La même réservation doit rester en place jusqu'à la confirmation finale.
+Avec une largeur déjà connue et les vrais objets sclang Server/Bus/Synth
+(sans serveur audio ; seule la frontière de réponse est simulée), le
+refus de l'unique sync finale expose auparavant prématurément la nouvelle
+source. Après déplacement de la publication derrière cette attente, le
+même refus laisse l'identité réservée pendant l'attente, rend l'accès
+concurrent impossible, puis restaure le même objet et les mêmes IDs.
+Un sync dans les deux cas, aucun changement de bundle ou de DSP.
+
 Le test de graphe live existant couvre déjà les changements de largeur
-et les fondus ; il est étendu aux deux cas de refus. Syntaxe compilée
+et les fondus ; il est étendu au routage invalide et aux refus des deux attentes. Syntaxe compilée
 avec sclang 3.13. La suite live locale n'a pas été exécutée : JACK dummy
 refusé à la création du socket serveur (`Operation not permitted`).
 Qualification scsynth réelle requise en CI. Le registre de largeur et

@@ -810,12 +810,12 @@
       file: file !? { (path: file[\path], buffer: cue[\buffer]) },
       order: [\input, \smoothing, \inputCompressor, \inputGain, \eq, \hp, \lp, \pitch, \dyn, \mix],
       pitchWindow: proc[\pitch][\windowSize]);
-    ~mxSources[id] = source;
     ~mxSync.(server);
     if(old.notNil) {
       if(old[\viz].notNil) { ~mxVizAttach.(source, old.removeAt(\viz)) };
       ~mxScheduleFree.(old);
     };
+    ~mxSources[id] = source;
   } { |error|
     // Échec après réservation : libère l'id et ce qui a déjà été alloué.
     if(group.notNil) { group.free };
