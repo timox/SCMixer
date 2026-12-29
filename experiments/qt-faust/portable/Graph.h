@@ -129,6 +129,18 @@ inline constexpr int hostLane = [] {
             return i;
     return -1;
 }();
+inline constexpr int hostOutputLane = [] {
+    for (int i = 0; i < laneCount; ++i)
+        if (lanes[i].kind == HostOutput)
+            return i;
+    return hostLane; // Historical single-lane host contract.
+}();
+inline constexpr int hostAuxWidth = hostLane < 0 ? 0 : inputCount - lanes[hostLane].width;
+
+inline constexpr int keyWidth(int lane)
+{
+    return lane >= 0 && lane == hostLane ? hostAuxWidth : 1;
+}
 
 // A source output is measured after its stereo Mix; other lane and operation
 // points observe the actual bus width. Derive operation widths from the same
@@ -167,7 +179,7 @@ public:
             state.buses.assign(lane.buses + 1, Block(size_t(lane.width) * Frames));
             state.pre.assign(size_t(lane.width) * Frames, 0);
             state.post.assign(2 * Frames, 0);
-            state.key.assign(Frames, 0);
+            state.key.assign(size_t(keyWidth(l)) * Frames, 0);
             state.sends.resize(lane.sendCount);
         }
         pointSignal.reserve(pointCount);
@@ -211,8 +223,12 @@ public:
             // channels and leaves the others as they are, like In.ar(bus, 2) / ReplaceOut.ar(bus, ...) in scsynth.
             unit.width = op.kind == Split ? unit.outputs / 2 : op.kind == Mix ? unit.inputs : unit.outputs;
             const int expected = op.kind == Split ? 2 * width : op.kind == Mix ? 2 : unit.width;
+            if (op.key >= 0 && unit.inputs != unit.width + keyWidth(op.key))
+                throw std::runtime_error("Sidechain incompatible pour l’opération " + std::to_string(i)
+                                         + " : " + std::to_string(unit.inputs - unit.width) + " voie(s) DSP, "
+                                         + std::to_string(keyWidth(op.key)) + " voie(s) raccordée(s)");
             if (unit.outputs != expected || unit.width < 1 || unit.width > width || (unit.inputs < unit.width && !linkDefinitions[op.def])
-                || unit.inputs > unit.width + 1 || (op.key >= 0 && unit.inputs != unit.width + 1)
+                || unit.inputs > unit.width + keyWidth(op.key)
                 || ((op.kind == Split || op.kind == Mix) && unit.width != width))
                 throw std::runtime_error("Canaux inattendus pour l’opération " + std::to_string(i));
             unit.scratch.assign(size_t(unit.outputs) * Frames, 0);
@@ -296,12 +312,11 @@ public:
             constexpr int l = hostLane;
             for (int c = 0; c < lanes[l].width; ++c)
                 std::copy_n(in[c], count, channel(lanesState[l].buses[0], c));
-            // Outside a template, even a discarded branch must have a valid constant expression.
-            if constexpr (hostLane >= 0 && inputCount > lanes[l].width) {
-                // The SDK adapter supplies the declared auxiliary channel, or nullptr for an inactive bus.
-                // Keep the external detector selected; an inactive bus carries no command signal.
-                const float *key = in[lanes[l].width];
-                std::copy_n(key ? key : zeros, count, lanesState[l].key.data());
+            // The SDK supplies a pointer per declared auxiliary channel, or nullptr
+            // for an inactive bus. Preserve both channels, never derive a key from main.
+            for (int c = 0; c < hostAuxWidth; ++c) {
+                const float *key = in[lanes[l].width + c];
+                std::copy_n(key ? key : zeros, count, channel(lanesState[l].key, c));
             }
         }
         // Lanes are computed in graph order: every sender before its target, sidechain keys included.
@@ -410,11 +425,11 @@ private:
             if (!count)
                 return;
         }
-        float *inputs[17], *outputs[34];
+        float *inputs[18], *outputs[34];
         for (int c = 0; c < width; ++c)
             inputs[c] = channel(bus, c);
-        if (unit.inputs > width)
-            inputs[width] = op.key >= 0 ? lanesState[op.key].key.data() : zeros;
+        for (int c = width; c < unit.inputs; ++c)
+            inputs[c] = op.key >= 0 ? channel(lanesState[op.key].key, c - width) : zeros;
         for (int c = 0; c < unit.outputs; ++c)
             outputs[c] = unit.scratch.data() + size_t(c) * Frames;
 #if SCMIXER_LINK_FILES
@@ -635,13 +650,13 @@ private:
     {
         const auto &lane = lanes[l];
         auto &state = lanesState[l];
-        if constexpr (hostLane >= 0) {
-            // The one host lane has a logical output bus, not a physical send or gain control.
+        if (l == hostOutputLane) {
+            // The logical output is the exit of the circuit (historically the input lane itself).
             for (int c = 0; c < lane.width; ++c)
                 std::copy_n(channel(state.buses[0], c), count, out[c]);
             return;
         }
-        const bool laneMuted = v[lane.mute] != 0;
+        const bool laneMuted = lane.mute >= 0 && v[lane.mute] != 0;
         for (int s = 0; s < lane.sendCount; ++s) {
             const auto &send = sends[lane.sends + s];
             const float gain = laneMuted || v[send.mute] ? 0.f : v[send.gain];
