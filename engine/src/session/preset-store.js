@@ -185,14 +185,16 @@ export class PresetStore {
     return preset;
   }
 
-  mutateCircuit(id, edit, notify) {
+  mutateCircuit(id, edit, notify, notifyModel) {
     const preset = this.circuit(id);
     const previous = preset.content;
     const { session } = edit(previous);
     const content = parse(CircuitContent, session, 'Circuit');
     if (!isDeepStrictEqual(content, previous)) {
-      writeJsonAtomic(this.fileOf(id), { ...preset, content });
+      const updated = { ...preset, content };
+      writeJsonAtomic(this.fileOf(id), updated);
       for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
+      notifyModel(updated);
     }
     return content;
   }

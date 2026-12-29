@@ -332,4 +332,5 @@ export function registerPresetRoutes(api, engine, presets, github) {
       res.json({ ...statePayload(engine, session), ...(probes && { probes }) });
     }),
   );
+  return (preset) => publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
 }

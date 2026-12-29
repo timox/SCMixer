@@ -1491,6 +1491,8 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
   const commands = h.langs.at(-1).commands().length;
   const events = [];
   h.engine.on('lanes.changed', (event) => events.push(event));
+  const modelEvents = [];
+  h.engine.on('models.changed', (event) => modelEvents.push(event));
   const create = async (data) => {
     const result = await h.call('POST', '/api/presets', { name: 'Circuit', ...data });
     assert.equal(result.status, 201, JSON.stringify(result.body));
@@ -1529,8 +1531,16 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
       { from: 2, to: 2 },
     ],
   });
+  const oldModel = (await h.call('GET', '/api/models/' + host)).body;
   const added = await call('POST', '', { name: 'Transit', width: 2, destinations: [send(exit.id)] });
   assert.equal(added.status, 201, JSON.stringify(added.body));
+  const updatedModel = (await h.call('GET', '/api/models/' + host)).body;
+  assert.notEqual(updatedModel.revision, oldModel.revision);
+  assert.equal(modelEvents.length, 1);
+  assert.equal(modelEvents[0].id, host);
+  assert.equal(modelEvents[0].maquette.revision, updatedModel.revision);
+  assert.equal(modelEvents[0].revision, updatedModel.eventRevision);
+  assert.equal(modelEvents[0].maquette.layoutRevision, '');
   const laneId = added.body.id;
   const at = '/' + laneId;
   assert.ok(added.body.library.some((e) => e.selection === 'faust.lowend'));
@@ -1539,6 +1549,7 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
   assert.equal(connected.body.lane.revision, 2);
   assert.deepEqual(events.at(-1), { laneId: entry.id, revision: 2, modelId: host });
   const count = events.length;
+  const modelCount = modelEvents.length;
   assert.equal(
     (await call('PUT', at + '/destinations', { revision: 1, destinations: [send(laneId)] })).body.error.code,
     'CYCLE',
@@ -1548,6 +1559,7 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
     'LANE_CHANGED',
   );
   assert.equal(events.length, count);
+  assert.equal(modelEvents.length, modelCount);
   const first = await call('POST', at + '/steps', { revision: 1, type: 'effect', selection: 'faust.lowend' });
   assert.equal(first.status, 200, JSON.stringify(first.body));
   const native = first.body.lane.steps[0];

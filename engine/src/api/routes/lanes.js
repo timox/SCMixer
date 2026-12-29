@@ -274,7 +274,7 @@ function editSettings(current, lane, step, patch, models) {
   return { session };
 }
 
-export function registerLaneRoutes(api, engine, variants, presets) {
+export function registerLaneRoutes(api, engine, variants, presets, circuitChanged) {
   const modelId = (req) =>
     req.query.model === undefined ? undefined : parse(z.string().regex(/^preset-[1-9]\d*$/), req.query.model, 'Modèle');
   const currentSession = (req) => (modelId(req) ? presets.circuit(modelId(req)).content : engine.session());
@@ -284,7 +284,7 @@ export function registerLaneRoutes(api, engine, variants, presets) {
   const nyquist = (req) => (modelId(req) ? 48000 / 2 : engine.state().audioClock.sampleRate / 2);
   const mutate = (req, edit) =>
     modelId(req)
-      ? presets.mutateCircuit(modelId(req), edit, (change) => engine.emit('lanes.changed', change))
+      ? presets.mutateCircuit(modelId(req), edit, (change) => engine.emit('lanes.changed', change), circuitChanged)
       : engine.mutate(edit);
   const undoKey = (req, id = req.params.id) => (modelId(req) ?? 'live') + '/' + id;
   const laneView = (lane, session) => presentLane(lane, session, engine, variants);

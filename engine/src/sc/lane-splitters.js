@@ -80,26 +80,24 @@ function compiler(session, portable = false, laneKind = 'source') {
     for (const step of chain) {
       if (portable && step.type === 'vst3')
         throw Error('VST3 « ' + step.plugin.name + ' » non disponible dans le portable.');
-      if (
+      const insertedEq =
         portable &&
         (laneKind === 'host' || circuit) &&
         step.scope === HOST_EQUALIZER.scope &&
-        step.stage === HOST_EQUALIZER.stage
-      ) {
-        portableFixed(step, bus, ops, true);
+        step.stage === HOST_EQUALIZER.stage;
+      if (!insertedEq && portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops))
         continue;
-      }
-      if (portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops)) continue;
       const skipped = step.bypass && step.type !== 'selector';
       if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
       // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
       // leur état contourné, réactivable dans le portable.
       if (skipped && !['processing', 'faust'].includes(step.type)) continue;
       const before = ops.length;
-      compileStep(step, bus, ops);
+      if (insertedEq) portableFixed(step, bus, ops, true);
+      else compileStep(step, bus, ops);
       // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
       for (const op of ops.slice(before)) {
-        if (portable && ['processing', 'faust'].includes(step.type)) op.inserted = true;
+        if (portable && (!insertedEq || circuit) && ['processing', 'faust'].includes(step.type)) op.inserted = true;
         if (skipped) op.bypass = true;
       }
     }

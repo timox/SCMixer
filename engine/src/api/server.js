@@ -52,13 +52,13 @@ export function createServer({ engine, presets, variants, github, scDir }) {
     next();
   });
   registerEngineRoutes(api, engine);
-  registerLaneRoutes(api, engine, variants, presets);
+  const circuitChanged = registerPresetRoutes(api, engine, presets, github);
+  registerLaneRoutes(api, engine, variants, presets, circuitChanged);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
   registerParameterRoutes(api, engine, scDir);
-  registerPresetRoutes(api, engine, presets, github);
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
