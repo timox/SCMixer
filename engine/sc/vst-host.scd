@@ -1,22 +1,38 @@
 // Inserts de la largeur de la source, juste avant le mix.
 (
 ~mxVstSlots = Dictionary.new;
-~mxVstWidths = Set.new;
-~mxVstEnsureDefs = { |width|
-  if(~mxVstWidths.includes(width).not) {
-    // dsp:begin mx_vst3_{width}
-    SynthDef(("mx_vst3_" ++ width).asSymbol, { |inBus, outBus, bypass=0|
-      ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width, bypass));
-    }).add;
-    // dsp:end mx_vst3_{width}
-    // dsp:begin mx_vst3_return_{width}
-    SynthDef(("mx_vst3_return_" ++ width).asSymbol, { |bus, wetBus, bypass=1|
-      ReplaceOut.ar(bus, Select.ar(bypass, [In.ar(wetBus, width), In.ar(bus, width)]));
-    }).add;
-    // dsp:end mx_vst3_return_{width}
-    ~mxSync.(~mxServer);
-    ~mxVstWidths.add(width);
+// Une paire de définitions par disposition réellement demandée, dans la bibliothèque SC commune.
+~mxVstEnsureDefs = { |width, pw|
+  var fxName = ("mx_vst3_" ++ width ++ if(pw == width) { "" } { "_" ++ pw }).asSymbol;
+  var returnName = ("mx_vst3_return_" ++ width).asSymbol;
+  var fxFactory = if(pw == width) {
+    {
+      // dsp:begin mx_vst3_{width}
+      SynthDef(fxName, { |inBus, outBus, bypass=0|
+        ReplaceOut.ar(outBus, VSTPlugin.ar(In.ar(inBus, width).asArray, width, bypass));
+      })
+      // dsp:end mx_vst3_{width}
+    }
+  } {
+    {
+      // Un seul In et ReplaceOut ; les canaux hors de la plage de l'effet passent tels quels.
+      SynthDef(fxName, { |inBus, outBus, first=0, bypass=0|
+        var dry = In.ar(inBus, width).asArray;
+        var wet = VSTPlugin.ar(Array.fill(pw, { |k| Select.ar(first + k, dry) }), pw, bypass).asArray;
+        ReplaceOut.ar(outBus, dry.collect { |c, i|
+          Select.ar((i >= first) * (i < (first + pw)), [c, Select.ar((i - first).clip(0, pw - 1), wet)])
+        });
+      })
+    }
   };
+  var added = ~mxLoadDefs.([[fxName, fxFactory], [returnName, {
+    // dsp:begin mx_vst3_return_{width}
+    SynthDef(returnName, { |bus, wetBus, bypass=1|
+      ReplaceOut.ar(bus, Select.ar(bypass, [In.ar(wetBus, width), In.ar(bus, width)]));
+    })
+    // dsp:end mx_vst3_return_{width}
+  }]]);
+  [fxName, returnName, added]
 };
 ~mxVstNodeInfo = { |sourceId, nodeId|
   var result;
@@ -182,23 +198,6 @@
   };
   "ok"
 };
-// Effet plus étroit que la source : il reçoit les canaux first..first+pw-1 (first à partir de 0), les autres
-// canaux passent tels quels. Un seul In et un seul ReplaceOut, comme mx_vst3_{width}.
-~mxVstEnsurePartialDef = { |width, pw|
-  var name = ("mx_vst3_" ++ width ++ "_" ++ pw).asSymbol;
-  if(~mxVstWidths.includes(name).not) {
-    SynthDef(name, { |inBus, outBus, first=0, bypass=0|
-      var dry = In.ar(inBus, width).asArray;
-      var wet = VSTPlugin.ar(Array.fill(pw, { |k| Select.ar(first + k, dry) }), pw, bypass).asArray;
-      ReplaceOut.ar(outBus, dry.collect { |c, i|
-        Select.ar((i >= first) * (i < (first + pw)), [c, Select.ar((i - first).clip(0, pw - 1), wet)])
-      });
-    }).add;
-    ~mxSync.(~mxServer);
-    ~mxVstWidths.add(name);
-  };
-  name
-};
 ~mxVstCheckLayout = { |info, width|
   if(info.inputs.isEmpty or: { info.outputs.isEmpty } or: { info.inputs[0].channels != width }
     or: { info.outputs[0].channels != width } or: { info.synth }) {
@@ -213,7 +212,7 @@
   var source = ~mxVstOwner.(sourceId), slot, group, anchor, fx, selector, wet, controller, tree, ready;
   var position, deadline, ports, width = source[\width] ? 2;
   var pw = pluginWidth ? width;
-  var fxDef = ("mx_vst3_" ++ width).asSymbol, returnDef = ("mx_vst3_return_" ++ width).asSymbol;
+  var defs, fxDef, returnDef, defsConfirmed = false;
   // Sans disposition en cache, la largeur du couloir est provisoire. Sonder le plug-in
   // avec le retour en direct avant de vérifier le décalage enregistré.
   var checkRange = {
@@ -221,8 +220,6 @@
   };
   if(pluginWidth.notNil) { checkRange.() };
   if(~mxVstSlots[instanceId].notNil and: { ~mxVstSlots[instanceId][\direct] != true }) { Error("Instance VST3 déjà ouverte").throw };
-  ~mxVstEnsureDefs.(width);
-  if(pw != width) { fxDef = ~mxVstEnsurePartialDef.(width, pw) };
   group = source[\group] ?? { ~mxOutputGroup };
   anchor = (source[\anchors] ? ()) [before] ?? { ((source[\laneProgram] ? ()) [\anchors] ? ()) [before] };
   anchor = anchor ?? { (source[\nodes] ? ()) [if(before == "bandCompressor") { \dyn } { (before ? "mix").asSymbol }] };
@@ -231,6 +228,8 @@
     anchor = ~mxVstSlots[before][\fx];
   };
   if(anchor.isNil) { Error("Etape VST3 de destination absente").throw };
+  defs = ~mxVstEnsureDefs.(width, pw);
+  fxDef = defs[0]; returnDef = defs[1];
   wet = Bus.audio(~mxServer, width);
   if(wet.index.isNil) { Error("Bus de retour VST3 indisponible").throw };
   fx = Synth.basicNew(fxDef, ~mxServer);
@@ -252,6 +251,7 @@
       or: { ports[1][3] != wet.index } or: { ports[1][4] != [source[\bus].index] }) {
       Error("Câblage du retour VST3 non confirmé").throw
     };
+    defsConfirmed = true;
     controller = VSTPluginController(fx);
     slot[\controller] = controller;
     // VSTPlugin signale lui-même la mort de son processus isolé : chemin direct, puis avis au moteur.
@@ -274,7 +274,9 @@
     ~mxVstSetBypass.(slot, bypass);
     if(ready != true or: { slot[\direct] == true }) { Error("L’instance VST3 s’est arrêtée pendant l’insertion").throw };
   } { |err|
-    ~mxVstRemove.(sourceId, instanceId);
+    protect { ~mxVstRemove.(sourceId, instanceId) } {
+      if(defsConfirmed.not) { ~mxForgetDefs.(defs[2]) };
+    };
     err.throw;
   };
   ~mxLaneSpectrumRefresh.();

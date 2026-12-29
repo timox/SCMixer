@@ -93,6 +93,7 @@ s.waitForBoot({
         if("SCMIXER_VST_RECALL_ONLY".getenv == "1") {
             var group = Group.tail(s.defaultGroup), sourceBus = Bus.audio(s,8), dest = Bus.audio(s,2);
             var native, mix, fixture, rejected = false, pluginId = "lab-insert", sourceId = "lab-source";
+            var partialDef, returnDef;
             ~mxServer = s; ~mxSynthDefTimeout = 15; ~mxSources = Dictionary.new;
             SynthDef(\vstLabMix,{ |bus,out,cueOut| Out.ar(out,In.ar(bus,2)); Out.ar(cueOut,Silent.ar(2)) }).add;
             s.sync;
@@ -123,8 +124,17 @@ s.waitForBoot({
             }.value;
             ~mxVstRemove.(sourceId,pluginId); ~mxVstForget.(sourceId,pluginId);
             fixture[\width] = 8;
+            ~mxVstOpen.(sourceId,pluginId,path,nil,false,"mix",2,2);
+            partialDef = SynthDescLib.global.at(\mx_vst3_8_2);
+            returnDef = SynthDescLib.global.at(\mx_vst3_return_8);
+            check.(partialDef.notNil and: { returnDef.notNil } and: { SynthDescLib.global.at(\mx_vst3_8).isNil },
+                "la disposition partielle ne charge pas la définition pleine");
+            ~mxVstRemove.(sourceId,pluginId); ~mxVstForget.(sourceId,pluginId);
             try { ~mxVstOpen.(sourceId,pluginId,path) } { |err| rejected = err.errorString.contains("VST3_LAYOUT") };
             check.(rejected and: { ~mxVstSlots[pluginId][\direct] == true },"refus huit canaux ou routage direct absent");
+            check.(SynthDescLib.global.at(\mx_vst3_8_2) === partialDef
+                and: { SynthDescLib.global.at(\mx_vst3_return_8) === returnDef },
+                "les définitions partielle et de retour confirmées restent partagées");
             ~mxVstForget.(sourceId,pluginId);
             ~mxSources.removeAt(sourceId);
             ~mxLaneBuses = Dictionary.new;
