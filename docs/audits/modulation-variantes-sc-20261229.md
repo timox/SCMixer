@@ -160,3 +160,63 @@ Fichiers de preuve locaux :
 | `translated-native-nrt-proof/held-inventory-23/results.json` | `17128670a7aeb4ef9019863ec21707b1ce1f0547b4083e6097be985d25c18f33` |
 | `translated-native-nrt-proof/held-inventory-24/results.json` | `88c087cd514a9487ebdc2d657c583245fda3f5813074fd07b15e5a0207c3f24f` |
 | `translated-native-nrt-proof/held-inventory-34/results.json` | `c4d3f66fbfc9ef8b7eed389484cc52a8b304a1b1958cd250a5858dc7a8a88750` |
+
+
+## 29 décembre — 15 variantes traduites supplémentaires, références SC réelles
+
+Même banc que la section précédente, mêmes sources issues de l'export SCMixer `005063f22bb9f71b0662e4e536055cef844cfeb5` et du traducteur commun `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`, scsynth 3.13 NRT, Faust officiel 2.95.5, C++17 -O2 -ffp-contract=off. Le modificateur local maintient la valeur canonique via `sc.a2k` après les bornes, sans changer le DSP propriétaire. Six rendus par variante (LFO 17 Hz et enveloppe 10/100 ms, 44,1/48/96 kHz, 1500 blocs de 64, profondeur signée ±8 % du domaine, pas de discrétisation supplémentaire dans ce diagnostic). Les mêmes calendriers et entrées servent aux contre-épreuves ; le NRT applique les commandes au milieu du bloc prévu. Aucun seuil changé.
+
+| Variante | Métrique historique | Seuil | Cas conformes / 6, épingle actuelle | Pire score |
+|---|---|---:|---:|---:|
+| sleet.dc | waveform | 0.0003 | 6 | 6.273263067e-6 |
+| sleet.bitcrush | waveform | 0.0003 | 6 | 1.784731871e-5 |
+| scmixer.notch | waveform | 0.0003 | 6 | 3.556657191e-6 |
+| scmixer.ladder | waveform | 0.02 | 6 | 0.009568977197 |
+| scmixer.expand | envelope | 1 | 6 | 0.2158344585 |
+| scmixer.tremolo | waveform | 0.0003 | 6 | 1.662497007e-7 |
+| scmixer.formants | waveform | 0.0025 | 6 | 9.206324075e-5 |
+| scmixer.delay | waveform | 0.0003 | 2 | 0.001923777729 |
+| scmixer.reverb | waveform | 0.0003 | 0 | 0.0006465811231 |
+| scmixer.chorus | waveform | 0.0003 | 6 | 2.799986792e-6 |
+| scmixer.autopan | waveform | 0.0003 | 6 | 2.240016954e-7 |
+| scmixer.gate | envelope | 2.5 | 6 | 3.934853331e-6 |
+| scmixer.deesser | envelope | 1 | 6 | 2.41151615e-6 |
+| scmixer.freqshift | waveform | 0.0003 | 2 | 1.402978248 |
+| scmixer.resonz | waveform | 0.02 | 6 | 0.004719726341 |
+
+Bilan épingle actuelle : **76/90**, soit 58/72 waveform et 18/18 envelope ; 12 variantes sur 15 passent leurs six essais. La première série Expander (six rendus supplémentaires à niveau fort) ne modulait pas le signal (delta d'énergie nul) : elle est exclue du bilan. Le stimulus faible de la preuve antérieure est réutilisé (amplitudes 0,001/0,008/0,03), six nouvelles références SC et énergie de la différence modulé/non modulé 50,605 à 54,799. Toutes les variantes retenues ont une énergie de différence non nulle à chacun des six essais, sorties finies ; Gate reste un effet faible sur ce stimulus. Les partitions 64 contre 17+1+29+17 sont exactes. Ladder conserve un écart maximum de 1,16229057e-6 contre l'oracle Faust et une neutralité initiale de 2,68220901e-7 (sous le seuil numérique antérieur 1e-5, **non bit-identique**) ; les 84 autres cas ont erreur oracle et neutralité initiale exactement nulles. Les métriques envelope n'impliquent pas équivalence waveform.
+
+### Trois causes et contre-épreuves isolées
+
+* **Delay / Comb** : dans le code officiel SuperCollider 3.14.1, DelayUGens.cpp, `FilterX_perform` (L3754–3802), le délai et le coefficient de feedback avancent leur état flottant avant la lecture lorsqu'un contrôle change. La rampe actuelle `dsampm_k` repart de la cible antérieure. Réutilisation locale de `gacc_phase` de la PR amont Pluck #3 (phase avant, condition délai ou decay modifié), uniquement dans la fonction `comb` existante pour le délai, sans changer `dsampm_k` partagé ni le DSP source. Le changement délai seul donne 6/6, pire 2.421909786e-7 ; feedback seul 2/6, pire 0.001923778049 ; les deux 6/6, pire 2.140929653e-7. Le délai seul suffit et constitue la contre-épreuve minimale. Sur les trois cas amont historiques CombN/L/C, 45/45 rendus SC réels (15 chacun, 48 kHz) conformes au seuil 1e-4 ; les 45 sorties Faust anciennes et candidates sont identiques échantillon par échantillon, pire score 1.85910074024e-7. Ce n'est pas une qualification complète des transitions de toutes les voies Comb.
+* **Reverb / FreeVerb** : première divergence à l'échantillon 1115 (peigne de longueur 1116), canal droit ; l'impulsion de constructeur vaut 0,42 × 0,015 × 0,33 sur ce stimulus. Le constructeur SC FreeVerb exécute `FreeVerb_next(unit, 1)` (ReverbUGens.cpp L138–205). Réutilisation du même peigne et de l'historique de constructeur déjà étudiés pour FreeVerb2, avec la valeur d'entrée initiale dans ce cas de vrai graphe. Pire score 0.0006465811231 → 5.054433617e-8, 0/6 → 6/6. Le cas amont mono historique (15 références existantes) reste bit-identique, pire score 3.07491528385e-38. L'entrée à la construction n'est pas en général équivalente au premier échantillon de traitement ; avant toute correction générique, propager la valeur constructeur via le contrat existant `in_ctor` et qualifier les autres voies. Cette contre-épreuve ne publie ni ne remplace la PR FreeVerb2 dont l'ouverture a échoué.
+* **FreqShift** : coefficients Hilbert dérivés à 48 kHz par le traducteur, même cause que le cas Orbite de #333. Réutilisation exacte du helper de dérivation `runtime_freqshift_coef` déjà étudié et des tuples dérivés dans les sorties générées, aucune source DSP propriétaire modifiée. Les références multirate existantes de ce lot donnent 2/6 → 6/6, pire 1.402978248 → 9.33182139e-8. Pas d'option globale `FAUST_SIG_NO_NORM` ni de seconde implémentation. La preuve des 96 coefficients sur huit taux de #333 n'est pas rejouée.
+
+Les trois contre-épreuves locales séparées donnent 18/18, oracle de leur classe originale corrigée, partition et neutralité initiale exactement nuls. Cela porte **le bilan par variante (candidats séparés) à 90/90**, non à une qualification d'un arbre commun fusionné. Aucun nouveau contrat API, maquette, compilateur distribuable, SDK/VST3, profil temps réel, admission ni modification de l'épingle ; les voies biquad optimisées et les quatre filtres GFX restent à qualifier séparément contre SC. Les corrections générales doivent passer par le traducteur commun, avec revue amont, pas de copie dans SCMixer. GFX Soft/Tanh conservent leur source et uniquement le gain aval réglable. Aucune écriture sur les branches concurrentes.
+
+Empreintes des preuves locales (dossiers sous `translated-native-nrt-proof/`, fichier `results.json` sauf mention contraire) :
+
+| Répertoire | SHA256 |
+|---|---|
+| held-inventory-6 | `1ab11b75c830772c567903cd26578fb0ef9dd750db8d1436946ba1f320dfc22f` |
+| held-inventory-8 | `d5f81f54af7be89c5e20c093993f33acbb95266fe5943e359c9c05fbf3d27c73` |
+| held-inventory-11 | `233a0b106dbc9addc7a28061dad08b89b5a8639b4b5836311252d6baccfcb2cb` |
+| held-inventory-15 | `fcba3fffd23f7e044c427be484a7a9b44a3f96483247c6d55bdaaeafd06ac5d5` |
+| held-quiet-17 | `3ef95328a8d15df08b36c861faff62c788a02fa1f02f2f2aed38aae7754c2433` |
+| held-inventory-18 | `7399f0def13ec620905f8c5e16afb3b408192e8a6d9743f3b42eca76bcf2919a` |
+| held-inventory-19 | `c5a6fed8ac34954bada0c1c767b76b181edeaec657b474932294e213b852e4cf` |
+| held-inventory-25 | `8cab933939c8c1862aa4c33102591bd05b274b50e41d9b9db80de9f3df74654e` |
+| held-inventory-26 | `11fc64dafbd3ad600b524695d32ef0c88a2d327d81586d1e39896970475aaa54` |
+| held-inventory-27 | `e931cfd750840889c2375bf07f5498402291b73088e67ed6e474625b92d10782` |
+| held-inventory-29 | `33bed1672fb4df4ffaa380974d8f4c0192a6452e336cc8d35884f3510a5f762a` |
+| held-inventory-30 | `2163dff992c1a344db69b5916e4de46585e1312ddce7e0d9e0a625aa08c7c561` |
+| held-inventory-31 | `169bff1d67306a5a6bef2f6e5cdd72da78acc589befd213137ff4e012d55a595` |
+| held-inventory-32 | `6ffeeaf8fc76fae9dcb78f7a0a2746b671d9e07dbc92b74f7b1f0c6e1fd216da` |
+| held-inventory-33 | `33921fa22bb755193f134a87fc7d784c1a9a5e0018a92f7575409364cd16d38e` |
+| residual-25-delay | `c2d5a9cfa568c105e17cddf595c19c880c60f7680d44c7b7e946cdd2dba4be55` |
+| residual-25-feedback | `f8e5ba375d2b4c056d490bb5aec8885c67272dcf44da0a2cf85203913b650a80` |
+| residual-25-both | `cbf84d654c81c6d0540274088aaefddbb047e216aa17e57cdd18bc442c0a6ce7` |
+| residual-26-both | `f4669704c2f75ae235d5b21f2e451f09bddd03e7663a5fcb0874f9ea1e8e8ee1` |
+| residual-32-both | `fae9ba68c83b0cbd812e89e37aa64e969bbe33b4bf98436d8a2a8e7ab96e627b` |
+| comb-historical/cases.json | `aa0628daff95e43d1179ef4484e8cbe1e005326c32f0debde088d0294e2a21f0` |
+| freeverb-historical/cases.json | `39cc8471892a86907945ffe88ae34383bf67f3c1f49a3548d6a36cd742cb8265` |
