@@ -10,8 +10,8 @@
  *   - source-defs.scd  constructeurs de SynthDefs de source par largeur.
  *
  * Toutes les fonctions qui créent des nœuds ou des SynthDefs (~mxInit,
- * ~mxAddSource) appellent server.sync : les appeler depuis une
- * Routine. Les autres fonctions envoient leurs messages sans attente.
+ * ~mxAddSource) attendent la confirmation du serveur : les appeler depuis une
+ * Routine.
  *
  * Création en cours : ~mxAddSource réserve l'identifiant (marqueur `pending`)
  * avant toute attente. Pendant la réservation, un second ~mxAddSource du même
@@ -258,33 +258,35 @@
 };
 // dsp:end mxOutputCompressorDef
 
-// dsp:begin mx_output_limiter
-~mxOutputLimiterDef = SynthDef(\mx_output_limiter, {
-  var bus = \bus.kr(0);
-  var lg = { |field, default| ~mxLg.(\limiter, field, default) };
-  var sig = ~mxIn.(bus, 2);
-  // Portable : la durée est une constante de la SynthDef, prise dans les réglages du modèle (~mxPortableValues).
-  var durMs = if(~mxPortable.()) { ~mxPortableValues[\limiterDurMs] ? 10 } { ~mxName.(\limiter, \durMs).ir(10) };
-  var dur = (durMs / 1000).min(~mxLimiterDurMaxSeconds);
-  // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
-  var limited =
-    // formula:begin
-    Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur)
-    // formula:end
-  ;
-  if((UGen.buildSynthDef.name == \mx_output_limiter) and: { UGen.buildSynthDef.metadata[\mxOfflineResponse] != true }) {
-    var delay = (dur * SampleRate.ir).ceil * 2 * SampleDur.ir;
-    ~mxMeasuredGain.(DelayN.ar(sig,delay,delay),limited,lg.(\enabled,0))
-  };
-  ~mxReplaceOut.(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
-});
-// dsp:end mx_output_limiter
+~mxOutputLimiterDef = {
+  // dsp:begin mx_output_limiter
+  SynthDef(\mx_output_limiter, {
+    var bus = \bus.kr(0);
+    var lg = { |field, default| ~mxLg.(\limiter, field, default) };
+    var sig = ~mxIn.(bus, 2);
+    // Portable : la durée est une constante de la SynthDef, prise dans les réglages du modèle (~mxPortableValues).
+    var durMs = if(~mxPortable.()) { ~mxPortableValues[\limiterDurMs] ? 10 } { ~mxName.(\limiter, \durMs).ir(10) };
+    var dur = (durMs / 1000).min(~mxLimiterDurMaxSeconds);
+    // Limiter.dur est fixé à la création ; changer durMs recrée uniquement ce nœud.
+    var limited =
+      // formula:begin
+      Limiter.ar(sig, lg.(\ceilingDb, -1).dbamp, dur)
+      // formula:end
+    ;
+    if((UGen.buildSynthDef.name == \mx_output_limiter) and: { UGen.buildSynthDef.metadata[\mxOfflineResponse] != true }) {
+      var delay = (dur * SampleRate.ir).ceil * 2 * SampleDur.ir;
+      ~mxMeasuredGain.(DelayN.ar(sig,delay,delay),limited,lg.(\enabled,0))
+    };
+    ~mxReplaceOut.(bus, sig + ((limited - sig) * lg.(\enabled, 0)));
+  });
+  // dsp:end mx_output_limiter
+};
 
 // SynthDefs de sortie : la base fixe et un insert par variante de compresseur.
 ~mxOutputDefFactories = { |faust|
   var factories = [
     [\mx_output_reader, { ~mxOutputReaderDef }],
-    [\mx_output_limiter, { ~mxOutputLimiterDef }],
+    [\mx_output_limiter, ~mxOutputLimiterDef],
     [\mx_output_compander, {
       // dsp:begin mx_output_compander
       ~mxOutputCompressorDef.(\mx_output_compander, { |sig, threshold, below, above, attack, release, mul, add|
@@ -402,7 +404,8 @@
 };
 
 ~mxInit = { |server, inputChannels|
-  var models, faustLoaded, outputDefs, missingOutputDefs;
+  var models, faustLoaded, factories, added = [], allocatedBuses = List.new, expected = List.new;
+  var sourcesGroup, benchGroup, outputGroup, masterBus, cueBus, outputs, preparation, actual, dispatched = false;
   if(~mxInitDone == true) { Error("~mxInit déjà exécuté : groupes et bus déjà créés").throw };
   // Contrat de bus : sorties matérielles 0..7 (paires choisies pour Master/Cue), entrées 8..263, premier bus
   // privé 260 (ServerOptions : les entrées suivent les sorties ; numAudioBusChannels les inclut).
@@ -417,10 +420,6 @@
     Error("~mxInit : allocateur de bus audio non vierge (top=" ++ server.audioBusAllocator.top ++ ")").throw;
   };
   ~mxServer = server;
-  // Borne des canaux d'entrée acceptés par ~mxAddSource ; par défaut, les entrées du serveur.
-  ~mxInputChannels = inputChannels ?? { server.options.numInputBusChannels };
-  ~mxSources = Dictionary.new;
-
   // Disponibilité des modèles de compresseur de sortie. Compander et DelayN sont des UGens du
   // jeu standard de scsynth : Compander et CompanderD (construit ici avec un DelayN à délai maximal fixe)
   // sont toujours disponibles. FaustRMS exige la classe sclang ET le chargement effectif du plug-in
@@ -431,50 +430,63 @@
     })
   };
   models = (Compander: true, CompanderD: true, FaustRMS: faustLoaded);
+  // Seules les définitions de sortie présentes au démarrage sont matérialisées.
+  // Les inserts sont chargés par ~mxOutputInstall, les bancs et la matrice gardent ici leur chemin existant.
+  factories = ~mxOutputFactoriesFor.(faustLoaded, [\mx_output_reader] ++ ~mxOutputChainStages.collect { |stage| ~mxOutputStageDefs[stage] });
+  factories = factories ++ ([~mxOutputWriterDef, ~mxMatrixSendDef] ++ ~mxBenchDefs.()).collect { |def| [def.name, { def }] };
+  try {
+    added = ~mxLoadDefs.(factories);
+    // Ordre d'exécution : sources, bancs, sorties. Préparer les vrais nœuds, sans sonde fictive.
+    preparation = server.makeBundle(false, {
+      sourcesGroup = Group.head(server.defaultGroup);
+      benchGroup = Group.after(sourcesGroup);
+      outputGroup = Group.after(benchGroup);
+      masterBus = Bus.audio(server, 2); allocatedBuses.add(masterBus);
+      cueBus = Bus.audio(server, 2); allocatedBuses.add(cueBus);
+      if(masterBus.index != server.options.firstPrivateBus) {
+        Error("~mxInit : le premier bus privé devrait être " ++ server.options.firstPrivateBus
+          ++ ", obtenu " ++ masterBus.index).throw;
+      };
+      outputs = IdentityDictionary.new;
+      [\master, \cue].do { |name, index|
+        var bus = Bus.audio(server, 2);
+        var state = (name:name, bus:bus, model:\Compander, limiterDurMs:10, nodes:IdentityDictionary.new);
+        allocatedBuses.add(bus);
+        state[\reader] = Synth.tail(outputGroup, \mx_output_reader, [
+          \in, if(name == \master) { masterBus.index } { cueBus.index }, \out, bus.index]);
+        expected.add([state[\reader].nodeID, -1, state[\reader].defName.asSymbol]);
+        ~mxOutputChainStages.do { |stage|
+          var node = Synth.tail(outputGroup, ~mxOutputStageDefs[stage], [\in,bus.index,\out,bus.index,\meterId,index]);
+          state[\nodes][stage] = node;
+          expected.add([node.nodeID, -1, node.defName.asSymbol]);
+        };
+        state[\writer] = Synth.tail(outputGroup, \mx_output_writer, [
+          \in,bus.index,\out,if(~mxOnly.notNil) { 0 } { index*2 },\meterId,index*2]);
+        expected.add([state[\writer].nodeID, -1, state[\writer].defName.asSymbol]);
+        if(~mxOnly.notNil and: { name != ~mxOnly }) { state[\writer].run(false) };
+        outputs[name] = state;
+      };
+    });
+    dispatched = true;
+    actual = ~mxQueryStageGroup.(outputGroup, preparation).collect { |row| [row[0], row[1], row[2].asSymbol] };
+    if(actual != expected.asArray) {
+      Error("Chaînes de sortie non confirmées : attendu " ++ expected ++ "; observé " ++ actual).throw;
+    };
+  } { |error|
+    if(dispatched) { server.sendBundle(nil, outputGroup.freeMsg, benchGroup.freeMsg, sourcesGroup.freeMsg) };
+    allocatedBuses.do { |bus| bus.free };
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
+  // Publier uniquement après confirmation des deux chaînes.
+  ~mxInputChannels = inputChannels ?? { server.options.numInputBusChannels };
+  ~mxSources = Dictionary.new;
   ~mxModels = models;
-
-  outputDefs = ~mxBuildOutputDefs.(faustLoaded);
-  outputDefs.do { |def| def.add };
-  ~mxOutputWriterDef.add;
-  ~mxMatrixSendDef.add;
   ~mxLaneBuses = Dictionary.new;
   ~mxMatrixNodes = []; ~mxMatrixScratch = [];
   ~mxMatrixRoot = nil; ~mxMatrixPhysical = nil; ~mxMatrixSignature = nil;
-  ~mxBenchDefs.().do { |def| def.add };
-  server.sync;
-  missingOutputDefs = outputDefs.reject { |def| ~mxSynthDefLoaded.(server, def.name, ~mxSynthDefTimeout) };
-  if(missingOutputDefs.notEmpty) {
-    Error("SynthDef(s) de sortie non chargé(s) par scsynth : "
-      ++ missingOutputDefs.collect { |def| def.name }.join(", ") ++ " (voir la sortie de scsynth)").throw;
-  };
-
-  // Ordre d'exécution : sources, bancs, sorties.
-  ~mxSourcesGroup = Group.head(server.defaultGroup);
-  ~mxBenchGroup = Group.after(~mxSourcesGroup);
-  ~mxOutputGroup = Group.after(~mxBenchGroup);
-  ~mxMasterBus = Bus.audio(server, 2);
-  ~mxCueBus = Bus.audio(server, 2);
-  if(~mxMasterBus.index != server.options.firstPrivateBus) {
-    Error("~mxInit : le premier bus privé devrait être " ++ server.options.firstPrivateBus
-      ++ ", obtenu " ++ ~mxMasterBus.index).throw;
-  };
-
-  ~mxOutputs = IdentityDictionary.new;
-  [\master, \cue].do { |name, index|
-    var bus = Bus.audio(server, 2);
-    var state = (name:name, bus:bus, model:\Compander, limiterDurMs:10, nodes:IdentityDictionary.new);
-    state[\reader] = Synth.tail(~mxOutputGroup, \mx_output_reader, [
-      \in, if(name == \master) { ~mxMasterBus.index } { ~mxCueBus.index }, \out, bus.index]);
-    ~mxOutputChainStages.do { |stage|
-      state[\nodes][stage] = Synth.tail(~mxOutputGroup, ~mxOutputStageDefs[stage],
-        [\in,bus.index,\out,bus.index,\meterId,index]);
-    };
-    state[\writer] = Synth.tail(~mxOutputGroup, \mx_output_writer, [
-      \in,bus.index,\out,if(~mxOnly.notNil) { 0 } { index*2 },\meterId,index*2]);
-    if(~mxOnly.notNil and: { name != ~mxOnly }) { state[\writer].run(false) };
-    ~mxOutputs[name] = state;
-  };
-  server.sync;
+  ~mxSourcesGroup = sourcesGroup; ~mxBenchGroup = benchGroup; ~mxOutputGroup = outputGroup;
+  ~mxMasterBus = masterBus; ~mxCueBus = cueBus; ~mxOutputs = outputs;
   ~mxInitDone = true;
   true
 };
@@ -1095,16 +1107,22 @@
 
 // Installe le nœud `key` (création après `predecessor`, ou remplacement en place) avec la SynthDef `defName`.
 ~mxOutputInstall = { |state, key, defName, controls, predecessor|
-  var model;
+  var model, added = [];
   if(key == \compressor) {
     model = ~mxCompressorDefs.findKeyForValue(defName);
     if(model.isNil) { Error("SynthDef de compresseur inconnue : " ++ defName).throw };
     if(~mxModels[model] != true) { Error("Modèle de compresseur indisponible : " ++ model).throw };
   };
-  state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
-    ~mxForDef.(defName, [\bus,state[\bus].index,\in,state[\bus].index,\out,state[\bus].index,
-      \meterId,if(state[\name] == \master) { 0 } { 1 }], false)
-      ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+  try {
+    added = ~mxLoadDefs.(~mxOutputFactoriesFor.(~mxModels[\FaustRMS], [defName]));
+    state[\nodes][key] = ~mxInstallStage.(state[\nodes][key], predecessor, defName,
+      ~mxForDef.(defName, [\bus,state[\bus].index,\in,state[\bus].index,\out,state[\bus].index,
+        \meterId,if(state[\name] == \master) { 0 } { 1 }], false)
+        ++ ~mxForDef.(defName, ~mxControls.(controls), true));
+  } { |error|
+    ~mxForgetDefs.(added);
+    error.throw;
+  };
   if(key == \compressor) { state[\model] = model };
   if(key == \limiter) { state[\limiterDurMs] = controls[\limiterDurMs] };
 };

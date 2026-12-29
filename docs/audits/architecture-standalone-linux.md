@@ -1077,3 +1077,78 @@ sur les deux noms attendus ; 120/120 tests locaux API presets,
 parameters et variant-formula, y compris les compilations sclang
 réelles des formules, ESLint et Prettier ciblés verts. Pas de nouveau
 test redondant ni de nouveau DSP. CI et revue requises.
+
+Preuve de fusion #357 : `2abc27841d876289efcd2a9c3aa5c2ab1e31d4f4`,
+HEAD `609f97cfa1f75f3ea8d8c8bc982e4d2233fa1af9`, merge checkouté
+`e6e15a5ccf88bda96103081b6f9bfda669feaf08`, comparaisons dans les deux
+sens vides, main et merged=true vérifiés. CI 52516119612/52516119580 :
+neuf contrôles applicables, moteur 652/5 ignorés/0 échoué, lecteur
+Faust Linux et portable transitions 0, artefact CI 18143735644
+manifeste/digest exacts. Codex propre HEAD, aucun fil. Preuve détaillée
+[8185060376](https://github.com/timox/SCMixer/pull/357#issuecomment-8185060376).
+
+### DSP-03g — initialisation des sorties : confirmer les vrais nœuds (29 décembre 2026)
+
+Cause : `~mxInit` chargeait tous les inserts de sortie, contrôlait
+neuf SynthDefs par nœuds fictifs sur SuperCollider stock (dix avec
+FaustRMS), puis créait les deux chaînes et se contentait d'un sync;
+l'écrivain matériel n'était pas inclus dans ces contrôles. Un sync
+n'est pas une preuve de réussite de création. Référence SuperCollider
+3.13 : `SCClassLibrary/Common/Control/Server.sc:makeBundle` (restaure
+aussi NetAddr sur erreur), `Node.sc:Synth.newMsg`, `HelpSource/Reference/Server-Command-Reference.schelp`
+`/g_queryTree` et `/g_queryTree.reply`, `Common/Audio/SynthDef.sc:add`, `SynthDescLib`
+comme bibliothèque de définitions. Réutilisation de la transaction
+de source `~mxLoadDefs`, `~mxQueryStageGroup`, `~mxForgetDefs`,
+`~mxInstallStage` sans autre registre ni DSP.
+
+États : préconditions serveur/bus, chargement des définitions
+nécessaires aux sorties, préparation des vrais groupes et chaînes,
+confirmation unique des 14 nœuds de sortie (ID, nom, ordre),
+publication de l'état seulement après succès. Si échec, retrait
+des groupes envoyés, des bus alloués et des seules définitions
+ajoutées par cette opération, retour d'erreur, aucune reprise.
+La sonde de capacité du plug-in optionnel FaustRMS reste distincte
+et inchangée. À l'insertion explicite d'un compresseur/limiteur,
+le même chargeur et le même installateur de stage sont utilisés ;
+les définitions déjà présentes ne sont pas construites. Le limiteur
+n'est plus construit au chargement du script ; le marqueur de
+formule conserve l'expression DSP native. L'introspection conserve
+la banque entière. Les bancs et la matrice toujours chargés au boot
+ne sont pas modifiés dans ce lot. Ni modification du plan/signal,
+ni changement de catalogue, cible ou moteur Faust.
+
+Reproduction locale, sclang 3.13 avec réponses serveur simulées
+(diagnostic du protocole, pas de scsynth audio) : ancienne
+initialisation déclare prêt avec neuf sondes fictives réussies, zéro
+requête au vrai groupe. Candidat : une requête de groupe avec le
+bundle réel des 14 nœuds, zéro sonde fictive, un sync de chargement;
+14 lignes confirmées => prêt ; 13 lignes => erreur, pas d'état
+publié, zéro définition ajoutée restante, allocateur audio revenu
+à son premier bus privé (260). Classe FaustRMS absente dans ce pilote;
+la sonde de disponibilité est conservée lorsque la classe est présente.
+Le premier lancement simulé avec la classe optionnelle n'a pas reçu
+la réponse du serveur, non utilisé comme preuve.
+
+Construction et sérialisation des définitions effectivement chargées,
+stock 3.13, cinq passages alternés incluant chargement du script :
+17 -> 14 définitions, 73 507 -> 66 677 octets, 70/70 comparaisons
+bit à bit des définitions sérialisées conservées. Médianes 270,125 -> 260,591 ms
+(dispersion 237–425/252–363 ms, pas de gain de démarrage réel établi,
+aucune mesure CPU audio). SynthDef du limiteur 2 349 octets identique.
+120/120 tests API presets, parameters et variant-formula exécutés
+localement, y compris les formules compilées par le vrai sclang ;
+format/ESLint ciblés verts. Tests existants : vérification des inserts
+absents au boot et Delays CompanderD après première insertion ;
+le test réel `models.scd` fait échouer le chargement du vrai écrivain
+avec le plug-in absent et vérifie le refus, les groupes et bus libérés,
+la bibliothèque nettoyée puis une nouvelle opération explicite de test.
+Le banc de mesure privé charge les inserts qu'il utilise par le même
+chargeur. Compilation syntaxique sclang des scripts de test réussie,
+mais leurs essais audio/scsynth réels restent à la CI. Aucun test
+matériel, ni garantie temps réel ni nouvelle admission DSP revendiqués.
+Export réel supplémentaire ciblé sur le déplacement du constructeur
+du limiteur : même `portableModel` avec cinq étages fixes, Compander /
+CompanderD et limiteurs de durées structurelles 10 et 30 ms sur
+les deux sorties, mêmes 37 fichiers `.scsyndef`/`.controls` (156 959
+octets) générés avant/après, bit à bit. Cela couvre la capture des
+constantes par `def.func`, sans rejouer les exports inchangés.
