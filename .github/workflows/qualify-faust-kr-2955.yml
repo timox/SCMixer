@@ -73,15 +73,15 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/faust-source/build/bin:$PATH"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/kr-runtime"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
-          mkdir "$RUNNER_TEMP/kr-proof"
-          cp -a qualifications/faust-kr-2955/. "$RUNNER_TEMP/kr-proof/"
-          cd "$RUNNER_TEMP/kr-proof"
+          mkdir "$GITHUB_WORKSPACE/kr-proof"
+          cp -a qualifications/faust-kr-2955/. "$GITHUB_WORKSPACE/kr-proof/"
+          cd "$GITHUB_WORKSPACE/kr-proof"
           {
-            git -C "$SCMIXER_ROOT" rev-parse HEAD
-            git -C "$FC_ROOT" rev-parse HEAD
-            git -C "$SCVST_ROOT" rev-parse HEAD
-            git -C "$GITHUB_WORKSPACE/faust-source" rev-parse HEAD
-            git -C "$FAUST_LIB" rev-parse HEAD
+            git -c safe.directory="$SCMIXER_ROOT" -C "$SCMIXER_ROOT" rev-parse HEAD
+            git -c safe.directory="$FC_ROOT" -C "$FC_ROOT" rev-parse HEAD
+            git -c safe.directory="$SCVST_ROOT" -C "$SCVST_ROOT" rev-parse HEAD
+            git -c safe.directory="$GITHUB_WORKSPACE/faust-source" -C "$GITHUB_WORKSPACE/faust-source" rev-parse HEAD
+            git -c safe.directory="$FAUST_LIB" -C "$FAUST_LIB" rev-parse HEAD
             faust --version
             sclang -v
             scsynth -v
@@ -101,7 +101,7 @@ jobs:
         with:
           name: preuve-faust-2955-control-kr
           path: |
-            ${{ runner.temp }}/kr-proof/*results.json
-            ${{ runner.temp }}/kr-proof/*-bench.json
-            ${{ runner.temp }}/kr-proof/toolchain.txt
+            kr-proof/*results.json
+            kr-proof/*-bench.json
+            kr-proof/toolchain.txt
           if-no-files-found: warn
