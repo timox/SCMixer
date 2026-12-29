@@ -21,6 +21,7 @@ class FaustFiles : public QObject {
         std::unique_ptr<Soundfile> resource;
         std::unique_ptr<graph::FileChange> pending;
         FileWaveform waveform;
+        const graph::Control *gridTempoInfo=nullptr,*gridOriginInfo=nullptr;
         QTimer deadline;
         bool ended=false;
         double duration() const { return resource ? double(resource->fLength[0])/resource->fSR[0] : 0; }
@@ -45,6 +46,7 @@ class FaustFiles : public QObject {
     }
     void refused(Entry &one,const QString &why) {
         one.deadline.stop();one.pending.reset();one.widget->setEnabled(true);one.widget->fail(why);
+        if(auto *linked=dynamic_cast<LinkPlayer*>(one.widget))linked->beatGrid->result(why);
     }
     void submit(Entry &one) {
         auto change=one.pending.get();
@@ -67,11 +69,13 @@ class FaustFiles : public QObject {
         one.pending=std::make_unique<graph::FileChange>(one.op);
         if(!dynamic_cast<LinkPlayer*>(one.widget))one.widget->setEnabled(false);
         one.error.clear();one.widget->fail({});
+        if(auto *linked=dynamic_cast<LinkPlayer*>(one.widget))linked->beatGrid->result({});
         return true;
     }
 #if SCMIXER_LINK_FILES
     void editGrid(Entry &one,double bpm,double origin) {
-        if(!std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(origin) || std::abs(origin)>1e12) {
+        if(!std::isfinite(bpm) || bpm<one.gridTempoInfo->min || bpm>one.gridTempoInfo->max ||
+           !std::isfinite(origin) || origin<one.gridOriginInfo->min || origin>one.gridOriginInfo->max) {
             one.widget->fail("Grille hors du contrat du lecteur");return;
         }
         if(!one.resource){one.widget->fail("Charger un fichier avant de modifier sa grille");return;}
@@ -188,6 +192,12 @@ public:
             widget->chosen=[this,entry](const QString &file) {load(*entry,file);};
 #if SCMIXER_LINK_FILES
             if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+                for(const auto &control:graph::controls)if(control.op==operation) {
+                    if(control.value==graph::Values::find(operation,"gridBpm"))entry->gridTempoInfo=&control;
+                    if(control.value==graph::Values::find(operation,"gridOffset"))entry->gridOriginInfo=&control;
+                }
+                if(!entry->gridTempoInfo || !entry->gridOriginInfo)throw std::runtime_error("Métadonnées de grille absentes du modèle exporté");
+                linked->beatGrid->configure(entry->gridTempoInfo->min,entry->gridTempoInfo->max,entry->gridOriginInfo->min,entry->gridOriginInfo->max);
                 linked->synchronizationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkSync,on);};
                 linked->editing=[this,entry]{showGrid(*entry);};
                 linked->beatGrid->requested=[this,entry](double bpm,double origin){editGrid(*entry,bpm,origin);};
@@ -214,7 +224,9 @@ public:
             if(prior.contains("gridBpm") || prior.contains("gridOffset")) {
                 const double bpm=prior["gridBpm"].toDouble(NAN),origin=prior["gridOffset"].toDouble(NAN);
                 const auto bpmIndex=graph::Values::find(operation,"gridBpm"),originIndex=graph::Values::find(operation,"gridOffset");
-                if(bpmIndex<0 || originIndex<0 || !std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(origin) || std::abs(origin)>1e12)
+                if(!one->gridTempoInfo || !one->gridOriginInfo || bpmIndex<0 || originIndex<0 ||
+                    !std::isfinite(bpm) || bpm<one->gridTempoInfo->min || bpm>one->gridTempoInfo->max ||
+                    !std::isfinite(origin) || origin<one->gridOriginInfo->min || origin>one->gridOriginInfo->max)
                     throw std::runtime_error("Grille enregistrée incompatible avec le lecteur");
                 data.values.at(bpmIndex)=float(bpm);data.values.at(originIndex)=float(origin);
             }
@@ -297,13 +309,13 @@ public:
             if (one->pending) continue;
             const auto state=data.file[one->op];
             if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget)) {
-                linked->observed(state.leader,state.published,state.bpm,state.phase,state.synchronized);
+                linked->observed(state.leader,state.published,state.bpm,state.phase,state.synchronized,state.waiting);
             }
             if (state.resource!=one->resource.get()) continue; // queued observation of the previous file
             if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->setPosition(state.position);
             one->ended=state.ended>0;
             one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
-            if(state.error)one->widget->fail(QString::fromUtf8(state.error));
+            if(state.error){one->widget->fail(QString::fromUtf8(state.error));if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->result(QString::fromUtf8(state.error));}
         }
     }
 };

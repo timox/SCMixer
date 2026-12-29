@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <vector>
 
 // Display data only. The existing decoder and Faust reader own PCM and its grid.
@@ -22,28 +23,39 @@ struct FileWaveform {
 
 class BeatWaveform final : public QWidget {
     FileWaveform audio;
-    double bpm=120, origin=0, position=0, start=0, span=0;
+    double bpm=0, origin=0, position=0, start=0, span=0;
+    std::optional<long long> draggedBeat;
     double seconds(double x) const {return start+x/std::max(1,width()-1)*span;}
     void edit(QMouseEvent *event) {
-        if(span>0 && event->buttons().testFlag(Qt::LeftButton) && placed)
-            placed(seconds(std::clamp(event->position().x(),0.,double(width()-1))));
+        if(span<=0 || !event->buttons().testFlag(Qt::LeftButton))return;
+        const auto at=seconds(std::clamp(event->position().x(),0.,double(width()-1)));
+        if(draggedBeat) {if(stretched)stretched(60.*double(*draggedBeat)/(at-origin));}
+        else if(placed)placed(at);
     }
 public:
     std::function<void(double)> placed;
+    std::function<void(double)> stretched;
     explicit BeatWaveform(QWidget *parent=nullptr):QWidget(parent) {
         setMinimumSize(320,160);setAccessibleName(tr("Forme d’onde et grille du morceau"));
-        setToolTip(tr("Cliquer ou glisser pour placer le premier beat. Appliquer la grille pour modifier le lecteur."));
+        setToolTip(tr("Glisser pour déplacer le premier beat. Maj + glisser un autre beat pour ajuster le BPM. Appliquer la grille pour modifier le lecteur."));
     }
     void setAudio(FileWaveform value) {audio=std::move(value);update();}
     void setGrid(double tempo,double first) {bpm=tempo;origin=first;update();}
     void setPosition(double value) {position=value;update();}
     void setView(double first,double length) {start=first;span=length;update();}
 protected:
-    void mousePressEvent(QMouseEvent *event) override {edit(event);}
+    void mousePressEvent(QMouseEvent *event) override {
+        if(event->modifiers().testFlag(Qt::ShiftModifier) && span>0 && bpm>0) {
+            draggedBeat=std::llround((seconds(event->position().x())-origin)*bpm/60);
+            if(*draggedBeat==0){if(stretched)stretched(NAN);return;}
+        }
+        edit(event);
+    }
     void mouseMoveEvent(QMouseEvent *event) override {edit(event);}
+    void mouseReleaseEvent(QMouseEvent *) override {draggedBeat.reset();}
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.fillRect(rect(),palette().base());
-        if(span<=0 || audio.extrema.empty()) {p.setPen(palette().text().color());p.drawText(rect(),Qt::AlignCenter,tr("Charger un fichier pour caler sa grille"));return;}
+        if(span<=0 || audio.extrema.empty() || bpm<=0) {p.setPen(palette().text().color());p.drawText(rect(),Qt::AlignCenter,tr("Charger un fichier pour caler sa grille"));return;}
         const double middle=height()/2., scale=(height()-36)/2.;
         p.setPen(palette().text().color());
         for(int x=0;x<width();++x) {
@@ -96,12 +108,12 @@ public:
         transport->addWidget(choose);transport->addWidget(play);column->addLayout(transport);play->setEnabled(false);
         connect(choose,&QPushButton::clicked,this,[this]{if(chooseRequested)chooseRequested();});
         connect(play,&QPushButton::clicked,this,[this]{if(playbackRequested)playbackRequested();});
-        auto *help=new QLabel(tr("Placer le premier beat sur une attaque, puis régler le BPM pour aligner les autres lignes. Le curseur suit la position observée du lecteur. Modifier cette grille ne modifie pas la session Link."));
+        auto *help=new QLabel(tr("Glisser le premier beat sur une attaque. Maj + glisser un autre beat pour ajuster l’espacement, ou saisir le BPM. Le curseur suit le lecteur. Modifier cette grille ne modifie pas la session Link."));
         help->setWordWrap(true);column->addWidget(help);column->addWidget(wave,1);
         wave->setObjectName("beat-grid-waveform");apply->setObjectName("beat-grid-apply");
         auto *fields=new QHBoxLayout;
-        tempo->setObjectName("beat-grid-bpm");tempo->setRange(20,999);tempo->setDecimals(3);tempo->setSuffix(" BPM");tempo->setValue(120);
-        first->setObjectName("beat-grid-origin");first->setRange(-1e12,1e12);first->setDecimals(6);first->setSuffix(" s");
+        tempo->setObjectName("beat-grid-bpm");tempo->setDecimals(3);tempo->setSuffix(" BPM");
+        first->setObjectName("beat-grid-origin");first->setDecimals(6);first->setSuffix(" s");
         tempo->setAccessibleName(tr("BPM de la grille"));first->setAccessibleName(tr("Position du premier beat"));
         fields->addWidget(new QLabel(tr("BPM")));fields->addWidget(tempo);
         fields->addWidget(new QLabel(tr("Premier beat")));fields->addWidget(first);fields->addWidget(apply);column->addLayout(fields);
@@ -112,19 +124,30 @@ public:
         navigation->addWidget(new QLabel(tr("Déplacement")));navigation->addWidget(pan);column->addLayout(navigation);
         state->setWordWrap(true);column->addWidget(state);apply->setEnabled(false);
         wave->placed=[this](double at){first->setValue(at);};
+        wave->stretched=[this](double bpm){
+            if(!std::isfinite(bpm) || bpm<tempo->minimum() || bpm>tempo->maximum()) {
+                state->setText(tr("Choisir un beat distinct du premier et conserver un BPM dans la plage du lecteur."));return;
+            }
+            tempo->setValue(bpm);
+        };
         connect(tempo,&QDoubleSpinBox::valueChanged,this,[this]{preview();});
         connect(first,&QDoubleSpinBox::valueChanged,this,[this]{preview();});
         connect(zoom,&QSlider::valueChanged,this,[this]{view();});
         connect(pan,&QSlider::valueChanged,this,[this]{view();});
         connect(apply,&QPushButton::clicked,this,[this]{if(requested)requested(tempo->value(),first->value());});
     }
+    void configure(double minBpm,double maxBpm,double minOrigin,double maxOrigin) {
+        tempo->setRange(minBpm,maxBpm);first->setRange(minOrigin,maxOrigin);
+    }
     void setAudio(FileWaveform value) {duration=value.duration;wave->setAudio(std::move(value));view();}
     void setGrid(double bpm,double origin,bool locked) {
         tempo->setValue(bpm);first->setValue(origin);preview();
         apply->setEnabled(duration>0 && !locked);
-        state->setText(locked ? tr("Grille verrouillée dans les paramètres de la source. Déverrouiller avant de modifier.") : tr("Les modifications restent une prévisualisation jusqu’à leur application au lecteur."));
+        state->setText(locked ? tr("Grille verrouillée. Cet aperçu montre les paramètres proposés ; ils peuvent différer des valeurs figées dans Faust. Déverrouiller avant d’appliquer.") : tr("Les modifications restent une prévisualisation jusqu’à leur application au lecteur."));
     }
     void setPosition(double value) {wave->setPosition(value);}
+    void setSynchronized(bool enabled) {apply->setText(enabled ? tr("Appliquer la grille et suspendre la lecture") : tr("Appliquer la grille au lecteur"));}
     void setPlaybackEnabled(bool enabled) {play->setEnabled(enabled);}
+    void setLaunchPending(bool pending) {play->setText(pending ? tr("Annuler le lancement partagé") : tr("Lecture / pause"));}
     void result(const QString &message) {state->setText(message);}
 };

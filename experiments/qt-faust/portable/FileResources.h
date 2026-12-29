@@ -85,5 +85,6 @@ struct FileObservation {
     double bpm=0, phase=0; bool leader=false, published=false;
     const char *error=nullptr;
     bool synchronized=false;
+    bool waiting=false;
 };
 } // namespace graph

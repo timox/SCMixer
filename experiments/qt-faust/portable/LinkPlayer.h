@@ -7,11 +7,11 @@
 
 // A control surface for the same FilePlayer; no decoder, cursor or clock here.
 class LinkPlayer final : public FilePlayer {
-    QCheckBox *leader=new QCheckBox(QObject::tr("Leader de la session (un seul lecteur)"));
+    QCheckBox *leader=new QCheckBox(QObject::tr("Source locale de grille (une par application)"));
     QCheckBox *sync=new QCheckBox(QObject::tr("Suivre le tempo et le transport Link"));
     QCheckBox *publish=new QCheckBox(QObject::tr("Publier ce flux audio sur Link"));
     QPushButton *grid=new QPushButton(QObject::tr("Publier la grille corrigée"));
-    QPushButton *resetGrid=new QPushButton(QObject::tr("Imposer le BPM et le temps 1 maintenant"));
+    QPushButton *resetGrid=new QPushButton(QObject::tr("Proposer le tempo et le repère du temps 1"));
     QLabel *state=new QLabel;
 public:
     BeatGridEditor *beatGrid=new BeatGridEditor(this);
@@ -46,14 +46,18 @@ public:
         connect(publish,&QCheckBox::clicked,this,[this](bool on){publish->setChecked(!on);if(publicationChanged)publicationChanged(on);});
         connect(grid,&QPushButton::clicked,this,[this]{if(gridRequested)gridRequested();});
         connect(resetGrid,&QPushButton::clicked,this,[this]{if(gridResetRequested)gridResetRequested();});
-        observed(false,false,0,0);
+        leader->setEnabled(false);grid->setEnabled(false);resetGrid->setEnabled(false);
+        state->setText(QObject::tr("Session Link : en attente d’une observation du moteur audio."));
     }
     bool synchronized() const {return sync->isChecked();}
-    void observed(bool isLeader,bool published,double bpm,double phase,bool synchronized=false) {
+    void observed(bool isLeader,bool published,double bpm,double phase,bool synchronized=false,bool waiting=false) {
         const QSignalBlocker a(leader),b(publish),c(sync);leader->setChecked(isLeader);publish->setChecked(published);sync->setChecked(synchronized);
         setSharedTransport(synchronized);
+        setLaunchPending(waiting);
+        beatGrid->setSynchronized(synchronized);
+        beatGrid->setLaunchPending(waiting);
         leader->setEnabled(synchronized);grid->setEnabled(synchronized && isLeader);resetGrid->setEnabled(synchronized && isLeader);
         state->setText(QObject::tr("Session : %1 BPM · phase %2/4. ").arg(bpm,0,'f',2).arg(phase*4,0,'f',2)+
-            (synchronized ? QObject::tr("Suivi du tempo et du transport partagé. Pas d’asservissement continu de phase.") : QObject::tr("Lecture locale indépendante du tempo et du transport. La timeline date uniquement les blocs audio.")));
+            (synchronized ? (waiting ? QObject::tr("Lancement quantifié : attente du beat Link correspondant à la grille du morceau.") : QObject::tr("Suivi du tempo et du transport partagé. Pas d’asservissement continu de phase.")) : QObject::tr("Lecture locale indépendante du tempo et du transport. La timeline date uniquement les blocs audio.")));
     }
 };

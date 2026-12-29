@@ -16,7 +16,7 @@
 
 class FilePlayer : public QWidget
 {
-    bool sharedTransport=false;
+    bool sharedTransport=false,pendingLaunch=false;
     QPushButton *name = new QPushButton, *start = new QPushButton, *back = new QPushButton,
                 *again = new QPushButton(QObject::tr("Boucle"));
     QSlider *place = new QSlider(Qt::Horizontal);
@@ -49,8 +49,8 @@ class FilePlayer : public QWidget
                           : name->fontMetrics().elidedText(file, Qt::ElideMiddle, std::max(60, name->width() - 16)));
         name->setToolTip(path.isEmpty() ? QObject::tr("WAV, AIFF ou FLAC chargé en RAM. Un fichier peut aussi être déposé ici.")
                                         : path);
-        start->setText(on ? QStringLiteral("❚❚") : QStringLiteral("▶"));
-        start->setAccessibleName(sharedTransport ? (on ? QObject::tr("Arrêter le transport Link partagé") : QObject::tr("Démarrer le transport Link partagé")) : (on ? QObject::tr("Pause") : QObject::tr("Lecture")));
+        start->setText(pendingLaunch ? QStringLiteral("…") : on ? QStringLiteral("❚❚") : QStringLiteral("▶"));
+        start->setAccessibleName(sharedTransport ? (on || pendingLaunch ? QObject::tr("Arrêter le transport Link partagé") : QObject::tr("Démarrer le transport Link partagé")) : (on ? QObject::tr("Pause") : QObject::tr("Lecture")));
         start->setToolTip(!path.isEmpty() && !engine ? QObject::tr("Démarrez l’audio pour lire le fichier")
                                                      : start->accessibleName());
         for (QWidget *one : std::initializer_list<QWidget *>{start, back, place})
@@ -116,7 +116,7 @@ public:
         });
         connect(start, &QPushButton::clicked, this, [this] {
             if (played)
-                played(!on);
+                played(!(on || pendingLaunch));
         });
         connect(back, &QPushButton::clicked, this, [this] {
             if (sought)
@@ -139,6 +139,7 @@ public:
         at(0, 0, false);
     }
     void setSharedTransport(bool enabled=true) {sharedTransport=enabled;write();}
+    void setLaunchPending(bool pending) {pendingLaunch=pending;write();}
     bool loops() const { return again->isChecked(); }
     QString file() const { return path; }
     void setLoop(bool wanted)

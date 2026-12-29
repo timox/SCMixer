@@ -325,6 +325,12 @@ int main() {
     check(paused.audiblePosition()==heldPosition && left[255]==0,"paused grid edits leave cursor and audio stopped");
     std::puts("Signalsmith file-only stretch, pitch, finite duration, latency and bounded ratio PASS");
 #ifdef TEST_LINK
+    using namespace ableton::link;
+    const auto timeline=Timeline{Tempo{120.},Beats{0.},timox_link::Time{0}};
+    ableton::LinkAudio::SessionState quantized{{timeline,{},{},{}},true,false};
+    quantized.setIsPlaying(true,timox_link::Time{100000});
+    const auto aligned=LinkFilePlayer::quantizedLaunchBeat(quantized,-.25,timox_link::Time{100000});
+    check(quantized.timeAtBeat(aligned,4)==timox_link::Time{1875000},"SDK phase quantization aligns a file head before its first beat");
     ableton::LinkAudio session(120,"SCMixer qualification"); // remains disabled: no shared session joined
     FileTimeStretch linkSource(makeDef(2),256,52.5,true);
     linkSource.init(sampleRate);linkSource.bindResource(music.get());
@@ -350,15 +356,19 @@ int main() {
     client.requestTransport(false);client.process(256,result,stoppedAt);
     auto scheduled=session.captureAudioSessionState();
     scheduled.setIsPlaying(true,stoppedAt+timox_link::Time(5000));
+    auto &grid=linkSource.sourceUI();
+    const double headBeat=(linkSource.audiblePosition()-*grid.getParamZone("gridOrigin"))*(*grid.getParamZone("gridTempo"))/60.;
+    const auto launchAt=scheduled.timeAtBeat(LinkFilePlayer::quantizedLaunchBeat(scheduled,headBeat,scheduled.timeForIsPlaying()),4);
     session.commitAudioSessionState(scheduled);
-    client.process(256,result,stoppedAt);
+    observation=client.process(256,result,stoppedAt);
+    check(observation.waiting && !observation.playing,"quantized count-in is distinct from active playback");
     check(!client.error(),"future SDK transport accepted");
     for(int i=0;i<240;++i)check(left[i]==0 && right[i]==0,"future transport must not sound before its announced start sample");
     client.setLeader(false);
     const auto refusal=client.requestGrid(140,0,now);
     check(refusal && !client.error(),"Follower grid refusal is explicit and is not a render fault");
     check(client.setNudge(std::numeric_limits<double>::quiet_NaN()) && !client.error(),"invalid nudge is a control refusal");
-    const auto continuedAt=stoppedAt+timox_link::Time(5334);
+    const auto continuedAt=std::max(stoppedAt+timox_link::Time(5334),launchAt);
     const double beforeRefusalRender=linkSource.audiblePosition();
     observation=client.process(256,result,continuedAt);
     double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
@@ -372,7 +382,7 @@ int main() {
     linkSource.bindResource(music.get());
     client.process(256,result,continuedAt+timox_link::Time(10668));
     check(client.error() && left[255]==0,"valid source alone must not retry an aborted render operation");
-    std::puts("Link SDK: Follower default, explicit grid events, future transport and shared Send PASS");
+    std::puts("Link SDK: independent default, explicit sync, quantized grid launch, future transport and shared Send PASS");
 #endif
 
 #endif

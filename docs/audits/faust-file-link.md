@@ -2,6 +2,14 @@
 
 ## Grille graphique commune et lecture indépendante · 29 décembre 2026
 
+Périmètre et préalables : extension du portable Qt Widgets issu de la PR #321,
+intégrée à `main@9ef67c30`, sans refonte de l'interface Qt Quick desktop. Les
+préalables de la refonte QML et ses maquettes ne s'appliquent pas à ce composant.
+L'éditeur utilise la palette Qt ; les plages de paramètres viennent des
+`graph::Control` générés à partir du contrat moteur, sans seconde définition
+de leurs bornes dans l'interface. Les observations suivent les événements audio
+existants, sans interrogation périodique ni horloge d'affichage.
+
 Reprise de SCMixer `da547d063525978973edccc7af45e5ba51840444` :
 `FilePlayer`, `FaustFiles::load/submit/consume`, `FileResources::begin` et
 `LinkFilePlayer::process` restent les propriétaires du décodage, des commandes,
@@ -28,9 +36,32 @@ direct et ne possède pas de fichier ni de grille éditable ; l'éditeur Qt Widg
 dessine les extrema du Soundfile existant via QPainter, sans autre moteur audio.
 
 Le lancement commun consomme le reçu du même paquet (`linkPlayer.version=1`,
-SHA-256 de l'exécutable). Les tests du widget, du handoff, du mode indépendant
+SHA-256 de l'exécutable et des DLL DSP associées). Les tests du widget, du handoff, du mode indépendant
 et les qualifications du paquet doivent porter sur le head final. Une
 qualification matérielle de phase et de délai DAC n'est pas revendiquée.
+
+Quantification : même SDK, `include/ableton/link/Phase.hpp::nextPhaseMatch`,
+`Link.hpp::SessionState` et
+`examples/linkaudio/AudioEngine.ipp::renderMetronomeIntoBuffer`. Le temps de
+commande `timeForIsPlaying()` n'est pas à lui seul un départ quantifié. La
+position Faust et son repère donnent le beat du fichier ; le helper SDK trouve
+la prochaine phase correspondante, puis `timeAtBeat` place le départ dans le
+bloc. Le même snapshot sert au rendu et à `Send::process`. Aucun algorithme de
+quantification ou horloge parallèle n'est réimplémenté. Le quantum existant
+reste de quatre beats ; une signature rythmique n'en est pas déduite.
+
+Une édition de grille ou un seek suspend une lecture synchronisée et invalide
+son lancement en cours, avec un motif visible ; une nouvelle demande explicite
+est nécessaire. Un fichier remplacé reste en pause jusqu'à un nouveau départ.
+Le transport partagé, l'attente de phase et la lecture effective sont distincts.
+Le test SDK couvre une tête de fichier à -0,25 beat et un départ calculé à
+1 875 000 µs pour un transport demandé à 100 000 µs, à 120 BPM. Le banc PCM
+vérifie l'absence de son avant le départ et le rendu après sa frontière.
+
+Les tests locaux n'incluent pas la lecture matérielle, le délai DAC, la totalité
+du plan d'essais Ableton, ni la nouvelle version du lecteur sous Linux. Le
+timestamp ASIO reste celui du callback hôte existant ; l'intégration et la
+calibration éventuelles de `HostTimeFilter` n'ont pas été réalisées ici.
 
 ## Intégration Studio · PR #321
 
