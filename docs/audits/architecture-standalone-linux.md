@@ -1427,3 +1427,83 @@ et d'état moteur ; deux commandes exactement, aucune liaison de
 vumètre superflue. 5/5 du fichier existant après correction,
 format et ESLint verts. Seule la mise en situation du test est
 corrigée, aucun changement du runtime depuis la première tête.
+
+Fusion de [#363](https://github.com/timox/SCMixer/pull/363) vérifiée :
+`4b934ebc1dcc96a01bd9d082040d864b21053da1`,
+HEAD `717106702a031b355afbfa147cd9fd71a647ebdd`,
+base `854a62b251dd5c1e4bce118e9454007b55a5171f`,
+merge synthétique `87fd5097af27f36fd731a37bd3b422c0fa7a2ed2`.
+Deux comparaisons de l'arbre final avec le synthétique sans différence,
+ancêtre commun HEAD, merged=true sur main. CI 52531698656 et
+52531698649, neuf checks applicables verts ; moteur Windows 653
+réussis/5 ignorés/0 échoué, Qt ignoré par filtre, console autonome
+transitions écart 0 et manifeste exact (artefact 18148992557,
+SHA256 ZIP 9170448100c0cec556b85498630f017ddad461c07aae752bc94fa5a969c57ba6).
+Revue Codex propre sur la tête, aucun fil.
+[Preuve](https://github.com/timox/SCMixer/pull/363#issuecomment-8187490167).
+
+### Routage live : commandes de clé et de matrice nécessaires
+
+Deux commandes restaient déclenchées sans changement effectif par
+`laneSendCode` : la liaison du bus de clé par `~mxSidechain` et
+la transmission du plan de matrice par `~mxApplyMatrix`.
+La première modifie le contrôle `keyBus` du compresseur d'entrée
+effectivement présent ; la seconde résout les indices de bus privés
+et compare la signature des nœuds de matrice dans sclang.
+
+Le générateur compare désormais le plan avant/après, sans conserver
+un autre état. La condition existante `sourceNeedsRebuild` indique
+aussi les sources dont les bus ou nœuds peuvent changer : elle est
+partagée pour les départs, les liaisons de vumètres, la clé et la
+matrice. Une clé est envoyée si elle change, si le compresseur est
+créé ou si l'une des deux sources change de bus. Retirer un
+compresseur ne déclenche pas de commande sur le nœud absent ;
+sa réinsertion réaffecte la clé conservée dans le couloir.
+Le plan de matrice est dérivé par le même générateur uniquement
+lorsque ses entrées utiles ou les sources reconstruites le demandent.
+Un nouveau bus privé effectivement référencé impose l'envoi même
+si les arêtes logiques sont identiques. La comparaison de la
+signature réelle dans sclang est conservée : elle comprend les
+indices effectivement alloués, que les sessions Node ne contiennent
+pas. Pas de cache ni de deuxième calcul de routage audio.
+
+Mesures sur le vrai moteur API, ses sessions et sa file de commandes,
+avec réponses sclang simulées :
+
+| Mutation | Avant | Après |
+| --- | --- | --- |
+| Renommer une source avec clé existante | Sidechain | aucune commande |
+| Renommer un bus avec matrice et clé existantes | Sidechain + matrice | aucune commande |
+| Modifier le gain d'une arête | Sidechain + matrice | matrice seule |
+| Déplacer la source de commande | Remplacement + plan source + sidechain + vumètres | mêmes commandes |
+| Déplacer une source sans arête de matrice qui sert de clé | Remplacement + plan source + sidechain + vumètres + matrice | mêmes commandes sans matrice |
+
+Les deux tests API existants échouent sur les comptages avant
+correction et réussissent après. Ils couvrent les réaffectations
+de la clé lorsque l'une des sources est déplacée, le retrait et
+la réinsertion du compresseur, la permutation et le rétablissement
+des destinations, le refus d'une écriture de matrice (session
+confirmée et commande inverse avec le gain précédent), ainsi que
+les cas déjà vérifiés de démarrage et de retrait.
+156/156 tests ciblés (commandes, couloirs, spectres, sources,
+moteur et presets), 5/5 du test existant de rétablissement,
+format et ESLint verts. La copie locale partielle ne permet
+pas de qualifier la suite intégrale (tests hors périmètre
+avec fichiers d'autres révisions et sclang absent) ; la CI
+sur l'arbre exact est requise. Aucun changement scsynth/sclang,
+DSP, SDK ou format de modèle ; aucun gain CPU ou temps réel
+mesuré et aucune qualification matérielle revendiquée.
+
+Microbanc du seul générateur JS `laneSendCode` sur les paires de
+sessions réelles du pilote (Node 24.24.0, Xeon Platinum 8573C,
+runner Linux partagé, non épinglé, 10 000 appels d'échauffement
+par version et cas puis cinq séries alternées de 30 000) :
+médianes en µs/appel, avant → après : renommage sans matrice ni
+clé 18,28 → 18,59 ; renommage avec clé 11,05 → 11,66 ; renommage
+avec matrice 14,38 → 17,13 ; gain de matrice 15,60 → 24,33 ;
+déplacement d'une source référencée 10,43 → 17,91.
+La comparaison et la projection ont donc un coût supplémentaire
+côté Node sur ce banc ; le bénéfice démontré est la suppression
+des envois et setters inutiles, pas un gain CPU du générateur.
+La durée d'exécution dans sclang, le coût de la mutation complète,
+le callback audio et les xruns ne sont pas mesurés.
