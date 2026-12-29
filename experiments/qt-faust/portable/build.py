@@ -129,6 +129,9 @@ if codec:
     record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())
 info["compileOptionsSha256"] = write_record(record, out/"compile-options.json")
+if has_link:
+    info["linkPlayer"]={"version":1,"files":{file.name:hashlib.sha256(file.read_bytes()).hexdigest()
+        for file in [exe,*[out/f"mix-{target}.dll" for target,_ in targets]]}}
 (out/"build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")

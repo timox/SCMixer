@@ -510,6 +510,10 @@ static bool testLinkFile(Window &w, Audio &audio)
         d.data.pending.store(false,std::memory_order_release);
     };
     // Accepted Link commands must be reversible before any file is loaded.
+    auto *sync=player->findChild<QCheckBox*>("file-link-sync");
+    if(!sync || sync->isChecked())return false;
+    sync->click();render();
+    if(!sync->isChecked())return false;
     for(const char *name:{"file-link-leader","file-link-publish"}) {
         auto *toggle=player->findChild<QCheckBox*>(name);
         if(!toggle || toggle->isChecked())return false;
@@ -894,6 +898,15 @@ int main(int argc, char **argv)
     w.show();
     if (check)
         return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
+    if(app.arguments().contains("--beat-grid")) {
+        LinkPlayer *player=nullptr;
+        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+            if(player){QMessageBox::critical(&w,"Link player","Le lancement commun exige un seul lecteur Link dans le modèle.");return 38;}
+            player=linked;
+        }
+        if(!player){QMessageBox::critical(&w,"Link player","Ce modèle ne contient aucun lecteur Link.");return 38;}
+        player->findChild<QPushButton*>("file-beat-editor")->click();
+    }
     return app.exec();
 }
 

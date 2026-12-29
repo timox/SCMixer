@@ -1,5 +1,37 @@
 # Lecteur Link Audio — composant commun et intégration Studio
 
+## Grille graphique commune et lecture indépendante · 29 décembre 2026
+
+Reprise de SCMixer `da547d063525978973edccc7af45e5ba51840444` :
+`FilePlayer`, `FaustFiles::load/submit/consume`, `FileResources::begin` et
+`LinkFilePlayer::process` restent les propriétaires du décodage, des commandes,
+des ressources et du rendu. `BeatGridEditor` dessine une réduction visuelle du
+PCM déjà décodé ; elle ne décode ni ne modifie les échantillons audio. Le geste
+graphique prépare `gridBpm/gridOffset`, puis l'application explicite utilise le
+handoff existant et refuse une grille gelée. Le dernier calage rejoint le
+stockage existant des choix du lecteur, pas un second moteur ou une nouvelle
+bibliothèque de morceaux.
+
+Ableton/link `fd3cc12552995f16dd91109b4122fd02d8594f9f`,
+`Link.hpp::SessionState` et l'intégration `LinkFilePlayer::applyRequests` :
+conservation des conversions et transitions programmées officielles. La lecture
+indépendante ignore le tempo et le transport musicaux ; le suivi devient une
+action explicite sur un lecteur en pause. Aucun second filtre, horloge ou
+asservissement continu de phase n'est ajouté. Signalsmith reste le traitement
+d'étirement déjà épinglé par `link-file-dependencies.json`.
+
+Mixxx `9e81814bbfa7926c88f89eafcbf2bf8162cae199`,
+`src/track/beats.h::tryTranslate/trySetBpm` : distinction du déplacement de la
+grille et de sa période. Le lecteur SCMixer possède déjà ces commandes Faust ;
+elles sont réutilisées. Le `WaveformView` Qt Quick de SCMixer observe un flux en
+direct et ne possède pas de fichier ni de grille éditable ; l'éditeur Qt Widgets
+dessine les extrema du Soundfile existant via QPainter, sans autre moteur audio.
+
+Le lancement commun consomme le reçu du même paquet (`linkPlayer.version=1`,
+SHA-256 de l'exécutable). Les tests du widget, du handoff, du mode indépendant
+et les qualifications du paquet doivent porter sur le head final. Une
+qualification matérielle de phase et de délai DAC n'est pas revendiquée.
+
 ## Intégration Studio · PR #321
 
 Référence de reprise : `e7f83d87`, base `main@0b8bf50a`. La bibliothèque propose une brique liée à une source fichier Link préexistante. `MixerSurface::fileWidget` possède l’unique lecteur réutilisé dans la tranche ou la page. `FaustFiles` transmet les commandes par le handoff de ressources existant ; les observations Link ne dépendent pas de l’identité d’un fichier chargé. Le choix de couloir conserve l’élément existant. Les contrôles de grille et la fiche API proviennent de `file-player.js` et du même DSP FAUST.

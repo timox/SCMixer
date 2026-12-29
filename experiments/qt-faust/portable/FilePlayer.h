@@ -138,7 +138,7 @@ public:
         connect(place, &QSlider::valueChanged, this, seek);
         at(0, 0, false);
     }
-    void setSharedTransport() {sharedTransport=true;write();}
+    void setSharedTransport(bool enabled=true) {sharedTransport=enabled;write();}
     bool loops() const { return again->isChecked(); }
     QString file() const { return path; }
     void setLoop(bool wanted)

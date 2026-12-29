@@ -14,7 +14,7 @@ class LinkFilePlayer final {
     float *manualTempo,*tempo,*playing;
     std::vector<float> interleaved;
     std::vector<float*> segment;
-    bool leader=false,gridPending=false;
+    bool leader=false,gridPending=false,synchronized=false;
     int transportPending=-1;
     double gridBpm=120,gridBeat=0,nudge=0;
     timox_link::Time gridTime{};
@@ -44,6 +44,13 @@ public:
         return nullptr;
     }
     bool isLeader() const {return leader;}
+    bool isSynchronized() const {return synchronized;}
+    const char *setSynchronized(bool value) {
+        if(*playing>0)return "Mettre le lecteur en pause avant de changer son mode de synchronisation";
+        if(gridPending || transportPending>=0)return "Opération musicale engagée pendant le changement de mode";
+        synchronized=value;
+        return nullptr;
+    }
     void setPublication(timox_link::Send *publication) {send=publication;}
     const char *error() const {return fault.load(std::memory_order_relaxed);}
     void requestTransport(bool playing) {transportPending=playing ? 1 : 0;}
@@ -94,9 +101,10 @@ public:
             fail("Observation de grille Faust invalide");silence(count,output);return {};
         }
         const double bpm=state.tempo();
-        source.setPlaybackRate((bpm+nudge)/trackBpm);
+        source.setPlaybackRate(synchronized ? (bpm+nudge)/trackBpm : 1.);
         const auto transition=state.timeForIsPlaying();
         const bool requested=state.isPlaying();
+        if(synchronized) {
         auto render=[&](int offset,int frames,bool playing) {
             if(!frames)return;
             *this->playing=playing ? 1.f : 0.f;
@@ -111,11 +119,12 @@ public:
             int((delta.count()*timox_link::rate+999999)/1000000);
         render(0,int(boundary),!requested);
         render(int(boundary),count-int(boundary),requested);
+        } else source.compute(count,nullptr,output);
         if(auto reason=source.error()) {fail(reason);silence(count,output);return {};}
         for(int i=0;i<count;++i)for(int c=0;c<width;++c)interleaved[size_t(i)*width+c]=output[c][i];
         if(send)send->process(interleaved.data(),size_t(count),state,start);
         double phase=state.phaseAtTime(start,timox_link::quantum)/timox_link::quantum;
-        return {bpm,phase,start>=transition ? requested : !requested};
+        return {bpm,phase,synchronized ? (start>=transition ? requested : !requested) : (*playing>0 && !source.finished())};
     }
     const timox_link::Send *publication() const {return send;}
 };

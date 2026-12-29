@@ -258,9 +258,16 @@ public:
         for(int i=0;i<opCount;++i) {
             auto &unit=instances[i];
             auto change=files->engaged[i];
-            if(!change || change->kind<=FileChange::Seek)continue;
+            if(!change || change->kind<=FileChange::GridEdit)continue;
             if(!unit.link){change->refusal="Commande Link sur un lecteur simple";continue;}
-            if(change->kind==FileChange::LinkMode) {
+            if(change->kind==FileChange::LinkSync) {
+                change->refusal=unit.link->setSynchronized(change->play);
+                if(!change->refusal) {
+                    bool enabled=false;
+                    for(auto &other:instances)if(other.link && other.link->isSynchronized())enabled=true;
+                    session->enableStartStopSync(enabled);
+                }
+            } else if(change->kind==FileChange::LinkMode) {
                 // A single explicitly chosen grid owner for the shared session.
                 if(change->play)for(auto &other:instances)if(other.link && &other!=&unit && other.link->isLeader()) {
                     if(auto refusal=other.link->setLeader(false)){change->refusal=refusal;break;}
@@ -331,7 +338,8 @@ public:
 #if SCMIXER_LINK_FILES
         if(unit.link)return FileObservation{float(unit.stretched->audiblePosition()),float(unit.observation.playing),
             float(unit.stretched->finished()),*unit.ui.resource,unit.observation.bpm,unit.observation.phase,
-            unit.link->isLeader(),unit.link->publication()!=nullptr,unit.link->error() ? unit.link->error() : unit.controlRefusal};
+            unit.link->isLeader(),unit.link->publication()!=nullptr,unit.link->error() ? unit.link->error() : unit.controlRefusal,
+            unit.link->isSynchronized()};
 #endif
         return unit.ui.resource ? FileObservation{*unit.position,*unit.active,*unit.ended,*unit.ui.resource} : FileObservation{};
     }

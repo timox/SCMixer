@@ -11,7 +11,7 @@
 
 namespace graph {
 struct FileChange {
-    enum Kind { Load, Seek, LinkMode, LinkTransport, LinkGrid, LinkResetGrid, LinkPublication } kind = Load;
+    enum Kind { Load, Seek, GridEdit, LinkSync, LinkMode, LinkTransport, LinkGrid, LinkResetGrid, LinkPublication } kind = Load;
     int op, ready, playing, seek, serial;
     explicit FileChange(int index) : op(index) {
         if (op<0 || op>=opCount) throw std::runtime_error("Opération de fichier inconnue");
@@ -26,6 +26,8 @@ struct FileChange {
     std::unique_ptr<timox_link::Send> publication;
 #endif
     double seconds = 0;
+    double gridBpm = 0;
+    int gridTempo=-1,gridOrigin=-1,gridFrozen=-1;
     std::unique_ptr<Soundfile> resource;
 };
 
@@ -48,6 +50,15 @@ struct FileResources {
         engaged[op]=change;
         if (!change) continue;
         changed=true;
+        if(change->kind==FileChange::GridEdit) {
+            if(change->gridTempo<0 || change->gridOrigin<0 || change->gridFrozen<0)
+                change->refusal="Commandes de grille absentes";
+            else if(shared[change->gridFrozen]!=0)change->refusal="Grille verrouillée : déverrouiller avant modification";
+            else {
+                shared.at(change->gridTempo)=float(change->gridBpm);
+                shared.at(change->gridOrigin)=float(change->seconds);
+            }
+        }
         if (change->kind==FileChange::Load) {
             current[op]=change->resource ? change->resource.get() : empty.get();
             shared.at(change->ready)=change->resource ? 1.f : 0.f;
@@ -73,5 +84,6 @@ struct FileObservation {
     float position=0, active=0, ended=0; Soundfile *resource=nullptr;
     double bpm=0, phase=0; bool leader=false, published=false;
     const char *error=nullptr;
+    bool synchronized=false;
 };
 } // namespace graph

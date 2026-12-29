@@ -120,6 +120,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_faust.py win-bench/tools.json fc sc-vst
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Qualifier le calage graphique de la grille
+        if: inputs.qualify_sources
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:QT_ROOT_DIR\..\..\Tools\mingw1310_64\bin;$env:PATH"
+          cmake -S experiments/qt-faust/portable/beat-grid-test -B win-bench/beat-grid -G "MinGW Makefiles" "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build win-bench/beat-grid
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir win-bench/beat-grid --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Construire puis tester la console
         id: build
         shell: cmd

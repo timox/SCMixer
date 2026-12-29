@@ -20,6 +20,7 @@ class FaustFiles : public QObject {
         QString key, path, error;
         std::unique_ptr<Soundfile> resource;
         std::unique_ptr<graph::FileChange> pending;
+        FileWaveform waveform;
         QTimer deadline;
         bool ended=false;
         double duration() const { return resource ? double(resource->fLength[0])/resource->fSR[0] : 0; }
@@ -34,8 +35,12 @@ class FaustFiles : public QObject {
     QObject loader;
     void save() {
         QJsonObject all;
-        for (const auto &one:entries)
-            all[one->key]=QJsonObject{{"path",one->widget->file()},{"loop",one->widget->loops()}};
+        for (const auto &one:entries) {
+            QJsonObject kept{{"path",one->widget->file()},{"loop",one->widget->loops()}};
+            const auto bpm=graph::Values::find(one->op,"gridBpm"),origin=graph::Values::find(one->op,"gridOffset");
+            if(bpm>=0 && origin>=0){kept["gridBpm"]=data.values[bpm];kept["gridOffset"]=data.values[origin];}
+            all[one->key]=kept;
+        }
         saved(all);
     }
     void refused(Entry &one,const QString &why) {
@@ -44,7 +49,7 @@ class FaustFiles : public QObject {
     void submit(Entry &one) {
         auto change=one.pending.get();
         QMetaObject::invokeMethod(&control,[this,&one,change] {
-            if (!running() && change->kind!=graph::FileChange::Load) {
+            if (!running() && change->kind!=graph::FileChange::Load && change->kind!=graph::FileChange::GridEdit) {
                 QMetaObject::invokeMethod(this,[this,&one] {refused(one,"Position refusée : flux audio arrêté");});
                 return;
             }
@@ -65,6 +70,23 @@ class FaustFiles : public QObject {
         return true;
     }
 #if SCMIXER_LINK_FILES
+    void editGrid(Entry &one,double bpm,double origin) {
+        if(!std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(origin) || std::abs(origin)>1e12) {
+            one.widget->fail("Grille hors du contrat du lecteur");return;
+        }
+        if(!one.resource){one.widget->fail("Charger un fichier avant de modifier sa grille");return;}
+        if(!begin(one))return;
+        one.pending->kind=graph::FileChange::GridEdit;one.pending->gridBpm=bpm;one.pending->seconds=origin;
+        one.pending->gridTempo=graph::Values::find(one.op,"gridBpm");
+        one.pending->gridOrigin=graph::Values::find(one.op,"gridOffset");
+        one.pending->gridFrozen=graph::Values::find(one.op,"gridFrozen");
+        submit(one);
+    }
+    void showGrid(Entry &one) {
+        auto *linked=static_cast<LinkPlayer*>(one.widget);
+        linked->beatGrid->setGrid(data.values[graph::Values::find(one.op,"gridBpm")],
+            data.values[graph::Values::find(one.op,"gridOffset")],data.values[graph::Values::find(one.op,"gridFrozen")]>0);
+    }
     void linkCommand(Entry &one,graph::FileChange::Kind kind,double value=0) {
         if(!running()){one.widget->fail("Commande Link refusée : flux audio arrêté");return;}
         if(!begin(one))return;
@@ -101,8 +123,26 @@ class FaustFiles : public QObject {
                 const std::filesystem::path file(path.toUtf8().constData());
 #endif
                 change->resource=loadFileResource(file,one.width,*preparation);
+                one.waveform={};
+                if(dynamic_cast<LinkPlayer*>(one.widget)) {
+                    const auto &sound=*change->resource;
+                    constexpr int stride=256;
+                    one.waveform.secondsPerBin=double(stride)/sound.fSR[0];
+                    one.waveform.duration=double(sound.fLength[0])/sound.fSR[0];
+                    const auto pcm=static_cast<double**>(sound.fBuffers);
+                    for(int start=0;start<sound.fLength[0];start+=stride) {
+                        float low=0,high=0;
+                        for(int c=0;c<one.width;++c)for(int n=start;n<std::min(start+stride,sound.fLength[0]);++n) {
+                            const auto value=pcm[c][sound.fOffset[0]+n];
+                            if(!std::isfinite(value))throw std::runtime_error("Forme d’onde : échantillon non fini");
+                            low=std::min(low,float(value));high=std::max(high,float(value));
+                        }
+                        one.waveform.extrema.emplace_back(low,high);
+                    }
+                }
             } catch (const std::exception &failure) {error=QString::fromUtf8(failure.what());}
             catch (...) {error="Chargement du fichier : exception inconnue";}
+            if(!error.isEmpty()){change->resource.reset();one.waveform={};}
             // Failed open publishes an explicit unloaded state. It never keeps
             // the old song playing under the newly selected file's identity.
             QMetaObject::invokeMethod(this,[this,&one,error] {one.error=error;submit(one);});
@@ -148,6 +188,9 @@ public:
             widget->chosen=[this,entry](const QString &file) {load(*entry,file);};
 #if SCMIXER_LINK_FILES
             if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+                linked->synchronizationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkSync,on);};
+                linked->editing=[this,entry]{showGrid(*entry);};
+                linked->beatGrid->requested=[this,entry](double bpm,double origin){editGrid(*entry,bpm,origin);};
                 linked->modeChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkMode,on);};
                 linked->publicationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkPublication,on);};
                 linked->gridRequested=[this,entry]{linkCommand(*entry,graph::FileChange::LinkGrid);};
@@ -157,8 +200,9 @@ public:
 #endif
             widget->played=[this,entry](bool play) {
 #if SCMIXER_LINK_FILES
-                if(dynamic_cast<LinkPlayer*>(entry->widget))return linkCommand(*entry,graph::FileChange::LinkTransport,play);
+                if(auto *linked=dynamic_cast<LinkPlayer*>(entry->widget);linked && linked->synchronized())return linkCommand(*entry,graph::FileChange::LinkTransport,play);
 #endif
+                if(entry->pending){entry->widget->fail("Une opération sur ce fichier est déjà en cours");return;}
                 if (play && entry->ended) return seek(*entry,0,true);
                 data.values.at(entry->playing)=play ? 1.f : 0.f;
             };
@@ -167,6 +211,13 @@ public:
             widget->setEngine(false);
             const auto prior=kept[key].toObject();
             if (!prior.isEmpty()) widget->setLoop(prior["loop"].toBool());
+            if(prior.contains("gridBpm") || prior.contains("gridOffset")) {
+                const double bpm=prior["gridBpm"].toDouble(NAN),origin=prior["gridOffset"].toDouble(NAN);
+                const auto bpmIndex=graph::Values::find(operation,"gridBpm"),originIndex=graph::Values::find(operation,"gridOffset");
+                if(bpmIndex<0 || originIndex<0 || !std::isfinite(bpm) || bpm<20 || bpm>999 || !std::isfinite(origin) || std::abs(origin)>1e12)
+                    throw std::runtime_error("Grille enregistrée incompatible avec le lecteur");
+                data.values.at(bpmIndex)=float(bpm);data.values.at(originIndex)=float(origin);
+            }
             data.values.at(one->loop)=widget->loops() ? 1.f : 0.f;
             entries.push_back(std::move(one));
             if (!prior["path"].toString().isEmpty()) load(*entry,prior["path"].toString());
@@ -185,6 +236,13 @@ public:
                 one->widget->setFile(one->path);
                 one->ended=false;
                 one->widget->at(0,one->duration(),false);
+                if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget)) {
+                    linked->beatGrid->setAudio(one->resource ? std::move(one->waveform) : FileWaveform{});
+                    linked->beatGrid->setPlaybackEnabled(running() && bool(one->resource));
+#if SCMIXER_LINK_FILES
+                    showGrid(*one);
+#endif
+                }
                 if (!one->error.isEmpty()) one->widget->fail(one->error);
                 save();
             }
@@ -193,6 +251,13 @@ public:
                 one->publication=std::move(done->publication);
 #endif
             const auto refusal=done->refusal;
+#if SCMIXER_LINK_FILES
+            if(done->kind==graph::FileChange::GridEdit) {
+                auto *linked=static_cast<LinkPlayer*>(one->widget);
+                if(!refusal){showGrid(*one);save();}
+                linked->beatGrid->result(refusal ? QString::fromUtf8(refusal) : QStringLiteral("Grille appliquée aux paramètres du lecteur."));
+            }
+#endif
             one->pending.reset();one->widget->setEnabled(true);
             if(refusal)one->widget->fail(QString::fromUtf8(refusal));
         }
@@ -204,6 +269,7 @@ public:
             if(!active)one->publication.reset(); // callback joined: retire the actually engaged sink off RT
 #endif
             one->widget->setEngine(active);
+            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->setPlaybackEnabled(active && bool(one->resource));
             one->widget->at(0,one->duration(),false);
         }
         if (!active) QMetaObject::invokeMethod(&control,[this] {
@@ -230,8 +296,11 @@ public:
         for (auto &one:entries) {
             if (one->pending) continue;
             const auto state=data.file[one->op];
-            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->observed(state.leader,state.published,state.bpm,state.phase);
+            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget)) {
+                linked->observed(state.leader,state.published,state.bpm,state.phase,state.synchronized);
+            }
             if (state.resource!=one->resource.get()) continue; // queued observation of the previous file
+            if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->setPosition(state.position);
             one->ended=state.ended>0;
             one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
             if(state.error)one->widget->fail(QString::fromUtf8(state.error));
