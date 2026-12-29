@@ -553,6 +553,7 @@ static bool testLinkFile(Window &w, Audio &audio)
     if(!player->isPlaying() || !player->error().isEmpty())return false;
     for(const auto &channel:outputs)for(float sample:channel)if(!std::isfinite(sample))return false;
     play->click();render();
+    bool editableGridChecked=false;
     if(w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")) {
         Mixer::ValueControl *bpmControl=nullptr;
         for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget))
@@ -561,6 +562,13 @@ static bool testLinkFile(Window &w, Audio &audio)
         auto *tempo=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-bpm");
         auto *origin=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-origin");
         auto *apply=player->beatGrid->findChild<QPushButton*>("beat-grid-apply");
+        const auto bpmKey=bpmControl->property("mixerKey").toString();
+        const auto frozenIndex=valueIndex(bpmKey.left(bpmKey.lastIndexOf(':')+1)+"gridFrozen");
+        if(frozenIndex<0)return false;
+        if(d.data.values[frozenIndex]>0) {
+            player->editing();
+            if(apply->isEnabled())return false;
+        } else {
         bpmControl->setValueNotify(127.5);
         if(tempo->value()!=127.5)return false;
         origin->setValue(.5);bpmControl->setValueNotify(128);
@@ -577,6 +585,8 @@ static bool testLinkFile(Window &w, Audio &audio)
             if(key.endsWith(":gridOffset")){if(knob->value()!=.125)return false;++refreshed;}
         }
         if(refreshed!=2)return false;
+        editableGridChecked=true;
+        }
         Mixer::Options fixed;
         fixed.graph=hexJson(graphJsonHex).object();fixed.layout=hexJson(layoutJsonHex).object();
         auto interfaceSpec=fixed.layout["interface"].toObject();auto constants=interfaceSpec["constants"].toArray();
@@ -593,7 +603,7 @@ static bool testLinkFile(Window &w, Audio &audio)
     }
     QSaveFile report("link-player-test.json");
     const auto proof=QJsonDocument(QJsonObject{{"format","scmixer.link-player-test.v1"},{"passed",true},
-        {"editableGridChecked",w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")}}).toJson();
+        {"editableGridChecked",editableGridChecked}}).toJson();
     if(!report.open(QIODevice::WriteOnly) || report.write(proof)!=proof.size() || !report.commit())return false;
     std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and bidirectional grid observations passed");
     return true;
