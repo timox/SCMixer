@@ -1,4 +1,4 @@
-name: Qualification ponctuelle Acid : cadence kr et fidélité SC aux profondeurs maximales — Faust 2.95.5
+name: 'Qualification ponctuelle Acid : cadence kr et fidélité SC aux profondeurs maximales — Faust 2.95.5'
 on:
   push:
     branches:
