@@ -147,13 +147,14 @@ jobs:
           $result = Start-Process -FilePath ".\$exe" -ArgumentList "--test", "--generic", "--avx2" -NoNewWindow -Wait -PassThru
           if ($result.ExitCode -ne 36) { throw "Options CPU contradictoires : code $($result.ExitCode), attendu 36" }
       - uses: actions/upload-artifact@v4
+        id: package
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
           path: Mix/
           if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ steps.build.outputs.base }}-Windows-x64
+          artifact-ids: ${{ steps.package.outputs.artifact-id }}
           path: verified-zip
       - name: Vérifier les ressources et le manifeste de l’artefact Windows
         working-directory: verified-zip

@@ -59,6 +59,11 @@ controls = compile_dsps(graph["defs"], plan, out.resolve(), tools["faust"], tool
                         vectorize=not benchmark_requested, record=record,
                         faust_options=profile["faustOptions"] if profile else ())
 write_graph_data(graph, controls, out, probe_points(graph, layout))
+if has_link:
+    sheet=sp.check_output(["node","--input-type=module","-e",
+        "import {filePlayerSheet} from './engine/src/contract/file-player.js'; process.stdout.write(JSON.stringify(filePlayerSheet));"])
+    with (out/"Model.h").open("a",encoding="utf-8") as model_header:
+        model_header.write(f'inline constexpr char filePlayerSheetHex[]="{sheet.hex()}";\n')
 record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
 if profile and profile["generated"] != {name: digest for name, digest in record["generated"].items() if name != "Model.h"}:
     raise ValueError("Sources C++ générées différentes de celles mesurées")

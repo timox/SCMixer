@@ -50,6 +50,7 @@ public:
         state->setText(QObject::tr("Session Link : en attente d’une observation du moteur audio."));
     }
     bool synchronized() const {return sync->isChecked();}
+    void fail(const QString &why) override {FilePlayer::fail(why);beatGrid->result(why);}
     void observed(bool isLeader,bool published,double bpm,double phase,bool synchronized=false,bool waiting=false) {
         const QSignalBlocker a(leader),b(publish),c(sync);leader->setChecked(isLeader);publish->setChecked(published);sync->setChecked(synchronized);
         setSharedTransport(synchronized);

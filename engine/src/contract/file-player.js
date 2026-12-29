@@ -102,7 +102,7 @@ export const filePlayerSheet = {
   category: 'Sources',
   vst3: false,
   summary:
-    'Source fichier RAM mono/stéréo. Grille manuelle corrigeable puis figée ; aucune détection automatique ni phase continue. Le transport Link est partagé par tous les lecteurs, Follower au départ. La publication audio demande une action explicite.',
+    'Source fichier RAM mono/stéréo. Lecture indépendante par défaut ; le suivi du tempo et du transport Link demande une activation explicite. Grille manuelle : gridBpm règle le tempo du fichier et gridOffset place son premier beat en secondes fichier. gridFrozen retient les valeurs courantes dans Faust jusqu’au dégel ; les propositions suivantes ne changent pas la grille retenue. Aucune détection automatique ni correction continue de phase. La publication audio demande une action explicite.',
   parameters: filePlayerGridFields().map((p) => ({
     name: p.id,
     min: p.min,

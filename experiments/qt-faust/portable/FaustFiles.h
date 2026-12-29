@@ -26,6 +26,7 @@ class FaustFiles : public QObject {
         bool ended=false;
         double duration() const { return resource ? double(resource->fLength[0])/resource->fSR[0] : 0; }
     };
+    Surface &surface;
     Data &data;
     QObject &control;
     std::function<bool()> running;
@@ -46,7 +47,6 @@ class FaustFiles : public QObject {
     }
     void refused(Entry &one,const QString &why) {
         one.deadline.stop();one.pending.reset();one.widget->setEnabled(true);one.widget->fail(why);
-        if(auto *linked=dynamic_cast<LinkPlayer*>(one.widget))linked->beatGrid->result(why);
     }
     void submit(Entry &one) {
         auto change=one.pending.get();
@@ -69,7 +69,6 @@ class FaustFiles : public QObject {
         one.pending=std::make_unique<graph::FileChange>(one.op);
         if(!dynamic_cast<LinkPlayer*>(one.widget))one.widget->setEnabled(false);
         one.error.clear();one.widget->fail({});
-        if(auto *linked=dynamic_cast<LinkPlayer*>(one.widget))linked->beatGrid->result({});
         return true;
     }
 #if SCMIXER_LINK_FILES
@@ -79,6 +78,10 @@ class FaustFiles : public QObject {
             one.widget->fail("Grille hors du contrat du lecteur");return;
         }
         if(!one.resource){one.widget->fail("Charger un fichier avant de modifier sa grille");return;}
+        if((!surface.controlEditable("fileLink.gridBpm") && float(bpm)!=data.values[graph::Values::find(one.op,"gridBpm")]) ||
+           (!surface.controlEditable("fileLink.gridOffset") && float(origin)!=data.values[graph::Values::find(one.op,"gridOffset")])) {
+            one.widget->fail("Grille refusée : paramètre fixé par le modèle exporté");return;
+        }
         if(!begin(one))return;
         one.pending->kind=graph::FileChange::GridEdit;one.pending->gridBpm=bpm;one.pending->seconds=origin;
         one.pending->gridTempo=graph::Values::find(one.op,"gridBpm");
@@ -90,6 +93,8 @@ class FaustFiles : public QObject {
         auto *linked=static_cast<LinkPlayer*>(one.widget);
         linked->beatGrid->setGrid(data.values[graph::Values::find(one.op,"gridBpm")],
             data.values[graph::Values::find(one.op,"gridOffset")],data.values[graph::Values::find(one.op,"gridFrozen")]>0);
+        const auto error=one.widget->error();
+        if(!error.isEmpty())linked->beatGrid->result(error);
     }
     void linkCommand(Entry &one,graph::FileChange::Kind kind,double value=0) {
         if(!running()){one.widget->fail("Commande Link refusée : flux audio arrêté");return;}
@@ -156,7 +161,7 @@ public:
     FaustFiles(Surface &surface,Data &shared,QObject &worker,std::function<bool()> active,
                FilePreparationFactory preparation,const QJsonObject &model,const QJsonObject &kept,
                std::function<void(const QJsonObject&)> persist)
-        : data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
+        : surface(surface),data(shared),control(worker),running(std::move(active)),makePreparation(preparation),saved(std::move(persist)) {
         loader.moveToThread(&thread);thread.start();
         for (auto *child:surface.findChildren<QWidget*>()) {
             auto *widget=dynamic_cast<FilePlayer*>(child);
@@ -200,7 +205,10 @@ public:
                 linked->beatGrid->configure(entry->gridTempoInfo->min,entry->gridTempoInfo->max,entry->gridOriginInfo->min,entry->gridOriginInfo->max);
                 linked->synchronizationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkSync,on);};
                 linked->editing=[this,entry]{showGrid(*entry);};
-                linked->beatGrid->requested=[this,entry](double bpm,double origin){editGrid(*entry,bpm,origin);};
+                linked->beatGrid->requested=[this,entry](double bpm,double origin){
+                    editGrid(*entry,surface.controlEditable("fileLink.gridBpm") ? bpm : data.values[graph::Values::find(entry->op,"gridBpm")],
+                        surface.controlEditable("fileLink.gridOffset") ? origin : data.values[graph::Values::find(entry->op,"gridOffset")]);
+                };
                 linked->modeChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkMode,on);};
                 linked->publicationChanged=[this,entry](bool on){linkCommand(*entry,graph::FileChange::LinkPublication,on);};
                 linked->gridRequested=[this,entry]{linkCommand(*entry,graph::FileChange::LinkGrid);};
@@ -228,7 +236,12 @@ public:
                     !std::isfinite(bpm) || bpm<one->gridTempoInfo->min || bpm>one->gridTempoInfo->max ||
                     !std::isfinite(origin) || origin<one->gridOriginInfo->min || origin>one->gridOriginInfo->max)
                     throw std::runtime_error("Grille enregistrée incompatible avec le lecteur");
+                if((!surface.controlEditable("fileLink.gridBpm") && float(bpm)!=data.values[bpmIndex]) ||
+                   (!surface.controlEditable("fileLink.gridOffset") && float(origin)!=data.values[originIndex]))
+                    throw std::runtime_error("Grille enregistrée incompatible avec les paramètres fixés par le modèle");
                 data.values.at(bpmIndex)=float(bpm);data.values.at(originIndex)=float(origin);
+                for(const auto &binding:surface.controlBindings())
+                    if(binding.key==QString::fromUtf8(graph::valueKeys[bpmIndex]) || binding.key==QString::fromUtf8(graph::valueKeys[originIndex]))binding.refresh();
             }
             data.values.at(one->loop)=widget->loops() ? 1.f : 0.f;
             entries.push_back(std::move(one));
@@ -266,8 +279,13 @@ public:
 #if SCMIXER_LINK_FILES
             if(done->kind==graph::FileChange::GridEdit) {
                 auto *linked=static_cast<LinkPlayer*>(one->widget);
-                if(!refusal){showGrid(*one);save();}
-                linked->beatGrid->result(refusal ? QString::fromUtf8(refusal) : QStringLiteral("Grille appliquée aux paramètres du lecteur."));
+                if(!refusal && done->gridChanged) {
+                    showGrid(*one);
+                    for(const auto &binding:surface.controlBindings())
+                        if(binding.key==QString::fromUtf8(graph::valueKeys[done->gridTempo]) || binding.key==QString::fromUtf8(graph::valueKeys[done->gridOrigin]))binding.refresh();
+                    save();
+                }
+                linked->beatGrid->result(refusal ? QString::fromUtf8(refusal) : (done->gridChanged ? QStringLiteral("Grille appliquée aux paramètres du lecteur.") : QStringLiteral("Grille inchangée : lecture conservée.")));
             }
 #endif
             one->pending.reset();one->widget->setEnabled(true);
@@ -315,7 +333,7 @@ public:
             if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->setPosition(state.position);
             one->ended=state.ended>0;
             one->widget->at(one->ended ? 0 : state.position,one->duration(),state.active>0);
-            if(state.error){one->widget->fail(QString::fromUtf8(state.error));if(auto *linked=dynamic_cast<LinkPlayer*>(one->widget))linked->beatGrid->result(QString::fromUtf8(state.error));}
+            if(state.error)one->widget->fail(QString::fromUtf8(state.error));
         }
     }
 };

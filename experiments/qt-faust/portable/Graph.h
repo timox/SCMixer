@@ -264,7 +264,7 @@ public:
                 continue;
             }
             if(!unit.link){change->refusal="Commande Link sur un lecteur simple";continue;}
-            if(change->kind==FileChange::GridEdit)unit.link->gridEdited();
+            if(change->kind==FileChange::GridEdit) {if(change->gridChanged)unit.link->gridEdited();}
             else if(change->kind==FileChange::LinkSync) {
                 change->refusal=unit.link->setSynchronized(change->play);
                 if(!change->refusal) {

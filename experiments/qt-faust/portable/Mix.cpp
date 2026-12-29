@@ -206,6 +206,10 @@ struct Window : PortableWindow
 
             },
             options);
+#if SCMIXER_LINK_FILES
+        for(auto *widget:surface->findChildren<QWidget*>())
+            if(auto *player=dynamic_cast<LinkPlayer*>(widget))player->beatGrid->setReference(hexJson(filePlayerSheetHex).object());
+#endif
         if (controlled) {
             nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind, helper(),
                 options.modelName.simplified().left(31));
@@ -547,7 +551,19 @@ static bool testLinkFile(Window &w, Audio &audio)
     for(const auto &channel:outputs)for(float sample:channel)peak=std::max(peak,std::abs(double(sample)));
     if(!(peak>0) || !std::isfinite(peak))return false;
     play->click();render();
-    std::puts("Link file: exported widget, unloaded commands, PCM load and shared transport passed");
+    if(w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")) {
+        player->beatGrid->requested(128.125,.125);render();
+        int refreshed=0;
+        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget)) {
+            if(knob->property("portableFamily")!="fileLink")continue;
+            const auto key=knob->property("mixerKey").toString();
+            if(!key.startsWith(player->property("fileLaneId").toString()+":"))continue;
+            if(key.endsWith(":gridBpm")){if(knob->value()!=128.125)return false;++refreshed;}
+            if(key.endsWith(":gridOffset")){if(knob->value()!=.125)return false;++refreshed;}
+        }
+        if(refreshed!=2)return false;
+    }
+    std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and grid controls passed");
     return true;
 }
 #endif

@@ -1347,6 +1347,9 @@ private:
         files[strip]=row["file"]["link"].toBool() ? static_cast<FilePlayer*>(new LinkPlayer(row["file"]["loop"].toBool())) : new FilePlayer(row["file"]["loop"].toBool());
         files[strip]->setProperty("fileLaneId",row["id"].toString());
         files[strip]->setProperty("fileOpId",row["sourceId"].toString()+"#file");
+        if(auto *linked=dynamic_cast<LinkPlayer*>(files[strip])) {
+            linked->beatGrid->setEditable(shown("fileLink.gridBpm"),shown("fileLink.gridOffset"));
+        }
         return files[strip];
     }
     void laneStrip(int strip)
@@ -1938,6 +1941,7 @@ public:
     // Panel of the controllers, or null (see Options::control).
     ControlPanel *controlPanel() const { return controllers; }
     const QList<Binding> &controlBindings() const { return bindings; }
+    bool controlEditable(const QString &key) const {return shown(key);}
     // Called on the GUI thread with a batch of confirmed host values in DSP units (not knob travel).
     // The existing store is the destination; this is a display update, never a new edit/automation gesture.
     // Resolve the whole batch before writing it. A frozen, unknown or non-finite value is an error.

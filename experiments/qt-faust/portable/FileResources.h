@@ -27,6 +27,7 @@ struct FileChange {
 #endif
     double seconds = 0;
     double gridBpm = 0;
+    bool gridChanged=false;
     int gridTempo=-1,gridOrigin=-1,gridFrozen=-1;
     std::unique_ptr<Soundfile> resource;
 };
@@ -51,12 +52,15 @@ struct FileResources {
         if (!change) continue;
         changed=true;
         if(change->kind==FileChange::GridEdit) {
+            change->gridChanged=false;
             if(change->gridTempo<0 || change->gridOrigin<0 || change->gridFrozen<0)
                 change->refusal="Commandes de grille absentes";
+            else if(shared[change->gridTempo]==float(change->gridBpm) && shared[change->gridOrigin]==float(change->seconds))continue;
             else if(shared[change->gridFrozen]!=0)change->refusal="Grille verrouillée : déverrouiller avant modification";
             else {
                 shared.at(change->gridTempo)=float(change->gridBpm);
                 shared.at(change->gridOrigin)=float(change->seconds);
+                change->gridChanged=true;
             }
         }
         if (change->kind==FileChange::Load) {

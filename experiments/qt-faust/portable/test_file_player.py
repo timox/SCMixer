@@ -227,6 +227,17 @@ int main() {
     check(!gridOne.refusal && integratedState.tempo()==90 && std::abs(integratedState.phaseAtTime(timox_link::Time(graphTime),4)-3.8125)<1e-5,"same-block correction/freeze/publication uses the retained Faust tempo and origin");
     check(leadTwo.refusal && executor.fileObservation(1).leader && !executor.fileObservation(2).leader,"pending grid refuses a conflicting Leader transfer without cancelling the grid");
     check(!executor.fileObservation(1).published && !executor.fileObservation(2).published,"integrated readers do not implicitly publish");
+    values.at(graph::Values::find(1,"gridFrozen"))=0;
+    graph::FileChange syncOne(1);syncOne.kind=graph::FileChange::LinkSync;syncOne.play=1;
+    resources.requested[1]=&syncOne;resources.begin(values);graphBlock(out);resources.end();
+    graph::FileChange playOne(1);playOne.kind=graph::FileChange::LinkTransport;playOne.play=1;
+    resources.requested[1]=&playOne;resources.begin(values);graphBlock(out);resources.end();
+    check(!playOne.refusal && executor.fileObservation(1).active,"integrated synchronized playback started");
+    graph::FileChange unchanged(1);unchanged.kind=graph::FileChange::GridEdit;
+    unchanged.gridTempo=edited.gridTempo;unchanged.gridOrigin=edited.gridOrigin;unchanged.gridFrozen=edited.gridFrozen;
+    unchanged.gridBpm=values[unchanged.gridTempo];unchanged.seconds=values[unchanged.gridOrigin];
+    resources.requested[1]=&unchanged;resources.begin(values);graphBlock(out);resources.end();
+    check(!unchanged.refusal && !unchanged.gridChanged && executor.fileObservation(1).active,"unchanged canonical grid preserves synchronized playback");
 #endif
     d2 source;PlayerUI sourceUI;source.init(48000);source.buildUserInterface(&sourceUI);
     *sourceUI.file=t.sound.get();

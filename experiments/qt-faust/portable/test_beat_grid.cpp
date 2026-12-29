@@ -2,6 +2,8 @@
 #include "BeatGridEditor.h"
 #include "LinkPlayer.h"
 #include <QApplication>
+#include <QFile>
+#include <QJsonDocument>
 #include <QtTest/QTest>
 #include <stdexcept>
 #define CHECK(x) do {if(!(x))throw std::runtime_error(#x);} while(0)
@@ -9,6 +11,15 @@ int main(int argc,char **argv) {
     QApplication app(argc,argv);
     BeatGridEditor editor;
     editor.configure(20,999,-1e12,1e12);
+    QFile contract(FILE_PLAYER_REFERENCE);CHECK(contract.open(QIODevice::ReadOnly));
+    const auto sheet=QJsonDocument::fromJson(contract.readAll()).object();
+    editor.setReference(sheet);
+    editor.findChild<QPushButton*>("beat-grid-reference")->click();
+    auto *reference=editor.findChild<QDialog*>("beat-grid-dsp-reference");CHECK(reference);
+    const auto documented=reference->findChild<QTextBrowser*>()->toPlainText();
+    CHECK(documented.contains(sheet["summary"].toString()) && documented.contains("gridFrozen"));
+    CHECK(documented.simplified().contains(sheet["code"].toString().simplified()));
+    reference->close();
     editor.setAudio({{{-.5f,.5f},{-1.f,1.f},{-.25f,.25f},{0,0}},2.5,10});
     editor.setGrid(120,0,false);editor.show();app.processEvents();
     auto *wave=editor.findChild<QWidget*>("beat-grid-waveform");
@@ -31,8 +42,19 @@ int main(int argc,char **argv) {
     tempo->setValue(128.125);QTest::mouseClick(apply,Qt::LeftButton);
     CHECK(calls==1 && bpm==128.125 && first==origin->value());
     editor.setGrid(100,1,true);CHECK(!apply->isEnabled());
+    editor.setEditable(false,true);editor.setGrid(100,1,false);
+    QTest::mouseClick(wave,Qt::LeftButton,Qt::ShiftModifier,QPoint(beatX,40));
+    CHECK(!tempo->isEnabled() && tempo->value()==100 && origin->isEnabled());
+    editor.setEditable(true,false);editor.setGrid(100,1,false);
+    QTest::mouseClick(wave,Qt::LeftButton,Qt::NoModifier,QPoint(wave->width()/4,40));
+    CHECK(!origin->isEnabled() && origin->value()==1 && tempo->isEnabled());
+    editor.setEditable(false,false);editor.setGrid(100,1,false);CHECK(!apply->isEnabled());
     editor.setAudio({});editor.setGrid(120,0,false);CHECK(!apply->isEnabled());
     LinkPlayer player(false);player.setEngine(true);player.setFile("reference.wav");player.at(0,10,false);
+    player.fail("Décodage refusé : fichier corrompu");
+    bool visibleError=false;
+    for(auto *label:player.beatGrid->findChildren<QLabel*>())if(label->text()==player.error())visibleError=true;
+    CHECK(visibleError);
     player.observed(false,false,120,0,true,true);
     std::optional<bool> transport;
     player.played=[&](bool playing){transport=playing;};

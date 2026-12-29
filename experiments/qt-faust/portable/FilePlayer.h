@@ -142,6 +142,7 @@ public:
     void setLaunchPending(bool pending) {pendingLaunch=pending;write();}
     bool loops() const { return again->isChecked(); }
     QString file() const { return path; }
+    QString error() const {return trouble->text();}
     void setLoop(bool wanted)
     {
         const QSignalBlocker quiet(again);
@@ -172,7 +173,7 @@ public:
         time->setText(whole > 0 ? clock(position) + " / " + clock(whole) : QStringLiteral("–:––"));
         write();
     }
-    void fail(const QString &why)
+    virtual void fail(const QString &why)
     {
         trouble->setText(why);
         trouble->setVisible(!why.isEmpty());

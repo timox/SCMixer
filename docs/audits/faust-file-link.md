@@ -1,5 +1,35 @@
 # Lecteur Link Audio — composant commun et intégration Studio
 
+## Corrections de revue du 29 décembre 2026
+
+Le lecteur et la fiche restent en Qt Widgets, conformément au choix utilisateur.
+`BeatGridEditor::setReference` présente le contrat `filePlayerSheet` existant
+(`engine/src/contract/file-player.js`) et son code Faust, incorporés par `build.py`
+dans les sources générées `Model.h`. Aucun QML ni nouvelle dépendance.
+Les paramètres fixés par le modèle restent non modifiables ; un champ fixé est
+conservé exactement quand l'autre change. Les grilles enregistrées incompatibles
+avec ces constantes sont refusées explicitement.
+
+`FileResources::begin` distingue désormais une modification de grille effective
+d'une demande inchangée. Seule la première invalide le lancement synchronisé et
+déclenche l'enregistrement. `FaustFiles::consume` réutilise les `Binding::refresh`
+de la surface pour observer les paramètres acceptés dans les contrôles existants.
+`LinkPlayer::fail` affiche la même erreur dans le lecteur et l'éditeur, y compris
+après un échec de décodage. La réouverture préserve cette erreur.
+
+Preuves locales : test Qt de la fiche issue du contrat réel, des champs figés et
+de la visibilité des erreurs ; banc Faust/Signalsmith/SDK compilé vérifiant que
+la grille inchangée conserve la lecture synchronisée. La cohérence des anciens
+contrôles est exercée dans le test du paquet Link ; sa nouvelle qualification
+Windows reste à lire sur le SHA corrigé.
+
+Le téléchargement du ZIP utilise l'identifiant retourné par
+`actions/upload-artifact@v4`, contrat documenté par
+[download-artifact v4](https://github.com/actions/download-artifact/tree/v4).
+Le run 52618307484 avait construit et publié l'artefact 18186506480, puis échoué
+sur sa recherche par nom ; aucune réussite de téléchargement n'est revendiquée
+pour ce run. Pas de nouvelle tentative ou de délai ajouté au workflow.
+
 ## Grille graphique commune et lecture indépendante · 29 décembre 2026
 
 Périmètre et préalables : extension du portable Qt Widgets issu de la PR #321,

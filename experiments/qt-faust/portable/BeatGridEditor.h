@@ -4,15 +4,19 @@
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QSlider>
+#include <QTextBrowser>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 // Display data only. The existing decoder and Faust reader own PCM and its grid.
@@ -90,6 +94,7 @@ class BeatGridEditor final : public QDialog {
     QSlider *zoom=new QSlider(Qt::Horizontal),*pan=new QSlider(Qt::Horizontal);
     QPushButton *apply=new QPushButton(tr("Appliquer la grille au lecteur"));
     QPushButton *play=new QPushButton(tr("Lecture / pause"));
+    QPushButton *reference=new QPushButton(tr("Fiche DSP"));
     QLabel *state=new QLabel;
     double duration=0;
     void preview() {wave->setGrid(tempo->value(),first->value());}
@@ -105,7 +110,8 @@ public:
         auto *column=new QVBoxLayout(this);
         auto *transport=new QHBoxLayout;
         auto *choose=new QPushButton(tr("Choisir un fichier…"));
-        transport->addWidget(choose);transport->addWidget(play);column->addLayout(transport);play->setEnabled(false);
+        reference->setObjectName("beat-grid-reference");reference->setEnabled(false);
+        transport->addWidget(choose);transport->addWidget(play);transport->addWidget(reference);column->addLayout(transport);play->setEnabled(false);
         connect(choose,&QPushButton::clicked,this,[this]{if(chooseRequested)chooseRequested();});
         connect(play,&QPushButton::clicked,this,[this]{if(playbackRequested)playbackRequested();});
         auto *help=new QLabel(tr("Glisser le premier beat sur une attaque. Maj + glisser un autre beat pour ajuster l’espacement, ou saisir le BPM. Le curseur suit le lecteur. Modifier cette grille ne modifie pas la session Link."));
@@ -123,8 +129,9 @@ public:
         navigation->addWidget(new QLabel(tr("Zoom")));navigation->addWidget(zoom);
         navigation->addWidget(new QLabel(tr("Déplacement")));navigation->addWidget(pan);column->addLayout(navigation);
         state->setWordWrap(true);column->addWidget(state);apply->setEnabled(false);
-        wave->placed=[this](double at){first->setValue(at);};
+        wave->placed=[this](double at){if(first->isEnabled())first->setValue(at);};
         wave->stretched=[this](double bpm){
+            if(!tempo->isEnabled())return;
             if(!std::isfinite(bpm) || bpm<tempo->minimum() || bpm>tempo->maximum()) {
                 state->setText(tr("Choisir un beat distinct du premier et conserver un BPM dans la plage du lecteur."));return;
             }
@@ -139,10 +146,35 @@ public:
     void configure(double minBpm,double maxBpm,double minOrigin,double maxOrigin) {
         tempo->setRange(minBpm,maxBpm);first->setRange(minOrigin,maxOrigin);
     }
+    void setReference(const QJsonObject &sheet) {
+        if(!sheet["parameters"].isArray() || !sheet["code"].isString() || !sheet["summary"].isString())
+            throw std::runtime_error("Fiche DSP du lecteur absente du contrat exporté");
+        reference->setEnabled(true);
+        connect(reference,&QPushButton::clicked,this,[this,sheet] {
+            auto *dialog=new QDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->setObjectName("beat-grid-dsp-reference");dialog->setWindowTitle(tr("Fiche DSP — %1").arg(sheet["label"].toString()));dialog->resize(760,560);
+            auto *column=new QVBoxLayout(dialog);auto *text=new QTextBrowser;
+            QString html="<h2>"+sheet["label"].toString().toHtmlEscaped()+"</h2><p>"+sheet["summary"].toString().toHtmlEscaped()+"</p>";
+            html+="<table border='1' cellpadding='5'><tr><th>"+tr("Paramètre")+"</th><th>"+tr("Minimum")+"</th><th>"+tr("Maximum")+"</th><th>"+tr("Valeur initiale")+"</th></tr>";
+            for(const QJsonValue value:sheet["parameters"].toArray()) {
+                const auto p=value.toObject();
+                html+="<tr><td>"+p["name"].toString().toHtmlEscaped()+" — "+p["help"].toString().toHtmlEscaped()+"</td>";
+                for(const char *key:{"min","max","default"})html+="<td>"+QString::number(p[key].toDouble(),'g',15)+"</td>";
+                html+="</tr>";
+            }
+            html+="</table><p>"+tr("BPM : %1. Premier beat : %2.").arg(tempo->isEnabled() ? tr("modifiable") : tr("fixé par le modèle"),first->isEnabled() ? tr("modifiable") : tr("fixé par le modèle"))+"</p><pre>"+sheet["code"].toString().toHtmlEscaped()+"</pre>";
+            text->setHtml(html);column->addWidget(text);dialog->show();
+        });
+    }
+    void setEditable(bool bpm,bool origin) {
+        tempo->setEnabled(bpm);first->setEnabled(origin);
+        tempo->setToolTip(bpm ? QString{} : tr("BPM fixé par le modèle exporté"));
+        first->setToolTip(origin ? QString{} : tr("Premier beat fixé par le modèle exporté"));
+    }
     void setAudio(FileWaveform value) {duration=value.duration;wave->setAudio(std::move(value));view();}
     void setGrid(double bpm,double origin,bool locked) {
         tempo->setValue(bpm);first->setValue(origin);preview();
-        apply->setEnabled(duration>0 && !locked);
+        apply->setEnabled(duration>0 && !locked && (tempo->isEnabled() || first->isEnabled()));
         state->setText(locked ? tr("Grille verrouillée. Cet aperçu montre les paramètres proposés ; ils peuvent différer des valeurs figées dans Faust. Déverrouiller avant d’appliquer.") : tr("Les modifications restent une prévisualisation jusqu’à leur application au lecteur."));
     }
     void setPosition(double value) {wave->setPosition(value);}
