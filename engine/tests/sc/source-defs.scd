@@ -781,6 +781,19 @@ server.waitForBoot({
     try { ~mxAddSource.("src-wide", 10, 250, 10, defaultProc.()) } { |error| raised = error.errorString.find("au-delà").notNil };
     check.(raised, "~mxAddSource accepte des canaux au-delà des entrées");
     check.(~mxSources["src-wide"].isNil, "réservation résiduelle après refus");
+    // Le même refus sur un remplacement ne compile aucune définition de la largeur inutilisable.
+    {
+      var old = ~mxSource.("src-1"), ids = ~mxNodeIds.("src-1");
+      check.(SynthDescLib.global.at(\mx_in_10).isNil, "la largeur 10 doit être absente avant le refus");
+      raised = false;
+      try { ~mxReplaceSource.("src-1", 1, 250, 10, defaultProc.()) } { |error|
+        raised = error.errorString.find("au-delà").notNil
+      };
+      check.(raised, "~mxReplaceSource accepte des canaux au-delà des entrées");
+      check.(SynthDescLib.global.at(\mx_in_10).isNil, "définitions chargées pour un remplacement invalide");
+      check.(~mxSource.("src-1") === old and: { ~mxNodeIds.("src-1") == ids }, "source modifiée malgré le refus");
+      check.(sourceTree.("src-1")[\children].collect { |c| c[\id] }.asArray == ids, "nœuds serveur modifiés malgré le refus");
+    }.value;
 
     // scsynth muet (aucune réponse /synced) : ~mxSync lève une erreur au bout de ~mxSyncTimeout au lieu d'attendre
     // indéfiniment. Serveur fantôme : port sans scsynth. Sur le vrai serveur, ~mxSync rend la main sans erreur.
@@ -800,6 +813,23 @@ server.waitForBoot({
     ~mxSyncTimeout = 30;
     check.(raised, "création sans réponse de scsynth acceptée");
     check.(~mxSources["src-stall"].isNil, "réservation résiduelle après scsynth muet");
+    // Un remplacement valide réserve lui aussi l'identité avant toute attente, sans modifier l'ancienne chaîne.
+    {
+      var old = ~mxSource.("src-1"), pending = false, blocked = false;
+      raised = false;
+      protect {
+        ~mxSync = { |s|
+          pending = ~mxSources["src-1"][\pending] == true;
+          try { ~mxSource.("src-1") } { |error| blocked = error.errorString.find("en cours de création").notNil };
+          Error("scsynth ne répond pas (test)").throw
+        };
+        try { ~mxReplaceSource.("src-1", 1, 1, 9, defaultProc.()) } { |error|
+          raised = error.errorString.find("ne répond pas").notNil
+        };
+      } { ~mxSync = realSync };
+      check.(raised and: { pending } and: { blocked }, "remplacement sans réservation ou refus perdu");
+      check.(~mxSource.("src-1") === old, "ancienne source perdue après le refus du remplacement");
+    }.value;
     ~mxAddSource.("src-stall", 11, 1, 9, defaultProc.());
     ~mxRemoveSource.("src-stall");
 
