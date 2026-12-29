@@ -3,14 +3,14 @@
 #include <cmath>
 #include <cstdio>
 
-extern "C" Audio *createAudioFramesV3(Data *);
+extern "C" Audio *createAudioFramesV4(Data *);
 
 int main()
 {
     static_assert(graph::inputCount == 2 && graph::outputCount == 2 && graph::portCount == 2);
     Data aligned, split;
-    auto *whole = createAudioFramesV3(&aligned);
-    auto *partial = createAudioFramesV3(&split);
+    auto *whole = createAudioFramesV4(&aligned);
+    auto *partial = createAudioFramesV4(&split);
     if (!whole || !partial) {
         std::fprintf(stderr, "%s %s\n", aligned.error, split.error);
         return 1;
@@ -21,13 +21,14 @@ int main()
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < 64; ++i)
                 input[c][i] = .2f * std::sin((block * 64 + i) * (.011f + .007f * c));
-        whole->process(input, output, 0, 64);
+        const auto timeUs = [block](int offset) { return (int64_t(block) * 64 + offset) * 1000000 / 48000; };
+        whole->process(input, output, 0, 64, timeUs(0));
         const int boundary = 1 + block % 63;
         for (int offset : {0, boundary}) {
             const int count = offset ? 64 - offset : boundary;
             for (int c = 0; c < 2; ++c)
                 std::copy_n(input[c] + offset, count, fragment[c]);
-            partial->process(fragment, actual, offset, count);
+            partial->process(fragment, actual, offset, count, timeUs(offset));
             for (int c = 0; c < 2; ++c)
                 for (int i = 0; i < count; ++i) {
                     const float y = actual[c][i];
