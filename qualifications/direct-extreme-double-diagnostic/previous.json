@@ -1,0 +1,494 @@
+[
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 44100,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 8.392333984375e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 147.8172149658203,
+    "energy": 31497955.881267745,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 27673,
+        "atMax": 27640,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 27600,
+        "atMax": 27685,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "28780af7d4b9397b8444501598f07a11cc96da88b39da2b5edee13a7c49786df",
+      "aux.f32": "4adddb3b39d22afc459ff2738c188bd5e7be7c0e212b0a84f146b1e52ef00938",
+      "lfo.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "lfo.f32": "7f1af938242a983f907e307394a8b8d3f1792472770c3d2f6020552be68edd82",
+      "lfo-part.f32": "7f1af938242a983f907e307394a8b8d3f1792472770c3d2f6020552be68edd82",
+      "lfo-params.f32": "c39d778a1301436924c13cc3f4fe32679ab07fb461732266e2417a6a5ca0a712",
+      "lfo-ref.f32": "708308fbc58bc6bdd7fc0ad1748140bfafd7e62a28e19eec81bfc23f6b716be9",
+      "lfo-base.evt": "420d302efb05cfb2e1bab2e2b6bc9073917adac9b736276cc9abed5060a65ca2"
+    }
+  },
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 44100,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 1.9073486328125e-06,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 1690.7774658203125,
+    "energy": 83422773.87820673,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 24010,
+        "atMax": 47843,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 24010,
+        "atMax": 47837,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "a3fc095d73634f7ab092f0986f934109158aac56f3dcf7019ae8079e127598f5",
+      "aux.f32": "4adddb3b39d22afc459ff2738c188bd5e7be7c0e212b0a84f146b1e52ef00938",
+      "envelope.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "envelope.f32": "cb975c4ace880d326637c8f5145d421d0068d15be52a47a4eb18224949ad69d8",
+      "envelope-part.f32": "cb975c4ace880d326637c8f5145d421d0068d15be52a47a4eb18224949ad69d8",
+      "envelope-params.f32": "5f212118d5fcb21c82dbd336dc3237fee7e847668c48d27d8d8b482b9f09cf80",
+      "envelope-ref.f32": "30e9446a1506b678613f54a04f1cf2380c3239e6ce0b15538ce530eb1448ac73",
+      "envelope-base.evt": "a417178490a80744fea8587d65805d4993eebd636c1b8dc43cb9b0e43878ffee"
+    }
+  },
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 48000,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 8.96453857421875e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 174.3341827392578,
+    "energy": 29546429.444290478,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 26287,
+        "atMax": 29181,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 27200,
+        "atMax": 28000,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "2c662af7ceff54612a825582afe9ea768441121b559584c46aae43b807ef9da0",
+      "aux.f32": "a53a3502f44e743391e0891e1887ad1176c775069bcd5afb21210ac2d474454c",
+      "lfo.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "lfo.f32": "a3b07b925dd5e712d042cb2107d318163c10a28adf9ab226f2200a612c48ac4a",
+      "lfo-part.f32": "a3b07b925dd5e712d042cb2107d318163c10a28adf9ab226f2200a612c48ac4a",
+      "lfo-params.f32": "762fc0ad817ae9b0e949d02b2175b7dc7b6741a46347867ac35315aeb00a7fae",
+      "lfo-ref.f32": "16a092a5a6fe8a262b60f1cf2911f69ed4d62ce3103088d5a5dabb80f34c759e",
+      "lfo-base.evt": "968b365876dd6c89556af7c185828250578b792d79df06ed6ad8b7f87f6cf31e"
+    }
+  },
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 48000,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 1.52587890625e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 1321.402099609375,
+    "energy": 62891416.6627951,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 24010,
+        "atMax": 47841,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 24010,
+        "atMax": 47834,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "8b24ad36f3218c3971e42dbeeb1d990b9ab2502ab4131823ebdc8de6d3f66c5d",
+      "aux.f32": "a53a3502f44e743391e0891e1887ad1176c775069bcd5afb21210ac2d474454c",
+      "envelope.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "envelope.f32": "20761d2afeb33abe1e77977737e8c0411dde7a431dc3c4fd3cbe167bd186bd2f",
+      "envelope-part.f32": "20761d2afeb33abe1e77977737e8c0411dde7a431dc3c4fd3cbe167bd186bd2f",
+      "envelope-params.f32": "c448bcb2286ef7ca2cff20de099cb7c57ed0fe622aaaec046c1d2d56229d7a3d",
+      "envelope-ref.f32": "2768932b9ac8f47420396c9f1a96cdb6c8ba1d7b9cfa3e5bb3d4c0438dcf2abf",
+      "envelope-base.evt": "eef6bcb8d3123d10c154d4533bb574be4adcefd0bc75171a26ec3f8ff542943b"
+    }
+  },
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 96000,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 5.340576171875e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 148.04086303710938,
+    "energy": 31729107.2739838,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 28230,
+        "atMax": 27305,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 27200,
+        "atMax": 28198,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "5b78a2970c802f3fbc213dc1e6f8597aa320e7b12d33633a825d67d9ea844e57",
+      "aux.f32": "5dccf5a0b804035cd09f7ab62db92f7e31bbe68ff72f447ed6a987e615e74168",
+      "lfo.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "lfo.f32": "37f04f1edc706313b566813ef701d7952f0365f51af1ef1af97c21301f824b90",
+      "lfo-part.f32": "37f04f1edc706313b566813ef701d7952f0365f51af1ef1af97c21301f824b90",
+      "lfo-params.f32": "f40df05d28b4e80a5806ad3c0a271ff5d80e00dbc116a642aaeb90c71d0b189c",
+      "lfo-ref.f32": "ff949bd0afd0c8528fde5f35369b7ab747885ab34be03054d31218276d6a1ce6",
+      "lfo-base.evt": "c25d4618c61caeaf12fccabeddb9da8b8f662e5efe10f2288cf987689844d1b7"
+    }
+  },
+  {
+    "id": "scvst.direct.coupe-bande",
+    "rate": 96000,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 3.0517578125e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 1860.28076171875,
+    "energy": 113799035.8844541,
+    "bounds": [
+      {
+        "id": "centre",
+        "min": 120.0,
+        "max": 4000.0,
+        "atMin": 26398,
+        "atMax": 47809,
+        "inRange": true
+      },
+      {
+        "id": "largeur",
+        "min": 0.05000000074505806,
+        "max": 0.6000000238418579,
+        "atMin": 28495,
+        "atMax": 47796,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "24c66a7cc2bc668ec7b60f440f00713aa3ba9dce15c2622c1b530e15684e25be",
+      "aux.f32": "5dccf5a0b804035cd09f7ab62db92f7e31bbe68ff72f447ed6a987e615e74168",
+      "envelope.evt": "e40979a7a62f3e945160681cb05128c9a68f3dc6a51b81b3f615a3e4178d5d0e",
+      "envelope.f32": "883306e6ec1223a01edfbf7061d4ed70e3f6104a6a10d0deb96bf2a30dda6be1",
+      "envelope-part.f32": "883306e6ec1223a01edfbf7061d4ed70e3f6104a6a10d0deb96bf2a30dda6be1",
+      "envelope-params.f32": "96ea7c198723eacc3bcc87263548dfd7aa0a2b6505deb0f60d87b40ac93782bf",
+      "envelope-ref.f32": "04d0122e5c9ba8e125d7c6c1f8702b780e85adf57c75b993c578e87c2f78d550",
+      "envelope-base.evt": "6771d3e1d3c74c0ca5b685f3718adc80a287f4ca6de09b49680fde145d475e2b"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 44100,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 3.0517578125e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 477.58380126953125,
+    "energy": 27583950.646503717,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 27673,
+        "atMax": 27640,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 27600,
+        "atMax": 27685,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "28780af7d4b9397b8444501598f07a11cc96da88b39da2b5edee13a7c49786df",
+      "aux.f32": "4adddb3b39d22afc459ff2738c188bd5e7be7c0e212b0a84f146b1e52ef00938",
+      "lfo.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "lfo.f32": "6f93c47bc4a8984a857726b2623c5045e093c83262c9ee55b15cdafad6944e88",
+      "lfo-part.f32": "6f93c47bc4a8984a857726b2623c5045e093c83262c9ee55b15cdafad6944e88",
+      "lfo-params.f32": "45254e610343d29b9b64d1b320da1c5236515d390197fd9a5a2d06309c2040b7",
+      "lfo-ref.f32": "c246557f02ca072632ab958388469ed878d9a504018ba63f79bdd334d7b5a5cd",
+      "lfo-base.evt": "fd5305b7ef3130264b939059d1bda1885b53ca173165d136af74f759488a89b9"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 44100,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 1.1920928955078125e-07,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 757.7792358398438,
+    "energy": 12496701.265333999,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 24010,
+        "atMax": 47843,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 24010,
+        "atMax": 47837,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "a3fc095d73634f7ab092f0986f934109158aac56f3dcf7019ae8079e127598f5",
+      "aux.f32": "4adddb3b39d22afc459ff2738c188bd5e7be7c0e212b0a84f146b1e52ef00938",
+      "envelope.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "envelope.f32": "f2f2f85a6498ba6fbf4a1d63a8e552c2c9d80f23da32c25fde2b8ea00066b534",
+      "envelope-part.f32": "f2f2f85a6498ba6fbf4a1d63a8e552c2c9d80f23da32c25fde2b8ea00066b534",
+      "envelope-params.f32": "773b50e51a1a8b21d3b782f6daa8321db2cc421026a5851040a4228ff6213ca4",
+      "envelope-ref.f32": "f380a1946aa902847e43d3186adf2ed18655a822797a91d1a6cc8f1ca3e098d3",
+      "envelope-base.evt": "47e82069db10a204c3da612f2d0f71cdee541eb1886cd425d177256ee2df8d44"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 48000,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 6.103515625e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 556.7532348632812,
+    "energy": 28205234.185671516,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 26287,
+        "atMax": 29181,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 27200,
+        "atMax": 28000,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "2c662af7ceff54612a825582afe9ea768441121b559584c46aae43b807ef9da0",
+      "aux.f32": "a53a3502f44e743391e0891e1887ad1176c775069bcd5afb21210ac2d474454c",
+      "lfo.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "lfo.f32": "7a56e92a323241fef1874ebd1c8c1da8c16c50c068dda67ae7320c6eddff68c6",
+      "lfo-part.f32": "7a56e92a323241fef1874ebd1c8c1da8c16c50c068dda67ae7320c6eddff68c6",
+      "lfo-params.f32": "fab1523ba7308a7aa9e18cdb923cf635391cf520062cb076a87eff7298ebae0f",
+      "lfo-ref.f32": "ba997b2529b50be2e59a904a707e71af8ddbd76e9c80372c6892cc97a8815584",
+      "lfo-base.evt": "a27ce988f73abab9c2390c5b46f485a522f6ddd5fe8314adec31270272339653"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 48000,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 1.1920928955078125e-07,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 1894.0950927734375,
+    "energy": 28193285.980959717,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 24010,
+        "atMax": 47841,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 24010,
+        "atMax": 47834,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "8b24ad36f3218c3971e42dbeeb1d990b9ab2502ab4131823ebdc8de6d3f66c5d",
+      "aux.f32": "a53a3502f44e743391e0891e1887ad1176c775069bcd5afb21210ac2d474454c",
+      "envelope.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "envelope.f32": "2da32eea37f5cdc13da4fb09bfb1fd2cb18efc9646cfe2ef94b7a2ef258bdd44",
+      "envelope-part.f32": "2da32eea37f5cdc13da4fb09bfb1fd2cb18efc9646cfe2ef94b7a2ef258bdd44",
+      "envelope-params.f32": "7575db42a0f21ee254c66808c87bac5ec7ecfd9636ae5706fc91a5175606490c",
+      "envelope-ref.f32": "fe71d7574e3b576aec23c994e382d533d464ff88b4fa7aaf50e2095c74fce0fb",
+      "envelope-base.evt": "012f2fb2fd65abfbe05c702e5f4150d9e4a0fb03e2b160cd616e505c73c4576e"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 96000,
+    "mode": "lfo",
+    "frames": 96000,
+    "finite": true,
+    "max": 3.0517578125e-05,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 421.21514892578125,
+    "energy": 32522610.709448066,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 28230,
+        "atMax": 27305,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 27200,
+        "atMax": 28198,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "main.f32": "5b78a2970c802f3fbc213dc1e6f8597aa320e7b12d33633a825d67d9ea844e57",
+      "aux.f32": "5dccf5a0b804035cd09f7ab62db92f7e31bbe68ff72f447ed6a987e615e74168",
+      "lfo.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "lfo.f32": "96944ab3b6ab84b5f7cdab58d52c23953b5a24a71b848fc4c54de28ef4138230",
+      "lfo-part.f32": "96944ab3b6ab84b5f7cdab58d52c23953b5a24a71b848fc4c54de28ef4138230",
+      "lfo-params.f32": "dadc33a6e0e61564739d72de64cbc198c45b36c88aab67f662d47a3b437090b9",
+      "lfo-ref.f32": "b3922d10842997ecd43bd5dd0a11707913a33f61b8a44f864e0eecc2782e297d",
+      "lfo-base.evt": "e19f18336d5b46e5c3bff6f3a246b373b7be3e9afd3af16c47057fb89952c4fb"
+    }
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "rate": 96000,
+    "mode": "envelope",
+    "frames": 96000,
+    "finite": true,
+    "max": 1.1920928955078125e-07,
+    "partition": 0.0,
+    "identical": false,
+    "partitionIdentical": true,
+    "peak": 4910.2646484375,
+    "energy": 239925615.1405636,
+    "bounds": [
+      {
+        "id": "frequence",
+        "min": 100.0,
+        "max": 12000.0,
+        "atMin": 26398,
+        "atMax": 47809,
+        "inRange": true
+      },
+      {
+        "id": "gain",
+        "min": 0.0,
+        "max": 1.0,
+        "atMin": 28495,
+        "atMax": 47796,
+        "inRange": true
+      }
+    ],
+    "hashes": {
+      "withaux.f32": "24c66a7cc2bc668ec7b60f440f00713aa3ba9dce15c2622c1b530e15684e25be",
+      "aux.f32": "5dccf5a0b804035cd09f7ab62db92f7e31bbe68ff72f447ed6a987e615e74168",
+      "envelope.evt": "7b6a27c56e6cbfa231c660df9831ede2fcc244c876b5467710b454e7f78f885d",
+      "envelope.f32": "d5e45758403694d3711aa366500e50a6b9d8cb5a183706dd30c6e4f590221742",
+      "envelope-part.f32": "d5e45758403694d3711aa366500e50a6b9d8cb5a183706dd30c6e4f590221742",
+      "envelope-params.f32": "78785a04fa4bf2ea33e6424db53e38cc8aa76d4b237a7db9720f96fe04f20f6a",
+      "envelope-ref.f32": "f4cbb5532cf6b7563d9ad79969e1d4ea092c4b8f6f193b6f4bb9ee9a3bb19c3f",
+      "envelope-base.evt": "fbf659911dbf2a97aa96f25790fd5ff92d2d7e9f7b6ea4eb638d45f3b0b61cf8"
+    }
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "scvst.direct.coupe-bande/base.dsp": "d2cdae9e46b3983ad3cab64e73495b2202c9825d4adca096e7b82accd5e36114",
+  "scvst.direct.coupe-bande/envelope.dsp": "dc4e8c29c428babdc26892317acc1ef0646497d73d9286b8cb1d16cc011905b6",
+  "scvst.direct.coupe-bande/lfo.dsp": "b7bce37c431035c893acd520923dcb1e26bff6a2f3a24e6d33c13a0e7ef508ff",
+  "scvst.direct.coupe-bande/oracle_envelope.dsp": "a91f291ba7926d9ce9fd4c0063746019bf66bab3511ca9708523ab861d5d2507",
+  "scvst.direct.coupe-bande/oracle_lfo.dsp": "3e0b868d0c4ae48fe086429e6f705164a4450719d2344764608ff6f72f7cd9d5",
+  "scvst.direct.filtre-et-niveau/base.dsp": "95582e615e62c028266dac7ec7ac3194698d0cd59ff275521ef0a257ece55218",
+  "scvst.direct.filtre-et-niveau/envelope.dsp": "811557ea99c43968df26bf07f9076867875706d01577a32d98f46f7dfdee5efa",
+  "scvst.direct.filtre-et-niveau/lfo.dsp": "c8a20b4044aa89ec12797533c6813cdca35fc1c50c85c1a0fc327165e1dd3f41",
+  "scvst.direct.filtre-et-niveau/oracle_envelope.dsp": "c6f269284e890c6257e99ee1460fc8e89b511a6f75c88d29233b4aa864296b83",
+  "scvst.direct.filtre-et-niveau/oracle_lfo.dsp": "4d078087a98031dad8d46291ebdd613e9f52362e66f81140de0aa65cb2e4ebeb"
+}

@@ -1,4 +1,4 @@
-name: Qualification ponctuelle des profondeurs Direct maximales — Faust 2.95.5
+name: Diagnostic de précision des deux filtres Direct — Faust 2.95.5
 on:
   push:
     branches:
@@ -52,7 +52,7 @@ jobs:
           git -C faust-source submodule update --init libraries
           make -C faust-source/build cmake BACKENDS=regular.cmake TARGETS=regular.cmake
           make -C faust-source/build -j2
-      - name: Qualifier les 19 DSP Direct aux profondeurs maximales
+      - name: Comparer les deux interfaces de précision avec les mêmes sources
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +64,7 @@ jobs:
           export FAUST_LIB="$GITHUB_WORKSPACE/faust-source/libraries"
           export PATH="$GITHUB_WORKSPACE/faust-source/build/bin:$PATH"
           mkdir "$RUNNER_TEMP/direct-extreme-proof"
-          cp -a qualifications/direct-extreme-modulation/. "$RUNNER_TEMP/direct-extreme-proof/"
+          cp -a qualifications/direct-extreme-double-diagnostic/. "$RUNNER_TEMP/direct-extreme-proof/"
           cd "$RUNNER_TEMP/direct-extreme-proof"
           {
             git -C "$SCMIXER_ROOT" rev-parse HEAD
@@ -100,6 +100,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: preuve-direct-extreme-modulation-2955
+          name: preuve-direct-double-diagnostic-2955
           path: ${{ runner.temp }}/direct-extreme-results
           if-no-files-found: warn
