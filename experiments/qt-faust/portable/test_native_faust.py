@@ -182,6 +182,7 @@ int main() {{
     check_sc_vst(tools, fc, Path(sc_vst).resolve())
     check_effect_chain(tools, fc)
     check_sidechain(tools, fc)
+    check_circuit_sidechain(tools, fc)
     check_modulation(tools, fc)
     check_stereo_modulation(tools, fc)
     check_gain_domain(tools, fc)
@@ -244,6 +245,45 @@ console.log(JSON.stringify(portableModel({content}).graph));
             rates = (48000,) if width == 1 else (44100, 48000, 96000)
             for rate in rates:
                 subprocess.run([exe, str(rate)], check=True, timeout=30)
+
+
+def check_circuit_sidechain(tools, fc):
+    """Actual stereo host circuit versus the historical compressor with linked external key."""
+    js = """
+import {newCircuit, CircuitContent} from './engine/src/session/circuit-model.js';
+import {hostModel, insertHostEffect} from './engine/src/session/host-model.js';
+import {portableGraph} from './engine/src/session/portable-graph.js';
+const content = newCircuit('vst3');
+const [entry, exit] = content.lanes;
+const dest = laneId => ({kind:'lane',laneId,levelDb:0,mute:false,
+                         channelMap:[{from:1,to:1},{from:2,to:2}]});
+const transit = {kind:'bus',id:'compress',name:'Compression',width:2,revision:1,steps:[],destinations:[dest(exit.id)]};
+entry.destinations = [dest(transit.id)];
+content.lanes.push(transit);
+insertHostEffect(content,transit,'inputCompressor',2).settings.bypass = false;
+const legacy = hostModel(2,['inputCompressor']);
+legacy.lanes[0].steps[0].settings.bypass = false;
+const graph = portableGraph(CircuitContent.parse(content));
+console.log(JSON.stringify({graph,legacy:portableGraph(legacy)}));
+"""
+    data = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    graph, legacy = data["graph"], data["legacy"]
+    assert graph["host"]["sidechain"]["width"] == 2 and legacy["host"]["sidechain"]["width"] == 1
+    # The second class is only the oracle; no processing step refers to it.
+    graph["defs"].extend(legacy["defs"])
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        out = root / "out"
+        out.mkdir()
+        controls = generate_dsps(graph["defs"], root / "work", out, tools["sclang"], tools["faust"], tools["lib"], fc)
+        write_graph_data(graph, controls, out)
+        exe = out / "check.exe"
+        cpp = ROOT / "experiments/qt-faust/portable/test_host_sidechain.cpp"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+        for rate in (44100, 48000, 96000):
+            subprocess.run([exe, str(rate)], check=True, timeout=30)
 
 
 def check_sc_vst(tools, fc, sc_vst):

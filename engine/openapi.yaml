@@ -2884,7 +2884,7 @@ components:
             properties:
               name: { type: string }
               width: { type: integer, minimum: 1, maximum: 16 }
-              fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs).' }
+              fixed: { type: object, additionalProperties: { type: number }, description: 'Arguments lus à la création, figés dans la SynthDef portable (windowSize, limiterDurMs, sidechainWidth du nouveau compresseur hôte).' }
               variant: { type: object, description: Formule et contrôles de la variante, recompilés et validés par le moteur. }
               faust:
                 type: object

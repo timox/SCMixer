@@ -366,6 +366,7 @@ export function portableGraph(session) {
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
       const fixed = Object.fromEntries(CREATION_ARGS.filter((k) => k in args).map((k) => [k, args[k]]));
+      if (newHost && op.kind === HOST_SIDECHAIN.stage) fixed.sidechainWidth = circuitInput.width;
       if (op.kind === 'laneFile') {
         const linked = !op.inserted && session.sources.find((source) => op.id === source.id + '#file')?.file?.link;
         const reader = filePlayerDefinition(width, linked ? 'source' : 'player');
@@ -624,6 +625,11 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     );
   defs.forEach((d, index) => {
     if (d.faust) return;
+    if (
+      d.fixed?.sidechainWidth !== undefined &&
+      (d.variant || d.name !== 'mx_inputCompressor_' + d.width || d.fixed.sidechainWidth !== 2)
+    )
+      fail('Largeur auxiliaire du compresseur invalide.');
     const values = toValues(d.fixed);
     if (d.variant) {
       const code = buildVariant(d.variant, d.width);
@@ -653,7 +659,11 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
 
 function toValues(fixed = {}) {
   const pairs = Object.entries(fixed).map(([key, value]) => {
-    if (!CREATION_ARGS.includes(key) || typeof value !== 'number' || !Number.isFinite(value))
+    if (
+      (!CREATION_ARGS.includes(key) && key !== 'sidechainWidth') ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value)
+    )
       fail('Constante de création invalide : ' + key);
     return `${key}: ${value}`;
   });

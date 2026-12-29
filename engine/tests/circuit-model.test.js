@@ -6,8 +6,8 @@ import path from 'node:path';
 import { PresetStore } from '../src/session/preset-store.js';
 import { CircuitContent, newCircuit } from '../src/session/circuit-model.js';
 import { assignInputs } from '../src/session/source-inputs.js';
-import { portableGraph } from '../src/session/portable-graph.js';
-import { insertHostEffect } from '../src/session/host-model.js';
+import { portableGraph, portableSynthDefScript } from '../src/session/portable-graph.js';
+import { hostModel, insertHostEffect } from '../src/session/host-model.js';
 import catalog from '../src/contract/sc-dsp.json' with { type: 'json' };
 import { library } from '../src/session/lane-steps.js';
 
@@ -170,3 +170,39 @@ for (const target of ['standalone', 'vst3'])
     assert.equal(!!op().bypass, false);
     assert.equal(op().inserted, true);
   });
+
+test('compresseur du nouveau circuit : clé stéréo figée, contrat historique mono conservé', () => {
+  const circuit = newCircuit('vst3');
+  const [entry, exit] = circuit.lanes;
+  const transit = {
+    kind: 'bus',
+    id: 'keyed',
+    name: 'Compression',
+    width: 2,
+    revision: 1,
+    steps: [],
+    destinations: [route(exit.id)],
+  };
+  circuit.lanes.push(transit);
+  entry.destinations = [route(transit.id)];
+  insertHostEffect(circuit, transit, 'inputCompressor', 2);
+  const graph = portableGraph(CircuitContent.parse(circuit));
+  assert.deepEqual(graph.host.sidechain, { lane: entry.id, width: 2 });
+  assert.deepEqual(graph.defs, [{ name: 'mx_inputCompressor_2', width: 2, fixed: { sidechainWidth: 2 } }]);
+  assert.match(portableSynthDefScript(graph.defs, 'out'), /sidechainWidth: 2/);
+  const legacy = portableGraph(hostModel(2, ['inputCompressor']));
+  assert.equal(legacy.host.sidechain.width, 1);
+  assert.deepEqual(legacy.defs, [{ name: 'mx_inputCompressor_2', width: 2 }]);
+  assert.doesNotMatch(portableSynthDefScript(legacy.defs, 'out'), /sidechainWidth/);
+  for (const width of [1, 6])
+    assert.match(
+      portableSynthDefScript([{ ...graph.defs[0], width, name: 'mx_inputCompressor_' + width }], 'out'),
+      /sidechainWidth: 2/,
+    );
+  for (const def of [
+    { ...graph.defs[0], fixed: { sidechainWidth: 1 } },
+    { ...graph.defs[0], name: 'mx_lpLPF_2' },
+    { ...graph.defs[0], width: 1 },
+  ])
+    assert.throws(() => portableSynthDefScript([def], 'out'));
+});
