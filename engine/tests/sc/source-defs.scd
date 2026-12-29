@@ -657,6 +657,53 @@ server.waitForBoot({
     ~mxLaneSet.("source","xf","ab",(selectedB:0));
     0.05.wait; probe.set(\reset,1); 0.1.wait;
     check.((getBus.(peakBus) - (steadyA * 0.25)).abs < 0.001,"~mxLaneSet : réglage en place d'une étape de couloir");
+    // La préparation n'a pas touché au programme actif ; la libération finale, elle, suit une bascule confirmée.
+    {
+      var owner = ~mxSources["xf"], originalQuery = ~mxQueryStageGroup;
+      var old = owner[\laneProgram], oldIds = old[\nodes].collect(_.nodeID).asArray;
+      var oldTree = originalQuery.(owner[\group], []).collect(_.first), seen = List.new;
+      var oldBusIds = old[\buses].collect(_.index), allocated = { server.audioBusAllocator.blocks.collect(_.start) };
+      var before = allocated.();
+      var plan = (busCount:1,blocks:[(anchors:["mix"],ops:[(kind:"laneTap",bus:0,left:1),
+        (kind:"inputGain",id:"next",bus:0,args:(gain:0.5,meterId:(-1)))])]);
+      var calls = 0, rejected = false, current, tree;
+      protect {
+        ~mxQueryStageGroup = { |group,bundle,flat=true|
+          var answer = originalQuery.(group,bundle,flat);
+          if(group === owner[\group]) {
+            calls = calls + 1; seen.addAll(bundle);
+            if(calls == 1) { Error("test : réponse de préparation perdue").throw };
+          };
+          answer
+        };
+        try { ~mxLaneInstall.("source","xf",plan) } { |err| rejected = err.errorString.contains("réponse de préparation perdue") };
+      } { ~mxQueryStageGroup = originalQuery };
+      check.(rejected and: { calls == 2 }, "refus de préparation du couloir non propagé ou nettoyage absent");
+      check.(seen.any { |msg| (msg[0] == 12) and: { oldIds.includes(msg[1]) } }.not, "préparation refusée : ancien nœud touché");
+      check.(owner[\laneProgram] === old and: { originalQuery.(owner[\group], []).collect(_.first) == oldTree },
+        "préparation refusée : ancien programme perdu ou arbre modifié");
+      check.(allocated.() == before, "préparation refusée : allocation de bus modifiée");
+      calls = 0; rejected = false;
+      protect {
+        ~mxQueryStageGroup = { |group,bundle,flat=true|
+          var answer = originalQuery.(group,bundle,flat);
+          if(group === owner[\group]) {
+            calls = calls + 1;
+            if(calls == 3) { Error("test : réponse de libération perdue").throw };
+          };
+          answer
+        };
+        try { ~mxLaneInstall.("source","xf",plan) } { |err| rejected = err.errorString.contains("réponse de libération perdue") };
+      } { ~mxQueryStageGroup = originalQuery };
+      current = owner[\laneProgram]; tree = originalQuery.(owner[\group], []).collect(_.first);
+      check.(rejected and: { calls == 3 }, "erreur de libération non propagée");
+      check.(current !== old and: { current[\anchors]["next"].notNil }, "programme confirmé perdu après libération");
+      check.(oldIds.any { |id| tree.includes(id) }.not and: { current[\nodes].every { |n| tree.includes(n.nodeID) } },
+        "référence de programme différente des nœuds scsynth après libération");
+      check.(oldBusIds.any { |id| allocated.().includes(id) }.not, "bus de l’ancien programme non libéré");
+      0.05.wait; probe.set(\reset,1); 0.1.wait;
+      check.((getBus.(peakBus) - (steadyA * 0.5)).abs < 0.001, "signal du programme confirmé perdu après libération");
+    }.value;
     // Enregistreur de couloir : nœud DiskOut suspendu à l'installation, fichier ouvert au démarrage, même nœud
     // repris quand le couloir change (fichier continu), signal intact, fichier fermé si l'étape disparaît.
     {
@@ -708,6 +755,32 @@ server.waitForBoot({
         var gainNode = ~mxSources["xf"][\laneProgram][\anchors]["g2"];
         check.(~mxSources["xf"][\laneProgram][\records]["rec"][\node] === recNode, "enregistreur non repris entre deux blocs");
         check.(tree.indexOf(recNode.nodeID) < tree.indexOf(gainNode.nodeID), "enregistreur placé après le traitement suivant");
+      }.value;
+      // La bascule a déplacé l'enregistreur actif derrière un candidat. Une réponse perdue doit
+      // rétablir sa position et son bus précédents, sans rouvrir ni remplacer son fichier.
+      {
+        var owner = ~mxSources["xf"], originalQuery = ~mxQueryStageGroup, old = owner[\laneProgram];
+        var tree = originalQuery.(owner[\group], []).collect(_.first), record = old[\records]["rec"];
+        var calls = 0, raised = false;
+        protect {
+          ~mxQueryStageGroup = { |group,bundle,flat=true|
+            var answer = originalQuery.(group,bundle,flat);
+            if(group === owner[\group]) {
+              calls = calls + 1;
+              if(calls == 2) { Error("test : réponse de bascule perdue").throw };
+            };
+            answer
+          };
+          try {
+            ~mxLaneInstall.("source","xf",(busCount:1,blocks:[(anchors:["mix"],ops:[(kind:"laneTap",bus:0,left:1),
+              (kind:"inputGain",bus:1,args:(gain:0.25,meterId:(-1))),(kind:"laneRecord",id:"rec",bus:1)])]));
+          } { |err| raised = err.errorString.contains("réponse de bascule perdue") };
+        } { ~mxQueryStageGroup = originalQuery };
+        check.(raised and: { calls == 3 }, "refus de bascule avec enregistrement non propagé");
+        check.(owner[\laneProgram] === old and: { old[\records]["rec"] === record } and: { record[\buffer].notNil },
+          "enregistreur actif perdu au refus de bascule");
+        check.(tree == originalQuery.(owner[\group], []).collect(_.first) and: { getControl.(recNode, \bus) == record[\bus] },
+          "position ou bus précédent de l'enregistreur non rétabli");
       }.value;
       ~mxLaneInstall.("source","xf",plan.([]));
       0.6.wait;
