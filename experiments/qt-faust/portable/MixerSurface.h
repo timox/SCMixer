@@ -34,6 +34,14 @@ inline QString style()
         "QLabel{background:transparent}"
         "QPushButton,QComboBox,QToolButton{background:#283641;border:1px solid #51616c;border-radius:5px;padding:4px}"
         "QPushButton:checked,QToolButton:checked{background:#8fd3dc;color:#0c1419}"
+        "QScrollBar{background:#161f25;border:none;margin:0}"
+        "QScrollBar:vertical{width:12px}QScrollBar:horizontal{height:12px}"
+        "QScrollBar::handle{background:#516775;border-radius:4px}"
+        "QScrollBar::handle:vertical{min-height:28px;margin:2px}"
+        "QScrollBar::handle:horizontal{min-width:28px;margin:2px}"
+        "QScrollBar::handle:hover,QScrollBar::handle:pressed{background:#8fd3dc}"
+        "QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;border:none;background:transparent}"
+        "QScrollBar::add-page,QScrollBar::sub-page{background:transparent}"
         "QSlider::groove:horizontal{height:4px;background:#354550;border-radius:2px}"
         "QSlider::sub-page:horizontal{background:#8fd3dc;border-radius:2px}"
         "QSlider::handle:horizontal{width:12px;margin:-4px 0;border-radius:6px;background:#dce7ed}"
@@ -291,7 +299,7 @@ struct Options
     // Preview only. The values bound above outlive a redrawn surface: the origin of a control is read in the graph.
     bool keepValues = false;
     // Told when the engines of the base, their ports or the map of the controls are changed (layout.interface.control).
-    // Without it, the Configuration tab says nothing about controllers.
+    // Without it, there is no MIDI / OSC tab.
     std::function<void(const QJsonObject &)> control;
     // Preview only. Widget listing the frozen settings of a family (catalog keys), added to its panel.
     std::function<QWidget *(const QString &, const QStringList &)> frozen;
@@ -318,7 +326,7 @@ class Surface : public QWidget
     // Controls by value key, for the axes of the surfaces, and these axes until everything is built.
     QHash<QString, QWidget *> controls;
     QList<std::function<void()>> links;
-    // Controls offered to the controllers, and their panel in the Configuration tab.
+    // Controls offered to the controllers, and their panel in the MIDI / OSC tab.
     QList<Binding> bindings;
     ControlPanel *controllers = nullptr;
     QList<QList<std::function<void()>>> refreshes;
@@ -1740,6 +1748,18 @@ private:
             stand->setWordWrap(true);
             column->addWidget(stand);
         }
+        return scrollPage(page);
+    }
+    static QWidget *scrollPage(QWidget *page)
+    {
+        auto area = new QScrollArea;
+        area->setFrameShape(QFrame::NoFrame);
+        area->setWidgetResizable(true);
+        area->setWidget(page);
+        return area;
+    }
+    void addControllers()
+    {
         if (options.control) {
             // Levels and switches of the foot first: they take the first numbers of their channel.
             std::stable_sort(bindings.begin(), bindings.end(), [](const Binding &a, const Binding &b) {
@@ -1750,19 +1770,13 @@ private:
             });
             controllers = new ControlPanel(bindings, bricks["control"].toObject(), options.modelName, options.keepValues);
             controllers->changed = options.control;
-            column->addWidget(controllers, 1);
-            // A portable without MIDI nor OSC may still be played by SuperCollider: nothing to say about controllers.
-            if (!options.keepValues && bricks["control"].toObject()["engines"].toArray().isEmpty()) {
+            if (options.keepValues || !bricks["control"].toObject()["engines"].toArray().isEmpty())
+                tabs->addTab(scrollPage(controllers), QObject::tr("MIDI / OSC"));
+            else {
+                controllers->setParent(this);
                 controllers->hide();
-                column->addStretch();
             }
-        } else
-            column->addStretch();
-        auto area = new QScrollArea;
-        area->setFrameShape(QFrame::NoFrame);
-        area->setWidgetResizable(true);
-        area->setWidget(page);
-        return area;
+        }
     }
     // Built once the surface knows its graph and its lanes.
     QString notice() const
@@ -1902,22 +1916,24 @@ public:
             tabs->setTabVisible(0, false);
             tabs->setCurrentIndex(1);
         }
-        if (!options.graph.contains("host"))
+        if (!options.graph.contains("host")) {
             configured = tabs->addTab(configuration(), QObject::tr("Configuration"));
+            addControllers();
+        }
         auto help = new QTextBrowser;
         help->setObjectName("mixer-notice");
-        help->setPlainText(notice());
-        tabs->addTab(help, QObject::tr("Notice"));
-        auto info = new QTextBrowser;
-        info->setObjectName("mixer-info");
-        info->setOpenExternalLinks(true);
-        info->setHtml(QString("<p><b>%1</b></p><p>Modèle généré par SCMixer</p>"
-                              "<p>Version de SCMixer · %2</p>"
-                              "<p><a href='https://timox.github.io/'>timox.github.io</a></p>")
+        help->setOpenExternalLinks(true);
+        help->setHtml(QString("<p><b>%1</b> · SCMixer %2 · "
+                              "<a href='https://timox.github.io/'>timox.github.io</a></p><hr>")
                           .arg(options.modelName.toHtmlEscaped(),
                                options.sourceVersion.isEmpty() ? QString("non renseignée")
                                                                : options.sourceVersion.toHtmlEscaped()));
-        tabs->addTab(info, QObject::tr("Info"));
+        auto cursor = help->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertBlock();
+        cursor.insertText(notice(), QTextCharFormat());
+        help->moveCursor(QTextCursor::Start);
+        tabs->addTab(help, QObject::tr("Notice et infos"));
     }
     // Panel of the controllers, or null (see Options::control).
     ControlPanel *controlPanel() const { return controllers; }

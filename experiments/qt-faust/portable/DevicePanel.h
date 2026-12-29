@@ -1,5 +1,6 @@
 #pragma once
 #include "Routing.h"
+#include "AsioFormat.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QtWidgets>
@@ -13,10 +14,10 @@ template<class Layout> struct DevicePanel : QWidget
     bool wasapi() const { return devices->currentData() == QStringLiteral("wasapi"); }
     bool ready() const
     {
-        return devices->currentIndex() > 0
-            && (!wasapi()
-                || ((inputless || wasapiInput->currentIndex() > 0) && wasapiOutput->currentIndex() > 0
-                    && wasapiMode->currentIndex() > 0));
+        if (!wasapi())
+            return frequency->currentData().toBool() && validBuffer();
+        return (inputless || wasapiInput->currentIndex() > 0) && wasapiOutput->currentIndex() > 0
+                    && wasapiMode->currentIndex() > 0;
     }
     void listWasapi(const QJsonObject &inventory)
     {
@@ -54,6 +55,65 @@ template<class Layout> struct DevicePanel : QWidget
     // A source of the model is an audio file: no input is needed.
     bool inputless = false;
     QSpinBox *bufferSize = new QSpinBox;
+    QComboBox *frequency = new QComboBox, *powers = new QComboBox;
+    AsioFormat format;
+    bool changeRate() const { return !wasapi() && frequency->currentIndex() == 1; }
+    int requested() const
+    {
+        if (changeRate())
+            return 0; // The preferred size may change with the clock.
+        return powers->count() ? powers->currentData().toInt() : bufferSize->value();
+    }
+    bool validBuffer() const
+    {
+        return changeRate() || AsioFormat::supported(requested(), format.lo, format.hi, format.step);
+    }
+    void resetFormat()
+    {
+        frequency->clear();
+        frequency->setEnabled(false);
+        powers->clear();
+        powers->hide();
+        bufferSize->show();
+        bufferSize->setEnabled(wasapi());
+        bufferSize->setRange(0, INT_MAX);
+        bufferSize->setSingleStep(1);
+        bufferSize->setSpecialValueText("Taille du pilote");
+        bufferSize->setValue(0);
+        bufferSize->setToolTip("0 reprend la taille proposée par le pilote.");
+        if (wasapi())
+            frequency->addItem("48 000 Hz");
+    }
+    QString present(const AsioFormat &f)
+    {
+        format = f;
+        const bool compatible = f.rate == AsioFormat::engineRate;
+        frequency->addItem(QString("%1 Hz").arg(f.rate), compatible);
+        if (!compatible) {
+            if (f.rateCheck)
+                return QString("48 kHz requis · canSampleRate renvoie %1. Vérifiez le pilote.").arg(f.rateCheck);
+            frequency->addItem("Passer à 48 000 Hz au démarrage", true);
+            frequency->setEnabled(true);
+            return "Choisissez 48 kHz pour changer la fréquence du pilote au démarrage. Le pilote choisira le tampon.";
+        }
+        if (f.step == -1 && f.lo != f.hi) {
+            for (qint64 n = 1; n <= f.hi; n *= 2)
+                if (n >= f.lo)
+                    powers->addItem(QString("%1 éch.").arg(n), int(n));
+            powers->setCurrentIndex(powers->findData(int(f.size)));
+            bufferSize->hide();
+            powers->show();
+        } else {
+            bufferSize->setSpecialValueText({});
+            bufferSize->setRange(f.lo, f.hi);
+            bufferSize->setSingleStep(f.step > 0 ? f.step : 1);
+            bufferSize->setValue(f.size);
+            bufferSize->setEnabled(f.lo != f.hi);
+            bufferSize->setToolTip(QString("%1 à %2 échantillons · pas %3")
+                                       .arg(f.lo).arg(f.hi).arg(bufferSize->singleStep()));
+        }
+        return QString("ASIO · %1 Hz · tampon préféré de %2 échantillons").arg(f.rate).arg(f.size);
+    }
     QList<QComboBox *> pairs;
     Layout layout;
     DevicePanel(const Layout &defaults, const QStringList &names)
@@ -81,13 +141,14 @@ template<class Layout> struct DevicePanel : QWidget
             (defaults.input(i) ? inputs : outputs)++;
         grid->addWidget(wasapiSettings, 1 + (inputs + 3) / 4 + (outputs + 3) / 4, 0, 1, 8);
         wasapiSettings->hide();
-        grid->addWidget(devices, 0, 1, 1, 5);
+        grid->addWidget(devices, 0, 1, 1, 3);
+        grid->addWidget(new QLabel("Fréquence"), 0, 4);
+        grid->addWidget(frequency, 0, 5);
+        grid->addWidget(powers, 0, 7);
         grid->addWidget(new QLabel("Tampon"), 0, 6);
         grid->addWidget(bufferSize, 0, 7);
-        bufferSize->setRange(0, INT_MAX);
-        bufferSize->setSpecialValueText("Taille du pilote");
         bufferSize->setSuffix(" éch.");
-        bufferSize->setToolTip("Saisir une taille en échantillons. 0 reprend la taille proposée par le pilote.");
+        resetFormat();
         int counts[2]{};
         for (int i = 0; i < defaults.size(); i++) {
             const bool input = defaults.input(i);

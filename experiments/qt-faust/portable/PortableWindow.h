@@ -29,6 +29,7 @@ struct PortableWindow : QWidget
     virtual void refreshControllers() = 0;
     virtual void resetMeters() = 0;
     virtual void updateMeters() = 0;
+    std::function<void()> showConfiguration;
     std::function<void()> audioChanged;
     std::function<void(bool)> audioSettled;
     QComboBox *devices = panel->devices;
@@ -50,7 +51,10 @@ struct PortableWindow : QWidget
     {
         if (opened || busy) {
             e->ignore();
-            message("Arrêtez le flux audio avant de fermer la console.");
+            if (showConfiguration)
+                showConfiguration();
+            message(busy ? "Attendez la fin de l’opération audio avant de fermer la console."
+                         : "Arrêtez le flux audio avant de fermer la console.");
         }
     }
     // Engine that plays in the place of the compiled one: it answers with settled().
@@ -108,10 +112,11 @@ struct PortableWindow : QWidget
         journal((start ? "Démarrer · " : "Arrêter · ") + devices->currentText());
         waiting = false;
         awaiting.stop();
-        const int requested = panel->bufferSize->value();
+        const int requested = panel->requested();
+        const bool changeRate = panel->changeRate();
 
         if (start)
-            journal("Tampon demandé · " + panel->bufferSize->text());
+            journal(requested ? QString("Tampon demandé · %1 éch.").arg(requested) : QString("Tampon du pilote"));
         busy = true;
         warning.start(10000);
         panel->setEnabled(false);
@@ -121,8 +126,9 @@ struct PortableWindow : QWidget
         message(start ? "Ouverture audio en cours…" : "Arrêt en cours…");
         if (external)
             return external(start);
-        QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested, useWasapi, input, output, exclusive] {
+        QMetaObject::invokeMethod(&worker, [this, id, start, handle, requested, changeRate, useWasapi, input, output, exclusive] {
             QString error;
+            AsioFormat actual;
             if (useWasapi) {
                 if (start) {
                     const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -143,7 +149,7 @@ struct PortableWindow : QWidget
                 if (FAILED(hr))
                     error = QString("Échec COM · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
                 else {
-                    error = driver.open(id, factory, handle, requested);
+                    error = driver.open(id, factory, handle, requested, changeRate, actual);
                     if (!driver.asio)
                         CoUninitialize();
                 }
@@ -153,7 +159,11 @@ struct PortableWindow : QWidget
                     CoUninitialize();
             }
             const bool active = useWasapi ? wasapi.stream != nullptr : driver.asio != nullptr;
-            QMetaObject::invokeMethod(this, [this, error, active, useWasapi, exclusive] {
+            QMetaObject::invokeMethod(this, [this, error, active, useWasapi, exclusive, changeRate, actual] {
+                if (changeRate && active && error.isEmpty()) {
+                    panel->resetFormat();
+                    panel->present(actual);
+                }
                 settled(error, active,
                         useWasapi ? (exclusive ? "WASAPI exclusif · attente du premier bloc…"
                                                : "WASAPI partagé · attente du premier bloc…")
@@ -167,20 +177,42 @@ struct PortableWindow : QWidget
         });
     }
     QVBoxLayout *root;
+    QWidget *configuration = new QWidget;
     PortableWindow(Factory make, const QString &variant, const QString &name, const QStringList &names, Timox::Describe describe)
         : timox(driver.data, driver.routing, name, describe)
         , panel(new DevicePanel<Routing>(driver.routing, names))
         , factory(make)
     {
-        auto layout = root = new QVBoxLayout(this);
+        root = new QVBoxLayout(this);
+        auto layout = new QVBoxLayout(configuration);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(panel);
         auto bar = new QHBoxLayout;
-        bar->addWidget(new QLabel(name + " · " + variant + " · 48 kHz"));
+        bar->addWidget(new QLabel(name + " · " + variant));
+        auto log = new QPlainTextEdit;
+        log->setReadOnly(true);
+        log->setMaximumBlockCount(2000);
+        log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        log->setAccessibleName("Journal de la session");
+        {
+            QMutexLocker lock(&journalMutex);
+            journalView = [log](const QString &line) {
+                QMetaObject::invokeMethod(log, [log, line] {
+                    auto scroll = log->verticalScrollBar();
+                    const bool follow = scroll->value() == scroll->maximum();
+                    log->appendPlainText(line);
+                    if (follow)
+                        scroll->setValue(scroll->maximum());
+                }, Qt::QueuedConnection);
+            };
+        }
         state->setTextFormat(Qt::PlainText);
         auto logs = new QPushButton("Journal");
         connect(logs, &QPushButton::clicked, this, [this] {
             if (!QDesktopServices::openUrl(QUrl::fromLocalFile(journalPath())))
                 message("Journal · " + journalPath());
         });
+        logs->setToolTip("Ouvrir le fichier journal complet");
         bar->addWidget(logs);
         verify->hide();
         bar->addWidget(verify);
@@ -197,17 +229,55 @@ struct PortableWindow : QWidget
         };
         for (auto *choice : {panel->wasapiInput, panel->wasapiOutput, panel->wasapiMode})
             connect(choice, &QComboBox::currentIndexChanged, this, ready);
-        connect(devices, &QComboBox::currentIndexChanged, this, [this, ready] {
+        connect(panel->frequency, &QComboBox::currentIndexChanged, this, ready);
+        connect(panel->bufferSize, &QSpinBox::valueChanged, this, [this, ready] {
+            ready();
+            if (!busy && !panel->wasapi() && !panel->validBuffer())
+                message("Tampon incompatible · " + panel->bufferSize->toolTip());
+            else if (!busy && state->text().startsWith("Tampon incompatible"))
+                message("Tampon compatible");
+        });
+        auto inspect = [this, ready] {
+            busy = true;
+            panel->resetFormat();
             panel->wasapiSettings->setVisible(panel->wasapi());
             timox.reset();
             verify->setVisible(isTimox());
             if (isTimox())
                 timox.read();
             if (!panel->wasapi()) {
+                if (devices->currentIndex() <= 0) {
+                    busy = false;
+                    ready();
+                    message("Choisissez le pilote audio.");
+                    return;
+                }
                 ready();
+                panel->setEnabled(false);
+                warning.start(10000);
+                message("Lecture des capacités ASIO · " + devices->currentText());
+                const auto id = devices->currentData().toUuid();
+                const auto handle = (HWND)winId();
+                QMetaObject::invokeMethod(&worker, [this, id, handle, ready] {
+                    AsioFormat format;
+                    QString error;
+                    const auto hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+                    if (FAILED(hr))
+                        error = QString("Échec COM · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
+                    else {
+                        error = driver.inspect(id, handle, format);
+                        CoUninitialize();
+                    }
+                    QMetaObject::invokeMethod(this, [this, format, error, ready] {
+                        warning.stop();
+                        panel->setEnabled(true);
+                        message(error.isEmpty() ? panel->present(format) : error);
+                        busy = false;
+                        ready();
+                    });
+                });
                 return;
             }
-            busy = true;
             ready();
             panel->setEnabled(false);
             warning.start(10000);
@@ -231,7 +301,9 @@ struct PortableWindow : QWidget
                                 : "Choisissez une sortie, une entrée de la même interface et le mode WASAPI.");
                 });
             });
-        });
+        };
+        connect(devices, &QComboBox::activated, this, inspect);
+        devices->setToolTip("Sélectionnez à nouveau le pilote pour relire ses capacités.");
         connect(button, &QPushButton::clicked, this, &PortableWindow::toggle);
         bar->addStretch();
         bar->addWidget(button);
@@ -239,7 +311,8 @@ struct PortableWindow : QWidget
         state->setWordWrap(true);
         layout->addWidget(state);
         layout->addWidget(timox.status);
-        if (!journal(QString("Pilotes ASIO détectés · %1").arg(devices->count() - 1)))
+        layout->addWidget(log, 1);
+        if (!journal(QString("Pilotes ASIO détectés · %1").arg(devices->count() - 2)))
             message("Journal inaccessible · " + journalPath());
         driver.event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
         if (!driver.event)
@@ -279,6 +352,10 @@ struct PortableWindow : QWidget
         timox.reset();
         thread.quit();
         thread.wait();
+        {
+            QMutexLocker lock(&journalMutex);
+            journalView = {};
+        }
         delete findChild<QWinEventNotifier *>();
         CloseHandle(driver.event);
     }

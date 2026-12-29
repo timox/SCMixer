@@ -84,7 +84,8 @@ inline bool testAsioCapacity()
     auto attempt = [&](int availableIn, int availableOut, bool enough) {
         AsioCapacityProbe asio(availableIn, availableOut);
         driver.asio = &asio;
-        const auto error = driver.openStream(nullptr, 256);
+        AsioFormat actual;
+        const auto error = driver.openStream(nullptr, 256, actual);
         std::fprintf(stderr,
                      "ASIO capacity %d/%d, required %d/%d: init=%d channels=%d rate=%d size=%d "
                      "createBuffers=%d release=%d\n",
