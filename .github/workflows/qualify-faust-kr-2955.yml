@@ -1,0 +1,107 @@
+name: Qualification ponctuelle Control.kr — Faust 2.95.5
+on:
+  push:
+    branches:
+      - codex/faust-2955-control-qualification-20261229
+permissions:
+  contents: read
+
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    container: mirror.gcr.io/library/debian:13
+    timeout-minutes: 55
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      QT_QPA_PLATFORM: offscreen
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+      SCMIXER_SC_PLUGIN_DIR: /usr/lib/SuperCollider/plugins
+      SCMIXER_SC_CLASSLIB: /usr/share/SuperCollider/SCClassLibrary
+    steps:
+      - name: Dépendances Debian et SuperCollider
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake patch python3 pkg-config libsndfile1-dev libmicrohttpd-dev supercollider-language supercollider-server util-linux
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vanderaalle/faustcollision
+          ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
+          path: fc-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: timox/SC-VST
+          ref: bc1a4dfa30bc1822dfb346172d1579d138941b46
+          path: sc-vst
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: grame-cncm/faust
+          ref: ba7873735a7168ae2a7492f3a75312c6cbccd917
+          path: faust-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances des bancs existants
+        shell: bash
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0
+          npm ci --no-audit --no-fund --prefix engine
+      - name: Compiler Faust officiel épinglé (même recette que CI lecteur)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C faust-source submodule update --init libraries
+          make -C faust-source/build cmake BACKENDS=regular.cmake TARGETS=regular.cmake
+          make -C faust-source/build -j2
+      - name: Rejouer les quatre DSP et mesurer le coût, aux mêmes calendriers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCMIXER_ROOT="$GITHUB_WORKSPACE"
+          export SCVST_ROOT="$GITHUB_WORKSPACE/sc-vst"
+          export FC_ROOT="$GITHUB_WORKSPACE/fc-source"
+          export FAUST_INCLUDE="$GITHUB_WORKSPACE/faust-source/architecture"
+          export FAUST_LIB="$GITHUB_WORKSPACE/faust-source/libraries"
+          export PATH="$GITHUB_WORKSPACE/faust-source/build/bin:$PATH"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/kr-runtime"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          mkdir "$RUNNER_TEMP/kr-proof"
+          cp -a qualifications/faust-kr-2955/. "$RUNNER_TEMP/kr-proof/"
+          cd "$RUNNER_TEMP/kr-proof"
+          {
+            git -C "$SCMIXER_ROOT" rev-parse HEAD
+            git -C "$FC_ROOT" rev-parse HEAD
+            git -C "$SCVST_ROOT" rev-parse HEAD
+            git -C "$GITHUB_WORKSPACE/faust-source" rev-parse HEAD
+            git -C "$FAUST_LIB" rev-parse HEAD
+            faust --version
+            sclang -v
+            scsynth -v
+            g++ --version
+            python -c 'import numpy, scipy; print(numpy.__version__, scipy.__version__)'
+            node --version
+            grep -m1 'model name' /proc/cpuinfo
+            taskset -pc $$
+          } | tee toolchain.txt
+          grep -F 'FAUST Version 2.95.5' toolchain.txt
+          grep -F 'scsynth 3.13.0' toolchain.txt
+          grep -F 'sclang 3.13.0' toolchain.txt
+          test -d "$SCMIXER_SC_PLUGIN_DIR"
+          bash run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preuve-faust-2955-control-kr
+          path: |
+            ${{ runner.temp }}/kr-proof/*results.json
+            ${{ runner.temp }}/kr-proof/*-bench.json
+            ${{ runner.temp }}/kr-proof/toolchain.txt
+          if-no-files-found: warn

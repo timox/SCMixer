@@ -1,0 +1,16 @@
+--- a/sc.lib
++++ b/sc.lib
+@@ -292,11 +292,11 @@
+ iphase(inc) = (+(inc) ~ _) : mem;  // sum of increments before this sample, wrapping like int32
+ 
+ // SinOsc. _d: constant/kr frequency (double product); _f: audio-rate frequency (float product).
+-sinosc_d(freq, phase) = lookupi1(iphase(int(dinc(freq, 29))) + int(radtoinc * phase));
++sinosc_d(freq, phase) = lookupi1(iphase(attach(control(int(dinc(freq, 29)), krclk), freq)) + int(radtoinc * phase));
+ sinosc_f(freq, phase) = lookupi1(iphase(int(float(536870912.0 / ma.SR) * freq)) + int(radtoinc * phase));
+ // SinOsc.kr: one step per block of the control-rate phase (SAMPLEDUR = blocksize / SR).
+ sinosc_kr(freq, phase) = lookupi1(kphase + int(radtoinc * phase))
+-with { kphase = (+(int(dinc(freq, 35)) * (ba.time % blocksize == 0)) ~ _) : mem; };
++with { kphase = (+(attach(control(int(dinc(freq, 35)), krclk), freq) * krclk) ~ _) : mem; };
+ 
+ //------------------------------------------------------------------------------
+ // Double-precision phase as a float pair (hi, lo), |lo| <= ulp(hi)/2.

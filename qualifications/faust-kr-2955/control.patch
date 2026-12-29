@@ -1,0 +1,11 @@
+--- a/translator/codegen.py
++++ b/translator/codegen.py
+@@ -260,6 +260,8 @@
+                 control_outputs.add((u.index, k))
+                 if u.cls == "TrigControl":
+                     ctl_wrap[(u.index, k)] = "sc.trigctl({})"
++                elif u.cls == "Control" and u.output_rates[k] == "kr":
++                    ctl_wrap[(u.index, k)] = "sc.a2k({})"
+                 elif u.cls == "LagControl":
+                     lag = u.inputs[k]
+                     if not isinstance(lag, Const):

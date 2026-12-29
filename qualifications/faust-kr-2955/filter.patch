@@ -1,0 +1,36 @@
+--- a/sc.lib
++++ b/sc.lib
+@@ -292,11 +292,11 @@
+ iphase(inc) = (+(inc) ~ _) : mem;  // sum of increments before this sample, wrapping like int32
+ 
+ // SinOsc. _d: constant/kr frequency (double product); _f: audio-rate frequency (float product).
+-sinosc_d(freq, phase) = lookupi1(iphase(int(dinc(freq, 29))) + int(radtoinc * phase));
++sinosc_d(freq, phase) = lookupi1(iphase(attach(control(int(dinc(freq, 29)), krclk), freq)) + int(radtoinc * phase));
+ sinosc_f(freq, phase) = lookupi1(iphase(int(float(536870912.0 / ma.SR) * freq)) + int(radtoinc * phase));
+ // SinOsc.kr: one step per block of the control-rate phase (SAMPLEDUR = blocksize / SR).
+ sinosc_kr(freq, phase) = lookupi1(kphase + int(radtoinc * phase))
+-with { kphase = (+(int(dinc(freq, 35)) * (ba.time % blocksize == 0)) ~ _) : mem; };
++with { kphase = (+(attach(control(int(dinc(freq, 35)), krclk), freq) * krclk) ~ _) : mem; };
+ 
+ //------------------------------------------------------------------------------
+ // Double-precision phase as a float pair (hi, lo), |lo| <= ulp(hi)/2.
+@@ -847,7 +847,7 @@
+ bqd(t) = 1.0 + sqrt2f * t + t * t;
+ bqb1(t) = 2.0 - 2.0 * (sqrt2f * t + 2.0 * t * t) / bqd(t);
+ bqb2(t) = -1.0 + 2.0 * sqrt2f * t / bqd(t);
+-lpfc(f, rps) = t * t / bqd(t), bqb1(t), bqb2(t) with { t = tan(f * rps * 0.5); };
++lpfc(f, rps) = t * t / bqd(t), bqb1(t), bqb2(t) with { t = attach(control(tan(f * rps * 0.5), krclk), f); };
+ hpfc(f, rps) = 1.0 / bqd(t), bqb1(t), bqb2(t) with { t = tan(f * rps * 0.5); };
+ scbiquad(k, a0, b1, b2, x) = (loop ~ (_, _)) : !, !, _
+ with {
+@@ -1077,8 +1077,8 @@
+ 
+ // BRF: C = tan(p bw / 2), a0 = 1 / (1 + C), a1 = -2 cos p a0, b2 = (1 - C) a0;
+ // ay = a1 y1, y0 = in - ay - b2 y2, out = a0 (y0 + y2) + ay.
+-brfc(f, bw) = 1.0 / (1.0 + C), 0.0 - (2.0 - (2.0 * C + 2.0 * s2(p)) / (1.0 + C)), 1.0 - 2.0 * C / (1.0 + C)
+-with { p = f * 2.0 * ma.PI / ma.SR; C = tan(bw * p * 0.5); };
++brfc(f, bw) = 1.0 / (1.0 + C), 0.0 - (2.0 - (2.0 * C + 2.0 * s) / (1.0 + C)), 1.0 - 2.0 * C / (1.0 + C)
++with { p = f * 2.0 * ma.PI / ma.SR; C = attach(attach(control(tan(bw * p * 0.5), krclk), f), bw); s = attach(control(s2(p), krclk), f); };
+ brf(x, f, bw) = iir2(\(xx, y1, y2).(xx - a1 * y1 - b2 * y2 <: _, a0 * (_ + y2) + a1 * y1), x, x)
+ with { a0 = fcoef((brfc(f, bw) : _, !, !)); a1 = fcoef((brfc(f, bw) : !, _, !)); b2 = fcoef((brfc(f, bw) : !, !, _)); };
+ 

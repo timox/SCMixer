@@ -1,0 +1,30 @@
+[
+  {
+    "id": "scvst.direct.coupe-bande",
+    "keys": [
+      "centre=430.40000000000003",
+      "largeur=0.094000002564"
+    ]
+  },
+  {
+    "id": "scvst.direct.filtre-et-niveau",
+    "keys": [
+      "frequence=1052.0",
+      "gain=0.08"
+    ]
+  },
+  {
+    "id": "scvst.direct.panoramique-mobile",
+    "keys": [
+      "largeur=0.08",
+      "vitesseHz=0.286000000644"
+    ]
+  },
+  {
+    "id": "scvst.direct.tremolo",
+    "keys": [
+      "profondeur=0.08",
+      "vitesseHz=1.0520000009200001"
+    ]
+  }
+]
