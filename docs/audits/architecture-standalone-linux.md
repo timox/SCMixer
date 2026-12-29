@@ -1152,3 +1152,65 @@ CompanderD et limiteurs de durées structurelles 10 et 30 ms sur
 les deux sorties, mêmes 37 fichiers `.scsyndef`/`.controls` (156 959
 octets) générés avant/après, bit à bit. Cela couvre la capture des
 constantes par `def.func`, sans rejouer les exports inchangés.
+
+### ARC-boot — preuve de fusion du lot des sorties et bancs à la demande
+
+La PR #358 est fusionnée : `d9676e7690c4b5c76865ab28f418dc4003040169`,
+HEAD `ab0ffb669748d7c3e5333d5dbe9673601ea5fef6`, merge réellement
+checkouté `2d81acca2c8ea7594665b28159ee1f2db7eeedee`. Deux comparaisons
+finales vides, ancêtre HEAD, arbre final/testé identique.
+CI 52518630752/52518630782 : neuf checks applicables réussis, moteur
+Windows 652/5 ignorés/0 échoué dont le refus de l'écrivain réel,
+lecteur Faust Linux, portable (transitions 0), empaquetage et smoke
+Debian/Ubuntu réussis, Qt ignoré par filtre. Revue Codex propre sur le
+HEAD exact, aucun fil ; [preuve](https://github.com/timox/SCMixer/pull/358#issuecomment-8185414489).
+Artefact portable CI 18142624030 digest
+`03be89935ba076aaf14c603371f662d7925f39b86446330da60fa6744643d266`,
+téléchargement et manifeste vérifiés par la CI ; pas d'essai matériel.
+
+Les six SynthDefs de bancs n'ont pas de lecteur au démarrage. Elles
+utilisent désormais les mêmes fabriques et `~mxLoadDefs` que les autres
+étages. Le banc de compression charge uniquement sa source et sa sonde
+ainsi que le compresseur existant. Le banc EQ charge le bruit rose,
+la méthode demandée et le moniteur ; l'autre méthode reste absente.
+Aucun changement des six traitements : sérialisation des six SynthDefs
+avant/après strictement identique (3 561 octets au total).
+SC 3.13 stock, cinq passages alternés, construction et sérialisation
+des définitions de boot : 14 -> 8, 66 677 -> 63 116 octets,
+40/40 identités bit à bit des huit définitions conservées.
+Médianes 242,038 -> 245,530 ms (dispersion 238–250/235–269 ms),
+aucun gain temporel établi ; nombres/octets réellement comptés,
+pas de mesure CPU audio ni de promesse de temps réel.
+
+Le démarrage du banc EQ renvoyait running même sans confirmation
+des vrais nœuds. Pilote local réel sclang (réponses de scsynth
+simulées, pas de serveur audio) : baseline zéro requête de groupe,
+zéro attente de synchronisation, état running et réservations 260 -> 264.
+Candidat : préparation des deux vrais nœuds en pause, confirmation
+du groupe, seulement ensuite création du moniteur en pause à sa
+position existante, confirmation du groupe de sortie puis activation
+des trois nœuds dans un bundle unique. Aucun moniteur actif avant
+confirmation de la chaîne. En cas de processeur absent : une seule
+requête, refus, aucun moniteur créé, état stopped, bus 260 -> 260.
+En cas de moniteur absent : deux requêtes sur les deux groupes,
+refus, bus 260 -> 260. Sélection de méthode existante :
+`~mxInstallStage` remplace `Synth.replace`, garde l'ancien
+processeur si le candidat manque et ne publie pas les nouveaux réglages.
+Le pilote inspecte les messages réels `/s_new` et `/n_run` de
+`Server.makeBundle(false)` ; le cas de remplacement refusé conserve
+l'état et l'objet précédent, la définition non confirmée est retirée.
+Pas de mécanisme de réparation/reprise automatique.
+
+Les tests existants `tests/sc/benches.scd` retirent la définition
+réelle côté scsynth après son chargement (`/d_free` puis `/sync`)
+pour les deux refus distincts, vérifient groupes/bus/définitions et
+état stopped, puis démarrent explicitement le banc normal. Ils
+vérifient également le remplacement refusé, la conservation de
+l'ancien nœud et le retour effectif à la première méthode.
+Compilation syntaxique sclang réussie, cinq tests API du banc verts
+localement ; la qualification scsynth réelle reste à la CI.
+Références : SC 3.13 `Node.sc` (newMsg, runMsg, Synth.replace) et
+`Server.sc` (makeBundle), `Server Command Reference`
+(/d_free, /g_queryTree.reply). Aucun nouveau DSP, catalogue,
+contrat API, traitement Faust ou SDK modifié ; aucune livraison VST3.
+La matrice demeure sur son chemin historique.
