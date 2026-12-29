@@ -1763,6 +1763,49 @@ test('VST3 : LowEnd Boost Extended expose les réglages natifs et refuse un bus 
   assert.deepEqual(op.args, { Boost: 6, Focus: 1.4, Frequency: 80 });
 });
 
+test('Direct natif : les clés du catalogue restent les mêmes dans les contrôles de maquette', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const family = 'scvst.direct.filtre-et-niveau';
+  const effects = [{ id: family, modulation: [{ source: 'lfo', parameter: 'gain', rateHz: 17, depth: 0.08 }] }];
+  const created = await h.call('POST', '/api/presets', { name: 'Direct', template: 'vst3', width: 2, effects });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const url = '/api/models/' + created.body.id;
+  const { status, body: model } = await h.call('GET', url);
+  assert.equal(status, 200);
+  const op = model.portable.lanes[0].ops[0];
+  const key = family + '.modDepth_gain';
+  assert.equal(op.family, family);
+  assert.ok(op.controls.some((c) => c.control === 'modDepth_gain'));
+  const layout = structuredClone(model.proposal);
+  const linked = { kind: 'control', lane: 's0', op: op.id, control: key, render: 'knob' };
+  layout.interface.pages ??= {};
+  layout.interface.pages['0'] = { columns: 8, elements: { '#1': linked } };
+  layout.interface.dsp = { ...layout.interface.dsp, [family]: { order: [key] } };
+  layout.interface.labels = { ...layout.interface.labels, [key]: 'Profondeur gain' };
+  const save = (layout) =>
+    h.call('PUT', url + '/layout', { revision: model.revision, layoutRevision: '', layout, icon: '' });
+  const invalid = structuredClone(layout);
+  invalid.interface.pages['0'].elements['#1'].control = family + '.modDepth_absent';
+  const rejected = await save(invalid);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error.message, /modDepth_absent/);
+  const saved = await save(layout);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const { body: spec } = await h.call('GET', '/api/openapi.json');
+  const controlSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'control',
+  );
+  assert.match(key, new RegExp(controlSpec.properties.control.pattern));
+  const exported = await h.call('POST', url + '/export', {
+    revision: saved.body.revision,
+    layoutRevision: saved.body.layoutRevision,
+  });
+  assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.equal(exported.body.layout.interface.pages['0'].elements['#1'].control, key);
+  assert.deepEqual(exported.body.graph, model.portable);
+});
+
 test('Faust natif : les fiches exposent les plafonds et compensations des sources SC-VST', async (t) => {
   const h = await startHarness();
   t.after(() => h.close());
