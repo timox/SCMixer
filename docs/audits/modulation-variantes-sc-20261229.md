@@ -499,3 +499,245 @@ Données locales sous `direct-rate-proof/` :
 Les résultats individuels contiennent les empreintes des entrées,
 calendriers, classes et fichiers de sortie des tests exécutés. Les
 bancs de preuve ne sont pas ajoutés au moteur.
+
+
+## Automation entre deux ticks SC et coût de SinOsc — 29 décembre, suite #345
+
+**Preuve locale, non intégrée.** Le contrôle dans l'hôte peut changer à
+un offset quelconque, pas seulement au début d'un bloc de 64. La
+correction locale du seul modificateur LFO/enveloppe de #345 ne suffit
+donc pas : à profondeur nulle, elle modifierait le comportement de la
+classe originale lorsque la valeur de base change entre deux ticks.
+Le point de correction candidat est le traducteur commun, pas le wrapper
+VST3 ni une liste d'exceptions dans SCMixer.
+
+### Origines et modification minimale
+
+SCMixer `64e5bfc3ea00f4522bef353f69d84334183606ae`, catalogue
+`1cef36323c86285f76752faa7f03b353d6b937e3`, générateur de modulation
+`2b74c5d162615771f033bca0854c0d6054561f4b`. SC-VST
+`bc1a4dfa30bc1822dfb346172d1579d138941b46` : 28 SynthDefs reconstruites
+à partir des sources et de leur compile.scd ; les **28 programmes Faust
+originaux** régénérés par FaustCollision df1fc95, traduction et liaison
+transport existantes, sont octet pour octet ceux du catalogue. Bibliothèque
+sc.lib d'origine SHA256
+`dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892`.
+
+Après rétablissement de l'environnement local, les outils disponibles
+sont SC 3.13, Faust officiel **2.79.3** (et non 2.95.5), g++14.2
+-O2 -ffp-contract=off, -single -ftz 2, options particulières du
+catalogue conservées (-double pour Coupe-bande et Filtre et niveau,
+FAUST_SIG_NO_NORM pour Pixels). Ce sont des comparaisons nouvelles
+sur offsets, pas un remplacement des qualifications historiques
+ni une validation de la future épingle 2.95.5.
+
+SC 3.14.1, [IOUGens.cpp, Control](https://github.com/supercollider/supercollider/blob/Version-3.14.1/server/plugins/IOUGens.cpp#L273-L294) :
+le contrôle kr prend l'entrée mappée à sa cadence, distincte du
+traitement audio. Candidat local dans translator/codegen.py, au point
+existant ctl_wrap, sans changement de TrigControl/LagControl,
+du descripteur, des sources DSP originales ou des comportements
+des effets natifs Faust non traduits :
+
+```python
+elif u.cls == "Control" and u.output_rates[k] == "kr":
+    ctl_wrap[(u.index, k)] = "sc.a2k({})"
+```
+
+SHA256 codegen.py candidat
+`d8a2f221d68d1fa5412ba40a8dbb5df91774152a888d7850d4839a96b1ded9f6`.
+Le maintien s'applique à la valeur réellement utilisée par le programme
+traduit (base et modulation), non à l'oscillateur ou à l'enveloppe
+eux-mêmes. On ne force pas les contrôles Faust natifs au rythme SC.
+
+### Preuve numérique, calendrier non aligné
+
+1500 blocs64 (96000 trames), 44,1/48/96 kHz, stéréo constante
+0,25/-0,375 jusqu'au bloc 199 inclus puis multisinus. Auxiliaire
+0,8 sin(2*pi*97*t) actif entre les blocs 320 et 999 inclus.
+LFO 17 Hz, enveloppe 10/100 ms, mêmes modificateurs officiels, sources
+et descripteurs. Cibles : drive de Squelch (12,22,4,8 ; profondeur
+10), melange d'Écho court et de l'anneau (0,3/0,5/0,1/0,4 ; profondeur
+0,25), autres contrôles aux valeurs du catalogue. Phase transport
+Squelch mobile 140 BPM sur ticks. Mutations de base aux couples
+(bloc,offset) (180,17), (181,47), (240,63), (241,1), (390,0),
+(390,17), (390,47), (535,31), (620,63), (690,7), (780,47),
+(940,17), (1120,13), (1300,63), valeurs successives cycliques.
+Profondeurs 0,+d,-d,0,+d/2,0 aux trames 0, 250*64+17,
+500*64+47, 850*64+63, 1100*64+1, 1350*64+29. Oracle du modificateur
+Faust réel lu au premier échantillon de chaque tick ; le renderer NRT
+commun applique ces valeurs physiques à l'intérieur du bloc visé.
+Le second oracle est la classe originale pilotée par ce même calendrier
+maintenu, indépendamment de l'écart de traduction SC. Ni nouvelle
+formule d'effet, ni seuil modifié.
+
+| Effet | Scénario | 44,1 kHz avant → candidat | 48 kHz avant → candidat | 96 kHz avant → candidat | Seuil waveform |
+|---|---|---:|---:|---:|---:|
+| Squelch | base | .04092325 → .00197346 | .02703100 → .00193091 | .03045512 → .00159941 | .02 |
+| Squelch | LFO | .07569500 → .00199984 | .05873047 → .00196153 | .03691213 → .00163172 | .02 |
+| Squelch | enveloppe | .05730445 → .00206947 | .04369191 → .00202396 | .03307438 → .00170555 | .02 |
+| Écho court | base | .01538203 → 1.67783e-7 | .01529921 → 1.54410e-7 | .01488117 → 1.76829e-7 | 1e-5 |
+| Écho court | LFO | .01756434 → 2.12563e-7 | .01719535 → 1.97216e-7 | .01575838 → 2.00665e-7 | 1e-5 |
+| Écho court | enveloppe | .01492763 → 1.96071e-7 | .01554085 → 1.93780e-7 | .01447187 → 2.03482e-7 | 1e-5 |
+| Anneau | base | .01710124 → 2.32934e-8 | .01447313 → 2.41087e-8 | .01401033 → 2.44340e-8 | 1e-6 |
+| Anneau | LFO | .01799808 → 1.40781e-7 | .01591942 → 1.41855e-7 | .01804014 → 1.31120e-7 | 1e-6 |
+| Anneau | enveloppe | .01683063 → 1.22635e-7 | .01415133 → 1.29794e-7 | .01444875 → 1.24845e-7 | 1e-6 |
+
+**0/27 → 27/27** face à scsynth. Écart max candidat face à
+l'oracle Faust maintenu : 0 pour les 27 cas ; partitions
+64 vs 17+1+29+17 : 0. À profondeur nulle dès init, candidat
+modulé vs candidat sans modulation = 0 pour les 18 cas distincts.
+Le maintien du seul modificateur de #345 (sans modifier la classe
+sans modulation) donne à profondeur nulle un écart absolu allant
+jusqu'à .402111471 (Squelch), .146484375 (Écho), .143521041
+(Anneau). Sur Écho constant, blocs 150–199, erreur max entrée/sortie
+.146484375 → 2.98023224e-8 aux trois taux. L'original produit
+un changement de gain non voulu même lorsque sec et retardé sont
+égaux.
+
+Contrôle de portée sur les **25 autres effets SC-VST admis** :
+75 cas (25 x 3 taux), même durée et calendrier non aligné, tous
+les paramètres utilisateur de chaque DSP changés simultanément
+(valeur canonique initiale ±8% puis ±16% de l'étendue, dans le
+domaine du descripteur ; phases transport sur ticks). Cette
+comparaison est face à la classe Faust originale pilotée
+uniquement aux ticks, **pas** une nouvelle comparaison SC.
+27/75 sorties originales non identiques (9 effets, écart absolu
+jusqu'à .941759825) ; le candidat donne 72/75 sorties bit-identiques.
+Seul Hangar conserve un écart absolu jusqu'à 1.359731e-6 (score
+waveform max 4.97768e-7). 75/75 partitions exactes.
+107 paramètres SC-VST dans les 28 programmes ; les deux LowEnd
+Faust natifs (11 paramètres) ne sont pas modifiés. Ce contrôle
+ne constitue pas une qualification exhaustive de la modulation
+simultanée ni de tous les anciens SynthDefs hors catalogue.
+
+### Cause de la régression CPU et deuxième candidat
+
+Outil Faust officiel measure_dsp_real<float> (2.79.3, BENCH_SAMPLE_RATE
+adapté de 44100 à 48000), blocs64, 50000 blocs de chauffe et
+50000 mesurés, g++14.2 -O3 -ffp-contract=off, Xeon Platinum 8573C
+cœur logique 2, trois passages alternés par version/cas, contrôles
+fixes puis aléatoires de l'outil. Statistique : moyenne des 50
+cycles les plus rapides de getStats, médiane des trois mesures
+de débit ; ce n'est pas le p50 d'un callback. Pas de priorité RT.
+
+Premier candidat (holding Control.kr), variations de débit en %,
+par rapport à l'original :
+
+| Effet | Base fixe / aléatoire | LFO fixe / aléatoire | Enveloppe fixe / aléatoire |
+|---|---:|---:|---:|
+| Squelch | -12.72 / -10.25 | +2.19 / -3.87 | -6.71 / -7.69 |
+| Écho court | -3.86 / -4.22 | +2.16 / +1.13 | -1.43 / +0.04 |
+| Anneau | -83.20 / -83.20 | -81.00 / -81.11 | -78.82 / -79.77 |
+
+**Refus en l'état.** Le SinOsc traduit de fréquence kr
+(`sinosc_d`, mapping.toml et sc.lib L295) calcule l'incrément
+de phase entier exact par `dinc(freq,29)` (division longue,
+log/pow). Au lieu du préambule de compute, le maintien fait
+recalculer cette expression coûteuse pour chaque échantillon.
+On réutilise la même fonction et la même récurrence de phase.
+
+Placer seulement `control(int(dinc(freq, 29)), krclk)` dans la
+fonction existante est insuffisant. Les 24 comparaisons sur
+melange (sorties, neutralité et partitions) restent identiques,
+mais le C++ effectivement généré montre que le LFO ou le follower
+en amont de cette expression peut lui-même se retrouver dans la
+condition de tick. Contre-épreuve sur la **fréquence porteuse** :
+nouveau calendrier réel 220 Hz initial puis 440/80/500/700/400/
+250/560/40/630/330/55/830/120/400 Hz aux mêmes offsets, melange
+0,3 ; profondeurs de modulation 0/+100/-100/0/+200/0 Hz.
+Neuf cas SC NRT aux trois taux : original **0/9** (pire .45079694),
+premier candidat correct **9/9** (scores waveform 0), version
+`control` seule **3/9**. Les six cas de modulation active
+échouent (scores .29195–.39132, seuil 1e-6, écart absolu max
+.1846675). Un découpage identique ne suffit donc pas à valider
+l'horloge du modulateur.
+
+Candidat corrigé, à partir de la primitive officielle
+[attach](https://faustdoc.grame.fr/manual/syntax/#attach-primitive)
+qui préserve l'évaluation du deuxième signal sans le substituer
+au premier. Uniquement dans sinosc_d (fréquence kr/constante),
+aucune seconde implémentation du calcul de phase :
+
+```faust
+sinosc_d(freq, phase) = lookupi1(iphase(
+    attach(control(int(dinc(freq, 29)), krclk), freq)
+) + int(radtoinc * phase));
+```
+
+SHA256 sc.lib candidat
+`63214b2121a8192e21e9bb06dbabbb5c173d00f1883b745d56a43a28c7a68dc2`.
+Vérification du C++ généré : l'état du modulateur avance à
+chaque échantillon, seule l'expression dinc est conditionnée au
+tick, le signal amont est partagé, pas de deuxième oscillateur.
+**33/33** sorties de la version coûteuse bit-identiques
+(24 comparaisons melange et neuf essais fréquence) ;
+neuf comparaisons supplémentaires de partitions fréquence
+exactes. Les neuf scores SC fréquence restent 0 avec le même
+comparateur. Des 28 sources actuelles, seul l'anneau appelle
+sinosc_d ; la table de correspondance et les autres SinOsc
+restent intactes. Cela ne qualifie pas les usages amont hors
+catalogue.
+
+Nouveau banc coût ISO 48k64 sur le même runner, mêmes paramètres
+dans chaque couple : melange 0,3, profondeur +/- selon le
+mode, réglages fixes du banc 0,25 ou fréquence 220 Hz et profondeur
+100 Hz. Médianes des débits (MB/s selon l'outil), original /
+premier candidat / avec attach ; tiret = pas de mesure originale
+sur cette nouvelle cible fréquence :
+
+| Cas | Fixe | Aléatoire | Variation attach vs original fixe / aléatoire |
+|---|---:|---:|---:|
+| Base | 1369.63 / 232.31 / 1131.58 | 1348.25 / 224.71 / 1133.30 | -17.38% / -15.94% |
+| LFO melange | 1174.79 / 223.01 / 1086.18 | 1149.54 / 217.09 / 1081.46 | -7.54% / -5.92% |
+| Enveloppe melange | 1314.49 / 279.21 / 1254.02 | 1358.38 / 270.55 / 1229.84 | -4.60% / -9.46% |
+| LFO fréquence | — / 209.47 / 1084.60 | — / 221.89 / 1105.95 | — |
+| Enveloppe fréquence | — / 250.00 / 1212.85 | — / 278.99 / 1234.73 | — |
+
+Gain du candidat corrigé face au premier candidat de +342,57 à
++417,77% dans cette série, mais **coût encore supérieur à l'original**.
+Taille de la classe base 1072 → 1080 → 1904 octets (sizeof,
+hors autres ressources), LFO 1104 → 1112 → 1936 et enveloppe
+1096 → 1104 → 1928. Aucun gain global, coût callback, seuil
+temps réel ou profil de fabrication déclaré. Le coût des
+25 autres DSP n'a pas été mesuré.
+
+### Suite, preuves et limites
+
+Le maintien générique Control.kr et cette évolution de SinOsc
+doivent être qualifiés dans le traducteur commun sur la version
+Faust effective 2.95.5 et ses cas officiels avant toute
+admission, épingle ou modification de modèle. Préserver
+identités historiques et valeurs normalisées : la cadence
+change effectivement le comportement sur les offsets hôte.
+Ne pas ajouter une logique équivalente dans Graph, le SDK
+ou un catalogue parallèle. Pas d'écriture sur les branches
+d'autres agents ; les modifications de ce rapport ne
+chevauchent pas #332.
+
+Données locales `control-kr-proof/` : scripts qualify.py,
+rest.py, ringfreq.py, ringattach.py, bench.py, bench_attached.py,
+génération à partir du programme original (generate.py/mod.mjs)
+et références NRT du renderer commun. Une collision de nom de
+fichier de banc entre fréquence et melange a été corrigée :
+trois rendus originaux melange restaurés à partir des entrées
+et calendriers originaux, trois rendus candidats restaurés
+depuis leurs sorties de partition bit-identiques ; SHA vérifiés
+contre les résultats déjà enregistrés. Les sorties fréquence
+sont désormais conservées séparément. Ni score ni seuil modifié.
+Empreintes des résultats individuels :
+
+| Fichier | SHA256 |
+|---|---|
+| results.json | `f765d51e806ae987e88d3b8f14daf6d904aaf6c51208fbdd36144f95cc8537f6` |
+| rest-results.json | `de9d2963672c4425a882d68ca8bdd7bead983c2330d2b7580d7abd7f65a7c492` |
+| bench.json | `bcd367e003cc47b2304278bed79b4e457ef0ebfa60c9162b3ab2a1df8cedce1a` |
+| clocked-results.json | `89150df57e620fefde426fc42468822ec0440c9fe85fe4ea66bb0cfe2ad68ec9` |
+| freq-results.json | `4b41b3bbb5b6857c959a029655dc88eb9899ef2c9b09595da39ed39a39cebb11` |
+| attached-results.json | `566eb7536b7b6806e3c985df5bcab05808c3e174d5d12d79c08fad8d7809ae6a` |
+| attached-partitions.json | `16a066a4e8e2f7cd0d127f06f5bcc23585197e3fc9f80aceecfa0db4309b4f19` |
+| attached-bench.json | `0ff333d710112f4bebc7fdffe6798f4d6a7f3b26ed4b25f75564402c267dc898` |
+
+Suite amont complète, régression 2.95.5, SDK/VST3, Renoise et
+callback matériel non exécutés. Aucun changement de source
+canonique, de règle d'admission, de catalogue, de seuil ou
+d'épingle ; aucune fabrication ou livraison VST3.
