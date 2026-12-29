@@ -155,6 +155,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ steps.package.outputs.artifact-id }}
+          merge-multiple: true
           path: verified-zip
       - name: Vérifier les ressources et le manifeste de l’artefact Windows
         working-directory: verified-zip
