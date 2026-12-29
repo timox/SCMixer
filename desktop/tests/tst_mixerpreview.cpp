@@ -704,6 +704,44 @@ private slots:
         QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 1, "eqLowFreq"))->load(), 340.f);
     }
 
+    void insertedOutputEqualizerHasIndependentStepBypass()
+    {
+        auto graph = portableGraph();
+        const int master = 4;
+        auto lane = graph["lanes"].toArray().at(master).toObject();
+        auto first = lane["ops"].toArray().at(opOf(graph, master, "output.eq")).toObject();
+        first["id"] = "eq-first";
+        first["inserted"] = true;
+        first["bypass"] = true;
+        auto second = first;
+        second["id"] = "eq-second";
+        lane["id"] = "transit";
+        lane["kind"] = "bus";
+        lane.remove("outputId");
+        lane.remove("inputs");
+        lane["destinations"] = QJsonArray{};
+        lane["ops"] = QJsonArray{first, second};
+        graph["lanes"] = QJsonArray{lane};
+        Bench bench(graph);
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const auto bypass = Mixer::valueKey("transit", 0, "@bypass");
+        const auto other = Mixer::valueKey("transit", 1, "@bypass");
+        const auto eqBypass = Mixer::valueKey("transit", 0, "eqBypass");
+        const float initialEq = bench.store.bind(eqBypass)->load();
+        auto *toggle = control<Mixer::Switch>(&mixer, 0, bypass);
+        QVERIFY(toggle);
+        QCOMPARE(bench.store.bind(bypass)->load(), 1.f);
+        toggle->click();
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(bench.store.bind(other)->load(), 1.f);
+        QCOMPARE(bench.store.bind(eqBypass)->load(), initialEq);
+        mixer.equalizer(0)->apply({{"bypass", initialEq == 0}});
+        QCOMPARE(bench.store.bind(bypass)->load(), 0.f);
+        QCOMPARE(bench.store.bind(other)->load(), 1.f);
+        QCOMPARE(bench.store.bind(eqBypass)->load(), initialEq == 0 ? 1.f : 0.f);
+    }
+
     void outputEqualizerFollowsScmixer()
     {
         auto graph = portableGraph();

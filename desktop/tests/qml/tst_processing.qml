@@ -253,6 +253,20 @@ Rectangle {
                 const first = laneView()
                 compare(first.modelId,"preset-7")
                 compare(targets.lastModel,"preset-7")
+                const libraryOffer = {type:"effect",stage:"lp",label:"Passe-bas",selection:"gfx.lpf",after:[null]}
+                targets.laneData[1].library = [libraryOffer]
+                const variantRead = targets.laneReads
+                fakeApi.eventReceived("dspVariants.changed",{id:"source.lp",variantId:"mine",category:"Filters",label:"Mon filtre"})
+                tryCompare(targets,"laneReads",variantRead+1)
+                compare(first.lanes[1].library.length,1)
+                compare(first.lanes[1].library[0].selection,"gfx.lpf")
+                compare(targets.lastModel,"preset-7")
+                // Even with a processing offer in the canonical list, do not add an excluded user variant.
+                targets.laneData[1].library = [{type:"processing",stage:"hp",label:"Passe-haut",after:[null]}]
+                fakeApi.eventReceived("dspVariants.changed",{id:"source.hp",variantId:"mine",category:"Filters",label:"Mon filtre"})
+                tryCompare(targets,"laneReads",variantRead+2)
+                compare(first.lanes[1].library.length,1)
+                verify(!first.lanes[1].library[0].variantId)
                 verify(first.editable)
                 verify(!first.running)
                 const before = targets.singleReads

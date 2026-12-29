@@ -2799,8 +2799,9 @@ private:
                 into->addWidget(text(tr("Garde la valeur ci-dessous, sans commande. Il figure dans la Notice.")));
                 return valueProperties(into, key);
             }
-            into->addWidget(text(tr("Une commande apparaît dans le portable. Figez le réglage pour lui en donner une "
-                                     "valeur constante.")));
+            const auto instruction = tr("Une commande apparaît dans le portable. "
+                                        "Figez le réglage pour lui en donner une valeur constante.");
+            into->addWidget(text(instruction));
         }
         into->addWidget(text(tr("Valeur du modèle · %1").arg(surface_->savedText(key)), false));
         into->addWidget(text(tr("Nom affiché")));

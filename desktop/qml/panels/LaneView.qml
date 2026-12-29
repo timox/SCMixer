@@ -97,6 +97,12 @@ ColumnLayout {
     }
     function updateOffer(data) {
         if (!data?.variantId || (!data.removed && !data.label)) return
+        // Model offers are target-specific. Ask the same scoped catalogue that supplied
+        // the initial library; a variant notification alone cannot certify VST3 admission.
+        if (circuitMode) {
+            refresh();
+            return;
+        }
         const [scope,stage] = data.id.split(".")
         let changed = false
         const next = lanes.map(lane => {
