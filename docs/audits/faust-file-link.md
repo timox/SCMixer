@@ -1,5 +1,19 @@
 # Lecteur Link Audio — composant commun et intégration Studio
 
+## Corrections de revue du 30 décembre 2026
+
+Le test de paquet conserve le gel déclaré par le modèle : une grille gelée
+vérifie Apply désactivé ; une grille éditable exerce les changements et le reçu
+indique explicitement si ce parcours a été exécuté. Aucun dégel implicite.
+
+Après une application graphique effective, FaustFiles::consume réutilise
+Surface::valuesEdited et FaustControls::edited pour notifier les contrôleurs
+MIDI/OSC des seuls paramètres modifiés, en plus du rafraîchissement local.
+Le test du paquet observe ce callback et vérifie aussi son absence pour une
+application inchangée. Référence locale : MixerSurface::notifyEdited et
+FaustControls::edited, main@9ef67c30d7efee0b2c8e5cdfc3f2681f72a6d34e.
+La qualification du paquet doit encore être acquise sur cette correction.
+
 ## Corrections de revue du 29 décembre 2026
 
 Les quatre cas suivants partagent l'état réel du lecteur. `observeGridControls`

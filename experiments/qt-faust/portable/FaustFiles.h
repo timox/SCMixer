@@ -291,8 +291,12 @@ public:
                 auto *linked=static_cast<LinkPlayer*>(one->widget);
                 if(!refusal && done->gridChanged) {
                     showGrid(*one);
+                    QStringList keys;
+                    if(done->gridBpmBefore!=float(done->gridBpm))keys.append(QString::fromUtf8(graph::valueKeys[done->gridTempo]));
+                    if(done->gridOriginBefore!=float(done->seconds))keys.append(QString::fromUtf8(graph::valueKeys[done->gridOrigin]));
                     for(const auto &binding:surface.controlBindings())
-                        if(binding.key==QString::fromUtf8(graph::valueKeys[done->gridTempo]) || binding.key==QString::fromUtf8(graph::valueKeys[done->gridOrigin]))binding.refresh();
+                        if(keys.contains(binding.key))binding.refresh();
+                    if(surface.valuesEdited)surface.valuesEdited(keys);
                     save();
                 }
                 linked->beatGrid->result(refusal ? QString::fromUtf8(refusal) : (done->gridChanged ? QStringLiteral("Grille appliquée aux paramètres du lecteur.") : QStringLiteral("Grille inchangée : lecture conservée.")));

@@ -575,7 +575,16 @@ static bool testLinkFile(Window &w, Audio &audio)
         if(apply->isEnabled() || origin->value()!=.5)return false;
         player->editing();
         if(tempo->value()!=128 || !apply->isEnabled())return false;
+        QStringList observed;
+        const auto controlsEdited=w.surface->valuesEdited;
+        const auto restoreObserver=qScopeGuard([&]{w.surface->valuesEdited=controlsEdited;});
+        w.surface->valuesEdited=[&](const QStringList &keys){observed.append(keys);if(controlsEdited)controlsEdited(keys);};
         player->beatGrid->requested(128.125,.125);render();
+        const auto originKey=bpmKey.left(bpmKey.lastIndexOf(':')+1)+"gridOffset";
+        if(observed!=QStringList{bpmKey,originKey})return false;
+        observed.clear();
+        player->beatGrid->requested(128.125,.125);render();
+        if(!observed.isEmpty())return false;
         int refreshed=0;
         for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget)) {
             if(knob->property("portableFamily")!="fileLink")continue;
