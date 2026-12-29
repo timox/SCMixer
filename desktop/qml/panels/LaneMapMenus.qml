@@ -415,7 +415,7 @@ Item {
         readonly property string target: menus.portal?.kind === "send" ? menus.portal.target : menus.portal?.kind === "arrival" ? menus.portal.lane : ""
         LaneMapMenuTitle {
             text: menus.portal?.kind === "send" ? qsTr("Envoi vers %1").arg(menus.portal.name)
-                : menus.portal?.kind === "arrival" ? qsTr("Arrivée de %1").arg(menus.portal.name) : qsTr("Sorties physiques")
+                : menus.portal?.kind === "arrival" ? qsTr("Arrivée de %1").arg(menus.portal.name) : menus.portal?.kind === "disconnected" ? qsTr("Non raccordé") : qsTr("Sorties physiques")
         }
         LibraryAction { ownerId: menus.view.rowOf(menus.portalLane)?.owner?.id || "" }
         MeasureAction { point: menus.lastPoint(menus.view.rowOf(menus.portalLane)?.owner) }
@@ -578,9 +578,9 @@ Item {
             onTriggered: menus.view.compactCards = !menus.view.compactCards
         }
         LaneMapMenuItem {
-            text: qsTr("Ranger automatiquement")
-            enabled: !!menus.view.currentLane
-            onTriggered: menus.canvas.arrange(menus.view.currentLane)
+            text: qsTr("Ranger toute la carte")
+            enabled: menus.view.listedLanes.length > 0
+            onTriggered: menus.canvas.arrangeAll()
         }
         MenuSeparator {}
         LaneMapMenuItem {

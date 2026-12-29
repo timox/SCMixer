@@ -14,11 +14,11 @@ Item {
     required property var view
     property real zoom: 1
     readonly property alias menus: menus
-    // « Ranger automatiquement » : rangement par blocs, une rangée par bande (LaneMap.arrangeLayout).
-    function arrange(laneId) {
-        const m = LaneMap.laneMap(view.lanes, laneId, view.mapOptions(laneId))
-        if (!m) return
-        view.arrangePlacements(laneId, LaneMap.arrangeLayout(m, metrics))
+    // Revenir au placement calculé, sans figer les positions courantes.
+    function arrange(laneId) { view.resetPlacements(laneId) }
+    function arrangeAll() {
+        view.arrangeAll()
+        fit()
     }
     readonly property var metrics: ({
         nodeWidth: Theme.laneCardWidth, nodeHeight: Theme.laneCardHeight, nodeHeaderHeight: Theme.laneMapNodeHeaderHeight,
@@ -37,10 +37,12 @@ Item {
     readonly property var sizes: laneIds.map(id => {
         const m = LaneMap.laneMap(view.lanes, id, view.mapOptions(id))
         const l = m ? LaneMap.mapLayout(m, metrics, view.placementsFor(id)) : {width: 0, height: 0}
-        return {w: l.width + 2 * Theme.laneMapGroupPadding,
-                h: l.height + Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding}
+        const saved = liveSizes[id] || view.sessionFrames[id] || {}
+        return {w: Math.max(l.width + 2 * Theme.laneMapGroupPadding, saved.w || 0),
+                h: Math.max(l.height + Theme.laneMapGroupHeaderHeight + 2 * Theme.laneMapGroupPadding, saved.h || 0)}
     })
     property var liveFrames: ({})
+    property var liveSizes: ({})
     readonly property var layoutFrames: LaneMap.sessionLayout(view.listedLanes, sizes, Theme.laneMapSideGap, view.sessionFrames, Theme.laneMapTrackSpacing)
     readonly property var frames: Object.assign({}, layoutFrames, liveFrames)
     readonly property real worldWidth: laneIds.reduce((w, id, i) => Math.max(w, (frames[id]?.x ?? 0) + (sizes[i]?.w ?? 0)), 0)
@@ -155,6 +157,16 @@ Item {
         liveFrames = next
         frameOrigin = origins
     }
+    function stretchFrame(id, size) {
+        automatic = false
+        liveSizes = Object.assign({}, liveSizes, {[id]: size})
+    }
+    function releaseSize(id) {
+        if (liveSizes[id]) view.resizeFrame(id, liveSizes[id])
+        const next = Object.assign({}, liveSizes)
+        delete next[id]
+        liveSizes = next
+    }
     // ---- En-tête de la carte : nom, compte, M / S, étapes cachées, détail, zoom ------------------------
     Rectangle {
         id: header
@@ -267,6 +279,12 @@ Item {
                 Accessible.name: qsTr("Agrandir la carte")
                 enabled: map.zoom < Theme.graphZoomMax
                 onClicked: map.zoomAt(map.zoom * 1.2)
+            }
+            ActionButton {
+                objectName: "lane-map-arrange-all"
+                text: qsTr("Ranger")
+                Accessible.name: qsTr("Ranger toute la carte")
+                onClicked: map.arrangeAll()
             }
             ActionButton {
                 objectName: "lane-map-fit"

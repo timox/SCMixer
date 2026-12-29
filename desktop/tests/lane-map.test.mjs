@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../qml/panels/LaneMap.js', import.meta.url), 'utf8');
 const exported = ['hiddenKey', 'isHidden', 'isFixed', 'nodeKind', 'rootId', 'mergeLane', 'removeLane', 'relatedLanes', 'targetsChanged', 'keepReread',
     'describeGroup', 'blockLayout', 'route', 'fitZoom', 'laneMap', 'mapLayout', 'mapLinks', 'insertionChoices', 'insertionLinks',
-    'stepCounts', 'sessionLayout', 'sessionLinks', 'sessionOrder', 'isIo', 'isAbsent', 'linkSides', 'snapPort', 'arrangeLayout'];
+    'stepCounts', 'sessionLayout', 'sessionLinks', 'sessionOrder', 'isIo', 'isAbsent', 'linkSides', 'snapPort'];
 const Map_ = new Function(source.replace(/^\.pragma library\s*/, '') + '\nreturn {' + exported.join(',') + '}')();
 
 const metrics = {nodeWidth: 200, nodeHeight: 132, nodeHeaderHeight: 34, pillWidth: 112, pillHeight: 24, outputWidth: 168,
@@ -126,8 +126,7 @@ test('points d’attache selon la position des blocs ; rangement automatique sur
     assert.equal(link.to.side, 'top');
     assert.equal(link.to.y, below.positions['k-eq'].y);
     // « Ranger automatiquement » : la disposition par défaut, la chaîne sur une seule rangée, liens droits.
-    const placed = Map_.arrangeLayout(map, metrics);
-    const arranged = Map_.mapLayout(map, metrics, placed);
+    const arranged = Map_.mapLayout(map, metrics, {});
     for (const id in layout.positions) assert.deepEqual([arranged.positions[id].x, arranged.positions[id].y], [layout.positions[id].x, layout.positions[id].y], id);
     const chain = map.nodes.filter((n) => !Map_.isIo(n)).map((n) => arranged.positions[n.id].y);
     assert.equal(new Set(chain).size, 1);
@@ -169,8 +168,7 @@ test('rangement automatique : bandes parallèles entre répartiteur et somme, au
     const s = split('m', 3, {'m-b1': [step('lo'), step('lo2')], 'm-b2': [step('mid')]});
     const lanes = [master([step('m-eq'), ...s.steps, step('m-vol')]), ...s.lanes];
     const map = Map_.laneMap(lanes, 'master', defaults);
-    const placed = Map_.arrangeLayout(map, metrics);
-    const layout = Map_.mapLayout(map, metrics, placed);
+    const layout = Map_.mapLayout(map, metrics, {});
     const p = layout.positions;
     const sum = map.nodes.find((n) => n.kind === 'sum').id;
     assert.equal(p[sum].y, p['m-split'].y, 'barres alignées');
@@ -524,7 +522,7 @@ test('routage : les envois restent groupés après déplacement, rangement et ch
     assert.equal(block.routing.x, 730);
     assert.equal(block.routing.y, 120);
     const saved = {'#routing': {x: 930, y: 80}};
-    for (const placement of [old, saved, Map_.arrangeLayout(map, metrics)]) {
+    for (const placement of [old, saved, {}]) {
         const {routing, positions, height} = Map_.mapLayout(map, metrics, placement);
         const first = positions['a#to#master'], second = positions['a#to#cue'];
         assert.equal(first.x, routing.x);
@@ -538,4 +536,35 @@ test('routage : les envois restent groupés après déplacement, rangement et ch
     assert.equal(remaining.routing.x, 930);
     assert.equal(remaining.routing.y, 80);
     assert.equal(Map_.mapLayout(Map_.laneMap(lanes, 'master', defaults), metrics).routing, null);
+});
+
+test('transit isolé et cadres agrandis : aucun faux port physique ni recouvrement du placement automatique', () => {
+    const source = source_('a', [step('a-in')], {destinations: []});
+    const bus = {id: 'bus', kind: 'bus', name: 'Isolé', steps: [], destinations: []};
+    const roots = [source, bus, master()];
+    for (const lane of [source, bus]) {
+        const map = Map_.laneMap(roots, lane.id, defaults);
+        assert.equal(map.outputs.length, 1);
+        assert.equal(map.outputs[0].kind, 'disconnected');
+        assert.equal(map.outputs[0].destinations.length, 0);
+        const layout = Map_.mapLayout(map, metrics, {});
+        assert.ok(layout.positions[lane.id + '#disconnected']);
+        assert.ok(Map_.mapLinks(map, layout, metrics).length > 0);
+    }
+    assert.equal(Map_.sessionOrder(roots).master.column, 1, 'un transit isolé ne repousse pas toute la chaîne');
+    const sizes = [{w: 100, h: 60}, {w: 300, h: 240}, {w: 100, h: 100}];
+    const saved = {bus: {x: 0, y: 0, w: 300, h: 240}};
+    const layout = Map_.sessionLayout(roots, sizes, 10, saved);
+    assert.deepEqual(layout.bus, {x: 0, y: 0});
+    assert.ok(layout.a.y >= 250);
+    const auto = Map_.sessionLayout(roots, sizes, 10, {bus: {w: 300, h: 240}});
+    assert.ok(Number.isFinite(auto.bus.x) && Number.isFinite(auto.bus.y));
+    for (const positions of [layout, auto]) {
+        const boxes = roots.map((l, i) => ({...positions[l.id], ...sizes[i]}));
+        for (let i = 0; i < boxes.length; i++)
+            for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i], b = boxes[j];
+                assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+            }
+    }
 });

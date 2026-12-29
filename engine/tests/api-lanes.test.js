@@ -357,7 +357,7 @@ test('destination physique par couloir, annulation et refus sans publication', a
     maxBandLevelDb: 12,
     bandLevelStepDb: 0.5,
     minCutHz: 20,
-    minDestinations: 1,
+    minDestinations: 0,
     sumRequired: true,
     cyclesAllowed: false,
   });
@@ -514,6 +514,48 @@ test('bus multicanaux, matrice explicite et cycle refusé avant mutation', async
   assert.deepEqual(recalled.body.lane.destinations, removed.body.lane.destinations);
   assert.equal((await h.call('DELETE', '/api/lanes/' + b.id + '?revision=' + recalled.body.lane.revision)).status, 200);
   assert.equal((await h.call('DELETE', route(a.id))).status, 200);
+});
+
+test('une source et un transit peuvent être isolés, reconnectés et persistés sans créer de boucle', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const create = (name, destinations) => h.call('POST', '/api/lanes', { name, width: 2, destinations });
+  const put = (id, rows) => h.call('PUT', '/api/lanes/' + id + '/destinations', rows);
+  const send = (laneId) => ({
+    kind: 'lane',
+    laneId,
+    levelDb: 0,
+    mute: false,
+    channelMap: [
+      { from: 1, to: 1 },
+      { from: 2, to: 2 },
+    ],
+  });
+  const a = await create('A', []);
+  assert.equal(a.status, 201, JSON.stringify(a.body));
+  const b = await create('B', [send(a.body.id)]);
+  assert.equal(b.status, 201);
+  assert.equal((await put(a.body.id, [send(b.body.id)])).body.error.code, 'CYCLE');
+  const detached = await put(b.body.id, []);
+  assert.equal(detached.status, 200);
+  assert.deepEqual(detached.body.lane.destinations, []);
+  assert.deepEqual(detached.body.inverse, [send(a.body.id)]);
+  assert.equal((await put(a.body.id, [send(b.body.id)])).status, 200);
+  assert.equal((await put(b.body.id, detached.body.inverse)).body.error.code, 'CYCLE');
+  assert.equal((await put(a.body.id, [])).status, 200);
+  assert.equal((await put(b.body.id, detached.body.inverse)).status, 200);
+  assert.equal((await h.call('POST', '/api/sources', { name: 'Source', firstChannel: 1, width: 2 })).status, 201);
+  const source = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  assert.equal((await put(source.id, [send(b.body.id)])).status, 200);
+  const unplugged = await put(source.id, []);
+  assert.equal(unplugged.status, 200);
+  assert.deepEqual(unplugged.body.lane.destinations, []);
+  assert.match(h.langs.at(-1).commands().join('\n'), /~mxApplyMatrix/);
+  await h.engine.restart();
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + source.id)).body.destinations, []);
+  assert.deepEqual((await h.call('GET', '/api/lanes/' + a.body.id)).body.destinations, []);
+  assert.equal((await put(source.id, unplugged.body.inverse)).status, 200);
+  assert.equal((await put('lane-master', [])).body.error.code, 'NO_DESTINATION');
 });
 
 test('sortie : déplacer un traitement natif en tête puis annuler', async (t) => {
