@@ -112,6 +112,8 @@ test("presets : création, liste, application qui restaure exactement l'instanta
   assert.match(code, new RegExp(`~mxRemoveSource\\.\\("${c.id}"\\)`));
   assert.match(code, new RegExp(`~mxReplaceSource\\.\\("${b.id}"`));
   assert.match(code, new RegExp(`~mxAddSource\\.\\("${a.id}"`));
+  assert.equal((code.match(/masterSend: 1, cueOverride: 0/g) ?? []).length, 2);
+  assert.doesNotMatch(code, /~mxSetLaneSends/);
   assert.ok(code.indexOf('~mxRemoveSource') < code.indexOf('~mxAddSource'), 'retrait avant ajout');
   assert.match(code, /~mxOutputApply\.\(\\cue, \[\(op: \\ensure, key: \\infraHpf, /);
 

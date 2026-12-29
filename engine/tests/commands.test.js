@@ -19,7 +19,7 @@ import {
   setSourcePresence,
   OPTIONAL_SOURCE_STAGES,
 } from '../src/session/session-model.js';
-import { defaultSourceProcessing, defaultOutput } from '../src/contract/schemas.js';
+import { defaultSourceProcessing } from '../src/contract/schemas.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
 import { ANALYZER_BANDS_HZ } from '../src/contract/analyzer.js';
 
@@ -31,6 +31,7 @@ const withStages = (session) =>
   );
 const fullSource = () => withStages(addSourceTo(emptySession(), { name: 'A', firstChannel: 1, width: 2 }).session);
 
+const sourceSession = () => addSourceTo(emptySession(), { name: 'Secret', firstChannel: 1, width: 2 }).session;
 const source = (id, name) => ({ id, name, firstChannel: 1, width: 2, processing: defaultSourceProcessing() });
 
 test('identifiants, sorties et étages invalides lèvent', () => {
@@ -115,7 +116,7 @@ test('remove et reset moog', () => {
 });
 
 test('addSourceCode imbrique le traitement complet sans le nom', () => {
-  const code = addSourceCode(source('src-1', 'Secret'), 4);
+  const code = addSourceCode(source('src-1', 'Secret'), 4, sourceSession());
   assert.match(code, /^~mxAddSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
   // La présence de chaque étage facultatif accompagne ses contrôles : une source neuve n'en a aucun.
   assert.match(code, /bandCompressor: \(inserted: 0, low: \(lowThresholdDb: -20/);
@@ -133,19 +134,17 @@ test('addSourceCode imbrique le traitement complet sans le nom', () => {
       { first: 5, width: 1 },
     ],
   };
-  assert.match(addSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
-  assert.match(replaceSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
-  assert.throws(() => addSourceCode(source('src-1', 'x'), 1.5));
+  assert.match(addSourceCode(mixed, 4, sourceSession()), /, \[0, -1, 1, 0\]\)$/);
+  assert.match(replaceSourceCode(mixed, 4, sourceSession()), /, \[0, -1, 1, 0\]\)$/);
+  assert.throws(() => addSourceCode(source('src-1', 'x'), 1.5, sourceSession()));
 });
 
 test('applySessionCode : sources puis paires de sortie, sans noms', () => {
-  const session = {
-    version: 3,
-    nextSourceSeq: 3,
-    sources: [source('src-1', 'Alpha'), source('src-2', 'Beta')],
-    outputs: { master: defaultOutput(), cue: defaultOutput() },
-    outputChannels: { master: 1, cue: 3 },
-  };
+  const session = addSourceTo(addSourceTo(emptySession(), { name: 'Alpha', firstChannel: 1, width: 2 }).session, {
+    name: 'Beta',
+    firstChannel: 3,
+    width: 2,
+  }).session;
   const code = applySessionCode(
     session,
     new Map([
@@ -161,7 +160,7 @@ test('applySessionCode : sources puis paires de sortie, sans noms', () => {
 });
 
 test('replaceSourceCode : un seul appel ~mxReplaceSource avec le traitement complet', () => {
-  const code = replaceSourceCode(source('src-1', 'Secret'), 4);
+  const code = replaceSourceCode(source('src-1', 'Secret'), 4, sourceSession());
   assert.match(code, /^~mxReplaceSource\.\("src-1", 4, \[1, 2\], 2, \(mix: \(/);
   assert.ok(!code.includes('Secret'));
   const mixed = {
@@ -173,9 +172,9 @@ test('replaceSourceCode : un seul appel ~mxReplaceSource avec le traitement comp
       { first: 5, width: 1 },
     ],
   };
-  assert.match(addSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
-  assert.match(replaceSourceCode(mixed, 4), /, \[0, -1, 1, 0\]\)$/);
-  assert.throws(() => replaceSourceCode(source('src-1', 'x'), -1));
+  assert.match(addSourceCode(mixed, 4, sourceSession()), /, \[0, -1, 1, 0\]\)$/);
+  assert.match(replaceSourceCode(mixed, 4, sourceSession()), /, \[0, -1, 1, 0\]\)$/);
+  assert.throws(() => replaceSourceCode(source('src-1', 'x'), -1, sourceSession()));
 });
 
 test('couloir vide : la source neuve ne garde que lecture, gain et mix ; insérer crée, retirer libère', () => {

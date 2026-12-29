@@ -1313,3 +1313,54 @@ Le test réel scsynth Windows doit réussir en CI ; pas de serveur audio
 local (JACK indisponible), pas de mesure de latence ou de gain CPU.
 Aucun lecteur, SDK, modèle, catalogue, traducteur ou DSP de fabrication
 modifié ; aucune livraison VST3.
+
+### Couloirs : initialiser les départs du nouveau mix avant activation (29/12)
+
+La PR #361 est fusionnée : `1811e93a0a07dd706840312c5749fcb6292ac7e4`,
+HEAD `3c2ac8667ab24d24326f891303d0a29e96bc418b`, merge réellement
+checkouté `59283708f0ba81bb8e989e406c20006299d9caeb`, deux comparaisons
+finales vides, ancêtre HEAD, arbre final/testé identique.
+CI Windows 52525584443/Linux 52525584433 : neuf checks applicables,
+moteur 653 réussis/5 ignorés/zéro échec, cas réels de refus et
+enregistrement réussis, portable transitions 0 et manifeste exact.
+Revue propre sur HEAD, aucun fil. [Preuve](https://github.com/timox/SCMixer/pull/361#issuecomment-8186483376).
+
+Le propriétaire des départs Master/Cue est le modèle de session
+(`lane.destinations`, `monitorSends` et `laneSends`). Au remplacement
+de la source, le diff des gains ne détectait pas de changement, alors
+que `~mxCreateSource` construisait un nouveau mix avec les valeurs par
+défaut du SynthDef (masterSend=1, cueOverride=-1). À la création et à la
+restauration, les valeurs étaient envoyées après la création.
+Reproduction avec le vrai modèle et le vrai générateur JS :
+départ Master -12 dB et Cue -6 dB, déplacement de 1–2 vers 3–4.
+sclang 3.13, messages `/s_new` réels du groupe candidat suspendu,
+réponses serveur simulées : avant, Master 1 et Cue override -1 à
+l'ajout et au remplacement ; après, 0,25118863582611 et
+0,50118720531464 aux deux opérations. Le niveau Master n'est plus
+initialisé 12 dB au-dessus du réglage. Ces valeurs sont issues du
+même calcul Float32 déjà utilisé pour les contrôles live ; aucune
+nouvelle formule, aucun état miroir, aucune modification du DSP.
+
+Réutilisation du contrat SC 3.13 `Synth.newMsg` dans Node.sc et
+`/s_new` (Server Command Reference), de `~mxCreateSource`,
+`~mxControls` et `~mxForDef` (graph.scd). Les arguments sont fournis
+au même nœud mix en pause avant le fondu existant.
+Le chemin `~mxSetLaneSends` reste réservé à une variation effective
+sur un nœud conservé. Création, restauration au boot, preset et
+rétablissement transmettent les départs lors de la construction ;
+chaque source reconstruite évite ainsi l'ancienne commande
+supplémentaire `/n_set` + `/s_get` après création (comptage des
+commandes, pas mesure de temps). Les changements de sidechain et
+les liaisons de vumètres ne sont pas modifiés.
+
+Tests locaux du contrat et API ciblés : 13/13 commandes, 72/72 API sources et moteur
+sur les fichiers de base exacts (première exécution avec deux fichiers
+de tests anciens écartée), 2/2 parcours départs et preset après extension
+des assertions (démarrage, déplacement, refus avec rétablissement,
+annulation, preset). Format/ESLint ciblés verts. Le banc de fondu
+existant mesure désormais le déplacement largeur 2 vers 3 avec
+Master à demi-niveau et Cue indépendant, et vérifie les contrôles
+du vrai nœud candidat. Syntaxe sclang vérifiée ; scsynth Windows
+réel reste à la CI. Pas de mesure de latence ou de CPU, aucune
+qualification matérielle, aucun DSP/catalogue/SDK de fabrication
+modifié et aucune livraison VST3.
