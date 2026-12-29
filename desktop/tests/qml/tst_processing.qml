@@ -790,7 +790,7 @@ Rectangle {
         // Bibliothèque : une tuile lâchée sur une carte n'insère rien ; lâchée sur un lien, elle insère à cet endroit.
         function test_libraryOnlyAcceptsExplicitConnection() {
             const offer={type:"processing",stage:"eq",label:"Égaliseur",after:["slot-eq"]}
-            const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,
+            const lane={id:"slot-owner",kind:"bus",width:2,name:"Bus",revision:1,destinations:[],
                 steps:[{id:"slot-eq",stage:"eq",type:"processing",model:"eq",custom:true}],library:[offer]}
             targets.laneData=[lane]; targets.change=null
             openMap()
@@ -806,7 +806,7 @@ Rectangle {
                 const invalid=tile.mapFromItem(card,card.width/2,card.height/2)
                 mouseDrag(tile,tile.width/2,tile.height/2,invalid.x-tile.width/2,invalid.y-tile.height/2)
                 compare(targets.change,null)
-                const spot=child(view,"lane-spot-slot-eq:out→slot-owner#phys:in")
+                const spot=child(view,"lane-spot-slot-eq:out→slot-owner#disconnected:in")
                 verify(spot)
                 const valid=tile.mapFromItem(spot,spot.width/2,spot.height/2)
                 mousePress(tile,tile.width/2,tile.height/2)

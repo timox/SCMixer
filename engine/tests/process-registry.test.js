@@ -25,24 +25,7 @@ test('add et remove persistent dans runtime-processes.json', () => {
   assert.deepEqual(read(dir), []);
 });
 
-test('foreignScsynth : inscrit avec la même commande = connu, sinon étranger', async () => {
-  const dir = tmp();
-  const procs = [
-    { pid: 10, name: 'scsynth.exe', command: 'a' },
-    { pid: 11, name: 'scsynth.exe', command: 'b' },
-    { pid: 12, name: 'scsynth.exe', command: 'c' },
-  ];
-  const reg = new ProcessRegistry({ dataDir: dir, listProcesses: async () => procs });
-  reg.add({ role: 'scsynth', pid: 10, command: 'a' });
-  reg.add({ role: 'scsynth', pid: 11, command: 'autre' }); // PID réutilisé, identité différente
-  const foreign = await reg.foreignScsynth();
-  assert.deepEqual(
-    foreign.map((p) => p.pid),
-    [11, 12],
-  );
-});
-
-test('seule l’absence de registre autorise un registre initial vide', async () => {
+test('seule l’absence de registre autorise un registre initial vide', () => {
   const dir = tmp();
   const file = path.join(dir, 'runtime-processes.json');
   let inventories = 0;
@@ -61,13 +44,13 @@ test('seule l’absence de registre autorise un registre initial vide', async ()
     ['[{"role":"scsynth","pid":1,"command":"x"},{"role":"sclang","pid":1,"command":"y"}]', /identité à l’entrée 1/],
   ]) {
     fs.writeFileSync(file, source);
-    await assert.rejects(reg.foreignScsynth(), message);
+    assert.throws(() => reg.entries(), message);
     assert.throws(() => reg.add({ role: 'scsynth', pid: 1, command: 'x' }), message);
     assert.equal(fs.readFileSync(file, 'utf8'), source);
   }
   fs.rmSync(file);
   fs.mkdirSync(file);
-  await assert.rejects(reg.foreignScsynth(), /Lecture du registre des processus impossible/);
+  assert.throws(() => reg.entries(), /Lecture du registre des processus impossible/);
   assert.equal(inventories, 0);
 });
 

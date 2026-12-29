@@ -27,10 +27,6 @@ export class ProcessSupervisor {
     return this.#isAlive(pid);
   }
 
-  foreignScsynth() {
-    return this.#registry.foreignScsynth();
-  }
-
   /** Arrête les processus inscrits par un service disparu ; refuse si leur propriétaire vit encore. */
   async recoverOrphans() {
     const names = { sclang: 'sclang.exe', scsynth: 'scsynth.exe' };

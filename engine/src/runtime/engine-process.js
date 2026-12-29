@@ -799,11 +799,6 @@ export class EngineProcess extends EventEmitter {
       assertSessionFitsSizing(this.#session, this.#sizing);
       await this.#cleanup;
       await this.#processes.recoverOrphans();
-      const foreign = await this.#processes.foreignScsynth();
-      if (foreign.length > 0) {
-        const pids = foreign.map((p) => p.pid).join(', ');
-        throw busy(`Un scsynth.exe non inscrit par ce moteur est déjà actif (PID ${pids}) ; démarrage refusé.`);
-      }
       // TimoxVasio supervisé puis horloge imposée, lues à chaque démarrage ; aucune surveillance ensuite.
       // L'hôte et son transport ne sont jamais arrêtés par le moteur (voir TimoxVasioClient).
       await this.#verifyPorts([this.#langPort, SERVER_PORT]);
