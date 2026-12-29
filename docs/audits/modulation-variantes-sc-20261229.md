@@ -116,3 +116,47 @@ Commentaires de preuve : [#334 — inventaire](https://github.com/timox/SCMixer/
 | `modulation-residual-proof/filter-nrt-3/results.json` | `7bd8c0cd0d8c53409d5f4a4e02049cc3cdcf12cedc39ce2c0feacd5a335a9679` |
 
 Le rapport ne copie aucun programme DSP dans le dépôt. La prochaine étape est l'acceptation/qualification des corrections communes dans le traducteur, puis un raccordement API/maquette/fabrication qui réutilise les zones existantes et vérifie leur identité. Le refus de création de PR amont supplémentaire ne doit pas être contourné. En attendant, aucune nouvelle admission ou élargissement du contrat de modulation n'est déduit de ces résultats. Aucun VST3 livré ni test Renoise ; aucune révision publiée.
+
+
+## 29 décembre — cadence des contrôles des variantes traduites
+
+Les précédents essais sur l'oracle Faust par échantillon ne suffisent pas à préserver la cadence des contrôles SuperCollider. Le vrai export Volume seul (domaine explicitement choisi 0–8×, source SHA256 `1a7eb188cd7728ee7d3a8aca09abde65f2b6bd204d42224bfa0d60d59d205111`) contient `sc.kr2ar(ctl_mxVar0)` ; cette fonction existante suppose une cible constante sur son bloc de contrôle de 64 frames. Une cible nativement modulée à fréquence audio enfreint cette hypothèse. Dans le port SC, les opérations audio/control-rate interpolent la cible précédente vers la courante (SuperCollider 3.14.1, `BinaryOpUGens.cpp`, `mul_ak`, L1746–1764 et 1867–1882). Le candidat local emploie uniquement la primitive existante `sc.a2k` **après** les bornes du circuit de modulation natif, à la frontière des contrôles traduits à cadence de contrôle : valeur de base + profondeur signée, bornes canoniques inchangées, puis maintien de la valeur au premier échantillon du bloc. Pas de modification de `sc.kr2ar`, du traducteur, des DSP source, de leur domaine ou des sources natives. La bibliothèque commune `sc.lib` utilisée est identique dans chaque cas (SHA256 `dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892`, FaustCollision épinglé df1fc95).
+
+Sources exportées de SCMixer #334 (`005063f22bb9f71b0662e4e536055cef844cfeb5`), sclang/scsynth 3.13, Faust officiel 2.95.5, C++17 `-O2 -ffp-contract=off` ; 1500 blocs de 64 à 44,1/48/96 kHz, LFO17 Hz et enveloppe 10/100 ms, toutes les cibles de chaque effet, profondeur ±8 % du domaine réel puis zéro, auxiliaire absent/actif/nul. Stimuli synthétiques Float32 et vrai SynthDef non modifié, calendrier NRT au milieu du bloc cible selon protocole précédent. Même métrique et seuil par effet. Volume et Compresseur : les six calendriers et les six entrées de chaque effet sont byte-identiques avant/après, les mêmes références NRT sont réutilisées. Les neuf autres variantes sont nouvelles comparaisons SC de ce candidat seulement, pas de verdict avant/après à leur sujet.
+
+| Variante | Conformes sur 6 | Score pire canal | Seuil historique | Erreur abs. max |
+|---|---:|---:|---:|---:|
+| Volume seul | 6 | 1.7631584e-07 | 0.0003 | 5.96046448e-07 |
+| Compresseur (métrique enveloppe) | 6 | 0.199871904 | 1.0 | 0.353309125 |
+| gfx.soft | 6 | 1.53128315e-07 | 0.0003 | 8.94069672e-07 |
+| gfx.tanh | 6 | 1.73063508e-07 | 0.0003 | 3.12924385e-07 |
+| sleet.ring | 6 | 5.051177e-08 | 0.0003 | 2.38418579e-07 |
+| sleet.shaper | 6 | 7.04809867e-07 | 0.0003 | 1.31130219e-06 |
+| scmixer.clip | 6 | 0 | 0.0003 | 0 |
+| scmixer.cubic | 6 | 7.36104714e-08 | 0.0003 | 4.17232513e-07 |
+| scmixer.djcross | 6 | 8.6625945e-08 | 0.0003 | 2.98023224e-07 |
+| scmixer.djmonitor | 6 | 8.8905837e-08 | 0.0003 | 2.98023224e-07 |
+| scmixer.width | 6 | 1.61942786e-07 | 0.0003 | 5.36441803e-07 |
+
+
+Volume : **0/6 → 6/6** waveform (seuil 0,0003), pire score 0,0294221833 → 1,7631584e−7. Le Compresseur (source SHA256 `985be97c3c9dd1011f3f40efcabb68889f749b627f1af52d69478ad4404f4a7c`) passe déjà sa métrique historique d'enveloppe avant maintien, scores et sorties inchangés après maintien ; erreur absolue maximale 0,353309125, il ne s'agit pas d'une équivalence waveform. Les dix variantes évaluées en waveform passent 60/60 (pire Soft/Tanh/Ring/Shaper/Clip/Cubic/DJCross/DJMonitor/Width : 7,04809867e−7). Les 66 essais du candidat sont exactement identiques à l'oracle de la classe originale pilotée par valeurs maintenues, partitions 64 vs 17+1+29+17 et neutralité initiale (profondeur nulle) : erreur 0 ; toutes sorties finies et énergies non nulles. Aucune compensation interne GFX supprimée ; leur gain aval reste seul réglable conformément à l'arbitrage.
+
+La prochaine étape doit conserver le **contrat de cadence de chaque contrôle**, réutiliser le même générateur de modulation natif après traduction, sans générateur concurrent ni modifier le contrat des 30 DSP natifs. Les voies optimisées et les autres variantes/UGen ne sont pas qualifiées par ce lot, notamment les quatre filtres GFX et les divergences déjà rapportées. Ni nouveau contrat API/maquette, ni épingle, ni admission, ni SDK, ni profil de coût. Ne pas introduire de temporisation, retry ou traitement de substitution. Les fichiers de génération sont partagés avec #332 : pas de modification concurrente pendant que son propriétaire travaille.
+
+Fichiers de preuve locaux :
+
+| Fichier | SHA256 |
+|---|---|
+| `translated-native-nrt-proof/case-0/results.json` | `23863e96add999f120795dd68eefdd107abca653a5911c165b8ec9fa67522151` |
+| `translated-native-nrt-proof/case-1/results.json` | `7b7db961f34822b6b060fc996c8a90d541c41f259df687ac34a8b9aee41b1ac8` |
+| `translated-native-nrt-proof/held-0/results.json` | `bf5140cb136e9b671c93cc1d034c48768f23fc4b25d1c3aefb40a32408e9e91e` |
+| `translated-native-nrt-proof/held-1/results.json` | `f6b891d7721553e52ddb9ac18265df25e8d19f7621ddf7d1d00e9dc70a45cbf8` |
+| `translated-native-nrt-proof/held-inventory-4/results.json` | `7660de71ee11c087c641456ef47a6c21177ff0f50794c4d17ed29e3095552d0b` |
+| `translated-native-nrt-proof/held-inventory-5/results.json` | `20a14e99c58b1b112d95180311949821f865cbc6da992a7281d6cc6b9ce1b03d` |
+| `translated-native-nrt-proof/held-inventory-7/results.json` | `0762cf2af52033e90d987b41acac146535d3d9a6aa49a83898dc8e93b26f8358` |
+| `translated-native-nrt-proof/held-inventory-9/results.json` | `bbabb0a5aa4e44831fd764baa38c5d5102b2fdea6f3bf47d21b22909692a5023` |
+| `translated-native-nrt-proof/held-inventory-16/results.json` | `c0174a2d2cd2697c7d882bc78239b44927d0f2b996ab49ee5f6cf606fa017178` |
+| `translated-native-nrt-proof/held-inventory-20/results.json` | `5ecb108a550af94412006c6c1701b39807b92732b65210104372d83dab8f0938` |
+| `translated-native-nrt-proof/held-inventory-23/results.json` | `17128670a7aeb4ef9019863ec21707b1ce1f0547b4083e6097be985d25c18f33` |
+| `translated-native-nrt-proof/held-inventory-24/results.json` | `88c087cd514a9487ebdc2d657c583245fda3f5813074fd07b15e5a0207c3f24f` |
+| `translated-native-nrt-proof/held-inventory-34/results.json` | `c4d3f66fbfc9ef8b7eed389484cc52a8b304a1b1958cd250a5858dc7a8a88750` |
