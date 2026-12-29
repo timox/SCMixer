@@ -16,6 +16,7 @@ Popup {
     readonly property bool fileMode: mode === "file"
     property string filePath: ""
     property bool fileLoop: true
+    property bool fileLink: false
     property int fileWidth: 2
     property bool asio: false
     property bool pipeWire: false
@@ -126,6 +127,7 @@ Popup {
         mode = s?.file ? "file" : "inputs"
         filePath = s?.file?.path || ""
         fileLoop = s?.file?.loop ?? true
+        fileLink = s?.file?.link ?? false
         fileWidth = s?.file ? s.width : 2
         refreshSources()
         inputs = (s?.inputs || []).map(p => Object.assign(p.id ? {id:p.id} : {}, {first:p.first,width:p.width}, p.name ? {name:p.name} : {},
@@ -176,7 +178,7 @@ Popup {
     }
     function fields() {
         if (fileMode) {
-            const file = {loop: fileLoop}
+            const file = {loop: fileLoop, link: fileLink}
             // Un chemin inchangé n'est pas renvoyé : la lecture en cours n'est pas interrompue.
             if (filePath !== (source?.file?.path || "")) file.path = filePath
             return {name: nameField.text.trim(), width: fileWidth, file}
@@ -349,6 +351,12 @@ Popup {
                             checked: dialog.fileLoop
                             onToggled: dialog.fileLoop = checked
                         }
+                    }
+                    Styled.CheckBox {
+                        objectName: "source-file-link"
+                        text: qsTr("Lecteur Link Audio dans l’exécutable généré")
+                        checked: dialog.fileLink
+                        onToggled: dialog.fileLink = checked
                     }
                     Label {
                         Layout.fillWidth: true; padding: Theme.graphSectionGap

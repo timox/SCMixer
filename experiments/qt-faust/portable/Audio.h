@@ -21,6 +21,11 @@ inline Routing defaultRouting()
 }
 struct Data
 {
+#if SCMIXER_LINK_FILES
+    // One session/transport for every reader, owned outside the render DLL.
+    ableton::LinkAudio link{120,"SCMixer"};
+    Data() {link.enableStartStopSync(true);link.enableLinkAudio(true);link.enable(true);}
+#endif
     graph::Values values;
     graph::FileResources files;
     graph::FileObservation file[graph::opCount ? graph::opCount : 1]{};
@@ -36,7 +41,7 @@ static_assert(std::atomic<float>::is_always_lock_free);
 struct Audio
 {
     // True only when this call publishes a new probe frame.
-    virtual bool process(float in[][64], float out[][64], int offset, int frames) = 0;
+    virtual bool process(float in[][64], float out[][64], int offset, int frames, int64_t renderTimeUs) = 0;
     virtual void destroy() = 0;
 
 protected:

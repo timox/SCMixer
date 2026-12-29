@@ -25,10 +25,16 @@ console.log(JSON.stringify([filePlayerDefinition(2),filePreparationDefinition(),
                       Path(include).parent/"share/faust",work/"unused-translator")
         from graph_data import write_graph_data
         # A file node's resource lifecycle in the real executor; no fake DSP or driver.
-        write_graph_data({"format":"scmixer.graph.v1","defs":definitions,"order":["file"],"lanes":[
+        fixture={"format":"scmixer.graph.v1","defs":definitions,"order":["file"],"lanes":[
             dict(id="file",name="File",kind="bus",width=2,busCount=0,
                  ops=[{"kind":"laneFile","id":"reader","bus":0,"def":0,"args":{}}],
-                 destinations=[dict(physical=1,width=2,levelDb=0,mute=False)])]},controls,work)
+                 destinations=[dict(physical=1,width=2,levelDb=0,mute=False)])]}
+        if link_root:
+            for name in ("link-one","link-two"):
+                fixture["order"].append(name)
+                fixture["lanes"].append(dict(id=name,name=name,kind="bus",width=2,busCount=0,
+                    ops=[{"kind":"laneFile","id":name,"bus":0,"def":2,"args":{}}],destinations=[]))
+        write_graph_data(fixture,controls,work)
         cpp = work / "check.cpp"
         cpp.write_text(CPP, encoding="utf-8")
         exe = work / "check.exe"
@@ -171,24 +177,49 @@ int main() {
     for(int k=0;k<8;++k)longFile.run();
     longFile.seek(float(((1<<24)+128)/48000.));longFile.run();
     for(int n=1;n<64;++n) check(std::abs((longFile.x[n]-longFile.x[n-1])-1.f/2048)<1e-6,"long-file adjacent frames");
-    graph::Values values;graph::FileResources resources;graph::Executor executor(values,48000,&resources);
+    graph::Values values;graph::FileResources resources;
+#ifdef TEST_LINK
+    ableton::LinkAudio graphSession(120,"Integrated file graph");
+    graph::Executor executor(values,48000,&resources,&graphSession);
+    int64_t graphTime=0;
+    auto graphBlock=[&](float **out){graphTime=graphSession.clock().micros().count();executor.process(nullptr,out,2,64,nullptr,graphTime);};
+#else
+    graph::Executor executor(values,48000,&resources);
+    auto graphBlock=[&](float **out){executor.process(nullptr,out,2,64);};
+#endif
     std::vector<double> first(1024,.5),second(1024,-.25);
     graph::FileChange initial(0);
     initial.resource.reset(createSoundfileFromParts<double>({{{first.data(),first.data()},1024,48000}}));
     resources.requested[0]=&initial;resources.begin(values);
     float a[64]{},b[64]{},*out[]={a,b};
-    executor.process(nullptr,out,2,64);resources.end();
+    graphBlock(out);resources.end();
     check(resources.finished[0].exchange(nullptr)==&initial,"file applied after a real executor block");
     values.at(graph::Values::find(0,"playing"))=1;
-    for(int k=0;k<9;++k)executor.process(nullptr,out,2,64);
+    for(int k=0;k<9;++k)graphBlock(out);
     check(a[63]==.5f,"loaded file rendered through graph");
     graph::FileChange replacement(0);
     replacement.resource.reset(createSoundfileFromParts<double>({{{second.data(),second.data()},1024,48000}}));
     resources.requested[0]=&replacement;resources.begin(values);
-    executor.process(nullptr,out,2,64);resources.end();
+    graphBlock(out);resources.end();
     check(a[63]==0 && b[63]==0,"paused replacement cannot inherit previous playback envelope");
     check(resources.finished[0].exchange(nullptr)==&replacement,"old resource may retire only after the block");
     initial.resource.reset(); // control-side reclamation after the callback no longer borrows it
+#ifdef TEST_LINK
+    graph::FileChange fileOne(1),fileTwo(2);
+    for(auto *change:{&fileOne,&fileTwo})change->resource.reset(createSoundfileFromParts<double>({{{first.data(),first.data()},1024,48000}}));
+    resources.requested[1]=&fileOne;resources.requested[2]=&fileTwo;resources.begin(values);graphBlock(out);resources.end();
+    graph::FileChange leadOne(1);leadOne.kind=graph::FileChange::LinkMode;leadOne.play=1;
+    resources.requested[1]=&leadOne;resources.begin(values);graphBlock(out);resources.end();
+    values.at(graph::Values::find(1,"gridBpm"))=90;values.at(graph::Values::find(1,"gridOffset"))=.125f;
+    values.at(graph::Values::find(1,"gridFrozen"))=1;
+    graph::FileChange gridOne(1);gridOne.kind=graph::FileChange::LinkGrid;
+    graph::FileChange leadTwo(2);leadTwo.kind=graph::FileChange::LinkMode;leadTwo.play=1;
+    resources.requested[1]=&gridOne;resources.requested[2]=&leadTwo;resources.begin(values);graphBlock(out);resources.end();
+    const auto integratedState=graphSession.captureAudioSessionState();
+    check(!gridOne.refusal && integratedState.tempo()==90 && std::abs(integratedState.phaseAtTime(timox_link::Time(graphTime),4)-3.8125)<1e-5,"same-block correction/freeze/publication uses the retained Faust tempo and origin");
+    check(leadTwo.refusal && executor.fileObservation(1).leader && !executor.fileObservation(2).leader,"pending grid refuses a conflicting Leader transfer without cancelling the grid");
+    check(!executor.fileObservation(1).published && !executor.fileObservation(2).published,"integrated readers do not implicitly publish");
+#endif
     d2 source;PlayerUI sourceUI;source.init(48000);source.buildUserInterface(&sourceUI);
     *sourceUI.file=t.sound.get();
     *sourceUI.getParamZone("ready")=1;*sourceUI.getParamZone("playing")=1;
@@ -207,7 +238,7 @@ int main() {
     *sourceUI.getParamZone("gridBpm")=180;
     *sourceUI.getParamZone("gridOffset")=.5;
     source.compute(64,nullptr,sourceOutputs);
-    check(*sourceUI.getParamZone("gridTempo")==90,"frozen grid ignores changed analysis/manual proposals");
+    check(*sourceUI.getParamZone("gridTempo")==90 && *sourceUI.getParamZone("gridOrigin")==.125f && *sourceUI.getParamZone("gridLocked")==1,"frozen grid exposes the actual retained tempo and origin");
     *sourceUI.getParamZone("gridFrozen")=0;
     source.compute(64,nullptr,sourceOutputs);
     check(*sourceUI.getParamZone("gridTempo")==180,"explicit unlock accepts new grid values");
@@ -290,7 +321,9 @@ int main() {
     FileTimeStretch linkSource(makeDef(2),256,52.5,true);
     linkSource.init(sampleRate);linkSource.bindResource(music.get());
     *linkSource.sourceUI().getParamZone("ready")=1;
-    LinkFilePlayer client(session,linkSource,"File");
+    LinkFilePlayer client(session,linkSource);
+    check(!client.publication(),"a reader does not implicitly publish an audio channel");
+    timox_link::Send publication(session,"File",2);client.setPublication(&publication);
     check(!client.isLeader() && session.captureAudioSessionState().tempo()==120,"joining defaults to Follower without tempo publication");
     client.setLeader(true);
     const auto now=session.clock().micros();

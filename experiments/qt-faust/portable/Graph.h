@@ -20,6 +20,9 @@
 #include "GraphValues.h"
 #include "FileResources.h"
 #include "FileUI.h"
+#if SCMIXER_LINK_FILES
+#include "LinkFilePlayer.h"
+#endif
 
 namespace graph {
 inline constexpr int Frames = 64;
@@ -108,6 +111,14 @@ struct Instance
     int inputs = 0, outputs = 0, width = 0;
     Block scratch; // outputs
     Ramp wet;
+#if SCMIXER_LINK_FILES
+    std::unique_ptr<LinkFilePlayer> link;
+    FileTimeStretch *stretched=nullptr;
+    int nudgeValue=-1;
+    float *gridTempo=nullptr,*gridOrigin=nullptr;
+    const char *controlRefusal=nullptr;
+    LinkFilePlayer::Observation observation{};
+#endif
     int playingValue = -1;
     float *position = nullptr, *active = nullptr, *ended = nullptr;
 };
@@ -137,8 +148,15 @@ inline constexpr auto pointWidths = [] {
 class Executor
 {
 public:
-    explicit Executor(Values &shared, int sampleRate, FileResources *resources = nullptr)
+    explicit Executor(Values &shared, int sampleRate, FileResources *resources = nullptr
+#if SCMIXER_LINK_FILES
+        , ableton::LinkAudio *session = nullptr
+#endif
+    )
         : v(shared), sampleRate(sampleRate), files(resources)
+#if SCMIXER_LINK_FILES
+        , session(session)
+#endif
     {
         if (sampleRate <= 0)
             throw std::invalid_argument("Fréquence d’échantillonnage invalide");
@@ -164,6 +182,13 @@ public:
             unit.unit.reset(makeDef(op.def));
             if (!unit.unit)
                 throw std::runtime_error("Classe Faust absente pour l’opération " + std::to_string(i));
+#if SCMIXER_LINK_FILES
+            if(linkDefinitions[op.def]) {
+                if(!session)throw std::runtime_error("Session Link absente du rendu");
+                unit.stretched=new FileTimeStretch(unit.unit.release(),Frames,52.5,true);
+                unit.unit.reset(unit.stretched);
+            }
+#endif
             unit.unit->init(sampleRate);
             unit.unit->buildUserInterface(&unit.ui);
             if (unit.ui.resource) {
@@ -176,6 +201,9 @@ public:
                 if (!unit.position || !unit.active || !unit.ended)
                     throw std::runtime_error("Observations du lecteur FAUST absentes");
             }
+#if SCMIXER_LINK_FILES
+            if(unit.stretched){unit.link=std::make_unique<LinkFilePlayer>(*session,*unit.stretched);unit.nudgeValue=Values::find(i,"@linkNudge");unit.gridTempo=unit.ui.getParamZone("gridTempo");unit.gridOrigin=unit.ui.getParamZone("gridOrigin");if(unit.nudgeValue<0 || !unit.gridTempo || !unit.gridOrigin)throw std::runtime_error("Commandes Link du plan absentes");}
+#endif
             unit.inputs = unit.unit->getNumInputs();
             unit.outputs = unit.unit->getNumOutputs();
             const int width = lanes[op.lane].width;
@@ -183,7 +211,7 @@ public:
             // channels and leaves the others as they are, like In.ar(bus, 2) / ReplaceOut.ar(bus, ...) in scsynth.
             unit.width = op.kind == Split ? unit.outputs / 2 : op.kind == Mix ? unit.inputs : unit.outputs;
             const int expected = op.kind == Split ? 2 * width : op.kind == Mix ? 2 : unit.width;
-            if (unit.outputs != expected || unit.width < 1 || unit.width > width || unit.inputs < unit.width
+            if (unit.outputs != expected || unit.width < 1 || unit.width > width || (unit.inputs < unit.width && !linkDefinitions[op.def])
                 || unit.inputs > unit.width + 1 || (op.key >= 0 && unit.inputs != unit.width + 1)
                 || ((op.kind == Split || op.kind == Mix) && unit.width != width))
                 throw std::runtime_error("Canaux inattendus pour l’opération " + std::to_string(i));
@@ -222,8 +250,37 @@ public:
     // A host supplies all declared logical channel pointers in main/aux order; an inactive auxiliary is nullptr.
     // The host passes the three physical values produced by its Transport::write for this block.
     // Do not store a second transport state or expose it through Values. Missing context is an error.
-    bool process(float *const *in, float *const *out, int outputCount, int count, const float *transport = nullptr)
+    bool process(float *const *in, float *const *out, int outputCount, int count, const float *transport = nullptr, int64_t renderTimeUs = 0)
     {
+        for(int i=0;i<opCount;++i)applyBindings(i);
+#if SCMIXER_LINK_FILES
+        renderTime=timox_link::Time(renderTimeUs);
+        for(int i=0;i<opCount;++i) {
+            auto &unit=instances[i];
+            auto change=files->engaged[i];
+            if(!change || change->kind<=FileChange::Seek)continue;
+            if(!unit.link){change->refusal="Commande Link sur un lecteur simple";continue;}
+            if(change->kind==FileChange::LinkMode) {
+                // A single explicitly chosen grid owner for the shared session.
+                if(change->play)for(auto &other:instances)if(other.link && &other!=&unit && other.link->isLeader()) {
+                    if(auto refusal=other.link->setLeader(false)){change->refusal=refusal;break;}
+                }
+                if(!change->refusal)change->refusal=unit.link->setLeader(change->play);
+            } else if(change->kind==FileChange::LinkTransport)unit.link->requestTransport(change->play);
+            else if(change->kind==FileChange::LinkGrid || change->kind==FileChange::LinkResetGrid) {
+                const double position=unit.stretched->audiblePosition();
+                if(!unit.stretched->readyToRead() || !unit.stretched->hasObservation() || !std::isfinite(position))change->refusal="Grille audible Faust non observee";
+                else {
+                    unit.stretched->observeControls();
+                    // Time/beat coordinates of the same audible boundary; Faust owns the frozen grid.
+                    const double beat=change->kind==FileChange::LinkResetGrid ? 0 : (position-*unit.gridOrigin)*(*unit.gridTempo)/60.;
+                    change->refusal=unit.link->requestGrid(*unit.gridTempo,beat,renderTime);
+                }
+            } else if(change->kind==FileChange::LinkPublication)unit.link->setPublication(change->publication.get());
+        }
+        // Apply global session commands before any reader captures this block.
+        for(auto &unit:instances)if(unit.link)unit.link->applyRequests(renderTime);
+#endif
         if constexpr (hostLane >= 0) {
             if (!transportLinks.empty() && !transport) return false;
             for (const auto &[zone, slot] : transportLinks) *zone = transport[slot];
@@ -271,6 +328,11 @@ public:
     }
     FileObservation fileObservation(int index) const {
         const auto &unit=instances[index];
+#if SCMIXER_LINK_FILES
+        if(unit.link)return FileObservation{float(unit.stretched->audiblePosition()),float(unit.observation.playing),
+            float(unit.stretched->finished()),*unit.ui.resource,unit.observation.bpm,unit.observation.phase,
+            unit.link->isLeader(),unit.link->publication()!=nullptr,unit.link->error() ? unit.link->error() : unit.controlRefusal};
+#endif
         return unit.ui.resource ? FileObservation{*unit.position,*unit.active,*unit.ended,*unit.ui.resource} : FileObservation{};
     }
     // Signal after a measured operation (opPoint): its whole bus, or the stereo of a Mix.
@@ -292,6 +354,10 @@ private:
     Values &v;
     int sampleRate; // configured at construction
     FileResources *files;
+#if SCMIXER_LINK_FILES
+    ableton::LinkAudio *session;
+    timox_link::Time renderTime{};
+#endif
     std::vector<LaneState> lanesState;
     std::vector<Instance> instances;
     std::vector<std::pair<float *, int>> transportLinks; // resolved once, host-only
@@ -314,20 +380,27 @@ private:
         return false;
     }
 
+    void applyBindings(int index) {
+        auto &unit=instances[index];
+        if (unit.ui.resource && *unit.ui.resource != files->current[index]) {
+            // File DSP state is bounded and allocation-free. A new paused file
+            // must never inherit the old file's nonzero playback envelope.
+#if SCMIXER_LINK_FILES
+            if(unit.stretched)unit.stretched->bindResource(files->current[index]);
+            else
+#endif
+            {unit.unit->instanceClear();*unit.ui.resource = files->current[index];}
+        }
+        for (auto &[zone, value] : unit.links)
+            *zone = v[value];
+    }
+
     void runDsp(int index, LaneState &state, int count)
     {
         const auto &op = ops[index];
         auto &unit = instances[index];
         const int width = unit.width;
-        if (unit.ui.resource && *unit.ui.resource != files->current[index]) {
-            // File DSP state is bounded and allocation-free. A new paused file
-            // must never inherit the old file's nonzero playback envelope.
-            unit.unit->instanceClear();
-            *unit.ui.resource = files->current[index];
-        }
         auto &bus = state.buses[op.bus];
-        for (auto &[zone, value] : unit.links)
-            *zone = v[value];
         const float target = v[op.bypass] ? 0.f : 1.f;
         if (op.kind != Split && op.kind != Mix) {
             unit.wet.setTarget(target);
@@ -344,8 +417,16 @@ private:
             inputs[width] = op.key >= 0 ? lanesState[op.key].key.data() : zeros;
         for (int c = 0; c < unit.outputs; ++c)
             outputs[c] = unit.scratch.data() + size_t(c) * Frames;
+#if SCMIXER_LINK_FILES
+        if(unit.link){if(auto refusal=unit.link->setNudge(v[unit.nudgeValue]))unit.controlRefusal=refusal;unit.observation=unit.link->process(count,outputs,renderTime);}
+        else
+#endif
         unit.unit->compute(count, inputs, outputs);
-        if (unit.ended && *unit.ended>0)
+        if (unit.ended && *unit.ended>0
+#if SCMIXER_LINK_FILES
+            && !unit.link
+#endif
+        )
             v.at(unit.playingValue).store(0.f,std::memory_order_relaxed);
         if (op.kind == Split) {
             for (int c = 0; c < width; ++c) {

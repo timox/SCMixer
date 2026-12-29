@@ -166,6 +166,8 @@ def build_tables(graph, def_controls, points=()):
                         row["key"] = index[lane["sidechain"]]
                     if row["key"] >= 0:
                         args["keyBus"] = 1
+                if graph["defs"][op["def"]].get("faust",{}).get("id","").startswith("scmixer.file-source."):
+                    value("@linkNudge",0)
                 used = def_controls[op["def"]]
                 # The host's SC-VST ABI is input data, never a model parameter.
                 transport = set(used) & TRANSPORT_SPECS.keys()
@@ -251,6 +253,8 @@ def write_graph_data(graph, def_controls, out, points=()):
     lines.append(array("Op", "ops", ["{" + ",".join(str(r[k]) for k in ("kind", "lane", "deff", "bus", "a", "b", "aux",
                                                                          "values", "count", "bypass", "key", "family"))
                                      + "}" for r in t["ops"]], "{}"))
+    linked = [str(d.get("faust", {}).get("id", "").startswith("scmixer.file-source.")).lower() for d in graph["defs"]]
+    lines.append(array("bool", "linkDefinitions", linked, "false"))
     lines.append(array("int", "opPoint", [str(k) for k in t["measured"]], "-1"))
     lines.append(array("Send", "sends", ["{" + ",".join(map(str, r)) + "}" for r in t["sends"]], "{}"))
     lines.append(array("int", "channelMap", [f"{{{a},{b}}}" for a, b in t["maps"]], "{0,0}", "[2]"))
@@ -274,5 +278,6 @@ def write_graph_data(graph, def_controls, out, points=()):
     lines.append("} // namespace graph")
     lines.insert(2, "namespace graph { inline constexpr int fileCount=" +
                  str(sum(op["kind"]=="laneFile" for lane in graph["lanes"] for op in lane["ops"])) + "; }")
+    lines.insert(2, "#define SCMIXER_LINK_FILES " + str(sum(graph["defs"][op["def"]].get("faust", {}).get("id", "").startswith("scmixer.file-source.") for lane in graph["lanes"] for op in lane["ops"] if "def" in op)))
     (out / "GraphData.h").write_text("\n".join(line for line in lines if line) + "\n", encoding="utf-8")
     return t

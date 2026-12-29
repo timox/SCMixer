@@ -2830,7 +2830,7 @@ components:
               mute: { const: true }
               busCount: { type: integer, minimum: 0, description: Bus internes en plus du bus 0 du couloir (bandes, points B). }
               inputs: { type: array, items: { type: integer, minimum: 1 }, description: Canaux physiques lus par une source. Vide pour une source fichier. }
-              file: { type: object, additionalProperties: false, required: [loop], properties: { loop: { type: boolean } }, description: 'Source qui lit un fichier audio, choisi dans le portable. SuperCollider joue alors le portable.' }
+              file: { type: object, additionalProperties: false, required: [loop], properties: { loop: { type: boolean }, link: { type: boolean, description: Lecteur Link Audio explicite dans le portable Faust } }, description: 'Source fichier choisie sur le poste du portable.' }
               sidechain: { type: [string, 'null'], description: Couloir dont l’entrée du Mix commande le compresseur d’entrée. }
               physical: { type: integer, minimum: 1 }
               bands:
@@ -4476,6 +4476,7 @@ components:
           properties:
             path: { type: string, minLength: 1, description: Chemin complet d’un fichier WAV, AIFF ou FLAC. }
             loop: { type: boolean, default: true }
+            link: { type: boolean, default: false, description: Lecteur Link Audio dans le portable généré ; aucun canal publié implicitement. }
     SourceFile:
       type: object
       additionalProperties: false
@@ -4485,6 +4486,7 @@ components:
         path: { type: string, minLength: 1, description: Chemin complet d’un fichier WAV, AIFF ou FLAC. }
         playing: { type: boolean, default: false, description: Lecture ou pause ; toujours en pause au chargement et au redémarrage. }
         loop: { type: boolean, default: true, description: Reprend au début du fichier à la fin. }
+        link: { type: boolean, default: false, description: Lecteur Link Audio dans le portable généré (mono ou stéréo). }
     SourcePatch:
       type: object
       additionalProperties: false
@@ -4503,6 +4505,7 @@ components:
             path: { type: string, minLength: 1 }
             playing: { type: boolean }
             loop: { type: boolean }
+            link: { type: boolean }
     Source:
       type: object
       additionalProperties: false

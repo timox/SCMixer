@@ -29843,6 +29843,167 @@
             }
           ],
           "code": "declare name \"LowEnd Boost Extended\";\ndeclare description \"Stereo bass bell with explicit gain, no automatic protection\";\nimport(\"stdfaust.lib\");\n\nfreq = hslider(\"Frequency[unit:Hz][scale:log]\",80,20,500,1) : si.smoo : max(20);\nboost = hslider(\"Boost[unit:dB]\",6,0,36,0.1) : si.smoo;\nq = hslider(\"Focus\",1.4,0.5,4,0.1) : si.smoo : max(0.5);\n\nprocess = par(i,2,fi.svf.bell(freq,q,boost));\n"
+        },
+        "fileLink": {
+          "id": "fileLink",
+          "name": "Lecteur Link Audio",
+          "label": "Lecteur Link Audio",
+          "def": "scmixer.file-source.N",
+          "engine": "faust",
+          "category": "Sources",
+          "vst3": false,
+          "summary": "Source fichier RAM mono/stéréo. Grille manuelle corrigeable puis figée ; aucune détection automatique ni phase continue. Le transport Link est partagé par tous les lecteurs, Follower au départ. La publication audio demande une action explicite.",
+          "parameters": [
+            {
+              "name": "gridBpm",
+              "min": 20,
+              "max": 999,
+              "default": 120,
+              "help": "BPM du fichier"
+            },
+            {
+              "name": "gridOffset",
+              "min": -1000000000000,
+              "max": 1000000000000,
+              "default": 0,
+              "unit": "s",
+              "help": "Premier temps (secondes fichier)"
+            },
+            {
+              "name": "gridFrozen",
+              "min": 0,
+              "max": 1,
+              "default": 0,
+              "help": "Figer la grille"
+            }
+          ],
+          "functions": [
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "BPM du fichier",
+                  "controls": [
+                    "gridBpm"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "120",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "20",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "999",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.001",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Premier temps (secondes fichier)",
+                  "controls": [
+                    "gridOffset"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "-1000000000000",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "1000000000000",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "0.000001",
+                  "controls": []
+                }
+              ]
+            },
+            {
+              "name": "hslider",
+              "parameters": [
+                {
+                  "name": "label",
+                  "access": "direct",
+                  "impact": "Figer la grille",
+                  "controls": [
+                    "gridFrozen"
+                  ]
+                },
+                {
+                  "name": "default",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "min",
+                  "access": "fixed",
+                  "impact": "0",
+                  "controls": []
+                },
+                {
+                  "name": "max",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                },
+                {
+                  "name": "step",
+                  "access": "fixed",
+                  "impact": "1",
+                  "controls": []
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "name": "hslider",
+              "arguments": [
+                "label",
+                "default",
+                "min",
+                "max",
+                "step"
+              ],
+              "doc": null
+            }
+          ],
+          "code": "// SPDX-License-Identifier: GPL-3.0-or-later\n// SCMixer file source/insert. Compile this definition with -double: soundfile\n// indices must stay exact beyond 2^24 frames. The host binds a double Soundfile,\n// decoded/folded to N channels outside the audio callback. No host read cursor.\nimport(\"stdfaust.lib\");\n\n// Shared reader environment: one Faust cursor in both the mixer and Link client.\nscmFile(N) = environment {\n    track = soundfile(\"file\", N);\n    length = max(1, so.super.length(track, 0));\n    rate = so.super.srate(track, 0);\n    ready = hslider(\"ready\", 0, 0, 1, 1);\n    playing = hslider(\"playing\", 0, 0, 1, 1);\n    loop = hslider(\"loop\", 0, 0, 1, 1);\n    replace = hslider(\"replace\", 1, 0, 1, 1);\n    level = hslider(\"level\", 1, 0, 1000000, 0.0001);\n    seek = hslider(\"seek\", 0, 0, 1e12, 0.000001);\n    seekSerial = hslider(\"seekSerial\", 0, 0, 16777216, 1);\n    reset = (ba.time == 0) | (ready != ready') | (seekSerial != seekSerial');\n    elapsed = it.raise(reset, playing * ready * rate / ma.SR, length);\n    absolute = seek * rate + elapsed;\n    // Disabling Loop finishes the current iteration, including after several\n    // turns. A seek/load starts a new file-relative iteration.\n    cycle = select2(reset, floor(max(0,absolute')/length), 0)\n        : ba.sAndH(((loop' > 0) & (loop == 0)) | reset);\n    atEnd = (absolute >= (cycle+1)*length) & (loop == 0);\n    // End remains a Faust transport state until an explicit seek/load. Merely\n    // enabling Loop must not restart a track that has already finished.\n    ended = atEnd : ba.sAndH(atEnd | reset);\n    active = ready * playing * (1-ended);\n    run = active : ba.line(int(0.01 * ma.SR));\n    position = select2(ended, ma.modulo(absolute, length), length);\n    // Cubic interpolation and soundfile access are the official Faust primitives.\n    // Wrap interpolation neighbours only in loop mode; otherwise clamp at the ends.\n    index(n) = int(select2(loop, max(0,min(n,length-1)), ma.modulo(n,length)));\n    gen(n) = (0,index(n)) : track : si.block(2), si.bus(N);\n    samples = it.interpolator_cubic(gen, it.make_idv(position));\n    observe(x) = x\n        : attach(_, position/rate : hbargraph(\"position\",0,1e12))\n        : attach(_, active : hbargraph(\"active\",0,1))\n        : attach(_, ended*ready : hbargraph(\"ended\",0,1));\n    // Unscaled file-only audio: stretching must never receive the dry input.\n    endBoundary = (cycle+1)*length : ba.sAndH(reset | (atEnd & (ended' == 0)));\n    paddingFrames = max(0, (absolute-endBoundary)*ma.SR/rate)*ended;\n    readCycle = select2(loop, cycle, floor(absolute/length));\n    // A file-relative grid, independent of Link's session authority. Locking\n    // captures the corrected values inside Faust; subsequent control writes do\n    // not alter that grid until it is explicitly unlocked.\n    gridBpm = hslider(\"gridBpm\",120,20,999,0.001);\n    gridOffset = hslider(\"gridOffset\",0,-1e12,1e12,0.000001);\n    gridFrozen = hslider(\"gridFrozen\",0,0,1,1);\n    gridUpdate = (ba.time == 0) | (gridFrozen == 0) | ((gridFrozen > 0) & (gridFrozen' == 0));\n    fixedBpm = gridBpm : ba.sAndH(gridUpdate);\n    fixedOffset = gridOffset : ba.sAndH(gridUpdate);\n    // The same file sample has the same grid phase on every loop iteration.\n    gridPhase = ma.frac(((position/rate-fixedOffset)*fixedBpm/60)/4);\n    signal = samples : par(i,N,*(active) : observe\n        : attach(_, fixedBpm : hbargraph(\"gridTempo\",20,999))\n        : attach(_, gridPhase : hbargraph(\"gridPhase\",0,1))\n        : attach(_, fixedOffset : hbargraph(\"gridOrigin\",-1e12,1e12))\n        : attach(_, gridFrozen : hbargraph(\"gridLocked\",0,1))\n        : attach(_, paddingFrames : hbargraph(\"paddingFrames\",0,1e12))\n        : attach(_, readCycle : hbargraph(\"cycle\",0,1e12)));\n};\n\n// Existing public source/insert contract. The reader and its cursor are shared\n// with fileSignal; this is composition, not a second file-playback implementation.\nplayer(N) = si.bus(N) <: si.bus(N), r.samples : ro.interleave(N, 2) : par(i,N,mix)\nwith {\n    r = scmFile(N);\n    mix(input,file) = input * (1-r.replace*r.run) + file*r.level*r.run*(1-r.ended) : r.observe;\n};\n\nfileSignal(N) = scmFile(N).signal;\n\nprocess = fileSignal(1);\n"
         }
       }
     },
