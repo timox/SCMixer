@@ -1853,17 +1853,42 @@ test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profond
   assert.equal(pixels.controls.length, 9);
   assert.equal(first.controls.find((c) => c.control === 'modDepth_mix').min, -100);
   assert.ok(!pixels.controls.some((c) => c.control.startsWith('host')));
-  const saved = await h.call('PUT', url + '/layout', {
-    revision: model.revision,
-    layoutRevision: '',
-    layout: model.proposal,
-    icon: '',
-  });
+  const layout = structuredClone(model.proposal);
+  const control = 'faust.lowend.modDepth_mix';
+  const controlSpec = spec.components.schemas.PortableElements.additionalProperties.oneOf.find(
+    (element) => element.properties.kind?.const === 'control',
+  );
+  assert.match(control, new RegExp(controlSpec.properties.control.pattern));
+  const linked = { kind: 'control', lane: 's0', op: first.id, control, render: 'knob' };
+  const page = {
+    columns: 8,
+    elements: {
+      '#1': linked,
+      '#2': { ...linked, op: second.id },
+      '#3': { ...linked, control: 'faust.lowend.modDepth_threshold' },
+    },
+  };
+  layout.interface.pages ??= {};
+  layout.interface.pages['0'] = page;
+  layout.interface.labels = { ...layout.interface.labels, [control]: 'Profondeur mix' };
+  const save = (layout) =>
+    h.call('PUT', url + '/layout', { revision: model.revision, layoutRevision: '', layout, icon: '' });
+  for (const invalid of [
+    { ...linked, control: 'faust.lowend.modDepth_absent' },
+    { ...linked, op: pixels.id },
+  ]) {
+    const bad = structuredClone(layout);
+    bad.interface.pages['0'].elements['#1'] = invalid;
+    assert.equal((await save(bad)).status, 400);
+  }
+  const saved = await save(layout);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   const exported = await h.call('POST', url + '/export', {
     revision: saved.body.revision,
     layoutRevision: saved.body.layoutRevision,
   });
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
+  assert.deepEqual(exported.body.layout.interface.pages['0'], page);
+  assert.equal(exported.body.layout.interface.labels[control], 'Profondeur mix');
   assert.deepEqual(exported.body.graph, model.portable);
 });

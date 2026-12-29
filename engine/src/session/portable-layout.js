@@ -144,7 +144,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/);
 // Clé d'une famille de traitements du graphe portable (graphCatalog) ou d'un de ses réglages.
 const familyKey = z
   .string()
-  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$/)
+  .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$/)
   .max(96);
 const brickSchema = z.strictObject({
   theme: z
