@@ -28,6 +28,29 @@ export function workflowName(name) {
   return /^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(ascii) ? ascii : '';
 }
 
+// The same public identity is used by the JSON export and the workflow, independently of the local title.
+function validVst3Name(value) {
+  return (
+    /^[a-zA-Z0-9][a-zA-Z0-9_ -]{0,59}$/.test(value) &&
+    !value.endsWith(' ') &&
+    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value)
+  );
+}
+
+export function suggestedVst3Name(title) {
+  return validVst3Name(title) ? title : workflowName(title);
+}
+
+export function checkedVst3Name(value) {
+  if (!validVst3Name(value))
+    throw new ApiError(
+      'VALIDATION',
+      codes.VALIDATION,
+      'Nom VST3 invalide. Utilisez 1 à 60 caractères ASCII, commencez par une lettre ou un chiffre, évitez les noms Windows réservés et les espaces finaux. Séparateurs acceptés : espace, _ et -.',
+    );
+  return value;
+}
+
 export async function dispatchPortableBuild(exported, { verifyAudio = false } = {}, settings) {
   if (!settings.token)
     throw new ApiError(
@@ -46,17 +69,6 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
     );
   const request = 'scmixer-' + randomBytes(4).toString('hex');
   const name = workflowName(exported.modelName);
-  if (
-    vst &&
-    (!/^[a-zA-Z0-9][a-zA-Z0-9_ -]{0,59}$/.test(exported.modelName) ||
-      exported.modelName.endsWith(' ') ||
-      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(exported.modelName))
-  )
-    throw new ApiError(
-      'VALIDATION',
-      codes.VALIDATION,
-      'Nom de dossier VST3 invalide (1 à 60 caractères ASCII, lettres, chiffres, espaces, _ ou -).',
-    );
   const inputs = vst
     ? { model, request, model_name: exported.modelName }
     : { model, verify_audio: Boolean(verifyAudio), request, ...(name && { model_name: name }) };

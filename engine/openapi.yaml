@@ -1775,6 +1775,7 @@ paths:
                 - type: object
                   properties:
                     scmixerVersion: { type: string }
+                    vst3Name: { type: string, maxLength: 60, description: Nom public du plugin et de son dossier pour la cible VST3 uniquement. }
       responses:
         "200":
           description: Profil portable validé, sans déclenchement de compilation.
@@ -1805,6 +1806,7 @@ paths:
                 - type: object
                   properties:
                     scmixerVersion: { type: string }
+                    vst3Name: { type: string, maxLength: 60, description: Nom public du plugin et de son dossier pour la cible VST3 uniquement. }
                     verifyAudio: { type: boolean, description: Qualifier les sondes et le fader avec un signal de test. }
                     target:
                       type: object
@@ -2713,6 +2715,7 @@ components:
         revision: { type: string }
         eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
         deliveryTarget: { enum: [standalone, vst3] }
+        vst3Name: { type: string, description: Suggestion de nom pour la fabrication VST3. }
         graph:
           oneOf:
             - type: object

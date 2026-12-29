@@ -921,6 +921,7 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
   assert.equal((await h.call('PUT', modelPath + '/layout', draft)).status, 409);
   assert.equal((await h.call('POST', modelPath + '/export', revisions)).status, 409);
   const latest = { ...revisions, layoutRevision: saved.body.layoutRevision };
+  assert.equal((await h.call('POST', modelPath + '/export', { ...latest, vst3Name: 'Mix' })).status, 400);
   const exported = await h.call('POST', modelPath + '/export', latest);
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.deepEqual(exported.body.model, { id: created.id, ...latest });
@@ -1493,7 +1494,10 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
   const saved = await h.call('PUT', url + '/layout', draft);
   assert.equal(saved.status, 200);
   const revisions = { revision: saved.body.revision, layoutRevision: saved.body.layoutRevision };
-  const exported = await h.call('POST', url + '/export', revisions);
+  for (const vst3Name of ['Écho', 'con', 'Dossier/', 'Nom '])
+    assert.equal((await h.call('POST', url + '/export', { ...revisions, vst3Name })).status, 400);
+  const delivery = { ...revisions, vst3Name: 'Warm_Channel' };
+  const exported = await h.call('POST', url + '/export', delivery);
   assert.equal(exported.status, 200);
   assert.equal(exported.body.deliveryTarget, 'vst3');
   assert.deepEqual(exported.body.hostContent, model.graph);
@@ -1516,11 +1520,11 @@ test('VST3 : modèle à bus hôte, maquette et export communs, sans session ni f
     409,
   );
   assert.equal(sent, undefined);
-  const launched = await h.call('POST', url + '/build', { ...revisions, target });
+  const launched = await h.call('POST', url + '/build', { ...delivery, target });
   assert.equal(launched.status, 202, JSON.stringify(launched.body));
   assert.equal(launched.body.runs, 'https://github.com/timox/Essai/actions/workflows/vst3.yml');
   assert.equal(sent.ref, 'essais');
-  assert.equal(sent.inputs.model_name, request.name);
+  assert.equal(sent.inputs.model_name, delivery.vst3Name);
   assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported.body);
   assert.deepEqual(exported.body.graph, model.portable);
   assert.equal((await h.call('POST', url + '/build', revisions)).status, 400);
@@ -1667,7 +1671,9 @@ test('VST3 : compression parallèle et contrôles de branches dans la maquette',
   assert.equal((await save(duplicate)).status, 400);
   const saved = await save(layout);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(model.vst3Name, 'Compression parallele');
   const exported = await h.call('POST', url + '/export', {
+    vst3Name: model.vst3Name,
     revision: saved.body.revision,
     layoutRevision: saved.body.layoutRevision,
   });

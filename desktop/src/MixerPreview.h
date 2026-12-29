@@ -459,17 +459,19 @@ public:
         destination->setObjectName("github-target");
         destination->setEnabled(false);
         actions->insertAction(launch, destination);
-        auto opened = actions->addAction(tr("Ouvrir la compilation Windows"), this, [=] {
+        const auto runsTitle = vst3 ? tr("Ouvrir les compilations VST3") : tr("Ouvrir la compilation Windows");
+        auto opened = actions->addAction(runsTitle, this, [=] {
             if (!QDesktopServices::openUrl(QUrl(target->value("runs").toString())))
                 errorMessage(tr("Impossible d’ouvrir GitHub Actions dans le navigateur."));
         });
         opened->setObjectName("open-portable-runs");
         // Portables somebody chose to publish, in the same repository. Not to be confused with the trials of Actions.
-        auto published = new QAction(tr("Télécharger les portables publiés…"), this);
+        auto published = new QAction(
+            vst3 ? tr("Télécharger les installeurs VST3 publiés…") : tr("Télécharger les portables publiés…"), this);
         published->setObjectName("open-portable-releases");
         connect(published, &QAction::triggered, this, [=] {
             if (!QDesktopServices::openUrl(QUrl(target->value("releases").toString())))
-                errorMessage(tr("Impossible d’ouvrir les portables publiés dans le navigateur."));
+                errorMessage(tr("Impossible d’ouvrir les versions publiées dans le navigateur."));
         });
         actions->setToolTipsVisible(true);
         showTarget = [=](const QJsonObject &settings) {
@@ -486,10 +488,8 @@ public:
                 target->insert("runs", "https://github.com/" + repository + "/actions/workflows/vst3.yml");
             opened->setEnabled(known);
             published->setEnabled(valid("releases", "/releases"));
-            published->setToolTip(
-                published->isEnabled()
-                    ? tr("Releases de %1. Une liste vide : aucun portable n’y est encore publié.").arg(repository)
-                    : tr("Dépôt inconnu"));
+            published->setToolTip(published->isEnabled() ? tr("Versions publiées dans %1").arg(repository)
+                                                         : tr("Dépôt inconnu"));
             destination->setToolTip(settings["official"].toBool()
                                         ? tr("Dépôt officiel et public : le ZIP, avec le modèle et les sources, peut "
                                              "être téléchargé par les "
@@ -516,13 +516,13 @@ public:
             });
         });
         auto import = actions->addAction(tr("Associer un build…"));
-        auto releaseSection = actions->addSection(tr("Portables publiés"));
+        actions->addSection(vst3 ? tr("Plugins publiés") : tr("Portables publiés"));
         actions->addAction(published);
         actions->addSeparator();
         auto github = actions->addAction(tr("Réglages GitHub…"), this, [this, theme] { openGithub(theme); });
         github->setObjectName("github-settings");
         if (vst3)
-            for (auto *action : {verifyAudio, import, releaseSection, published})
+            for (auto *action : {verifyAudio, import})
                 action->setVisible(false);
 
         auto foot = new QHBoxLayout;
@@ -535,11 +535,21 @@ public:
         auto build = new QLabel;
         build->setObjectName("maquette-build");
         foot->addWidget(build);
-        const auto showBuild = [this, build] {
-            if (circuit["deliveryTarget"] == "vst3") {
-                build->setText(tr("VST3 · vst/%1/model.json").arg(modelName));
+        QLineEdit *pluginName = nullptr;
+        if (vst3) {
+            build->setText(tr("Nom VST3"));
+            pluginName = new QLineEdit(circuit["vst3Name"].toString(modelName));
+            pluginName->setObjectName("vst3-public-name");
+            pluginName->setAccessibleName(build->text());
+            pluginName->setMaxLength(60);
+            pluginName->setToolTip(tr("Nom du plugin et de son dossier pour cet export. Lettres sans accents, "
+                                      "chiffres, espaces, _ et -. Le nom local est conservé."));
+            build->setBuddy(pluginName);
+            foot->addWidget(pluginName);
+        }
+        const auto showBuild = [this, build, vst3] {
+            if (vst3)
                 return;
-            }
             build->setText(executable.isEmpty()
                                ? tr("Exécutable · aucun build associé")
                                : tr("Exécutable · %1 · %2%3")
@@ -638,17 +648,24 @@ public:
                          : QJsonObject::fromVariantMap(result.body.toMap()));
             });
         };
+        const auto deliveryRequest = [=] {
+            auto request = revisions();
+            if (!sourceVersion.isEmpty())
+                request.insert("scmixerVersion", sourceVersion);
+            if (pluginName)
+                request.insert("vst3Name", pluginName->text());
+            return request;
+        };
         auto validated = [=](std::function<void(QByteArray)> use) {
             if (!associated() || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;
-            auto check = revisions();
-            if (!sourceVersion.isEmpty())
-                check.insert("scmixerVersion", sourceVersion);
+            const auto check = deliveryRequest();
             perform(ModelAction::Export, check, tr("Validation du modèle et de la maquette…"),
                     [=](const QJsonObject &value) {
                         const auto ref = value["model"].toObject();
                         if (value["format"].toString() != "scmixer.mixer.v3"
                             || (value["deliveryTarget"] == "vst3") != vst3
+                            || (vst3 && value["modelName"].toString() != check.value("vst3Name").toString())
                             || ref["revision"].toString() != modelRevision
                             || ref["layoutRevision"].toString() != layoutRevision || !value["graph"].isObject()) {
                             errorMessage(tr("Le moteur n’a pas renvoyé un export validé pour cette révision."));
@@ -660,10 +677,9 @@ public:
         connect(launch, &QAction::triggered, this, [=] {
             if (!associated() || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
                 return;
-            auto request = revisions();
-            if (!sourceVersion.isEmpty())
-                request.insert("scmixerVersion", sourceVersion);
-            request.insert("verifyAudio", verifyAudio->isChecked());
+            auto request = deliveryRequest();
+            if (!vst3)
+                request.insert("verifyAudio", verifyAudio->isChecked());
             const auto repository = target->value("repository").toString(), ref = target->value("ref").toString();
             if (repository.isEmpty()) {
                 errorMessage(tr("Destination inconnue, rien n’a été envoyé. Ouvrez de nouveau le menu Exporter."));
@@ -671,11 +687,12 @@ public:
             }
             request.insert("target", QVariantMap{{"repository", repository}, {"ref", ref}});
             if (vst3
-                && QMessageBox::question(this, tr("Dépôt du modèle VST3"),
-                                         tr("Créer ou remplacer vst/%1/model.json dans %2, branche %3, après "
-                                            "validation du plugin ? Le fichier restera dans l’historique Git.")
-                                             .arg(modelName, repository, ref),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                && QMessageBox::question(
+                       this, tr("Dépôt du modèle VST3"),
+                       tr("Créer ou remplacer vst/%1/model.json dans %2, branche %3, après "
+                          "validation du plugin ? Le fichier restera dans l’historique Git.")
+                           .arg(request.value("vst3Name").toString().toHtmlEscaped(), repository, ref),
+                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                     != QMessageBox::Yes)
                 return;
             perform(ModelAction::Build, request, tr("Envoi du modèle à %1, branche %2…").arg(repository, ref),
@@ -686,10 +703,11 @@ public:
                             return;
                         }
                         status->setText(tr("Compilation demandée à %1 (%2, %3 caractères) · Suivez-la avec "
-                                           "Exporter › Ouvrir la compilation Windows.")
+                                           "Exporter › %4.")
                                             .arg(value["repository"].toString(repository))
                                             .arg(id)
-                                            .arg(value["characters"].toInt()));
+                                            .arg(value["characters"].toInt())
+                                            .arg(runsTitle));
                     });
         });
         saveMaquette = [=] {
