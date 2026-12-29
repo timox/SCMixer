@@ -969,3 +969,52 @@ wirebufs complète non terminée dans la limite locale de 35 s
 (elle reste à qualifier en CI) ; eslint/Prettier ciblés. La suite
 scsynth live n'est pas exécutée localement (socket JACK refusé).
 CI native et revue requises avant fusion.
+
+[#355](https://github.com/timox/SCMixer/pull/355) fusionnée
+`8027f8154aa2a586edc189cf80d065075795775d`, HEAD
+`b775d9023154f614f620f98c6c4fa8896574958f`, merge effectivement testé
+`8fdc914f03045a9f43f0769c5c09b20a62671311`, même arbre (comparaisons
+dans les deux sens vides). CI 52510708081 et 52510708052 : neuf
+contrôles applicables réussis, moteur 652 réussis/5 ignorés/0 échoué,
+portable transitions 0 et manifeste exact. Deux constats de revue
+corrigés : extrait de formule native utilisant désormais le préfixe
+du constructeur commun, aperçu de réponse d'une définition demandée
+non encore chargée construit exclusivement hors serveur via le même
+constructeur. Tests réels 333/514/634 réussis, deux fils fermés après
+preuve, revue propre HEAD exact. Qt ignoré par filtre.
+
+### DSP-03e — export : construire uniquement les définitions de source demandées (29 décembre 2026)
+
+Sur #355, `portableSynthDefScript` appelle encore `~mxBuildSourceDefs`
+pour chaque largeur de source native, même si deux définitions seulement
+sont exportées. Le plan validé `defs` détermine directement les noms et
+largeurs ; utiliser `~mxSourceFactoriesFor`, le sélecteur commun de
+`source-defs.scd`, puis les mêmes fonctions de `SynthDef` et de
+sérialisation. Les variantes, définitions Faust natives, sorties et
+opérations de couloirs restent inchangées. Aucun autre constructeur,
+registre, cache, mécanisme de chargement ou moteur. Une référence
+inconnue est refusée par le sélecteur existant. Référence SuperCollider
+officiel 3.13 : classe SynthDef, `func`, `asBytes` ; même fonction
+originale reconstruite avec les métadonnées de l'export, aucun
+traitement remplacé.
+
+Pilote local avec les vrais `defaultPortableExport` et `portableModel`
+(révision #355 ; quatre sources aux largeurs 1/3/8/16, EQ original),
+sclang 3.13, trois passages alternés par version. Les deux exports
+finaux, avec fichiers de contrôle et définitions jouées, donnent :
+
+| Modèle | Constructions source avant / après | Fichiers identiques | Octets identiques | Médiane construction source avant / après (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Référence | 18 / 2 | 22 | 156 598 | 161,830 / 7,049 |
+| Quatre largeurs | 72 / 12 | 55 | 783 411 | 1 126,973 / 1 269,191 |
+
+Les 77 fichiers `.scsyndef` et `.controls` comparés sont bit-identiques.
+La réduction du nombre de constructions est démontrée ; le second
+modèle ne montre pas de gain de temps sur le runner partagé. Ce n'est
+ni une mesure de CPU audio, ni une qualification matérielle. Le
+script généré par le candidat conserve le même appel que le pilote
+(chaîne/symbole équivalents dans le sélecteur commun). Le test
+existant des SynthDefs jouées est étendu au seul nouveau choix
+d'export : rouge sur l'appel global, vert avec les deux noms attendus.
+37 tests API de presets exécutés localement, tous réussis ; Prettier
+et ESLint ciblés verts. CI réelle requise avant fusion.
