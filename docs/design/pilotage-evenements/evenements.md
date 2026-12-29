@@ -33,6 +33,7 @@ Source de vérité : `engine/src/contract/events.js`. Les charges détaillées s
 | `laneGainReduction` | mesure | `target` | `meter-relay.js`, cible résolue dans `engine-process.js` | LaneView.qml |
 | `masterSpectrum` | mesure, 15 Hz | — | `meter-relay.js` | StateStore |
 | `laneSpectrum` | mesure, 15 Hz | `point` | `meter-relay.js` | LaneView.qml |
+| `laneSpectrumPlacement` | statut, résultat de placement ou cause d’arrêt | — | `engine-process.js` | LaneView.qml |
 
 ## Événements proposés (lots 2 et 3)
 

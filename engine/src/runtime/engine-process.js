@@ -1042,8 +1042,7 @@ export class EngineProcess extends EventEmitter {
         if (event.type === 'laneSpectrum' && !ctx.laneSpectrum?.has(event.data.point)) return;
         if (event.type === 'laneSpectrumPlacement') {
           if (!ctx.laneSpectrum?.size) return;
-          ctx.laneSpectrumUnplaced = event.data.unplaced.filter((point) => ctx.laneSpectrum.has(point));
-          return this.#publishLaneSpectrumPlacement(ctx);
+          return this.#acceptLaneSpectrum(ctx, ctx.laneSpectrum, event.data.reply, true);
         }
         this.emit('meter', event);
       }
@@ -2022,26 +2021,33 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
-  #publishLaneSpectrumPlacement(ctx) {
+  #publishLaneSpectrumPlacement(ctx, error) {
     ctx.relay?.retainPoints(ctx.laneSpectrum);
     this.emit('meter', {
       type: 'laneSpectrumPlacement',
-      data: { unplaced: [...ctx.laneSpectrumUnplaced], bandsHz: [...LANE_SPECTRUM_BANDS_HZ] },
+      data: {
+        unplaced: [...ctx.laneSpectrumUnplaced],
+        bandsHz: [...LANE_SPECTRUM_BANDS_HZ],
+        ...(error === undefined ? {} : { error }),
+      },
     });
   }
 
   /** Retient la réponse de ~mxLaneSpectrumSet ; faux si sclang a tout retiré après un échec. */
-  #acceptLaneSpectrum(ctx, wanted, reply) {
+  #acceptLaneSpectrum(ctx, wanted, reply, refresh = false) {
     const text = String(reply ?? '');
     if (text.startsWith('failed|')) {
+      const error = text.slice(7);
       ctx.laneSpectrum = new Set();
       ctx.laneSpectrumUnplaced = [];
-      this.#publishLaneSpectrumPlacement(ctx);
-      this.#journalAppend('service', `analyse des couloirs arrêtée : ${text.slice(7)}`);
+      this.#publishLaneSpectrumPlacement(ctx, error);
+      this.#journalAppend('service', `analyse des couloirs arrêtée : ${error}`);
       return false;
     }
     ctx.laneSpectrum = wanted;
-    ctx.laneSpectrumUnplaced = text.startsWith('ok|') && text.length > 3 ? text.slice(3).split(',') : [];
+    const unplaced = text.startsWith('ok|') && text.length > 3 ? text.slice(3).split(',') : [];
+    // Le refresh est un événement : conserver seulement les points encore demandés.
+    ctx.laneSpectrumUnplaced = refresh ? unplaced.filter((point) => wanted.has(point)) : unplaced;
     this.#publishLaneSpectrumPlacement(ctx);
     return true;
   }

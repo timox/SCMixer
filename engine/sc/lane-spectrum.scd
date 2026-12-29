@@ -206,14 +206,14 @@
 };
 
 // Après l'ouverture ou le retrait d'un insert VST3 : les points demandés sont reposés sur le graphe actuel.
-// Les points non posés sont relayés au moteur (/mx/lane-spectrum-placement), qui met à jour son état et l'interface.
+// Le résultat existant (ok|points non posés ou failed|cause) est relayé au moteur.
 ~mxLaneSpectrumRefresh = {
   var last = ~mxLaneSpectrumLast, reply;
   if(~mxBeat.notNil and: { ~mxBeat[\entry].notNil }) { ~mxBeatRefresh.(~mxBeat[\entry]) };
   last !? {
     reply = ~mxLaneSpectrumSet.(*last);
-    if(reply.beginsWith("ok|") and: { ~mxRelayPort.notNil }) {
-      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg(*(['/mx/lane-spectrum-placement'] ++ reply.drop(3).split($,).reject(_.isEmpty)));
+    if(~mxRelayPort.notNil) {
+      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/lane-spectrum-placement', reply);
     };
   };
 };

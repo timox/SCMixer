@@ -213,6 +213,35 @@ server.waitForBoot({
       } { ~mxSynthDefLoaded = confirm };
       check.(confirmations == 1 and: { ~mxLaneSpectrumTargets.isEmpty }, "demande refusée rejouée");
     }.value;
+    // Une ouverture d'insert rend un point posable, mais le nouveau chargement est refusé.
+    // Le résultat doit parvenir au moteur sur le canal de placement, même sans commande API.
+    {
+      var confirm = ~mxSynthDefLoaded, port = ~mxRelayPort, slots = ~mxVstSlots, placement, event;
+      ~mxVstSlots = Dictionary.new;
+      ~mxVstSlots["test-pending"] = (direct:true, selector:route, bus:bus, width:3);
+      ~mxRelayPort = NetAddr.langPort;
+      placement = OSCFunc({ |msg| event = msg[1] }, '/mx/lane-spectrum-placement');
+      protect {
+        reply = ~mxLaneSpectrumSet.([["active","source","src-1"],["pending","source","src-1","test-pending"]],bands,15);
+        check.(reply == "ok|pending", "point en attente : " ++ reply);
+        nodes = ~mxLaneSpectrumTargets.keys.asArray;
+        check.(nodes.size == 1, "une sonde active attendue");
+        ~mxVstSlots["test-pending"][\direct] = false;
+        ~mxSynthDefLoaded = { |s, defName, timeout|
+          if(defName == ~mxDefName.(\laneSpectrum, 3)) { false } { confirm.(s, defName, timeout) };
+        };
+        ~mxLaneSpectrumRefresh.();
+        waitFor.({ event.notNil });
+        check.(event.notNil and: { event.beginsWith("failed|") }, "cause du refus non relayée : " ++ event);
+        query.value;
+        check.(nodes.every { |id| tree.includes(id).not }, "sonde restante après le refus");
+      } {
+        placement.free;
+        ~mxSynthDefLoaded = confirm;
+        ~mxRelayPort = port;
+        ~mxVstSlots = slots;
+      };
+    }.value;
     finish.("MX-TEST-OK");
   } { |error|
     finish.("MX-TEST-FAIL " ++ error.errorString);
