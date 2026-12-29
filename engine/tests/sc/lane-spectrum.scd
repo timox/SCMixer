@@ -78,6 +78,13 @@ server.waitForBoot({
     (root +/+ "sc" +/+ "lane-spectrum.scd").load;
     reply = ~mxLaneSpectrumSet.([["l-src", "source", "src-1"], ["l-out", "output", "cue"], ["l-bus", "bus", "absent"]], bands, 15);
     check.(SynthDescLib.global.at(name) === desc, "définition d'analyse recréée malgré sa présence");
+    // Le test d'onde audio est ignoré sur la carte virtuelle CI ; vérifier son chargement ici,
+    // sur le même serveur réel, sans dépendre de l'horloge de lecture de la forme d'onde.
+    name = ~mxVizEnsure.(server, 2);
+    desc = SynthDescLib.global.at(name);
+    (root +/+ "sc" +/+ "viz.scd").load;
+    check.(~mxVizEnsure.(server, 2) == name and: { SynthDescLib.global.at(name) === desc },
+      "définition d'onde recréée malgré sa présence");
     check.(reply == "ok|l-bus", "réponse : " ++ reply);
     check.(~mxLaneSpectrumTargets.size == 2, "deux nœuds d'analyse");
     nodes = ~mxLaneSpectrumTargets.keys.asArray;
