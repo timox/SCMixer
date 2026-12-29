@@ -368,3 +368,134 @@ pas de profil sélectionné, pas de mesure callback, garantie temps réel ni
 conclusion sur le coût d'une future correction Faust pure.
 `digital-bench/results.json`, SHA256
 `450d8e804df1fef70d6f7898e98a2296ad0c8cf0c4bdba56a7e47f20f09164a0`.
+
+
+## Cadence des contrôles des DSP SC-VST déjà admis : mélange et drive
+
+Les preuves précédentes des 30 natifs (oracle Faust piloté par échantillon)
+ne démontrent pas la parité avec la cadence originale de SC-VST. Le module
+`bind_direct.py` (blob `cf4fb350bc35139432377bc0667d5af5bd694508`)
+remplace les In.kr des macros physiques par des Control kr. La fonction
+existante `sc.kr2ar` suppose une cible constante sur chaque bloc de 64 ;
+elle interpole la précédente vers la courante. Dans le vrai programme
+Écho court, la voie traitée utilise `sc.kr2ar(ctl_melange)` tandis que la
+voie sèche utilise `sc.kr2ar(sc.a2k(1 - ctl_melange))` (nœuds u8/u9/u10).
+Même structure dans Modulation en anneau. Une valeur audio-rate injectée
+directement par le modificateur Faust aux deux voies peut casser la
+complémentarité des gains. Squelch utilise également le contrôle drive
+directement dans `sc.kr2ar`. Référence SC 3.14.1 `BinaryOpUGens.cpp`,
+`mul_ak` L1746–1764 et L1867–1882 : interpolation d'une cible kr du bloc.
+
+Candidat diagnostique : employer seulement la primitive commune déjà
+existante `sc.a2k` après les bornes du modificateur de **la cible étudiée**
+(melange ou drive), sans modifier ni recopier le programme d'origine,
+la bibliothèque sc.lib, le gain compensé, le seuil, le domaine, le pas
+ou le traitement. LFO et enveloppe sont toujours les fonctions Faust
+officielles os.osc et an.amp_follower_ar, calculées en audio-rate ; seule
+la valeur appliquée au contrôle kr est maintenue. Ne pas modifier
+globalement `kr2ar`, la modulation des contrôles natifs Faust ou
+choisir une autre DSP.
+
+### Preuve
+
+Les classes d0 des exports réels #331 (LFO et enveloppe) sont réutilisées
+sans modification : le fichier générateur `faust-dsp.js`, blob
+`2b74c5d162615771f033bca0854c0d6054561f4b`, est toujours identique
+dans SCMixer main `fe2adfbdeb91bd8d75cea0b5e7b1188ff68592fb`.
+Sources SC-VST bc1a4dfa, traducteur df1fc95, sc.lib identique SHA256
+`dc08ed47aa98b89c47eb9a2fa0f326b86589e9411ce7daffa1eae951ae4ea892`.
+Les SHA des trois programmes d'origine et SynthDefs sont égaux aux
+rapports de qualification historiques ; aucun DSP source édité. Les
+classes candidates proviennent du même modificateur existant avec
+uniquement l'insertion locale de a2k sur la cible étudiée. Faust
+officiel 2.95.5, -single -ftz 2, g++14.2 -O2 -ffp-contract=off,
+SC 3.13 NRT réel. Le renderer commun `render_direct_reference.scd`
+(blob `86e2325fe0b250f058f8ad69536aa94caf570434`) reçoit le calendrier
+physique au milieu du bloc prévu, même entrée et même SC pour les deux
+classes. La première tentative NRT a échoué avant rendu (In non installé,
+chemin explicite des modules non transmis) ; les résultats invalides
+sont exclus. Le lancement corrigé réutilise les sorties LFO déjà
+calculées et les modules SC déclarés par le banc existant, sans
+traitement de secours.
+
+1500 blocs64 à 44,1 / 48 / 96 kHz par cas ; entrée stéréo constante
+0,25/-0,375 pendant les 450 premiers blocs, puis multisinus.
+LFO 17 Hz ; enveloppe auxiliaire 10/100 ms, entrée absente, active,
+puis nulle. Melange base 0,3, profondeur +0,25/-0,25/0 ; Echo court
+fixe dureeMs=10, anneau fixe porteuseHz=20. Squelch drive base 12,
+profondeur +10/-10/0, autres profondeurs nulles, phase hôte mobile
+commune 140 BPM (positionné, phase au bloc). Tous les contrôles de
+transport restent hors des cibles de modulation. Les classes existantes
+et candidates reçoivent les mêmes valeurs de base et de profondeur ;
+le calendrier SC est calculé par les classes Faust officielles de
+l'oracle, à la première trame du bloc. Pas de nouvelle limitation.
+
+| Effet, scénario | 44,1 kHz avant → après | 48 kHz avant → après | 96 kHz avant → après | Seuil waveform |
+|---|---:|---:|---:|---:|
+| Écho court LFO | 0.0154574451 → 2.06518862e-7 | 0.0143354392 → 2.09295508e-7 | 0.00751734174 → 3.12041609e-7 | 1e-5 |
+| Écho court enveloppe | 0.00157798323 → 1.79367760e-7 | 0.00152688252 → 1.81700183e-7 | 0.00100731385 → 2.57315215e-7 | 1e-5 |
+| Anneau LFO | 0.0141881169 → 1.93862034e-7 | 0.0132044201 → 2.00256562e-7 | 0.00667140724 → 1.97293139e-7 | 1e-6 |
+| Anneau enveloppe | 0.00139820070 → 2.04186502e-7 | 0.00163371498 → 2.05568654e-7 | 0.00111191353 → 2.05187731e-7 | 1e-6 |
+| Squelch LFO | 0.0441786941 → 0.00172733488 | 0.0419057307 → 0.00161531299 | 0.0195111484 → 0.00102612124 | 0.02 |
+| Squelch enveloppe | 0.00163759569 → 0.00163682853 | 0.00154648923 → 0.00154353409 | 0.000981324951 → 0.000976460141 | 0.02 |
+
+Bilan **4/18 → 18/18** sur ces cibles isolées. Démonstration indépendante
+du score global : Écho court, blocs 20–449 (retard rempli, sec et retardé
+égaux), erreur maximale à l'identité entrée/sortie 0.0142836571 avant,
+2.98023224e-8 après, 2.08616257e-7 maximum SC. Il ne s'agit pas d'un
+gain volontaire ni d'un limiteur : le mélange seul modifiait le niveau
+d'une entrée constante. On ne teste pas l'identité entrée/sortie de
+l'anneau ou de Squelch (traitements qui modifient normalement le signal).
+Les écarts Squelch ne sont pas nuls ; maximum absolu candidat .0154333115,
+le verdict reste celui du seuil historique. Toutes les sorties finies,
+partitions candidat 64 vs 17+1+29+17 exactement identiques. Contrôle
+distinct à profondeur nulle dès init (240 blocs, trois taux et deux
+sources par effet) : les 18 sorties des classes avant/après ont un
+écart 0, mêmes sliders/noms/domaines/pas/valeurs par défaut déclarés
+dans les en-têtes C++ (symboles internes de zones exclus).
+
+### Mesure de coût et suite
+
+Banc officiel `measure_dsp_real<float>` avec la même adaptation
+BENCH_SAMPLE_RATE 48000 déjà utilisée, blocs64, 50 000 de chauffe puis
+50 000 mesurés, 3 passages tournants (36 mesures), g++14.2 -O3
+-ffp-contract=off, cœur logique2, EPYC9V74. Même bruit du banc et
+mêmes commandes fixes de base/profondeur par couple, donc modulation
+interne active ; Squelch hostPhase fixe pour cette seule mesure.
+Médianes des médianes en µs/bloc :
+
+| Effet | LFO avant → après | Enveloppe avant → après |
+|---|---:|---:|
+| Écho court | 1.302 → 1.963 | 1.552 → 1.542 |
+| Anneau | 2.674 → 2.694 | 3.025 → 3.455 |
+| Squelch | 8.593 → 8.543 | 9.064 → 8.853 |
+
+Variation importante sur runner partagé (Écho LFO avant
+1.963/1.252/1.302, après 1.252/2.053/1.963), aucun gain CPU revendiqué
+ni profil sélectionné ; pas de mesure callback ni garantie RT.
+
+La preuve complète du contrat doit provenir de la cadence des
+contrôles **déjà identifiée** lors de la liaison SC-VST et du
+traducteur commun, pas d'une nouvelle liste d'exceptions par effet.
+Il faut qualifier toutes les cibles et transitions restantes dans ce
+chemin, préserver les sources Faust natives, l'identité des modèles
+historiques, les options par effet et le routage auxiliaire existant.
+Le générateur et le catalogue sont partagés avec la PR #332 ; coordination
+[consignée](https://github.com/timox/SCMixer/pull/332#issuecomment-8174308779).
+Aucune modification concurrente de ces fichiers, aucune correction
+publiée ni admission, épingle, qualification des autres effets,
+fabrication hôte ou VST3. Les autres causes amont restent indépendantes.
+
+Données locales sous `direct-rate-proof/` :
+
+| Fichier | SHA256 |
+|---|---|
+| native-mix-cadence/results.json | `011a89d0265d29b304f601624a763721362e8178610d778931c7bbb1f81bfb4c` |
+| native-ring-cadence/results.json | `69211dc781c732d5f978e186dc66e95f9f77c1fd3bb8c9735fa754cd69d80f7a` |
+| native-acid-cadence/results.json | `bd235d8ca2ec884787467176abaf7279d80da7d76cc7df395bbf92c5b187ac38` |
+| native-mix-cadence/neutral.json | `a3d16bed14eef799d394c0bf6978936cd3ac94a8e204cb52a7962fce4bc8079c` |
+| native-mix-cadence/bench.json | `0723976e8c90fb1d400d0bf0f37dbb745f44eca7577645e3cf4706a19638cf7e` |
+
+Les résultats individuels contiennent les empreintes des entrées,
+calendriers, classes et fichiers de sortie des tests exécutés. Les
+bancs de preuve ne sont pas ajoutés au moteur.
