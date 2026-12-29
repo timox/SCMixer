@@ -12,7 +12,7 @@ class LinkFilePlayer final {
     FileTimeStretch &source;
     timox_link::Send *send=nullptr;
     const int width;
-    float *manualTempo,*tempo,*origin,*playing;
+    float *manualTempo,*manualOrigin,*frozen,*locked,*tempo,*origin,*playing;
     std::vector<float> interleaved;
     std::vector<float*> segment;
     bool leader=false,gridPending=false,synchronized=false,actualPlaying=false,launchArmed=false,launchStarted=false;
@@ -28,7 +28,7 @@ class LinkFilePlayer final {
     }
     const char *fileBeat(double &beat) {
         if(!source.readyToRead() || !source.hasObservation())return "Lancement refusé : fichier non observé";
-        source.observeControls();
+        observeGridControls();
         const auto position=source.audiblePosition();
         if(!std::isfinite(position) || !std::isfinite(*origin) || !std::isfinite(*tempo) || *tempo<=0)
             return "Lancement refusé : grille ou position Faust invalide";
@@ -42,7 +42,8 @@ public:
          width(reader.getNumOutputs()),interleaved(timox_link::maximum*width),segment(width) {
         auto &ui=source.sourceUI();
         manualTempo=ui.getParamZone("gridBpm");tempo=ui.getParamZone("gridTempo");origin=ui.getParamZone("gridOrigin");playing=ui.getParamZone("playing");
-        if(!manualTempo || !tempo || !origin || !playing)throw std::runtime_error("Commandes de grille Faust absentes");
+        manualOrigin=ui.getParamZone("gridOffset");frozen=ui.getParamZone("gridFrozen");locked=ui.getParamZone("gridLocked");
+        if(!manualTempo || !manualOrigin || !frozen || !locked || !tempo || !origin || !playing)throw std::runtime_error("Commandes de grille Faust absentes");
         if(width<1 || width>2)throw std::runtime_error("Le client Link Audio exige un fichier mono ou stereo");
     }
     // These are render-owner commands, delivered through the host's existing
@@ -58,7 +59,7 @@ public:
     bool isLeader() const {return leader;}
     bool isSynchronized() const {return synchronized;}
     const char *setSynchronized(bool value) {
-        if(actualPlaying || *playing>0)return "Mettre le lecteur en pause avant de changer son mode de synchronisation";
+        if(actualPlaying || (*playing>0 && !source.finished()))return "Mettre le lecteur en pause avant de changer son mode de synchronisation";
         if(gridPending || transportPending>=0)return "Opération musicale engagée pendant le changement de mode";
         synchronized=value;
         resetPlayback();
@@ -68,9 +69,12 @@ public:
         startRequest=link.captureAudioSessionState().timeForIsPlaying();
         launchArmed=false;launchStarted=false;actualPlaying=false;launchRefusal=nullptr;
     }
-    void gridEdited() {
+    void observeGridControls() {
+        if(!source.hasObservation() || (*frozen>0 && *locked>0) || (*manualTempo==*tempo && *manualOrigin==*origin))return;
+        const double beforeTempo=*tempo,beforeOrigin=*origin;
         source.observeControls();
-        cancelForEdit("Grille modifiée : lecture synchronisée suspendue, relancer pour se recaler");
+        if(launchArmed && (*tempo!=beforeTempo || *origin!=beforeOrigin))
+            cancelForEdit("Grille modifiée : lecture synchronisée suspendue, relancer pour se recaler");
     }
     void cancelForEdit(const char *reason) {
         if(synchronized){resetPlayback();launchRefusal=reason;}
@@ -129,6 +133,7 @@ public:
             fail("Bloc Link Audio hors capacite 1..4096");return {};
         }
         if(error()) {silence(count,output);return {};}
+        if(synchronized)observeGridControls();
         applyRequests(start);
         if(error()){silence(count,output);return {};}
         auto state=link.captureAudioSessionState();
@@ -149,11 +154,11 @@ public:
         }
         source.setPlaybackRate(synchronized ? (bpm+nudge)/trackBpm : 1.);
         if(synchronized) {
-        if(requested && launchArmed) {
+        if(requested && launchArmed && !launchStarted) {
             transition=std::max(transition,state.timeAtBeat(scheduledBeat,timox_link::quantum));
             // The first sample on or after the SDK time may be in the next block.
             const auto oneSample=timox_link::Time((1000000+timox_link::rate-1)/timox_link::rate);
-            if(!launchStarted && start-transition>=oneSample) {
+            if(start-transition>=oneSample) {
                 launchArmed=false;
                 launchRefusal="Lancement refusé : échéance Link antérieure au bloc de rendu ; relancer explicitement";
             }

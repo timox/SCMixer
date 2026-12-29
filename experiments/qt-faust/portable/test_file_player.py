@@ -246,6 +246,14 @@ int main() {
     unchanged.gridBpm=values[unchanged.gridTempo];unchanged.seconds=values[unchanged.gridOrigin];
     resources.requested[1]=&unchanged;resources.begin(values);graphBlock(out);resources.end();
     check(!unchanged.refusal && !unchanged.gridChanged && executor.fileObservation(1).active,"unchanged canonical grid preserves synchronized playback");
+    graph::FileChange stopOne(1);stopOne.kind=graph::FileChange::LinkTransport;stopOne.play=0;
+    resources.requested[1]=&stopOne;resources.begin(values);graphBlock(out);resources.end();
+    auto futureStart=graphSession.captureAudioSessionState();
+    futureStart.setIsPlaying(true,graphSession.clock().micros()+timox_link::Time(1000000));
+    graphSession.commitAudioSessionState(futureStart);graphBlock(out);
+    check(executor.fileObservation(1).waiting,"integrated reader is armed for a future quantized launch");
+    values.at(edited.gridOrigin)=values[edited.gridOrigin]+.25f;graphBlock(out);
+    check(!executor.fileObservation(1).waiting && !executor.fileObservation(1).active && executor.fileObservation(1).error,"console grid edit invalidates the armed launch through the canonical Faust observation");
 #endif
     d2 source;PlayerUI sourceUI;source.init(48000);source.buildUserInterface(&sourceUI);
     *sourceUI.file=t.sound.get();
@@ -351,6 +359,13 @@ int main() {
     const auto aligned=LinkFilePlayer::quantizedLaunchBeat(quantized,-.25,timox_link::Time{100000});
     check(quantized.timeAtBeat(aligned,4)==timox_link::Time{1875000},"SDK phase quantization aligns a file head before its first beat");
     ableton::LinkAudio session(120,"SCMixer qualification"); // remains disabled: no shared session joined
+    FileTimeStretch endedSource(makeDef(2),256,52.5,true);
+    endedSource.init(sampleRate);endedSource.bindResource(music.get());
+    *endedSource.sourceUI().getParamZone("ready")=1;*endedSource.sourceUI().getParamZone("playing")=1;
+    LinkFilePlayer endedClient(session,endedSource);
+    const auto independentStart=session.clock().micros();
+    for(int block=0;block<500;++block)endedClient.process(256,result,independentStart+timox_link::Time(int64_t(block)*256*1000000/48000));
+    check(endedSource.finished() && *endedSource.sourceUI().getParamZone("playing")>0 && !endedClient.setSynchronized(true),"independent EOF permits enabling synchronization without replaying and pausing");
     FileTimeStretch linkSource(makeDef(2),256,52.5,true);
     linkSource.init(sampleRate);linkSource.bindResource(music.get());
     *linkSource.sourceUI().getParamZone("ready")=1;
@@ -362,6 +377,7 @@ int main() {
     check(client.setSynchronized(true),"switching synchronization requires an explicitly paused reader");
     *linkSource.sourceUI().getParamZone("playing")=0;
     client.process(256,result,session.clock().micros());
+    *linkSource.sourceUI().getParamZone("gridOffset")=-1;
     check(!client.setSynchronized(true),"paused reader explicitly enables musical synchronization");
     check(!client.publication(),"a reader does not implicitly publish an audio channel");
     timox_link::Send publication(session,"File",2);client.setPublication(&publication);
@@ -393,7 +409,12 @@ int main() {
     double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
     check(!client.error() && observation.playing && ongoingEnergy>1e-8 && linkSource.audiblePosition()>beforeRefusalRender,
           "refused control leaves active file rendering and publication running");
-    const auto firstPauseAt=continuedAt+timox_link::Time(5334);
+    const auto rebasedAt=continuedAt+timox_link::Time(5334);
+    auto rebased=session.captureAudioSessionState();rebased.requestBeatAtTime(0,rebasedAt,4);session.commitAudioSessionState(rebased);
+    const double beforeRebase=linkSource.audiblePosition();
+    observation=client.process(256,result,rebasedAt);
+    check(observation.playing && !observation.waiting && linkSource.audiblePosition()>beforeRebase,"timeline rebase after launch does not create another count-in");
+    const auto firstPauseAt=rebasedAt+timox_link::Time(5334);
     client.requestTransport(false);client.process(256,result,firstPauseAt);
     auto armed=session.captureAudioSessionState();
     armed.setIsPlaying(true,firstPauseAt+timox_link::Time(100000));

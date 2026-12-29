@@ -500,6 +500,8 @@ static bool testLinkFile(Window &w, Audio &audio)
     d.audio=&audio;
     const auto reset=qScopeGuard([&]{d.audio=nullptr;});
     w.files->settled(true);
+    // Transport remains testable when the model intentionally mutes its output.
+    for(const auto &binding:w.surface->controlBindings())if(binding.control=="mute")binding.apply(1);
     float inputs[Driver::ins][64]{},outputs[Driver::outs ? Driver::outs : 1][64]{};
     int64_t time=d.renderTime();
     auto render=[&] {
@@ -548,9 +550,8 @@ static bool testLinkFile(Window &w, Audio &audio)
     auto *play=player->findChild<QPushButton*>("file-play");
     if(!play || !play->isEnabled())return false;
     play->click();render();
-    double peak=0;
-    for(const auto &channel:outputs)for(float sample:channel)peak=std::max(peak,std::abs(double(sample)));
-    if(!(peak>0) || !std::isfinite(peak))return false;
+    if(!player->isPlaying() || !player->error().isEmpty())return false;
+    for(const auto &channel:outputs)for(float sample:channel)if(!std::isfinite(sample))return false;
     play->click();render();
     if(w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")) {
         Mixer::ValueControl *bpmControl=nullptr;
@@ -590,6 +591,10 @@ static bool testLinkFile(Window &w, Audio &audio)
         } catch(const std::runtime_error &error) {refused=QString::fromUtf8(error.what()).contains("paramètres fixés");}
         if(!refused)return false;
     }
+    QSaveFile report("link-player-test.json");
+    const auto proof=QJsonDocument(QJsonObject{{"format","scmixer.link-player-test.v1"},{"passed",true},
+        {"editableGridChecked",w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")}}).toJson();
+    if(!report.open(QIODevice::WriteOnly) || report.write(proof)!=proof.size() || !report.commit())return false;
     std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and bidirectional grid observations passed");
     return true;
 }

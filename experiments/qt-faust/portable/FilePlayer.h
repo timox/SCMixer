@@ -141,6 +141,7 @@ public:
     void setSharedTransport(bool enabled=true) {sharedTransport=enabled;write();}
     void setLaunchPending(bool pending) {pendingLaunch=pending;write();}
     bool loops() const { return again->isChecked(); }
+    bool isPlaying() const {return on;}
     QString file() const { return path; }
     QString error() const {return trouble->text();}
     void setLoop(bool wanted)

@@ -264,7 +264,7 @@ public:
                 continue;
             }
             if(!unit.link){change->refusal="Commande Link sur un lecteur simple";continue;}
-            if(change->kind==FileChange::GridEdit) {if(change->gridChanged)unit.link->gridEdited();}
+            if(change->kind==FileChange::GridEdit) {if(change->gridChanged)unit.link->observeGridControls();}
             else if(change->kind==FileChange::LinkSync) {
                 change->refusal=unit.link->setSynchronized(change->play);
                 if(!change->refusal) {
@@ -283,7 +283,7 @@ public:
                 const double position=unit.stretched->audiblePosition();
                 if(!unit.stretched->readyToRead() || !unit.stretched->hasObservation() || !std::isfinite(position))change->refusal="Grille audible Faust non observee";
                 else {
-                    unit.stretched->observeControls();
+                    unit.link->observeGridControls();
                     // Time/beat coordinates of the same audible boundary; Faust owns the frozen grid.
                     const double beat=change->kind==FileChange::LinkResetGrid ? 0 : (position-*unit.gridOrigin)*(*unit.gridTempo)/60.;
                     change->refusal=unit.link->requestGrid(*unit.gridTempo,beat,renderTime);

@@ -2,6 +2,25 @@
 
 ## Corrections de revue du 29 décembre 2026
 
+Les quatre cas suivants partagent l'état réel du lecteur. `observeGridControls`
+évalue le bloc de contrôle Faust uniquement lorsqu'une proposition peut modifier
+la grille retenue ; les observations de Faust restent l'autorité, sans grille
+recalculée en C++. Cette voie unique invalide le lancement pour les modifications
+graphiques comme pour les contrôles de console. Une proposition ignorée par le
+gel ne suspend pas la lecture. Le banc modifie le premier beat depuis les valeurs
+de console pendant un départ armé et vérifie le refus de cette ancienne échéance.
+
+La quantification cesse après le premier échantillon engagé : une proposition de
+nouveau repère Link ne recrée pas un compte à rebours pendant la lecture. La
+fin naturelle indépendante permet aussi d'activer la synchronisation même si
+l'ancienne commande de lecture vaut encore 1. Le banc couvre ces deux transitions.
+
+La qualification du paquet vérifie la lecture observée et la finitude des
+sorties, sans imposer une amplitude finale non nulle à un modèle volontairement
+muet. Son montage de test active les commandes de mute exposées. Le test écrit
+`link-player-test.json` après ses assertions, et `build.py` exige ce reçu pour
+ne plus assimiler une option ignorée à une exécution du sous-test Link.
+
 Rectification de qualification : les paquets 52626262443 et 52628479229 ont
 compilé `testLinkFile` sans passer son option d'exécution. Ils ne prouvent donc
 pas le chargement PCM par `FaustFiles`, les observations bidirectionnelles ni

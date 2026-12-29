@@ -183,6 +183,11 @@ for cpu_profile, option in checks:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
             report.replace(out/f"audio-{cpu_profile.lower()}.txt")
+    if link_tests:
+        proof=json.loads((out/"link-player-test.json").read_text(encoding="utf-8"))
+        if proof.get("format")!="scmixer.link-player-test.v1" or proof.get("passed") is not True:
+            raise ValueError("Qualification du lecteur Link non exécutée ou en échec")
+        print("Link player integration:",json.dumps(proof),flush=True)
     if verify and not (out/f"audio-{cpu_profile.lower()}.txt").is_file():
         raise ValueError(f"Rapport de vérification audio absent : {cpu_profile}")
     if benchmark_audio:
