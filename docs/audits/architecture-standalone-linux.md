@@ -1556,3 +1556,11 @@ côté Node sur ce banc ; le bénéfice démontré est la suppression
 des envois et setters inutiles, pas un gain CPU du générateur.
 La durée d'exécution dans sclang, le coût de la mutation complète,
 le callback audio et les xruns ne sont pas mesurés.
+
+### SCMixer #332 — correction des phases avant fusion
+
+Les cinq échecs de qualification du pilote ont deux causes communes. SC_fftlib.cpp emploie une constante π arrondie en float puis calcule le sinus en double. Sur la deuxième trame gauche libre de Brume, 435 des 1 024 valeurs fenêtrées différaient avant correction, aucune après. Le changement de fenêtre seul permet à Brume de passer 11 cas sur 20. Le lissage de magnitude amplifie encore les différences de phase liées aux arrondis de la FFT directe.
+
+La FFT directe utilise maintenant FFTW 3.3.10 en place comme scsynth 3.13 sous Linux. Les traitements restent en FAUST et la synthèse utilise PFFFT. Un plan partagé est créé avant le traitement. La première compilation d’un modèle spectral construit FFTW en statique et inclut ses sources dans l’archive. Aucun chargement de bibliothèque FFTW au démarrage de l’export.
+
+Sur Linux x86-64, GCC 14.2, FAUST 2.79.3, 48 kHz, blocs de 64, les six inserts compilés passent chacun les 20 scénarios de [sc-vst-eight.json](sc-vst-eight.json). Les commandes et les entrées stéréo sont rejouées sur 96 000 trames avec vidange du tampon de 64 trames. Le seuil RMS relatif reste à 10⁻⁵. Le pire score est de 3,322 × 10⁻⁶ sur l’impulsion de Brume. Le test de provenance rejette désormais toute comparaison en échec. La comparaison numérique porte sur cette plateforme et ce plan FFTW. Les autres processeurs et versions de scsynth peuvent employer des plans différents.

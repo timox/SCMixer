@@ -1,4 +1,5 @@
 from pathlib import Path
+import spectral_fft
 import subprocess as sp
 import shutil
 import os
@@ -80,7 +81,7 @@ if profile:
     targets = [("fma", [])]
 for target, cpu in targets:
     native_flags = ["g++", *profile["cxxFlags"], "-DNOMINMAX", "-D_USE_MATH_DEFINES",*link_flags] if profile else [*flags, *cpu]
-    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp",*(["-lws2_32","-liphlpapi","-lavrt","-lwinmm"] if has_link else []),"-o",out/f"mix-{target}.dll"], target)
+    run_native(record, run, [*native_flags,"-shared","-I",out,"-I",src,"-I",tools["include"],src/"Audio.cpp",*spectral_fft.flags(out),*(["-lws2_32","-liphlpapi","-lavrt","-lwinmm"] if has_link else []),"-o",out/f"mix-{target}.dll"], target)
 wasapi = Path("win-bench/build/wasapi")
 run("cmake", "-S", src/"wasapi", "-B", wasapi, "-G", "MinGW Makefiles", "-DCMAKE_BUILD_TYPE=Release")
 run("cmake", "--build", wasapi, "--target", "portaudio_static", "--parallel", "2")
@@ -107,6 +108,8 @@ shutil.copy2(wasapi/"_deps/portaudio-src/LICENSE.txt",out/"PortAudio-LICENSE.txt
 # Kernel .dsp files are archived once below with the other compiler inputs.
 shutil.copytree(src.parent, out/"sources", ignore=shutil.ignore_patterns("__pycache__", "spectral"))
 if "dAcid.hpp" in record["generated"]:
+    shutil.copy2(spectral_fft.ARCHIVE, out/"sources")
+    record["fftw"] = {"url": spectral_fft.URL, "sha256": spectral_fft.SHA256}
     spectral = out/"sources"/"portable"/"spectral"
     shutil.copytree(src/"spectral", spectral, ignore=shutil.ignore_patterns("*.dsp"))
     record["spectralSources"] = {path.relative_to(spectral).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -212,7 +215,7 @@ if benchmark_requested:
     commands = {}
     for target,folder,opts in targets:
         command = [*flags,'-march=x86-64' if generic else '-mfma',*opts,'-I',folder,'-I',src,
-                   '-I',tools['include'],src/'Headless.cpp','-o',target+'.exe']
+                   '-I',tools['include'],src/'Headless.cpp',*spectral_fft.flags(folder),'-o',target+'.exe']
         run(*command)
         commands[target] = [str(arg) for arg in command]
     benchmark(tools,graph,out,20 if generic else 12,commands)

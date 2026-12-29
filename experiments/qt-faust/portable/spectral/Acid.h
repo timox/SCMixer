@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <fftw3.h>
 #include <memory>
 #include <stdexcept>
 #include "sc/SC_Complex.h"
@@ -29,13 +30,36 @@ struct Lane
     float *hold;
     float target[K], source[K];
 };
+// SuperCollider 3.13 (Linux) plans a real, in-place FFT with FFTW_ESTIMATE.
+// Phase lookup after a magnitude smear amplifies even one-ulp bin differences.
+// Plan exactly once outside compute. Execution uses each instance's aligned frame.
+struct AnalysisPlan
+{
+    fftwf_plan plan;
+    AnalysisPlan()
+    {
+        alignas(64) float buffer[N + 2]{};
+        plan = fftwf_plan_dft_r2c_1d(N, buffer, reinterpret_cast<fftwf_complex *>(buffer), FFTW_ESTIMATE);
+        if (!plan)
+            throw std::runtime_error("FFTW setup");
+    }
+    AnalysisPlan(const AnalysisPlan &) = delete;
+    ~AnalysisPlan() { fftwf_destroy_plan(plan); }
+    static fftwf_plan get()
+    {
+        static const AnalysisPlan shared;
+        return shared.plan;
+    }
+};
 struct AcidEngine
 {
     const Effect effect;
     std::unique_ptr<PFFFT_Setup, decltype(&pffft_destroy_setup)> fft{pffft_new_setup(N, PFFFT_REAL),
                                                                      pffft_destroy_setup};
+    const fftwf_plan analysis = AnalysisPlan::get();
     Lane lane[2];
-    alignas(64) float win[N], frame[N], bins[N], scratch[N];
+    alignas(64) float win[N], bins[N], scratch[N];
+    alignas(64) float frame[N + 2];
     float mag[K + 2 * R]{}, smooth[K + 2 * R], angle[K], wet[2][B];
     float spectrum[K + 3]{}, filtered[K + 2], real[K], imag[K], dest[K], reOut[K], imOut[K];
     float indices[K], swaps[K], draws[K], picks[K];
@@ -106,8 +130,9 @@ struct AcidEngine
         threshold = zone("threshold");
         distance = zone("distance");
         wipe = zone("wipe");
+        // SC_fftlib.cpp promotes its float pi constant to double before sin.
         for (int j = 0; j < N; j++)
-            win[j] = float(std::sin(3.141592653589793 * j / N));
+            win[j] = float(std::sin(double(3.1415926535898f) * j / N));
         for (int j = 0; j < K; j++)
             indices[j] = float(j);
     }
@@ -198,7 +223,9 @@ struct AcidEngine
     {
         for (int j = 0; j < N; j++)
             frame[j] = c.history[j] * win[j];
-        pffft_transform_ordered(fft.get(), frame, bins, scratch, PFFFT_FORWARD);
+        fftwf_execute_dft_r2c(analysis, frame, reinterpret_cast<fftwf_complex *>(frame));
+        std::copy_n(frame, N, bins);
+        bins[1] = frame[N]; // Repack Nyquist for the PFFFT inverse.
         switch (effect) {
         case Brume:
             polar();

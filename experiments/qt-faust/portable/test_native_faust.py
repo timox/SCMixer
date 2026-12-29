@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import spectral_fft
 import subprocess
 import sys
 import tempfile
@@ -203,7 +204,7 @@ console.log(JSON.stringify(portableModel({content}).graph));
         write_graph_data(graph, controls, out)
         exe = out / "chain.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", src, "-I", out,
-                        "-I", tools["include"], src / "Audio.cpp", src / "test_effect_chain.cpp", "-o", exe],
+                        "-I", tools["include"], src / "Audio.cpp", src / "test_effect_chain.cpp", *spectral_fft.flags(out), "-o", exe],
                        check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=30)
 
@@ -261,15 +262,18 @@ def check_sc_vst(tools, fc, sc_vst):
                 proofs[result["source"]] = digest
     pilot = ROOT / "docs/audits/sc-vst-eight.json"
     digest = sha(pilot, canonical_text=True)
-    comparisons = {}
+    spectral_sources = {fx["provenance"]["path"]: fx["descriptor"]["spectral"]
+                        for fx in catalogue["effects"] if fx["descriptor"].get("spectral")}
+    assert len(spectral_sources) == 6
     for result in json.loads(pilot.read_text(encoding="utf-8"))["results"]:
         path = result["source"]
-        assert path not in proofs and path not in comparisons
-        spectral = "pilot" in result
+        assert path not in proofs
+        spectral = path in spectral_sources
         scenarios = result["scenarios"]
         assert scenarios and (not spectral or len(scenarios) == 20), path
         tolerance = result["comparison"]["tolerance"]
         if spectral:
+            assert result["spectral"] == spectral_sources[path]
             assert result["comparison"] == {"metric": "waveform", "tolerance": 1e-5}
         failed = []
         for name, scenario in scenarios.items():
@@ -277,24 +281,16 @@ def check_sc_vst(tools, fc, sc_vst):
             assert passed is (0 <= scenario["score"] <= tolerance), (path, name)
             if not passed:
                 failed.append(name)
-        if failed:
-            assert spectral, (path, failed)
-            print(f"{path}: SC fidelity NOT qualified, failed scenarios: {failed}", flush=True)
-            comparisons[path] = digest
-        else:
-            proofs[path] = digest
+        assert not failed, (path, failed)
+        proofs[path] = digest
     for fx in catalogue["effects"]:
         origin = fx.get("provenance", {})
         if origin.get("repository") == "timox/SC-VST":
             path = origin["path"]
             assert sha(sc_vst / path, canonical_text=True) == origin["originalSha256"], path
-            if path in comparisons:
-                assert "qualificationSha256" not in origin, fx["id"]
-                assert comparisons.pop(path) == origin["comparisonSha256"], fx["id"]
-            else:
-                assert "comparisonSha256" not in origin, fx["id"]
-                assert proofs.pop(path) == origin["qualificationSha256"], fx["id"]
-    assert not proofs and not comparisons, (proofs, comparisons)
+            assert "comparisonSha256" not in origin, fx["id"]
+            assert proofs.pop(path) == origin["qualificationSha256"], fx["id"]
+    assert not proofs, proofs
     for bank in ("Direct", "Acid"):
         check_bank(tools, fc, sc_vst, bank)
 
@@ -434,7 +430,7 @@ int main() {
 ''', encoding="utf-8")
         exe = out / "bank.exe"
         subprocess.run(["g++", "-std=c++17", "-O2", "-ffp-contract=off", "-I", ROOT / "experiments/qt-faust/portable",
-                        "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, "-o", exe], check=True, timeout=180)
+                        "-DIS_ACID=" + str(int(acid)), "-I", out, "-I", tools["include"], "-I", sc_vst, cpp, *spectral_fft.flags(out), "-o", exe], check=True, timeout=180)
         subprocess.run([exe], check=True, timeout=60)
 
 

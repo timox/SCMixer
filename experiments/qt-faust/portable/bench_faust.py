@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import spectral_fft
 import platform
 import statistics
 import subprocess
@@ -127,7 +128,7 @@ def main(args):
         exe = candidate / ("headless.exe" if os.name == "nt" else "headless")
         run_native(record, run, ["g++", "-std=c++17", "-O3", "-ffp-contract=off", *CPU[args.cpu],
                                 "-I", candidate, "-I", out, "-I", HERE, "-I", tools["include"],
-                                HERE/"Headless.cpp", "-o", exe], "headless-graph")
+                                HERE/"Headless.cpp", *spectral_fft.flags(candidate), "-o", exe], "headless-graph")
         manifest = write_record(record, candidate / "compile-options.json")
         executables[name] = exe
         report["candidates"][name] = dict(faustOptions=options, compileOptionsSha256=manifest,

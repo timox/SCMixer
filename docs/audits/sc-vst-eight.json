@@ -1,5 +1,5 @@
 {
-  "stage": "Pre-integration SC-VST pilot, 48000 Hz / 64, before causal buffering",
+  "stage": "SC-VST 48000 Hz / 64. Spectral inserts against scsynth 3.13 Linux x86-64, FFTW 3.3.10 analysis, PFFFT synthesis, 96000 frames after fixed 64-sample adapter delay.",
   "results": [
     {
       "source": "examples/direct/Direct - Passe-bas quatre poles.scd",
@@ -89,95 +89,65 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 12,
-        "worst12": 9.954019545074462e-06,
-        "spectral12": 5.724498659466116e-05,
-        "worst20": [
-          0.0002826553610305352,
-          "sweep"
-        ],
-        "cpu": 0.32652333333333333,
-        "late": 28,
-        "blocks": 450000,
-        "late_fft": 20,
-        "p99_max": 23.936,
-        "impulse_sc": [
-          null,
-          null
-        ],
-        "impulse_test": [
-          null,
-          null
-        ],
-        "calibration_sc": [
-          960,
-          960
-        ],
-        "calibration_test": [
-          960,
-          960
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 5.9901757677944285e-06,
-          "spectrum": 3.571436110963618e-05,
+          "score": 6.378730237826928e-07,
+          "spectrum": 3.2105813600142036e-05,
           "passed": true
         },
         "positioned": {
-          "score": 9.93553560968121e-06,
-          "spectrum": 5.724498659466116e-05,
+          "score": 7.211063287103419e-07,
+          "spectrum": 3.2956670177214804e-05,
           "passed": true
         },
         "phase": {
-          "score": 5.9901757677944285e-06,
-          "spectrum": 3.571436110963618e-05,
+          "score": 6.378730237826928e-07,
+          "spectrum": 3.2105813600142036e-05,
           "passed": true
         },
         "bpm": {
-          "score": 5.517963847471381e-06,
-          "spectrum": 3.272762836825e-05,
+          "score": 6.404646212334255e-07,
+          "spectrum": 3.214821478916651e-05,
           "passed": true
         },
         "sync": {
-          "score": 5.9901757677944285e-06,
-          "spectrum": 3.571436110963618e-05,
+          "score": 6.378730237826928e-07,
+          "spectrum": 3.2105813600142036e-05,
           "passed": true
         },
         "pulses": {
-          "score": 5.826461982008351e-06,
-          "spectrum": 3.679944701233195e-05,
+          "score": 6.633349585636332e-07,
+          "spectrum": 2.9050267844627182e-05,
           "passed": true
         },
         "tenue": {
-          "score": 5.573801069277689e-06,
-          "spectrum": 3.339752632508274e-05,
+          "score": 6.192280856338527e-07,
+          "spectrum": 2.7218669813416977e-05,
           "passed": true
         },
         "flou": {
-          "score": 9.954019545074462e-06,
-          "spectrum": 3.074314474961342e-05,
+          "score": 5.877070292404717e-07,
+          "spectrum": 1.987566395144008e-05,
           "passed": true
         },
         "rotation": {
-          "score": 5.937535574363193e-06,
-          "spectrum": 3.8097765905181004e-05,
+          "score": 6.533618852512737e-07,
+          "spectrum": 3.111379661102638e-05,
           "passed": true
         },
         "drive": {
-          "score": 6.5233308400872486e-06,
-          "spectrum": 2.8793899516457997e-05,
+          "score": 6.110248908906296e-07,
+          "spectrum": 1.4888950377934027e-05,
           "passed": true
         },
         "niveau": {
-          "score": 6.567731541172977e-06,
-          "spectrum": 3.0031382757235e-05,
+          "score": 6.776421066669888e-07,
+          "spectrum": 2.317686079045819e-05,
           "passed": true
         },
         "joint": {
-          "score": 6.1240449833223904e-06,
-          "spectrum": 2.0953492918218748e-05,
+          "score": 7.112419603882633e-07,
+          "spectrum": 1.4241059858935264e-05,
           "passed": true
         },
         "impulse": {
@@ -186,8 +156,8 @@
           "passed": true
         },
         "left": {
-          "score": 5.9901757677944285e-06,
-          "spectrum": 3.571436110963618e-05,
+          "score": 6.090969557609316e-07,
+          "spectrum": 3.2105813600142036e-05,
           "passed": true
         },
         "silence": {
@@ -196,31 +166,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 1.668745426810008e-05,
-          "spectrum": 4.1213182694719494e-05,
-          "passed": false
+          "score": 7.284049772863597e-07,
+          "spectrum": 1.8481525093803028e-05,
+          "passed": true
         },
         "tone": {
-          "score": 0.00021709689605594178,
-          "spectrum": 0.00015428629784641608,
-          "passed": false
+          "score": 8.953191751920884e-07,
+          "spectrum": 9.925296279745803e-05,
+          "passed": true
         },
         "noise": {
-          "score": 1.1554674761324052e-05,
-          "spectrum": 1.771216709469202e-05,
-          "passed": false
+          "score": 5.737946848426255e-07,
+          "spectrum": 1.7311858756957666e-05,
+          "passed": true
         },
         "sweep": {
-          "score": 0.0002826553610305352,
-          "spectrum": 0.0005001986426829871,
-          "passed": false
+          "score": 5.386343462899903e-07,
+          "spectrum": 1.5360052892008585e-05,
+          "passed": true
         },
         "calibration": {
-          "score": 2.1961047751645426e-06,
-          "spectrum": 2.6368532267271977e-05,
+          "score": 2.214191197552991e-06,
+          "spectrum": 2.6569590918076335e-05,
           "passed": true
         }
-      }
+      },
+      "spectral": "Banquise"
     },
     {
       "source": "examples/direct/Acid - 20 Eclats.scd",
@@ -228,105 +199,75 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 8,
-        "worst12": 4.8433352007649316e-05,
-        "spectral12": 6.362833145405647e-05,
-        "worst20": [
-          0.0005427227221534044,
-          "sweep"
-        ],
-        "cpu": 0.3711933333333333,
-        "late": 12,
-        "blocks": 450000,
-        "late_fft": 7,
-        "p99_max": 43.866,
-        "impulse_sc": [
-          960,
-          959
-        ],
-        "impulse_test": [
-          960,
-          959
-        ],
-        "calibration_sc": [
-          960,
-          960
-        ],
-        "calibration_test": [
-          960,
-          960
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 7.85944438537973e-06,
-          "spectrum": 1.7110460512560713e-05,
+          "score": 6.450798455392145e-07,
+          "spectrum": 1.5451821270347737e-05,
           "passed": true
         },
         "positioned": {
-          "score": 2.7206330542957866e-05,
-          "spectrum": 6.362833145405647e-05,
-          "passed": false
+          "score": 6.634409917771554e-07,
+          "spectrum": 6.227694785376998e-05,
+          "passed": true
         },
         "phase": {
-          "score": 7.85944438537973e-06,
-          "spectrum": 1.7110460512560713e-05,
+          "score": 6.450798455392145e-07,
+          "spectrum": 1.5451821270347737e-05,
           "passed": true
         },
         "bpm": {
-          "score": 8.505905427806802e-06,
-          "spectrum": 1.8887948304197453e-05,
+          "score": 6.573319845932064e-07,
+          "spectrum": 1.3384586599258641e-05,
           "passed": true
         },
         "sync": {
-          "score": 7.85944438537973e-06,
-          "spectrum": 1.7110460512560713e-05,
+          "score": 6.450798455392145e-07,
+          "spectrum": 1.5451821270347737e-05,
           "passed": true
         },
         "pulses": {
-          "score": 7.569940214933197e-06,
-          "spectrum": 2.6545852887771886e-05,
+          "score": 6.985783899421261e-07,
+          "spectrum": 2.4618575046089302e-05,
           "passed": true
         },
         "quantite": {
-          "score": 5.710300697209297e-06,
-          "spectrum": 1.6211539111641e-05,
+          "score": 6.487629823603256e-07,
+          "spectrum": 1.414987515089691e-05,
           "passed": true
         },
         "distance": {
-          "score": 3.986531500084379e-05,
-          "spectrum": 3.067006305193428e-05,
-          "passed": false
+          "score": 6.559206239177248e-07,
+          "spectrum": 1.64697654053582e-05,
+          "passed": true
         },
         "flou": {
-          "score": 1.4052843804689412e-05,
-          "spectrum": 2.0594712187163196e-05,
-          "passed": false
+          "score": 6.799401467692309e-07,
+          "spectrum": 1.6671973192895855e-05,
+          "passed": true
         },
         "drive": {
-          "score": 7.49630797098552e-06,
-          "spectrum": 1.579812257179193e-05,
+          "score": 7.38162312105648e-07,
+          "spectrum": 1.1754028331584916e-05,
           "passed": true
         },
         "niveau": {
-          "score": 6.528185840545913e-06,
-          "spectrum": 1.620984319781958e-05,
+          "score": 6.678325295116271e-07,
+          "spectrum": 1.367999367706769e-05,
           "passed": true
         },
         "joint": {
-          "score": 4.8433352007649316e-05,
-          "spectrum": 2.981985086853935e-05,
-          "passed": false
+          "score": 8.612458253479302e-07,
+          "spectrum": 1.2686383359819504e-05,
+          "passed": true
         },
         "impulse": {
-          "score": 4.6446755858640113e-07,
-          "spectrum": 1.2160126449971457e-05,
+          "score": 4.5410244516736106e-07,
+          "spectrum": 8.012552633520341e-06,
           "passed": true
         },
         "left": {
-          "score": 6.650901320971177e-06,
-          "spectrum": 1.7110460512560713e-05,
+          "score": 6.324111721095452e-07,
+          "spectrum": 1.5451821270347737e-05,
           "passed": true
         },
         "silence": {
@@ -335,31 +276,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 2.7583412508416623e-05,
-          "spectrum": 5.850093435086137e-05,
-          "passed": false
+          "score": 6.423275258537623e-07,
+          "spectrum": 3.7495201425529873e-05,
+          "passed": true
         },
         "tone": {
-          "score": 0.00034327861532905017,
-          "spectrum": 0.0010529869449243722,
-          "passed": false
+          "score": 8.029918139344069e-07,
+          "spectrum": 6.0000403244444924e-05,
+          "passed": true
         },
         "noise": {
-          "score": 1.2693405225364662e-05,
-          "spectrum": 1.6596364460072753e-05,
-          "passed": false
+          "score": 5.4432534407261e-07,
+          "spectrum": 1.3542530972682238e-05,
+          "passed": true
         },
         "sweep": {
-          "score": 0.0005427227221534044,
-          "spectrum": 0.0014594614512263163,
-          "passed": false
+          "score": 5.961897315719994e-07,
+          "spectrum": 4.9114866320068773e-05,
+          "passed": true
         },
         "calibration": {
-          "score": 6.250625220055555e-07,
-          "spectrum": 2.2131892312197227e-05,
+          "score": 6.6835109938105e-07,
+          "spectrum": 3.018913559332558e-05,
           "passed": true
         }
-      }
+      },
+      "spectral": "Eclats"
     },
     {
       "source": "examples/direct/Acid - 21 Portail.scd",
@@ -367,105 +309,75 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 12,
-        "worst12": 8.298758061871069e-07,
-        "spectral12": 5.508130248881529e-05,
-        "worst20": [
-          9.92043725372289e-07,
-          "impulse"
-        ],
-        "cpu": 0.26925,
-        "late": 32,
-        "blocks": 450000,
-        "late_fft": 16,
-        "p99_max": 20.862,
-        "impulse_sc": [
-          739,
-          1121
-        ],
-        "impulse_test": [
-          739,
-          1121
-        ],
-        "calibration_sc": [
-          828,
-          827
-        ],
-        "calibration_test": [
-          828,
-          827
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 6.698253817145483e-07,
-          "spectrum": 5.193103071530627e-05,
+          "score": 6.567338110028743e-07,
+          "spectrum": 5.265296674072888e-05,
           "passed": true
         },
         "positioned": {
-          "score": 6.204627125683397e-07,
-          "spectrum": 5.508130248881529e-05,
+          "score": 6.154383426207022e-07,
+          "spectrum": 5.509007987054943e-05,
           "passed": true
         },
         "phase": {
-          "score": 6.634310209667913e-07,
-          "spectrum": 5.267084356851755e-05,
+          "score": 6.568270855387834e-07,
+          "spectrum": 5.257495038149029e-05,
           "passed": true
         },
         "bpm": {
-          "score": 6.912170928890898e-07,
-          "spectrum": 5.4022681381486294e-05,
+          "score": 6.540548445298406e-07,
+          "spectrum": 5.5781360947985984e-05,
           "passed": true
         },
         "sync": {
-          "score": 6.698253817145483e-07,
-          "spectrum": 5.193103071530627e-05,
+          "score": 6.567338110028743e-07,
+          "spectrum": 5.265296674072888e-05,
           "passed": true
         },
         "facteur": {
-          "score": 7.209585771775191e-07,
-          "spectrum": 5.0989438270163206e-05,
+          "score": 6.403125558111685e-07,
+          "spectrum": 4.9298980940441385e-05,
           "passed": true
         },
         "decalage": {
-          "score": 6.346150230364424e-07,
-          "spectrum": 5.3825195463770556e-05,
+          "score": 6.197850718617818e-07,
+          "spectrum": 4.744201741705167e-05,
           "passed": true
         },
         "cycles": {
-          "score": 6.446956057625061e-07,
-          "spectrum": 5.241591617212696e-05,
+          "score": 6.343697384462467e-07,
+          "spectrum": 5.505411417501663e-05,
           "passed": true
         },
         "excursion": {
-          "score": 6.830634750906636e-07,
-          "spectrum": 4.884764904177642e-05,
+          "score": 6.706170243173315e-07,
+          "spectrum": 5.1491855872882574e-05,
           "passed": true
         },
         "drive": {
-          "score": 8.298758061871069e-07,
-          "spectrum": 3.4037948929789584e-05,
+          "score": 8.343800190173893e-07,
+          "spectrum": 3.646536073221345e-05,
           "passed": true
         },
         "niveau": {
-          "score": 6.792098832832803e-07,
-          "spectrum": 3.200406212677387e-05,
+          "score": 6.752923878704663e-07,
+          "spectrum": 3.7151770521405154e-05,
           "passed": true
         },
         "joint": {
-          "score": 7.63616881170285e-07,
-          "spectrum": 3.4559804217887176e-05,
+          "score": 6.795517563320332e-07,
+          "spectrum": 3.363858569375379e-05,
           "passed": true
         },
         "impulse": {
-          "score": 9.92043725372289e-07,
-          "spectrum": 6.638984551476934e-05,
+          "score": 6.951146579154539e-07,
+          "spectrum": 6.974123055508707e-05,
           "passed": true
         },
         "left": {
-          "score": 6.698253817145483e-07,
-          "spectrum": 4.189433684951323e-05,
+          "score": 6.567338110028743e-07,
+          "spectrum": 5.265296674072888e-05,
           "passed": true
         },
         "silence": {
@@ -474,31 +386,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 7.953885121803324e-07,
-          "spectrum": 4.8395332904239914e-05,
+          "score": 7.574465513387294e-07,
+          "spectrum": 4.710616773328372e-05,
           "passed": true
         },
         "tone": {
-          "score": 6.378938798939687e-07,
-          "spectrum": 2.1200493315196e-05,
+          "score": 6.399152948926486e-07,
+          "spectrum": 2.0680466462743298e-05,
           "passed": true
         },
         "noise": {
-          "score": 5.957116958348189e-07,
-          "spectrum": 6.0057408816183866e-05,
+          "score": 5.669648625372491e-07,
+          "spectrum": 6.017904178235617e-05,
           "passed": true
         },
         "sweep": {
-          "score": 5.713020551216174e-07,
-          "spectrum": 2.21711046780897e-05,
+          "score": 5.038980037031712e-07,
+          "spectrum": 2.224073543295128e-05,
           "passed": true
         },
         "calibration": {
-          "score": 7.463155476079413e-07,
-          "spectrum": 4.642876001352862e-05,
+          "score": 9.099592011627924e-07,
+          "spectrum": 7.138407071535953e-05,
           "passed": true
         }
-      }
+      },
+      "spectral": "Portail"
     },
     {
       "source": "examples/direct/Acid - 22 Peigne.scd",
@@ -506,105 +419,75 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 9,
-        "worst12": 2.0064512363950186e-05,
-        "spectral12": 7.517039385759721e-05,
-        "worst20": [
-          0.0002654094280214707,
-          "tone"
-        ],
-        "cpu": 0.4301333333333333,
-        "late": 16,
-        "blocks": 450000,
-        "late_fft": 14,
-        "p99_max": 46.381,
-        "impulse_sc": [
-          960,
-          960
-        ],
-        "impulse_test": [
-          960,
-          960
-        ],
-        "calibration_sc": [
-          960,
-          960
-        ],
-        "calibration_test": [
-          960,
-          960
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 7.29509830167647e-06,
-          "spectrum": 1.6251593817861156e-05,
+          "score": 6.282593270859509e-07,
+          "spectrum": 1.004636883716454e-05,
           "passed": true
         },
         "positioned": {
-          "score": 2.0064512363950186e-05,
-          "spectrum": 7.517039385759721e-05,
-          "passed": false
+          "score": 5.224199161390086e-07,
+          "spectrum": 8.758028109836197e-05,
+          "passed": true
         },
         "phase": {
-          "score": 7.29509830167647e-06,
-          "spectrum": 1.6251593817861156e-05,
+          "score": 6.282593270859509e-07,
+          "spectrum": 1.004636883716454e-05,
           "passed": true
         },
         "bpm": {
-          "score": 4.956519055612206e-06,
-          "spectrum": 1.297342437268277e-05,
+          "score": 6.235524994231584e-07,
+          "spectrum": 9.513428813778436e-06,
           "passed": true
         },
         "sync": {
-          "score": 7.29509830167647e-06,
-          "spectrum": 1.6251593817861156e-05,
+          "score": 6.282593270859509e-07,
+          "spectrum": 1.004636883716454e-05,
           "passed": true
         },
         "dents": {
-          "score": 7.262197187734283e-06,
-          "spectrum": 1.701228917233527e-05,
+          "score": 6.540871617160156e-07,
+          "spectrum": 1.268633542151669e-05,
           "passed": true
         },
         "ouverture": {
-          "score": 7.236648237332794e-06,
-          "spectrum": 1.6160645232415882e-05,
+          "score": 6.540398003748319e-07,
+          "spectrum": 1.1147308471536446e-05,
           "passed": true
         },
         "cycles": {
-          "score": 1.0237021228749221e-05,
-          "spectrum": 1.2920872036788217e-05,
-          "passed": false
+          "score": 6.225656568570434e-07,
+          "spectrum": 6.892602947701728e-06,
+          "passed": true
         },
         "flou": {
-          "score": 1.7068149647111004e-05,
-          "spectrum": 2.412993719723084e-05,
-          "passed": false
+          "score": 6.164426236045075e-07,
+          "spectrum": 9.294657966361267e-06,
+          "passed": true
         },
         "drive": {
-          "score": 9.379150101640211e-06,
-          "spectrum": 1.4948696866449645e-05,
+          "score": 5.993473434725266e-07,
+          "spectrum": 8.692935653143889e-06,
           "passed": true
         },
         "niveau": {
-          "score": 7.97681903688859e-06,
-          "spectrum": 1.566806990286381e-05,
+          "score": 6.326575012011175e-07,
+          "spectrum": 8.738052531647072e-06,
           "passed": true
         },
         "joint": {
-          "score": 7.427545677621478e-06,
-          "spectrum": 1.1561123400931951e-05,
+          "score": 6.4699100077149e-07,
+          "spectrum": 9.107035935583174e-06,
           "passed": true
         },
         "impulse": {
-          "score": 5.804630993160589e-07,
-          "spectrum": 6.000643782366755e-06,
+          "score": 5.184681195826572e-07,
+          "spectrum": 1.3901015736742644e-05,
           "passed": true
         },
         "left": {
-          "score": 7.29509830167647e-06,
-          "spectrum": 1.6251593817861156e-05,
+          "score": 6.282593270859509e-07,
+          "spectrum": 1.004636883716454e-05,
           "passed": true
         },
         "silence": {
@@ -613,31 +496,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 2.0507689392796225e-05,
-          "spectrum": 2.8214445475150818e-05,
-          "passed": false
+          "score": 6.791737990348397e-07,
+          "spectrum": 8.861615919731748e-06,
+          "passed": true
         },
         "tone": {
-          "score": 0.0002654094280214707,
-          "spectrum": 0.00047244890550237007,
-          "passed": false
+          "score": 6.1592404263727e-07,
+          "spectrum": 5.1421597134848303e-05,
+          "passed": true
         },
         "noise": {
-          "score": 1.1780661512781709e-05,
-          "spectrum": 4.084805883023674e-05,
-          "passed": false
+          "score": 5.320834671449932e-07,
+          "spectrum": 3.7709752714014166e-05,
+          "passed": true
         },
         "sweep": {
-          "score": 1.7885510293407104e-05,
-          "spectrum": 2.056750031284784e-05,
-          "passed": false
+          "score": 5.492852990450413e-07,
+          "spectrum": 7.331545530256547e-06,
+          "passed": true
         },
         "calibration": {
-          "score": 3.780123577339762e-07,
-          "spectrum": 4.6319291161012186e-06,
+          "score": 7.484972781812953e-07,
+          "spectrum": 4.267394508644884e-06,
           "passed": true
         }
-      }
+      },
+      "spectral": "Peigne"
     },
     {
       "source": "examples/direct/Acid - 23 Brume.scd",
@@ -645,106 +529,76 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 0,
-        "worst12": 3.962535172249333e-05,
-        "spectral12": 6.74815767049575e-05,
-        "worst20": [
-          0.00031867554399619437,
-          "tone"
-        ],
-        "cpu": 0.3598966666666667,
-        "late": 17,
-        "blocks": 450000,
-        "late_fft": 12,
-        "p99_max": 32.188,
-        "impulse_sc": [
-          960,
-          960
-        ],
-        "impulse_test": [
-          960,
-          960
-        ],
-        "calibration_sc": [
-          960,
-          960
-        ],
-        "calibration_test": [
-          960,
-          960
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 2.996122306039997e-05,
-          "spectrum": 5.1634965276996166e-05,
-          "passed": false
+          "score": 6.128440673879468e-07,
+          "spectrum": 1.7202305243354117e-05,
+          "passed": true
         },
         "positioned": {
-          "score": 1.5235684631477653e-05,
-          "spectrum": 3.484423689556071e-05,
-          "passed": false
+          "score": 6.447012863056844e-07,
+          "spectrum": 2.060541623650784e-05,
+          "passed": true
         },
         "phase": {
-          "score": 2.996122306039997e-05,
-          "spectrum": 5.1634965276996166e-05,
-          "passed": false
+          "score": 6.128440673879468e-07,
+          "spectrum": 1.7202305243354117e-05,
+          "passed": true
         },
         "bpm": {
-          "score": 1.1135465772852854e-05,
-          "spectrum": 2.7655609666507778e-05,
-          "passed": false
+          "score": 6.792033763459863e-07,
+          "spectrum": 1.7277482250452114e-05,
+          "passed": true
         },
         "sync": {
-          "score": 2.996122306039997e-05,
-          "spectrum": 5.1634965276996166e-05,
-          "passed": false
+          "score": 6.128440673879468e-07,
+          "spectrum": 1.7202305243354117e-05,
+          "passed": true
         },
         "etendue": {
-          "score": 2.805344264402452e-05,
-          "spectrum": 4.229060413652452e-05,
-          "passed": false
+          "score": 6.349478905542683e-07,
+          "spectrum": 1.708813546972016e-05,
+          "passed": true
         },
         "minimum": {
-          "score": 1.8525280965486543e-05,
-          "spectrum": 3.579202350329235e-05,
-          "passed": false
+          "score": 5.924754168992998e-07,
+          "spectrum": 1.7188241379034818e-05,
+          "passed": true
         },
         "cycles": {
-          "score": 1.0973120483939091e-05,
-          "spectrum": 2.311206945939185e-05,
-          "passed": false
+          "score": 6.299093891124901e-07,
+          "spectrum": 1.3288842100664123e-05,
+          "passed": true
         },
         "courbe": {
-          "score": 1.0668125365406926e-05,
-          "spectrum": 2.596819968792392e-05,
-          "passed": false
+          "score": 6.370455965885541e-07,
+          "spectrum": 1.776304377509186e-05,
+          "passed": true
         },
         "drive": {
-          "score": 3.962535172249333e-05,
-          "spectrum": 6.74815767049575e-05,
-          "passed": false
+          "score": 7.095813790795817e-07,
+          "spectrum": 1.0861381510789314e-05,
+          "passed": true
         },
         "niveau": {
-          "score": 3.377223988670868e-05,
-          "spectrum": 4.75416866828039e-05,
-          "passed": false
+          "score": 6.615227128769138e-07,
+          "spectrum": 1.235290262375775e-05,
+          "passed": true
         },
         "joint": {
-          "score": 1.1966296600049019e-05,
-          "spectrum": 1.7777555615501422e-05,
-          "passed": false
+          "score": 6.781304109856789e-07,
+          "spectrum": 1.3124899322905035e-05,
+          "passed": true
         },
         "impulse": {
-          "score": 3.302914598987337e-06,
-          "spectrum": 2.5182088289454897e-05,
+          "score": 3.3213510206865696e-06,
+          "spectrum": 2.434868544742841e-05,
           "passed": true
         },
         "left": {
-          "score": 2.996122306039997e-05,
-          "spectrum": 5.1634965276996166e-05,
-          "passed": false
+          "score": 6.054719985778921e-07,
+          "spectrum": 1.7202305243354117e-05,
+          "passed": true
         },
         "silence": {
           "score": 0.0,
@@ -752,31 +606,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 1.6810735505445214e-05,
-          "spectrum": 2.9995324492587605e-05,
-          "passed": false
+          "score": 7.101351939953707e-07,
+          "spectrum": 1.1413651965552289e-05,
+          "passed": true
         },
         "tone": {
-          "score": 0.00031867554399619437,
-          "spectrum": 0.0013625405884494608,
-          "passed": false
+          "score": 6.597180456972853e-07,
+          "spectrum": 2.7169921956824626e-05,
+          "passed": true
         },
         "noise": {
-          "score": 1.1520008806399472e-05,
-          "spectrum": 2.465423954215755e-05,
-          "passed": false
+          "score": 5.804460518610851e-07,
+          "spectrum": 1.7045846755031293e-05,
+          "passed": true
         },
         "sweep": {
-          "score": 5.034793781827914e-05,
-          "spectrum": 0.00034212321984414897,
-          "passed": false
+          "score": 5.493908933957353e-07,
+          "spectrum": 8.804310851076966e-06,
+          "passed": true
         },
         "calibration": {
-          "score": 3.142338048403758e-06,
-          "spectrum": 2.3423435065563416e-05,
+          "score": 3.048380518235007e-06,
+          "spectrum": 2.2096899209910942e-05,
           "passed": true
         }
-      }
+      },
+      "spectral": "Brume"
     },
     {
       "source": "examples/direct/Acid - 24 Silhouette.scd",
@@ -784,105 +639,75 @@
         "metric": "waveform",
         "tolerance": 1e-05
       },
-      "pilot": {
-        "passed": 11,
-        "worst12": 1.164085875901924e-05,
-        "spectral12": 4.6492125494416164e-05,
-        "worst20": [
-          0.00033929886183273086,
-          "tone"
-        ],
-        "cpu": 0.46188999999999997,
-        "late": 24,
-        "blocks": 450000,
-        "late_fft": 17,
-        "p99_max": 60.252,
-        "impulse_sc": [
-          960,
-          960
-        ],
-        "impulse_test": [
-          960,
-          960
-        ],
-        "calibration_sc": [
-          960,
-          960
-        ],
-        "calibration_test": [
-          960,
-          960
-        ]
-      },
       "scenarios": {
         "free": {
-          "score": 2.6915958497138365e-06,
-          "spectrum": 4.258838052466557e-05,
+          "score": 6.69971042508211e-07,
+          "spectrum": 4.358826601857185e-05,
           "passed": true
         },
         "positioned": {
-          "score": 2.600497155255441e-06,
-          "spectrum": 4.6492125494416164e-05,
+          "score": 6.839565156149857e-07,
+          "spectrum": 4.394855526254887e-05,
           "passed": true
         },
         "phase": {
-          "score": 2.6915958497138365e-06,
-          "spectrum": 4.258838052466557e-05,
+          "score": 6.69971042508211e-07,
+          "spectrum": 4.358826601857185e-05,
           "passed": true
         },
         "bpm": {
-          "score": 2.693316401559816e-06,
-          "spectrum": 4.5361266933735066e-05,
+          "score": 6.600120894919512e-07,
+          "spectrum": 4.3412560842663676e-05,
           "passed": true
         },
         "sync": {
-          "score": 2.6915958497138365e-06,
-          "spectrum": 4.258838052466557e-05,
+          "score": 6.69971042508211e-07,
+          "spectrum": 4.358826601857185e-05,
           "passed": true
         },
         "seuil": {
-          "score": 2.1968398916115034e-06,
-          "spectrum": 4.124959808800087e-05,
+          "score": 6.913685150463443e-07,
+          "spectrum": 4.82984172250004e-05,
           "passed": true
         },
         "cycles": {
-          "score": 2.6386755211509674e-06,
-          "spectrum": 4.2497142970888976e-05,
+          "score": 6.504858005126845e-07,
+          "spectrum": 3.76393661141456e-05,
           "passed": true
         },
         "ecart": {
-          "score": 2.710895149636934e-06,
-          "spectrum": 3.1224825344552594e-05,
+          "score": 6.504962375543775e-07,
+          "spectrum": 3.470355071607822e-05,
           "passed": true
         },
         "flou": {
-          "score": 1.164085875901924e-05,
-          "spectrum": 2.1260234561354524e-05,
-          "passed": false
+          "score": 6.217556057855493e-07,
+          "spectrum": 2.062498433670397e-05,
+          "passed": true
         },
         "drive": {
-          "score": 3.0591944384190334e-06,
-          "spectrum": 2.9017998581163285e-05,
+          "score": 6.378054905683953e-07,
+          "spectrum": 2.1464380166168185e-05,
           "passed": true
         },
         "niveau": {
-          "score": 2.8925010600816606e-06,
-          "spectrum": 2.6498499505309747e-05,
+          "score": 6.637550130914896e-07,
+          "spectrum": 2.5294173485253685e-05,
           "passed": true
         },
         "joint": {
-          "score": 2.313584537575879e-06,
-          "spectrum": 1.5270480183019914e-05,
+          "score": 6.850714974231255e-07,
+          "spectrum": 1.568549312916307e-05,
           "passed": true
         },
         "impulse": {
-          "score": 1.1113751126391727e-06,
-          "spectrum": 1.2104844669877306e-05,
+          "score": 1.1180700159273887e-06,
+          "spectrum": 1.2198213862907363e-05,
           "passed": true
         },
         "left": {
-          "score": 2.687695065110352e-06,
-          "spectrum": 3.032968582054822e-05,
+          "score": 6.010343940119981e-07,
+          "spectrum": 2.5902994742329117e-05,
           "passed": true
         },
         "silence": {
@@ -891,31 +716,32 @@
           "passed": true
         },
         "extreme": {
-          "score": 2.113004310382479e-05,
-          "spectrum": 5.982663334145963e-05,
-          "passed": false
+          "score": 6.991667507326926e-07,
+          "spectrum": 3.5691676338864885e-05,
+          "passed": true
         },
         "tone": {
-          "score": 0.00033929886183273086,
-          "spectrum": 0.0007087331520046782,
-          "passed": false
+          "score": 7.699537433485486e-07,
+          "spectrum": 4.571682129554944e-05,
+          "passed": true
         },
         "noise": {
-          "score": 1.1152254093237247e-05,
-          "spectrum": 4.412819269034984e-05,
-          "passed": false
+          "score": 5.494218224315904e-07,
+          "spectrum": 4.1382687231969335e-05,
+          "passed": true
         },
         "sweep": {
-          "score": 7.836195208158615e-06,
-          "spectrum": 1.2029554087553108e-05,
+          "score": 5.719947934131964e-07,
+          "spectrum": 1.7143904768698027e-05,
           "passed": true
         },
         "calibration": {
-          "score": 1.1113751126391727e-06,
-          "spectrum": 1.2104844669877306e-05,
+          "score": 1.1180700159273887e-06,
+          "spectrum": 1.2198213862907363e-05,
           "passed": true
         }
-      }
+      },
+      "spectral": "Silhouette"
     }
   ]
 }

@@ -329,12 +329,9 @@ export const nativeFaustSheets = Object.fromEntries(
         }),
         summary:
           (effect.descriptor.spectral
-            ? 'PFFFT + Faust natif · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+            ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
             : 'DSP Faust natif · ') +
           (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
-          (effect.provenance?.comparisonSha256
-            ? 'Fidélité à SuperCollider non validée sur tous les scénarios au seuil RMS relatif de 0,00001. '
-            : '') +
           effect.sourcePath +
           ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
           (notes.summary ? ' ' + notes.summary : ''),
