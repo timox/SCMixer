@@ -2,6 +2,7 @@
 #include <functional>
 #include "Journal.h"
 #include "Audio.h"
+#include "AsioFormat.h"
 #include "Routing.h"
 #include <QUuid>
 #include <cstring>
@@ -101,7 +102,7 @@ struct Driver
     }
     Callbacks callbacks{callback,
                         [](double rate) {
-                            if (rate != 48000)
+                            if (rate != AsioFormat::engineRate)
                                 signal(7);
                         },
                         message, nullptr};
@@ -125,7 +126,7 @@ struct Driver
         const auto start=renderTime();
         for (long offset = 0; offset < frames;) {
             const int count = int(std::min<long>(64 - filled, frames - offset));
-            slice(page, offset, count,start+int64_t(offset)*1000000/48000);
+            slice(page, offset, count,start+int64_t(offset)*1000000/AsioFormat::engineRate);
             filled = (filled + count) % 64;
             offset += count;
         }
@@ -205,51 +206,80 @@ struct Driver
         filled = 0;
         return {};
     }
-    static bool supported(long n, long lo, long hi, long step)
-    {
-        if (n <= 0 || n < lo || n > hi)
-            return false;
-        if (lo == hi)
-            return true;
-        if (step == -1)
-            return (n & (n - 1)) == 0;
-        return step == 0 || (step > 0 && (n - lo) % step == 0);
-    }
     QString fail(QString reason)
     {
         journal(reason);
         return reason + " " + close();
     }
-    QString open(QUuid id, Factory factory, HWND window, long requested = 0)
+    QString acquire(QUuid id)
+    {
+        GUID guid = id;
+        journal("ASIO CoCreateInstance " + id.toString());
+        auto hr = CoCreateInstance(guid, nullptr, CLSCTX_INPROC_SERVER, guid, reinterpret_cast<void **>(&asio));
+        if (FAILED(hr))
+            return QString("Ouverture ASIO impossible · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0'));
+        return {};
+    }
+    QString inspect(QUuid id, HWND window, AsioFormat &caps)
+    {
+        if (auto error = acquire(id); !error.isEmpty())
+            return error;
+        if (auto error = initialize(window); !error.isEmpty())
+            return error;
+        if (auto error = readFormat(caps, false); !error.isEmpty())
+            return error;
+        if (caps.rate != AsioFormat::engineRate)
+            caps.rateCheck = asio->canRate(AsioFormat::engineRate);
+        return close();
+    }
+    QString open(QUuid id, Factory factory, HWND window, long requested, bool changeRate, AsioFormat &actual)
     {
         received = false;
         journal("Création DSP");
         audio = factory(&data);
         if (!audio)
             return QString("Échec de création du DSP · %1").arg(QString::fromUtf8(data.error));
-        GUID guid = id;
-        journal("ASIO CoCreateInstance " + id.toString());
-        auto hr = CoCreateInstance(guid, nullptr, CLSCTX_INPROC_SERVER, guid, reinterpret_cast<void **>(&asio));
-        if (FAILED(hr))
-            return fail(QString("Ouverture ASIO impossible · HRESULT %1").arg(quint32(hr), 8, 16, QChar('0')));
-        return openStream(window, requested);
+        if (auto error = acquire(id); !error.isEmpty())
+            return fail(error);
+        return openStream(window, requested, actual, changeRate);
     }
-    // The acquired ASIO interface has one opening sequence, independent of the driver.
-    QString openStream(HWND window, long requested)
+    QString failed(QString where, long code)
     {
-        auto failed = [this](QString where, long code) {
-            auto msg = where + " · ASIO " + QString::number(code);
-            journal(msg);
-            char detail[256]{};
-            asio->error(detail);
-            detail[255] = 0;
-            return fail(msg + " · " + QString::fromLocal8Bit(detail));
-        };
+        char detail[256]{};
+        asio->error(detail);
+        detail[255] = 0;
+        return fail(where + " · ASIO " + QString::number(code) + " · " + QString::fromLocal8Bit(detail));
+    }
+    QString initialize(HWND window)
+    {
         journal("ASIO init");
         if (!asio->init(window))
             return failed("Initialisation impossible", 0);
-        long in = 0, out = 0, lo = 0, hi = 0, size = 0, step = 0;
-        double rate = 0;
+        return {};
+    }
+    QString readFormat(AsioFormat &caps, bool changeRate)
+    {
+        if (changeRate) {
+            journal("ASIO setSampleRate · 48 kHz");
+            if (auto code = asio->setRate(AsioFormat::engineRate))
+                return failed("setSampleRate", code);
+        }
+        if (auto code = asio->rate(&caps.rate))
+            return failed("getSampleRate", code);
+        journal(QString("ASIO %1 Hz · getBufferSize").arg(caps.rate));
+        if (auto code = asio->buffers(&caps.lo, &caps.hi, &caps.size, &caps.step))
+            return failed("getBufferSize", code);
+        journal(QString("ASIO tampon %1 · min %2 · max %3 · pas %4")
+                    .arg(caps.size).arg(caps.lo).arg(caps.hi).arg(caps.step));
+        if (caps.lo <= 0 || !AsioFormat::supported(caps.size, caps.lo, caps.hi, caps.step))
+            return fail("Taille de tampon préférée incompatible avec la plage ASIO annoncée.");
+        return {};
+    }
+    QString openStream(HWND window, long requested, AsioFormat &caps, bool changeRate = false)
+    {
+        if (auto error = initialize(window); !error.isEmpty())
+            return error;
+        long in = 0, out = 0;
         journal("ASIO getChannels");
         if (auto code = asio->channels(&in, &out))
             return failed("getChannels", code);
@@ -262,25 +292,14 @@ struct Driver
                             .arg(out)
                             .arg(needIn)
                             .arg(needOut));
-        journal(QString("ASIO %1 in / %2 out · getSampleRate").arg(in).arg(out));
-        if (auto code = asio->rate(&rate))
-            return failed("getSampleRate", code);
-        journal(QString("ASIO %1 Hz · getBufferSize").arg(rate));
-        if (auto code = asio->buffers(&lo, &hi, &size, &step))
-            return failed("getBufferSize", code);
-        journal(QString("ASIO tampon %1 · min %2 · max %3 · pas %4").arg(size).arg(lo).arg(hi).arg(step));
-        if (rate != 48000)
-            return fail(QString("Pilote · %1 Hz, 48 kHz requis.").arg(rate));
-        frames = requested ? requested : size;
-        if (!supported(frames, lo, hi, step))
-            return fail(QString("Tampon %1 refusé · pilote %2 · plage %3–%4 · %5")
-                            .arg(frames)
-                            .arg(size)
-                            .arg(lo)
-                            .arg(hi)
-                            .arg(lo == hi         ? QString("taille fixe")
-                                     : step == -1 ? QString("puissances de deux")
-                                                  : QString("pas %1").arg(step)));
+        if (auto error = readFormat(caps, changeRate); !error.isEmpty())
+            return error;
+        if (caps.rate != AsioFormat::engineRate)
+            return fail(QString("Pilote · %1 Hz, 48 kHz requis.").arg(caps.rate));
+        frames = requested ? requested : caps.size;
+        if (!AsioFormat::supported(frames, caps.lo, caps.hi, caps.step))
+            return fail(QString("Tampon %1 refusé · pilote %2 · plage %3–%4 · pas %5")
+                            .arg(frames).arg(caps.size).arg(caps.lo).arg(caps.hi).arg(caps.step));
         current = this;
         const int channels = prepare();
         journal(QString("ASIO createBuffers · %1 in / %2 out · tampon %3")

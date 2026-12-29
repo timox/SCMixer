@@ -183,7 +183,7 @@ struct Window : PortableWindow
             const int i = valueIndex(key);
             return i < 0 ? nullptr : &driver.data.values.at(i);
         };
-        options.device = panel;
+        options.device = configuration;
         const auto base = options.layout.value("interface")["control"].toObject();
         const bool controlled = !base["engines"].toArray().isEmpty();
         const auto laneList = options.graph["lanes"].toArray();
@@ -233,7 +233,8 @@ struct Window : PortableWindow
             audioSettled=[this](bool active) {files->settled(active);};
         }
         // Nothing plays before the driver is chosen: the portable opens on its settings.
-        surface->tabWidget()->setCurrentIndex(surface->configurationTab());
+        showConfiguration = [this] { surface->tabWidget()->setCurrentIndex(surface->configurationTab()); };
+        showConfiguration();
         for (int i = 0; i < driver.routing.size(); i++) {
             auto title = [this, i] {
                 // A lane shows the channels of its first port.
@@ -246,7 +247,7 @@ struct Window : PortableWindow
             title();
             connect(panel->pairs[i], &QComboBox::currentIndexChanged, surface, title);
         }
-        root->insertWidget(root->indexOf(state), surface);
+        root->addWidget(surface);
     }
     void refreshControllers() override
     {
@@ -744,9 +745,24 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
                     return 10;
     d.close();
     d.data.values.reset();
-    if (!Driver::supported(480, 480, 480, 0) || Driver::supported(256, 480, 480, 0)
-        || !Driver::supported(512, 64, 2048, 8) || Driver::supported(513, 64, 2048, 8))
+    if (!AsioFormat::supported(480, 480, 480, 0) || AsioFormat::supported(256, 480, 480, 0)
+        || !AsioFormat::supported(512, 64, 2048, 8) || AsioFormat::supported(513, 64, 2048, 8))
         return 23;
+    auto &settings = *w.panel;
+    settings.present({44100, 64, 1024, 256, -1});
+    if (settings.ready())
+        return 42;
+    settings.frequency->setCurrentIndex(1);
+    if (!settings.ready() || !settings.changeRate() || settings.requested() != 0)
+        return 42;
+    settings.resetFormat();
+    settings.present({48000, 96, 1024, 512, -1});
+    if (!settings.ready() || settings.requested() != 512 || settings.powers->count() != 4)
+        return 43;
+    settings.resetFormat();
+    if (!settings.present({44100, 256, 256, 256, 0, -1000}).contains("-1000") || settings.ready())
+        return 44;
+    settings.resetFormat();
     PortRouting other({{2, true}, {1, true}, {2, false}}, {5, 7, 3});
     if (other.count(true) != 3 || other.last() != 4 || other.last(true) != 7 || other.overlap(true)
         || other.physical(true, 2) != 7 || other.physical(false, 1) != 4)
@@ -812,7 +828,8 @@ int test(Window &w, bool verifyAudio, bool benchmark, const QString &variant)
     // Test a missing driver without instantiating any registered device.
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
         return 8;
-    auto error = d.open(QUuid{}, w.factory, (HWND)w.winId());
+    AsioFormat actual;
+    auto error = d.open(QUuid{}, w.factory, (HWND)w.winId(), 0, false, actual);
     CoUninitialize();
     QFile log(journalPath());
     if (!log.open(QIODevice::ReadOnly) || !log.readAll().contains("HRESULT"))

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// Controllers of a portable, in its Configuration tab: engines of the base (MIDI, OSC), ports, and the map of the
+// Controllers of a portable, in its MIDI / OSC tab: engines of the base (MIDI, OSC), ports, and the map of the
 // controls. The same panel edits the maquette in SCMixer and the map of a console being played.
 #include "ControlMap.h"
 #include <QtWidgets>

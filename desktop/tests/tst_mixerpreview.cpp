@@ -441,7 +441,7 @@ private slots:
         }());
         QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains("FaustCollision"));
         QVERIFY(preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText().contains(eq + "." + body));
-        const auto info = preview.findChild<QTextBrowser *>("mixer-info")->toPlainText();
+        const auto info = preview.findChild<QTextBrowser *>("mixer-notice")->toPlainText();
         QVERIFY(info.contains("Nom privé") && info.contains("timox.github.io") && info.contains("0.2.34"));
         auto *mixer = editor->surface();
         QVERIFY(mixer->coversControls());
@@ -2572,7 +2572,10 @@ private slots:
         };
         QVERIFY(panel());
         QVERIFY(document.control().isEmpty());
-        editor->surface()->tabWidget()->setCurrentIndex(editor->surface()->configurationTab());
+        auto *tabs = editor->surface()->tabWidget();
+        tabs->setCurrentIndex(editor->surface()->configurationTab() + 1);
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("MIDI / OSC"));
+        QVERIFY(tabs->currentWidget()->isAncestorOf(panel()));
         panel()->findChild<QCheckBox *>("control-midi")->click();
         panel()->findChild<QCheckBox *>("control-osc")->click();
         QCOMPARE(document.control()["engines"].toArray(), (QJsonArray{"midi", "osc"}));

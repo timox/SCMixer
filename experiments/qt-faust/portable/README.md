@@ -1,6 +1,8 @@
 # {{modelName}}
 
-Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Choisir le pilote ASIO x64 puis Démarrer. Prévoir 48 kHz, tampon annoncé par le pilote ou saisi en échantillons, les entrées et sorties affichées sur les tranches. Avec TimoxVasio, relier chaque source du logiciel DJ à ses entrées dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
+Décompresser toute l’archive puis ouvrir le fichier {{executable}}. Dans **Configuration**, choisir le pilote ASIO x64. La console interroge le pilote, y compris TimoxVasio, et affiche sa fréquence et son tampon préféré. Sélectionner de nouveau le pilote pour relire ses capacités.
+
+Le moteur requiert 48 kHz. Si une autre fréquence est en cours et que le pilote accepte 48 kHz, choisir explicitement **Passer à 48 000 Hz au démarrage**. Cela change l’horloge du pilote et peut affecter les autres applications audio. La console utilise alors le tampon préféré à la nouvelle fréquence. À 48 kHz, le tampon est fixe, sélectionnable par puissances de deux ou réglable selon le pas du pilote. Vérifier les entrées et sorties puis cliquer sur **Démarrer l’audio**. Avec TimoxVasio, relier chaque source du logiciel DJ à ses entrées dans la carte audio. Tester à faible volume. Le pilote direct reçoit ses propres entrées physiques.
 
 Banc expérimental GPL-3.0-or-later. Voir GPL-3.txt et les sources jointes. Aucun VST ni installation de SuperCollider nécessaire.
 
@@ -26,9 +28,9 @@ Le banc existant de vérification audio mesure alors le moteur de l'archive (DSP
 
 MIDI et OSC pilotent les paramètres du modèle sans changer le moteur audio. Pour les modèles Faust, les ports physiques MIDI utilisent RtMidi fourni avec Faust et le choix FMA, AVX2 ou x64 s’applique au DSP. Les modèles contenant une source fichier utilisent encore le lecteur historique SuperCollider, embarqué dans le dossier `supercollider` à garder à côté de l’exécutable ; le choix CPU Faust ne concerne pas leur son.
 
-Avec l’option **Se présenter comme un périphérique MIDI**, le dossier `midi` contient `midi-device.exe` et l’interface de Windows MIDI Services (Microsoft, licence MIT). Le programme vérifie le service, publie le périphérique et relaie les messages. S’il échoue, l’onglet **Configuration** dit pourquoi et le son joue.
+Avec l’option **Se présenter comme un périphérique MIDI**, le dossier `midi` contient `midi-device.exe` et l’interface de Windows MIDI Services (Microsoft, licence MIT). Le programme vérifie le service, publie le périphérique et relaie les messages. S’il échoue, l’onglet **MIDI / OSC** dit pourquoi et le son joue.
 
-Démarrer l’audio, ouvrir **Configuration**, puis cocher les entrées et les sorties MIDI. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal signale les erreurs de contrôleurs ; pour les modèles au lecteur historique, il reçoit aussi les messages de SuperCollider.
+Démarrer l’audio, ouvrir **MIDI / OSC**, puis cocher les entrées et les sorties MIDI. Choisir une ligne de la carte et cliquer sur **Apprendre**, ou saisir le message et l’adresse OSC. **Exporter** et **Importer** échangent la carte en JSON. Ces choix sont gardés dans `%LOCALAPPDATA%\SCMixer\Mix\controleurs-….json`, un fichier par modèle. Le Journal signale les erreurs de contrôleurs ; pour les modèles au lecteur historique, il reçoit aussi les messages de SuperCollider.
 
 Dans cette version, le portable joue en ASIO à 48 kHz. Il utilise les ports MIDI de l’ordinateur sans en créer. Après un branchement, arrêter puis relancer l’audio.
 
@@ -37,7 +39,7 @@ Dans cette version, le portable joue en ASIO à 48 kHz. Il utilise les ports MID
 - Garder le niveau d’écoute bas. Éviter de renvoyer les sorties dans les entrées de la console. Laisser la sommation à 0 dB et surveiller les crêtes, aucun limiteur n’est ajouté.
 - Envoyer une seule source à la fois sur les entrées indiquées. Vérifier la sonde de la tranche (après le Mix) et la sortie Master. Le centre de la balance applique le facteur 1/√2 du Mix de SCMixer.
 - Cliquer sur Cue dans cette tranche pour l’envoyer aussi à la sortie Cue. Le départ suit le fader et Muet. Vérifier les deux sondes après traitement. Clip compte les intervalles de mesure reçus qui atteignent 0 dBFS.
-- Essayer chaque traitement, puis le contourner avec son interrupteur Actif / Contourné. Les réglages affichés sont ceux du modèle ; la Notice liste ceux qui sont figés. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. L’onglet **Configuration** réunit le pilote, le tampon et les ports. La console s’ouvre dessus.
+- Essayer chaque traitement, puis le contourner avec son interrupteur Actif / Contourné. Les réglages affichés sont ceux du modèle ; l’onglet **Notice et infos** liste ceux qui sont figés. Le fader descend jusqu’au silence. Les faders horizontaux répondent aussi aux flèches du clavier. L’onglet **Configuration** réunit le pilote, le tampon et les ports. La console s’ouvre dessus.
 - Cliquer sur Arrêter avant de fermer. Les réglages de jeu sont temporaires. Relancer rétablit le modèle. Aucun changement dans SCMixer.
 
 ## Périmètre
@@ -48,7 +50,7 @@ Le lancement de cet exécutable avec --test lance un essai synthétique sans mat
 
 ## Diagnostic de démarrage
 
-Le bouton Journal ouvre `%LOCALAPPDATA%\SCMixer\Mix\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
+Dans **Configuration**, le journal suit les nouvelles lignes de la session. Remonter pour lire un passage et revenir en bas pour reprendre le suivi. Le bouton **Journal** ouvre `%LOCALAPPDATA%\SCMixer\Mix\console.log`. Les lignes datées indiquent le PID, le pilote, les étapes ASIO, les canaux, le format, la réception du premier bloc et les erreurs. Aucun échantillon audio n’est enregistré.
 
 Sélectionner TimoxVasio pour lire son pilote physique, son état, sa fréquence et son tampon via `http://127.0.0.1:52525/api/v1/state`. Après ouverture ASIO, la console publie ses entrées, ses départs et ses sorties sur la connexion WebSocket locale. Le bloc porte le titre **{{modelName}}**. La publication est un envoi unique sans identifiant de requête ni acquittement. Aucun GET automatique ne suit cet envoi. Un événement de refus du registre est affiché directement. Pour vérifier le PID, la date de création, la révision et les canaux ouverts, cliquer sur Vérifier TimoxVasio (un seul GET). Après un refus ou une déconnexion, corriger la cause et cliquer sur Republier pour envoyer une nouvelle révision. La lecture d’état et la publication ne changent ni le format matériel ni les câbles.
 
