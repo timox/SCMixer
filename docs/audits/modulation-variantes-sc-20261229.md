@@ -220,3 +220,151 @@ Empreintes des preuves locales (dossiers sous `translated-native-nrt-proof/`, fi
 | residual-32-both | `fae9ba68c83b0cbd812e89e37aa64e969bbe33b4bf98436d8a2a8e7ab96e627b` |
 | comb-historical/cases.json | `aa0628daff95e43d1179ef4484e8cbe1e005326c32f0debde088d0294e2a21f0` |
 | freeverb-historical/cases.json | `39cc8471892a86907945ffe88ae34383bf67f3c1f49a3548d6a36cd742cb8265` |
+
+## Douze variantes à sections de filtrage optimisées : fréquence et état constructeur
+
+Série complémentaire au bilan des 15 variantes ci-dessus, sans nouveau rendu des
+44 variantes de la première campagne lorsque la preuve existait déjà. Il s'agit
+de 72 comparaisons avec de vraies références SC 3.13 NRT (12 variantes × LFO /
+enveloppe × 44,1 / 48 / 96 kHz), depuis les mêmes exports HostContent #334,
+le traducteur épinglé df1fc95, Faust officiel 2.95.5 et g++ 14.2
+(-O2 -ffp-contract=off). Les règles de contrôle à cadence 64, les calendriers,
+références, seuils et signaux d'entrée sont conservés. 1500 blocs de 64,
+LFO 17 Hz, enveloppe 10/100 ms, profondeurs signées de 8 % du domaine
+choisies pour ces essais. Les contrôles de structure (shape/design) restent
+exclus. Comparaison par canal, les deux doivent satisfaire le seuil historique.
+
+### Fréquence réelle : deux chemins distincts
+
+La section de filtrage existante NativeBiquad.h (blob
+`4e391e6c945dd4dc8c4c5e43c2`) calcule ses coefficients avec
+`w = 2*pi*frequency/48000` malgré l'initialisation à la fréquence du modèle.
+Contre-épreuve locale strictement limitée à transmettre cette fréquence à
+la section existante, récurrence et interpolation inchangées : 22/72 → 50/72,
+24 rendus à 48 kHz exactement égaux aux précédents. Ce n'est pas une nouvelle
+implémentation DSP ni un correctif publié.
+
+Quatre variantes utilisant également des coefficients BEQ statiques restent
+hors seuil. Dans la dérivation du traducteur, `_SDUR=1/48000` intervient
+avant compilation. Les tuples de coefficients statiques sont redérivés à la
+fréquence de chacun des trois essais par le helper existant, sans changer de
+formule : 8/24 → 24/24 pour ces quatre variantes. Il s'agit d'une
+contre-épreuve **compilée séparément par fréquence**, pas d'une solution pour
+un binaire hôte qui doit changer de fréquence à l'initialisation. La correction
+générique doit être effectuée dans le traducteur commun, en préservant la
+précision et les valeurs statiques historiques à 48 kHz.
+
+| Variante | Épingle / sections actuelles | Fréquence section | Contre-épreuve ciblée | Pire score final |
+|---|---:|---:|---:|---:|
+| Bell | 2/6 | 6/6 | 6/6 | 0 |
+| Low Shelf | 2/6 | 6/6 | 6/6 | 3.1072931e-10 |
+| High Shelf | 2/6 | 6/6 | 6/6 | 0 |
+| DJ EQ | 2/6 | 6/6 | 6/6 | 0 |
+| DJ VCF | 2/6 | 6/6 | 6/6 | 1.0091638e-7 |
+| Phaser | 2/6 | 6/6 | 6/6 | 4.5193192e-5 |
+| Warm Channel | 2/6 | 2/6 | 6/6 | 9.0899729e-7 |
+| Warm Master | 2/6 | 2/6 | 6/6 | 7.2415043e-6 |
+| Orbit Manual | 2/6 | 2/6 | 6/6 | 9.08424e-7 |
+| Orbit Web | 2/6 | 2/6 | 6/6 | 1.1423227e-6 |
+| CR1604 | 2/6 | 6/6 | 6/6 | 6.8477306e-7 |
+| Digital Filter | 0/6 | 0/6 | 6/6 | 3.7914326e-5 |
+
+### Digital Filter : SampleRate.ir et propagation de l'entrée constructeur
+
+Le SynthDef réellement exporté utilise
+`tan(pi*min(LagUD.kr(hz,...)/SampleRate.ir(),0.499))`, puis des cascades
+de quatre SOS par canal. Le mapping actuel FaustCollision de SampleRate.ir
+émet 48000.0 (`u293` dans le programme traduit) ; la seule substitution
+diagnostique `float(ma.SR)` conserve la limite 0,499 de la source.
+Avec cette substitution, les six comparaisons du canal gauche passent
+(maximum 3.28145795e-5), mais celles du canal droit restent hors du seuil
+0.0003 : pire 0.0518384468. À 48 kHz, LFO 0.00904695806 et enveloppe
+0.04968679. L'écart initial est également présent avec `sc.sos_k`
+Faust non abaissé vers NativeBiquad : ce n'est pas un défaut propre à
+l'optimisation.
+
+Instrumentation du SynthDef existant : ajout de dix sorties de sondage à
+son Out, aucun nœud DSP d'origine changé. Les 6400 premiers échantillons des
+sorties originales instrumentées/non instrumentées correspondent exactement
+pour chaque moteur. À 48 kHz, entrée droite 0,42 et premier SOS
+`u323` 0.218851089 bit-identiques sur toute la fenêtre ; divergence au
+deuxième SOS `u349` dès le premier échantillon, SC 0.1067585126 contre
+0.1708516032. Sortie droite initiale 0.0061688125 contre 0.036723763.
+Le canal gauche a une entrée constructeur nulle dans ce stimulus et
+reste exact.
+
+Le constructeur officiel SC 3.14.1 (FilterUGens.cpp L3087–3109,
+SOS_Ctor/SOS_next_1, puis SOS_next_k L3138–3178) exécute une itération
+depuis un état nul avec l'entrée disponible **à la construction**, comme
+In_Ctor (IOUGens.cpp L627–650) en amont. Pour une cascade, le SOS suivant
+doit recevoir la sortie constructeur du prédécesseur, et non son premier
+échantillon de traitement. La valeur initiale ne coïncide qu'au premier
+SOS pour ce cas. Le `c0 = (x, cs, 0, 0, 0, 0):bq` de `sos_g` et
+la section abaissée initialisent tous deux depuis le premier signal de
+traitement, d'où cette divergence.
+
+Une formulation diagnostique de la même récurrence `sos_g` passant
+explicitement la valeur constructeur, avec propagation des huit nœuds
+de la cascade via `sc.initv` / `sc.fmul`, a dépassé le timeout de
+compilation Faust (120 s pour la première classe) : aucun résultat audio
+ne lui est attribué. Pour isoler la cause, la section SOS **déjà existante**
+a été utilisée localement avec uniquement son état initial alimenté
+depuis la sortie constructeur de son prédécesseur (a0 × entrée
+constructeur) ; aucune récurrence ni filtre supplémentaire, aucune
+publication de ce diagnostic C++. Les appels des huit sections sont les
+appels existants du code généré, dans leur dépendance réelle. Le premier
+SOS utilise l'entrée constructeur de ce stimulus, pas une hypothèse
+générique sur tous les graphes.
+
+Les six comparaisons deviennent conformes contre les **mêmes** références,
+entrées et calendriers (SHA exacts contrôlés), pire 3.79143259e-5.
+Écart maximal de la sortie du premier bloc droit 1.78813934e-7 à 44,1 kHz
+et zéro à 48 et 96 kHz. Oracle numérique de la classe originale corrigée
+pilotée sur les ticks : maximum 1.49011612e-7 ; partitions 64 contre
+17+1+29+17 et neutralité initiale exactes, 6/6 sorties finies, énergie
+de modulation non nulle. L'erreur après bloc 100 n'est pas modifiée
+(pire absolu 9.11951065e-6). Il faut une propagation constructeur
+générale par le contrat `in_ctor` existant **dans le traducteur**, suivie
+de la qualification des autres configurations de SOS. La contre-épreuve
+utilise la section optimisée existante uniquement pour démontrer la cause ;
+elle ne constitue pas l'implémentation retenue d'une DSP supplémentaire.
+
+Bilan des douze variantes : **72/72 sur les contre-épreuves locales
+séparées**, 22/72 sur le chemin actuel. Avec les 11 puis 15 variantes des
+lots précédents, les 38 variantes déjà étudiées ne doivent pas être
+confondues avec un candidat commun requalifié ni avec les 30 DSP natifs
+du catalogue. Aucun changement de programme source, seuil, catalogue,
+profil, épingle, code livré ou ABI. Aucun VST3/hôte/Renoise qualifié
+par ce lot. Les quatre GFX de la preuve de précision précédente, Band
+et Maximizer conservent leurs limitations et exigences de correction
+propres. GFX Soft et Tanh originaux : gain aval uniquement.
+
+### Empreintes
+
+Les répertoires sont dans `translated-native-nrt-proof/`. Le résumé JSON
+des 72 cas inclut SHA de chaque rapport de référence et de chaque
+contre-épreuve de fréquence ; le cas Digital Filter est complété par
+les trois résultats séparés ci-dessous.
+
+| Fichier | SHA256 |
+|---|---|
+| biquad-rate-summary-complete.json | `9a9d427b6087460d6b8755d4459569d134a4f0ba6ea1c58d293a007f57d49266` |
+| digital-rate-native/results.json | `e4610510889925825345f307438283d585cc39bf6daa6ea3cb620db6c057b557` |
+| digital-rate-faust/results.json | `06c0c26b7ddeb17a6e8a91e90a9d75ba142b743efb5d1d6aa9703a3f2dcbf013` |
+| digital-probe.log | `4bb43280888f30ffc29f4e2daaf01322862c867596ec1d807fe6b3c897314b30` |
+| digital-ctor-native/results.json | `9b205dd5a738ffd8a8fbb527a5a442856e9616512a3316a4ad9380f9f7ded403` |
+
+Mesure isolée complémentaire du Digital Filter : outil officiel
+`measure_dsp_real<float>` adapté à 48 kHz, blocs 64, g++14.2 -O3
+-ffp-contract=off, cœur logique 2 EPYC9V74, trois séries alternées,
+50 000 blocs de chauffe et 50 000 mesurés par classe et passage (18 mesures).
+Deux véritables exécutables de SHA distincts, mêmes contrôles et mêmes
+signaux synthétiques du banc. Médianes des médianes de débit converties en
+µs/bloc, avant/après la seule correction constructeur (fréquence déjà
+corrigée des deux côtés) : original 14.131 → 14.261, LFO
+14.492 → 14.752, enveloppe 14.852 → 15.043. Surcoût observé de
+0,13 à 0,26 µs/bloc (0,9 à 1,8 %), sur runner partagé ;
+pas de profil sélectionné, pas de mesure callback, garantie temps réel ni
+conclusion sur le coût d'une future correction Faust pure.
+`digital-bench/results.json`, SHA256
+`450d8e804df1fef70d6f7898e98a2296ad0c8cf0c4bdba56a7e47f20f09164a0`.
