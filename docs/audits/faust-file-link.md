@@ -10,12 +10,20 @@ Aucun calage par défaut ni effacement du fichier enregistré n'est substitué.
 Le test du paquet construit un modèle à BPM fixé et vérifie le refus d'un
 calage enregistré incompatible sans destruction d'un QThread actif.
 
-`LinkFilePlayer::process` refuse un lancement dont l'échéance calculée par le
-SDK est antérieure au bloc de rendu avant le premier échantillon joué. Le
+`LinkFilePlayer::process` refuse un lancement dont le premier échantillon
+représentable après l'échéance SDK est antérieur au bloc de rendu. Le
 lecteur reste en pause, signale le refus et exige une nouvelle commande explicite,
 sans avancer le fichier pour masquer le retard ni décaler automatiquement le
 départ au beat suivant. Le banc compilé couvre ce refus, l'absence de rejeu et
 la nouvelle demande explicite ; les références SDK restent celles ci-dessous.
+
+L'arrondi vers le premier échantillon représentable autorise un départ armé
+entre le dernier échantillon d'un bloc et le premier du suivant. Ce n'est pas
+une nouvelle tentative ni un recalage au beat suivant : le décalage d'arrondi
+reste inférieur à une trame. L'engagement du lancement est distinct de l'activité
+audio pour ne pas confondre une fin naturelle de fichier avec un départ manqué.
+Le banc exerce une échéance à +1330 µs sur un bloc de 64 trames à 48 kHz,
+le bloc contigu à +1333 µs, puis une lecture jusqu'à sa fin naturelle.
 
 La seconde revue ajoute l'observation inverse : `Surface::valuesEdited` transmet
 les changements de BPM, premier beat et gel à l'éditeur déjà ouvert. Sans

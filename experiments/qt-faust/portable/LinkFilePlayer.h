@@ -15,7 +15,7 @@ class LinkFilePlayer final {
     float *manualTempo,*tempo,*origin,*playing;
     std::vector<float> interleaved;
     std::vector<float*> segment;
-    bool leader=false,gridPending=false,synchronized=false,actualPlaying=false,launchArmed=false;
+    bool leader=false,gridPending=false,synchronized=false,actualPlaying=false,launchArmed=false,launchStarted=false;
     int transportPending=-1;
     double gridBpm=120,gridBeat=0,nudge=0,transportBeat=0,scheduledBeat=0;
     std::optional<timox_link::Time> startRequest;
@@ -66,7 +66,7 @@ public:
     }
     void resetPlayback() {
         startRequest=link.captureAudioSessionState().timeForIsPlaying();
-        launchArmed=false;actualPlaying=false;launchRefusal=nullptr;
+        launchArmed=false;launchStarted=false;actualPlaying=false;launchRefusal=nullptr;
     }
     void gridEdited() {
         source.observeControls();
@@ -141,7 +141,7 @@ public:
             double beat;
             if(auto refusal=fileBeat(beat)){fail(refusal);silence(count,output);return {};}
             scheduledBeat=quantizedLaunchBeat(state,beat,transition);
-            startRequest=transition;launchArmed=true;actualPlaying=false;launchRefusal=nullptr;
+            startRequest=transition;launchArmed=true;launchStarted=false;launchRefusal=nullptr;
         }
         const double trackBpm=*(source.hasObservation() ? tempo : manualTempo);
         if(!std::isfinite(trackBpm) || trackBpm<20 || trackBpm>999) {
@@ -151,13 +151,16 @@ public:
         if(synchronized) {
         if(requested && launchArmed) {
             transition=std::max(transition,state.timeAtBeat(scheduledBeat,timox_link::quantum));
-            if(!actualPlaying && transition<start) {
+            // The first sample on or after the SDK time may be in the next block.
+            const auto oneSample=timox_link::Time((1000000+timox_link::rate-1)/timox_link::rate);
+            if(!launchStarted && start-transition>=oneSample) {
                 launchArmed=false;
                 launchRefusal="Lancement refusé : échéance Link antérieure au bloc de rendu ; relancer explicitement";
             }
         }
         auto render=[&](int offset,int frames,bool playing) {
             if(!frames)return;
+            if(playing)launchStarted=true;
             *this->playing=playing ? 1.f : 0.f;
             for(int c=0;c<width;++c)segment[c]=output[c]+offset;
             source.compute(frames,nullptr,segment.data());
@@ -177,8 +180,7 @@ public:
         if(send)send->process(interleaved.data(),size_t(count),state,start);
         double phase=state.phaseAtTime(start,timox_link::quantum)/timox_link::quantum;
         actualPlaying=*playing>0 && source.readyToRead() && !source.finished();
-        const auto end=start+timox_link::Time((int64_t(count)*1000000+timox_link::rate-1)/timox_link::rate);
-        return {bpm,phase,actualPlaying,synchronized && requested && launchArmed && end<=transition};
+        return {bpm,phase,actualPlaying,synchronized && requested && launchArmed && !launchStarted};
     }
     const timox_link::Send *publication() const {return send;}
 };
