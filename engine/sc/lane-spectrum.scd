@@ -161,6 +161,7 @@
 // Réponse « ok|id,id » avec les couloirs non placés, ou « failed|message ».
 ~mxLaneSpectrumSet = { |entries, bands, rate|
   var server = ~mxServer, kept = Dictionary.new, targets = Dictionary.new, messages = List.new, skipped = List.new;
+  var submitted = false;
   ~mxLaneSpectrumLast = if(entries.isEmpty) { nil } { [entries, bands, rate] };
   try {
     entries.do { |entry|
@@ -190,15 +191,21 @@
     ~mxLaneSpectrumSynths.values.do { |item|
       if(targets[item[1].nodeID].isNil) { messages.addFirst(item[1].freeMsg) };
     };
-    if(messages.notEmpty) { server.listSendBundle(nil, messages.asArray) };
+    if(messages.notEmpty) {
+      submitted = true;
+      server.listSendBundle(nil, messages.asArray);
+    };
     ~mxSync.(server);
     ~mxLaneSpectrumSynths = kept;
     ~mxLaneSpectrumTargets = targets;
     "ok|" ++ skipped.join(",")
   } { |error|
+    var engaged = ~mxLaneSpectrumSynths.values.asArray;
+    // Un basicNew préparé sans envoi du bundle n'a pas créé de nœud sur le serveur.
+    if(submitted) { engaged = engaged ++ kept.values.asArray };
     // Le moteur retire les demandes refusées ; une mutation du graphe ne doit pas les rejouer.
     ~mxLaneSpectrumLast = nil;
-    server.listSendBundle(nil, (~mxLaneSpectrumSynths.values.asArray ++ kept.values.asArray).collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg));
+    if(engaged.notEmpty) { server.listSendBundle(nil, engaged.collect { |item| item[1] }.asSet.asArray.collect(_.freeMsg)) };
     ~mxLaneSpectrumSynths = Dictionary.new;
     ~mxLaneSpectrumTargets = Dictionary.new;
     "failed|" ++ error.errorString
@@ -206,14 +213,14 @@
 };
 
 // Après l'ouverture ou le retrait d'un insert VST3 : les points demandés sont reposés sur le graphe actuel.
-// Les points non posés sont relayés au moteur (/mx/lane-spectrum-placement), qui met à jour son état et l'interface.
+// Le résultat existant (ok|points non posés ou failed|cause) est relayé au moteur.
 ~mxLaneSpectrumRefresh = {
   var last = ~mxLaneSpectrumLast, reply;
   if(~mxBeat.notNil and: { ~mxBeat[\entry].notNil }) { ~mxBeatRefresh.(~mxBeat[\entry]) };
   last !? {
     reply = ~mxLaneSpectrumSet.(*last);
-    if(reply.beginsWith("ok|") and: { ~mxRelayPort.notNil }) {
-      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg(*(['/mx/lane-spectrum-placement'] ++ reply.drop(3).split($,).reject(_.isEmpty)));
+    if(~mxRelayPort.notNil) {
+      NetAddr("127.0.0.1", ~mxRelayPort).sendMsg('/mx/lane-spectrum-placement', reply);
     };
   };
 };

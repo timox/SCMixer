@@ -126,10 +126,12 @@ export class MeterRelay {
         return null;
       }
       if (address === '/mx/lane-spectrum') return this.#laneSpectrum(args);
-      // Points de spectre reposés par sclang (ouverture ou retrait d'un insert VST3) : ceux qui n'ont pas de nœud.
+      // Même résultat de placement que celui de la commande, après ouverture ou retrait d'un insert VST3.
       if (address === '/mx/lane-spectrum-placement')
-        return args.every((a) => typeof a === 'string')
-          ? { type: 'laneSpectrumPlacement', data: { unplaced: args } }
+        return args.length === 1 &&
+          typeof args[0] === 'string' &&
+          (args[0].startsWith('ok|') || args[0].startsWith('failed|'))
+          ? { type: 'laneSpectrumPlacement', data: { reply: args[0] } }
           : null;
       return null;
     } catch {

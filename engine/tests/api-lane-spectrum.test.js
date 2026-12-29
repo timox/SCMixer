@@ -172,6 +172,24 @@ test('spectre : les deux abonnés reçoivent les points non posés puis leur eff
     for (const data of await Promise.all(events))
       assert.deepEqual(data, { unplaced: points, bandsHz: [...ANALYZER_BANDS_HZ] });
   }
+  // Ouverture/retrait VST : même canal de placement, y compris le refus terminal.
+  reply = 'ok|';
+  const accepted = clients.map((ws) => nextSpectrum(ws, 2000, 'laneSpectrumPlacement'));
+  assert.equal((await h.call('PUT', '/api/lanes/spectrum', { points: [master.id] })).status, 200);
+  await Promise.all(accepted);
+  const listener = h.langs.at(-1).listener;
+  const before = spectrumCommands(h).length;
+  const refreshed = clients.map((ws) => nextSpectrum(ws, 2000, 'laneSpectrumPlacement'));
+  listener.emit('message', { address: '/mx/lane-spectrum-placement', args: ['ok|' + master.id] });
+  for (const data of await Promise.all(refreshed))
+    assert.deepEqual(data, { unplaced: [master.id], bandsHz: [...ANALYZER_BANDS_HZ] });
+  const refused = clients.map((ws) => nextSpectrum(ws, 2000, 'laneSpectrumPlacement'));
+  const error = 'Analyse de couloir non chargée';
+  listener.emit('message', { address: '/mx/lane-spectrum-placement', args: ['failed|' + error] });
+  for (const data of await Promise.all(refused))
+    assert.deepEqual(data, { unplaced: [], bandsHz: [...ANALYZER_BANDS_HZ], error });
+  assert.deepEqual((await h.call('GET', '/api/lanes/spectrum')).body.points, []);
+  assert.equal(spectrumCommands(h).length, before, 'le refus ne déclenche aucune commande');
 });
 
 test('spectre : entrées, copies contournées et dernière somme de trois bandes', async (t) => {
