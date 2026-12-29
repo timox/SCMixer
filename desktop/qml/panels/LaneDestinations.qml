@@ -12,6 +12,7 @@ Styled.Dialog {
     id: editor
     required property var controller
     required property var lane
+    readonly property int minimum: lane.kind === "output" ? 1 : controller.limits.minDestinations
     property var draft: []
     property double revision: 0
     property var rawLevels: ({})
@@ -29,7 +30,7 @@ Styled.Dialog {
             objectName: "lane-save-destinations"
             variant: "primary"
             text: qsTr("Appliquer les destinations")
-            enabled: editor.controller.editable && editor.lane.revision === editor.revision && editor.draft.length >= editor.controller.limits.minDestinations && !Object.keys(editor.invalidLevels).length && editor.draft.every(d => !editor.needsMap(d) || d.channelMap?.length) && JSON.stringify(editor.draft) !== JSON.stringify((editor.lane.destinations || []).map(Presentation.destination))
+            enabled: editor.controller.editable && editor.lane.revision === editor.revision && editor.draft.length >= editor.minimum && !Object.keys(editor.invalidLevels).length && editor.draft.every(d => !editor.needsMap(d) || d.channelMap?.length) && JSON.stringify(editor.draft) !== JSON.stringify((editor.lane.destinations || []).map(Presentation.destination))
             onClicked: {
                 editor.controller.setDestinations(editor.lane, editor.draft, false);
                 editor.close();
@@ -75,7 +76,7 @@ Styled.Dialog {
                 required property var modelData
                 readonly property int indexInDraft: editor.index(modelData)
                 readonly property var value: editor.draft[indexInDraft]
-                readonly property string reason: modelData.reason || (indexInDraft >= 0 && editor.draft.length <= editor.controller.limits.minDestinations ? qsTr("Conserver une destination") : "")
+                readonly property string reason: modelData.reason || (indexInDraft >= 0 && editor.draft.length <= editor.minimum ? qsTr("Conserver une destination") : "")
                 width: ListView.view.width
             HoverHandler { id: reasonHover }
             ToolTip.visible: reasonHover.hovered && !!choice.reason

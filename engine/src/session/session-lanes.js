@@ -89,7 +89,7 @@ export function setFixedStage(session, scope, id, stage, settings, variant) {
     const gain = value.cue;
     delete value.cue;
     const current = cueDestination(lane, cueLane.id);
-    if (!current || gainOf(current) !== gain) {
+    if (gainOf(current) !== gain) {
       const send = cueSend(cueLane.id, gain);
       if (current) Object.assign(current, { levelDb: send.levelDb, mute: send.mute });
       else lane.destinations.push(send);

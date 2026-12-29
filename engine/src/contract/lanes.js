@@ -19,7 +19,7 @@ export const LANE_LIMITS = Object.freeze({
   // Plancher des coupures du répartiteur (choix SCMixer du 13 décembre 2026, pas une contrainte de
   // SuperCollider) : en dessous de 20 Hz, un filtre Linkwitz-Riley n'isole aucune bande audible.
   minCutHz: 20,
-  minDestinations: 1,
+  minDestinations: 0,
   sumRequired: true,
   cyclesAllowed: false,
 });
@@ -190,7 +190,7 @@ export function bandLaneSchema(step) {
 
 export function lanesSchema(variantSnapshot) {
   const LaneStep = laneStepSchema(variantSnapshot);
-  const common = { ...laneFields(LaneStep), destinations: z.array(LaneDestination).min(LANE_LIMITS.minDestinations) };
+  const common = { ...laneFields(LaneStep), destinations: z.array(LaneDestination) };
   const Lane = z.discriminatedUnion('kind', [
     z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
     z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
@@ -284,7 +284,7 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
   if (lane.kind === 'host')
     return rows.length ? ['VALIDATION', 'Le couloir hôte sort par son bus principal.'] : undefined;
   if (lane.kind === 'band') return rows.length ? ['VALIDATION', 'Une bande ne sort que par son sommateur.'] : undefined;
-  if (!rows.length) return ['NO_DESTINATION', 'Conserver au moins une destination.'];
+  if (lane.kind === 'output' && !rows.length) return ['NO_DESTINATION', 'Conserver au moins une sortie physique.'];
   const used = new Set();
   for (const row of rows) {
     const key = row.laneId ?? row.firstChannel;

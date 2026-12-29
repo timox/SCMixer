@@ -10,7 +10,7 @@ Item {
         id: backend
         property var lanes: [{name:"Master", kind:"output", id:"master"}]
         property bool editable: true
-        property var limits: ({minDestinations:1})
+        property var limits: ({minDestinations:0})
         property var dspLibrary: null
         property var sent: []
         function setDestinations(lane, draft, flag) { sent.push(draft); }
@@ -29,7 +29,25 @@ Item {
             compare(Presentation.destinationName({kind: "lane", laneId: "new"}, lanes), "aaa")
             compare(Presentation.destinationName({kind: "lane", laneId: "d044f4f5"}, lanes), "Couloir retiré")
         }
+        function test_lastDestination() {
+            const before = dialog.lane
+            dialog.lane = Object.assign({}, before, {destinations: [{kind:"lane", laneId:"master", levelDb:0,
+                mute:false, channelMap:[{from:1,to:1},{from:2,to:2}]}]})
+            const count = backend.sent.length
+            dialog.open()
+            tryCompare(dialog, "opened", true)
+            const target = findChild(dialog.contentItem, "lane-dest-lane/master")
+            verify(target.enabled)
+            mouseClick(target)
+            const apply = findChild(dialog.footer, "lane-save-destinations")
+            verify(apply.enabled)
+            mouseClick(apply)
+            compare(backend.sent.length, count + 1)
+            compare(backend.sent[count], [])
+            dialog.lane = before
+        }
         function test_channelKeyboard() {
+            backend.sent = []
             dialog.open()
             tryCompare(dialog, "opened", true)
             const target = findChild(dialog.contentItem, "lane-dest-lane/master")

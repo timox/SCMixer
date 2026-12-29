@@ -25,12 +25,13 @@ AbstractButton {
         arrival: node.senderKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("ENTRÉE"), Theme.catSource, Theme.catSourceBg],
         entry: lane?.kind === "output" ? [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg] : [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg],
         send: node.targetKind === "bus" ? [qsTr("TRANSIT"), Theme.catBus, Theme.catBusBg] : [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
-        physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg]
+        physical: [qsTr("SORTIE"), Theme.catOut, Theme.catOutBg],
+        disconnected: [qsTr("ROUTAGE"), Theme.textSecondary, Theme.bgSubtle]
     })[node.kind] || [node.kind, Theme.textSecondary, Theme.bgSubtle]
     readonly property string direction: node.kind === "send" ? qsTr("Vers") : qsTr("Depuis")
     readonly property color linkLine: tag[1] === Theme.catBus ? Theme.catBusLine
         : tag[1] === Theme.catSource ? Theme.catSourceLine : Theme.catOutLine
-    readonly property string title: node.kind === "physical" ? qsTr("Sorties physiques") : node.name || ""
+    readonly property string title: node.kind === "physical" ? qsTr("Sorties physiques") : node.kind === "disconnected" ? qsTr("Non raccordé") : node.name || ""
     readonly property bool sending: node.kind === "send"
     readonly property bool arriving: node.kind === "arrival"
     readonly property string level: node.mute ? qsTr("Muet") : Theme.formatValue(node.levelDb ?? 0, "dB", 0.1)
@@ -52,6 +53,7 @@ AbstractButton {
         }
         if (navigable) return pathLabel
         if (node.kind === "entry") return qsTr("aucun couloir n’arrive")
+        if (node.kind === "disconnected") return qsTr("Choisir une destination…")
         return view.destinationsText(node.destinations)
     }
     readonly property var measurement: node.kind === "source" ? view.readings[lane?.id + "/-1"] : null
@@ -59,7 +61,10 @@ AbstractButton {
     hoverEnabled: true
     Accessible.name: navigable ? qsTr("%1 %2 · %3 · %4").arg(direction).arg(title).arg(tag[0]).arg(subtitle + " · " + level) : title + " · " + subtitle
     Accessible.description: navigable ? qsTr("Régler cet envoi. Utilisez la flèche pour cadrer le couloir.") : ""
-    onClicked: if (navigable) view.editDestinations(sending ? node.owner : node.lane, sending ? node.target : node.owner)
+    onClicked: {
+        if (navigable) view.editDestinations(sending ? node.owner : node.lane, sending ? node.target : node.owner)
+        else if (node.kind === "disconnected" && view.editable) view.editDestinations(node.owner)
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: eventPoint => portal.menuRequested(portal, eventPoint.position)

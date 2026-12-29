@@ -483,7 +483,7 @@ function fitZoom(contentWidth, contentHeight, viewWidth, viewHeight, min, max) {
 // (nœuds, bandes, liens) et remplace son nœud « Sortie » par des renvois :
 // - à gauche, la source (couloir de source) ou les couloirs qui arrivent (bus, sortie), un renvoi chacun ;
 // - à droite, un renvoi par couloir de destination, et les sorties physiques.
-const ioKinds = ["source", "arrival", "entry", "send", "physical"]
+const ioKinds = ["source", "arrival", "entry", "send", "physical", "disconnected"]
 function isIo(node) { return ioKinds.includes(node?.kind) }
 
 function laneMap(lanes, laneId, opts) {
@@ -531,8 +531,10 @@ function laneMap(lanes, laneId, opts) {
                           mute: d.mute === true, levelDb: d.levelDb ?? 0})
     }
     const physical = (lane.destinations || []).filter(d => d.kind === "physical")
-    if (physical.length || !outputs.length)
+    if (physical.length || lane.kind === "output")
         outputs.push({id: lane.id + "#phys", kind: "physical", owner: lane.id, destinations: physical})
+    else if (!outputs.length)
+        outputs.push({id: lane.id + "#disconnected", kind: "disconnected", owner: lane.id, destinations: []})
     if (outEdge)
         outputs.forEach((o, i) => {
             // Couloir sans étape (bus vide) : chaque arrivée rejoint directement chaque envoi.
@@ -667,15 +669,6 @@ function mapLayout(map, m, saved) {
 function portPoint(node, box, handle, m) {
     if (isIo(node)) return handle === "in" ? {x: box.x, y: box.y + box.h / 2, side: "left"} : {x: box.x + box.w, y: box.y + box.h / 2, side: "right"}
     return handlePoint(node, box, handle, m)
-}
-
-// « Ranger automatiquement » : le rangement par blocs, enregistré comme positions (remplace les déplacements).
-function arrangeLayout(map, m) {
-    const layout = mapLayout(map, m, {})
-    const result = {}
-    for (const id in layout.defaults) result[id] = {x: layout.defaults[id].x, y: layout.defaults[id].y}
-    if (map.outputs[0]?.kind === "send") result["#routing"] = result[map.outputs[0].id]
-    return result
 }
 
 // Côtés d'un lien sortie → entrée selon la position relative des deux blocs, recalculés à chaque
@@ -919,7 +912,7 @@ function sessionColumns(lanes) {
         columns.set(lane.id, 0)
         if (lane.kind === "bus") {
             const parents = (upstream.get(lane.id) || []).filter(l => lanes.includes(l))
-            columns.set(lane.id, 1 + Math.max(0, ...parents.map(depth)))
+            columns.set(lane.id, parents.length ? 1 + Math.max(...parents.map(depth)) : 0)
         }
         return columns.get(lane.id)
     }
@@ -1007,9 +1000,30 @@ function sessionLayout(lanes, sizes, gap, saved, spacing) {
     }
     let minY = Infinity
     for (const v of y.values()) minY = Math.min(minY, v)
-    const result = {}
+    const result = {}, occupied = []
+    function place(id, point) {
+        result[id] = point
+        occupied.push(Object.assign({id}, point, sizeOf.get(id)))
+    }
+    // Preserve user positions, but the automatic frames must avoid them (including after a resize).
     for (const lane of lanes)
-        result[lane.id] = saved?.[lane.id] || {x: colX[columns.get(lane.id)], y: y.get(lane.id) - (Number.isFinite(minY) ? minY : 0)}
+        if (Number.isFinite(saved?.[lane.id]?.x) && Number.isFinite(saved?.[lane.id]?.y))
+            place(lane.id, {x: saved[lane.id].x, y: saved[lane.id].y})
+    for (const list of lists) {
+        let floor = 0
+        for (const id of list) {
+            if (result[id]) continue
+            const x = colX[columns.get(id)], size = sizeOf.get(id)
+            let top = Math.max(floor, y.get(id) - (Number.isFinite(minY) ? minY : 0))
+            const blocks = occupied.filter(f => x < f.x + f.w + gap && x + size.w + gap > f.x)
+                .sort((a, b) => a.y - b.y)
+            for (const f of blocks)
+                if (top < f.y + f.h + gap && top + size.h + gap > f.y)
+                    top = f.y + f.h + gap
+            place(id, {x, y: top})
+            floor = top + size.h + gap
+        }
+    }
     return result
 }
 

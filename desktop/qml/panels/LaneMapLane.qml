@@ -54,12 +54,16 @@ Item {
         const node = map?.nodes.find(n => n.id === id)
         if (node?.step) return view.title(view.lanes.find(l=>l.id === node.owner) ?? lane, node.step)
         if (node?.kind === "physical") return qsTr("Sorties physiques")
+        if (node?.kind === "disconnected") return qsTr("Non raccordé")
         return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : node?.kind === "pad" ? qsTr("Surface X/Y") : lane?.name || id)
     }
     objectName: "lane-map-lane-" + laneId
     visible: !!map
-    width: layout.width + 2 * pad
-    height: layout.height + chrome + pad
+    readonly property real naturalWidth: layout.width + 2 * pad
+    readonly property real naturalHeight: layout.height + chrome + pad
+    readonly property var requestedSize: canvas.liveSizes[laneId] || view.sessionFrames[laneId] || ({})
+    width: Math.max(naturalWidth, requestedSize.w || 0)
+    height: Math.max(naturalHeight, requestedSize.h || 0)
 
     // Une tuile vit tant que son nœud existe : chaque confirmation du moteur recalcule la carte, et recréer les tuiles
     // couperait le geste en cours sur l'une d'elles. Un nœud retiré garde sa description jusqu'à la fin de sa tuile.
@@ -211,6 +215,42 @@ Item {
             }
         }
         Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: Theme.borderHairline }
+    }
+
+    Rectangle {
+        id: grip
+        objectName: "lane-resize-" + laneItem.laneId
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.space1
+        width: Theme.controlHeight
+        height: Theme.controlHeight
+        z: 5
+        color: "transparent"
+        Text {
+            anchors.centerIn: parent
+            text: "◢"
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontNormal
+        }
+        HoverHandler { cursorShape: Qt.SizeFDiagCursor }
+        DragHandler {
+            target: null
+            property real startWidth: 0
+            property real startHeight: 0
+            onActiveChanged: {
+                if (active) {
+                    startWidth = laneItem.width
+                    startHeight = laneItem.height
+                } else {
+                    laneItem.canvas.releaseSize(laneItem.laneId)
+                }
+            }
+            onActiveTranslationChanged: if (active) laneItem.canvas.stretchFrame(laneItem.laneId, {
+                w: Math.max(laneItem.naturalWidth, startWidth + (centroid.scenePosition.x - centroid.scenePressPosition.x) / laneItem.canvas.zoom),
+                h: Math.max(laneItem.naturalHeight, startHeight + (centroid.scenePosition.y - centroid.scenePressPosition.y) / laneItem.canvas.zoom)
+            })
+        }
     }
 
     Item {
@@ -653,7 +693,7 @@ Item {
                 // Poignées d'entrée et de sortie (cercles creux).
                 Repeater {
                     model: (node.modelData.kind === "sum" || ["source", "arrival", "entry"].includes(node.modelData.kind) ? [] : ["in"])
-                        .concat(node.modelData.kind === "splitter" || ["send", "physical"].includes(node.modelData.kind) ? [] : ["out"])
+                        .concat(node.modelData.kind === "splitter" || ["send", "physical", "disconnected"].includes(node.modelData.kind) ? [] : ["out"])
                     delegate: Rectangle {
                         required property string modelData
                         readonly property var at: laneItem.portOffset(node.modelData.id, modelData)

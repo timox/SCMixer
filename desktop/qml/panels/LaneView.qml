@@ -436,7 +436,23 @@ ColumnLayout {
     }
     function saveFrame(id, point) {
         const next = Object.assign({}, sessionFrames);
-        next[id] = {x: Math.round(point.x), y: Math.round(point.y)};
+        next[id] = Object.assign({}, next[id], {x: Math.round(point.x), y: Math.round(point.y)});
+        mapSettings.sessionFrames = JSON.stringify(next);
+    }
+
+    function resizeFrame(id, size) {
+        const next = Object.assign({}, sessionFrames);
+        next[id] = Object.assign({}, next[id], {w: Math.round(size.w), h: Math.round(size.h)});
+        mapSettings.sessionFrames = JSON.stringify(next);
+    }
+    function arrangeAll() {
+        // Clear placement overrides; the canonical layout remains responsive to future changes.
+        const next = {};
+        for (const id of Object.keys(sessionFrames)) {
+            const f = sessionFrames[id];
+            if (Number.isFinite(f.w) || Number.isFinite(f.h)) next[id] = {w: f.w, h: f.h};
+        }
+        mapSettings.placements = "{}";
         mapSettings.sessionFrames = JSON.stringify(next);
     }
 
@@ -446,15 +462,6 @@ ColumnLayout {
     function savePlacement(laneId, nodeId, point) {
         const next = Object.assign({}, placements);
         next[laneId] = Object.assign({}, next[laneId], {[nodeId]: {x: Math.round(point.x), y: Math.round(point.y)}});
-        mapSettings.placements = JSON.stringify(next);
-    }
-    // « Ranger automatiquement » : rangement par blocs (LaneMap.arrangeLayout), enregistré comme placements.
-    function arrangePlacements(laneId, positions) {
-        const next = Object.assign({}, placements);
-        const own = {};
-        for (const id in positions)
-            own[id] = {x: Math.round(positions[id].x), y: Math.round(positions[id].y)};
-        next[laneId] = own;
         mapSettings.placements = JSON.stringify(next);
     }
     // Côté d'attache choisi à la main pour un bout de lien (end : "from" ou "to") ; side vide : automatique.
@@ -1576,7 +1583,7 @@ ColumnLayout {
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: qsTr("Créer un couloir vide, sans source. Reliez ensuite les entrées depuis leur bloc Routage.")
             objectName: "lane-new-bus"
-            enabled: view.editable && !!view.resources?.createBus && view.busTargets.length > 0
+            enabled: view.editable && !!view.resources?.createBus
             onClicked: newBus.open()
         }
         ActionButton {
@@ -1973,7 +1980,7 @@ ColumnLayout {
                 Layout.preferredWidth: Theme.sidePanelWidth
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
-                text: qsTr("Ce couloir démarre vide. Choisissez sa sortie ici. Pour lui envoyer du son, ouvrez ensuite Routage dans un autre couloir.")
+                text: qsTr("Ce couloir peut rester isolé. Pour le connecter, utilisez le routage de ce couloir ou celui d’un autre couloir.")
             }
             Styled.TextField {
                 id: busName
@@ -1991,10 +1998,11 @@ ColumnLayout {
             }
             Styled.ComboBox {
                 id: busDestination
-                model: view.busTargets.map(d => Presentation.destinationName(d, view.lanes))
+                model: [qsTr("Aucune destination")].concat(view.busTargets.map(d => Presentation.destinationName(d, view.lanes)))
                 Accessible.name: qsTr("Première destination")
             }
             Label {
+                visible: busDestination.currentIndex > 0
                 text: qsTr("Canaux du transit vers la destination")
                 color: Theme.textSecondary
             }
@@ -2004,7 +2012,8 @@ ColumnLayout {
                 // Tant que l'utilisateur n'a pas écrit dans le champ, il suit la largeur et la destination choisies.
                 property bool edited: false
                 sourceWidth: Number(busWidth.text) || 0
-                targetWidth: view.busTargets[busDestination.currentIndex]?.width ?? 0
+                visible: busDestination.currentIndex > 0
+                targetWidth: view.busTargets[busDestination.currentIndex - 1]?.width ?? 0
                 onSuggestedChanged: if (!edited) text = suggested
                 onTextEdited: edited = true
             }
@@ -2012,8 +2021,7 @@ ColumnLayout {
                 objectName: "new-bus-hint"
                 readonly property string reason: !busName.text.trim() ? qsTr("Donnez un nom au transit.")
                     : !busWidth.acceptableInput ? qsTr("Indiquez le nombre de canaux du transit (2 pour un transit stéréo).")
-                    : busDestination.currentIndex < 0 ? qsTr("Choisissez une destination.")
-                    : busMap.hint
+                    : busDestination.currentIndex > 0 ? busMap.hint : ""
                 visible: reason !== ""
                 text: reason
                 wrapMode: Text.WordWrap
@@ -2026,11 +2034,15 @@ ColumnLayout {
                 readonly property var pairs: busMap.pairs
                 variant: "primary"
                 text: qsTr("Créer le transit")
-                enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && !!pairs && busDestination.currentIndex >= 0
+                enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && (busDestination.currentIndex === 0 || !!pairs)
                 onClicked: {
-                    const destination = Presentation.destination(view.busTargets[busDestination.currentIndex]);
-                    destination.channelMap = pairs;
-                    view.mutate(null, "new-bus", qsTr("Création demandée…"), done => view.resources.createBus(busName.text.trim(), Number(busWidth.text), [destination], view, done), "structural", false);
+                    const destinations = [];
+                    if (busDestination.currentIndex > 0) {
+                        const destination = Presentation.destination(view.busTargets[busDestination.currentIndex - 1]);
+                        destination.channelMap = pairs;
+                        destinations.push(destination);
+                    }
+                    view.mutate(null, "new-bus", qsTr("Création demandée…"), done => view.resources.createBus(busName.text.trim(), Number(busWidth.text), destinations, view, done), "structural", false);
                     newBus.close();
                 }
             }
@@ -2038,6 +2050,7 @@ ColumnLayout {
         onOpened: {
             busName.clear();
             busWidth.clear();
+            busDestination.currentIndex = 0;
             busMap.edited = false;
             busMap.text = busMap.suggested;
             busName.forceActiveFocus();

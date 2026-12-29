@@ -562,7 +562,7 @@ export function registerLaneRoutes(api, engine, variants) {
         z.strictObject({
           name: z.string().trim().min(1),
           width: z.number().int().positive(),
-          destinations: z.array(LaneDestination).min(1),
+          destinations: z.array(LaneDestination),
         }),
         req.body,
         'Bus',
@@ -856,7 +856,8 @@ export function registerLaneRoutes(api, engine, variants) {
         const lane = findLane(current, req.params.id);
         if (revision !== undefined && lane.revision !== revision)
           throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé depuis la sélection des destinations.');
-        if (!destinations.length) throw new ApiError('NO_DESTINATION', 409, 'Conserver au moins une destination.');
+        if (lane.kind === 'band')
+          throw new ApiError('NO_DESTINATION', 409, 'Une bande sort uniquement par son sommateur.');
         inverse = lane.destinations;
         validateDestinations(current, lane, destinations);
         const next = structuredClone(current);

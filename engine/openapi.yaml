@@ -683,7 +683,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1 }
                 width: { type: integer, minimum: 1 }
-                destinations: { type: array, minItems: 1, items: { $ref: '#/components/schemas/LaneDestination' } }
+                destinations: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
       responses:
         '201':
           description: Bus créé
@@ -720,7 +720,7 @@ paths:
                   maxBandLevelDb: { type: number, const: 12, description: "Niveau maximal d'une bande dans la somme de son répartiteur (choix SCMixer)." }
                   bandLevelStepDb: { type: number, const: 0.5, description: "Pas du curseur de niveau d'une bande dans l'interface (choix SCMixer)." }
                   minCutHz: { type: number, const: 20, description: "Fréquence de coupure minimale d'un répartiteur (choix SCMixer : en dessous de 20 Hz, aucune bande audible n'est isolée). Une coupure inférieure est refusée (VALIDATION)." }
-                  minDestinations: { type: integer, const: 1 }
+                  minDestinations: { type: integer, const: 0 }
                   sumRequired: { type: boolean, const: true }
                   cyclesAllowed: { type: boolean, const: false }
   /api/lanes/beat:
@@ -1067,19 +1067,20 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     put:
       tags: [Couloirs]
-      summary: Affecter les envois de source vers Master et Cue ou la paire physique d’une sortie
+      summary: Affecter les envois d’un couloir ou les sorties physiques
+      description: Une source ou un transit peut rester sans destination. Une sortie conserve au moins une paire physique. Les boucles restent interdites.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               oneOf:
-                - { type: array, minItems: 1, items: { $ref: '#/components/schemas/LaneDestination' } }
+                - { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
                 - type: object
                   required: [revision, destinations]
                   properties:
                     revision: { type: integer, minimum: 1 }
-                    destinations: { type: array, minItems: 1, items: { $ref: '#/components/schemas/LaneDestination' } }
+                    destinations: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
       responses:
         '200':
           description: Couloir après acquittement et destinations précédentes à renvoyer pour annuler
@@ -3040,9 +3041,9 @@ components:
           additionalProperties: { type: array, items: { type: string } }
         destinations: { type: array, items: { $ref: '#/components/schemas/LaneDestination' } }
       oneOf:
-        - properties: { kind: { const: source }, inputPairs: {type: array, readOnly: true, items: {type: integer, minimum: 1}}, sourceId: { type: string, minLength: 1 }, destinations: { minItems: 1 } }
+        - properties: { kind: { const: source }, inputPairs: {type: array, readOnly: true, items: {type: integer, minimum: 1}}, sourceId: { type: string, minLength: 1 } }
           required: [sourceId]
-        - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 }, destinations: { minItems: 1 } }
+        - properties: { kind: { const: bus }, width: { type: integer, minimum: 1 } }
           required: [width]
         - properties: { kind: { const: output }, outputId: { enum: [master, cue] }, destinations: { minItems: 1 } }
           required: [outputId]
