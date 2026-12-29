@@ -1827,6 +1827,19 @@ test('Faust natif : les fiches exposent les plafonds et compensations des source
   assert.match(help('scvst.direct.filtre-et-niveau', 'gain'), /aucune amplification/);
   assert.match(help('scvst.direct.echo-court', 'melange'), /40 %/);
   assert.match(help('scvst.direct.chaine-voix', 'seuilDb'), /2,86/);
+  assert.match(help('scvst.direct.compression-anticipee', 'attaqueMs'), /retard.*lookahead/);
+  assert.match(sheets['scvst.direct.compression-par-ratio'].summary, /10 ms.*150 ms/);
+  assert.match(help('scvst.direct.coupe-bande', 'largeur'), /relative.*Q/);
+  assert.match(sheets['scvst.direct.derive-continue'].summary, /tanh.*LeakDC/);
+  assert.match(help('scvst.direct.filtre-suiveur', 'excursionHz'), /8 500 Hz/);
+  assert.match(sheets['scvst.direct.limiteur-de-cretes'].summary, /10 ms.*20 ms de latence/);
+  assert.match(help('scvst.direct.modulation-en-anneau', 'melange'), /−1 à 1/);
+  assert.match(sheets['scvst.direct.panoramique-mobile'].summary, /mono.*opposition de phase/);
+  assert.match(sheets['scvst.direct.peigne-resonnant'].summary, /0,7.*0,2/);
+  assert.match(help('scvst.direct.quantification', 'niveaux'), /1\/4.*1\/256/);
+  assert.match(help('scvst.direct.reduction-cadence', 'cadenceHz'), /maintien.*pas la fréquence/);
+  assert.match(sheets['scvst.direct.transposeur'].summary, /100 ms/);
+  assert.match(help('scvst.direct.tremolo', 'profondeur'), /gain unitaire.*0 à 1/);
 });
 
 test('Faust natif : modulations LFO et enveloppe, bus auxiliaire unique, profondeur indépendante et transport exclu', async (t) => {
