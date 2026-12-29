@@ -80,6 +80,7 @@ def prepare_faust(project, controls):
     """Materialize the compiler inputs and native-binding plan once, before choosing a variant."""
     gen = project / "build/faust"
     plan = []
+    kernels_planned = False
     for name, known in controls.items():
         dsp = gen / f"{name}.dsp"
         if not dsp.is_file():
@@ -90,9 +91,17 @@ def prepare_faust(project, controls):
             environment = descriptor.get("compilerEnvironment", {})
             if environment not in ({}, {"FAUST_OPT": "FAUST_SIG_NO_NORM"}):
                 raise ValueError("Environnement de compilation Faust natif non admis")
+            spectral = descriptor.get("spectral")
+            kernels = []
+            if spectral is not None:
+                if spectral not in spectral_build.EFFECTS or (descriptor["inputs"], descriptor["outputs"]) not in ((2, 2), (3, 2)):
+                    raise ValueError("Invalid spectral stereo binding")
+                if not kernels_planned:
+                    kernels = spectral_build.prepare_kernels()
+                    kernels_planned = True
             # Native source is already Faust: do not run the SC-specific rewrites.
             plan.append(dict(name=name, dsp=dsp, ctrl=None, sections=[], count=0,
-                             indices=None, controls=known, descriptor=descriptor, environment=environment))
+                             indices=None, controls=known, kernels=kernels, descriptor=descriptor, environment=environment))
             continue
         original = dsp.read_text(encoding="utf-8")
         used = sorted(set(SLIDER.findall(original)))
@@ -125,7 +134,6 @@ def prepare_faust(project, controls):
 def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faust_options=()):
     """One explicit Faust compilation per prepared definition. An error is terminal."""
     entries = []
-    kernels_ready = False
     for entry in plan:
         name, dsp, ctrl = entry["name"], entry["dsp"], entry["ctrl"]
         sections, count, indices = entry["sections"], entry["count"], entry["indices"]
@@ -135,11 +143,8 @@ def compile_prepared(plan, faust, lib, out, *, vectorize=True, record=None, faus
         gen = dsp.parent
         spectral = descriptor.get("spectral") if descriptor else None
         if spectral is not None:
-            if spectral not in spectral_build.EFFECTS or (descriptor["inputs"], descriptor["outputs"]) not in ((2, 2), (3, 2)):
-                raise ValueError("Invalid spectral stereo binding")
-            if not kernels_ready:
-                spectral_build.compile_kernels(record, run, faust, lib, gen, out)
-                kernels_ready = True
+            if entry["kernels"]:
+                spectral_build.compile_kernels(entry["kernels"], record, run, faust, lib, gen, out)
             flags[-1] = name + "Buses"
         native = ctrl is not None or bool(sections)
         if ctrl is not None:

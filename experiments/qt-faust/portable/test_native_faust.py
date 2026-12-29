@@ -7,10 +7,10 @@ import subprocess
 import sys
 import tempfile
 
-from portable_defs import ROOT, generate_dsps, prepare_dsps
+from portable_defs import ROOT, generate_dsps, prepare_dsps, prepare_faust, compile_dsps
 from graph_data import build_tables, write_graph_data
 from sync_sc_vst import sha
-from compile_options import faust_libraries
+from compile_options import faust_libraries, validate_model_compilation
 
 
 def main(tools_path, fc, sc_vst):
@@ -330,8 +330,12 @@ console.log(JSON.stringify({graph, ids, opts: effects.map(e=>e.descriptor.compil
         root = Path(directory)
         out = root / "out"
         out.mkdir()
-        record = {"faust": []}
-        controls = generate_dsps(graph["defs"], root / "work", out, "not-a-sclang", tools["faust"], tools["lib"], fc, record=record)
+        identity = {"modelSha256": hashlib.sha256(json.dumps(graph).encode()).hexdigest(), "toolchain": tools}
+        record = {**identity, "faust": []}
+        work = root / "work"
+        plan = prepare_faust(work, prepare_dsps(graph["defs"], work, "not-a-sclang", fc))
+        controls = compile_dsps(graph["defs"], plan, out, tools["faust"], tools["lib"], record=record)
+        validate_model_compilation({**identity, "faustInvocations": record["faust"]}, record, plan)
         calls = [call for call in record["faust"] if call["source"].startswith("d") and call["source"][1:-4].isdigit()]
         assert len(controls) == len(ids) == len(calls)
         assert [call.get("environment", {}) for call in calls] == data["opts"]

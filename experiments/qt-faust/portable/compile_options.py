@@ -112,9 +112,12 @@ def validate_model_compilation(profile, record, plan):
         raise ValueError("Modèle généré différent du modèle mesuré")
     if profile["toolchain"] != record["toolchain"]:
         raise ValueError("Chaîne de compilation différente de celle mesurée")
-    actual = [(path.name, sha256(path), faust_precision(entry.get("descriptor")),
-               entry.get("environment", {})) for entry in plan
-              for path in (entry["ctrl"], entry["dsp"]) if path is not None]
+    actual = []
+    for entry in plan:
+        actual.extend((path.name, sha256(path), precision, {})
+                      for path, precision, _ in entry.get("kernels", ()))
+        actual.extend((path.name, sha256(path), faust_precision(entry.get("descriptor")), entry.get("environment", {}))
+                      for path in (entry["ctrl"], entry["dsp"]) if path is not None)
     expected = [(entry["source"], entry["sourceSha256"],
                  "-double" if "-double" in entry.get("argv", []) else "-single", entry.get("environment", {}))
                 for entry in profile["faustInvocations"]]
