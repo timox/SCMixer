@@ -2468,7 +2468,7 @@ components:
         dsp:
           type: object
           description: Onglet et variantes par traitement. L’onglet 0 laisse le traitement avec son couloir, n désigne le n-ième onglet ajouté.
-          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Identifiant d’une famille de PortableBricks. }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$', description: Identifiant d’une famille de PortableBricks. }
           additionalProperties:
             type: object
             additionalProperties: false
@@ -2490,36 +2490,36 @@ components:
               cells:
                 type: object
                 description: Case imposée à un réglage ou à une étiquette, numérotée de gauche à droite puis de haut en bas depuis 0. Les autres réglages prennent les cases libres dans l’ordre du panneau.
-                propertyNames: { pattern: '^([A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}|#[1-9][0-9]{0,2})$' }
+                propertyNames: { pattern: '^([A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}|#[1-9][0-9]{0,2})$' }
                 additionalProperties: { type: integer, minimum: 0, maximum: 255 }
               order:
                 type: array
                 uniqueItems: true
                 description: Ordre des réglages du panneau, par clé de PortableBricks de ce traitement. Les réglages absents suivent dans l’ordre du catalogue. Actif, fader, Muet, Cue, niveau des branches et égaliseur des sorties ne se rangent pas.
-                items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+                items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
         constants:
           type: array
           description: Réglages figés et masqués, à la valeur du modèle ou à celle de values, par clé de PortableBricks (input.dcBlock, output.mix.mixVolume).
-          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
         large:
           type: array
           uniqueItems: true
           description: Potentiomètres de grande taille (deux cases sur deux), par clé de PortableBricks.
-          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          items: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
         values:
           type: object
           description: Valeur d’une constante quand elle n’est pas celle du modèle, dans l’unité du contrôle de la SynthDef (0 ou 1 pour un interrupteur). Elle remplace celle du graphe exporté sur toutes les tranches. Le modèle enregistré ne change pas.
-          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
           additionalProperties: { type: number }
         sizes:
           type: object
           description: Taille d’un potentiomètre, réduite (small), deux cases de large (wide) ou trois cases sur trois (huge). La grande taille reste dans large.
-          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
           additionalProperties: { enum: [small, wide, huge] }
         shapes:
           type: object
           description: Forme d’un seul réglage, par clé de PortableBricks. Les autres suivent leur traitement, puis la maquette.
-          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
           additionalProperties: { type: string, description: 'Une forme du même genre que le réglage : potentiomètre (knob), PortableFader ou PortableSwitch.' }
         probes:
           type: object
@@ -2542,7 +2542,7 @@ components:
         labels:
           type: object
           description: 'Libellés des réglages affichés, par clé de PortableBricks. Variables : {nom}, {n}, {total}, {tranche}, {bande} et {traitement}.'
-          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+          propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
           additionalProperties: { type: string, minLength: 1, maxLength: 48 }
         blocks:
           type: object
@@ -2652,7 +2652,7 @@ components:
               kind: { const: control }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
               op: { type: string, minLength: 1, maxLength: 512, description: 'Dans un onglet, identifiant stable de l’étape, ou de la branche pour band.level.' }
-              control: { type: string, maxLength: 96, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$' }
+              control: { type: string, maxLength: 96, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$' }
               render: { enum: [knob, fader, switch] }
               shape: { type: string }
               span: { $ref: "#/components/schemas/PortableSpan" }
@@ -2670,8 +2670,8 @@ components:
             properties:
               kind: { const: pad }
               lane: { type: string, pattern: '^[so](0|[1-9][0-9]{0,2})$' }
-              x: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Réglage de l’axe horizontal, par clé de PortableBricks. }
-              y: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,2}$', description: Réglage de l’axe vertical. }
+              x: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$', description: Réglage de l’axe horizontal, par clé de PortableBricks. }
+              y: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+){0,2}$', description: Réglage de l’axe vertical. }
               text: { type: string, minLength: 1, maxLength: 120 }
               span: { $ref: "#/components/schemas/PortableSpan" }
     PortableSpan: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1, maximum: 24 }, description: 'Cases en largeur (celle du tableau au plus) puis en hauteur (8 au plus), une sur une par défaut.' }
