@@ -52,7 +52,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
     next();
   });
   registerEngineRoutes(api, engine);
-  registerLaneRoutes(api, engine, variants);
+  registerLaneRoutes(api, engine, variants, presets);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);

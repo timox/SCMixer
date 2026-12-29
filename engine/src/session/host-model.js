@@ -20,7 +20,7 @@ import {
 } from '../contract/lanes.js';
 import { defaultOutput, ProcessingVariantSnapshot, variantSettingsSchema } from '../contract/schemas.js';
 import { hostLaneEffect, supportsHostGainMax } from '../contract/sc-dsp.js';
-import { addLaneStep } from './lane-steps.js';
+import { addLaneStep, library } from './lane-steps.js';
 import { validValues } from '../contract/variant-controls.js';
 
 // Un circuit d'effet VST3 possède un couloir principal alimenté par l'hôte.
@@ -152,9 +152,11 @@ export function hostModel(width, effects, deliveryTarget = 'vst3') {
 }
 
 // Same effect instantiation for the collection and the lane editor, independent of the endpoint.
-export function insertHostEffect(content, lane, selection, width) {
+export function insertHostEffect(content, lane, selection, width, after = lane.steps.at(-1)?.id ?? null) {
   if (['entry', 'exit'].includes(lane.kind))
     throw new ApiError('VALIDATION', codes.VALIDATION, 'Insérer le traitement dans un couloir de transit.');
+  if (!library(content.lanes, lane)[0]?.after.includes(after))
+    throw new ApiError('VALIDATION', 400, 'Position incompatible avec cette étape.');
   const { deliveryTarget } = content;
   const id = typeof selection === 'string' ? selection : selection.id;
   const profile = typeof selection === 'string' ? undefined : selection.profile;
@@ -165,16 +167,12 @@ export function insertHostEffect(content, lane, selection, width) {
   let target = lane;
   if (typeof selection !== 'string' && selection.parallel) {
     // La copie transmet le spectre entier. L’intervalle est celui du modèle de référence à 48 kHz.
-    const split = addLaneStep(
-      content,
-      lane,
-      { type: 'splitter', mode: 'copy', after: lane.steps.at(-1)?.id },
-      48000 / 2,
-    );
+    const split = addLaneStep(content, lane, { type: 'splitter', mode: 'copy', after: after ?? undefined }, 48000 / 2);
     const [dry, wet] = split.bands.map(({ laneId }) => content.lanes.find(({ id }) => id === laneId));
     dry.name = 'Sec';
     wet.name = 'Traité';
     target = wet;
+    after = null;
   }
   const nativeEffect = nativeFaustEffect(id);
   if (nativeEffect) {
@@ -197,7 +195,7 @@ export function insertHostEffect(content, lane, selection, width) {
       bypass: false,
       custom: true,
     };
-    target.steps.push(step);
+    target.steps.splice(target.steps.findIndex((s) => s.id === after) + 1, 0, step);
     return step;
   }
   if (modulation !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation non admise : ' + id);
@@ -209,7 +207,7 @@ export function insertHostEffect(content, lane, selection, width) {
     return addLaneStep(
       content,
       target,
-      { type: 'processing', stage, after: target.steps.at(-1)?.id },
+      { type: 'processing', stage, after: after ?? undefined },
       undefined,
       undefined,
       {
@@ -230,7 +228,7 @@ export function insertHostEffect(content, lane, selection, width) {
   return addLaneStep(
     content,
     target,
-    { type: 'processing', stage: sidechain ? HOST_SIDECHAIN.stage : variant.stage, after: target.steps.at(-1)?.id },
+    { type: 'processing', stage: sidechain ? HOST_SIDECHAIN.stage : variant.stage, after: after ?? undefined },
     undefined,
     undefined,
     variant,

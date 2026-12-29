@@ -14,7 +14,7 @@ import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
-import { storedSession } from './session-lanes.js';
+import { laneChanges, storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
 import { CircuitContent } from './circuit-model.js';
 
@@ -99,6 +99,7 @@ export class PresetStore {
           createdAt,
           ...(content.outputDestinations && { withOutputs: true, deliveryTarget: 'standalone' }),
           ...(content.deliveryTarget && { deliveryTarget: content.deliveryTarget }),
+          ...(content.lanes.some((lane) => lane.kind === 'entry') && { circuit: true }),
           ...(content.deliveryTarget === 'standalone' && { withOutputs: true }),
           ...(content.deliveryTarget === 'standalone' && content.lanes[0]?.kind === 'host' && { effectsOnly: true }),
         });
@@ -175,6 +176,25 @@ export class PresetStore {
   createCircuit(name, content) {
     const request = parse(PresetCreate, { name }, 'Preset');
     return this.insert(request.name, parse(CircuitContent, content, 'Circuit'));
+  }
+
+  circuit(id) {
+    const preset = this.read(id);
+    if (!preset.content.lanes.some((lane) => lane.kind === 'entry'))
+      throw fail('VALIDATION', 'Ce modèle historique ne peut pas être modifié comme un circuit.');
+    return preset;
+  }
+
+  mutateCircuit(id, edit, notify) {
+    const preset = this.circuit(id);
+    const previous = preset.content;
+    const { session } = edit(previous);
+    const content = parse(CircuitContent, session, 'Circuit');
+    if (!isDeepStrictEqual(content, previous)) {
+      writeJsonAtomic(this.fileOf(id), { ...preset, content });
+      for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
+    }
+    return content;
   }
 
   createEffects(name, width, effects, target) {

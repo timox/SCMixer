@@ -476,7 +476,37 @@ export const ModelProbes = z
     }),
   )
   .refine((rows) => new Set(rows.map((r) => r.point)).size === rows.length, 'Sonde en double.');
+export const HostEffectSelection = z.union([
+  z.string().min(1),
+  z
+    .strictObject({
+      id: z.string().min(1),
+      profile: z.string().min(1).optional(),
+      parallel: z.literal(true).optional(),
+      modulation: NativeFaustModulations.optional(),
+      gainMax: HostGainMax.optional(),
+    })
+    .refine(
+      ({ profile, parallel, modulation, gainMax }) =>
+        profile !== undefined || parallel || modulation !== undefined || gainMax !== undefined,
+      'Préciser le profil, le mode parallèle, la modulation ou le gain maximal.',
+    ),
+]);
 export const PresetCreate = z.union([
+  z.strictObject({ name: name(), template: z.literal('vst3Circuit') }),
+  z.strictObject({
+    name: name(),
+    template: z.literal('standaloneCircuit'),
+    sourceId: z.string().min(1),
+    outputPorts: z
+      .array(
+        z.strictObject({
+          firstChannel: z.number().int().min(1).max(MAX_CHANNELS),
+          width: z.number().int().min(1).max(MAX_CHANNELS),
+        }),
+      )
+      .min(1),
+  }),
   z.strictObject({ name: name(), template: z.literal('session'), probes: ModelProbes.optional() }),
   z.strictObject({ name: name(), template: z.literal('fourStereo').optional() }),
   z.strictObject({ name: name(), template: z.literal('pairStrips'), sourceId: z.string().min(1) }),
@@ -484,27 +514,7 @@ export const PresetCreate = z.union([
     name: name(),
     template: z.enum(['vst3', 'standaloneEffects']),
     width: z.union([z.literal(1), z.literal(2)]),
-    effects: z
-      .array(
-        z.union([
-          z.string().min(1),
-          z
-            .strictObject({
-              id: z.string().min(1),
-              profile: z.string().min(1).optional(),
-              parallel: z.literal(true).optional(),
-              modulation: NativeFaustModulations.optional(),
-              gainMax: HostGainMax.optional(),
-            })
-            .refine(
-              ({ profile, parallel, modulation, gainMax }) =>
-                profile !== undefined || parallel || modulation !== undefined || gainMax !== undefined,
-              'Préciser le profil, le mode parallèle, la modulation ou le gain maximal.',
-            ),
-        ]),
-      )
-      .min(1)
-      .max(256),
+    effects: z.array(HostEffectSelection).min(1).max(256),
   }),
 ]);
 

@@ -1480,3 +1480,106 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
   assert.deepEqual(changed.inputPairs, [3, 1]);
   assert.ok(changed.revision > lane.revision);
 });
+
+test('les mêmes routes éditent un circuit enregistré sans toucher à la session active', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 });
+  assert.equal(source.status, 201);
+  const sourceId = h.engine.session().sources[0].id;
+  const live = structuredClone(h.engine.session());
+  const commands = h.langs.at(-1).commands().length;
+  const events = [];
+  h.engine.on('lanes.changed', (event) => events.push(event));
+  const create = async (data) => {
+    const result = await h.call('POST', '/api/presets', { name: 'Circuit', ...data });
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    return result.body.id;
+  };
+  const host = await create({ template: 'vst3Circuit' });
+  const other = await create({ template: 'vst3Circuit' });
+  const standalone = await create({
+    template: 'standaloneCircuit',
+    sourceId,
+    outputPorts: [{ firstChannel: 7, width: 2 }],
+  });
+  const call = (method, suffix, body, model = host) =>
+    h.call(method, '/api/lanes' + suffix + (suffix.includes('?') ? '&' : '?') + 'model=' + model, body);
+  const rows = (await call('GET', '')).body;
+  const [entry, exit] = rows;
+  assert.deepEqual(
+    rows.map((l) => [l.kind, l.width, l.steps, l.library, l.instrumented]),
+    [
+      ['entry', 2, [], [], undefined],
+      ['exit', 2, [], [], undefined],
+    ],
+  );
+  assert.equal((await call('GET', '', undefined, standalone)).body[1].firstChannel, 7);
+  assert.equal(
+    (await call('POST', '/' + entry.id + '/steps', { type: 'effect', selection: 'faust.lowend', revision: 1 })).status,
+    400,
+  );
+  const send = (laneId) => ({
+    kind: 'lane',
+    laneId,
+    levelDb: 0,
+    mute: false,
+    channelMap: [
+      { from: 1, to: 1 },
+      { from: 2, to: 2 },
+    ],
+  });
+  const added = await call('POST', '', { name: 'Transit', width: 2, destinations: [send(exit.id)] });
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  const laneId = added.body.id;
+  const at = '/' + laneId;
+  assert.ok(added.body.library.some((e) => e.selection === 'faust.lowend'));
+  const connected = await call('PUT', '/' + entry.id + '/destinations', { revision: 1, destinations: [send(laneId)] });
+  assert.equal(connected.status, 200);
+  assert.equal(connected.body.lane.revision, 2);
+  assert.deepEqual(events.at(-1), { laneId: entry.id, revision: 2, modelId: host });
+  const count = events.length;
+  assert.equal(
+    (await call('PUT', at + '/destinations', { revision: 1, destinations: [send(laneId)] })).body.error.code,
+    'CYCLE',
+  );
+  assert.equal(
+    (await call('PUT', '/' + entry.id + '/destinations', { revision: 1, destinations: [] })).body.error.code,
+    'LANE_CHANGED',
+  );
+  assert.equal(events.length, count);
+  const first = await call('POST', at + '/steps', { revision: 1, type: 'effect', selection: 'faust.lowend' });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const native = first.body.lane.steps[0];
+  const updated = await call('PATCH', at + '/steps/' + native.id, {
+    revision: first.body.lane.revision,
+    values: { mix: 35 },
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  const modulated = await call('PATCH', at + '/steps/' + native.id, {
+    revision: updated.body.lane.revision,
+    modulation: [{ source: 'lfo', parameter: 'threshold', rateHz: 2, depth: 2 }],
+  });
+  assert.equal(modulated.status, 200, JSON.stringify(modulated.body));
+  assert.equal(
+    (
+      await call('PATCH', at + '/steps/' + native.id, {
+        revision: modulated.body.lane.revision,
+        values: { unknown: 1 },
+      })
+    ).status,
+    400,
+  );
+  const restored = await call('POST', at + '/undo', modulated.body.inverse);
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.lane.steps[0].modulation, undefined);
+  assert.equal(restored.body.lane.steps[0].values.mix, 35);
+  await call('PUT', at + '/destinations', { revision: restored.body.lane.revision, destinations: [] });
+  assert.deepEqual(h.presets.get(host).content.lanes.find((l) => l.id === laneId).destinations, []);
+  assert.equal(h.presets.get(other).content.lanes.length, 2);
+  assert.equal((await call('GET', '', undefined, 'preset-999')).status, 404);
+  assert.equal((await call('PUT', '/beat', { mode: 'off' })).status, 400);
+  assert.deepEqual(h.engine.session(), live);
+  assert.equal(h.langs.at(-1).commands().length, commands);
+  assert.ok(events.every((e) => e.modelId === host));
+});

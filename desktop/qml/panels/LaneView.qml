@@ -1388,6 +1388,7 @@ ColumnLayout {
         function onEventReceived(type, data) {
             if (type === "dspVariants.changed") view.updateOffer(data);
             if (type === "lanes.changed") {
+                if (data?.modelId) return; // Révisions de circuits enregistrés, pas de la session active.
                 view.laneChanged(data?.laneId, Number(data?.revision));
                 return;
             }

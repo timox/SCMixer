@@ -20,6 +20,8 @@ import { assertLocal } from '../local-request.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
+import { newCircuit } from '../../session/circuit-model.js';
+import { storedSession } from '../../session/session-lanes.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { applyPreset } from '../../session/session-model.js';
 import { applyPresetCode } from '../../sc/commands.js';
@@ -62,6 +64,18 @@ export function registerPresetRoutes(api, engine, presets, github) {
     route(async (req, res) => {
       const data = parse(PresetCreate, req.body, 'Preset');
       const { name, template, sourceId, probes } = data;
+      if (template === 'vst3Circuit' || template === 'standaloneCircuit') {
+        const deliveryTarget = template === 'vst3Circuit' ? 'vst3' : 'standalone';
+        const source =
+          deliveryTarget === 'standalone'
+            ? storedSession(engine.session()).sources.find((s) => s.id === sourceId)
+            : undefined;
+        if (deliveryTarget === 'standalone' && !source)
+          throw new ApiError('NOT_FOUND', 404, 'Source inconnue : ' + sourceId);
+        const { id, createdAt } = presets.createCircuit(name, newCircuit(deliveryTarget, source, data.outputPorts));
+        changed(id);
+        return res.status(201).json({ id, name, createdAt, deliveryTarget, circuit: true });
+      }
       if (template === 'vst3' || template === 'standaloneEffects') {
         const deliveryTarget = template === 'vst3' ? 'vst3' : 'standalone';
         const { id, createdAt } = presets.createEffects(name, data.width, data.effects, deliveryTarget);
