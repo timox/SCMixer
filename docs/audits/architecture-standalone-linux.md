@@ -889,3 +889,83 @@ la construction des 18 définitions pour une largeur valide, ainsi que
 les confirmations par nœuds de test, restent un sujet distinct à traiter
 avec les vrais nœuds candidats de la création et des insertions ; aucun
 changement de ce contrat dans ce lot.
+
+### DSP-03d — source live : charger les définitions réellement utilisées (29 décembre 2026)
+
+[#354](https://github.com/timox/SCMixer/pull/354) fusionnée
+`67d3b470920ec1ef355cda1c283cadc5c321ae7e`, merge effectivement testé
+`70aaa587eaad168eb53d7b11e33ace053c915a75`, arbre identique
+`d65b865ebe9e05d76a93b5fbed8524b942621f84`. CI 52503950000 et
+52503950036 : neuf checks applicables, moteur 653 réussis/5 ignorés,
+fondu maxError 0, portable transitions 0, revue propre et aucun fil.
+
+Sur cette base une source vide charge encore les 18 SynthDefs de sa
+largeur alors que trois sont réellement utilisées. Le chargement de
+largeur et ses 18 nœuds de contrôle doublent le propriétaire existant
+`SynthDescLib.global`. Les constructeurs de `source-defs.scd` (sans
+modification du DSP) deviennent sélectionnables par nom ; l'export et
+l'introspection hors serveur conservent le même constructeur commun.
+Suppression de `~mxEnsureWidth`, `~mxBuiltWidths` et de la commande
+JS sans appelant. Une création, un remplacement ou un insert ne charge
+que les définitions absentes requises via `~mxLoadDefs`. Les vrais
+nœuds de la nouvelle source sont préparés en pause dans leur groupe
+et vérifiés avant le bundle de bascule ; la même rampe complémentaire
+et la publication derrière la sync finale sont conservées. Les
+insertions du plan et le banc compresseur utilisent les mêmes
+constructeurs. Pour un lecteur live, les définitions sont confirmées
+par le vrai lecteur déjà vérifié dans la transaction, sans nœud
+préliminaire supplémentaire ; ni le DSP ni le contrat de lecture ne
+changent. L'état confirmé appartient à la bibliothèque existante et
+au groupe réel, la réservation appartient à `~mxCreateSource`.
+Sur refus de préparation, seules les ressources effectivement
+engagées sont libérées et les nouvelles définitions non confirmées
+retirées ; l'ancien fondu n'a pas été modifié. Sur refus après
+bascule, rétablissement de l'ancienne chaîne comme dans #354.
+
+Références : SuperCollider officiel 3.13 (classes Node/Group,
+`Node.run(false)` sur le groupe et ses enfants, `Server.makeBundle(false)`
+collecte les commandes sans les émettre, guides Bundled-Messages et
+Order-of-execution, `SynthDef.add`, `SynthDescLib.global`). Réutilisation
+des mécanismes de réponse `~mxQueryStageGroup` et `~mxInstallStage`
+existants. Aucun UGen ajouté, ni cache, ni second registre, ni modification
+du dimensionnement des ressources ; aucune évolution de l'exécutable
+Faust ou du SDK.
+
+Pilote sclang 3.13 : les 72 SynthDefs sérialisées des largeurs
+1/2/8/64 et les 20 métadonnées tracées sont identiques octet pour octet
+au constructeur d'origine ; les corps des constructeurs du candidat
+restent identiques à ce pilote. Construction et sérialisation des
+18 définitions ou des trois réellement nécessaires, médiane de trois
+passages alternés, sans serveur audio :
+
+| Largeur | Temps avant (ms) | Temps après (ms) | Octets avant | Octets après |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 208,40 | 6,68 | 83 356 | 3 870 |
+| 8 | 596,27 | 19,58 | 163 499 | 10 451 |
+| 64 | 6 602,85 | 97,18 | 796 257 | 55 114 |
+
+Sur le candidat local, vrais objets Server/Bus/Group/Synth et
+`~mxLoadDefs`, seules réponses serveur simulées : 13 assertions,
+première source vide (6 canaux) 3 définitions, 2 syncs
+(chargement puis bascule), 1 confirmation du groupe ; remplacement
+même largeur 0 reconstruction, 1 sync finale et 1 confirmation.
+Candidat incomplet à largeur 9 refusé, anciennes identité et IDs
+inchangés, nouvelles définitions retirées ; refus de la sync finale
+avec réservation maintenue, mêmes identité et IDs conservés.
+Vrai scsynth 3.13 NRT, 48 kHz blocs64, test comparatif de la création
+au moment de la bascule et de la préparation en pause (4 nœuds
+originaux, DC et sinus 107/239 Hz) : deux rendus de 19 264 frames,
+4 canaux, identiques bit à bit, crêtes 0,010210145 et 0,28374794.
+Ce sont des preuves locales de compilation, protocole et signal
+hors ligne, pas de temps de callback, ni de qualification ASIO/JACK.
+
+Les tests existants sont adaptés : le plan de couloir part d'une vraie
+source vide à largeur encore inutilisée, contrôle les trois définitions,
+leur identité au remplacement, puis insère les étages du plan ;
+le test de module absent doit refuser le vrai groupe candidat.
+Syntaxe sclang vérifiée, 29 tests JS d'API/commandes/extraits/contrat
+réussis individuellement et 9 dimensionnements JS réussis. Mesure
+wirebufs complète non terminée dans la limite locale de 35 s
+(elle reste à qualifier en CI) ; eslint/Prettier ciblés. La suite
+scsynth live n'est pas exécutée localement (socket JACK refusé).
+CI native et revue requises avant fusion.

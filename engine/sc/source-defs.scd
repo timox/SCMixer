@@ -1,10 +1,9 @@
 /*
  * SynthDefs de source par largeur de canaux.
  *
- * Chargé par graph.scd. ~mxEnsureWidth.(w) construit et ajoute sur ~mxServer
- * les SynthDefs d'une largeur w, puis attend leur chargement
- * (server.sync) : l'appel doit donc venir d'une Routine. Une largeur déjà
- * construite n'est pas reconstruite (retour false ; true après construction).
+ * Chargé par graph.scd. Les constructeurs sont sélectionnés par nom avant le
+ * chargement commun ~mxLoadDefs. ~mxBuildSourceDefs matérialise la banque
+ * pour l'introspection et l'export hors serveur (aucun chargement live).
  *
  * Chaque étage lit et réécrit (ReplaceOut) le bus privé de w canaux de la
  * source ; seul \mx_mix_<w> écrit vers les bus stéréo Master et Cue.
@@ -247,237 +246,284 @@
   def
 };
 
-~mxBuildSourceDefs = { |w|
-  var name = { |kind| ~mxDefName.(kind, w) };
+~mxSourceDefFactories = { |w|
+  var named = { |kind, make|
+    var defName = ~mxDefName.(kind, w);
+    [defName, { make.(defName) }]
+  };
   var linked = ~mxLinkedControl;
   var pass = ~mxPassDef;
   [
-    // dsp:begin mx_in_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\in), { |bus|
-      // graph:begin inputRead
-      var sig = ~mxTraceStage.(\input, \inputRead, {
-        var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
-        Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0)))
-      });
-      // graph:end inputRead
-      ~mxReplaceOut.(bus, sig);
-    })),
-    // dsp:end mx_in_{width}
-    // dsp:begin mx_smoothing_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\smoothing), { |bus|
-      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
-      // graph:begin smoothInput
-      sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
-      // graph:end smoothInput
-      ~mxReplaceOut.(bus, route[1].(sig));
-    })),
-    // dsp:end mx_smoothing_{width}
-    // dsp:begin mx_inputCompressor_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\inputCompressor), { |bus, keyBus=0|
-      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
-      // Si la source de commande suit cette piste, son dernier bloc reste disponible.
-      var key = if(~mxPortable.()) { SoundIn.ar(w) } { InFeedback.ar(keyBus, 1) };
-      var control = Select.ar(keyBus > 0, [linked.(sig, w), key]);
-      // graph:begin compressInput
-      sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
-      // graph:end compressInput
-      ~mxReplaceOut.(bus, route[1].(sig));
-    })),
-    // dsp:end mx_inputCompressor_{width}
-    // dsp:begin mx_inputGain_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\inputGain), { |bus, meterId=0|
-      var sig = ~mxIn.(bus, w);
-      // graph:begin inputGain
-      sig = ~mxTraceStage.(\input, \inputGain, {
-        var dry = sig * ~mxLg.(nil, \gain, 1);
-        var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);
-        Select.ar(\dcBlock.kr(0), [dry, filtered])
-      });
-      // graph:end inputGain
-      if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
-        SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)
-      };
-      ~mxReplaceOut.(bus, sig);
-    })),
-    // dsp:end mx_inputGain_{width}
-
-    // dsp:begin mx_eq_{width}
-    SynthDef(name.(\eq), { |bus|
-      var route = ~mxChannelRoute.(~mxIn.(bus, w));
-      ~mxReplaceOut.(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
+    named.(\in, { |defName|
+      // dsp:begin mx_in_{width}
+      ~mxFinalizeTrace.(SynthDef(defName, { |bus|
+        // graph:begin inputRead
+        var sig = ~mxTraceStage.(\input, \inputRead, {
+          var channels = Array.fill(w, { |i| ("inputChannel" ++ i).asSymbol.ir(i) });
+          Sanitize.ar(SoundIn.ar(channels, ~mxLg.(nil, \mul, 1), ~mxLg.(nil, \add, 0)))
+        });
+        // graph:end inputRead
+        ~mxReplaceOut.(bus, sig);
+      }))
+      // dsp:end mx_in_{width}
+    }),
+    named.(\smoothing, { |defName|
+      // dsp:begin mx_smoothing_{width}
+      ~mxFinalizeTrace.(SynthDef(defName, { |bus|
+        var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
+        // graph:begin smoothInput
+        sig = ~mxTraceStage.(\smoothing, \smoothInput, { ~mxSmoothWave.(sig) });
+        // graph:end smoothInput
+        ~mxReplaceOut.(bus, route[1].(sig));
+      }))
+      // dsp:end mx_smoothing_{width}
+    }),
+    named.(\inputCompressor, { |defName|
+      // dsp:begin mx_inputCompressor_{width}
+      ~mxFinalizeTrace.(SynthDef(defName, { |bus, keyBus=0|
+        var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
+        // Si la source de commande suit cette piste, son dernier bloc reste disponible.
+        var key = if(~mxPortable.()) { SoundIn.ar(w) } { InFeedback.ar(keyBus, 1) };
+        var control = Select.ar(keyBus > 0, [linked.(sig, w), key]);
+        // graph:begin compressInput
+        sig = ~mxTraceStage.(\inputCompressor, \compressInput, { ~mxBandCompress.(sig, control, nil)[0] });
+        // graph:end compressInput
+        ~mxReplaceOut.(bus, route[1].(sig));
+      }))
+      // dsp:end mx_inputCompressor_{width}
+    }),
+    named.(\inputGain, { |defName|
+      // dsp:begin mx_inputGain_{width}
+      ~mxFinalizeTrace.(SynthDef(defName, { |bus, meterId=0|
+        var sig = ~mxIn.(bus, w);
+        // graph:begin inputGain
+        sig = ~mxTraceStage.(\input, \inputGain, {
+          var dry = sig * ~mxLg.(nil, \gain, 1);
+          var filtered = LeakDC.ar(Sanitize.ar(dry), (-2 * pi * 5 * SampleDur.ir).exp);
+          Select.ar(\dcBlock.kr(0), [dry, filtered])
+        });
+        // graph:end inputGain
+        if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+          SendPeakRMS.kr(sig, 10, 0.25, '/mx/source-meter', meterId)
+        };
+        ~mxReplaceOut.(bus, sig);
+      }))
+      // dsp:end mx_inputGain_{width}
     }),
 
-    // dsp:end mx_eq_{width}
+    named.(\eq, { |defName|
+      // dsp:begin mx_eq_{width}
+      SynthDef(defName, { |bus|
+        var route = ~mxChannelRoute.(~mxIn.(bus, w));
+        ~mxReplaceOut.(bus, route[1].(~mxEqChain.(route[0], nil, 80)));
+      })
+      // dsp:end mx_eq_{width}
+    }),
 
     // EQ neutre : graphe distinct, sans UGen d'égalisation.
-    SynthDef(name.(\eqdirect), { |bus|
-      ~mxReplaceOut.(bus, ~mxIn.(bus, w));
+    named.(\eqdirect, { |defName|
+      SynthDef(defName, { |bus|
+        ~mxReplaceOut.(bus, ~mxIn.(bus, w));
+      })
     }),
 
-    // dsp:begin mx_hpHPF_{width}
-    pass.(name.(\hpHPF), w, 0, { |dry, cutoff, lg|
-      // formula:begin
-      HPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\hpHPF, { |defName|
+      // dsp:begin mx_hpHPF_{width}
+      pass.(defName, w, 0, { |dry, cutoff, lg|
+        // formula:begin
+        HPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_hpHPF_{width}
     }),
-    // dsp:end mx_hpHPF_{width}
-    // dsp:begin mx_hpBHiPass_{width}
-    pass.(name.(\hpBHiPass), w, 0, { |dry, cutoff, lg|
-      // formula:begin
-      BHiPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\hpBHiPass, { |defName|
+      // dsp:begin mx_hpBHiPass_{width}
+      pass.(defName, w, 0, { |dry, cutoff, lg|
+        // formula:begin
+        BHiPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_hpBHiPass_{width}
     }),
-    // dsp:end mx_hpBHiPass_{width}
-    // dsp:begin mx_hpRHPF_{width}
-    pass.(name.(\hpRHPF), w, 0, { |dry, cutoff, lg|
-      // formula:begin
-      RHPF.ar(dry, cutoff.max(lg.(\floorHz, 40)), lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\hpRHPF, { |defName|
+      // dsp:begin mx_hpRHPF_{width}
+      pass.(defName, w, 0, { |dry, cutoff, lg|
+        // formula:begin
+        RHPF.ar(dry, cutoff.max(lg.(\floorHz, 40)), lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_hpRHPF_{width}
     }),
-    // dsp:end mx_hpRHPF_{width}
-    // dsp:begin mx_hpBHiPass4_{width}
-    pass.(name.(\hpBHiPass4), w, 0, { |dry, cutoff, lg|
-      // formula:begin
-      BHiPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\hpBHiPass4, { |defName|
+      // dsp:begin mx_hpBHiPass4_{width}
+      pass.(defName, w, 0, { |dry, cutoff, lg|
+        // formula:begin
+        BHiPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_hpBHiPass4_{width}
     }),
-    // dsp:end mx_hpBHiPass4_{width}
-    // dsp:begin mx_lpLPF_{width}
-    pass.(name.(\lpLPF), w, 1, { |dry, cutoff, lg|
-      // formula:begin
-      LPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\lpLPF, { |defName|
+      // dsp:begin mx_lpLPF_{width}
+      pass.(defName, w, 1, { |dry, cutoff, lg|
+        // formula:begin
+        LPF.ar(dry, cutoff, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_lpLPF_{width}
     }),
-    // dsp:end mx_lpLPF_{width}
-    // dsp:begin mx_lpBLowPass_{width}
-    pass.(name.(\lpBLowPass), w, 1, { |dry, cutoff, lg|
-      // formula:begin
-      BLowPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\lpBLowPass, { |defName|
+      // dsp:begin mx_lpBLowPass_{width}
+      pass.(defName, w, 1, { |dry, cutoff, lg|
+        // formula:begin
+        BLowPass.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_lpBLowPass_{width}
     }),
-    // dsp:end mx_lpBLowPass_{width}
-    // dsp:begin mx_lpRLPF_{width}
-    pass.(name.(\lpRLPF), w, 1, { |dry, cutoff, lg|
-      // formula:begin
-      RLPF.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\lpRLPF, { |defName|
+      // dsp:begin mx_lpRLPF_{width}
+      pass.(defName, w, 1, { |dry, cutoff, lg|
+        // formula:begin
+        RLPF.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_lpRLPF_{width}
     }),
-    // dsp:end mx_lpRLPF_{width}
-    // dsp:begin mx_lpBLowPass4_{width}
-    pass.(name.(\lpBLowPass4), w, 1, { |dry, cutoff, lg|
-      // formula:begin
-      BLowPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\lpBLowPass4, { |defName|
+      // dsp:begin mx_lpBLowPass4_{width}
+      pass.(defName, w, 1, { |dry, cutoff, lg|
+        // formula:begin
+        BLowPass4.ar(dry, cutoff, lg.(\q, 1).reciprocal, lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_lpBLowPass4_{width}
     }),
-    // dsp:end mx_lpBLowPass4_{width}
     // MoogFF : reset est un déclencheur (POST .../lp/reset-state), pas un champ du contrat.
-    // dsp:begin mx_lpMoogFF_{width}
-    pass.(name.(\lpMoogFF), w, 1, { |dry, cutoff, lg|
-      // formula:begin
-      MoogFF.ar(dry, cutoff, lg.(\gain, 2), \reset.tr(0), lg.(\mul, 1), lg.(\add, 0))
-      // formula:end
+    named.(\lpMoogFF, { |defName|
+      // dsp:begin mx_lpMoogFF_{width}
+      pass.(defName, w, 1, { |dry, cutoff, lg|
+        // formula:begin
+        MoogFF.ar(dry, cutoff, lg.(\gain, 2), \reset.tr(0), lg.(\mul, 1), lg.(\add, 0))
+        // formula:end
+      })
+      // dsp:end mx_lpMoogFF_{width}
     }),
-    // dsp:end mx_lpMoogFF_{width}
 
-    // dsp:begin mx_pitch_{width}
-    SynthDef(name.(\pitch), { |bus|
-      var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
-      var lg = { |field, default| ~mxLg.(nil, field, default) };
-      // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
-      // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.
-      var window = if(~mxPortable.()) {
-        (~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds)
-      } { \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds) };
-      // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).
-      var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }
-        and: { UGen.buildSynthDef.metadata[\mxPlayed] != true }) { sig } {
-        // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :
-        // les dispersions de PitchShift sont aléatoires.
-        PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\pitchDispersion, 0) },
-          if(~mxPortable.()) { 0 } { lg.(\timeDispersion, 0.01) }, lg.(\mul, 1), lg.(\add, 0))
-      };
-      // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
-      ~mxReplaceOut.(bus, route[1].(XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1))));
+    named.(\pitch, { |defName|
+      // dsp:begin mx_pitch_{width}
+      SynthDef(defName, { |bus|
+        var route = ~mxChannelRoute.(~mxIn.(bus, w)), sig = route[0];
+        var lg = { |field, default| ~mxLg.(nil, field, default) };
+        // windowSize : argument fixé à la création du UGen, donc ni lissé ni modulé ; borné au maximum du contrat.
+        // Portable : windowSize est une constante de la SynthDef, prise dans les réglages du modèle.
+        var window = if(~mxPortable.()) {
+          (~mxPortableValues[\windowSize] ? ~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds)
+        } { \windowSize.ir(~mxPitchWindowMaxSeconds).min(~mxPitchWindowMaxSeconds) };
+        // La réponse hors ligne contourne PitchShift ; le portable le garde (télémétrie seule retirée).
+        var shifted = if((UGen.buildSynthDef.metadata[\mxOfflineResponse] == true) and: { ~mxPortable.().not }
+          and: { UGen.buildSynthDef.metadata[\mxPlayed] != true }) { sig } {
+          // Portable : pitchDispersion et timeDispersion figés à 0. FaustCollision n'accepte que ces constantes :
+          // les dispersions de PitchShift sont aléatoires.
+          PitchShift.ar(sig, window, lg.(\semitones, 0).midiratio, if(~mxPortable.()) { 0 } { lg.(\pitchDispersion, 0) },
+            if(~mxPortable.()) { 0 } { lg.(\timeDispersion, 0.01) }, lg.(\mul, 1), lg.(\add, 0))
+        };
+        // PitchShift colore le signal même au rapport 1 : blend = -1 donne le chemin direct.
+        ~mxReplaceOut.(bus, route[1].(XFade2.ar(sig, shifted, lg.(\blend, -1), lg.(\level, 1))));
+      })
+      // dsp:end mx_pitch_{width}
     }),
-    // dsp:end mx_pitch_{width}
 
     // Compresseur trois bandes ; chaque bande est liée sur l'ensemble des canaux. Répartition LR4 :
     // chaque cascade est formée de deux filtres identiques (mul et add propres à chaque UGen).
-    // dsp:begin mx_dyn_{width}
-    ~mxFinalizeTrace.(SynthDef(name.(\dyn), { |bus|
-      // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut
-      // sinon rester dans leur état et ressortir à la première bande réactivée.
-      var route = ~mxChannelRoute.(Sanitize.ar(~mxIn.(bus, w))), sig = route[0];
-      var cl = { |field, default| ~mxLg.(\crossover, field, default) };
-      // graph:begin crossoverBands
-      var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
-        var lowMid = cl.(\lowMidFreq, 250);
-        var midHigh = cl.(\midHighFreq, 4000);
-        ~mxLR4Bands.(sig, lowMid, midHigh, cl)
-      });
-      // graph:end crossoverBands
-      var results = [\low, \mid, \high].collect { |group, index|
-        // graph:begin compressBand
-        ~mxTraceStage.(("bandCompressor." ++ group).asSymbol, \compressBand, {
-          ~mxBandCompress.(bands[index], linked.(bands[index], w), group)
-        })
-        // graph:end compressBand
-      };
-      var processed = results.collect { |r| r[0] };
-      var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });
-      // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
-      ~mxReplaceOut.(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));
-    })),
-    // dsp:end mx_dyn_{width}
+    named.(\dyn, { |defName|
+      // dsp:begin mx_dyn_{width}
+      ~mxFinalizeTrace.(SynthDef(defName, { |bus|
+        // Les filtres et détecteurs tournent aussi en contournement. Un seul NaN peut
+        // sinon rester dans leur état et ressortir à la première bande réactivée.
+        var route = ~mxChannelRoute.(Sanitize.ar(~mxIn.(bus, w))), sig = route[0];
+        var cl = { |field, default| ~mxLg.(\crossover, field, default) };
+        // graph:begin crossoverBands
+        var bands = ~mxTraceStage.('bandCompressor.crossover', \crossoverBands, {
+          var lowMid = cl.(\lowMidFreq, 250);
+          var midHigh = cl.(\midHighFreq, 4000);
+          ~mxLR4Bands.(sig, lowMid, midHigh, cl)
+        });
+        // graph:end crossoverBands
+        var results = [\low, \mid, \high].collect { |group, index|
+          // graph:begin compressBand
+          ~mxTraceStage.(("bandCompressor." ++ group).asSymbol, \compressBand, {
+            ~mxBandCompress.(bands[index], linked.(bands[index], w), group)
+          })
+          // graph:end compressBand
+        };
+        var processed = results.collect { |r| r[0] };
+        var allBypassed = results.collect { |r| r[1] }.inject(1, { |a, b| a * b });
+        // Toutes bandes contournées : passage direct, sans coloration du filtre de répartition.
+        ~mxReplaceOut.(bus, route[1].(Select.ar(allBypassed, [processed.sum, sig])));
+      }))
+      // dsp:end mx_dyn_{width}
+    }),
 
     // Entrée et retrait : le VarLag part de 0 (start fixe : état initial d'un fondu d'entrée) vers fadeGate 1 ; fadeGate 0 au
     // retrait ; rampe linéaire de fadeSeconds, avant /n_free (graph.scd).
-    // dsp:begin mx_mix_{width}
-    SynthDef(name.(\mix), { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|
-      var input = ~mxIn.(bus, w);
-      var lg = { |field, default| ~mxLg.(nil, field, default) };
-      var volume = lg.(\volume, 1);
-      var cue = lg.(\cue, 0);
-      var mute = lg.(\mute, 0);
-      var position = lg.(\balance, 0.5) * 2 - 1;
-      var panLevel = lg.(\panLevel, 1);
-      var balanceLevel = lg.(\balanceLevel, 1);
-      var useSplay = lg.(\useSplay, 0);
-      var spread = lg.(\spread, 1);
-      var splayLevel = lg.(\splayLevel, 1);
-      var center = lg.(\center, 0);
-      var levelComp = lg.(\levelComp, 0.5);
-      // Portable : volume, muet et envois Master/Cue sont appliqués par l'exécuteur ; l'étage garde le placement.
-      var level = if(~mxPortable.()) { 1 } { volume * (1 - mute) * if(UGen.buildSynthDef.metadata[\mxFileToMaster] == true) { 1 } { VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0) } };
-      var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {
-        // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
-        var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });
-        var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];
-        var spatial = if(\LevelComp.asClass.isNil) {
-          // SC 3.13 : Splay ne prend qu’un booléen. Même facteur que LevelComp en 3.14.
-          Splay.ar(input, spread, splayLevel * (w.reciprocal ** levelComp.clip(0, 1)), center, false)
-        } {
-          Splay.ar(input, spread, splayLevel, center, levelComp)
+    named.(\mix, { |defName|
+      // dsp:begin mx_mix_{width}
+      SynthDef(defName, { |bus, out, cueOut, fadeGate=1, fadeSeconds=0.05, masterSend=1, cueOverride=(-1), keyOut=0|
+        var input = ~mxIn.(bus, w);
+        var lg = { |field, default| ~mxLg.(nil, field, default) };
+        var volume = lg.(\volume, 1);
+        var cue = lg.(\cue, 0);
+        var mute = lg.(\mute, 0);
+        var position = lg.(\balance, 0.5) * 2 - 1;
+        var panLevel = lg.(\panLevel, 1);
+        var balanceLevel = lg.(\balanceLevel, 1);
+        var useSplay = lg.(\useSplay, 0);
+        var spread = lg.(\spread, 1);
+        var splayLevel = lg.(\splayLevel, 1);
+        var center = lg.(\center, 0);
+        var levelComp = lg.(\levelComp, 0.5);
+        // Portable : volume, muet et envois Master/Cue sont appliqués par l'exécuteur ; l'étage garde le placement.
+        var level = if(~mxPortable.()) { 1 } { volume * (1 - mute) * if(UGen.buildSynthDef.metadata[\mxFileToMaster] == true) { 1 } { VarLag.kr(fadeGate, fadeSeconds, warp: \linear, start: 0) } };
+        var stereo = if(w == 1) { Pan2.ar(input * level, position, panLevel) } {
+          // Les côtés sont issus des paires déclarées, même après déplacement d’une entrée mono.
+          var sides = Array.fill(w, { |i| ("pairSide" ++ i).asSymbol.ir(if(i.even) { -1 } { 1 }) });
+          var sum = [Mix.new(input * sides.collect { |side| side <= 0 }), Mix.new(input * sides.collect { |side| side >= 0 })];
+          var spatial = if(\LevelComp.asClass.isNil) {
+            // SC 3.13 : Splay ne prend qu’un booléen. Même facteur que LevelComp en 3.14.
+            Splay.ar(input, spread, splayLevel * (w.reciprocal ** levelComp.clip(0, 1)), center, false)
+          } {
+            Splay.ar(input, spread, splayLevel, center, levelComp)
+          };
+          var pair = sum + ((spatial - sum) * useSplay);
+          Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
         };
-        var pair = sum + ((spatial - sum) * useSplay);
-        Balance2.ar(pair[0] * level, pair[1] * level, position, balanceLevel)
-      };
-      var masterSig = Sanitize.ar(stereo * masterSend);
-      var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));
-      if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
-        (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
-      };
-      // Détection liée avant volume, panoramique, mute, solo et envois.
-      if(~mxPortable.()) { Out.ar(0, stereo) } {
-        Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));
-        Out.ar(out, masterSig);
-        Out.ar(cueOut, cueSig);
-      };
+        var masterSig = Sanitize.ar(stereo * masterSend);
+        var cueSig = Sanitize.ar(stereo * Select.kr(cueOverride >= 0, [cue, cueOverride]));
+        if(UGen.buildSynthDef.metadata[\mxOfflineResponse] != true) {
+          (masterSig ++ cueSig).do { |channel,i| SendPeakRMS.kr(channel,10,0.25,'/mx/lane-meter',i) };
+        };
+        // Détection liée avant volume, panoramique, mute, solo et envois.
+        if(~mxPortable.()) { Out.ar(0, stereo) } {
+          Out.ar(keyOut, Sanitize.ar(linked.(input, w)) * (keyOut > 0));
+          Out.ar(out, masterSig);
+          Out.ar(cueOut, cueSig);
+        };
+      })
+      // dsp:end mx_mix_{width}
     })
-    // dsp:end mx_mix_{width}
   ]
 };
 
+~mxBuildSourceDefs = { |w| ~mxSourceDefFactories.(w).collect { |entry| entry[1].value } };
+
+~mxSourceFactoriesFor = { |w, kinds|
+  var names = kinds.collect { |kind| ~mxDefName.(kind, w) }.asSet;
+  var factories = ~mxSourceDefFactories.(w).select { |entry| names.includes(entry[0]) };
+  var missing = names.reject { |name| factories.any { |entry| entry[0] == name } };
+  if(missing.notEmpty) { Error("SynthDefs de source inconnues : " ++ missing.asArray.join(", ")).throw };
+  factories
+};
 
 // Vérifie côté serveur qu'un SynthDef est chargé : /s_new, /n_query et /n_free dans un seul bundle sans
 // horodatage (le Synth n'exécute aucun bloc). /d_recv et /d_load échouent sans réponse /fail
@@ -503,26 +549,4 @@
   };
   server.sync;
   found
-};
-
-~mxEnsureWidth = { |w|
-  var defs, missing;
-  if(w.isInteger.not or: { w < 1 } or: { w > 256 }) { Error("Largeur invalide : " ++ w).throw };
-  if(~mxBuiltWidths.includes(w)) {
-    false
-  } {
-    // Construction (bloque sclang : environ 9 s pour w = 256, mesuré) puis /d_recv ou /d_load,
-    // asynchrones : /sync (Server-Command-Reference) attend leur fin. Le chargement est ensuite
-    // vérifié côté serveur ; une largeur n'est marquée construite que si tous ses SynthDefs existent.
-    defs = ~mxBuildSourceDefs.(w);
-    defs.do { |def| def.add };
-    ~mxSync.(~mxServer);
-    missing = defs.reject { |def| ~mxSynthDefLoaded.(~mxServer, def.name, ~mxSynthDefTimeout) };
-    if(missing.notEmpty) {
-      Error("Échec serveur à la création des SynthDefs de largeur " ++ w ++ " : "
-        ++ missing.collect { |def| def.name }.join(", ") ++ " non chargés (voir la sortie de scsynth)").throw;
-    };
-    ~mxBuiltWidths.add(w);
-    true
-  }
 };
