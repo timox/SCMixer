@@ -346,31 +346,31 @@
 // dsp:end mx_output_writer
 
 // === BANCS DE MESURE (bus privés uniquement, sauf \mx_lab_monitor) ===
-~mxBenchDefs = {
+~mxBenchDefFactories = {
   [
     // Signal de mesure du compresseur multibande ; jamais relié à Master ou Cue.
-    SynthDef(\mx_bench_dynamics_source, { |out|
+    [\mx_bench_dynamics_source, { SynthDef(\mx_bench_dynamics_source, { |out|
       var mono = Mix(SinOsc.ar([100, 1000, 8000], 0, 0.25));
       Out.ar(out, [mono, mono]);
-    }),
-    SynthDef(\mx_bench_dynamics_meter, { |in, caseId=0|
+    }) }],
+    [\mx_bench_dynamics_meter, { SynthDef(\mx_bench_dynamics_meter, { |in, caseId=0|
       var stereo = In.ar(in, 2);
       var monoRms = ((stereo[0].squared + stereo[1].squared) * 0.5).sqrt;
       SendPeakRMS.kr(monoRms, 1, 0.25, '/mx/dynamics-bench', caseId);
-    }),
-    SynthDef(\mx_eqlab_noise, { |out, amp=0.2|
+    }) }],
+    [\mx_eqlab_noise, { SynthDef(\mx_eqlab_noise, { |out, amp=0.2|
       Out.ar(out, PinkNoise.ar(amp ! 2));
-    }),
+    }) }],
     // Reproduit l'ancien empilement de multiplicateurs scalaires source + sortie.
-    SynthDef(\mx_eqlab_legacy, { |in, out, low=0.5, mid=0.5, high=0.5|
+    [\mx_eqlab_legacy, { SynthDef(\mx_eqlab_legacy, { |in, out, low=0.5, mid=0.5, high=0.5|
       var sig = In.ar(in, 2);
       var gain = low.lag(0.05).linlin(0, 1, 0.5, 2.0)
         * mid.lag(0.05).linlin(0, 1, 0.5, 2.0)
         * high.lag(0.05).linlin(0, 1, 0.5, 2.0);
       ReplaceOut.ar(out, sig * gain * gain);
-    }),
+    }) }],
     // Plateau grave, cloche médium, plateau aigu, répétés pour source + sortie.
-    SynthDef(\mx_eqlab_threeband, { |in, out, low=0.5, mid=0.5, high=0.5|
+    [\mx_eqlab_threeband, { SynthDef(\mx_eqlab_threeband, { |in, out, low=0.5, mid=0.5, high=0.5|
       var sig = In.ar(in, 2);
       var lowDb = (low.lag(0.05) * 2 - 1) * 12;
       var midDb = (mid.lag(0.05) * 2 - 1) * 12;
@@ -381,12 +381,16 @@
         sig = BHiShelf.ar(sig, 8000, 0.5, highDb);
       };
       ReplaceOut.ar(out, sig);
-    }),
+    }) }],
     // Seul écrivain matériel direct, réservé au banc EQ démarré explicitement.
-    SynthDef(\mx_lab_monitor, { |in, out|
+    [\mx_lab_monitor, { SynthDef(\mx_lab_monitor, { |in, out|
       ReplaceOut.ar(out, In.ar(in, 2));
-    })
+    }) }]
   ]
+};
+
+~mxBenchFactoriesFor = { |names|
+  ~mxFactoriesFor.(~mxBenchDefFactories.(), names, "de banc")
 };
 
 // Sonde côté serveur d'un UGen : ajoute un SynthDef puis vérifie son chargement par ~mxSynthDefLoaded
@@ -431,9 +435,9 @@
   };
   models = (Compander: true, CompanderD: true, FaustRMS: faustLoaded);
   // Seules les définitions de sortie présentes au démarrage sont matérialisées.
-  // Les inserts sont chargés par ~mxOutputInstall, les bancs et la matrice gardent ici leur chemin existant.
+  // Les inserts et les bancs chargent leurs définitions à la demande ; la matrice garde ici son chemin existant.
   factories = ~mxOutputFactoriesFor.(faustLoaded, [\mx_output_reader] ++ ~mxOutputChainStages.collect { |stage| ~mxOutputStageDefs[stage] });
-  factories = factories ++ ([~mxOutputWriterDef, ~mxMatrixSendDef] ++ ~mxBenchDefs.()).collect { |def| [def.name, { def }] };
+  factories = factories ++ [~mxOutputWriterDef, ~mxMatrixSendDef].collect { |def| [def.name, { def }] };
   try {
     added = ~mxLoadDefs.(factories);
     // Ordre d'exécution : sources, bancs, sorties. Préparer les vrais nœuds, sans sonde fictive.
@@ -1180,7 +1184,7 @@
   true
 };
 
-// === BANCS DE MESURE : fonctions (SynthDefs : ~mxBenchDefs) ===
+// === BANCS DE MESURE : fonctions (SynthDefs : ~mxBenchDefFactories) ===
 // Appelées par la file de commandes Node (Routine : .wait et server.sync autorisés). Chaque fonction
 // renvoie une chaîne décodée par src/api/routes/benches.js. Les bus des bancs sont alloués par
 // l'allocateur à la demande (marge de numAudioBusChannels : src/runtime/server-options.js) et libérés
@@ -1200,7 +1204,8 @@
     busses.do { |bus| bus.free };
   };
   try {
-    added = ~mxLoadDefs.(~mxSourceFactoriesFor.(2, [\dyn]));
+    added = ~mxLoadDefs.(~mxBenchFactoriesFor.([\mx_bench_dynamics_source, \mx_bench_dynamics_meter])
+      ++ ~mxSourceFactoriesFor.(2, [\dyn]));
     resp = OSCFunc({ |msg|
       var id = msg[2].asInteger;
       if(id >= 0 and: { id < cases.size }) { results[id] = [msg[3], msg[4]] };
@@ -1240,25 +1245,65 @@
   if(b.isNil) { "stopped" } { ["running", b[\method], b[\low], b[\mid], b[\high]].collect(_.asString).join("|") }
 };
 ~mxEqBenchStart = { |method, low, mid, high|
-  var server = ~mxServer, inBus, outBus, noise, processor, monitor;
+  var server = ~mxServer, inBus, outBus, noise, processor, monitor, defName = ~mxEqBenchDefs[method];
+  var added = [], preparation, actual, expected, candidates = [], monitorMayExist = false;
   if(~mxEqBench.notNil) { "refused|BENCH_RUNNING" } {
-    inBus = Bus.audio(server, 2);
-    outBus = Bus.audio(server, 2);
-    noise = Synth.tail(~mxBenchGroup, \mx_eqlab_noise, [\out, inBus.index]);
-    processor = Synth.tail(~mxBenchGroup, ~mxEqBenchDefs[method],
-      [\in, inBus.index, \out, outBus.index, \low, low, \mid, mid, \high, high]);
-    monitor = Synth.tail(~mxOutputGroup, \mx_lab_monitor, [\in, outBus.index, \out, 0]);
-    ~mxEqBench = (method: method, low: low, mid: mid, high: high,
-      noise: noise, processor: processor, monitor: monitor, busses: [inBus, outBus]);
+    try {
+      added = ~mxLoadDefs.(~mxBenchFactoriesFor.([\mx_eqlab_noise, defName, \mx_lab_monitor]));
+      inBus = Bus.audio(server, 2);
+      outBus = Bus.audio(server, 2);
+      preparation = server.makeBundle(false, {
+        noise = Synth.tail(~mxBenchGroup, \mx_eqlab_noise, [\out, inBus.index]);
+        processor = Synth.tail(~mxBenchGroup, defName,
+          [\in, inBus.index, \out, outBus.index, \low, low, \mid, mid, \high, high]);
+        noise.run(false);
+        processor.run(false);
+      });
+      expected = [noise, processor].collect { |node| [node.nodeID, -1, node.defName.asSymbol] };
+      candidates = [noise, processor];
+      actual = ~mxQueryStageGroup.(~mxBenchGroup, preparation)
+        .select { |row| expected.any { |entry| entry[0] == row[0] } }
+        .collect { |row| [row[0], row[1], row[2].asSymbol] };
+      candidates = candidates.select { |node| actual.any { |row| row[0] == node.nodeID } };
+      if(actual != expected) { Error("Chaîne du banc EQ non confirmée ; attendu " ++ expected ++ "; observé " ++ actual).throw };
+      // Le moniteur ne doit pas remplacer Master avant la confirmation du vrai processeur.
+      preparation = server.makeBundle(false, {
+        monitor = Synth.tail(~mxOutputGroup, \mx_lab_monitor, [\in, outBus.index, \out, 0]);
+        monitor.run(false);
+      });
+      monitorMayExist = true;
+      actual = ~mxQueryStageGroup.(~mxOutputGroup, preparation).collect { |row| [row[0], row[1], row[2].asSymbol] };
+      monitorMayExist = actual.any { |row| row[0] == monitor.nodeID };
+      if(actual.isEmpty or: { actual.last != [monitor.nodeID, -1, \mx_lab_monitor] }) {
+        Error("Moniteur du banc EQ non confirmé ; attendu en fin de groupe " ++ monitor.nodeID ++ "; observé " ++ actual).throw;
+      };
+      server.makeBundle(nil, { [noise, processor, monitor].do { |node| node.run(true) } });
+      ~mxSync.(server);
+      ~mxEqBench = (method: method, low: low, mid: mid, high: high,
+        noise: noise, processor: processor, monitor: monitor, busses: [inBus, outBus]);
+    } { |error|
+      if(monitorMayExist) { monitor.free };
+      candidates.reverseDo { |node| node.free };
+      if(outBus.notNil) { outBus.free };
+      if(inBus.notNil) { inBus.free };
+      ~mxForgetDefs.(added);
+      error.throw;
+    };
     ~mxEqBenchState.value
   }
 };
 ~mxEqBenchSet = { |method, low, mid, high|
-  var b = ~mxEqBench;
+  var b = ~mxEqBench, added = [];
   if(b.isNil) { "refused|BENCH_NOT_RUNNING" } {
     if(b[\method] != method) {
-      b[\processor] = Synth.replace(b[\processor], ~mxEqBenchDefs[method],
-        [\in, b[\busses][0].index, \out, b[\busses][1].index, \low, low, \mid, mid, \high, high]);
+      try {
+        added = ~mxLoadDefs.(~mxBenchFactoriesFor.([~mxEqBenchDefs[method]]));
+        b[\processor] = ~mxInstallStage.(b[\processor], nil, ~mxEqBenchDefs[method],
+          [\in, b[\busses][0].index, \out, b[\busses][1].index, \low, low, \mid, mid, \high, high]);
+      } { |error|
+        ~mxForgetDefs.(added);
+        error.throw;
+      };
     } {
       b[\processor].set(\low, low, \mid, mid, \high, high);
     };
