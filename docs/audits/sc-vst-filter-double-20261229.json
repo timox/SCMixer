@@ -1,0 +1,655 @@
+{
+  "scVstCommit": "bc1a4dfa30bc1822dfb346172d1579d138941b46",
+  "faustCollisionCommit": "df1fc95e8ffc453b85e6a56276a56f494c8bd22e",
+  "compiledReportSha256": "0a9da1ab846c00b12f44b8f7ec3dc874927804191a61f36d7257e03a6a02ce75",
+  "compilerFlags": [
+    "-double",
+    "-ftz",
+    "2"
+  ],
+  "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+  "results": [
+    {
+      "source": "examples/direct/Direct - Filtre et niveau.scd",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "precision": "double",
+      "sourceHashes": {
+        "original": "cfdfab6b4cc9a76991fe989e589a70a5a1b12e0a4d3cb9fd3486149b53bd8380",
+        "synthDef": "b9c5e6994c6f4ac93916fbd9cc57ebaa8c063d043a7e1c0e75ea4f12f94ac2ea",
+        "faust": "95582e615e62c028266dac7ec7ac3194698d0cd59ff275521ef0a257ece55218"
+      },
+      "scenarios": {
+        "free": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-00-frequence": {
+          "score": 0.0,
+          "pass": true
+        },
+        "macro-01-gain": {
+          "score": 8.090717917197115e-08,
+          "pass": true
+        },
+        "macro-joint": {
+          "score": 8.079634861884178e-08,
+          "pass": true
+        }
+      }
+    }
+  ],
+  "multirate": [
+    {
+      "rate": 44100,
+      "effect": "Filtre et niveau",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "referenceSha256": "3b3e6223a86733e8cf9c4e4999f3810afe3ed00ff43c18212c73594f711f612b",
+          "planSha256": null,
+          "oldSha256": "942380da3ba1c0bbd6bb9955eb30af6f07b02639b3c3313db3da61740051b169",
+          "candidateSha256": "19f890ae7306d0fa31ff3aea4279f1ef79c838883e56155499ab08a9cdb5976b"
+        },
+        "macro-00-frequence": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "referenceSha256": "44854701484f8cb03e95c980609f101fbd340062d4364ee7f472d796386d79bc",
+          "planSha256": "c883e9d0577c11ce0b2f5950d3ec1ee614e464604d8e8c660fb7e4fa3e5a8bb5",
+          "oldSha256": "4c9d64cb3bf664cc51e95b7b333867d154fde0cb6e77919b7d7b52db2e9a99bd",
+          "candidateSha256": "86628eae924f9b18efee29503f322b71fb68ec91ff1536f098a48604888d4717"
+        },
+        "macro-01-gain": {
+          "old": 0.000332128529443158,
+          "new": 8.125517957521381e-08,
+          "pass": true,
+          "inputSha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "referenceSha256": "fc119ed0c667519ba6b9956cc15b00e9b0c0bd045c50639136a90f319983f0c5",
+          "planSha256": "effbecdf9938069d1df0dad36c405e77a9555fc256b39ad62001402bcb6f8275",
+          "oldSha256": "b129b0c7f18cc767ba82496e48f66afbebe8a997b2ece54b9c140ff59da434c0",
+          "candidateSha256": "a6a151ef398c8f0525a305e06c74703b0d77de43946bb44eddbdb9f5708587a0"
+        },
+        "macro-joint": {
+          "old": 0.00033072385908368705,
+          "new": 8.209187021980179e-08,
+          "pass": true,
+          "inputSha256": "ffe06f4dceb088ab024147c57d16b70708e0b2ca3363b93a9324ccab59f978b3",
+          "referenceSha256": "0654374f0bd8eb37992f8771091b1d51d3a592c8240a50f51c83624f53587796",
+          "planSha256": "831befc91a492d87ba18aa315078153d1fe64079d8a2f6f7ebcd7ed72f523dbf",
+          "oldSha256": "2fe74ef15bf5a9257f5b7c4fd3c38c040340b66ed945f01d7ca44694579de7fd",
+          "candidateSha256": "405b8698775b37e42e29cde04be5b9223ee4fbd30beda423bf2fdf2a3bccefaf"
+        }
+      }
+    },
+    {
+      "rate": 48000,
+      "effect": "Filtre et niveau",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+          "referenceSha256": "0ea07f9fd39f9cc1748afb75e50711df40f7643ff024cfe39924e777dfbfb006",
+          "planSha256": null,
+          "oldSha256": "4ca34888800ee20c4bcc8d5c36600329212fc25a9c72aaf5da2f448907932a96",
+          "candidateSha256": "adbae87fa402ab43b2aeb9380afdff666279711061026f0341dbccdc775bba8b"
+        },
+        "macro-00-frequence": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+          "referenceSha256": "cfa5f2ddf00a7b85f2c9c703d7034953ace1431ce0d216934ca25887180d3b2d",
+          "planSha256": "c883e9d0577c11ce0b2f5950d3ec1ee614e464604d8e8c660fb7e4fa3e5a8bb5",
+          "oldSha256": "9677b2522e0b402db5c25ed56cf23bb82c2127d41e429171e0969913e28cc0bf",
+          "candidateSha256": "582e6f2ee9845a1acfb3dc794d2287c04836a09d309cd688b5a96e415cbf2232"
+        },
+        "macro-01-gain": {
+          "old": 0.0001956789179132572,
+          "new": 8.090717917197115e-08,
+          "pass": true,
+          "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+          "referenceSha256": "3999b46d2feebc0830b1c81cfa31a9aff1654e6d3ef758c547167426f13001f5",
+          "planSha256": "effbecdf9938069d1df0dad36c405e77a9555fc256b39ad62001402bcb6f8275",
+          "oldSha256": "8db1f94c2e0e3e0f143713bcf3d69e6d5098a5b5b79baa80f71250b3fcffefc6",
+          "candidateSha256": "c141890d55adce69ee429cc93a3223c88781b95290b294a973ba13dc91af57fd"
+        },
+        "macro-joint": {
+          "old": 0.0001976027928024155,
+          "new": 8.079634861884178e-08,
+          "pass": true,
+          "inputSha256": "bb1bf8c71a605c4e9f7c691b0ca5a06a4867cfe7d729394e8d0ea4e654a99744",
+          "referenceSha256": "bac919055ee7562efc1578f4a450dc21bef52757240199ffe1093479c8bdc862",
+          "planSha256": "831befc91a492d87ba18aa315078153d1fe64079d8a2f6f7ebcd7ed72f523dbf",
+          "oldSha256": "b8d12db9756d1eb04a02373b2c7e845ac026981b81dddb8c105cee4ac8640b3a",
+          "candidateSha256": "1c7a73a94e2601cd77c2be519e0c0d764e09f49635aeb4bbc80543f6a8ad4e18"
+        }
+      }
+    },
+    {
+      "rate": 96000,
+      "effect": "Filtre et niveau",
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "scenarios": {
+        "free": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "e9deefd1163fc387b0c16221e59deb5821c5488ce60376fa38b90b56ac38db6a",
+          "referenceSha256": "c13a29b0ccadd9ef050dfbe3cfa380de902360cf206ddbe5732ef3310eb091a3",
+          "planSha256": null,
+          "oldSha256": "28a96d981ae455048ab771d7d9a8991edbbedee7d41e06afcf0e3f58b1f241d3",
+          "candidateSha256": "3a84418096b6e8bc56ddc2ca93cc079fbf893d046bb121674547b8b66e25d211"
+        },
+        "macro-00-frequence": {
+          "old": 0.0,
+          "new": 0.0,
+          "pass": true,
+          "inputSha256": "e9deefd1163fc387b0c16221e59deb5821c5488ce60376fa38b90b56ac38db6a",
+          "referenceSha256": "d02be3a17fbbf11025971c867c00193c283c7c82f2176c5a65e9372658f68821",
+          "planSha256": "c883e9d0577c11ce0b2f5950d3ec1ee614e464604d8e8c660fb7e4fa3e5a8bb5",
+          "oldSha256": "e556fa65393c63070f25f50dba9c72dd96de537158f11f8b5e49640b1a9f0f6e",
+          "candidateSha256": "e0ee481863034645438a81d0d0016d03b5e35807bc9d37744b2dc7144850400e"
+        },
+        "macro-01-gain": {
+          "old": 0.0015777950441509861,
+          "new": 8.074681977905374e-08,
+          "pass": true,
+          "inputSha256": "e9deefd1163fc387b0c16221e59deb5821c5488ce60376fa38b90b56ac38db6a",
+          "referenceSha256": "142b6537b559221f51adec2e03250a08363fbede7a8e283a23bc3846c6c0c275",
+          "planSha256": "effbecdf9938069d1df0dad36c405e77a9555fc256b39ad62001402bcb6f8275",
+          "oldSha256": "5f7028c2b50b74c8993c989415725ef51033ba07b42b2b36392fba17a88201aa",
+          "candidateSha256": "4ceaa3de706cf8c99a6fc91a9a27d985853dab0428fc9adf90bb8e97852de43d"
+        },
+        "macro-joint": {
+          "old": 0.0015692877365307612,
+          "new": 8.136891024242165e-08,
+          "pass": true,
+          "inputSha256": "e9deefd1163fc387b0c16221e59deb5821c5488ce60376fa38b90b56ac38db6a",
+          "referenceSha256": "8ad36c49c28d83963c79246a192dd93de2b5fa4b86f679ab6971c2c4834e84fe",
+          "planSha256": "831befc91a492d87ba18aa315078153d1fe64079d8a2f6f7ebcd7ed72f523dbf",
+          "oldSha256": "194911ef93db053e9947a3409576a9bac1a678dd4eb05c2520f41647502a1779",
+          "candidateSha256": "2a553bf2fcb55cfcf15bda4fbca31878875499ddcf7af5b09edfc621efd2181c"
+        }
+      }
+    }
+  ],
+  "cliVerification": [
+    {
+      "sampleRate": 44100,
+      "scenario": "free",
+      "sha256": "19f890ae7306d0fa31ff3aea4279f1ef79c838883e56155499ab08a9cdb5976b",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 44100,
+      "scenario": "macro-00-frequence",
+      "sha256": "86628eae924f9b18efee29503f322b71fb68ec91ff1536f098a48604888d4717",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 44100,
+      "scenario": "macro-01-gain",
+      "sha256": "a6a151ef398c8f0525a305e06c74703b0d77de43946bb44eddbdb9f5708587a0",
+      "score": 8.125517957521381e-08
+    },
+    {
+      "sampleRate": 44100,
+      "scenario": "macro-joint",
+      "sha256": "405b8698775b37e42e29cde04be5b9223ee4fbd30beda423bf2fdf2a3bccefaf",
+      "score": 8.209187021980179e-08
+    },
+    {
+      "sampleRate": 48000,
+      "scenario": "free",
+      "sha256": "adbae87fa402ab43b2aeb9380afdff666279711061026f0341dbccdc775bba8b",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 48000,
+      "scenario": "macro-00-frequence",
+      "sha256": "582e6f2ee9845a1acfb3dc794d2287c04836a09d309cd688b5a96e415cbf2232",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 48000,
+      "scenario": "macro-01-gain",
+      "sha256": "c141890d55adce69ee429cc93a3223c88781b95290b294a973ba13dc91af57fd",
+      "score": 8.090717917197115e-08
+    },
+    {
+      "sampleRate": 48000,
+      "scenario": "macro-joint",
+      "sha256": "1c7a73a94e2601cd77c2be519e0c0d764e09f49635aeb4bbc80543f6a8ad4e18",
+      "score": 8.079634861884178e-08
+    },
+    {
+      "sampleRate": 96000,
+      "scenario": "free",
+      "sha256": "3a84418096b6e8bc56ddc2ca93cc079fbf893d046bb121674547b8b66e25d211",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 96000,
+      "scenario": "macro-00-frequence",
+      "sha256": "e0ee481863034645438a81d0d0016d03b5e35807bc9d37744b2dc7144850400e",
+      "score": 0.0
+    },
+    {
+      "sampleRate": 96000,
+      "scenario": "macro-01-gain",
+      "sha256": "4ceaa3de706cf8c99a6fc91a9a27d985853dab0428fc9adf90bb8e97852de43d",
+      "score": 8.074681977905374e-08
+    },
+    {
+      "sampleRate": 96000,
+      "scenario": "macro-joint",
+      "sha256": "2a553bf2fcb55cfcf15bda4fbca31878875499ddcf7af5b09edfc621efd2181c",
+      "score": 8.136891024242165e-08
+    }
+  ],
+  "environment": {
+    "Faust": "2.95.5 official Linux C++ CLI",
+    "scsynth": "3.13",
+    "g++": "14.2 -O2 -std=c++17",
+    "frames": 96000,
+    "block": 64
+  },
+  "modulation": {
+    "results": [
+      {
+        "sampleRate": 44100.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.83786995,
+        "peak": 0.0137675479,
+        "modulationMaximum": 1.0,
+        "releaseStart": 0.0,
+        "releaseEnd": -1.0,
+        "source": "lfo"
+      },
+      {
+        "sampleRate": 48000.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.821199441,
+        "peak": 0.0131197199,
+        "modulationMaximum": 1.0,
+        "releaseStart": 0.0,
+        "releaseEnd": -1.0,
+        "source": "lfo"
+      },
+      {
+        "sampleRate": 96000.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.102512513,
+        "peak": 0.00542920083,
+        "modulationMaximum": 1.0,
+        "releaseStart": 0.0,
+        "releaseEnd": -0.99999994,
+        "source": "lfo"
+      },
+      {
+        "sampleRate": 44100.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.528185989,
+        "peak": 0.0108519867,
+        "modulationMaximum": 0.791972041,
+        "releaseStart": 0.402314872,
+        "releaseEnd": 0.0108434064,
+        "source": "envelope"
+      },
+      {
+        "sampleRate": 48000.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.475003087,
+        "peak": 0.0103209801,
+        "modulationMaximum": 0.790861368,
+        "releaseStart": 0.423669368,
+        "releaseEnd": 0.01531523,
+        "source": "envelope"
+      },
+      {
+        "sampleRate": 96000.0,
+        "targets": 2.0,
+        "oracleError": 0.0,
+        "partitionError": 0.0,
+        "energy": 0.0852500136,
+        "peak": 0.00469020754,
+        "modulationMaximum": 0.765897214,
+        "releaseStart": 0.558273911,
+        "releaseEnd": 0.106102698,
+        "source": "envelope"
+      }
+    ],
+    "GraphBlob": "2840c9e435770192d05adae9d99b4611c1e2d85f"
+  },
+  "compiledReport": [
+    {
+      "source": "examples/direct/Direct - Filtre et niveau.scd",
+      "excludedUGens": {},
+      "controlBusReads": [
+        0.0
+      ],
+      "macroSlots": [
+        {
+          "id": "frequence",
+          "min": 100.0,
+          "max": 12000.0,
+          "default": 100.0,
+          "warp": "lin"
+        },
+        {
+          "id": "gain",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro3",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro4",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro5",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro6",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro7",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro8",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro9",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro10",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro11",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro12",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro13",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro14",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro15",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        },
+        {
+          "id": "unusedMacro16",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "warp": "lin"
+        }
+      ],
+      "translated": [
+        "frequence",
+        "gain"
+      ],
+      "comparison": {
+        "metric": "waveform",
+        "tolerance": 0.0005
+      },
+      "faustCompiled": true,
+      "precision": "double"
+    }
+  ],
+  "isolatedCpu": {
+    "headers": {
+      "single-lfo": {
+        "d0": "6ab3dd247d533dc951a6eeece479ff93519f2eb45fc54302931a7cd73d8f6ddc",
+        "d1": "1c3ef38139aff5a6e19bb116c5c6be2ac94b19007abce8769779183502dc7e94"
+      },
+      "single-envelope": {
+        "d0": "8cac39de477c4cc71967d16481508fb2b4aaf8510be84f55a72e08546b28d689",
+        "d1": "1c3ef38139aff5a6e19bb116c5c6be2ac94b19007abce8769779183502dc7e94"
+      },
+      "double-lfo": {
+        "d0": "7802f314a1888b996471b69bc21e5ba613a5ed53ac15b8e260a2e955f6a79aca",
+        "d1": "a09e15709551716bc46f633509ee8cfe707af1b2d211b9a551dbfb514aad434f"
+      },
+      "double-envelope": {
+        "d0": "cca73cb9caf9a21ab22c6ab18cbed163158f2c421f95007fa2e688c03c824681",
+        "d1": "a09e15709551716bc46f633509ee8cfe707af1b2d211b9a551dbfb514aad434f"
+      }
+    },
+    "trialsMframes": {
+      "single-original": [
+        [
+          84.986897,
+          73.452424,
+          67.982563,
+          64.5491,
+          0.274441
+        ],
+        [
+          127.804998,
+          125.299018,
+          120.570753,
+          112.109648,
+          0.280326
+        ],
+        [
+          127.806808,
+          125.300792,
+          120.57246,
+          110.178282,
+          0.103103
+        ]
+      ],
+      "single-lfo": [
+        [
+          28.401641,
+          26.737946,
+          25.97711,
+          25.158934,
+          0.165933
+        ],
+        [
+          46.178421,
+          44.687993,
+          42.888476,
+          42.041993,
+          0.049608
+        ],
+        [
+          46.306959,
+          45.002538,
+          43.178111,
+          42.320267,
+          0.030141
+        ]
+      ],
+      "single-envelope": [
+        [
+          31.545368,
+          28.528409,
+          27.309246,
+          25.060249,
+          0.065078
+        ],
+        [
+          49.775093,
+          43.769562,
+          38.037834,
+          28.401583,
+          0.019582
+        ],
+        [
+          49.775398,
+          44.688079,
+          40.703155,
+          34.920193,
+          0.023439
+        ]
+      ],
+      "double-original": [
+        [
+          93.977307,
+          86.357525,
+          80.891859,
+          74.307638,
+          0.254643
+        ],
+        [
+          135.964197,
+          80.890092,
+          73.451922,
+          70.223267,
+          0.541085
+        ],
+        [
+          135.967369,
+          133.134715,
+          133.134715,
+          133.134715,
+          0.051313
+        ]
+      ],
+      "double-lfo": [
+        [
+          50.318042,
+          31.6356,
+          29.179869,
+          26.406576,
+          0.007007
+        ],
+        [
+          32.706727,
+          29.448808,
+          28.151503,
+          25.358695,
+          0.141813
+        ],
+        [
+          50.317841,
+          46.645006,
+          36.72624,
+          30.001718,
+          0.043993
+        ]
+      ],
+      "double-envelope": [
+        [
+          64.175323,
+          52.380174,
+          36.308984,
+          32.438483,
+          0.016309
+        ],
+        [
+          41.28962,
+          36.516358,
+          34.356789,
+          31.325307,
+          0.078606
+        ],
+        [
+          64.299502,
+          57.571003,
+          55.089494,
+          49.53784,
+          0.019984
+        ]
+      ]
+    },
+    "medianUsPerBlock": {
+      "single-original": 0.5308086613674877,
+      "single-lfo": 1.492242345006617,
+      "single-envelope": 1.6825353409975974,
+      "double-original": 0.7911797403493966,
+      "double-lfo": 2.1932929171135074,
+      "double-envelope": 1.7626491559224018
+    }
+  }
+}
