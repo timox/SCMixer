@@ -1,0 +1,86 @@
+name: Qualification ponctuelle des profondeurs LowEnd maximales — Faust 2.95.5
+on:
+  push:
+    branches:
+      - codex/lowend-extreme-modulation-qualification-20261229
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    container: mirror.gcr.io/library/debian:13
+    timeout-minutes: 55
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Dépendances Debian
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake pkg-config libsndfile1-dev libmicrohttpd-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: grame-cncm/faust
+          ref: ba7873735a7168ae2a7492f3a75312c6cbccd917
+          path: faust-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances des bancs existants
+        shell: bash
+        run: |
+          python -m pip install numpy==2.3.5
+          npm ci --no-audit --no-fund --prefix engine
+      - name: Compiler Faust officiel épinglé
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/faust-source"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/faust-source/libraries"
+          git -C faust-source submodule update --init libraries
+          make -C faust-source/build cmake BACKENDS=regular.cmake TARGETS=regular.cmake
+          make -C faust-source/build -j2
+      - name: Qualifier les deux DSP natifs aux profondeurs maximales
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export SCMIXER_ROOT="$GITHUB_WORKSPACE"
+          export FAUST_INCLUDE="$GITHUB_WORKSPACE/faust-source/architecture"
+          export FAUST_LIB="$GITHUB_WORKSPACE/faust-source/libraries"
+          export PATH="$GITHUB_WORKSPACE/faust-source/build/bin:$PATH"
+          mkdir "$RUNNER_TEMP/lowend-extreme-proof"
+          cp -a qualifications/lowend-extreme-modulation/. "$RUNNER_TEMP/lowend-extreme-proof/"
+          cd "$RUNNER_TEMP/lowend-extreme-proof"
+          {
+            git -C "$SCMIXER_ROOT" rev-parse HEAD
+            git -C "$GITHUB_WORKSPACE/faust-source" rev-parse HEAD
+            git -C "$FAUST_LIB" rev-parse HEAD
+            git -C "$SCMIXER_ROOT" hash-object engine/src/contract/faust-dsp.js
+            git -C "$SCMIXER_ROOT" hash-object engine/src/contract/faust-dsp.json
+            faust --version
+            g++ --version
+            python -c 'import numpy; print(numpy.__version__)'
+            node --version
+          } | tee toolchain.txt
+          grep -F 'FAUST Version 2.95.5' toolchain.txt
+          grep -Fx '8f13457632962bdbb55856cbb40f7f45f9423946' toolchain.txt
+          grep -Fx '1cef36323c86285f76752faa7f03b353d6b937e3' toolchain.txt
+          node generate.mjs
+          python -c 'import json,hashlib,pathlib; e=json.load(open("expected.json")); a={p:hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest() for p in e}; assert a==e; json.dump(a,open("source-results.json","w"),indent=2)'
+          python build.py
+          python check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preuve-lowend-extreme-modulation-2955
+          path: |
+            ${{ runner.temp }}/lowend-extreme-proof/*results.json
+            ${{ runner.temp }}/lowend-extreme-proof/toolchain.txt
+          if-no-files-found: warn

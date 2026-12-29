@@ -1,0 +1,12 @@
+{
+  "faust.lowendboostextended/base.dsp": "cb00ad270dc0592fa4c40612809c8a148ff5fbbd1602750af6a7ae7bfda6ae2d",
+  "faust.lowendboostextended/oracle_lfo.dsp": "6c23a6b795cf4769dc017ae8e300d287a631e0246f1333d29e11fe884154abe8",
+  "faust.lowendboostextended/envelope.dsp": "48b070c76dc2a7a3e3f8ecb19fef2bbb932b299172f977caaa1ff77a2388ada4",
+  "faust.lowendboostextended/lfo.dsp": "427898c2df701fe5044f57d65c509d21fd69abe102f8c7cbe1b408bd87574c30",
+  "faust.lowendboostextended/oracle_envelope.dsp": "01be2588119a35ff3c0e55bf44ecfe2e591bcf97c769b3f2d87ffb24e94cf090",
+  "faust.lowend/base.dsp": "182b71113ace99b2915e1cf1c898bbd559afa8d2c23232dacd03021bf7167611",
+  "faust.lowend/oracle_lfo.dsp": "b8198bbfad3ea640fa45ee4459ab69fc9412f979c2a21aac3fa4af7df434f74f",
+  "faust.lowend/envelope.dsp": "d20ab38dc9be4abc06f8189ce22c33a7156b21b6a2a2350111b8dc4183ce01c0",
+  "faust.lowend/lfo.dsp": "f29af077f38868e723f94cd0636455992bb3739c79505cde61178f7bb1318985",
+  "faust.lowend/oracle_envelope.dsp": "a2a5ad51954e018e70ab81d26fb316451bcc0c971d99387f6f560403037eac41"
+}
