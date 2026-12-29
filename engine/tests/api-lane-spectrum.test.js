@@ -78,14 +78,29 @@ test('spectre de couloir : ensemble demandé, relais filtré, reconstruction apr
   relay('other-lane');
   assert.equal(await ignored, null, 'un couloir non demandé est filtré');
 
+  // Le nom n'a aucun effet sur le nœud de mix, les destinations ou les points de mesure.
+  const count = h.langs.at(-1).commands().length;
+  const renamed = await h.call('PATCH', `/api/lanes/${source.id}`, {
+    name: 'Source renommée',
+    revision: source.revision,
+  });
+  assert.equal(renamed.status, 200);
+  assert.equal(renamed.body.lane.name, 'Source renommée');
+  assert.equal(h.langs.at(-1).commands().length, count);
+  assert.deepEqual((await h.call('GET', '/api/lanes/spectrum')).body.points, [source.id, master.id]);
+
   // Une mutation des couloirs reconstruit les nœuds d'analyse dans la même commande.
   const before = spectrumCommands(h).length;
-  const muted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, { revision: source.revision, mute: true });
+  const muted = await h.call('PATCH', `/api/lanes/${source.id}/monitor`, {
+    revision: renamed.body.lane.revision,
+    mute: true,
+  });
   assert.equal(muted.status, 200, JSON.stringify(muted.body));
   const refreshed = spectrumCommands(h);
   assert.equal(refreshed.length, before + 1);
   assert.match(refreshed.at(-1), /~mxLaneSpectrumSet\.\(\[\[/);
   assert.ok(refreshed.at(-1).includes(source.id));
+  assert.doesNotMatch(refreshed.at(-1), /~mxLinkNativeMeters/);
 
   // Point après une étape : nœud fixe désigné par son symbole, événement relayé avec le point.
   const mix = source.steps.find((st) => st.stage === 'mix');
