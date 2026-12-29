@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import dgram from 'node:dgram';
 import { promisify } from 'node:util';
 import { WindowsAudio } from '../src/runtime/asio.js';
 import test from 'node:test';
@@ -416,14 +417,29 @@ test('stop : running → stopping → stopped, sclang quitté, registre vidé', 
   assert.equal(engine.state().scsynthPid, null);
 });
 
-test('scsynth inconnu présent : start refusé sans connexion', async () => {
-  const { engine, langs, listener } = setup({
-    listProcesses: async () => [{ pid: 4242, name: 'scsynth.exe', command: 'scsynth.exe -u 57110' }],
+test('un scsynth indépendant sur 57110 peut coexister sans être inscrit ni arrêté', async () => {
+  const ports = [];
+  let inventories = 0;
+  const { engine, langs, listener, registry } = setup({
+    listProcesses: async () => {
+      inventories++;
+      return [{ pid: 4242, name: 'scsynth.exe', command: 'scsynth.exe -u 57110' }];
+    },
+    isAlive: (pid) => pid === 4242,
+    killProcess: () => assert.fail('Arrêt d’un processus indépendant'),
+    engine: { verifyPorts: async (requested) => ports.push(...requested) },
   });
-  await assert.rejects(engine.start(), (e) => e.code === 'ENGINE_BUSY' && /4242/.test(e.message));
-  assert.equal(langs.length, 0);
-  assert.equal(listener.started, 0);
-  assert.equal(engine.state().status, 'stopped');
+  assert.equal((await engine.start()).status, 'running');
+  assert.deepEqual(ports, [57131, 57130]);
+  assert.equal(langs.length, 1);
+  assert.equal(listener.started, 1);
+  assert.equal(
+    registry.entries().some(({ pid }) => pid === 4242),
+    false,
+  );
+  assert.equal((await engine.stop()).status, 'stopped');
+  assert.equal(inventories, 0);
+  assert.deepEqual(registry.entries(), []);
 });
 
 test('restart récupère les processus enregistrés après la disparition de leur service', async () => {
@@ -463,21 +479,27 @@ test('start protège les processus SC enregistrés dont le service est encore pr
   assert.equal(langs.length, 0);
 });
 
-test('un port OSC occupé est signalé avant le démarrage de TimoxVasio', async () => {
+test('un port OSC occupé est signalé avant le démarrage de TimoxVasio', async (t) => {
+  const socket = dgram.createSocket('udp4');
+  t.after(() => socket.close());
+  await new Promise((resolve, reject) => {
+    socket.once('error', reject);
+    socket.bind(0, '0.0.0.0', resolve);
+  });
+  const langPort = socket.address().port;
   let prepared = false;
   const { engine, langs } = setup({
-    engine: {
-      verifyPorts: async () => {
-        throw new ApiError('ENGINE_BUSY', 409, 'UDP 57131 occupé');
-      },
-    },
+    engine: { verifyPorts: undefined, langPort },
     timoxVasio: {
       prepare: async () => {
         prepared = true;
       },
     },
   });
-  await assert.rejects(engine.start(), (error) => error.code === 'ENGINE_BUSY' && /57131/.test(error.message));
+  await assert.rejects(
+    engine.start(),
+    (error) => error.code === 'ENGINE_BUSY' && error.message.includes(`Port UDP ${langPort} indisponible`),
+  );
   assert.equal(prepared, false);
   assert.equal(langs.length, 0);
 });
