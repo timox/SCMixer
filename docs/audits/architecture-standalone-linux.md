@@ -773,3 +773,64 @@ Builder régénère le graphe depuis hostContent avec le catalogue du moteur ép
 - Décision utilisateur : conserver la valeur de base, ajouter une profondeur signée en unité du paramètre multipliée par l'enveloppe unipolaire, borner au domaine du descripteur canonique ; profondeur nulle neutre. Faust officiel 2.95.5, `libraries/analyzers.lib`, `an.amp_follower_ar(att,rel) = abs : si.onePoleSwitching(att,rel)` (secondes) ; syntaxe native de modulation et primitive `route` déjà qualifiées en #309. Une seule entrée auxiliaire mono déclarée si nécessaire, distribuée à chaque cible par le code Faust généré ; aucun autre suiveur, moteur, bus ou état de contrôle. Aux absent à l'initialisation : enveloppe nulle ; après retrait d'un signal actif : relâchement naturel sur entrée nulle, aucun repli sur le signal principal.
 - Réutilisation de PresetsTab et de la fiche existante, valeurs attaque/relâchement en ms fixées à la conception, profondeur réglable par les contrôles existants. LFO et enveloppe peuvent cibler des paramètres distincts, pas le transport. Le contrat moteur reste propriétaire ; ni SDK ni Graph.h ni catalogue DSP modifiés. Les 29 programmes/descripteurs natifs LFO seuls (115 cibles) comparés exactement avant/après, identiques. 34 API, 51 gardes desktop, preuve Qt réelle requise en CI.
 - Banc existant de modulation, quatre instances (deux LowEnd indépendantes, Morsure LFO, Pixels enveloppe avec option propre), Faust officiel 2.95.5, C++17 -O2 -ffp-contract=off, 1500 blocs64 par fréquence, aux nul au départ/actif/nul à nouveau, profondeurs modifiées, transport conservé. 44,1/48/96 kHz : écart maximal 0 devant les mêmes programmes originaux pilotés par l'oracle des fonctions Faust officielles, partitions 17+1+29+17 : 0 ; énergies 16825,8925 / 17319,8911 / 17816,0419. Enveloppe maximale 0,792154431 / 0,79114902 / 0,772398055 ; relâchement premier bloc sans aux puis dernier bloc 0,225342885→0,000161340198 / 0,246547908→0,000317910046 / 0,420591205→0,0150911603. Moyennes 36,461 / 38,303 / 32,945 µs/bloc sur runner partagé, aucune revendication de gain ou de temps réel. Pas encore d'essai hôte SDK/Validator de ce modèle, de publication ni de test Renoise.
+
+
+### DSP-03c — inserts VST existants : définitions réellement nécessaires (29 décembre 2026)
+
+Sur main `ce9acfda684ebfffd19e16b2bbc7af9aa03a1721`, le registre
+`~mxVstWidths` du moteur live duplique la présence déjà détenue par
+`SynthDescLib.global`. Une demande stéréo dans un bus de huit canaux
+charge aussi le traitement huit canaux complet, jamais utilisé pour
+cette insertion. Le rechargement du script oublie le registre parallèle,
+mais pas les définitions de SuperCollider.
+
+Références : SuperCollider 3.13, `SynthDef.add` et
+`SynthDescLib.global` dans la bibliothèque de classes officielle ;
+VSTPlugin 0.6.2, classes et UGen officiels issus de l'artefact Debian
+[CI 52492023650, artefact 18132062182](https://github.com/timox/SCMixer/actions/runs/52492023650/artifacts/18132062182),
+ZIP SHA256 `bac73e71c6c0964ea78074b6715b95ff47d095c9c1390367f038b71fab2a15b5`,
+somme du .deb vérifiée. Blobs `vst-host.scd` et `graph.scd` extraits
+identiques à main (`89a1670156b5c2da3f534f5a035cff17df00c830`,
+`e445d36b02de1a1848497517d9c8105eb54ac382`).
+Réutilisation de `~mxLoadDefs` : une sélection de disposition, deux
+constructeurs nécessaires, un seul chargement si absent. La destination
+est déterminée avant toute compilation. Le chemin des nœuds effectifs
+confirme l'ordre et les ports comme auparavant ; seules les définitions
+nouvellement chargées sont retirées si cette confirmation échoue.
+Les définitions confirmées restent en bibliothèque même si le plug-in
+refuse ensuite son ouverture ou sa disposition. Aucun traitement,
+routage, délai ni mode de fabrication supplémentaire.
+
+Vrai sclang 3.13 et classes VSTPlugin 0.6.2, frontière de synchronisation
+scsynth simulée : ouverture de la bibliothèque de définitions pour
+8→2 canaux, puis 8→8, puis rechargement du script :
+
+| Observation | Avant | Après |
+| --- | ---: | ---: |
+| Définitions après demande partielle | 3 | 2 |
+| Synchronisations de cette demande | 2 | 1 |
+| Synchronisations après demande pleine puis rechargement | 4 | 2 |
+| Objets SynthDesc conservés au rechargement | 0/3 | 3/3 |
+
+Les trois SynthDefs sérialisées sont **strictement identiques** avant/après
+(huit canaux `695fc08f…`, partielle `28c208c1…`, retour `ffb047c1…`).
+Sur refus simulé de confirmation des nœuds pour une nouvelle disposition
+8→4 après 8→2 : avant la définition 8→4 reste enregistrée, après elle
+est retirée ; les deux définitions partagées gardent leur identité,
+la même cause est renvoyée et le retrait existant est confirmé.
+Deux interrogations de groupe, inchangées.
+
+Vrai scsynth 3.13 NRT avec le module VSTPlugin 0.6.2 extrait du même
+paquet : les deux dispositions et le retour sont chargés et instanciés,
+sans erreur serveur. Sur un signal de huit valeurs distinctes
+`(1..8)/16`, 48 kHz, blocs64, chemin direct explicitement contourné :
+1152 frames avec la disposition partielle, 1600 avec la pleine,
+écart maximal 0 pour les huit canaux. Aucun plug-in tiers ouvert
+dans cet essai NRT ; il ne qualifie ni l'effet de celui-ci ni un hôte.
+Le test VST3 live existant est étendu au chargement partiel puis
+au refus de la disposition pleine avec conservation du retour commun.
+La suite live VST3 complète n'est pas exécutée localement.
+Aucune mesure de durée CPU ou de callback, aucun changement de catalogue,
+moteur Faust, wrapper SDK ni fabrication VST3.
+Les déplacements et le retrait concurrent des instances restent
+des sujets distincts de ce lot.
