@@ -128,11 +128,21 @@ Item {
                 objectName: "model-delivery-target"
                 Accessible.name: qsTr("Cible du modèle")
                 model: [qsTr("Standalone"), qsTr("VST3")]
+                property string otherName: ""
+                readonly property bool vst: currentIndex === 1
+                onVstChanged: {
+                    const previous = nameField.text
+                    nameField.text = otherName
+                    otherName = previous
+                    tab.pendingSave = 0
+                    tab.probeError = ""
+                    if (tab.buildInfo.phase) tab.resource.dismissPortable()
+                }
             }
             Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: target.currentIndex === 1 ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
+                text: target.vst ? qsTr("Effets pour bus hôte") : qsTr("Circuit de la session")
                 color: Theme.textSecondary
             }
         }
@@ -144,7 +154,7 @@ Item {
                 objectName: "field-preset-name"
                 Layout.fillWidth: true
                 maximumLength: 60
-                placeholderText: qsTr("Nom de la session ou du modèle")
+                placeholderText: target.vst ? qsTr("Nom local du modèle VST3") : qsTr("Nom de la session ou du modèle")
             }
         }
         Flow {
@@ -152,12 +162,12 @@ Item {
             spacing: 6
             Toggle {
                 objectName: "button-save"
-                visible: target.currentIndex === 0
+                visible: !target.vst
                 label: qsTr("Sauvegarder la session")
                 onToggled: tab.pendingSave = tab.resource.save(nameField.text)
             }
             ActionButton {
-                visible: target.currentIndex === 0
+                visible: !target.vst
                 objectName: "save-model"
                 text: qsTr("Enregistrer comme modèle")
                 onClicked: tab.saveCurrentModel()
@@ -165,7 +175,7 @@ Item {
         }
         ColumnLayout {
             Layout.fillWidth: true
-            visible: target.currentIndex === 1
+            visible: target.vst
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("Bus principal de l’hôte"); color: Theme.textSecondary }
@@ -367,7 +377,7 @@ Item {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: tab.vstWidthMismatch
-                        ? qsTr("Un DSP de la chaîne nécessite un bus stéréo.")
+                        ? qsTr("Un DSP de la chaîne est incompatible avec la largeur du bus.")
                         : tab.vstAuxiliary
                         ? qsTr("Bus auxiliaire mono · raccordement du sidechain par l’hôte.")
                         : qsTr("L’hôte fournit les bus. Aucun périphérique, lecteur de fichier ou routage Master/Cue.")
@@ -383,7 +393,7 @@ Item {
             }
         }
         Label {
-            visible: target.currentIndex === 0
+            visible: !target.vst
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Enregistrer comme modèle conserve les sorties physiques Master et Cue et les sondes de la carte, sans historique. Appliquer remplace la session.")
@@ -391,13 +401,13 @@ Item {
             font.pixelSize: Theme.fontSmall
         }
         Label {
-            visible: target.currentIndex === 0
+            visible: !target.vst
             text: qsTr("Créer un point de départ DJ")
             color: Theme.textPrimary
             font.weight: Font.DemiBold
         }
         RowLayout {
-            visible: target.currentIndex === 0
+            visible: !target.vst
             Layout.fillWidth: true
             Styled.ComboBox {
                 id: mixer
@@ -421,7 +431,7 @@ Item {
             }
         }
         Label {
-            visible: target.currentIndex === 0
+            visible: !target.vst
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.textSecondary
@@ -443,7 +453,7 @@ Item {
             Styled.ToolTip.text: details
         }
         RowLayout {
-            visible: target.currentIndex === 0
+            visible: !target.vst
             Layout.fillWidth: true
             ActionButton {
                 objectName: "session-render"
@@ -487,7 +497,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 4
-            model: (tab.resource?.list || []).filter(item => (item.deliveryTarget === "vst3") === (target.currentIndex === 1))
+            model: (tab.resource?.list || []).filter(item => (item.deliveryTarget === "vst3") === target.vst)
             delegate: Rectangle {
                 required property var modelData
                 objectName: "preset-" + modelData.id
