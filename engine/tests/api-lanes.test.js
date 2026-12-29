@@ -174,6 +174,7 @@ test('envois de source indépendants vers Master et Cue avec refus, reprise et a
     assert.ok(code.includes('~mx' + action));
     assert.ok(code.includes('masterSend: ' + gain + ', cueOverride: 0'));
     assert.doesNotMatch(code, /~mxSetLaneSends/);
+    assert.ok(code.includes('~mxLinkNativeMeters.('), 'le nodeID du mix vient de changer');
   };
   await h.engine.restart();
   assertInitialSends(h.langs.at(-1).commands().join('\n'), 'AddSource');
@@ -187,8 +188,22 @@ test('envois de source indépendants vers Master et Cue avec refus, reprise et a
   assert.equal(refused.status, 502, JSON.stringify(refused.body));
   assert.deepEqual(h.engine.session(), before);
   assertInitialSends(h.langs.at(-1).commands().at(-1), 'ReplaceSource');
+  const reordered = await apply([...sends].reverse());
+  assert.equal(reordered.status, 200);
+  const links = h.langs.at(-1).commands().at(-1);
+  assert.ok(
+    links.includes(
+      `["${lane.sourceId}",["${lane.id}/destination/1","${lane.id}/destination/1","${lane.id}/destination/0","${lane.id}/destination/0"]]`,
+    ),
+  );
+  assert.doesNotMatch(links, /~mxSetLaneSends/);
   const undo = await apply(changed.body.inverse);
   assert.deepEqual(undo.body.lane.destinations, lane.destinations);
+  const removed = await h.call('DELETE', '/api/sources/' + lane.sourceId);
+  assert.equal(removed.status, 204);
+  const afterRemove = h.langs.at(-1).commands().at(-1).split('~mxLinkNativeMeters.(')[1];
+  assert.ok(afterRemove, 'suppression du lien du nodeID retiré');
+  assert.doesNotMatch(afterRemove, new RegExp(lane.id + '/destination/'));
 });
 
 test('réglages et contournements du couloir avec annulation exacte, y compris les bandes', async (t) => {

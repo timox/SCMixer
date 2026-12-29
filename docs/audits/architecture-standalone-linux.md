@@ -1364,3 +1364,66 @@ du vrai nœud candidat. Syntaxe sclang vérifiée ; scsynth Windows
 réel reste à la CI. Pas de mesure de latence ou de CPU, aucune
 qualification matérielle, aucun DSP/catalogue/SDK de fabrication
 modifié et aucune livraison VST3.
+
+La PR #362 est fusionnée : `854a62b251dd5c1e4bce118e9454007b55a5171f`,
+HEAD `6d91dfdf77baf9362969235160a30f17f4ce4463`, merge testé
+`d7dafb5b7131a024531efdae0d1725337eb67ba1` (arbres strictement identiques).
+CI Windows 52528307625 et Linux 52528307616 : neuf checks applicables
+verts, Qt ignoré par filtre, 653 tests moteur réussis, 5 ignorés,
+aucun échec, y compris le vrai test de graphe SC (fondu et départs 2→3).
+Artefact portable CI 18148582590, empreinte ZIP vérifiée
+`0cc31dd30d31454b9296ddac29147cb654f07701e4a33ac857460df78132de82`,
+transitions 0 et commit exact dans le manifeste. Revue propre au HEAD,
+aucun fil.
+
+### Liaisons natives des vumètres : uniquement si les nœuds ou les destinations changent
+
+Un renommage de source sans changement de routage, avec un spectre
+demandé, envoyait encore une commande à sclang contenant
+`~mxLinkNativeMeters` et `~mxLaneSpectrumSet`. La première reconstruit
+le dictionnaire indexé par les nodeID des nœuds de mix et des writers
+de sortie ; la seconde repositionne les sondes et confirme leur
+placement par `~mxSync`. Aucun de ces objets ne change lors d'un
+renommage.
+
+Le générateur existant compare ses liaisons dérivées des deux sessions
+et réutilise la condition de reconstruction des sources. Il transmet
+les liaisons au démarrage, après création/remplacement d'un mix (nodeID
+différent), après retrait, ou modification des destinations effectivement
+adressées. Le writer de sortie est construit au démarrage et le mix
+d'une source ne peut être recréé que par `~mxCreateSource`
+(`graph.scd`). Aucun cache, registre ou nouveau protocole. Les niveaux
+et les routes sidechain/matrice conservent leurs traitements existants :
+ce lot ne supprime pas les commandes de matrice ni de sidechain.
+Une mutation audio continue à repositionner les sondes selon le chemin
+existant.
+
+Reproduction avec le vrai moteur API, ses sessions et sa file de
+commandes (réponses sclang simulées) : A → B, même point d'analyse,
+1 → 0 commande sclang. Le test existant de spectre échoue sur le
+nombre de commandes avant la correction (4 au lieu de 3 au total)
+et réussit après. Les assertions existantes de départs vérifient
+aussi les liaisons après démarrage, déplacement, rétablissement,
+permutation Master/Cue et retrait. Après sourdine, la mise à jour
+du spectre reste confirmée ; seul le dictionnaire inchangé n'est
+plus reconstruit. Suites ciblées : 119/119 (commandes, couloirs,
+spectres, sources, moteur), format et ESLint verts. Pas de mesure
+CPU, temps réel ou matérielle ; aucun DSP ni contrat de fabrication
+modifié.
+
+La première CI Windows 52530289294 (job moteur 162521769603,
+650 réussis, 3 échoués, 5 ignorés) a mis en évidence trois essais
+de rétablissement qui modifiaient uniquement `session.outputs`,
+une vue dérivée sans mutation du couloir, en injectant une
+commande `~mxOutputApply` vide à la place du plan réel. La commande
+inutile de liaison masquait l'absence de plan inverse.
+Reproduction locale du fichier exact : 3 échecs au même emplacement.
+Le test utilise désormais `setOutputStage`, comme la route officielle,
+pour insérer réellement le limiteur existant dans Master ; le plan
+effectif propose sa création, le rétablissement restaure le plan
+précédent (keep sans limiteur) et confirme `~mxSync`. Les trois cas
+conservent leurs assertions de conservation de session enregistrée
+et d'état moteur ; deux commandes exactement, aucune liaison de
+vumètre superflue. 5/5 du fichier existant après correction,
+format et ESLint verts. Seule la mise en situation du test est
+corrigée, aucun changement du runtime depuis la première tête.

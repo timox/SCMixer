@@ -134,26 +134,8 @@ function monitorSends(session) {
   };
 }
 
-export function laneSendCode(session, previous, rebuilt = false) {
-  session = monitorSends(session);
-  previous = monitorSends(previous);
-  const commands = [];
-  for (const lane of session.lanes ?? []) {
-    if (lane.kind !== 'source') continue;
-    // Les bus et nœuds peuvent changer même si les identifiants restent stables.
-    const key = lane.sidechainSourceId;
-    if (key || previous?.lanes?.some((l) => l.sourceId === lane.sourceId && l.sidechainSourceId))
-      commands.push('~mxSidechain.(' + sourceId(lane.sourceId) + ', ' + (key ? sourceId(key) : 'nil') + ')');
-    const source = session.sources.find((s) => s.id === lane.sourceId);
-    const oldSource = previous?.sources.find((s) => s.id === lane.sourceId);
-    // Les créations et reconstructions portent déjà leurs envois dans les arguments du nouveau mix.
-    if (sourceNeedsRebuild(source, oldSource, rebuilt)) continue;
-    const sends = laneSends(session, lane);
-    const old = sourceLaneOf(previous, lane.sourceId);
-    if (old && isDeepStrictEqual(laneSends(previous, old), sends)) continue;
-    commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId), ...sends.map(number)].join(', ') + ')');
-  }
-  const native = (session.lanes ?? []).flatMap((lane) => {
+function nativeMeterBindings(session) {
+  return (session?.lanes ?? []).flatMap((lane) => {
     if (lane.kind === 'bus' || lane.kind === 'band') return [];
     const key = (i) => JSON.stringify(lane.id + '/destination/' + i);
     if (lane.kind === 'output') return ['[' + oneOf(OUTPUTS, lane.outputId) + ',[' + key(0) + ',' + key(0) + ']]'];
@@ -164,7 +146,35 @@ export function laneSendCode(session, previous, rebuilt = false) {
     });
     return ['[' + sourceId(lane.sourceId) + ',[' + targets.join(',') + ']]'];
   });
-  if (native.length) commands.push('~mxLinkNativeMeters.([' + native.join(',') + '])');
+}
+
+export function laneSendCode(session, previous, rebuilt = false) {
+  session = monitorSends(session);
+  previous = monitorSends(previous);
+  const commands = [];
+  let relink = !previous;
+  for (const lane of session.lanes ?? []) {
+    if (lane.kind !== 'source') continue;
+    // Les bus et nœuds peuvent changer même si les identifiants restent stables.
+    const key = lane.sidechainSourceId;
+    if (key || previous?.lanes?.some((l) => l.sourceId === lane.sourceId && l.sidechainSourceId))
+      commands.push('~mxSidechain.(' + sourceId(lane.sourceId) + ', ' + (key ? sourceId(key) : 'nil') + ')');
+    const source = session.sources.find((s) => s.id === lane.sourceId);
+    const oldSource = previous?.sources.find((s) => s.id === lane.sourceId);
+    // Les créations et reconstructions portent déjà leurs envois dans les arguments du nouveau mix.
+    if (sourceNeedsRebuild(source, oldSource, rebuilt)) {
+      // Le nouveau nœud de mix porte un autre nodeID même si ses destinations sont identiques.
+      relink = true;
+      continue;
+    }
+    const sends = laneSends(session, lane);
+    const old = sourceLaneOf(previous, lane.sourceId);
+    if (old && isDeepStrictEqual(laneSends(previous, old), sends)) continue;
+    commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId), ...sends.map(number)].join(', ') + ')');
+  }
+  const native = nativeMeterBindings(session);
+  if (native.length && (relink || !isDeepStrictEqual(native, nativeMeterBindings(previous))))
+    commands.push('~mxLinkNativeMeters.([' + native.join(',') + '])');
   commands.push(matrixCode(session, previous));
   return commands.filter(Boolean).join('; ');
 }
