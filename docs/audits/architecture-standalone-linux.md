@@ -1410,3 +1410,20 @@ plus reconstruit. Suites ciblées : 119/119 (commandes, couloirs,
 spectres, sources, moteur), format et ESLint verts. Pas de mesure
 CPU, temps réel ou matérielle ; aucun DSP ni contrat de fabrication
 modifié.
+
+La première CI Windows 52530289294 (job moteur 162521769603,
+650 réussis, 3 échoués, 5 ignorés) a mis en évidence trois essais
+de rétablissement qui modifiaient uniquement `session.outputs`,
+une vue dérivée sans mutation du couloir, en injectant une
+commande `~mxOutputApply` vide à la place du plan réel. La commande
+inutile de liaison masquait l'absence de plan inverse.
+Reproduction locale du fichier exact : 3 échecs au même emplacement.
+Le test utilise désormais `setOutputStage`, comme la route officielle,
+pour insérer réellement le limiteur existant dans Master ; le plan
+effectif propose sa création, le rétablissement restaure le plan
+précédent (keep sans limiteur) et confirme `~mxSync`. Les trois cas
+conservent leurs assertions de conservation de session enregistrée
+et d'état moteur ; deux commandes exactement, aucune liaison de
+vumètre superflue. 5/5 du fichier existant après correction,
+format et ESLint verts. Seule la mise en situation du test est
+corrigée, aucun changement du runtime depuis la première tête.

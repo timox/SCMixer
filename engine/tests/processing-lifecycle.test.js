@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startHarness } from './helpers/api-harness.js';
+import { setOutputStage } from '../src/session/session-model.js';
 
 test('un modèle chargé vient du graphe et peut différer du modèle demandé', async (t) => {
   let observed = [];
@@ -48,17 +49,26 @@ for (const failure of ['commande refusée', 'écriture refusée', 'rétablisseme
       h.store.save = () => {
         throw new Error(failure);
       };
+    const count = h.langs[0].commands().length;
     armed = true;
     await assert.rejects(
-      h.engine.mutate((session) => {
-        session.outputs.master.limiter.enabled = !session.outputs.master.limiter.enabled;
-        return { session, code: '~mxOutputApply.(\\master, [], [\\base])' };
-      }),
+      h.engine.mutate((session) => ({
+        session: setOutputStage(session, 'master', 'limiter', { inserted: true, enabled: true }, true),
+      })),
       /refusée|refusé/,
     );
     h.store.save = save;
     assert.deepEqual(h.engine.session(), before);
     assert.deepEqual(h.store.load(), persistedBefore);
+    const commands = h.langs[0].commands().slice(count);
+    assert.equal(commands.length, 2);
+    const [attempted, restored] = commands;
+    assert.ok(attempted.includes('~mxOutputApply.(\\master'));
+    assert.ok(attempted.includes('op: \\create, key: \\limiter'));
+    assert.ok(restored.includes('~mxOutputApply.(\\master'));
+    assert.ok(restored.includes('op: \\keep, keys:'));
+    assert.doesNotMatch(restored, /\\limiter/);
+    assert.doesNotMatch(restored, /~mxLinkNativeMeters/);
     assert.ok(h.langs[0].commands().at(-1).includes('~mxSync.(~mxServer)'));
     assert.equal(h.engine.state().status, failure === 'rétablissement refusé' ? 'failed' : 'running');
   });
