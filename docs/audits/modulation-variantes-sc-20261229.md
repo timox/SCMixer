@@ -741,3 +741,155 @@ Suite amont complète, régression 2.95.5, SDK/VST3, Renoise et
 callback matériel non exécutés. Aucun changement de source
 canonique, de règle d'admission, de catalogue, de seuil ou
 d'épingle ; aucune fabrication ou livraison VST3.
+
+## Complément — coût du maintien Control.kr sur les 25 autres DSP et SinOsc.kr (29 décembre)
+
+Les mesures suivantes complètent celles de #346, sans changer l'épingle
+FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+les sources SC-VST `bc1a4dfa30bc1822dfb346172d1579d138941b46` ni
+les descripteurs du catalogue. Elles remplacent le constat « le coût des
+25 autres DSP n'a pas été mesuré » ci-dessus. Les classes originales et
+les classes avec maintien générique Control.kr proviennent des 75 essais
+déjà effectués ; **pas de nouveau rendu des références déjà qualifiées**.
+
+### Coût isolé
+
+Faust officiel disponible localement **2.79.3** (pas 2.95.5), code
+C++ g++ 14.2 `-O3 -ffp-contract=off`, architecture officielle
+`measure_dsp_real<float>` (dsp-bench.h, seule constante de fréquence
+fixée à 48000), bloc64, CPU logique 2 Xeon Platinum 8573C, runner partagé.
+Chaque classe est échauffée sur 50 000 blocs, puis 50 000 blocs mesurés ;
+trois passages alternés par couple, paramètres fixes initialisés à défaut
++8% de l'étendue canonique (ou -8% si le maximum serait dépassé),
+transport 140 BPM/.25/positionné; mode variable aléatoire du banc Faust.
+Les entrées/sorties stéréo, `-ftz 2`, précision double des deux filtres
+Direct et option NO_NORM de Pixels sont conservées.
+
+L'unité est le Mio/s (le code `megapersec` de Faust divise par
+1024², avec 4 octets par float et compte entrées + sorties).
+Chaque chiffre est la médiane des trois valeurs de `getStats`
+(le débit calculé depuis la **moyenne des 50 cycles les plus rapides**,
+pas le p50 du coût d'un bloc). 50 couples de conditions, 300 exécutions.
+`sizeof` décrit la classe DSP uniquement, pas toute la mémoire.
+
+| ID (préfixe scvst.) | Fixe avant → maintien (Mio/s) | Variable avant → maintien | Variation du débit fixe / variable | sizeof (octets) |
+|---|---:|---:|---:|---:|
+| acid01 | 196.35 → 179.09 | 191.28 → 179.77 | -8.8% / -6.0% | 3504 → 3592 |
+| acid03 | 246.75 → 207.92 | 215.38 → 187.81 | -15.7% / -12.8% | 2952 → 3040 |
+| acid04 | 203.50 → 191.46 | 210.28 → 196.00 | -5.9% / -6.8% | 3488 → 3576 |
+| acid05 | 179.91 → 162.49 | 164.44 → 151.76 | -9.7% / -7.7% | 16781784 → 16781872 |
+| acid13 | 325.40 → 280.14 | 306.48 → 263.30 | -13.9% / -14.1% | 135520 → 135600 |
+| acid14 | 232.69 → 202.89 | 235.35 → 204.11 | -12.8% / -13.3% | 6104 → 6184 |
+| acid17 | 160.49 → 156.45 | 161.31 → 159.41 | -2.5% / -1.2% | 2968 → 3048 |
+| acid18 | 101.61 → 98.99 | 105.91 → 103.43 | -2.6% / -2.3% | 152192 → 152272 |
+| direct.chaine-dub | 345.46 → 299.41 | 317.48 → 282.97 | -13.3% / -10.9% | 2100832 → 2100848 |
+| direct.chaine-voix | 100.67 → 96.30 | 100.99 → 96.45 | -4.3% / -4.5% | 152568 → 152592 |
+| direct.clip-apres-calcul | 4430.25 → 4387.24 | 4501.35 → 4246.11 | -1.0% / -5.7% | 552 → 560 |
+| direct.compression-anticipee | 410.34 → 406.48 | 400.25 → 392.62 | -0.9% / -1.9% | 132744 → 132760 |
+| direct.compression-par-ratio | 428.17 → 419.38 | 424.37 → 421.27 | -2.1% / -0.7% | 1152 → 1168 |
+| direct.coupe-bande | 1905.19 → 1358.87 | 1911.66 → 1367.96 | -28.7% / -28.4% | 3176 → 3216 |
+| direct.derive-continue | 708.58 → 663.58 | 610.05 → 594.23 | -6.4% / -2.6% | 1600 → 1600 |
+| direct.filtre-et-niveau | 1729.17 → 1003.67 | 1645.58 → 1206.34 | -42.0% / -26.7% | 4200 → 4224 |
+| direct.filtre-suiveur | 547.59 → 539.82 | 538.27 → 540.73 | -1.4% / +0.5% | 3216 → 3232 |
+| direct.limiteur-de-cretes | 2091.45 → 1814.41 | 2053.20 → 1794.06 | -13.2% / -12.6% | 32944 → 32952 |
+| direct.panoramique-mobile | 419.38 → 215.11 | 418.36 → 289.12 | -48.7% / -30.9% | 1144 → 1160 |
+| direct.peigne-resonnant | 855.69 → 846.66 | 854.07 → 841.59 | -1.1% / -1.5% | 66624 → 66640 |
+| direct.quantification | 3098.17 → 3002.91 | 2917.08 → 2843.29 | -3.1% / -2.5% | 552 → 560 |
+| direct.reduction-cadence | 597.39 → 600.91 | 611.21 → 604.63 | +0.6% / -1.1% | 624 → 632 |
+| direct.saturation-compensee | 724.35 → 716.49 | 669.51 → 666.13 | -1.1% / -0.5% | 1056 → 1056 |
+| direct.transposeur | 281.44 → 283.00 | 281.62 → 280.99 | +0.6% / -0.2% | 263472 → 263480 |
+| direct.tremolo | 3011.02 → 264.13 | 2913.36 → 358.99 | -91.2% / -87.7% | 600 → 616 |
+
+La bonne parité numérique ne suffit donc pas à valider la correction
+générique telle quelle. Petites variations dans la variabilité du runner,
+pas de gain revendiqué. La somme arithmétique des durées déduites
+des 25 débits isolés fixes vaut 74,73 → 85,69 µs (1024 octets par bloc
+de ces classes); ce n'est **ni un graphe mesuré ni un majorant RT**.
+
+### SinOsc.kr : cause et correction locale dans le traducteur commun
+
+Parmi les 28 programmes SC-VST, deux appellent `sinosc_kr`,
+Panoramique mobile et Trémolo. Dans le C++ généré après maintien
+Control.kr, le calcul exact d'incrément de phase `dinc(freq, 35)`
+est fait par échantillon alors que la récurrence ne l'utilise
+qu'aux ticks. Même cause que SinOsc à fréquence kr ci-dessus.
+Candidat local (base de la bibliothèque avec le correctif attach
+de SinOsc.d déjà démontré), **une seule ligne** changée dans
+`sc.lib` du traducteur, ni nouvelle fonction DSP ni nouveau calcul :
+
+```faust
+sinosc_kr(freq, phase) = lookupi1(kphase + int(radtoinc * phase))
+with { kphase = (+(attach(control(int(dinc(freq, 35)), krclk),
+                         freq) * krclk) ~ _) : mem; };
+```
+
+L'incrément et l'horloge existants restent identiques. `attach`
+garde la dépendance au signal modulant audio-rate sans l'utiliser comme
+signal de substitution ; voir le cas SinOsc.d précédent. Cette version
+du fichier a pour SHA256
+`215e140e5585f4a4f0e50f83dbd85ff16fcd51cb1b5b22ea9be71ec90549ccac`.
+
+Vrais programmes d'origine (SHA256 des sources Panoramique mobile
+`78044e0913fa0254665e7a0768f070298b243e3c97a583c8e74f5a0a70acfeaf`,
+Trémolo `5ce933e1def5cae579bf983687a38b292fc8d33df7abf448329af9a502074891`),
+descripteur canonique, mêmes modificateurs du générateur de SCMixer.
+Faust 2.79.3 `-single -ftz 2`, g++14.2 O2 sans contraction.
+Douze nouveaux cas de vitesseHz : deux DSP × trois fréquences
+44100/48000/96000 × LFO 17 Hz / enveloppe 10–100 ms, 1500 blocs64,
+offsets d'automation base et profondeur non alignés, profondeur
++8% / -8% / zéro / +4% / zéro de l'étendue en Hz, aux actif puis nul.
+SC3.13 NRT via le renderer commun et valeurs du modificateur Faust
+aux ticks effectifs. Les 12 scores originaux, premier candidat
+et candidat avec calcul au tick passent tous le même seuil 1e-6 :
+Panoramique 0, Trémolo pire 1,91279e-7.
+Le nouveau candidat est exactement égal au premier candidat et à
+l'oracle de la classe originale pilotée par les valeurs alignées
+(12/12), écart de partition 0 et neutralité profondeur zéro 0.
+Les **12 sorties de base précédemment acquises** (deux partitions
+pour chacun des six cas) sont également bit-identiques, sans
+rejouer leurs références. Ce test n'attribue pas une nouvelle
+amélioration de fidélité à sinosc_kr : c'est une évolution de coût
+qui préserve précisément la fidélité déjà observée.
+
+Banc de coût isolé identique au précédent, cette fois trois
+variantes tournées sur trois passages, 12 conditions × 9 exécutions.
+Base mêmes valeurs fixes que précédent ; pour vitesse modulée,
+vitesse initiale à 35% du domaine, profondeur +8% de l'étendue en Hz,
+largeur/profondeur de l'effet .65. Mode aléatoire officiel.
+Mio/s original / maintien simple / calcul au tick ; uniquement
+comparables au sein de chaque ligne (l'enveloppe ajoute le canal aux).
+
+| Effet / modulation | Fixe | Aléatoire | sizeof des trois classes |
+|---|---:|---:|---:|
+| Panoramique / aucune | 416.50 / 214.54 / 382.27 | 417.35 / 290.69 / 386.87 | 1144 / 1160 / 1984 |
+| Panoramique / LFO | 254.30 / 288.79 / 379.87 | 357.96 / 284.80 / 381.23 | 1176 / 1192 / 2016 |
+| Panoramique / enveloppe | 271.99 / 280.52 / 450.46 | 415.65 / 339.51 / 451.04 | 1168 / 1184 / 2008 |
+| Trémolo / aucune | 2955.58 / 264.07 / 2018.15 | 2917.09 / 359.05 / 1973.78 | 600 / 616 / 1440 |
+| Trémolo / LFO | 179.42 / 244.26 / 1102.16 | 426.63 / 376.12 / 1147.19 | 632 / 648 / 1472 |
+| Trémolo / enveloppe | 254.53 / 260.05 / 2042.00 | 564.37 / 423.87 / 2024.32 | 624 / 640 / 1464 |
+
+Le calcul au tick récupère une grande partie du débit perdu ;
+le mode non modulé reste en retrait de l'original, la taille
+augmente. Les cas modulés ne sont pas un gain généralisable à
+toutes les cibles ou à l'hôte. Dans les deux filtres Direct,
+la génération déplace également une tangente (LPF/BRF) et, pour
+BRF, un sinus dans la boucle échantillon ; cause de coût encore
+à traiter, sans modifier la récurrence ni sacrifier la précision.
+
+Scripts et résultats locaux, dans le même banc `control-kr-proof/` :
+`bench_rest.py`, `speed.mjs`, `compile_speed.py`, `speed.py`,
+`bench_speed.py`. Empreintes des données individuelles :
+
+| Fichier | SHA256 |
+|---|---|
+| rest-bench.json | `0340ced005033fa7186f651296ce30f2648032b6a8aef6b1196033a7454dbf0a` |
+| speed-results.json | `c30d901d15f3227882da380afe845b525e4803526ce364461496e0ac2d7feab1` |
+| speed-bench.json | `934994f6b556d4ddd7c92fab625bb67e31bfa845f7e3077239ec7d9295ae7401` |
+
+Aucun changement de code SCMixer, DSP de catalogue, profil, seuil,
+dépendance ou identité. Candidat traducteur local uniquement ;
+autorisation du lot Control.kr/SinOsc, essais amont applicables
+et qualification Faust 2.95.5 encore nécessaires. Pas de SDK,
+Validator, Renoise, mesure du callback ni fabrication/livraison
+VST3 dans ce complément. Le catalogue reste 30 natifs
+(9 Acid, 19 Direct, 2 LowEnd), pas de nouvelle admission.
