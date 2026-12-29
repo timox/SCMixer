@@ -311,6 +311,7 @@ export function portableGraph(session) {
   const problems = [];
   const lanes = session.lanes.filter((l) => l.kind !== 'band');
   const circuitInput = lanes.find((l) => l.kind === 'entry');
+  const newHost = session.deliveryTarget === 'vst3' && circuitInput;
   if (circuitInput) {
     for (const lane of lanes.filter((l) => l.kind === 'exit'))
       if (!reaches(lanes, circuitInput.id, lane.id)) problems.push(`« ${lane.name} » · sortie non raccordée.`);
@@ -385,11 +386,15 @@ export function portableGraph(session) {
       const variant = op.definition && variants.get(op.definition);
       const family = familyOf(op, variant);
       const { faust, modulationFields: _modulationFields, ...operation } = op;
+      const native =
+        newHost && faust?.modulation?.some((m) => m.source === 'envelope')
+          ? { ...faust, auxWidth: circuitInput.width }
+          : faust;
       return {
         ...operation,
         args,
         // Les SynthDefs de sortie sont stéréo, même insérées dans un couloir plus large (deux premières voies).
-        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, faust),
+        def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, native),
         ...(family && {
           family: family.id,
           familyName: family.label,
@@ -469,7 +474,6 @@ export function portableGraph(session) {
   if (problems.length) return { problems };
   const circuitOutput = lanes.find((l) => l.kind === 'exit');
   const host = session.deliveryTarget === 'vst3' && !circuitInput && lanes[0];
-  const newHost = session.deliveryTarget === 'vst3' && circuitInput;
   const auxiliary =
     newHost &&
     result.some((l) =>
@@ -488,7 +492,7 @@ export function portableGraph(session) {
       host: {
         input: { lane: circuitInput.id, width: circuitInput.width },
         output: { lane: circuitOutput.id, width: circuitOutput.width },
-        ...(auxiliary && { sidechain: { lane: circuitInput.id, width: 2 } }),
+        ...(auxiliary && { sidechain: { lane: circuitInput.id, width: circuitInput.width } }),
       },
     }),
     ...(host && {
@@ -560,8 +564,9 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
-        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation'].includes(key)) ||
+        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation', 'auxWidth'].includes(key)) ||
         (d.faust.modulation !== undefined && !nativeFaustEffect(d.faust.id)) ||
+        (d.faust.auxWidth !== undefined && d.faust.auxWidth !== 2) ||
         (effect.descriptor.purpose === 'filePreparation'
           ? 2 * d.width
           : effect.descriptor.purpose === 'fileSource'
@@ -573,7 +578,7 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
       )
         fail('Référence Faust native invalide : ' + d.name);
       if (playedDir || !emitNative) fail('Le DSP Faust natif exige une fabrication Faust : ' + d.name);
-      const compiled = modulatedNativeFaust(effect, d.faust.modulation);
+      const compiled = modulatedNativeFaust(effect, d.faust.modulation, d.faust.auxWidth);
       if (!compiled) fail('Modulation Faust native invalide : ' + d.name);
       emitNative(index, compiled);
       return;

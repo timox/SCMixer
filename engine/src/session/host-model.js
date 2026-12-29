@@ -85,6 +85,13 @@ export function hostStepIssue(step, width, deliveryTarget, editable = false) {
   if (step.type === 'splitter' || step.type === 'sum' || (editable && step.type === 'selector')) return;
   if (step.type === 'faust') {
     const effect = nativeFaustEffect(step.effect);
+    if (
+      editable &&
+      deliveryTarget === 'vst3' &&
+      effect?.descriptor.spectral &&
+      step.modulation?.some((m) => m.source === 'envelope')
+    )
+      return 'Adaptateur spectral incompatible avec la clé stéréo : enveloppe auxiliaire non qualifiée.';
     const defaults = effect && nativeFaustValues(effect, step.profile);
     const fields = effect && nativeFaustFields(effect).map((f) => ({ ...f, name: f.id }));
     const valid =

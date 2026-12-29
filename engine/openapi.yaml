@@ -2831,11 +2831,11 @@ components:
             output: *hostBus
             sidechain:
               type: object
-              description: Bus audio auxiliaire VST3, dérivé du compresseur d’entrée externe, activé par l’hôte.
+              description: Bus audio auxiliaire VST3, activé par l’hôte. Mono pour les modèles historiques, stéréo pour les nouveaux circuits.
               required: [lane, width]
               properties:
                 lane: { type: string }
-                width: { const: 1 }
+                width: { enum: [1, 2] }
         order: { type: array, items: { type: string }, description: Ordre de calcul sans boucle, sidechains compris. }
         lanes:
           type: array
@@ -2892,6 +2892,7 @@ components:
                 properties:
                   id: { type: string }
                   sourceSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+                  auxWidth: { const: 2, description: 'Enveloppe native sur les deux canaux auxiliaires, avec détection liée max(|G|, |D|). Absent dans la définition mono historique.' }
     PortableExport:
       type: object
       required: [format, modelName, model, graph, layout]

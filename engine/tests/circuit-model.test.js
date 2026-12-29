@@ -134,6 +134,7 @@ test('nouveau VST3 : deux ports stéréo, dix transits, variantes et copie/somme
   low.modulation.push({ source: 'envelope', parameter: 'mix', attackMs: 10, releaseMs: 100, depth: 8 });
   const auxiliary = portableGraph(CircuitContent.parse(circuit));
   assert.deepEqual(auxiliary.host.sidechain, { lane: entry.id, width: 2 });
+  assert.equal(auxiliary.defs.find((def) => def.faust?.id === low.effect).faust.auxWidth, 2);
   assert.equal(auxiliary.lanes.length, graph.lanes.length);
   assert.ok(auxiliary.lanes.every((lane) => lane.inputs === undefined));
   low.values.mix = 10000;
