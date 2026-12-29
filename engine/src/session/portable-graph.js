@@ -13,7 +13,7 @@ import { inputChannels } from './source-inputs.js';
 import { ApiError } from '../contract/errors.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 import { controlName } from '../contract/controls.js';
-import { HOST_SIDECHAIN } from '../contract/lanes.js';
+import { HOST_SIDECHAIN, reaches } from '../contract/lanes.js';
 import scDsp from '../contract/sc-dsp.json' with { type: 'json' };
 
 /*
@@ -272,7 +272,7 @@ const fail = (message) => {
 
 function laneWidth(session, lane) {
   if (lane.kind === 'output') return 2;
-  if (lane.kind === 'bus' || lane.kind === 'host') return lane.width;
+  if (['bus', 'host', 'entry', 'exit'].includes(lane.kind)) return lane.width;
   return session.sources.find((s) => s.id === lane.sourceId)?.width ?? 2;
 }
 
@@ -310,6 +310,12 @@ function computeOrder(lanes) {
 export function portableGraph(session) {
   const problems = [];
   const lanes = session.lanes.filter((l) => l.kind !== 'band');
+  const circuitInput = lanes.find((l) => l.kind === 'entry');
+  if (circuitInput) {
+    for (const lane of lanes.filter((l) => l.kind === 'exit'))
+      if (!reaches(lanes, circuitInput.id, lane.id)) problems.push(`« ${lane.name} » · sortie non raccordée.`);
+    if (problems.length) return { problems };
+  }
   const defs = [];
   const defIndex = new Map();
   const variants = new Map();
@@ -411,7 +417,7 @@ export function portableGraph(session) {
     const entry = {
       id: lane.id,
       name: label,
-      kind: lane.kind === 'host' ? 'source' : lane.kind,
+      kind: ['host', 'entry'].includes(lane.kind) ? 'source' : lane.kind === 'exit' ? 'output' : lane.kind,
       width,
       ...(lane.sourceId && { sourceId: lane.sourceId }),
       ...(lane.outputId && { outputId: lane.outputId }),
@@ -429,7 +435,7 @@ export function portableGraph(session) {
       entry.inputs = Array.from({ length: width }, (_, i) => i + 1);
       entry.destinations.push({ physical: 1, width, levelDb: 0, mute: false });
     }
-    if (lane.kind === 'source') {
+    if (lane.kind === 'source' || (lane.kind === 'entry' && session.deliveryTarget === 'standalone')) {
       const source = session.sources.find((s) => s.id === lane.sourceId);
       // Une source fichier n'a pas d'entrée physique. Le fichier se choisit dans le portable : son chemin reste sur ce poste.
       if (source?.file) entry.file = { loop: source.file.loop, ...(source.file.link && { link: true }) };
@@ -444,6 +450,8 @@ export function portableGraph(session) {
       if (lane.sidechainSourceId)
         entry.sidechain = session.lanes.find((l) => l.sourceId === lane.sidechainSourceId)?.id ?? null;
     }
+    if (lane.kind === 'exit' && session.deliveryTarget === 'standalone')
+      entry.destinations.push({ physical: lane.firstChannel, width: lane.width, levelDb: 0, mute: false });
     if (lane.kind === 'output') entry.physical = session.outputChannels?.[lane.outputId];
     // Chaque sortie physique est un port du portable (DevicePanel) : deux destinations n’écrivent pas les mêmes canaux.
     for (const d of entry.destinations) {
@@ -459,12 +467,30 @@ export function portableGraph(session) {
     result.push(entry);
   }
   if (problems.length) return { problems };
-  const host = session.deliveryTarget === 'vst3' && lanes[0];
+  const circuitOutput = lanes.find((l) => l.kind === 'exit');
+  const host = session.deliveryTarget === 'vst3' && !circuitInput && lanes[0];
+  const newHost = session.deliveryTarget === 'vst3' && circuitInput;
+  const auxiliary =
+    newHost &&
+    result.some((l) =>
+      l.ops.some(
+        (op) =>
+          op.kind === HOST_SIDECHAIN.stage || defs[op.def]?.faust?.modulation?.some((m) => m.source === 'envelope'),
+      ),
+    );
+
   return {
     format: 'scmixer.graph.v1',
     order: computeOrder(lanes),
     lanes: result,
     defs,
+    ...(newHost && {
+      host: {
+        input: { lane: circuitInput.id, width: circuitInput.width },
+        output: { lane: circuitOutput.id, width: circuitOutput.width },
+        ...(auxiliary && { sidechain: { lane: circuitInput.id, width: 2 } }),
+      },
+    }),
     ...(host && {
       host: {
         input: { lane: host.id, width: host.width },

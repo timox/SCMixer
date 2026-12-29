@@ -167,7 +167,7 @@ export function laneStepSchema(variantSnapshot) {
   ]);
 }
 
-function laneFields(step) {
+export function laneFields(step) {
   return {
     id,
     name: id,
@@ -188,12 +188,21 @@ export function bandLaneSchema(step) {
   });
 }
 
+export function busLaneSchema(step) {
+  return z.strictObject({
+    ...laneFields(step),
+    kind: z.literal('bus'),
+    width: channel,
+    destinations: z.array(LaneDestination),
+  });
+}
+
 export function lanesSchema(variantSnapshot) {
   const LaneStep = laneStepSchema(variantSnapshot);
   const common = { ...laneFields(LaneStep), destinations: z.array(LaneDestination) };
   const Lane = z.discriminatedUnion('kind', [
     z.strictObject({ ...common, kind: z.literal('source'), sourceId: id, sidechainSourceId: id.optional() }),
-    z.strictObject({ ...common, kind: z.literal('bus'), width: channel }),
+    busLaneSchema(LaneStep),
     z.strictObject({ ...common, kind: z.literal('output'), outputId: z.enum(['master', 'cue']) }),
     bandLaneSchema(LaneStep),
   ]);
@@ -284,6 +293,7 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
   if (lane.kind === 'host')
     return rows.length ? ['VALIDATION', 'Le couloir hôte sort par son bus principal.'] : undefined;
   if (lane.kind === 'band') return rows.length ? ['VALIDATION', 'Une bande ne sort que par son sommateur.'] : undefined;
+  if (lane.kind === 'exit') return rows.length ? ['VALIDATION', 'Un port de sortie termine le circuit.'] : undefined;
   if (lane.kind === 'output' && !rows.length) return ['NO_DESTINATION', 'Conserver au moins une sortie physique.'];
   const used = new Set();
   for (const row of rows) {
@@ -299,12 +309,13 @@ export function routingIssue(lanes, lane, rows, sourceWidth) {
       row.kind !== 'lane' ||
       !target ||
       target.kind === 'source' ||
+      target.kind === 'entry' ||
       target.kind === 'band' ||
       target.kind === 'host'
     )
       return ['VALIDATION', 'Destination incompatible.'];
     if (reaches(lanes, target.id, lane.id)) return ['CYCLE', 'Créerait une boucle.'];
-    if (lane.kind === 'bus' || target.kind === 'bus') {
+    if (lane.kind === 'bus' || target.kind === 'bus' || lane.kind === 'entry' || target.kind === 'exit') {
       const pairs = new Set();
       if (
         !row.channelMap?.length ||
