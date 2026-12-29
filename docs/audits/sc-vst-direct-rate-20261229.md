@@ -143,3 +143,126 @@ Les campagnes ont été exécutées dans le dossier local `direct-rate-proof` :
 `pitch-candidate.py`, `compare-candidates.py`, `quant-candidate.py` et
 leurs sorties. Les candidats réutilisent l’architecture C++ de rendu amont et
 les mêmes fonctions Faust ; aucun code de diagnostic n’est ajouté au moteur.
+
+
+## Complément du 29 décembre — Round et PitchShift à fréquence initialisée
+
+Contre-épreuves locales sur FaustCollision `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`,
+SC-VST `bc1a4dfa30bc1822dfb346172d1579d138941b46`, SCMixer main
+`dec0b34bb58db5fdcdef4eeb7b6fd46177617530`. Les PR #342 (précision ciblée de
+Filtre et niveau) et #343 (liaisons Direct de maquette) sont déjà fusionnées.
+Ce complément est un rapport, **aucune modification de la traduction embarquée**.
+
+### Round : sélection déclarative de la rampe existante
+
+Dans le candidat du traducteur commun, `codegen.py::arg` lit les champs existants
+`kr_interpolate` et `kr_wrap` dans l'entrée de l'opérateur (`rec`) avant ceux
+de sa classe (`e`). Pour le seul opérateur round, `kr_interpolate = false` et
+`kr_wrap = { a = "sc.kacc", b = "sc.kacc" }`. Les entrées constantes et audio
+ainsi que la sortie kr ne changent pas ; aucun changement du calcul qround.
+SC 3.14.1 BinaryOpUGens.cpp L4210–4237 : round_ak **et** round_ka conservent
+l'accumulateur après les 64 additions de pente. Le cas mixte couvre x audio et
+pas kr (A2K et LFPulse), x kr et pas audio (A2K et Line), puis les deux orientations
+avec constante ; cinq signaux du banc amont, trois réglages de fréquence,
+démarrage immédiat et différé de huit blocs. SC 3.13 NRT / Faust 2.95.5 / g++14.2
+-O2 48 kHz 64 frames, métrique amont (64 premières frames exclues).
+
+| Cas | Ancien | Candidat |
+|---|---:|---:|
+| Round historique ar/ar + kr/kr | 10/10 | 10/10, source générée identique |
+| Mixte, seuil 1e-6 de Round (diagnostic par canal) | 124/180 canaux, 10/30 jobs | 180/180, 30/30, score maximal 0 |
+| Mixte, seuil 1e-5 du graphe (Line) | 10/30 jobs | 30/30, score maximal 0 |
+
+Les 60 sorties avec entrée constante sont identiques entre les deux versions,
+ainsi que les rendus ar/ar et kr/kr. Les scores maximaux des quatre autres voies
+avant correction sont 0,00144728 ; 0,00168430 ; 0,0000857243 ; 0,00387430.
+Le code généré des 18 autres Direct est strictement identique ; celui de
+Quantification est exactement le candidat déjà testé en six scénarios ci-dessus.
+Aucun nouveau rendu de ces six cas inchangés. SHA256 des 30 résultats mixtes :
+`f4488c14ae341004619190453a4312bd5b1aa54333e0f442bfdf1694e5c45ef2`.
+
+### PitchShift : un seul code, pas une fabrication par taux
+
+Le candidat réutilise la fonction `sc.pitchshift` actuelle, ses quatre têtes, ses
+interpolations et sa mémoire. L'argument constant de fenêtre propriétaire est
+transmis par la table au lieu des trois constantes dérivées à 48 kHz.
+Le calcul de PitchShift_Ctor (DelayUGens.cpp L4983–5012) est transféré à
+l'initialisation, avec les primitives existantes du traducteur
+`tmul` (troncature d'un produit double), `tceil` et la fonction officielle
+Faust `ma.np2`. Pour une fenêtre w et sr = `ma.SR`, on obtient
+`fs = (int(tmul(max(w,3/sr),sr))+2) & -4`,
+`N = ma.np2(int(tceil(max(w,3/sr),3*sr))+3+blocksize)`,
+`slope = 2/float(fs)`. Le délai est borné à la compilation par le même calcul
+avec 192000 Hz, limite **déjà existante** de `ma.SR` (platform.lib L48–70 et
+sc.lib dlymax), et l'adresse lue reste masquée par N-1 au taux courant. La
+mémoire est donc dimensionnée au maximum pris en charge par cette bibliothèque,
+pas une nouvelle restriction de réglage. Aucun taux hors de ce contrat n'est
+qualifié.
+
+Le calcul initial de stage en float `int(n/q)` peut manquer un changement de
+tête après 16 777 733 frames à 44,1 kHz (q=1103, 380,447 s).
+Même calendrier que SC, avec `ba.period(q)` et
+`ba.pulse_countup_loop(3,1)` officiels ; la première frame est prise avec
+`1'` et non le compteur global. La première version de ce changement de
+calendrier inversait le sélecteur d'initialisation ; les six rendus mouillés
+échouaient, corrigés en sélectionnant l'état initial quand `1' == 0`.
+Le probe des deux expressions d'horloge effectivement compilées vérifie
+18 000 000 frames à chaque taux, 16 319 / 14 999 / 7 499 changements de
+tête aux indices et stages attendus, **zéro erreur**. Ce probe ne constitue
+pas un rendu audio long.
+
+Le même exécutable C++ généré par Faust 2.95.5, compilé g++14.2 -O2
+-ffp-contract=off (SHA256
+`fe6908e6968ba51f50c089705fe0f5404cf398f79ee34d8ad2b569f7201355b6`
+pour la version précédant la correction d'horloge ; le résultat définitif est
+identifié par ses empreintes de sources et de sorties ci-dessous), est initialisé
+aux trois taux pour le banc Direct. Les huit références 44,1/96 kHz sont
+réutilisées ; quatre nouvelles comparaisons 48 kHz avec le même banc et le
+Faust actuel confirment l'absence de changement.
+
+| Taux | Cas conformes (seuil 1e-5) | Pire score après |
+|---|---:|---:|
+| 44,1 kHz | 4/4 | 5,95931184e-8 |
+| 48 kHz | 4/4 | 6,01182519e-8 |
+| 96 kHz | 4/4 | 5,80388001e-8 |
+
+Les huit sorties 44,1/96 sont bit-identiques aux contre-épreuves antérieures
+par taux ; les quatre sorties 48 sont bit-identiques à l'épingle pour ce
+nouveau rendu. Le cas amont case_PitchShift historique (cinq fenêtres/ratios,
+dont ratio mobile kr/ar, cinq signaux) passe 5/5 jobs et 25/25 voies à 48 kHz,
+sorties ancien/candidat bit-identiques. SHA256 de la bibliothèque locale
+`cc20df2d8e3599b2c0a8c2b46ff2463ba15c76e00ca80315d90f015ef8a39f7e`,
+du DSP `a1a0e2f3f8947f0d9a0d6f8683286ed757222efa632b21f94fca0cac2c5a88f6`,
+des 12 résultats (SHA des entrées, références, calendriers et rendus)
+`52d5dc8a37a5bde4318b3922a787b62304a2bed7b6827a8193ff1e178b16aae0`.
+Le résultat amont 25 voies a pour SHA256
+`6fed065d87ed893f941baeba2891b4143cf4612ceded30952f27ae9a493e58b3`.
+
+### Coût et limites
+
+Même outil Faust officiel measure_dsp_real<float> (taux de banc 48000),
+g++14.2 -O3 -ffp-contract=off, CPU logique 2, blocs 64, 50 000 blocs
+d'échauffement puis 50 000 mesurés, trois passages en ordre alterné,
+signal synthétique du banc. Médianes des trois médianes, en µs/bloc
+DSP isolé (fixe / contrôle aléatoire) et taille de la classe compilée :
+
+| Effet | Ancien fixe / mobile | Candidat fixe / mobile | Octets ancien → candidat |
+|---|---:|---:|---:|
+| Quantification | 0,270 / 0,351 | 0,451 / 0,451 | 552 → 56 |
+| Transposeur | 2,644 / 2,634 | 2,794 / 2,804 | 263 344 → 1 049 864 |
+
+Le coût absolu augmente pour les deux candidats. Le banc Quantification
+présente une variabilité notable (médianes individuelles ancien fixe
+0,270/0,461/0,270 µs). La mémoire du Transposeur augmente d'environ 768 Kio
+par instance stéréo, principalement par la capacité statique du délai au taux
+maximal. Il n'y a ni nouvelle optimisation sélectionnée ni garantie de temps
+réel. Aucune mesure de callback ou de charge d'un graphe complet.
+Données locales `direct-rate-proof/round-regression` (defs, check.py,
+check-catalogue.py, results.json, bench.log) et `direct-rate-proof/pitch-runtime`
+(prepare.py, correction d'horloge explicite ci-dessus, check.py,
+results-44100.json, upstream.py, clock.dsp, clock.log, bench-final.log).
+Les tests amont complets, les autres fenêtres aux taux non historiques, la
+modulation et les artefacts SDK restent à qualifier ; ni commit de
+FaustCollision, ni épinglage, ni modification de catalogue, ni admission
+supplémentaire. Les corrections doivent rester chez le propriétaire du
+traducteur, pas une copie de sc.lib dans SCMixer.
