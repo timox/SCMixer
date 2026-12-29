@@ -1587,7 +1587,22 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
   assert.equal(restored.status, 200, JSON.stringify(restored.body));
   assert.equal(restored.body.lane.steps[0].modulation, undefined);
   assert.equal(restored.body.lane.steps[0].values.mix, 35);
-  await call('PUT', at + '/destinations', { revision: restored.body.lane.revision, destinations: [] });
+  const compressor = (await h.call('GET', '/api/parameters')).body.source.inputCompressor.vst3Effect;
+  const offer = restored.body.lane.library.find((entry) => entry.selection === compressor.variantId);
+  assert.ok(offer, 'Le compresseur à clé externe doit être proposé par la bibliothèque VST3');
+  assert.equal(offer.type, 'effect');
+  assert.ok(offer.after.includes(native.id));
+  const inserted = await call('POST', at + '/steps', {
+    revision: restored.body.lane.revision,
+    type: offer.type,
+    selection: offer.selection,
+    after: native.id,
+  });
+  assert.equal(inserted.status, 200, JSON.stringify(inserted.body));
+  assert.equal(inserted.body.lane.steps[1].stage, compressor.variantId);
+  const exported = (await h.call('GET', '/api/models/' + host)).body.portable;
+  assert.deepEqual(exported.host.sidechain, { lane: entry.id, width: 2 });
+  await call('PUT', at + '/destinations', { revision: inserted.body.lane.revision, destinations: [] });
   assert.deepEqual(h.presets.get(host).content.lanes.find((l) => l.id === laneId).destinations, []);
   assert.equal(h.presets.get(other).content.lanes.length, 2);
   assert.equal((await call('GET', '', undefined, 'preset-999')).status, 404);

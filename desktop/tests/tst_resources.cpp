@@ -956,10 +956,8 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), host);
         const QVariantList ports{QVariantMap{{"firstChannel", 9}, {"width", 2}}};
         const auto second = presets.saveCircuit("Console", "standalone", "src-3", ports);
-        const QVariantMap physical{{"name", "Console"},
-                                   {"template", "standaloneCircuit"},
-                                   {"sourceId", "src-3"},
-                                   {"outputPorts", ports}};
+        QVariantMap physical{{"name", "Console"}, {"template", "standaloneCircuit"}, {"sourceId", "src-3"}};
+        physical.insert("outputPorts", ports);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), physical);
         QVERIFY(second > first);
         transport.reply(request, 201, R"({"id":"preset-1","deliveryTarget":"vst3","circuit":true})");

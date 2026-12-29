@@ -42,6 +42,7 @@ import {
   LaneDestination,
   LANE_LIMITS,
   HOST_EQUALIZER,
+  HOST_SIDECHAIN,
   PHYSICAL_PAIRS,
   SPLITTER_MODES,
 } from '../../contract/lanes.js';
@@ -115,7 +116,15 @@ function presentLane(lane, session, engine, variants) {
   lane.canMute = !endpoint;
   if (band) lane.parentLaneId = splitterOwner(lanes, lane.splitterId)?.id;
   const baseOffers = library(lanes, lane);
-  const offers = host ? baseOffers.filter((e) => e.type !== 'processing') : baseOffers;
+  const offers = host
+    ? baseOffers.flatMap((e) =>
+        e.type !== 'processing'
+          ? [e]
+          : e.stage === HOST_SIDECHAIN.stage
+            ? [{ type: 'effect', selection: e.stage, label: e.label + ' · sidechain externe', after: e.after }]
+            : [],
+      )
+    : baseOffers;
   const anchors = baseOffers.find((e) => e.type === 'processing')?.after;
   if (anchors)
     offers.push(
