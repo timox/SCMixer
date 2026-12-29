@@ -77,7 +77,22 @@ export function registerPresetRoutes(api, engine, presets, github) {
             : undefined;
         if (deliveryTarget === 'standalone' && !source)
           throw new ApiError('NOT_FOUND', 404, 'Source inconnue : ' + sourceId);
-        const { id, createdAt } = presets.createCircuit(name, newCircuit(deliveryTarget, source, data.outputPorts));
+        const circuit = newCircuit(deliveryTarget, source, data.outputPorts);
+        if (deliveryTarget === 'standalone') {
+          const { channels = [] } = await engine.physicalOutputs();
+          if (!channels.length)
+            throw new ApiError(
+              'VALIDATION',
+              400,
+              'Aucune capacité de sortie physique annoncée pour le périphérique choisi.',
+            );
+          const available = new Set(channels);
+          for (const port of circuit.lanes.filter((lane) => lane.kind === 'exit'))
+            for (let channel = port.firstChannel; channel < port.firstChannel + port.width; channel++)
+              if (!available.has(channel))
+                throw new ApiError('VALIDATION', 400, 'Canal de sortie physique indisponible : ' + channel + '.');
+        }
+        const { id, createdAt } = presets.createCircuit(name, circuit);
         changed(id);
         return res.status(201).json({ id, name, createdAt, deliveryTarget, circuit: true });
       }

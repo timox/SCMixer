@@ -9,6 +9,7 @@ PhysicalOutputs::PhysicalOutputs(ApiClient *client, QObject *parent)
             return refresh();
         ++m_read;
         m_pairs.clear();
+        m_channels.clear();
         m_driverName.clear();
         emit changed();
     });
@@ -26,7 +27,12 @@ void PhysicalOutputs::refresh()
 {
     if (!m_client->isConnected())
         return;
-    m_client->request(ApiRoutes::getOutputsPhysical(), this, [this, read = ++m_read](const auto &result) {
+    const auto read = ++m_read;
+    if (!m_channels.isEmpty()) {
+        m_channels.clear();
+        emit changed();
+    }
+    m_client->request(ApiRoutes::getOutputsPhysical(), this, [this, read](const auto &result) {
         if (read != m_read)
             return;
         if (!result.code.isEmpty()) {
@@ -38,6 +44,7 @@ void PhysicalOutputs::refresh()
         }
         const QVariantMap body = result.body.toMap();
         m_pairs = body.value(QStringLiteral("pairs")).toList();
+        m_channels = body.value(QStringLiteral("channels")).toList();
         m_driverName = body.value(QStringLiteral("driverName")).toString();
         m_error.clear();
         emit changed();

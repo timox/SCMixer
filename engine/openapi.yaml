@@ -1500,9 +1500,9 @@ paths:
   /api/outputs/physical:
     get:
       tags: [Sorties]
-      summary: Paires de sorties du pilote physique sélectionné dans TimoxVasio
+      summary: Paires TimoxVasio historiques et voies individuelles annoncées pour le nouveau circuit standalone
       responses:
-        '200': { description: Paires proposées, content: { application/json: { schema: { $ref: '#/components/schemas/PhysicalOutputs' } } } }
+        '200': { description: Inventaire physique, content: { application/json: { schema: { $ref: '#/components/schemas/PhysicalOutputs' } } } }
         '409': { $ref: '#/components/responses/Error' }
   /api/outputs/{output}/destination:
     parameters: [ { $ref: '#/components/parameters/Output' } ]
@@ -1649,6 +1649,7 @@ paths:
     post:
       tags: [Presets]
       summary: Enregistre un preset ou crée un modèle avec les sorties physiques
+      description: Pour standaloneCircuit, chaque canal de sortie doit appartenir à la capacité annoncée par le périphérique choisi au moment de la création. Une capacité inconnue ou un canal absent provoque un refus avant enregistrement.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PresetCreate' } } }
@@ -4122,10 +4123,15 @@ components:
         endpointId: { $ref: '#/components/schemas/PhysicalOutputId' }
     PhysicalOutputs:
       type: object
-      required: [driverId, driverName, pairs]
+      required: [driverId, driverName, pairs, channels]
       properties:
         driverId: { type: [string, 'null'], description: Pilote physique sélectionné dans TimoxVasio. }
         driverName: { type: [string, 'null'] }
+        channels:
+          type: array
+          description: Voies individuelles annoncées, triées et sans doublon. Vide si aucune capacité physique n'est disponible ; ne déduit pas de voies de paires DJ, ni des ports virtuels PipeWire.
+          items: { type: integer, minimum: 1, maximum: 256 }
+          uniqueItems: true
         pairs:
           type: array
           items:

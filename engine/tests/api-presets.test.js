@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
+import { WindowsAudio } from '../src/runtime/asio.js';
 import { portableModel } from '../src/session/portable.js';
 import {
   currentLayout,
@@ -2069,7 +2070,19 @@ test('collection : copie stéréo historique et circuit éditable, sans réécri
 });
 
 test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, pour les deux cibles', async (t) => {
-  const h = await startHarness();
+  const h = await startHarness({
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({
+          driverId: 'drv',
+          driverName: 'Interface',
+          pairs: [],
+          channels: Array.from({ length: 10 }, (_, i) => i + 1),
+        }),
+      },
+    },
+  });
   t.after(() => h.close());
   assert.equal((await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 })).status, 201);
   const sourceId = h.engine.session().sources[0].id;
@@ -2147,4 +2160,65 @@ test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, p
     assert.deepEqual(exported.body.layout, layout);
     assert.deepEqual(fs.readFileSync(sourceFile), before);
   }
+});
+
+test('nouveau circuit standalone : seuls les canaux physiques annoncés sont utilisables, sans plafond DJ', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-circuit-ports-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let count = 13;
+  const windowsAudio = new WindowsAudio(dir, async (action) =>
+    action === 'list' ? { drivers: ['Interface'] } : { inputs: 8, outputs: count, sampleRate: 48000, bufferFrames: 64 },
+  );
+  const h = await startHarness({ running: false, engineOptions: { windowsAudio } });
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  assert.equal(source.status, 201);
+  const create = (firstChannel, width) =>
+    h.call('POST', '/api/presets', {
+      name: 'Circuit',
+      template: 'standaloneCircuit',
+      sourceId: h.engine.session().sources[0].id,
+      outputPorts: [{ firstChannel, width }],
+    });
+  assert.equal((await create(1, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 0);
+  assert.equal((await h.call('PUT', '/api/engine/audio', { driver: 'Interface', only: null })).status, 200);
+  assert.deepEqual(
+    (await h.call('GET', '/api/outputs/physical')).body.channels,
+    Array.from({ length: 13 }, (_, i) => i + 1),
+  );
+  assert.equal((await create(13, 2)).status, 400);
+  const ok = await create(12, 2);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(h.presets.get(ok.body.id).content.lanes.find((l) => l.kind === 'exit').firstChannel, 12);
+  count = 6;
+  assert.equal((await h.call('PUT', '/api/engine/audio', { driver: 'Interface', only: null })).status, 200);
+  assert.equal((await create(12, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
+  assert.equal(h.presets.get(ok.body.id).content.lanes.find((l) => l.kind === 'exit').firstChannel, 12);
+});
+
+test('nouveau circuit standalone : lecture physique fraîche, trous et capacité inconnue refusés', async (t) => {
+  let channels = [1, 2, 9, 10, 12];
+  const h = await startHarness({
+    running: false,
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({ driverId: 'drv', driverName: 'Interface', pairs: [], channels }),
+      },
+    },
+  });
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  assert.equal(source.status, 201);
+  const data = { name: 'Circuit', template: 'standaloneCircuit', sourceId: h.engine.session().sources[0].id };
+  const create = (firstChannel, width) =>
+    h.call('POST', '/api/presets', { ...data, outputPorts: [{ firstChannel, width }] });
+  assert.deepEqual((await h.call('GET', '/api/outputs/physical')).body.channels, channels);
+  assert.equal((await create(10, 2)).status, 400);
+  assert.equal((await create(12, 1)).status, 201);
+  channels = [];
+  assert.equal((await create(1, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
 });

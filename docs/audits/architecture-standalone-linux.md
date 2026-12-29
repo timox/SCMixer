@@ -23,6 +23,14 @@ face aux classes FAUST en série. Sur 1 500 blocs, moyenne 47,5 µs et maximum
 Les autres fréquences et les échéances en conditions réelles restent à qualifier.
 [Sources et reproduction](../../experiments/qt-faust/portable/SC-VST-compatibility.md#banque-direct).
 
+## Création des nouveaux circuits standalone — capacité physique (30 décembre 2026)
+
+Sur `a19e612f8819efc595a2160aba5c2422c78141cb`, le nouveau `POST /api/presets` acceptait un port non annoncé malgré le filtrage de la boîte de création Qt : les deux tests HTTP ciblés reproduisent un statut 201 au lieu du refus. Le contrat `GET /api/outputs/physical` existant reste l'autorité d'inventaire : pour TimoxVasio, `physicalOutputPairs` expose en plus les voies individuelles du pilote physique sélectionné dont `capabilitiesKnown` est vrai ; pour ASIO/WASAPI direct, `WindowsAudio.info.outputs` provient de la sonde déjà exécutée lors de la sélection/préparation. Les paires et la limite de la session DJ restent inchangées. Aucun nouveau probe lors de la création, aucune ouverture, reconfiguration ou publication. La UI lit l'inventaire à l'ouverture explicite du dialogue, puis le moteur valide à la création avant l'écriture. Les circuits déjà enregistrés et les copies de collection ne sont pas migrés.
+
+Le backend Linux actuel (`engine/src/runtime/pipewire.js`, `installer/linux/README.md`) expose l'horloge et des ports JACK virtuels SCMixer reliés à l'extérieur ; il ne possède ni sélection d'une sortie physique ni correspondance de ses numéros de ports avec ceux d'un périphérique choisi. Il ne faut donc pas compter ces ports comme des sorties physiques. Le nouveau parcours signale l'absence de capacité, comme avant côté interface, et la refuse également côté API. Le raccordement au backend physique de la fabrication Faust Linux reste nécessaire : aucun support standalone Linux supplémentaire n'est revendiqué.
+
+Preuve locale du correctif proposé : 117 tests API/routage/TimoxVasio réussis, 8 tests du contrat OpenAPI réussis ; les cas couvrent 13 voies ASIO simulées, la voie 13, une capacité réduite, une voie physique isolée et les trous sans remplissage artificiel. ASIO/WASAPI matériel et tests Qt natifs non exécutés localement ; CI requise. Aucun changement de DSP ou du wrapper SDK.
+
 ## PR et livraisons associées
 
 | PR | Périmètre | État |

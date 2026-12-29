@@ -61,10 +61,18 @@ Item {
         function load(id) { loaded = id }
         function refresh() {}
     }
+    QtObject {
+        id: physicalInventory
+        property var channels: []
+        property string error: ""
+        property int reads: 0
+        function refresh() { ++reads; channels = [] }
+    }
     PresetsTab {
         id: presets
         width: 700; height: 400
         resource: presetModel
+        physicalOutputs: physicalInventory
         property var opened: null
         onCircuitRequested: (id,target,name) => opened = {id,target,name}
     }
@@ -244,6 +252,48 @@ Item {
             } finally {
                 dialog.close()
                 presetModel.list = []
+            }
+        }
+
+        function test_standaloneCircuitUsesReportedIndividualChannels() {
+            presets.opened = null
+            presetModel.circuitRequest = ({})
+            presets.circuitSources = [{id:"src-1",name:"Source",width:2}]
+            presetModel.list = []
+            physicalInventory.channels = [1,2]
+            physicalInventory.reads = 0
+            const dialog = presets.circuitCreationDialog
+            try {
+                child(presets, "open-standalone-chain-editor").clicked()
+                tryCompare(dialog, "visible", true)
+                compare(physicalInventory.reads, 1)
+                compare(presets.availableOutputChannels, [])
+                child(dialog.contentItem,"circuit-name").text = "Console"
+                child(dialog.contentItem,"circuit-source").currentIndex = 0
+                physicalInventory.channels = [1,2,9,10,13]
+                const first = child(dialog.contentItem, "circuit-port-first")
+                const width = child(dialog.contentItem, "circuit-port-width")
+                const add = child(dialog.contentItem, "circuit-add-port")
+                first.text = "10"
+                width.text = "2"
+                verify(!add.enabled)
+                first.text = "9"
+                verify(add.enabled)
+                add.clicked()
+                compare(dialog.ports, [{firstChannel:9,width:2}])
+                const confirm = child(dialog.footer, "create-circuit-confirm")
+                verify(confirm.enabled)
+                physicalInventory.channels = [1,2]
+                verify(!confirm.enabled)
+                physicalInventory.channels = [1,2,9,10,13]
+                confirm.clicked()
+                compare(presetModel.circuitRequest, {name:"Console",target:"standalone",sourceId:"src-1",ports:[{firstChannel:9,width:2}]})
+                presetModel.circuitCreated(11,"preset-44","standalone","Console")
+                compare(presets.opened.id, "preset-44")
+            } finally {
+                dialog.close()
+                presets.circuitSources = []
+                physicalInventory.channels = []
             }
         }
 
