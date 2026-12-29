@@ -114,14 +114,6 @@ export class ProcessRegistry {
   clear() {
     writeJsonAtomic(this.file, []);
   }
-
-  async foreignScsynth() {
-    const known = this.entries();
-    const running = await this.listProcesses();
-    return running.filter(
-      (p) => /^scsynth(\.exe)?$/i.test(p.name) && !known.some((e) => e.pid === p.pid && e.command === p.command),
-    );
-  }
 }
 
 /**

@@ -39,6 +39,7 @@ engine.cmd stop
 - Le service ne démarre pas SuperCollider : `POST /api/engine/start` le fait, puis la session enregistrée est restaurée.
 - `stop` demande l'arrêt du moteur (`POST /api/engine/stop`) puis arrête le service, uniquement si le PID et la ligne de commande correspondent à l'entrée du registre. Un PID réattribué à un autre programme n'est jamais arrêté : l'entrée est retirée et signalée.
 - Le service refuse de démarrer si son port est déjà occupé ; il ne réutilise jamais un service existant.
+- Le moteur utilise ses propres ports UDP (scsynth 57130, sclang 57131 par défaut) et refuse leur occupation. D’autres instances SuperCollider peuvent fonctionner simultanément sur d’autres ports, sous réserve des capacités du périphérique audio. SCMixer ne s’attribue ni n’arrête leurs processus.
 
 ## Variables d'environnement
 
