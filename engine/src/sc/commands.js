@@ -19,16 +19,30 @@ function laneSends(session, lane) {
   return [gain('master'), gain('cue')];
 }
 
+function matrixActive(session) {
+  return session?.lanes?.some(
+    (l) =>
+      l.kind === 'bus' ||
+      (l.kind === 'output' && (l.destinations.length > 1 || l.destinations.some((d) => d.mute || d.levelDb))),
+  );
+}
+
+// Seules ces propriétés alimentent le plan ; ni le nom, ni les réglages des traitements, ni la révision.
+function matrixRows(session) {
+  return (session?.lanes ?? [])
+    .filter((lane) => lane.kind !== 'band')
+    .map(({ id, kind, sourceId, outputId, width, destinations }) => ({
+      id,
+      kind,
+      sourceId,
+      outputId,
+      width: width ?? (kind === 'source' ? session.sources.find((s) => s.id === sourceId)?.width : undefined),
+      destinations,
+    }));
+}
+
 // A matrix edge copies one channel and Out adds all edges meeting the same target.
-function matrixCode(session, previous) {
-  const lanes = session.lanes ?? [];
-  const active = (rows) =>
-    rows?.some(
-      (l) =>
-        l.kind === 'bus' ||
-        (l.kind === 'output' && (l.destinations.length > 1 || l.destinations.some((d) => d.mute || d.levelDb))),
-    );
-  if (!active(lanes) && !active(previous?.lanes)) return '';
+function matrixPlan(lanes) {
   const byId = new Map(lanes.map((l) => [l.id, l]));
   const ordered = [],
     seen = new Set(),
@@ -48,7 +62,8 @@ function matrixCode(session, previous) {
   lanes.filter((l) => l.kind === 'bus').forEach(visit);
   const buses = ordered.map((l) => '[' + JSON.stringify(l.id) + ',' + number(l.width) + ']');
   const edges = [],
-    writers = [];
+    writers = [],
+    sources = new Set();
   for (const lane of lanes) {
     const id = lane.sourceId ?? lane.outputId ?? lane.id;
     for (const [i, d] of lane.destinations.entries()) {
@@ -75,9 +90,10 @@ function matrixCode(session, previous) {
             );
       } else if (lane.kind === 'bus' || byId.get(d.laneId)?.kind === 'bus') {
         const target = byId.get(d.laneId);
-        const fromWidth = lane.width ?? session.sources.find((s) => s.id === lane.sourceId)?.width;
+        const fromWidth = lane.width;
         if (!d.channelMap?.length || d.channelMap.some((p) => p.from > fromWidth || p.to > (target.width ?? 2)))
           throw new ApiError('VALIDATION', 400, 'La largeur du couloir ne permet pas cette affectation de canaux.');
+        if (lane.kind === 'source') sources.add(lane.sourceId);
         for (const { from, to } of d.channelMap)
           edges.push(
             '[' +
@@ -97,7 +113,27 @@ function matrixCode(session, previous) {
       }
     }
   }
-  return '~mxApplyMatrix.([' + buses.join(',') + '],[' + edges.join(',') + '],[' + writers.join(',') + '])';
+  return {
+    code: '~mxApplyMatrix.([' + buses.join(',') + '],[' + edges.join(',') + '],[' + writers.join(',') + '])',
+    sources,
+  };
+}
+
+function matrixCode(session, previous, rebuiltSources) {
+  if (!matrixActive(session) && !matrixActive(previous)) return '';
+  const rows = matrixRows(session),
+    old = matrixRows(previous);
+  const unchanged = previous && isDeepStrictEqual(rows, old);
+  if (unchanged && !rebuiltSources.size) return '';
+  const plan = matrixPlan(rows);
+  // Les indices de bus privés sont résolus dans sclang, même si les arêtes logiques sont inchangées.
+  if (
+    !previous ||
+    [...plan.sources].some((id) => rebuiltSources.has(id)) ||
+    (!unchanged && plan.code !== matrixPlan(old).code)
+  )
+    return plan.code;
+  return '';
 }
 
 // Solo et sourdine des couloirs routés ; ceux des bandes passent par leur sommateur (lane-splitters).
@@ -152,30 +188,39 @@ export function laneSendCode(session, previous, rebuilt = false) {
   session = monitorSends(session);
   previous = monitorSends(previous);
   const commands = [];
-  let relink = !previous;
+  const rebuiltSources = new Set(
+    session.sources
+      .filter((source) =>
+        sourceNeedsRebuild(
+          source,
+          previous?.sources.find((s) => s.id === source.id),
+          rebuilt,
+        ),
+      )
+      .map((source) => source.id),
+  );
   for (const lane of session.lanes ?? []) {
     if (lane.kind !== 'source') continue;
-    // Les bus et nœuds peuvent changer même si les identifiants restent stables.
+    const old = previous && sourceLaneOf(previous, lane.sourceId);
     const key = lane.sidechainSourceId;
-    if (key || previous?.lanes?.some((l) => l.sourceId === lane.sourceId && l.sidechainSourceId))
-      commands.push('~mxSidechain.(' + sourceId(lane.sourceId) + ', ' + (key ? sourceId(key) : 'nil') + ')');
-    const source = session.sources.find((s) => s.id === lane.sourceId);
-    const oldSource = previous?.sources.find((s) => s.id === lane.sourceId);
-    // Les créations et reconstructions portent déjà leurs envois dans les arguments du nouveau mix.
-    if (sourceNeedsRebuild(source, oldSource, rebuilt)) {
-      // Le nouveau nœud de mix porte un autre nodeID même si ses destinations sont identiques.
-      relink = true;
-      continue;
+    if (key || old?.sidechainSourceId) {
+      // Un keyBus est un paramètre du nœud fixe inputCompressor, pas de tout le couloir.
+      const compressor = sourceFixedOrder(lane).find(({ key }) => key === 'inputCompressor');
+      const oldCompressor = old && sourceFixedOrder(old).find(({ key }) => key === 'inputCompressor');
+      const newNode = rebuiltSources.has(lane.sourceId) || compressor?.step.id !== oldCompressor?.step.id;
+      if (compressor && (key ? newNode || key !== old?.sidechainSourceId || rebuiltSources.has(key) : !newNode))
+        commands.push('~mxSidechain.(' + sourceId(lane.sourceId) + ', ' + (key ? sourceId(key) : 'nil') + ')');
     }
+    // Les créations et reconstructions portent déjà leurs envois dans les arguments du nouveau mix.
+    if (rebuiltSources.has(lane.sourceId)) continue;
     const sends = laneSends(session, lane);
-    const old = sourceLaneOf(previous, lane.sourceId);
     if (old && isDeepStrictEqual(laneSends(previous, old), sends)) continue;
     commands.push('~mxSetLaneSends.(' + [sourceId(lane.sourceId), ...sends.map(number)].join(', ') + ')');
   }
   const native = nativeMeterBindings(session);
-  if (native.length && (relink || !isDeepStrictEqual(native, nativeMeterBindings(previous))))
+  if (native.length && (!previous || rebuiltSources.size || !isDeepStrictEqual(native, nativeMeterBindings(previous))))
     commands.push('~mxLinkNativeMeters.([' + native.join(',') + '])');
-  commands.push(matrixCode(session, previous));
+  commands.push(matrixCode(session, previous, rebuiltSources));
   return commands.filter(Boolean).join('; ');
 }
 
