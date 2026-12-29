@@ -125,7 +125,7 @@ function fixtureScript(testFile) {
   // Plan de couloir (lot 2b) : séquence d'opérations calculées par le moteur pour une source src-7.
   const base = { ...emptySession(), nextSourceSeq: 7 };
   // Couloir vide (source neuve : lecture, gain, mix), puis tous ses étages fixes insérés.
-  const empty = addSource(base, { name: 'Ops', firstChannel: 1, width: 6 }).session;
+  const empty = addSource(base, { name: 'Ops', firstChannel: 1, width: 3 }).session;
   const s0 = OPTIONAL_SOURCE_STAGES.filter((stage) => !['hp', 'lp'].includes(stage)).reduce(
     (s, stage) => setSourcePresence(s, 'src-7', stage, true),
     empty,

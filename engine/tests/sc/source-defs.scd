@@ -398,22 +398,22 @@ server.waitForBoot({
     }.value;
     {
       // Plan de couloir : opérations calculées par le moteur, appliquées par ~mxSourceApply.
-      var names = [\mx_in_6, \mx_inputGain_6, \mx_mix_6], descs, loaded;
+      var names = [\mx_in_3, \mx_inputGain_3, \mx_mix_3], descs, loaded;
       // Largeur encore inutilisée : le vrai couloir vide ne charge que ses trois SynthDefs.
-      ~mxAddSource.("src-7", 7, 1, 6, ~mxFixture[\opsProc]);
-      expectChain.("src-7", 6, [\in, \inputGain, \mix]);
-      loaded = ~mxSourceDefFactories.(6).collect(_.first).select { |name| SynthDescLib.global.at(name).notNil };
+      ~mxAddSource.("src-7", 7, 1, 3, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 3, [\in, \inputGain, \mix]);
+      loaded = ~mxSourceDefFactories.(3).collect(_.first).select { |name| SynthDescLib.global.at(name).notNil };
       check.(loaded.asSet == names.asSet, "définitions inutilisées chargées : " ++ loaded);
       descs = names.collect { |name| SynthDescLib.global.at(name) };
-      ~mxReplaceSource.("src-7", 7, 7, 6, ~mxFixture[\opsProc]);
-      expectChain.("src-7", 6, [\in, \inputGain, \mix]);
+      ~mxReplaceSource.("src-7", 7, 7, 3, ~mxFixture[\opsProc]);
+      expectChain.("src-7", 3, [\in, \inputGain, \mix]);
       check.(names.collect { |name| SynthDescLib.global.at(name) }.every { |desc,i| desc === descs[i] },
         "reconstruction des définitions d'une source vide");
       // Les étapes du plan sont donc réellement chargées au premier usage.
       ~mxFixture[\sourceOps].do { |step, i|
         var before = ~mxNodeIds.("src-7");
         step[\code].value;
-        expectChain.("src-7", 6, step[\defs]);
+        expectChain.("src-7", 3, step[\defs]);
         if(step[\stable]) {
           check.(before.asSet == ~mxNodeIds.("src-7").asSet, "déplacement par le plan sans recréation de nœud (étape " ++ i ++ ")");
         };
