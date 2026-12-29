@@ -1,10 +1,13 @@
 name: Linux (Debian 13 et Ubuntu 26.04)
-# Contrôle de chaque PR et de main : un paquet par distribution, version 0.0.0. Les paquets versionnés se construisent
-# depuis release.yml (Linux seul, ou avec Windows pour aligner les versions).
+# Contrôle avant fusion : un paquet par distribution, version 0.0.0. Pas de reconstruction automatique
+# après fusion du même arbre. Un contrôle hors PR reste possible à la demande ; les paquets versionnés
+# passent par release.yml (Linux seul, ou avec Windows pour aligner les versions).
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - 'docs/audits/**/*.md'
+      - 'experiments/qt-faust/portable/SC-VST-compatibility.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
