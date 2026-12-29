@@ -517,12 +517,16 @@
 
 ~mxBuildSourceDefs = { |w| ~mxSourceDefFactories.(w).collect { |entry| entry[1].value } };
 
-~mxSourceFactoriesFor = { |w, kinds|
-  var names = kinds.collect { |kind| ~mxDefName.(kind, w) }.asSet;
-  var factories = ~mxSourceDefFactories.(w).select { |entry| names.includes(entry[0]) };
+~mxFactoriesFor = { |available, requested, scope|
+  var names = requested.asSet;
+  var factories = available.select { |entry| names.includes(entry[0]) };
   var missing = names.reject { |name| factories.any { |entry| entry[0] == name } };
-  if(missing.notEmpty) { Error("SynthDefs de source inconnues : " ++ missing.asArray.join(", ")).throw };
+  if(missing.notEmpty) { Error("SynthDefs " ++ scope ++ " inconnues : " ++ missing.asArray.join(", ")).throw };
   factories
+};
+
+~mxSourceFactoriesFor = { |w, kinds|
+  ~mxFactoriesFor.(~mxSourceDefFactories.(w), kinds.collect { |kind| ~mxDefName.(kind, w) }, "de source")
 };
 
 // Vérifie côté serveur qu'un SynthDef est chargé : /s_new, /n_query et /n_free dans un seul bundle sans

@@ -1250,6 +1250,8 @@ test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à tradui
   assert.match(script, /mx_laneSpectrum_2/);
   assert.match(script, /~mxSourceFactoriesFor\.\(2, \["inputGain","mix"\]\)/);
   assert.doesNotMatch(script, /~mxBuildSourceDefs\./);
+  assert.match(script, /~mxOutputFactoriesFor\.\(false, \[\\mx_output_eq, \\mx_output_mix\]\)/);
+  assert.doesNotMatch(script, /~mxBuildOutputDefs\./);
   assert.equal(script.match(/~mxLaneFactories\.\([12]\)/g).length, 2);
   assert.doesNotMatch(script, /~mxLaneDefs\./);
   assert.match(script, /played\.\("mx_laneTap_2", natives\[\\mx_laneTap_2\]\)/);

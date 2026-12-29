@@ -1018,3 +1018,62 @@ existant des SynthDefs jouées est étendu au seul nouveau choix
 d'export : rouge sur l'appel global, vert avec les deux noms attendus.
 37 tests API de presets exécutés localement, tous réussis ; Prettier
 et ESLint ciblés verts. CI réelle requise avant fusion.
+
+[#356](https://github.com/timox/SCMixer/pull/356) fusionnée
+`938aaeb42697af245ffd7ee92cdd2857d0e19986`, HEAD
+`113bebc3b3c9be02e5df51316659569ce10766b8`, merge effectivement testé
+`16d5fbcfbde7940bf5941af78b841ca2833347eb`, comparaison dans les
+deux sens vide. CI 52513249142 et 52513249091 : neuf contrôles
+applicables verts (Qt ignoré par filtre), moteur 652 réussis/5 ignorés,
+transitions 0, lecteur FAUST Linux PCM/source/insert/pause/seek/loop/end/
+segmentation/rate/fichier long réussi après le long checkout de la
+dépendance Link. Revue propre HEAD exact, aucun fil. Artefact
+18141157449, manifeste et digest ZIP vérifiés par la CI.
+
+### DSP-03f — export : sélection des définitions de sortie (29 décembre 2026)
+
+Le même export construit toute la banque de sortie même lorsque
+le plan ne demande que les étages EQ et volume. Le filtrage commun
+de la liste de constructeurs, extrait du sélecteur de source de #355,
+refuse les noms absents avant toute matérialisation. Les trois
+constructeurs des compresseurs et les cinq étages fixes restent les
+expressions originales de `graph.scd` ; mêmes marqueurs dsp/formula,
+noms, contrôles et chemin de sérialisation. `~mxBuildOutputDefs`
+continue de matérialiser la banque complète pour ses consommateurs
+actuels (initialisation live et introspection). L'export spécifie
+uniquement les noms demandés, issus de `defs`. Le sélecteur ne
+registre ni ne met en cache les définitions ; aucune compilation
+alternative, aucune modification du moteur Faust ou du catalogue.
+Référence SuperCollider officiel 3.13 : `SynthDef.func`, `asBytes`,
+fonctions et dictionnaires existants. Le lecteur/limiteur déjà
+construits au chargement du script ne sont pas rendus paresseux dans
+ce lot ; l'initialisation du moteur reste inchangée.
+
+Pilote local avec les deux modèles réels de #356, trois passages
+alternés et comparaison à chaque passage :
+
+| Modèle | Définitions sélectionnées avant / après | Nouvelles constructions au point mesuré | Fichiers identiques | Médiane avant / après (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Référence | 9 / 2 | 7 / 2 | 22 | 148,316 / 96,982 |
+| Quatre largeurs | 9 / 2 | 7 / 2 | 55 | 161,007 / 149,329 |
+
+Dispersion importante sur runner partagé, aucune revendication de
+gain de CPU audio ou de temps réel. Le vrai script JS du candidat
+produit lui aussi les 77 fichiers identiques au résultat de #356.
+Troisième modèle réellement construit par `portableModel` : cinq
+étages fixes, les compresseurs Compander et CompanderD, limiteur
+explicitement inséré ; 34 fichiers (155 497 octets) identiques avant/
+après. Au total 111 fichiers de trois exports comparés, tous exacts.
+
+Sur sclang 3.13, comparaison de la banque complète et de chaque
+définition sélectionnée : 18/18 identités (neuf définitions stock),
+20/20 avec la classe sclang MixetteFaustRMS du dépôt chargée (dix
+définitions, sans exécution du plug-in scsynth). Deux refus par cas
+(nom inconnu et modèle non disponible). Le sélecteur source commun
+reproduit les 12 définitions demandées aux largeurs 1/2/6/16,
+refus et message du nom inconnu conservés. Le test existant de
+l'export des SynthDefs jouées est rouge sur l'appel global et vert
+sur les deux noms attendus ; 120/120 tests locaux API presets,
+parameters et variant-formula, y compris les compilations sclang
+réelles des formules, ESLint et Prettier ciblés verts. Pas de nouveau
+test redondant ni de nouveau DSP. CI et revue requises.
