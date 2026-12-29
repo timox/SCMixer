@@ -1,7 +1,6 @@
 // Spectre des couloirs à la demande : un nœud par point de mesure, en fin de couloir (avant ses envois) ou
 // juste après une étape. Le nœud lit le bus sans l'écrire : aucun effet sur le son.
 // Sans couloir demandé, aucun nœud ni message. Le moteur reconstruit l'ensemble après chaque mutation.
-~mxLaneSpectrumDefs = Set.new;
 ~mxLaneSpectrumSynths = Dictionary.new;
 ~mxLaneSpectrumTargets = Dictionary.new;
 ~mxLaneSpectrumLast = nil;
@@ -80,13 +79,13 @@
 
 ~mxLaneSpectrumEnsure = { |server, width, bands, rate|
   var name = ~mxDefName.(\laneSpectrum, width);
-  if(~mxLaneSpectrumDefs.includes(name).not) {
-    ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate, server.options.blockSize).add;
-    ~mxSync.(server);
-    if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
-      Error("Analyse de couloir non chargée : " ++ name).throw;
-    };
-    ~mxLaneSpectrumDefs.add(name);
+  var added = ~mxLoadDefs.([[name, { ~mxLaneSpectrumDef.(width, bands, rate, server.sampleRate, server.options.blockSize) }]]);
+  if(added.notEmpty) {
+    try {
+      if(~mxSynthDefLoaded.(server, name, ~mxSynthDefTimeout).not) {
+        Error("Analyse de couloir non chargée : " ++ name).throw;
+      };
+    } { |error| ~mxForgetDefs.(added); error.throw };
   };
   name
 };
