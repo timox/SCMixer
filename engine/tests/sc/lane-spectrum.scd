@@ -217,25 +217,32 @@ server.waitForBoot({
     // Le résultat doit parvenir au moteur sur le canal de placement, même sans commande API.
     {
       var confirm = ~mxSynthDefLoaded, port = ~mxRelayPort, slots = ~mxVstSlots, placement, event;
+      var failures = List.new, failureReceiver;
       ~mxVstSlots = Dictionary.new;
+      ~mxVstSlots["test-prepare"] = (direct:true, selector:route, bus:bus, width:2);
       ~mxVstSlots["test-pending"] = (direct:true, selector:route, bus:bus, width:3);
       ~mxRelayPort = NetAddr.langPort;
       placement = OSCFunc({ |msg| event = msg[1] }, '/mx/lane-spectrum-placement');
+      failureReceiver = OSCFunc({ |msg| if(msg[1].asString == "/n_free") { failures.add(msg) } }, '/fail', server.addr);
       protect {
-        reply = ~mxLaneSpectrumSet.([["active","source","src-1"],["pending","source","src-1","test-pending"]],bands,15);
-        check.(reply == "ok|pending", "point en attente : " ++ reply);
+        reply = ~mxLaneSpectrumSet.([["active","source","src-1"],["prepared","source","src-1","test-prepare"],
+          ["pending","source","src-1","test-pending"]],bands,15);
+        check.(reply == "ok|prepared,pending", "points en attente : " ++ reply);
         nodes = ~mxLaneSpectrumTargets.keys.asArray;
         check.(nodes.size == 1, "une sonde active attendue");
+        ~mxVstSlots["test-prepare"][\direct] = false;
         ~mxVstSlots["test-pending"][\direct] = false;
         ~mxSynthDefLoaded = { |s, defName, timeout|
           if(defName == ~mxDefName.(\laneSpectrum, 3)) { false } { confirm.(s, defName, timeout) };
         };
         ~mxLaneSpectrumRefresh.();
         waitFor.({ event.notNil });
-        check.(event.notNil and: { event.beginsWith("failed|") }, "cause du refus non relayée : " ++ event);
+        check.(event.notNil and: { event.asString.beginsWith("failed|") }, "cause du refus non relayée : " ++ event);
         query.value;
         check.(nodes.every { |id| tree.includes(id).not }, "sonde restante après le refus");
+        check.(failures.isEmpty, "libération d'un nœud non engagé : " ++ failures);
       } {
+        failureReceiver.free;
         placement.free;
         ~mxSynthDefLoaded = confirm;
         ~mxRelayPort = port;
