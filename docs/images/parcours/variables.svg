@@ -1,0 +1,98 @@
+<svg width="504pt" height="552pt"
+ viewBox="0.00 0.00 503.58 552.08" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(23.04 529.04)">
+<title>Exposer et réutiliser un réglage</title>
+<polygon fill="#101820" stroke="transparent" points="-23.04,23.04 -23.04,-529.04 480.54,-529.04 480.54,23.04 -23.04,23.04"/>
+<!-- eq&#45;&gt;exp -->
+<g id="edge1" class="edge">
+<title>eq&#45;&gt;exp</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M120.5,-447.96C120.5,-434.1 120.5,-417.21 120.5,-402.37"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="123.23,-402.17 120.5,-394.37 117.77,-402.17 123.23,-402.17"/>
+<text text-anchor="middle" x="125.5" y="-417.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- exp&#45;&gt;bank -->
+<g id="edge2" class="edge">
+<title>exp&#45;&gt;bank</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M120.5,-335.96C120.5,-322.1 120.5,-305.21 120.5,-290.37"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="123.23,-290.17 120.5,-282.37 117.77,-290.17 123.23,-290.17"/>
+<text text-anchor="middle" x="125.5" y="-305.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- bank&#45;&gt;other -->
+<g id="edge4" class="edge">
+<title>bank&#45;&gt;other</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M120.5,-223.96C120.5,-210.1 120.5,-193.21 120.5,-178.37"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="123.23,-178.17 120.5,-170.37 117.77,-178.17 123.23,-178.17"/>
+<text text-anchor="middle" x="174.5" y="-193.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> Même variable </text>
+</g>
+<!-- bank&#45;&gt;op -->
+<g id="edge3" class="edge">
+<title>bank&#45;&gt;op</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M191.66,-223.89C206.3,-217.66 221.52,-210.86 235.5,-204 253.96,-194.94 273.64,-184.12 291.12,-174.08"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="292.57,-176.4 297.96,-170.13 289.84,-171.67 292.57,-176.4"/>
+<text text-anchor="middle" x="270" y="-193.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> X </text>
+</g>
+<!-- vol&#45;&gt;op -->
+<g id="edge5" class="edge">
+<title>vol&#45;&gt;op</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M348.97,-223.96C348.21,-210.1 347.29,-193.21 346.48,-178.37"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="349.2,-178.01 346.05,-170.37 343.75,-178.31 349.2,-178.01"/>
+<text text-anchor="middle" x="403" y="-193.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Valeur de base </text>
+</g>
+<!-- op&#45;&gt;out -->
+<g id="edge6" class="edge">
+<title>op&#45;&gt;out</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M344.5,-111.96C344.5,-98.1 344.5,-81.21 344.5,-66.37"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="347.23,-66.17 344.5,-58.37 341.77,-66.17 347.23,-66.17"/>
+<text text-anchor="middle" x="349.5" y="-81.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- eq -->
+<g id="node1" class="node">
+<title>eq</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M229,-506C229,-506 12,-506 12,-506 6,-506 0,-500 0,-494 0,-494 0,-460 0,-460 0,-454 6,-448 12,-448 12,-448 229,-448 229,-448 235,-448 241,-454 241,-460 241,-460 241,-494 241,-494 241,-500 235,-506 229,-506"/>
+<text text-anchor="middle" x="120.5" y="-482.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Traitement 1 · Égaliseur</text>
+<text text-anchor="middle" x="120.5" y="-464.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Gain des graves = +3 dB</text>
+</g>
+<!-- exp -->
+<g id="node2" class="node">
+<title>exp</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M214.5,-394C214.5,-394 26.5,-394 26.5,-394 20.5,-394 14.5,-388 14.5,-382 14.5,-382 14.5,-348 14.5,-348 14.5,-342 20.5,-336 26.5,-336 26.5,-336 214.5,-336 214.5,-336 220.5,-336 226.5,-342 226.5,-348 226.5,-348 226.5,-382 226.5,-382 226.5,-388 220.5,-394 214.5,-394"/>
+<text text-anchor="middle" x="120.5" y="-370.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Exposer le réglage</text>
+<text text-anchor="middle" x="120.5" y="-352.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Nom = X · Unité = dB</text>
+</g>
+<!-- bank -->
+<g id="node3" class="node">
+<title>bank</title>
+<path fill="#282844" stroke="#a49aef" stroke-width="1.5" d="M203,-282C203,-282 38,-282 38,-282 32,-282 26,-276 26,-270 26,-270 26,-236 26,-236 26,-230 32,-224 38,-224 38,-224 203,-224 203,-224 209,-224 215,-230 215,-236 215,-236 215,-270 215,-270 215,-276 209,-282 203,-282"/>
+<text text-anchor="middle" x="120.5" y="-258.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Variables du circuit</text>
+<text text-anchor="middle" x="120.5" y="-240.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">X = +3 dB</text>
+</g>
+<!-- vol -->
+<g id="node4" class="node">
+<title>vol</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M444.5,-282C444.5,-282 256.5,-282 256.5,-282 250.5,-282 244.5,-276 244.5,-270 244.5,-270 244.5,-236 244.5,-236 244.5,-230 250.5,-224 256.5,-224 256.5,-224 444.5,-224 444.5,-224 450.5,-224 456.5,-230 456.5,-236 456.5,-236 456.5,-270 456.5,-270 456.5,-276 450.5,-282 444.5,-282"/>
+<text text-anchor="middle" x="350.5" y="-258.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Traitement 2 · Volume</text>
+<text text-anchor="middle" x="350.5" y="-240.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Base = −6 dB</text>
+</g>
+<!-- other -->
+<g id="node5" class="node">
+<title>other</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M223.5,-170C223.5,-170 17.5,-170 17.5,-170 11.5,-170 5.5,-164 5.5,-158 5.5,-158 5.5,-124 5.5,-124 5.5,-118 11.5,-112 17.5,-112 17.5,-112 223.5,-112 223.5,-112 229.5,-112 235.5,-118 235.5,-124 235.5,-124 235.5,-158 235.5,-158 235.5,-164 229.5,-170 223.5,-170"/>
+<text text-anchor="middle" x="120.5" y="-146.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Autre traitement</text>
+<text text-anchor="middle" x="120.5" y="-128.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Choisir X comme source</text>
+</g>
+<!-- op -->
+<g id="node6" class="node">
+<title>op</title>
+<path fill="#282844" stroke="#a49aef" stroke-width="1.5" d="M405.5,-170C405.5,-170 283.5,-170 283.5,-170 277.5,-170 271.5,-164 271.5,-158 271.5,-158 271.5,-124 271.5,-124 271.5,-118 277.5,-112 283.5,-112 283.5,-112 405.5,-112 405.5,-112 411.5,-112 417.5,-118 417.5,-124 417.5,-124 417.5,-158 417.5,-158 417.5,-164 411.5,-170 405.5,-170"/>
+<text text-anchor="middle" x="344.5" y="-146.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Calcul interne</text>
+<text text-anchor="middle" x="344.5" y="-128.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Base − X</text>
+</g>
+<!-- out -->
+<g id="node7" class="node">
+<title>out</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M429.5,-58C429.5,-58 259.5,-58 259.5,-58 253.5,-58 247.5,-52 247.5,-46 247.5,-46 247.5,-12 247.5,-12 247.5,-6 253.5,0 259.5,0 259.5,0 429.5,0 429.5,0 435.5,0 441.5,-6 441.5,-12 441.5,-12 441.5,-46 441.5,-46 441.5,-52 435.5,-58 429.5,-58"/>
+<text text-anchor="middle" x="344.5" y="-34.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Volume appliqué</text>
+<text text-anchor="middle" x="344.5" y="-16.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">−6 − (+3) = −9 dB</text>
+</g>
+</g>
+</svg>

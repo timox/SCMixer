@@ -24,7 +24,21 @@ Exemple de carte avec deux branches parallèles. Une chaîne simple peut relier 
 
 Les traits pleins transportent le son. Les pointillés violets pilotent des réglages. Sélectionne un transit ou une branche pour ouvrir la bibliothèque. Les liaisons entre réglages exposés concernent le VST3.
 
-## 04 · Écouter le VST3 dans SCMixer
+## 04 · Exposer et réutiliser un réglage
+
+Fonctionnement proposé dans la carte du circuit. Chaque traitement peut exposer plusieurs réglages. Chaque variable possède un nom unique et une unité.
+
+![Exposer et réutiliser un réglage](images/parcours/variables.svg)
+
+Le calcul se configure dans l’inspecteur du traitement cible. Il s’exécute dans le circuit, en dehors du Studio graphique. Un changement de X recalcule chaque cible depuis sa propre base.
+
+### Opérations proposées pour la cible
+
+La carte propose de remplacer la base par X, d’ajouter ou de soustraire X, de pondérer X par un coefficient, de diviser X par une constante non nulle ou de prendre le minimum ou le maximum des deux valeurs. Les calculs directs utilisent des unités compatibles. Le résultat respecte la plage du réglage cible. Pour une base de −6 dB, soustraire X donne −9 dB lorsque X vaut +3 dB et −3 dB lorsque X vaut −3 dB.
+
+Cette proposition étend les [liaisons existantes](vst3/liaisons.md), qui utilisent une variation proportionnelle à la position du réglage source.
+
+## 05 · Écouter le VST3 dans SCMixer
 
 Sous la carte, choisis une source principale. Le second lecteur permet de tester un sidechain sans ouvrir un logiciel hôte.
 
@@ -32,7 +46,7 @@ Sous la carte, choisis une source principale. Le second lecteur permet de tester
 
 Le signal auxiliaire commande le traitement. Quitter la carte arrête l’écoute et efface les sélections. L’écoute demande la chaîne Faust locale et une nouvelle compilation après modification.
 
-## 05 · Utiliser le circuit livré
+## 06 · Utiliser le circuit livré
 
 La cible choisie à la création détermine comment le son entre et sort. Les lecteurs de test restent dans l’éditeur.
 
@@ -40,7 +54,7 @@ La cible choisie à la création détermine comment le son entre et sort. Les le
 
 Le logiciel hôte fournit le signal principal et la clé externe du VST3. Le Standalone utilise le routage configuré à la création et dans la carte.
 
-## 06 · Fermer ou quitter
+## 07 · Fermer ou quitter
 
 Fermer le circuit et quitter SCMixer présentent le même choix. En cours de conception, Ctrl+S enregistre sans fermer.
 
