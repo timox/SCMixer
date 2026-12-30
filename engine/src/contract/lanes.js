@@ -143,6 +143,7 @@ export function processingLaneStepSchema(variantSnapshot) {
   });
 }
 
+export const defaultWetPct = 100;
 export const wetPct = z.number().min(0).max(100);
 export const sumStep = z.strictObject({ ...base, type: z.literal('sum'), splitterId: id });
 

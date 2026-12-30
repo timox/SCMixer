@@ -39831,7 +39831,21 @@
     },
     "mx_laneSum_{width}": {
       "label": "mx_laneSum_{width}",
-      "fields": [],
+      "fields": [
+        {
+          "key": "wetPct",
+          "type": "number",
+          "default": 100,
+          "label": "Wet/Dry",
+          "description": "Part du signal traité en amplitude. Le complément provient du point Dry en amont.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "step": 1
+        }
+      ],
       "implementation": {
         "name": "mx_laneSum_{width}",
         "synthDef": "mx_laneSum_{width}",

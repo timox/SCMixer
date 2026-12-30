@@ -253,19 +253,20 @@ Column {
     RowLayout {
         width: parent.width
         visible: inspector.step?.wetPct !== undefined
-        Label { text: qsTr("Dry %1 %").arg(100 - wet.value); color: Theme.textSecondary }
+        Label { text: qsTr("Dry %1 %").arg(wet.to - wet.value); color: Theme.textSecondary }
         Styled.Slider {
             id: wet
             objectName: "lane-wet-dry"
             Layout.fillWidth: true
             Accessible.name: qsTr("Signal traité (%)")
-            enabled: (inspector.controller.editable || pressed) && !inspector.step?.bypass
-            from: 0
-            to: 100
-            stepSize: 1
+            readonly property var field: inspector.controller.parameters?.internalSynthDefs?.["mx_laneSum_{width}"]?.fields?.find(f => f.key === "wetPct")
+            enabled: !!field && (inspector.controller.editable || pressed) && !inspector.step?.bypass
+            from: field?.min ?? 0
+            to: field?.max ?? from
+            stepSize: field?.step ?? 0
             Binding on value {
                 when: !wet.pressed && !inspector.controller.pending
-                value: inspector.step?.wetPct ?? 100
+                value: inspector.step?.wetPct ?? wet.field?.default ?? wet.from
                 restoreMode: Binding.RestoreNone
             }
             onMoved: inspector.controller.edit(inspector.row, inspector.step, {settings: {wetPct: value}}, false)

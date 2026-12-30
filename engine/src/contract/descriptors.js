@@ -7,6 +7,8 @@ import {
   HOST_EQUALIZER,
   HOST_SIDECHAIN,
   BeatCue,
+  wetPct,
+  defaultWetPct,
   BeatBpm,
   LaneTone,
   defaultLaneTone,
@@ -868,6 +870,17 @@ CATALOG.internalSynthDefs.mx_beatClick.fields = [
   describe(BeatCue.shape.level, ['Niveau', 'dB', 'Niveau du clic sur Cue.'], -24, 'level'),
   describe(BeatCue.shape.accent, ['Accent', 'dB', 'Ajout au premier temps, sans dépasser 0 dB.'], 0, 'accent'),
   describe(BeatCue.shape.meter, ['Mesure', undefined, 'Nombre de temps entre accents.'], 4, 'meter'),
+];
+CATALOG.internalSynthDefs['mx_laneSum_{width}'].fields = [
+  {
+    ...describe(
+      wetPct,
+      ['Wet/Dry', '%', 'Part du signal traité en amplitude. Le complément provient du point Dry en amont.'],
+      defaultWetPct,
+      'wetPct',
+    ),
+    step: 1,
+  },
 ];
 CATALOG.internalSynthDefs['mx_laneTap_{width}'].fields = [
   describe(

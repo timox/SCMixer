@@ -892,6 +892,8 @@ Rectangle {
                 view.select(view.rowOf("music"),step)
                 tryVerify(() => !!child(view,"lane-wet-dry")?.visible)
                 const wet = child(view,"lane-wet-dry")
+                verify(wet.enabled)
+                compare(wet.to,100)
                 compare(wet.value,25)
                 wet.value = 75
                 wet.moved()

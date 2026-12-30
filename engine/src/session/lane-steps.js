@@ -9,6 +9,7 @@ import {
   defaultLaneRecord,
   LANE_LIMITS,
   wetPct,
+  defaultWetPct,
   laneDepth,
   laneRange,
 } from '../contract/lanes.js';
@@ -138,7 +139,7 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     if (request.mode === 'wetDry') {
       if (!request.after || request.after === request.pointB)
         fail('VALIDATION', 'Choisir le signal direct avant le traitement.');
-      step.wetPct = 100;
+      step.wetPct = defaultWetPct;
     }
     chain.steps.splice(position, 0, step);
     return step;
