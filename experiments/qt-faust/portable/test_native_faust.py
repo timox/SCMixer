@@ -212,8 +212,9 @@ console.log(JSON.stringify(portableGraph(CircuitContent.parse(model))));
 #include <cassert>
 int main() {
     graph::Values v;
-    int a = graph::Values::find(1, "Frequency");
-    int b = graph::Values::find(0, "Boost");
+    static_assert(graph::opCount == 3 && graph::ops[0].kind == graph::Sidechain);
+    int a = graph::Values::find(2, "Frequency");
+    int b = graph::Values::find(1, "Boost");
     assert(a >= 0 && b >= 0);
     v.at(b) = 8;
     v.at(a) = 20;  assert(v[b] == 8);
@@ -701,7 +702,8 @@ console.log(JSON.stringify({graph,legacy:legacy.defs}));
 #include <cmath>
 
 int main() {
-    static_assert(graph::inputCount==4 && graph::outputCount==2 && graph::opCount==1);
+    static_assert(graph::inputCount==4 && graph::outputCount==2 && graph::opCount==2);
+    static_assert(graph::ops[0].kind==graph::Sidechain && graph::ops[1].kind==graph::Dsp);
     for (int sr : {44100,48000,96000}) {
         graph::Values values, divided;
         graph::Executor full(values,sr), parts(divided,sr);
@@ -711,7 +713,7 @@ int main() {
         mono->init(sr); absent->init(sr);
         mono->buildUserInterface(&ui); absent->buildUserInterface(&silent);
         for(auto name=defControls[0];**name;++name) {
-            const int index=graph::Values::find(0,*name);
+            const int index=graph::Values::find(1,*name);
             if(index<0 || !ui.getParamZone(*name) || !silent.getParamZone(*name)) return 2;
             *ui.getParamZone(*name)=*silent.getParamZone(*name)=values[index];
         }
@@ -720,7 +722,7 @@ int main() {
             // Absent, left only, right only, opposed polarity, depth zero, absent again.
             if(phase>=4) {
                 for(auto setting : {std::pair{"modDepth_mix",-40.f}, {"modDepth_punch",10.f}}) {
-                    const int index=graph::Values::find(0,setting.first);
+                    const int index=graph::Values::find(1,setting.first);
                     values.at(index)=divided.at(index)=*ui.getParamZone(setting.first)=*silent.getParamZone(setting.first)=phase==4?0:setting.second;
                 }
             }
