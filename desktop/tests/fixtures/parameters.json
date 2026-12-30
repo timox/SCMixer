@@ -39831,28 +39831,44 @@
     },
     "mx_laneSum_{width}": {
       "label": "mx_laneSum_{width}",
-      "fields": [],
+      "fields": [
+        {
+          "key": "wetPct",
+          "type": "number",
+          "default": 100,
+          "label": "Wet/Dry",
+          "description": "Part du signal traité en amplitude. Le complément provient du point Dry en amont.",
+          "group": "main",
+          "scale": "linear",
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "step": 1
+        }
+      ],
       "implementation": {
         "name": "mx_laneSum_{width}",
         "synthDef": "mx_laneSum_{width}",
         "functions": [
           {
-            "name": "Gains de solo et de niveau",
+            "name": "Gains des branches ou dosage Wet/Dry",
             "parameters": [
               {
                 "name": "leftGain",
                 "access": "derived",
-                "impact": "Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.",
+                "impact": "Signal traité × wetPct/100 en Wet/Dry, gain 1 si contourné. Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.",
                 "controls": [
-                  "levelDb"
+                  "levelDb",
+                  "wetPct"
                 ]
               },
               {
                 "name": "rightGain",
                 "access": "derived",
-                "impact": "Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.",
+                "impact": "Signal direct × (1 − wetPct/100) en Wet/Dry, gain 0 si contourné. Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.",
                 "controls": [
-                  "levelDb"
+                  "levelDb",
+                  "wetPct"
                 ]
               }
             ]
@@ -39896,12 +39912,12 @@
           }
         ],
         "source": "sc/lane-splitters.scd",
-        "code": "SynthDef(~mxDefName.(\\laneSum,width), { |bus,left,right,leftGain=1,rightGain=1|\n      ReplaceOut.ar(bus,(In.ar(left,width)*leftGain) + (In.ar(right,width)*rightGain))\n    }),",
+        "code": "SynthDef(~mxDefName.(\\laneSum,width), { |bus,left,right,leftGain=1,rightGain=1|\n      ReplaceOut.ar(bus,(In.ar(left,width)*leftGain) + (In.ar(right,width)*rightGain))\n    })",
         "sourceRanges": [
           {
             "file": "sc/lane-splitters.scd",
-            "from": 21,
-            "to": 23
+            "from": 26,
+            "to": 28
           }
         ],
         "calls": [

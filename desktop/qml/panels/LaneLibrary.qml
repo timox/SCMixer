@@ -334,6 +334,7 @@ ColumnLayout {
             // Remplacement : seuls un traitement ou un effet VST3 remplacent une étape (pas de répartiteur, de
             // sélecteur ni de somme), et seulement à la place de l'étape visée.
             readonly property bool replaceable: ["processing", "vst3", "effect"].includes(offer.type) && library.targetAfter(offer) !== undefined
+            readonly property bool wetDry: offer.mode === "wetDry"
             readonly property bool selector: offer.type === "selector"
             readonly property string reason: {
                 if (offer.header) return "";
@@ -343,7 +344,7 @@ ColumnLayout {
                 if (!offer.after?.length || (library.targeted && after === undefined)) return qsTr("Indisponible à cet endroit");
                 if (selector && !(library.targeted ? [after] : offer.after).some(id =>
                         library.references(library.row?.owner, offer, id).length))
-                    return qsTr("Placez A/B après un traitement pour le comparer à son entrée.");
+                    return wetDry ? qsTr("Placez Wet/Dry après un traitement.") : qsTr("Placez A/B après un traitement pour le comparer à son entrée.");
                 if ((!offer.tool || offer.type === "fixed") && !library.controller.adjustable) return qsTr("Modification indisponible");
                 return "";
             }
@@ -523,30 +524,30 @@ ColumnLayout {
                         Layout.preferredWidth: Theme.laneCardWidth * 2
                         wrapMode: Text.Wrap
                         color: Theme.textPrimary
-                        text: qsTr("A reçoit le son au point choisi. Pour B, choisissez un point en amont. Pour comparer un effet, placez A après l’effet et B juste avant. Le sélecteur démarre sur A.")
+                        text: entry.wetDry ? qsTr("Placez Wet après le dernier effet et Dry juste avant le premier. Le dosage démarre à 100 % Wet.") : qsTr("A reçoit le son au point choisi. Pour B, choisissez un point en amont. Pour comparer un effet, placez A après l’effet et B juste avant. Le sélecteur démarre sur A.")
                     }
                     Label {
                         visible: entry.selector
                         color: Theme.accent
-                        text: qsTr("A · signal à écouter")
+                        text: entry.wetDry ? qsTr("Wet · après les effets") : qsTr("A · signal à écouter")
                     }
                     Styled.ComboBox {
                         id: anchor
                         Layout.fillWidth: true
                         enabled: entry.lockedAfter === undefined && entry.positions.length > 1
-                        Accessible.name: entry.selector ? qsTr("Point A") : qsTr("Position dans le couloir")
+                        Accessible.name: entry.selector ? entry.wetDry ? qsTr("Wet") : qsTr("Point A") : qsTr("Position dans le couloir")
                         model: entry.positions.map(id => library.location(entry.targetRow, id))
                     }
                     Label {
                         visible: entry.selector
                         color: Theme.accent
-                        text: qsTr("B · référence en amont")
+                        text: entry.wetDry ? qsTr("Dry · avant les effets") : qsTr("B · référence en amont")
                     }
                     Styled.ComboBox {
                         id: point
                         Layout.fillWidth: true
                         visible: entry.selector
-                        Accessible.name: qsTr("Point B")
+                        Accessible.name: entry.wetDry ? qsTr("Dry") : qsTr("Point B")
                         readonly property var points: entry.selector ? library.references(entry.targetRow?.owner, entry.targetOffer, entry.positions[anchor.currentIndex]) : []
                         model: points.map(id => library.location(entry.targetRow, id))
                         onModelChanged: currentIndex = points.length - 1

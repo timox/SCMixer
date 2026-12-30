@@ -8,6 +8,8 @@ import {
   defaultLaneFile,
   defaultLaneRecord,
   LANE_LIMITS,
+  wetPct,
+  defaultWetPct,
   laneDepth,
   laneRange,
 } from '../contract/lanes.js';
@@ -77,7 +79,10 @@ export function library(lanes, lane) {
       ];
     }),
   );
-  entries.push({ type: 'selector', label: 'Sélecteur A/B', after, pointsAfter });
+  entries.push(
+    { type: 'selector', label: 'Sélecteur A/B', after, pointsAfter },
+    { type: 'selector', mode: 'wetDry', label: 'Wet/Dry', after, pointsAfter },
+  );
   if (depth < LANE_LIMITS.maxDepth)
     entries.unshift(
       { type: 'splitter', label: 'Répartiteur de bandes', after },
@@ -131,6 +136,11 @@ export function addLaneStep(session, lane, request, nyquist, effect, variant) {
     if (!entry.pointsAfter[request.after ?? ''].includes(request.pointB))
       fail('VALIDATION', 'Choisir un point B antérieur au même niveau.');
     const step = { id: id('step'), type: 'selector', pointB: request.pointB, selectedB: false, bypass: false };
+    if (request.mode === 'wetDry') {
+      if (!request.after || request.after === request.pointB)
+        fail('VALIDATION', 'Choisir le signal direct avant le traitement.');
+      step.wetPct = defaultWetPct;
+    }
     chain.steps.splice(position, 0, step);
     return step;
   }
@@ -347,6 +357,11 @@ export function editCustomStep(step, edit) {
   }
   if (edit.settings) {
     if (step.type === 'selector') {
+      if (step.wetPct !== undefined) {
+        if (Object.keys(edit.settings).length !== 1) fail('VALIDATION', 'Seul le dosage Wet/Dry est modifiable.');
+        step.wetPct = parse(wetPct, edit.settings.wetPct, 'Wet/Dry');
+        return;
+      }
       if (Object.keys(edit.settings).length !== 1 || typeof edit.settings.selectedB !== 'boolean')
         fail('VALIDATION', 'Choisir A ou B avec selectedB.');
       step.selectedB = edit.settings.selectedB;

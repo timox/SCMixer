@@ -122,6 +122,8 @@
       if(node.notNil) { anchor = node.nodeID };
     } {
       var slot = ~mxVstSlots[block];
+      var node = ((source[\laneProgram] ? ()) [\anchors] ? ()) [block];
+      if(node.notNil) { anchor = node.nodeID };
       if(slot.notNil and: { slot[\source] === source } and: { slot[\direct] != true }) {
         var fx = slot[\fx].nodeID, selector = slot[\selector].nodeID;
         if(anchor.isNil) { Error("Destination VST3 absente").throw };

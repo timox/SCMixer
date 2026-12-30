@@ -725,16 +725,16 @@ export const INTERNAL_SYNTH_DEFS = {
   ],
   'mx_laneSum_{width}': [
     fn(
-      'Gains de solo et de niveau',
+      'Gains des branches ou dosage Wet/Dry',
       derived(
         'leftGain',
-        ['levelDb'],
-        'Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.',
+        ['levelDb', 'wetPct'],
+        'Signal traité × wetPct/100 en Wet/Dry, gain 1 si contourné. Gain linéaire de la première bande : 10^(levelDb/20), 0 si elle est muette ou exclue du solo ; 1 pour une somme intermédiaire.',
       ),
       derived(
         'rightGain',
-        ['levelDb'],
-        'Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.',
+        ['levelDb', 'wetPct'],
+        'Signal direct × (1 − wetPct/100) en Wet/Dry, gain 0 si contourné. Gain linéaire de la bande ajoutée : 10^(levelDb/20), 0 si elle est muette ou exclue du solo. Réglé en place, sans reconstruire le couloir.',
       ),
     ),
     fn(

@@ -6,7 +6,7 @@ import { VIZ_FRAMES, VIZ_RATE_HZ } from '../contract/viz.js';
 import { LANE_SPECTRUM_BANDS_HZ, LANE_SPECTRUM_RATE_HZ } from '../contract/analyzer.js';
 import { inputChannels, inputGroups, sameInputRouting } from '../session/source-inputs.js';
 import { SOURCE_GRAPH_ORDER } from '../contract/chains.js';
-import { planDiff, sourceFixedOrder, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
+import { vstSteps, planDiff, sourceFixedOrder, sourceFixedPlan, outputFixedPlan } from './lane-plan.js';
 import { parseSpectrumPoint, rootLane } from '../contract/lanes.js';
 
 function laneSends(session, lane) {
@@ -659,10 +659,12 @@ export function laneVstOrderCode(session, previous) {
     const old = previous?.lanes?.find((l) => l.id === lane.id);
     const order = (l) => l?.steps.map((s) => s.id);
     if (old && isDeepStrictEqual(order(old), order(lane))) continue;
-    const blocks = lane.steps.flatMap((s) =>
+    const blocks = vstSteps(lane.steps).flatMap((s) =>
       s.type === 'processing' && !s.custom
         ? [oneOf(SOURCE_GRAPH_ORDER, s.stage)]
-        : s.type === 'vst3'
+        : ['vst3', 'selector', 'tap'].includes(s.type) ||
+            (s.custom && !s.bypass) ||
+            (s.type === 'splitter' && !s.bypass)
           ? [JSON.stringify(s.id)]
           : [],
     );

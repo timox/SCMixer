@@ -1,6 +1,17 @@
 import { isDeepStrictEqual } from 'node:util';
 import { EQ_EXTRA_BANDS } from '../contract/schemas.js';
 
+// Les VST sont ouverts après le programme du couloir. Un VST choisi comme point Dry
+// doit précéder le prélèvement, même si le traitement suivant est lui aussi un VST.
+export const dryTapId = (step) => step.id + '#dry';
+export function vstSteps(steps) {
+  const taps = new Map();
+  for (const step of steps) {
+    if (step.wetPct !== undefined && !taps.has(step.pointB)) taps.set(step.pointB, { type: 'tap', id: dryTapId(step) });
+  }
+  return steps.flatMap((s) => (s.type === 'vst3' && taps.has(s.id) ? [s, taps.get(s.id)] : [s]));
+}
+
 /*
  * Plan des nœuds fixes d'un couloir : liste ordonnée des nœuds scsynth qu'il doit contenir,
  * calculée sans état à partir des couloirs. `planDiff` compare deux plans et produit les opérations

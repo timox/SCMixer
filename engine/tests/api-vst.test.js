@@ -455,3 +455,37 @@ for (const width of [4, 8, 66]) {
     assert.equal((await patch(3, folded.body.lane.revision)).status, 400);
   });
 }
+
+test('Wet/Dry entre deux inserts VST3 : le premier précède le prélèvement, le second précède la somme', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scmixer-wet-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'Effect.vst3');
+  await fs.writeFile(file, '');
+  const h = await startHarness({
+    engineOptions: { vstDirectory: dir, vstProbe, vstExtensionResolver: () => dir },
+    lang: { reply: vstReply },
+  });
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 2 });
+  let lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.sourceId === 'src-1');
+  async function add(after, data) {
+    const reply = await h.call('POST', '/api/lanes/' + lane.id + '/steps', { after, revision: lane.revision, ...data });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body.error));
+    lane = reply.body.lane;
+    return lane.steps[lane.steps.findIndex((s) => s.id === after) + 1].id;
+  }
+  const vst = { type: 'vst3', pluginPath: file };
+  const first = await add(lane.steps[0].id, vst);
+  const second = await add(first, vst);
+  const mix = await add(second, { type: 'selector', mode: 'wetDry', pointB: first });
+  await h.engine.restart();
+  const commands = h.langs.at(-1).commands();
+  for (const [id, anchor] of [
+    [first, mix + '#dry'],
+    [second, mix],
+  ]) {
+    const open = commands.find((c) => c.includes('~mxVstOpen.') && c.includes(id));
+    assert.ok(open?.includes(JSON.stringify(anchor)), open);
+  }
+  assert.ok(commands.some((c) => c.includes('~mxLaneInstall') && c.includes(mix + '#dry')));
+});

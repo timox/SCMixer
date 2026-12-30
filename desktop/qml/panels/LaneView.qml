@@ -1337,6 +1337,7 @@ ColumnLayout {
             resources.editLaneStep(row.lane.id, step.id, {pairRouting}, row.lane.revision, view, done), "structural", false)
     }
     function title(lane, step) {
+        if (step.wetPct !== undefined) return qsTr("Wet/Dry")
         if (step.mode === "pairs") return qsTr("Séparateur de voies")
         return stepDescriptor(lane, step)?.label || step.plugin?.name || (step.stage === "bandCompressor" ? qsTr("Compresseur multibande") : "") || ({
                 processing: qsTr("Traitement"),
