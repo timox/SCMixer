@@ -122,6 +122,7 @@ const CLICK_PATHS = [
   ...leaves(BeatCue).map((p) => 'internalSynthDefs:mx_beatClick.' + p),
   'internalSynthDefs:mx_laneBeat_{width}.lowHz',
 ];
+const WET_DRY_PATHS = ['internalSynthDefs:mx_laneSum_{width}.wetPct'];
 const PAIR_PATHS = ['mode', 'gain'].map((p) => 'internalSynthDefs:mx_laneTap_{width}.' + p);
 const TONE_PATHS = leaves(LaneTone).map((p) => 'internalSynthDefs:mx_laneTone_{width}.' + p);
 const FILE_PATHS = leaves(LaneFile).map((p) => 'internalSynthDefs:mx_laneFile_{width}.' + p);
@@ -148,6 +149,7 @@ test('chaque champ du contrat a un descripteur, et aucun descripteur ne désigne
       ...CLIP_PATHS,
       ...TONE_PATHS,
       ...PAIR_PATHS,
+      ...WET_DRY_PATHS,
       ...CLICK_PATHS,
       ...FILE_PATHS,
       ...RECORD_PATHS,
@@ -262,6 +264,8 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
   t.after(() => h.close());
   let r = await h.call('GET', '/api/parameters');
   assert.equal(r.status, 200);
+  const { min, max, step, default: wet, unit } = flatten(r.body).get(WET_DRY_PATHS[0]);
+  assert.deepEqual([min, max, step, wet, unit], [0, 100, 1, 100, '%']);
   assert.equal(Object.keys(r.body.source).length, 9);
   assert.ok(r.body.source.bandCompressor.crossover.fields.length > 0);
   assert.deepEqual(r.body.output.compressor.fields.find((f) => f.key === 'model').options, ['Compander']);
@@ -284,6 +288,7 @@ test('GET /api/parameters : options selon les modèles chargés', async (t) => {
       CLIP_PATHS.length +
       TONE_PATHS.length +
       PAIR_PATHS.length +
+      WET_DRY_PATHS.length +
       CLICK_PATHS.length +
       FILE_PATHS.length +
       RECORD_PATHS.length,
