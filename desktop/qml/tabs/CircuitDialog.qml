@@ -60,6 +60,7 @@ Styled.Dialog {
     required property var physicalOutputs
     property bool probing: false
     property bool connected: false
+    signal audioSettingsRequested()
     signal circuitRequested(string id, string target, string name, string savedId)
     property string savedId: ""
     property string page: "home"
@@ -404,9 +405,18 @@ Styled.Dialog {
         }
     }
     footer: Styled.DialogButtonBox {
-        visible: circuitDialog.page !== "home"
+        ActionButton {
+            objectName: "home-audio-settings"
+            visible: circuitDialog.page === "home"
+            text: qsTr("Configuration audio")
+            onClicked: {
+                circuitDialog.close()
+                circuitDialog.audioSettingsRequested()
+            }
+        }
         ActionButton {
             objectName: "circuit-back"
+            visible: circuitDialog.page !== "home"
             text: qsTr("Retour")
             enabled: !circuitDialog.request
             onClicked: circuitDialog.page = circuitDialog.page === "form" ? "target" : "home"

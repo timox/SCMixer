@@ -45,7 +45,7 @@ Rectangle {
 
     onWorkspaceErrorChanged: if (workspaceError) notifications?.reportError(workspaceError)
 
-    implicitHeight: Theme.toolbarHeight + (alerts.visible ? alerts.implicitHeight + Theme.space1 : 0)
+    implicitHeight: toolbar.height + (alerts.visible ? alerts.implicitHeight + Theme.space1 : 0)
                     + (recovery.visible ? recovery.implicitHeight + Theme.space2 : 0)
     RowLayout {
         id: recovery
@@ -54,7 +54,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.space3
-        y: Theme.toolbarHeight + Theme.space1
+        y: toolbar.height + Theme.space1
         Text {
             Layout.fillWidth: true
             color: Theme.textPrimary
@@ -84,7 +84,7 @@ Rectangle {
         }
     }
     color: Theme.bgPanel
-    Rectangle { y: Theme.toolbarHeight - 1; width: parent.width; height: 1; color: Theme.borderHairline }
+    Rectangle { y: toolbar.height - 1; width: parent.width; height: 1; color: Theme.borderHairline }
     InsertFailureBanner {
         id: alerts
         anchors.left: parent.left
@@ -95,22 +95,26 @@ Rectangle {
         onInspect: (sourceId, instanceId) => bar.inspectInsert(sourceId, instanceId)
     }
 
-    RowLayout {
+    GridLayout {
+        id: toolbar
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: Theme.toolbarHeight
-        anchors.leftMargin: Theme.space4
-        anchors.rightMargin: Theme.space4
-        spacing: Theme.space2
+        anchors.leftMargin: Theme.space3
+        anchors.rightMargin: Theme.space3
+        readonly property bool narrow: width < 560
+        columns: width < actions.implicitWidth + 440 ? 1 : 2
+        columnSpacing: Theme.space2
+        rowSpacing: Theme.space2
+        height: Math.max(Theme.toolbarHeight, implicitHeight + Theme.space2)
 
-        // Marque et navigation cèdent la place : les commandes de droite gardent leur largeur naturelle.
         RowLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             clip: true
             spacing: Theme.space2
             Rectangle {
+                visible: !toolbar.narrow
                 implicitWidth: 22; implicitHeight: 22
                 radius: Theme.radiusSmall
                 color: Theme.accentFaint
@@ -118,6 +122,7 @@ Rectangle {
                 Text { anchors.centerIn: parent; text: "SC"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoSmall }
             }
             Text {
+                visible: !toolbar.narrow
                 Layout.rightMargin: Theme.space2
                 text: qsTr("SCMixer"); color: Theme.textStrong
                 font.weight: Font.DemiBold; font.family: Theme.fontSans; font.pixelSize: Theme.fontTitle
@@ -129,51 +134,60 @@ Rectangle {
                 spacing: Theme.space2
             }
         }
-        ActionButton {
-            objectName: "bar-primary-action"
-            visible: !!bar.primaryText
-            variant: "primary"
-            size: "standard"
-            text: "+ " + bar.primaryText
-            Accessible.name: bar.primaryText
-            enabled: bar.primaryEnabled
-            onClicked: bar.primaryTriggered()
-        }
-        RecordStatus {
-            recording: bar.store?.recording || ({})
-            connected: bar.connected
-            buttonName: "bar-recording-stop"
-        }
-        ActionButton {
-            objectName: "bar-panic"
-            label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
-            implicitHeight: Theme.controlHeight; implicitWidth: Math.max(70, implicitContentWidth + 16)
-            contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-            background: Rectangle { radius: Theme.radiusControl; color: Theme.muteFaint; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
-            Styled.ToolTip.visible: hovered || visualFocus
-            Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")
-            enabled: bar.connected && bar.running
-            onClicked: GlobalActions.panic()
-        }
-        ConfirmButton {
-            objectName: "bar-reset-all"
-            implicitHeight: Theme.controlHeight
-            text: qsTr("Réinitialiser le mixage")
-            confirmText: qsTr("Confirmer : tous les traitements et volumes")
-            enabled: bar.connected && bar.running
-            onConfirmed: bar.lifecycle("resetProcessing")
-        }
-        ActionButton {
-            id: settingsButton
-            objectName: "bar-settings"
-            visible: !!bar.settingsMenu
-            size: "standard"
-            implicitWidth: Theme.controlHeight
-            text: "⚙"
-            Accessible.name: qsTr("Réglages de l’affichage")
-            Styled.ToolTip.visible: hovered || visualFocus
-            Styled.ToolTip.text: Accessible.name
-            onClicked: bar.settingsMenu.popup(settingsButton, 0, settingsButton.height)
+        GridLayout {
+            id: actions
+            columns: toolbar.narrow ? 2 : 5
+            columnSpacing: Theme.space2
+            rowSpacing: Theme.space1
+            Layout.alignment: Qt.AlignRight
+            ActionButton {
+                objectName: "bar-primary-action"
+                visible: !!bar.primaryText
+                variant: "primary"
+                size: "standard"
+                text: "+ " + bar.primaryText
+                Accessible.name: bar.primaryText
+                enabled: bar.primaryEnabled
+                onClicked: bar.primaryTriggered()
+            }
+            RecordStatus {
+                detailed: toolbar.narrow
+                stopLabel: qsTr("Arrêter")
+                recording: bar.store?.recording || ({})
+                connected: bar.connected
+                buttonName: "bar-recording-stop"
+            }
+            ActionButton {
+                objectName: "bar-panic"
+                label: bar.engine.panic ? qsTr("Rétablir le son") : qsTr("PANIC")
+                implicitHeight: Theme.controlHeight; implicitWidth: Math.max(70, implicitContentWidth + 16)
+                contentItem: Text { text: parent.text; color: Theme.stateDangerText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { radius: Theme.radiusControl; color: Theme.muteFaint; border.width: 2; border.color: parent.visualFocus ? Theme.focusRing : Theme.mute }
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: qsTr("Panic · Ctrl+Échap")
+                enabled: bar.connected && bar.running
+                onClicked: GlobalActions.panic()
+            }
+            ConfirmButton {
+                objectName: "bar-reset-all"
+                implicitHeight: Theme.controlHeight
+                text: qsTr("Réinitialiser le mixage")
+                confirmText: toolbar.narrow ? qsTr("Tout réinitialiser ?") : qsTr("Confirmer : tous les traitements et volumes")
+                enabled: bar.connected && bar.running
+                onConfirmed: bar.lifecycle("resetProcessing")
+            }
+            ActionButton {
+                id: settingsButton
+                objectName: "bar-settings"
+                visible: !!bar.settingsMenu
+                size: "standard"
+                implicitWidth: Theme.controlHeight
+                text: "⚙"
+                Accessible.name: qsTr("Réglages de l’affichage")
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: Accessible.name
+                onClicked: bar.settingsMenu.popup(settingsButton, 0, settingsButton.height)
+            }
         }
     }
 }

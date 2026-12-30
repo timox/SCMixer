@@ -33,6 +33,7 @@ FenetrePanneaux {
         connected: win.client.connected
         physicalOutputs: win.physicalOutputs
         probing: !!win.store.engine?.audioSelection?.probing
+        onAudioSettingsRequested: win.ouvrir(enginePane)
         onCircuitRequested: (id, target, name, savedId) => win.editCircuit(id, target, name, savedId)
     }
     CircuitSession {
@@ -575,7 +576,14 @@ FenetrePanneaux {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             circuitOpen: !!traitements.circuitId
-            onCircuitPageRequested: index => win.ouvrir(index === 0 ? processingPane : presetsPane)
+            onAudioSettingsRequested: win.ouvrir(enginePane)
+            onFamilyRequested: index => {
+                const label = win.familles[index]?.label
+                const panel = label === Theme.traitements.label ? processingPane
+                            : label === Theme.session.label ? presetsPane : null
+                if (!circuitOpen || !panel || !panel.flottant) win.choisir(index)
+                if (circuitOpen && panel) win.ouvrir(panel)
+            }
         }
     }
     footer: StatusBar {
@@ -1050,7 +1058,7 @@ FenetrePanneaux {
             Panneau {
                 id: recordingPane
                 objectName: "recording"
-                dansOnglet: !traitements.circuitId && win.membres.includes(this)
+                dansOnglet: win.membres.includes(this)
                 famille: Theme.session
                 hauteurCompacte: transport.implicitHeight + 16
                 titre: qsTr("Prise du Master en direct")
