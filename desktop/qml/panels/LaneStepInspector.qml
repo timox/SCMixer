@@ -127,7 +127,7 @@ Column {
             if (step?.type !== "selector") return "";
             const b = inspector.row.steps.find(s => s.id === step.pointB);
             if (step.wetPct !== undefined)
-                return qsTr("Dry · %1. Wet · signal reçu ici. Les retards des effets ne sont pas compensés.").arg(b ? qsTr("après %1").arg(inspector.controller.title(inspector.lane,b)) : qsTr("entrée du couloir"))
+                return qsTr("Les retards des effets entre Dry et Wet ne sont pas compensés.")
             return qsTr("A · son à l’entrée du sélecteur. B · %1. Vous écoutez %2.")
                 .arg(b ? qsTr("après %1").arg(inspector.controller.title(inspector.lane,b)) : qsTr("entrée du couloir"))
                 .arg(step.selectedB && !step.bypass ? "B" : "A");
@@ -248,6 +248,46 @@ Column {
             enabled: inspector.controller.editable
             label: qsTr("Coupures…")
             onClicked: cuts.open()
+        }
+    }
+    GridLayout {
+        id: taps
+        columns: 2
+        width: parent.width
+        visible: inspector.step?.wetPct !== undefined
+        enabled: inspector.controller.editable
+        readonly property var owner: inspector.row?.owner
+        readonly property var offer: visible ? owner?.library?.find(o => o.mode === "wetDry") : null
+        // Le dernier point proposé est le sélecteur lui-même. Les étapes masquées restent dans le trajet.
+        readonly property var path: (offer?.pointsAfter?.[inspector.step?.id] ?? []).slice(0, -1)
+        readonly property string lastPoint: path[path.length - 1] ?? ""
+        readonly property bool sourceInput: !!owner && owner.kind === "source" && owner.steps.some(s => s.stage === "input" && !s.custom)
+        readonly property var dryPoints: path.slice(0, -1).filter(id => !sourceInput || id !== "entry")
+        readonly property string direct: sourceInput && inspector.step?.pointB === "entry" ? (path[1] ?? "") : (inspector.step?.pointB ?? "")
+        readonly property var wetPoints: (owner?.moveTargets?.[inspector.step?.id] ?? []).filter(id => id && id !== direct)
+        function label(id) {
+            const index = owner.steps.findIndex(s => s.id === id)
+            return index < 0 ? qsTr("Point indisponible") : qsTr("%1 · %2").arg(index + 1).arg(inspector.controller.title(inspector.lane, owner.steps[index]))
+        }
+        Label { text: qsTr("Dry · avant"); color: Theme.textSecondary }
+        Styled.ComboBox {
+            objectName: "lane-dry-before"
+            Accessible.name: qsTr("Dry avant le premier effet")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            model: taps.dryPoints.map(id => taps.label(taps.path[taps.path.indexOf(id) + 1]))
+            Binding on currentIndex { value: taps.dryPoints.indexOf(taps.direct); when: !inspector.controller.pending }
+            onActivated: index => inspector.controller.edit(inspector.row, inspector.step, {pointB:taps.dryPoints[index]}, false)
+        }
+        Label { text: qsTr("Wet · après"); color: Theme.textSecondary }
+        Styled.ComboBox {
+            objectName: "lane-wet-after"
+            Accessible.name: qsTr("Wet après le dernier effet")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            model: taps.wetPoints.map(id => taps.label(id))
+            Binding on currentIndex { value: taps.wetPoints.indexOf(taps.lastPoint); when: !inspector.controller.pending }
+            onActivated: index => inspector.controller.move(taps.owner, inspector.step, taps.wetPoints[index], false)
         }
     }
     RowLayout {

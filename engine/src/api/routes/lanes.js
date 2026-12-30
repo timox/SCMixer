@@ -404,10 +404,9 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       if (data.type === 'effect') {
         if (!modelId(req)) throw new ApiError('VALIDATION', 400, 'Choisir un circuit.');
         return change(req, res, data.revision, (lane, next) => {
-          const { steps, index } = locateStep(lane, req.params.stepId);
-          const after = steps[index - 1]?.id ?? null;
-          removeLaneStep(next, lane, req.params.stepId);
-          return insertHostEffect(next, lane, data.selection, routedWidth(next, lane), after);
+          return replaceLaneStep(next, lane, req.params.stepId, (after) =>
+            insertHostEffect(next, lane, data.selection, routedWidth(next, lane), after),
+          );
         });
       }
       let effect;
@@ -421,7 +420,9 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       await change(req, res, data.revision, (lane, next) => {
         if (variant && (variant.stage !== data.stage || (variant.scope === 'output' && routedWidth(next, lane) !== 2)))
           throw new ApiError('VALIDATION', 400, 'Cette variante est incompatible avec cet étage ou sa largeur routée.');
-        return replaceLaneStep(next, lane, req.params.stepId, data, nyquist(req), effect, variant);
+        return replaceLaneStep(next, lane, req.params.stepId, (after) =>
+          addLaneStep(next, lane, { ...data, after: after ?? undefined }, nyquist(req), effect, variant),
+        );
       });
     }),
   );
@@ -793,6 +794,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
           : VariantValues;
       const edit = parse(
         z.union([
+          z.strictObject({ ...version, pointB: z.string().min(1) }),
           z.strictObject({ ...version, after: z.string().min(1).nullable() }),
           z.strictObject({ ...version, bypass: z.boolean() }),
           z.strictObject({
@@ -819,6 +821,16 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       const { after, revision } = edit;
       if ('firstChannel' in edit && selected.type !== 'vst3')
         throw new ApiError('VALIDATION', 400, 'Choix des canaux réservé aux inserts VST3.');
+      if ('pointB' in edit)
+        return change(req, res, revision ?? initial.revision, (lane, next) => {
+          const { step } = locateStep(lane, selected.id);
+          const offer = library(next.lanes, lane).find((o) => o.mode === 'wetDry');
+          // Les deux derniers points sont la sortie Wet et le sélecteur lui-même.
+          const points = offer?.pointsAfter[step.id] ?? [];
+          if (step.wetPct === undefined || !points.slice(0, -2).includes(edit.pointB))
+            throw new ApiError('VALIDATION', 400, 'Choisir Dry avant le premier traitement et Wet après le dernier.');
+          step.pointB = edit.pointB;
+        });
       if (edit.pairRouting)
         return change(req, res, revision ?? initial.revision, (lane, next) =>
           routePairs(next, lane, selected.id, edit.pairRouting, nyquist(req)),

@@ -1257,7 +1257,7 @@ ColumnLayout {
             mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        const part = ["values", "channels", "profile", "modulation", "parameterLinks"].find(name => Object.prototype.hasOwnProperty.call(fields, name));
+        const part = ["values", "channels", "profile", "modulation", "parameterLinks", "pointB"].find(name => Object.prototype.hasOwnProperty.call(fields, name));
         const key = row.lane.id + "/" + step.id + (part ? "/" + part : ""), previous = editQueue[key];
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
         if (previous?.fields.values && fields.values)

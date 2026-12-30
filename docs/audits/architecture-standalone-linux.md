@@ -1637,3 +1637,9 @@ Le dosage Wet/Dry est une valeur unique en pourcentage. Le lecteur et le moteur 
 Dans un circuit VST3, l’entrée expose un seul interrupteur Sidechain. Comme pour un bus auxiliaire inactif dans le processeur VST3 de SCMixer-Builder au commit `6eefce98` (`Plugin.cpp`, traitement des pointeurs d’entrée), la coupure fournit du silence. `Graph.h` met à zéro la copie privée des deux canaux avant la lecture des détecteurs. L’écoute utilise le lecteur de clé de `engine/sc/circuit-audition.scd`. Les anciens modèles à couloir hôte unique conservent leur contrat de bus.
 
 Le banc `test_host_graph.cpp` exécute deux branches sur dix transits à 44,1, 48 et 96 kHz. Blocs de 64, 17, 1 et 29 échantillons, entrées et sorties en place, canal auxiliaire manquant, bus absent, coupure et reprise, puis dosage Wet/Dry et contournement. Écart absolu maximal mesuré de 0 avec et sans bus auxiliaire. Ce banc ne charge pas de plugin dans un séquenceur.
+
+### Reprendre les points Wet/Dry
+
+L’inspecteur déduit les deux limites du programme confirmé du couloir, y compris les traitements contournés masqués. La référence Dry est la sortie précédant le premier effet. Le sélecteur suit le dernier effet. Le moteur valide la référence dans le même couloir et applique les déplacements avec la révision du couloir. Le remplacement d’un effet auquel Dry était attaché réaffecte la référence dans la même transaction. Aucun changement de formule audio.
+
+Le test de circuit vérifie le refus de deux prises confondues, le déplacement de Wet, la modification de Dry et le remplacement successif des deux effets. Après relecture, le prélèvement reste entre les effets, la somme après le second et le dosage à 37 %. Le test Qt hors écran vérifie les deux commandes de l’inspecteur.

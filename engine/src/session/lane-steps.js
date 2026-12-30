@@ -106,6 +106,7 @@ export function customMoveTargets(lanes, lane, step) {
   return (library(lanes, lane)[0]?.after ?? []).filter((id) => {
     const index = remaining.findIndex((s) => s.id === id);
     if (id !== null && index < 0) return false;
+    if (step.wetPct !== undefined && (id === null || id === step.pointB)) return false;
     const order = [...remaining.slice(0, index + 1), ...moved, ...remaining.slice(index + 1)];
     return order.every(
       (s, j) => s.type !== 'selector' || s.pointB === 'entry' || order.slice(0, j).some((p) => p.id === s.pointB),
@@ -387,11 +388,16 @@ export function editCustomStep(step, edit) {
  * Remplace une étape ajoutée (copie de traitement, VST3) par une autre de la bibliothèque, à la même place,
  * en une seule révision : retrait puis insertion après l'étape qui la précédait.
  */
-export function replaceLaneStep(session, lane, stepId, request, nyquist, effect, variant) {
+export function replaceLaneStep(session, lane, stepId, insert) {
   const { steps, index, step } = locateStep(lane, stepId);
   if (!(step.custom || step.type === 'vst3'))
     fail('VALIDATION', 'Une étape fixe ne se remplace pas : la contourner ou la retirer.');
   const after = steps[index - 1]?.id ?? null;
+  // Keep the tap on the same connection when the upstream effect changes identity.
+  const taps = steps.filter((s) => s.wetPct !== undefined && s.pointB === stepId);
+  for (const tap of taps) tap.pointB = 'entry';
   removeLaneStep(session, lane, stepId);
-  return addLaneStep(session, lane, { ...request, after: after ?? undefined }, nyquist, effect, variant);
+  const replacement = insert(after);
+  for (const tap of taps) tap.pointB = replacement.id;
+  return replacement;
 }
