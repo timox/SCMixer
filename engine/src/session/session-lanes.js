@@ -191,6 +191,16 @@ export function inputPairs(session, lane) {
     return source.inputs.map((p) => p.first);
 }
 
+// Même delta de révisions pour un circuit enregistré ou une session audio confirmée.
+export function* laneChanges(previous, session) {
+  const removed = new Map(previous.lanes.map((lane) => [lane.id, lane.revision]));
+  for (const lane of session.lanes) {
+    if (removed.get(lane.id) !== lane.revision) yield { laneId: lane.id, revision: lane.revision, lane };
+    removed.delete(lane.id);
+  }
+  for (const [laneId, revision] of removed) yield { laneId, revision: revision + 1 };
+}
+
 function versionLane(lane, previous, original) {
   const { revision, ...content } = lane;
   // Couloir non confirmé (création) : sa révision est conservée telle quelle.
@@ -213,6 +223,7 @@ function bandLabel(lanes, lane) {
  */
 export function materialize(session, previous = session) {
   const originals = previous.lanes ?? [];
+  const circuit = session.lanes.some((l) => l.kind === 'entry');
   const views = new Map();
   const rank = (lane) =>
     lane.kind === 'band'
@@ -228,6 +239,20 @@ export function materialize(session, previous = session) {
     size = kept.length;
     kept = kept.filter((l) => l.kind !== 'band' || splitterOwner(kept, l.splitterId));
   }
+  if (circuit)
+    return {
+      ...session,
+      lanes: kept.map((lane) => {
+        const next = structuredClone(lane);
+        if (next.kind === 'band' && !['Sec', 'Traité'].includes(next.name))
+          next.name = 'Bande ' + bandLabel(kept, next);
+        return versionLane(
+          next,
+          originals.find((l) => l.id === lane.id),
+          lane,
+        );
+      }),
+    };
   const ordered = kept
     .map((lane, index) => ({ lane, index }))
     .sort((a, b) => rank(a.lane) - rank(b.lane) || a.index - b.index)

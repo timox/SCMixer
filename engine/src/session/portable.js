@@ -21,9 +21,10 @@ function preview(session) {
   const lanes = session.lanes ?? [];
   return {
     columns: lanes
-      .filter((lane) => lane.kind === 'source' || lane.kind === 'host')
+      .filter((lane) => ['source', 'host', 'entry'].includes(lane.kind))
       .map((lane) => {
-        if (lane.kind === 'host') return { name: lane.name, steps: chain(lane.steps, 'source') };
+        if (lane.kind === 'host' || lane.kind === 'entry')
+          return { name: lane.name, steps: chain(lane.steps, 'source') };
         const source = session.sources.find((s) => s.id === lane.sourceId);
         return {
           name: lane.name || source?.name || lane.id,
@@ -35,7 +36,7 @@ function preview(session) {
       .filter((lane) => lane.kind === 'bus')
       .map((lane) => ({ name: lane.name || lane.id, steps: chain(lane.steps, 'bus') })),
     outputs: lanes
-      .filter((lane) => lane.kind === 'output')
+      .filter((lane) => lane.kind === 'output' || lane.kind === 'exit')
       .map((lane) => ({ name: lane.name, steps: chain(lane.steps, 'output') })),
   };
 }

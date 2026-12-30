@@ -138,6 +138,7 @@ qt_add_qml_module(scmixer
         qml/controls/EngineStatus.js
         qml/controls/Contract.js
         qml/controls/StageControls.qml
+        qml/controls/NativeModulationEditor.qml
         qml/dsp/DspCodeTab.qml
         qml/dsp/DspFormulaEditor.qml
         qml/dsp/DspGraphTab.qml
@@ -335,3 +336,4 @@ target_link_libraries(tst_qv4_cloneblock PRIVATE Qt6::Qml)
 target_compile_definitions(tst_qv4_cloneblock PRIVATE DESKTOP_SOURCES="${DESKTOP_SOURCES}")
 add_test(NAME tst_qv4_cloneblock COMMAND tst_qv4_cloneblock)
 set_tests_properties(tst_qv4_cloneblock PROPERTIES LABELS "defaut-qt-v4-cloneblock")
+

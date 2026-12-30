@@ -25,6 +25,9 @@ public:
     Q_INVOKABLE quint64 save(const QString &name);
     Q_INVOKABLE quint64 saveModel(const QString &name, bool decks, const QVariantList &probes = {});
     Q_INVOKABLE quint64 saveEffects(const QString &name, int width, const QVariantList &effects, bool standalone);
+    Q_INVOKABLE quint64 saveCircuit(const QString &name, const QString &target, const QString &sourceId = {},
+                                    const QVariantList &outputPorts = {});
+    Q_INVOKABLE quint64 copyCircuit(const QString &name, const QString &presetId);
     Q_INVOKABLE quint64 saveMixer(const QString &name, const QString &sourceId);
     Q_INVOKABLE void load(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
@@ -38,11 +41,12 @@ signals:
     void errorChanged();
     void modelNoticeChanged();
     void saved(quint64 request, const QString &name);
+    void circuitCreated(quint64 request, const QString &id, const QString &target, const QString &name);
 
 private:
     void portableState(const QString &phase, const QString &message);
     QVariantMap m_portable;
-    QString m_selected, m_pendingModel;
+    QString m_selected, m_selectedId, m_pendingModel;
     QJsonObject m_pendingModelEvent;
     quint64 m_ticket = 0;
     void setError(const QString &message);

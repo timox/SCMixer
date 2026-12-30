@@ -59,6 +59,7 @@ export function laneBandBusCount(lanes, steps) {
 // les étapes contournées y restent, marquées `bypass`, pour être réactivées dans le portable.
 function compiler(session, portable = false, laneKind = 'source') {
   const lanes = session.lanes;
+  const circuit = lanes.some((l) => l.kind === 'entry');
   const sums = new Map(lanes.flatMap((l) => l.steps.filter((s) => s.type === 'sum').map((s) => [s.splitterId, s.id])));
   let busCount = 0;
   const memories = new Map();
@@ -79,26 +80,24 @@ function compiler(session, portable = false, laneKind = 'source') {
     for (const step of chain) {
       if (portable && step.type === 'vst3')
         throw Error('VST3 « ' + step.plugin.name + ' » non disponible dans le portable.');
-      if (
+      const insertedEq =
         portable &&
-        laneKind === 'host' &&
+        (laneKind === 'host' || circuit) &&
         step.scope === HOST_EQUALIZER.scope &&
-        step.stage === HOST_EQUALIZER.stage
-      ) {
-        portableFixed(step, bus, ops, true);
+        step.stage === HOST_EQUALIZER.stage;
+      if (!insertedEq && portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops))
         continue;
-      }
-      if (portable && step.type === 'processing' && !step.custom && portableFixed(step, bus, ops)) continue;
       const skipped = step.bypass && step.type !== 'selector';
       if ((skipped && !portable) || step.type === 'sum' || step.type === 'vst3') continue;
       // Portable : un répartiteur contourné disparaît comme dans scsynth ; seuls les traitements gardent
       // leur état contourné, réactivable dans le portable.
       if (skipped && !['processing', 'faust'].includes(step.type)) continue;
       const before = ops.length;
-      compileStep(step, bus, ops);
+      if (insertedEq) portableFixed(step, bus, ops, true);
+      else compileStep(step, bus, ops);
       // Étape insérée : son état actif / contourné est une commande de l'exécuteur dans le portable.
       for (const op of ops.slice(before)) {
-        if (portable && ['processing', 'faust'].includes(step.type)) op.inserted = true;
+        if (portable && (!insertedEq || circuit) && ['processing', 'faust'].includes(step.type)) op.inserted = true;
         if (skipped) op.bypass = true;
       }
     }
@@ -152,7 +151,8 @@ function compiler(session, portable = false, laneKind = 'source') {
     {
       const range = step.channels ? { mxFirst: step.channels.first - 1, mxCount: step.channels.width } : {};
       if (step.type === 'faust') {
-        if (!portable || laneKind !== 'host') throw Error('DSP Faust natif réservé aux chaînes portables.');
+        if (!portable || (laneKind !== 'host' && !circuit))
+          throw Error('DSP Faust natif réservé aux chaînes portables.');
         const { plan, args, fields } = nativeFaustModulation(nativeFaustEffect(step.effect), step.modulation);
         ops.push({
           kind: 'faust',
@@ -360,7 +360,10 @@ export function portableLaneProgram(lane, session) {
   } else compile(withTaps(lane.steps, null), 0, ops);
   // Côtés des voies au Mix : mêmes rôles que mixSides (commands.js), une paire déclarée gauche/droite, une
   // entrée mono au centre ; le portable ne les déduit pas de la parité des canaux.
-  const source = lane.kind === 'source' && session.sources.find((s) => s.id === lane.sourceId);
+  if (lane.kind === 'entry' && session.deliveryTarget === 'standalone')
+    ops.unshift({ kind: 'input', id: lane.id + '#input', bus: 0, args: { mul: 1, add: 0 } });
+  const source =
+    (lane.kind === 'source' || lane.kind === 'entry') && session.sources.find((s) => s.id === lane.sourceId);
   if (source?.file)
     ops.unshift({
       kind: 'laneFile',

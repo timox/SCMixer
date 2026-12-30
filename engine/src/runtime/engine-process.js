@@ -13,7 +13,7 @@ import {
   laneRecordStartCode,
   laneRecordStopCode,
 } from '../sc/lane-splitters.js';
-import { materialize, silentLanes, silentSources } from '../session/session-lanes.js';
+import { laneChanges, materialize, silentLanes, silentSources } from '../session/session-lanes.js';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import dgram from 'node:dgram';
@@ -553,9 +553,19 @@ export class EngineProcess extends EventEmitter {
     );
   }
 
-  /** Paires de sorties physiques que TimoxVasio propose pour Master et Cue. */
+  /** Paires historiques et canaux individuels annoncés par le périphérique choisi. */
   async physicalOutputs() {
-    if (!this.#timoxVasio.physicalOutputs) return { driverId: null, driverName: null, pairs: [] };
+    if (this.#windows && this.#timoxVasio === this.#windows) {
+      // La sonde Windows a déjà lu la capacité lors de la sélection/préparation.
+      // Ne pas réouvrir un pilote actif, ni utiliser la limite DJ de outputChannels.
+      const count = this.#windows.pending ? 0 : this.#windows.info?.outputs;
+      const channels =
+        Number.isSafeInteger(count) && count > 0
+          ? Array.from({ length: Math.min(count, MAX_CHANNELS) }, (_, i) => i + 1)
+          : [];
+      return { driverId: null, driverName: null, pairs: [], channels };
+    }
+    if (!this.#timoxVasio.physicalOutputs) return { driverId: null, driverName: null, pairs: [], channels: [] };
     return this.#timoxVasio.physicalOutputs();
   }
 
@@ -712,16 +722,11 @@ export class EngineProcess extends EventEmitter {
       const removed = kind === 'sources.changed' && !session.sources.some((s) => s.id === id);
       this.emit(kind, removed ? { id, revision, removed } : { id, revision });
     }
-    const removed = new Map(previous.lanes.map((lane) => [lane.id, lane.revision]));
-    for (const lane of session.lanes) {
-      if (removed.get(lane.id) !== lane.revision) {
-        const target = lane.sourceId ?? lane.outputId;
-        if (target && !updated.includes(target)) this.#measurements.invalidate(target);
-        this.emit('lanes.changed', { laneId: lane.id, revision: lane.revision });
-      }
-      removed.delete(lane.id);
+    for (const { lane, ...change } of laneChanges(previous, session)) {
+      const target = lane?.sourceId ?? lane?.outputId;
+      if (target && !updated.includes(target)) this.#measurements.invalidate(target);
+      this.emit('lanes.changed', change);
     }
-    for (const [laneId, revision] of removed) this.emit('lanes.changed', { laneId, revision: revision + 1 });
     if (this.#offline && !this.#laneRecordingSurvives(this.#offline, session)) this.#offline.controller.abort();
     this.#endLaneRecordings((recording) => !this.#laneRecordingSurvives(recording, session));
     if (this.#laneRecordings.size) this.#confirmLaneRecordings();

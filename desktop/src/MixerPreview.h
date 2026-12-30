@@ -400,7 +400,7 @@ public:
             for (const auto &column : circuit["columns"].toArray())
                 strips << column.toObject()["name"].toString();
             editor = new MaquetteEditor({theme, graph, circuit["portableEq"].toObject(), modelName, sourceVersion,
-                                         circuit["proposal"].toObject(), openSheet},
+                                         circuit["proposal"].toObject(), openSheet, circuit["circuit"].toBool()},
                                         circuit["bricks"].toArray(), strips);
             editor->message = errorMessage;
             if (const auto missing = circuit["omittedMeasures"].toArray(); !missing.isEmpty()) {

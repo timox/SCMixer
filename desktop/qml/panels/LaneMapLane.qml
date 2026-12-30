@@ -98,7 +98,7 @@ Item {
                 continue
             }
             const choice = choices.library
-                .find(c => c.entry.type === offer.type && c.entry.stage === offer.stage && c.entry.variantId === offer.variantId)
+                .find(c => LaneMap.sameOffer(c.entry, offer))
             if (choice && !choice.reason) return {owner: link.owner, after: choice.after ?? null, link: link.id}
         }
         return null
@@ -693,7 +693,7 @@ Item {
                 // Poignées d'entrée et de sortie (cercles creux).
                 Repeater {
                     model: (node.modelData.kind === "sum" || ["source", "arrival", "entry"].includes(node.modelData.kind) ? [] : ["in"])
-                        .concat(node.modelData.kind === "splitter" || ["send", "physical", "disconnected"].includes(node.modelData.kind) ? [] : ["out"])
+                        .concat(node.modelData.kind === "splitter" || ["send", "physical", "exit", "disconnected"].includes(node.modelData.kind) ? [] : ["out"])
                     delegate: Rectangle {
                         required property string modelData
                         readonly property var at: laneItem.portOffset(node.modelData.id, modelData)

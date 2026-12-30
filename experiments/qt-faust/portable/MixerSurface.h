@@ -931,15 +931,11 @@ private:
         label->setStyleSheet(QString("QLabel{font-weight:600;%1}").arg(lookOf(family).styleSheet()));
         return label;
     }
-    // One processing step: its Actif / Contourné switch for an inserted step, then its described controls.
-    Panel *stepPanel(int strip, int index, const QJsonObject &op, const QStringList &skip)
+    // The executor bypass is independent of the EQ's own curve bypass.
+    bool stepState(Panel *frame, int strip, int index, const QJsonObject &op, QStringList &frozen)
     {
         const auto family = op["family"].toString();
         const auto id = laneId(strip);
-        const auto tinted = tint(family);
-        auto frame = panel(naming.step, family, op["sheet"].toObject());
-        bool any = false;
-        QStringList frozen;
         // Inserted step (not a fixed stage): its active / bypassed state is an executor control.
         if (op["inserted"].toBool() && shown(family + ".active")) {
             expect(strip, valueKey(id, index, "@bypass"));
@@ -947,11 +943,22 @@ private:
                                         labelOf(family, "active", QObject::tr("État de l’étape")), QObject::tr("Actif"),
                                         QObject::tr("Contourné"), value(valueKey(id, index, "@bypass")), lookOf(family, family + ".active"), true, nullptr, {}, "active"),
                                  family + ".active"));
-            any = true;
+            return true;
         } else if (op["inserted"].toBool()) {
             frozen << family + ".active";
             restore(valueKey(id, index, "@bypass"));
         }
+        return false;
+    }
+    // One processing step: its Actif / Contourné switch for an inserted step, then its described controls.
+    Panel *stepPanel(int strip, int index, const QJsonObject &op, const QStringList &skip)
+    {
+        const auto family = op["family"].toString();
+        const auto id = laneId(strip);
+        const auto tinted = tint(family);
+        auto frame = panel(naming.step, family, op["sheet"].toObject());
+        QStringList frozen;
+        bool any = stepState(frame, strip, index, op, frozen);
         const auto table = Table::read(dspStyle(family), 4);
         QList<QWidget *> placed;
         QList<QSize> spans;
@@ -1475,7 +1482,23 @@ private:
             if (faderOp == index)
                 faderStep = naming.step;
             if (family == "output.eq") {
-                if (auto *preview = eqPreview(strip, index, op)) {
+                auto *preview = eqPreview(strip, index, op);
+                if (op["inserted"].toBool()) {
+                    auto *frame = panel(naming.step, family, op["sheet"].toObject());
+                    QStringList frozen;
+                    bool any = stepState(frame, strip, index, op, frozen);
+                    if (preview)
+                        frame->addRow(preview);
+                    if (options.frozen && !frozen.isEmpty()) {
+                        frame->addRow(options.frozen(family, frozen));
+                        any = true;
+                    }
+                    if (preview || any)
+                        preview = frame;
+                    else
+                        delete frame;
+                }
+                if (preview) {
                     if (band >= 0)
                         static_cast<QVBoxLayout *>(bandColumn(band, home)->layout())->addWidget(preview);
                     else

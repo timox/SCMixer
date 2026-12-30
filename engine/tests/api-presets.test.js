@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
+import { WindowsAudio } from '../src/runtime/asio.js';
 import { portableModel } from '../src/session/portable.js';
 import {
   currentLayout,
@@ -1996,4 +1997,228 @@ test('SC-VST · insertion et export autonome des huit effets stéréo', async (t
     assert.equal(lane.ops[0].kind, 'input');
     assert.equal(graph.defs[lane.ops[1].def].faust.id, id);
   }
+});
+
+test('collection : copie stéréo historique et circuit éditable, sans réécriture du modèle source', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const create = (body) => h.call('POST', '/api/presets', body);
+  const old = await create({
+    name: 'Stéréo historique',
+    template: 'vst3',
+    width: 2,
+    effects: ['faust.lowend', 'output.eq'],
+  });
+  assert.equal(old.status, 201, JSON.stringify(old.body));
+  const file = h.presets.fileOf(old.body.id);
+  const before = fs.readFileSync(file);
+  const original = JSON.parse(before);
+  const copied = await create({ name: 'Variante libre', template: 'circuitCopy', presetId: old.body.id });
+  assert.equal(copied.status, 201, JSON.stringify(copied.body));
+  assert.equal(copied.body.circuit, true);
+  assert.notEqual(copied.body.id, old.body.id);
+  const lanesUrl = '/api/lanes?model=' + copied.body.id;
+  const lanes = (await h.call('GET', lanesUrl)).body;
+  const bus = lanes.find((l) => l.kind === 'bus');
+  assert.deepEqual(
+    bus.steps.map((s) => s.id),
+    original.content.lanes[0].steps.map((s) => s.id),
+  );
+  assert.equal(lanes.find((l) => l.kind === 'entry').destinations[0].laneId, bus.id);
+  assert.equal(bus.destinations[0].laneId, lanes.find((l) => l.kind === 'exit').id);
+  const native = bus.steps.find((s) => s.type === 'faust');
+  const edit = await h.call('PATCH', '/api/lanes/' + bus.id + '/steps/' + native.id + '?model=' + copied.body.id, {
+    revision: bus.revision,
+    values: { mix: 35 },
+  });
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  const copy = await create({ name: 'Copie deuxième génération', template: 'circuitCopy', presetId: copied.body.id });
+  assert.equal(copy.status, 201, JSON.stringify(copy.body));
+  const payload = (id) => JSON.parse(fs.readFileSync(h.presets.fileOf(id))).content;
+  assert.deepEqual(payload(copy.body.id), payload(copied.body.id));
+  assert.equal(payload(copy.body.id).lanes.find((l) => l.kind === 'bus').steps[0].values.mix, 35);
+  const copyLane = payload(copy.body.id).lanes.find((l) => l.kind === 'bus');
+  const nativeStep = copyLane.steps[0];
+  const nativeUrl = '/api/lanes/' + copyLane.id + '/steps/' + nativeStep.id + '?model=' + copy.body.id;
+  const modulation = [{ source: 'lfo', parameter: 'mix', rateHz: 1.25, depth: -10 }];
+  const modulated = await h.call('PATCH', nativeUrl, { revision: copyLane.revision, modulation });
+  assert.equal(modulated.status, 200, JSON.stringify(modulated.body));
+  const profile = await h.call('PATCH', nativeUrl, {
+    revision: modulated.body.lane.revision,
+    profile: 'Deep Bass',
+  });
+  assert.equal(profile.status, 200, JSON.stringify(profile.body));
+  assert.equal(profile.body.lane.steps[0].id, nativeStep.id);
+  assert.equal(profile.body.lane.steps[0].profile, 'Deep Bass');
+  assert.equal(profile.body.lane.steps[0].values.crossover, 100);
+  assert.deepEqual(profile.body.lane.steps[0].modulation, modulation);
+  assert.equal(
+    (await h.call('PATCH', nativeUrl, { revision: profile.body.lane.revision, profile: 'absent' })).status,
+    400,
+  );
+  const reset = await h.call('PATCH', nativeUrl, { revision: profile.body.lane.revision, profile: null });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  assert.equal(reset.body.lane.steps[0].profile, undefined);
+  assert.equal(reset.body.lane.steps[0].id, nativeStep.id);
+  assert.equal(payload(copied.body.id).lanes.find((l) => l.kind === 'bus').steps[0].values.mix, 35);
+  assert.deepEqual(fs.readFileSync(file), before);
+  const modelList = (await h.call('GET', '/api/presets')).body;
+  assert.equal(modelList.find((p) => p.id === old.body.id).circuitTemplate, true);
+  const mono = await create({ name: 'Mono historique', template: 'vst3', width: 1, effects: ['inputCompressor'] });
+  assert.equal(mono.status, 201, JSON.stringify(mono.body));
+  assert.equal((await create({ name: 'Mono refusé', template: 'circuitCopy', presetId: mono.body.id })).status, 400);
+});
+
+test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, pour les deux cibles', async (t) => {
+  const h = await startHarness({
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({
+          driverId: 'drv',
+          driverName: 'Interface',
+          pairs: [],
+          channels: Array.from({ length: 10 }, (_, i) => i + 1),
+        }),
+      },
+    },
+  });
+  t.after(() => h.close());
+  assert.equal((await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 })).status, 201);
+  const sourceId = h.engine.session().sources[0].id;
+  for (const template of ['vst3Circuit', 'standaloneCircuit']) {
+    const created = await h.call('POST', '/api/presets', {
+      name: template,
+      template,
+      ...(template === 'standaloneCircuit' && { sourceId, outputPorts: [{ firstChannel: 7, width: 2 }] }),
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const { id } = created.body;
+    const call = (method, suffix, body) => h.call(method, '/api/lanes' + suffix + '?model=' + id, body);
+    const [entry, exit] = (await call('GET', '')).body;
+    const send = (laneId) => ({
+      kind: 'lane',
+      laneId,
+      levelDb: 0,
+      mute: false,
+      channelMap: [
+        { from: 1, to: 1 },
+        { from: 2, to: 2 },
+      ],
+    });
+    const bus = await call('POST', '', { name: 'Effets', width: 2, destinations: [send(exit.id)] });
+    assert.equal(bus.status, 201);
+    assert.equal(
+      (
+        await call('PUT', '/' + entry.id + '/destinations', {
+          revision: entry.revision,
+          destinations: [send(bus.body.id)],
+        })
+      ).status,
+      200,
+    );
+    const effect = await call('POST', '/' + bus.body.id + '/steps', {
+      type: 'effect',
+      selection: 'faust.lowend',
+      revision: 1,
+    });
+    assert.equal(effect.status, 200, JSON.stringify(effect.body));
+    const step = effect.body.lane.steps[0];
+    assert.equal(
+      (
+        await call('PATCH', '/' + bus.body.id + '/steps/' + step.id, {
+          revision: effect.body.lane.revision,
+          values: { mix: 35 },
+        })
+      ).status,
+      200,
+    );
+    const url = '/api/models/' + id;
+    const model = (await h.call('GET', url)).body;
+    const key = model.bricks.flatMap((f) => f.params).find((p) => p.key.endsWith('.mix')).key;
+    const layout = structuredClone(model.proposal);
+    layout.interface ??= {};
+    layout.interface.constants = [key];
+    const draft = { revision: model.revision, layoutRevision: '', layout, icon: '' };
+    const sourceFile = h.presets.fileOf(id);
+    const before = fs.readFileSync(sourceFile);
+    const bad = structuredClone(draft);
+    bad.layout.interface.values = { [key]: 25 };
+    const rejected = await h.call('PUT', url + '/layout', bad);
+    assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
+    assert.equal(model.circuit, true);
+    assert.deepEqual(fs.readFileSync(sourceFile), before);
+    assert.equal((await h.call('GET', url)).body.maquette.layoutRevision, '');
+    const saved = await h.call('PUT', url + '/layout', draft);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const exported = await h.call('POST', url + '/export', {
+      revision: model.revision,
+      layoutRevision: saved.body.layoutRevision,
+    });
+    assert.equal(exported.status, 200, JSON.stringify(exported.body));
+    assert.deepEqual(exported.body.graph, model.portable);
+    assert.deepEqual(exported.body.layout, layout);
+    assert.deepEqual(fs.readFileSync(sourceFile), before);
+  }
+});
+
+test('nouveau circuit standalone : seuls les canaux physiques annoncés sont utilisables, sans plafond DJ', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-circuit-ports-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let count = 13;
+  const windowsAudio = new WindowsAudio(dir, async (action) =>
+    action === 'list' ? { drivers: ['Interface'] } : { inputs: 8, outputs: count, sampleRate: 48000, bufferFrames: 64 },
+  );
+  const h = await startHarness({ running: false, engineOptions: { windowsAudio } });
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  assert.equal(source.status, 201);
+  const create = (firstChannel, width) =>
+    h.call('POST', '/api/presets', {
+      name: 'Circuit',
+      template: 'standaloneCircuit',
+      sourceId: h.engine.session().sources[0].id,
+      outputPorts: [{ firstChannel, width }],
+    });
+  assert.equal((await create(1, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 0);
+  assert.equal((await h.call('PUT', '/api/engine/audio', { driver: 'Interface', only: null })).status, 200);
+  assert.deepEqual(
+    (await h.call('GET', '/api/outputs/physical')).body.channels,
+    Array.from({ length: 13 }, (_, i) => i + 1),
+  );
+  assert.equal((await create(13, 2)).status, 400);
+  const ok = await create(12, 2);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(h.presets.get(ok.body.id).content.lanes.find((l) => l.kind === 'exit').firstChannel, 12);
+  count = 6;
+  assert.equal((await h.call('PUT', '/api/engine/audio', { driver: 'Interface', only: null })).status, 200);
+  assert.equal((await create(12, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
+  assert.equal(h.presets.get(ok.body.id).content.lanes.find((l) => l.kind === 'exit').firstChannel, 12);
+});
+
+test('nouveau circuit standalone : lecture physique fraîche, trous et capacité inconnue refusés', async (t) => {
+  let channels = [1, 2, 9, 10, 12];
+  const h = await startHarness({
+    running: false,
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({ driverId: 'drv', driverName: 'Interface', pairs: [], channels }),
+      },
+    },
+  });
+  t.after(() => h.close());
+  const source = await h.call('POST', '/api/sources', { firstChannel: 1, width: 2 });
+  assert.equal(source.status, 201);
+  const data = { name: 'Circuit', template: 'standaloneCircuit', sourceId: h.engine.session().sources[0].id };
+  const create = (firstChannel, width) =>
+    h.call('POST', '/api/presets', { ...data, outputPorts: [{ firstChannel, width }] });
+  assert.deepEqual((await h.call('GET', '/api/outputs/physical')).body.channels, channels);
+  assert.equal((await create(10, 2)).status, 400);
+  assert.equal((await create(12, 1)).status, 201);
+  channels = [];
+  assert.equal((await create(1, 2)).status, 400);
+  assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
 });

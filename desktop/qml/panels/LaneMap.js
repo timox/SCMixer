@@ -14,7 +14,7 @@ const bandRoles = {
     5: ["bandLow", "bandLowMid", "bandMid", "bandHighMid", "bandHigh"],
     6: ["bandLow", "bandLowMid", "bandMid", "bandHighMid", "bandHigh", "bandAir"]
 }
-const kindOrder = {source: 0, bus: 1, output: 2}
+const kindOrder = {source: 0, entry: 0, bus: 1, output: 2, exit: 2}
 
 function hiddenKey(ownerId, stepId) { return ownerId + "/" + stepId }
 
@@ -483,7 +483,7 @@ function fitZoom(contentWidth, contentHeight, viewWidth, viewHeight, min, max) {
 // (nœuds, bandes, liens) et remplace son nœud « Sortie » par des renvois :
 // - à gauche, la source (couloir de source) ou les couloirs qui arrivent (bus, sortie), un renvoi chacun ;
 // - à droite, un renvoi par couloir de destination, et les sorties physiques.
-const ioKinds = ["source", "arrival", "entry", "send", "physical", "disconnected"]
+const ioKinds = ["source", "arrival", "entry", "send", "physical", "exit", "disconnected"]
 function isIo(node) { return ioKinds.includes(node?.kind) }
 
 function laneMap(lanes, laneId, opts) {
@@ -501,7 +501,7 @@ function laneMap(lanes, laneId, opts) {
     const order = sessionOrder(lanes)
     const senders = lanes.filter(l => l.kind !== "band").map((l, i) => ({l, i}))
         .sort((p, q) => sessionRank(order, p.l.id) - sessionRank(order, q.l.id) || p.i - q.i).map(x => x.l)
-    if (lane.kind === "source")
+    if (["source", "entry"].includes(lane.kind))
         inputs.push({id: lane.id + "#src", kind: "source", owner: lane.id, name: lane.name || lane.id})
     else
         for (const sender of senders)
@@ -531,7 +531,9 @@ function laneMap(lanes, laneId, opts) {
                           mute: d.mute === true, levelDb: d.levelDb ?? 0})
     }
     const physical = (lane.destinations || []).filter(d => d.kind === "physical")
-    if (physical.length || lane.kind === "output")
+    if (lane.kind === "exit")
+        outputs.push({id: lane.id + "#exit", kind: "exit", owner: lane.id, name: lane.name, width: lane.width, firstChannel: lane.firstChannel})
+    else if (physical.length || lane.kind === "output")
         outputs.push({id: lane.id + "#phys", kind: "physical", owner: lane.id, destinations: physical})
     else if (!outputs.length)
         outputs.push({id: lane.id + "#disconnected", kind: "disconnected", owner: lane.id, destinations: []})
@@ -844,6 +846,11 @@ function mapLinks(map, layout, m) {
 // - elsewhere : autres étapes cachées de ce couloir, avec l'étape affichée qu'elles précèdent ;
 // - library : traitements insérables, avec la position « after » choisie dans l'intervalle du lien
 //   (la plus tardive acceptée par le moteur), ou la raison qui l'empêche.
+// One identity for the offered treatment, including native effect selection.
+function sameOffer(a, b) {
+    return a.type === b.type && a.stage === b.stage && a.variantId === b.variantId
+        && a.mode === b.mode && a.selection === b.selection
+}
 function insertionChoices(lanes, edge, opts) {
     const owner = lanes.find(l => l.id === edge.owner)
     if (!owner) return {here: [], elsewhere: [], insertHere: [], insertElsewhere: [], library: [], spectrumPoint: null, spectrumReason: "afterStep"}
@@ -917,7 +924,7 @@ function sessionColumns(lanes) {
         return columns.get(lane.id)
     }
     const last = 1 + Math.max(0, ...lanes.map(depth))
-    for (const lane of lanes) columns.set(lane.id, lane.kind === "output" ? last : depth(lane))
+    for (const lane of lanes) columns.set(lane.id, ["output", "exit"].includes(lane.kind) ? last : depth(lane))
     return columns
 }
 // Ordre de la vue d'ensemble : {id: {column, index}}. Stable : à égalité, l'ordre des couloirs est gardé.

@@ -57,7 +57,7 @@ ActionButton {
                     const all = selector.view.lanes.filter(l => l.kind !== "band" && (!q || (l.name || l.id).toLowerCase().includes(q)))
                     const entries = []
                     for (const kind of ["source", "bus", "output"]) {
-                        const group = all.filter(l => l.kind === kind)
+                        const group = all.filter(l => l.kind === kind || (kind === "source" && l.kind === "entry") || (kind === "output" && l.kind === "exit"))
                         if (!group.length) continue
                         entries.push({title: ({source: qsTr("Entrées"), bus: qsTr("Transits"), output: qsTr("Sorties")})[kind]
                                       + " · " + group.length})

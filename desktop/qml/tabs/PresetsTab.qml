@@ -22,6 +22,24 @@ Item {
     }
     property var readProbes: () => []
     property var sources: null
+    property var engine: ({})
+    property var physicalOutputs: null
+    property var circuitSources: []
+    readonly property var availableOutputChannels: engine?.audioSelection?.probing ? [] : Array.from(physicalOutputs?.channels || [])
+    signal circuitRequested(string id, string target, string name)
+    readonly property alias circuitCreationDialog: circuitDialog
+    function startCircuit(targetName) {
+        tab.resource.dismissError()
+        circuitDialog.deliveryTarget = targetName
+        circuitNameField.clear()
+        circuitDialog.ports = []
+        circuitDialog.request = 0
+        circuitSource.currentIndex = -1
+        circuitCopy.currentIndex = -1
+        if (targetName === "standalone" && physicalOutputs)
+            physicalOutputs.refresh()
+        circuitDialog.open()
+    }
     property var parameters: ({})
     readonly property var vstEffects: Object.values(parameters?.source?.lp?.scDsp ?? {}).filter(effect => effect.vst3 === true)
         .concat(Object.values(parameters?.source ?? {}).concat(Object.values(parameters?.output ?? {}))
@@ -36,9 +54,7 @@ Item {
         && (!standaloneEffects || !effect.sidechainWidth))
     readonly property var vstEffect: vstChoices[vstDsp.currentIndex]
     property var vstModulations: []
-    property string modulationSource: ""
-    readonly property var modulationChoices: (vstEffect?.lfoTargets ?? [])
-        .filter(target => !vstModulations.some(lfo => lfo.parameter === target.parameter))
+    property alias modulationSource: legacyModulation.modulationSource
     readonly property bool gainRangeValid: !vstEffect?.hostGainMax
         || (!!gainMax && gainMax.acceptableInput && Number(gainMax.text) >= 1 && Number.isFinite(Math.fround(Number(gainMax.text))))
     readonly property bool canAddVstDsp: !!vstEffect && !modulationSource && gainRangeValid && vstChain.length < 256
@@ -79,24 +95,19 @@ Item {
     function modulationName(m) {
         return m.source === "lfo" ? qsTr("LFO %1").arg(m.parameter) : qsTr("Enveloppe %1").arg(m.parameter)
     }
-    function openModulation(source) {
-        modulationParameter.currentIndex = 0
-        modulationRate.clear()
-        modulationRelease.clear()
-        modulationDepth.clear()
-        modulationSource = source
-    }
     property var mixers: []
     function refreshMixers() {
-        const choices = []
+        const choices = [], all = []
         for (let i=0; i<(sources?.count ?? 0); ++i) {
             const source = sources.get(i)
             const inputs = source.inputs || []
+            if (source.width > 0 && inputs.length) all.push({id:source.id, name:source.displayName || source.name || source.id, width:source.width})
             if (inputs.length < 2 || !inputs.every(input => input.width === 2)) continue
             const pairs = inputs.map(input => input.first + "–" + (input.first + 1)).join(", ")
             choices.push({id:source.id, name:source.name || source.id, count:inputs.length, pairs})
         }
         mixers = choices
+        circuitSources = all
     }
     onSourcesChanged: refreshMixers()
     Connections {
@@ -111,20 +122,198 @@ Item {
     onVisibleChanged: if (visible && resource) resource.refresh()
     Connections {
         target: tab.resource
+        function onCircuitCreated(request, id, targetName, name) {
+            if (request !== circuitDialog.request || !circuitDialog.visible) return
+            circuitDialog.request = 0
+            circuitDialog.close()
+            tab.circuitRequested(id, targetName, name)
+        }
+        function onErrorChanged() {
+            if (circuitDialog.request && tab.resource.error) circuitDialog.request = 0
+        }
         function onSaved(request, name) {
             if (request === tab.pendingSave && nameField.text === name)
                 nameField.clear()
         }
     }
 
+    Styled.Dialog {
+        id: circuitDialog
+        objectName: "create-circuit-dialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        closePolicy: request ? Popup.NoAutoClose : Popup.CloseOnEscape
+        title: deliveryTarget === "vst3" ? qsTr("Éditeur de chaîne VST3") : qsTr("Éditeur de chaîne Standalone")
+        property string deliveryTarget: "vst3"
+        property double request: 0
+        property var ports: []
+        readonly property bool host: deliveryTarget === "vst3"
+        readonly property var selectedSource: tab.circuitSources[circuitSource.currentIndex]
+        readonly property bool validPorts: ports.length > 0 && ports.every(p =>
+            Array.from({length:p.width}, (_, i) => p.firstChannel+i).every(c => tab.availableOutputChannels.includes(c)))
+        readonly property var copies: (tab.resource?.list || []).filter(p => p.circuit && p.deliveryTarget === deliveryTarget
+            || deliveryTarget === "vst3" && p.circuitTemplate)
+        readonly property var selectedCopy: copies[circuitCopy.currentIndex]
+        function addPort() {
+            const first = Number(portFirst.text), width = Number(portWidth.text)
+            if (!portFirst.acceptableInput || !portWidth.acceptableInput || !Number.isInteger(first) || !Number.isInteger(width)) return
+            const channels = Array.from({length:width}, (_, i) => first+i)
+            if (!channels.every(c => tab.availableOutputChannels.includes(c)
+                && !ports.some(p => c >= p.firstChannel && c < p.firstChannel+p.width))) return
+            ports = ports.concat([{firstChannel:first,width:width}])
+        }
+        function create() {
+            if (request || !circuitNameField.text.trim()) return
+            const name = circuitNameField.text.trim()
+            if (selectedCopy) request = tab.resource.copyCircuit(name, selectedCopy.id)
+            else if (host) request = tab.resource.saveCircuit(name, "vst3", "", [])
+            else if (selectedSource && validPorts)
+                request = tab.resource.saveCircuit(name, "standalone", selectedSource.id, ports)
+        }
+        contentItem: ColumnLayout {
+            spacing: Theme.space3
+            Styled.TextField {
+                id: circuitNameField
+                objectName: "circuit-name"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Nom du nouveau circuit")
+                Accessible.name: placeholderText
+                enabled: !circuitDialog.request
+            }
+            Label { text: qsTr("Base de travail"); color: Theme.textSecondary }
+            Styled.ComboBox {
+                id: circuitCopy
+                objectName: "circuit-copy"
+                Layout.fillWidth: true
+                model: circuitDialog.copies.map(p => p.name)
+                currentIndex: -1
+                displayText: currentIndex < 0 ? qsTr("Circuit vide") : currentText
+                enabled: !circuitDialog.request
+            }
+            ActionButton {
+                text: qsTr("Circuit vide")
+                visible: circuitCopy.currentIndex >= 0
+                enabled: !circuitDialog.request
+                onClicked: circuitCopy.currentIndex = -1
+            }
+            Label {
+                visible: circuitDialog.host && !circuitDialog.selectedCopy
+                text: qsTr("Entrée hôte stéréo · sortie stéréo · auxiliaire stéréo si utilisé")
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
+                visible: !!circuitDialog.selectedCopy
+                text: qsTr("La copie conserve le circuit de départ. Le modèle d’origine reste intact.")
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            ColumnLayout {
+                visible: !circuitDialog.host && !circuitDialog.selectedCopy
+                enabled: !circuitDialog.request
+                Layout.fillWidth: true
+                Label { text: qsTr("Source d’entrée"); color: Theme.textSecondary }
+                Styled.ComboBox {
+                    id: circuitSource
+                    objectName: "circuit-source"
+                    Layout.fillWidth: true
+                    model: tab.circuitSources.map(s => qsTr("%1 · %2 canaux").arg(s.name).arg(s.width))
+                    currentIndex: -1
+                    displayText: currentIndex < 0 ? qsTr("Choisir une source") : currentText
+                }
+                Label {
+                    text: qsTr("Ports de sortie")
+                    color: Theme.textSecondary
+                }
+                Label {
+                    visible: !tab.availableOutputChannels.length
+                    text: tab.physicalOutputs?.error || qsTr("Aucune capacité de sortie annoncée. Sélectionnez le périphérique audio avant de créer le circuit.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Theme.warn
+                }
+                RowLayout {
+                    visible: tab.availableOutputChannels.length > 0
+                    Styled.TextField {
+                        id: portFirst
+                        objectName: "circuit-port-first"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Premier canal")
+                        Accessible.name: placeholderText
+                        validator: IntValidator { bottom: 1; top: tab.availableOutputChannels[tab.availableOutputChannels.length-1] || 1 }
+                    }
+                    Styled.TextField {
+                        id: portWidth
+                        objectName: "circuit-port-width"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Nombre de canaux")
+                        Accessible.name: placeholderText
+                        validator: IntValidator { bottom: 1; top: tab.availableOutputChannels.length }
+                    }
+                    ActionButton {
+                        objectName: "circuit-add-port"
+                        text: qsTr("Ajouter")
+                        enabled: portFirst.acceptableInput && portWidth.acceptableInput
+                            && Array.from({length:Number(portWidth.text)}, (_, i) => Number(portFirst.text)+i).every(c =>
+                                tab.availableOutputChannels.includes(c) && !circuitDialog.ports.some(p => c >= p.firstChannel && c < p.firstChannel+p.width))
+                        onClicked: circuitDialog.addPort()
+                    }
+                }
+                Repeater {
+                    model: circuitDialog.ports
+                    delegate: RowLayout {
+                        required property var modelData
+                        required property int index
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Canaux %1–%2").arg(modelData.firstChannel).arg(modelData.firstChannel+modelData.width-1)
+                        }
+                        ActionButton {
+                            text: qsTr("Retirer")
+                            onClicked: circuitDialog.ports = circuitDialog.ports.filter((p, i) => i !== index)
+                        }
+                    }
+                }
+            }
+            ErrorBanner {
+                Layout.fillWidth: true
+                text: tab.resource?.error || ""
+                onDismissed: tab.resource.dismissError()
+            }
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton {
+                objectName: "create-circuit-confirm"
+                text: circuitDialog.request ? qsTr("Création…") : qsTr("Créer et éditer")
+                enabled: !circuitDialog.request && !!circuitNameField.text.trim()
+                    && (circuitDialog.selectedCopy || circuitDialog.host || (circuitDialog.selectedSource && circuitDialog.validPorts))
+                onClicked: circuitDialog.create()
+            }
+            ActionButton { text: qsTr("Annuler"); enabled: !circuitDialog.request; onClicked: circuitDialog.close() }
+        }
+    }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 8
 
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.space2
+            ActionButton {
+                objectName: "open-vst3-chain-editor"
+                text: qsTr("Éditeur de chaîne VST3…")
+                onClicked: tab.startCircuit("vst3")
+            }
+            ActionButton {
+                objectName: "open-standalone-chain-editor"
+                text: qsTr("Éditeur de chaîne Standalone…")
+                onClicked: tab.startCircuit("standalone")
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("Studio de design · Cible"); color: Theme.textSecondary }
+            Label { text: qsTr("Modèles enregistrés · Cible"); color: Theme.textSecondary }
             Styled.ComboBox {
                 id: target
                 objectName: "model-delivery-target"
@@ -237,126 +426,14 @@ Item {
                     color: Theme.textSecondary
                 }
             }
-            Flow {
+            NativeModulationEditor {
+                id: legacyModulation
                 Layout.fillWidth: true
-                visible: !!tab.modulationSource || tab.modulationChoices.length > 0 || tab.vstModulations.length > 0
-                spacing: 6
-                ActionButton {
-                    objectName: "vst3-configure-lfo"
-                    visible: !tab.modulationSource && tab.modulationChoices.length > 0
-                    text: qsTr("Configurer un LFO")
-                    onClicked: tab.openModulation("lfo")
-                }
-                ActionButton {
-                    objectName: "vst3-configure-envelope"
-                    visible: !tab.standaloneEffects && !tab.modulationSource && tab.modulationChoices.length > 0
-                    text: qsTr("Configurer une enveloppe")
-                    onClicked: tab.openModulation("envelope")
-                }
-                Label {
-                    objectName: "vst3-pending-modulations"
-                    visible: tab.vstModulations.length > 0
-                    width: Math.min(implicitWidth, parent.width)
-                    wrapMode: Text.Wrap
-                    color: Theme.textSecondary
-                    text: tab.vstModulations.map(m => tab.modulationName(m)).join(" · ")
-                }
-                ActionButton {
-                    visible: !tab.modulationSource && tab.vstModulations.length > 0
-                    text: qsTr("Retirer la dernière modulation")
-                    onClicked: tab.vstModulations = tab.vstModulations.slice(0, -1)
-                }
-                DspSheetButton {
-                    id: modulationSheet
-                    objectName: "vst3-modulation-sheet"
-                    descriptors: tab.vstEffect?.engine === "faust" ? DspDictionary.effectDescriptor(tab.vstEffect) : ({})
-                    stage: tab.vstEffect?.variantId ?? ""
-                    dspTarget: ({scope: "lane", targetId: ""})
-                    context: ({width: hostWidth.currentIndex + 1, targetLabel: qsTr("Studio de design")})
-                    hoveredControl: modulationDepthHover.hovered ? (modulationParameter.selection?.depthControl ?? "") : ""
-                    visible: available
-                }
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                visible: !!tab.modulationSource
-                columns: width < 440 ? 2 : 3
-                Styled.ComboBox {
-                    id: modulationParameter
-                    objectName: "vst3-modulation-parameter"
-                    Accessible.name: qsTr("Paramètre modulé")
-                    Layout.fillWidth: true
-                    model: tab.modulationChoices.map(target => target.parameter)
-                    readonly property var selection: tab.modulationChoices[currentIndex]
-                }
-                Styled.TextField {
-                    id: modulationRate
-                    objectName: "vst3-modulation-rate"
-                    Accessible.name: placeholderText
-                    Layout.fillWidth: true
-                    placeholderText: tab.modulationSource === "lfo" ? qsTr("Fréquence (Hz)") : qsTr("Attaque (ms)")
-                    validator: DoubleValidator { bottom: 0; locale: "C" }
-                    readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale("C"), text) : 0
-                    color: text && value <= 0 ? Theme.warn : Theme.textPrimary
-                }
-                Styled.TextField {
-                    id: modulationRelease
-                    objectName: "vst3-modulation-release"
-                    visible: tab.modulationSource === "envelope"
-                    Accessible.name: placeholderText
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Relâchement (ms)")
-                    validator: DoubleValidator { bottom: 0; locale: "C" }
-                    readonly property real value: acceptableInput ? Number.fromLocaleString(Qt.locale("C"), text) : 0
-                    color: text && value <= 0 ? Theme.warn : Theme.textPrimary
-                }
-                Styled.TextField {
-                    id: modulationDepth
-                    objectName: "vst3-modulation-depth"
-                    Accessible.name: placeholderText
-                    Layout.fillWidth: true
-                    placeholderText: modulationParameter.selection?.unit
-                        ? qsTr("Profondeur (%1)").arg(modulationParameter.selection.unit) : qsTr("Profondeur")
-                    validator: DoubleValidator {
-                        locale: "C"
-                        bottom: modulationParameter.selection?.min ?? 0
-                        top: modulationParameter.selection?.max ?? 0
-                    }
-                    color: text && !acceptableInput ? Theme.warn
-                        : modulationSheet.highlightedKeys.includes(modulationParameter.selection?.depthControl ?? "") ? Theme.focusRing
-                        : Theme.textPrimary
-                    HoverHandler { id: modulationDepthHover }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    color: Theme.textSecondary
-                    text: modulationParameter.selection
-                        ? qsTr("De %1 à %2").arg(modulationParameter.selection.min).arg(modulationParameter.selection.max) : ""
-                }
-                ActionButton {
-                    objectName: "vst3-add-modulation"
-                    text: qsTr("Ajouter la modulation")
-                    enabled: !!modulationParameter.selection && modulationRate.value > 0 && modulationDepth.acceptableInput
-                        && (tab.modulationSource === "lfo" || modulationRelease.value > 0)
-                    onClicked: {
-                        const selection = {
-                            source: tab.modulationSource, parameter: modulationParameter.selection.parameter,
-                            depth: Number.fromLocaleString(Qt.locale("C"), modulationDepth.text)
-                        }
-                        if (tab.modulationSource === "lfo") selection.rateHz = modulationRate.value
-                        else {
-                            selection.attackMs = modulationRate.value
-                            selection.releaseMs = modulationRelease.value
-                        }
-                        tab.vstModulations = tab.vstModulations.concat([selection])
-                        tab.modulationSource = ""
-                    }
-                }
-                ActionButton {
-                    text: qsTr("Annuler")
-                    onClicked: tab.modulationSource = ""
-                }
+                effect: tab.vstEffect
+                modulations: tab.vstModulations
+                allowEnvelope: !tab.standaloneEffects
+                context: ({width: hostWidth.currentIndex + 1, targetLabel: qsTr("Modèle historique")})
+                onEdited: values => tab.vstModulations = values
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -517,6 +594,12 @@ Item {
                     Text { text: modelData.deliveryTarget === "vst3" ? qsTr("VST3 · %1").arg(modelData.name) : modelData.withOutputs ? qsTr("Standalone · %1").arg(modelData.name) : modelData.name; color: Theme.textPrimary; font.pixelSize: Theme.fontNormal; Layout.fillWidth: true; elide: Text.ElideRight }
                     Text { text: modelData.id + " · " + new Date(modelData.createdAt).toLocaleString(Qt.locale(), Locale.ShortFormat); color: Theme.textSecondary; font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal }
                     ActionButton {
+                        objectName: "edit-circuit"
+                        visible: !!modelData.circuit
+                        text: qsTr("Éditer la chaîne…")
+                        onClicked: tab.circuitRequested(modelData.id, modelData.deliveryTarget, modelData.name)
+                    }
+                    ActionButton {
                         objectName: "optimize-model"
                         visible: !!modelData.withOutputs || modelData.deliveryTarget === "vst3"
                         text: qsTr("Ouvrir le studio…")
@@ -525,7 +608,7 @@ Item {
                     }
                     ConfirmButton {
                         objectName: "apply"
-                        visible: !modelData.effectsOnly && modelData.deliveryTarget !== "vst3"
+                        visible: !modelData.circuit && !modelData.effectsOnly && modelData.deliveryTarget !== "vst3"
                         text: "Appliquer"
                         confirmText: modelData.withOutputs ? qsTr("Remplacer session et sorties") : qsTr("Remplacer la session")
                         onConfirmed: tab.resource.load(modelData.id)

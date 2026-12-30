@@ -59,6 +59,7 @@ Item {
     component MeasureAction: LaneMapMenuItem {
         required property string point
         property string mode: "spectrum"
+        visible: !menus.view.circuitMode
         text: mode === "meter" ? qsTr("Vumètre ici") : mode === "history" ? qsTr("Spectrographe ici") : qsTr("Spectre et mesures ici")
         enabled: !!point && !menus.view.spectrumPoints[point]
         note: !point ? qsTr("choisir une bande") : enabled ? "" : qsTr("déjà mesuré")
@@ -106,7 +107,7 @@ Item {
     function openPortal(node, ownerLane, item, position) {
         portal = node
         portalLane = ownerLane
-        if (node.kind === "source" || node.kind === "entry") {
+        if (["source", "entry", "exit"].includes(node.kind)) {
             openLane(ownerLane, item, position)
             return
         }
@@ -299,6 +300,7 @@ Item {
         }
         LaneMapMenuItem {
             objectName: "lane-menu-stereo-here"
+            visible: !menus.view.circuitMode
             text: qsTr("Vumètre stéréo ici")
             readonly property string point: menus.choices.spectrumPoint || ""
             enabled: !!point && !menus.view.spectrumPoints[point] && menus.view.rowOf(menus.choices.owner)?.owner.width >= 2
@@ -315,6 +317,7 @@ Item {
             point: menus.choices.spectrumPoint || ""
         }
         LaneMapMenuItem {
+            visible: !menus.view.circuitMode
             text: qsTr("Détection de tempo ici")
             enabled: !!menus.choices.spectrumPoint && !menus.view.beatActive && !menus.view.beatPending
             onTriggered: menus.view.openBeat(menus.choices.spectrumPoint)

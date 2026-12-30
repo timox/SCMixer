@@ -1,5 +1,6 @@
 #include "Benches.h"
 #include "Presets.h"
+#include "PhysicalOutputs.h"
 #include "Sources.h"
 #include "StateStore.h"
 #include "ApiDocument.h"
@@ -549,6 +550,37 @@ private slots:
         QCOMPARE(transport.requests.last().url.query(), "revision=9");
     }
 
+    void circuitLaneRequestsAreScopedByOwner()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        SourceListModel sources;
+        ProcessingResources resources(&api, &sources);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        QQmlEngine engine;
+        QObject live, a, b;
+        a.setProperty("modelId", "preset-1");
+        b.setProperty("modelId", "preset-2");
+        for (auto *owner : {&live, &a, &b})
+            QQmlEngine::setContextForObject(owner, engine.rootContext());
+        const auto done = engine.evaluate("() => {}");
+        resources.readLanes(&a, done);
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.readLane("circuit-entry", &b, done);
+        QCOMPARE(transport.requests.last().url.path(), "/api/lanes/circuit-entry");
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-2");
+        resources.insertLaneStep("transit", {{"type", "effect"}, {"selection", "faust.lowend"}}, 8, &a, done);
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.removeLaneStep("transit", "eq", 9, &b, done);
+        QCOMPARE(transport.requests.last().url.query(), "revision=9&model=preset-2");
+        resources.setLaneSpectrum({}, &a, done); // Rejected by the API, never sent to live.
+        QCOMPARE(transport.requests.last().url.query(), "model=preset-1");
+        resources.readLanes(&live, done);
+        QVERIFY(transport.requests.last().url.query().isEmpty());
+    }
+
     void processingTargetsShareIdentityAndUseConfirmedGraphs()
     {
         FakeTransport transport;
@@ -873,6 +905,39 @@ private slots:
         QVERIFY(presets.portable().isEmpty());
     }
 
+    void circuitStudioRequiresACompiledGraph()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        transport.reply(transport.requests.size() - 1, 200,
+                        R"([{"id":"a","name":"A","deliveryTarget":"vst3","circuit":true}])");
+        QSignalSpy previews(&presets, &Presets::previewRequested);
+        presets.preparePortable("a");
+        QCOMPARE(presets.portable()["id"].toString(), QString("a"));
+        QJsonObject model{{"id", "a"}, {"circuit", true}, {"revision", QString(64, 'a')}};
+        model["columns"] = QJsonArray{};
+        model["maquette"] = QJsonObject{};
+        model["problems"] = QJsonArray{"Sortie non raccordée"};
+        transport.reply(transport.requests.size() - 1, 200, QJsonDocument(model).toJson());
+        QCOMPARE(previews.size(), 0);
+        QCOMPARE(presets.portable()["phase"].toString(), QString("error"));
+        QCOMPARE(presets.portable()["message"].toString(), QString("Sortie non raccordée"));
+        QCOMPARE(presets.portable()["id"].toString(), QString("a"));
+        presets.preparePortable("a");
+        QJsonArray lanes;
+        lanes.append(QJsonObject{{"id", "entry"}, {"kind", "source"}});
+        lanes.append(QJsonObject{{"id", "exit"}, {"kind", "output"}});
+        model["portable"] = QJsonObject{{"format", "scmixer.graph.v1"}, {"lanes", lanes}};
+        model.remove("problems");
+        transport.reply(transport.requests.size() - 1, 200, QJsonDocument(model).toJson());
+        QCOMPARE(previews.size(), 1);
+        QCOMPARE(presets.portable()["phase"].toString(), QString("ready"));
+    }
+
     void identicalMixerReportsExistingModelWithoutRefreshing()
     {
         FakeTransport transport;
@@ -908,6 +973,68 @@ private slots:
         QVERIFY(presets.modelNotice().contains("1 sonde"));
         QCOMPARE(presets.modelNoticeDetails(), QString("lane-old@entry"));
         QVERIFY(presets.error().isEmpty());
+    }
+
+    void circuitCreationUsesExplicitTargetAndConfirmedId()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        QSignalSpy opened(&presets, &Presets::circuitCreated);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const auto first = presets.saveCircuit("VST", "vst3");
+        const int request = transport.requests.size() - 1;
+        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), host);
+        const QVariantList ports{QVariantMap{{"firstChannel", 9}, {"width", 2}}};
+        const auto second = presets.saveCircuit("Console", "standalone", "src-3", ports);
+        QVariantMap physical{{"name", "Console"}, {"template", "standaloneCircuit"}, {"sourceId", "src-3"}};
+        physical.insert("outputPorts", ports);
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), physical);
+        QVERIFY(second > first);
+        transport.reply(request, 201, R"({"id":"preset-1","deliveryTarget":"vst3","circuit":true})");
+        QCOMPARE(opened.size(), 0);
+        transport.reply(request + 1, 201, R"({"id":"preset-2","deliveryTarget":"standalone","circuit":true})");
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.last().at(0).toULongLong(), second);
+        QCOMPARE(opened.last().at(1).toString(), "preset-2");
+        QCOMPARE(opened.last().at(2).toString(), "standalone");
+        presets.copyCircuit("Variante", "preset-2");
+        const QVariantMap copy{{"name", "Variante"}, {"template", "circuitCopy"}, {"presetId", "preset-2"}};
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), copy);
+    }
+
+    void physicalCircuitChannelsComeFromTheCurrentInventory()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        PhysicalOutputs physical(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const int initial = transport.requests.size() - 1;
+        QCOMPARE(transport.requests.last().url.path(), "/api/outputs/physical");
+        transport.reply(initial, 200, R"({"pairs":[{"channels":[1,2]}],"channels":[1,2,9,10,13]})");
+        QCOMPARE(physical.channels().size(), 5);
+        QCOMPARE(physical.channels().last().toInt(), 13);
+        QCOMPARE(physical.pairs().size(), 1);
+        physical.refresh();
+        const int stale = transport.requests.size() - 1;
+        QVERIFY(physical.channels().isEmpty());
+        QCOMPARE(physical.pairs().size(), 1);
+        physical.refresh();
+        const int current = transport.requests.size() - 1;
+        transport.reply(current, 200, R"({"pairs":[],"channels":[1,2]})");
+        transport.reply(stale, 200, R"({"pairs":[],"channels":[9,10,13]})");
+        QCOMPARE(physical.channels().size(), 2);
+        physical.refresh();
+        transport.reply(transport.requests.size() - 1, 400, R"({"error":{"code":"VALIDATION","message":"Refus"}})");
+        QVERIFY(physical.channels().isEmpty());
+        QCOMPARE(physical.error(), QString("Refus"));
+        emit channel.disconnected();
+        QVERIFY(physical.channels().isEmpty());
     }
 
     void presetsIgnoreStaleListsAndReportFailedSaves()

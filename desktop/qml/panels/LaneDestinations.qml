@@ -19,7 +19,7 @@ Styled.Dialog {
     property var rawMaps: ({})
     property var invalidLevels: ({})
     function needsMap(d) {
-        return d.kind === "lane" && (lane.kind === "bus" || controller.lanes.find(l => l.id === d.laneId)?.kind === "bus");
+        return d.kind === "lane" && (controller.circuitMode || lane.kind === "bus" || controller.lanes.find(l => l.id === d.laneId)?.kind === "bus");
     }
     property string targetId: ""
     title: qsTr("Routage du couloir · %1").arg(lane.name)

@@ -83,6 +83,32 @@ quint64 Presets::saveEffects(const QString &name, int width, const QVariantList 
     return request;
 }
 
+quint64 Presets::saveCircuit(const QString &name, const QString &target, const QString &sourceId,
+                             const QVariantList &outputPorts)
+{
+    QVariantMap fields{{"name", name}};
+    if (target == QStringLiteral("vst3")) {
+        fields.insert("template", "vst3Circuit");
+    } else if (target == QStringLiteral("standalone")) {
+        fields.insert("template", "standaloneCircuit");
+        fields.insert("sourceId", sourceId);
+        fields.insert("outputPorts", outputPorts);
+    } else {
+        setError(tr("Cible de circuit inconnue."));
+        return 0;
+    }
+    const quint64 request = ++m_save;
+    mutate(ApiRoutes::postPresets(), fields, request);
+    return request;
+}
+
+quint64 Presets::copyCircuit(const QString &name, const QString &presetId)
+{
+    const quint64 request = ++m_save;
+    mutate(ApiRoutes::postPresets(), {{"name", name}, {"template", "circuitCopy"}, {"presetId", presetId}}, request);
+    return request;
+}
+
 quint64 Presets::saveMixer(const QString &name, const QString &sourceId)
 {
     const quint64 request = ++m_save;
@@ -139,13 +165,19 @@ void Presets::mutate(const ApiRoutes::Operation &route, const QVariantMap &body,
             }
             if (request)
                 emit saved(request, name);
+            if (request && request == m_save && response.value("circuit").toBool()) {
+                const auto id = response.value("id").toString();
+                const auto target = response.value("deliveryTarget").toString();
+                if (!id.isEmpty() && (target == QStringLiteral("vst3") || target == QStringLiteral("standalone")))
+                    emit circuitCreated(request, id, target, name);
+            }
         },
         body);
 }
 
 void Presets::portableState(const QString &phase, const QString &message)
 {
-    m_portable = {{"phase", phase}, {"message", message}, {"name", m_selected}};
+    m_portable = {{"phase", phase}, {"message", message}, {"name", m_selected}, {"id", m_selectedId}};
     emit portableChanged();
 }
 
@@ -153,6 +185,7 @@ void Presets::dismissPortable()
 {
     ++m_ticket;
     m_portable.clear();
+    m_selectedId.clear();
     m_pendingModel.clear();
     m_pendingModelEvent = {};
     emit portableChanged();
@@ -161,6 +194,7 @@ void Presets::dismissPortable()
 void Presets::preparePortable(const QString &id)
 {
     m_selected.clear();
+    m_selectedId = id;
     m_pendingModel.clear();
     m_pendingModelEvent = {};
     for (auto &entry : std::as_const(m_list)) {
@@ -203,6 +237,15 @@ void Presets::preparePortable(const QString &id)
         }
         if (!graph.isEmpty() && (graph["format"].toString() != "scmixer.graph.v1" || !graph["lanes"].isArray())) {
             portableState("error", tr("Graphe portable incorrect. Vérifiez la version du moteur."));
+            return;
+        }
+        if (obj["circuit"].toBool() && (graph.isEmpty() || graph["lanes"].toArray().size() < 2)) {
+            QStringList problems;
+            for (const auto &problem : obj["problems"].toArray())
+                problems << problem.toString();
+            if (problems.isEmpty())
+                problems << tr("Le circuit doit être raccordé et compilable.");
+            portableState("error", problems.join("\n"));
             return;
         }
         QString description;

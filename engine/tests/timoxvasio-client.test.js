@@ -400,8 +400,13 @@ test('paires physiques : pilote sélectionné seulement, canal impair suivi de s
       { endpointId: 'physical:rme:output:1', name: 'Out 1 / Out 2', channels: [1, 2] },
       { endpointId: 'physical:rme:output:3', name: 'Out 3 / Out 4', channels: [3, 4] },
     ],
+    channels: [1, 2, 3, 4, 5],
   });
   assert.deepEqual(physicalOutputPairs(body({ physicalDriverId: null })).pairs, []);
+  const unknown = routedState();
+  unknown.physicalDrivers[0].capabilitiesKnown = false;
+  assert.deepEqual(physicalOutputPairs(unknown).channels, []);
+  assert.equal(physicalOutputPairs(unknown).pairs.length, 2); // contrat DJ inchangé
 });
 
 test('routes de sortie : remplace les siennes, garde celles des autres, signale une paire absente', () => {

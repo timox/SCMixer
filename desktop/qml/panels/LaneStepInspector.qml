@@ -28,7 +28,8 @@ Column {
             inspector.controller.edit(inspector.row, inspector.step, {values}, false);
         }
         function setFields(stage, settings) {
-            inspector.controller.edit(inspector.row, inspector.step, {settings}, false);
+            inspector.controller.edit(inspector.row, inspector.step,
+                inspector.step?.type === "faust" ? {values:settings} : {settings}, false);
         }
     }
     spacing: 6
@@ -516,14 +517,14 @@ Column {
     Loader {
         width: parent.width
         id: customControls
-        active: inspector.step?.custom === true && inspector.step.type === "processing" && !inspector.insertedMultiband && !inspector.insertedEqualizer
+        active: inspector.step?.custom === true && ["processing", "faust"].includes(inspector.step.type) && !inspector.insertedMultiband && !inspector.insertedEqualizer
         sourceComponent: StageControls {
             objectName: "lane-custom-controls"
             readonly property var current: inspector.step
             rows: false
             blockedFields: current?.stage === "laneTone" && current.bypass ? ["emitting"] : []
-            stage: current?.stage || ""
-            value: current?.settings || ({})
+            stage: current?.stage || current?.effect || ""
+            value: current?.type === "faust" ? current.values : current?.settings || ({})
             descriptors: inspector.controller.stepDescriptor(inspector.lane, current) || ({})
             title: descriptors.label || stage
             context: ({
@@ -535,6 +536,46 @@ Column {
             resettable: false
             enabled: inspector.controller.adjustable
             dspTarget: insertedDsp
+        }
+    }
+    Loader {
+        width: parent.width
+        active: inspector.step?.type === "faust"
+        sourceComponent: ColumnLayout {
+            id: nativeSettings
+            readonly property var effect: inspector.controller.stepDescriptor(inspector.lane, inspector.step)?.effect
+            readonly property var profiles: effect?.profiles || []
+            RowLayout {
+                Layout.fillWidth: true
+                visible: nativeSettings.profiles.length > 0
+                Styled.ComboBox {
+                    id: profile
+                    objectName: "lane-faust-profile"
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Profil DSP")
+                    model: [qsTr("Défaut")].concat(nativeSettings.profiles)
+                    currentIndex: inspector.step?.profile ? nativeSettings.profiles.indexOf(inspector.step.profile)+1 : 0
+                }
+                ActionButton {
+                    objectName: "lane-apply-profile"
+                    text: qsTr("Appliquer le profil")
+                    enabled: inspector.controller.editable && profile.currentIndex >= 0
+                    onClicked: inspector.controller.edit(inspector.row, inspector.step,
+                        {profile:profile.currentIndex ? nativeSettings.profiles[profile.currentIndex-1] : null}, false)
+                }
+            }
+            NativeModulationEditor {
+                Layout.fillWidth: true
+                enabled: inspector.controller.editable
+                effect: nativeSettings.effect
+                ownerKey: inspector.controller.modelId + "/" + inspector.row?.owner.id + "/" + inspector.step?.id
+                modulations: inspector.step?.modulation || []
+                allowEnvelope: inspector.controller.deliveryTarget === "vst3"
+                context: ({width:inspector.lane.width, targetLabel:inspector.row.title})
+                dspLibrary: inspector.controller.dspLibrary
+                onEdited: values => inspector.controller.edit(inspector.row, inspector.step,
+                    {modulation:values.length ? values : null}, false)
+            }
         }
     }
     Dialogs.FileDialog {

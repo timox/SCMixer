@@ -9,13 +9,14 @@ import {
   ModelProbes,
   Lanes,
 } from '../contract/schemas.js';
-import { ApiError, codes } from '../contract/errors.js';
+import { ApiError, codes, parse } from '../contract/errors.js';
 import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './session-model.js';
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
-import { storedSession } from './session-lanes.js';
+import { laneChanges, storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
+import { CircuitContent, copyCircuit } from './circuit-model.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -39,6 +40,7 @@ const PresetFile = z.strictObject({
       lanes: Lanes,
     }),
     HostContent,
+    CircuitContent,
   ]),
 });
 
@@ -97,7 +99,14 @@ export class PresetStore {
           createdAt,
           ...(content.outputDestinations && { withOutputs: true, deliveryTarget: 'standalone' }),
           ...(content.deliveryTarget && { deliveryTarget: content.deliveryTarget }),
-          ...(content.deliveryTarget === 'standalone' && { withOutputs: true, effectsOnly: true }),
+          ...(content.lanes.some((lane) => lane.kind === 'entry') && { circuit: true }),
+          ...(content.deliveryTarget === 'vst3' &&
+            content.lanes[0]?.kind === 'host' &&
+            content.lanes[0].width === 2 && {
+              circuitTemplate: true,
+            }),
+          ...(content.deliveryTarget === 'standalone' && { withOutputs: true }),
+          ...(content.deliveryTarget === 'standalone' && content.lanes[0]?.kind === 'host' && { effectsOnly: true }),
         });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
@@ -167,6 +176,36 @@ export class PresetStore {
         return !spectrumPointProblem(session.lanes, key, session.sources);
       });
     return this.insert(parsed.data.name, content.data, savedProbes);
+  }
+
+  createCircuit(name, content) {
+    const request = parse(PresetCreate, { name }, 'Preset');
+    return this.insert(request.name, parse(CircuitContent, content, 'Circuit'));
+  }
+
+  copyCircuit(name, id) {
+    return this.createCircuit(name, copyCircuit(this.read(id).content));
+  }
+
+  circuit(id) {
+    const preset = this.read(id);
+    if (!preset.content.lanes.some((lane) => lane.kind === 'entry'))
+      throw fail('VALIDATION', 'Ce modèle historique ne peut pas être modifié comme un circuit.');
+    return preset;
+  }
+
+  mutateCircuit(id, edit, notify, notifyModel) {
+    const preset = this.circuit(id);
+    const previous = preset.content;
+    const { session } = edit(previous);
+    const content = parse(CircuitContent, session, 'Circuit');
+    if (!isDeepStrictEqual(content, previous)) {
+      const updated = { ...preset, content };
+      writeJsonAtomic(this.fileOf(id), updated);
+      for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
+      notifyModel(updated);
+    }
+    return content;
   }
 
   createEffects(name, width, effects, target) {

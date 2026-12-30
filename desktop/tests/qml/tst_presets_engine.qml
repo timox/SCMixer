@@ -37,8 +37,19 @@ Item {
         property int dispatched: 0
         function preparePortable(key) { portable = {name:key, phase:"ready", message:"Profil"} }
         function dismissPortable() { portable = {} }
+        function dismissError() { error = "" }
         property string loaded: ""
         signal saved(double request, string name)
+        signal circuitCreated(double request, string id, string target, string name)
+        property var circuitRequest: ({})
+        function saveCircuit(name, target, sourceId, ports) {
+            circuitRequest = {name,target,sourceId,ports}
+            return 11
+        }
+        function copyCircuit(name,id) {
+            circuitRequest = {name,id}
+            return 12
+        }
         property string modelName: ""
         property bool decks: false
         property string mixerId: ""
@@ -50,7 +61,21 @@ Item {
         function load(id) { loaded = id }
         function refresh() {}
     }
-    PresetsTab { id: presets; width: 700; height: 400; resource: presetModel }
+    QtObject {
+        id: physicalInventory
+        property var channels: []
+        property string error: ""
+        property int reads: 0
+        function refresh() { ++reads; channels = [] }
+    }
+    PresetsTab {
+        id: presets
+        width: 700; height: 400
+        resource: presetModel
+        physicalOutputs: physicalInventory
+        property var opened: null
+        onCircuitRequested: (id,target,name) => opened = {id,target,name}
+    }
     QtObject {
         id: engineCommands
         signal panicFailed(string message)
@@ -196,6 +221,79 @@ Item {
             } finally {
                 engineTab.width = previousWidth;
                 engineTab.height = previousHeight;
+            }
+        }
+
+        function test_newCircuitUsesConfirmedIdentity() {
+            presets.opened = null
+            presetModel.circuitRequest = ({})
+            presetModel.list = []
+            const dialog = presets.circuitCreationDialog
+            try {
+                child(presets, "open-vst3-chain-editor").clicked()
+                tryCompare(dialog, "visible", true)
+                child(dialog.contentItem, "circuit-name").text = "Circuit VST"
+                child(dialog.footer, "create-circuit-confirm").clicked()
+                compare(presetModel.circuitRequest, {name:"Circuit VST",target:"vst3",sourceId:"",ports:[]})
+                compare(presets.opened, null)
+                presetModel.circuitCreated(10,"preset-old","vst3","Autre")
+                compare(presets.opened, null)
+                presetModel.circuitCreated(11,"preset-42","vst3","Circuit VST")
+                compare(presets.opened,{id:"preset-42",target:"vst3",name:"Circuit VST"})
+                presetModel.list = [{id:"preset-8",name:"Collection",deliveryTarget:"vst3",circuitTemplate:true}]
+                child(presets, "open-vst3-chain-editor").clicked()
+                tryCompare(dialog,"visible", true)
+                child(dialog.contentItem,"circuit-name").text = "Copie"
+                child(dialog.contentItem,"circuit-copy").currentIndex = 0
+                child(dialog.footer,"create-circuit-confirm").clicked()
+                compare(presetModel.circuitRequest,{name:"Copie",id:"preset-8"})
+                presetModel.circuitCreated(12,"preset-43","vst3","Copie")
+                compare(presets.opened.id,"preset-43")
+            } finally {
+                dialog.close()
+                presetModel.list = []
+            }
+        }
+
+        function test_standaloneCircuitUsesReportedIndividualChannels() {
+            presets.opened = null
+            presetModel.circuitRequest = ({})
+            presets.circuitSources = [{id:"src-1",name:"Source",width:2}]
+            presetModel.list = []
+            physicalInventory.channels = [1,2]
+            physicalInventory.reads = 0
+            const dialog = presets.circuitCreationDialog
+            try {
+                child(presets, "open-standalone-chain-editor").clicked()
+                tryCompare(dialog, "visible", true)
+                compare(physicalInventory.reads, 1)
+                compare(presets.availableOutputChannels, [])
+                child(dialog.contentItem,"circuit-name").text = "Console"
+                child(dialog.contentItem,"circuit-source").currentIndex = 0
+                physicalInventory.channels = [1,2,9,10,13]
+                const first = child(dialog.contentItem, "circuit-port-first")
+                const width = child(dialog.contentItem, "circuit-port-width")
+                const add = child(dialog.contentItem, "circuit-add-port")
+                first.text = "10"
+                width.text = "2"
+                verify(!add.enabled)
+                first.text = "9"
+                verify(add.enabled)
+                add.clicked()
+                compare(dialog.ports, [{firstChannel:9,width:2}])
+                const confirm = child(dialog.footer, "create-circuit-confirm")
+                verify(confirm.enabled)
+                physicalInventory.channels = [1,2]
+                verify(!confirm.enabled)
+                physicalInventory.channels = [1,2,9,10,13]
+                confirm.clicked()
+                compare(presetModel.circuitRequest, {name:"Console",target:"standalone",sourceId:"src-1",ports:[{firstChannel:9,width:2}]})
+                presetModel.circuitCreated(11,"preset-44","standalone","Console")
+                compare(presets.opened.id, "preset-44")
+            } finally {
+                dialog.close()
+                presets.circuitSources = []
+                physicalInventory.channels = []
             }
         }
 
