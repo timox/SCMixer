@@ -45,6 +45,7 @@ else:
     build = source / "build"
     run("cmake", "-S", build, "-B", "compiler", "-G", "Ninja", "-C", build / "backends/light.cmake",
         "-C", build / "targets/regular.cmake", "-DCMAKE_BUILD_TYPE=Release", "-DINCLUDE_LLVM=OFF",
+        "-DINCLUDE_HTTP=OFF", "-DINCLUDE_OSC=OFF",
         "-DCMAKE_POLICY_VERSION_MINIMUM=3.5")
     run("cmake", "--build", "compiler", "--target", "faust", "--parallel", "3")
     compiler = build / "bin/faust"
