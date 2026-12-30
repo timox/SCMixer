@@ -91,6 +91,120 @@ TestCase {
         verify(w.onglets.includes("Mon VST"))
     }
 
+    QtObject {
+        id: audioCommands
+        signal panicFailed(string message)
+        property int starts: 0
+        function start(owner, done) { ++starts; done(true, "") }
+    }
+    function test_circuitAudioSettings_data() {
+        return [{tag:"VST3", target:"vst3"}, {tag:"Standalone", target:"standalone"}]
+    }
+    function test_circuitAudioSettings(data) {
+        testBridge.reset()
+        const state = JSON.parse(JSON.stringify(stateFixture))
+        state.engine.status = "stopped"
+        state.engine.scsynthPid = null
+        testBridge.applyState(state)
+        audioCommands.starts = 0
+        const w = createTemporaryObject(mixer, null, {
+            engineCommands: audioCommands
+        })
+        w.editCircuit("preset-8", data.target, "Essai")
+        const tabs = findChild(w, "workspace-tabs")
+        const compact = findChild(w, "workspace-compact")
+        verify(findChild(w, "workspace-selector").visible)
+        compare(tabs.model, ["Mixage", "Circuit", "Dictionnaire DSP", "Mesures", "Session", "Diagnostic", "Effets VST3"])
+        compare(compact.model, tabs.model)
+        w.diagnosticApi = true
+        findChild(w, "engine").ouvert = false
+        const app = findChild(w, "app-menu-button")
+        tryVerify(() => app.visible && app.width > 0)
+        mouseClick(app)
+        const settings = findChild(w, "app-audio-settings")
+        tryVerify(() => settings.visible && settings.width > 0)
+        mouseClick(settings)
+        tryCompare(w, "familleCourante", "Diagnostic")
+        const start = findChild(w, "button-start")
+        tryVerify(() => !settings.visible && start.visible && start.enabled && start.width > 0)
+        waitForRendering(start)
+        compare(audioCommands.starts, 0)
+        mouseClick(start)
+        compare(audioCommands.starts, 1)
+        compact.activated(compact.model.indexOf("Session"))
+        tryVerify(() => findChild(w, "recording").dansOnglet)
+        tabs.activated(tabs.model.indexOf("Circuit"))
+        tryVerify(() => findChild(w, "processing").visible)
+        compare(findChild(w, "processing").circuitId, "preset-8")
+        compare(audioCommands.starts, 1)
+    }
+
+    function test_audioFromHomeAndCustomWorkspace() {
+        testBridge.reset()
+        const w = createTemporaryObject(mixer, null, {
+            showCircuitHome:true, fichierEspaces:String(testDspNotesLocation) + ".audio.ini"
+        })
+        const home = findChild(w, "create-circuit-dialog")
+        tryCompare(home, "opened", true)
+        mouseClick(findChild(home.footer, "home-audio-settings"))
+        tryCompare(home, "visible", false)
+        const engine = findChild(w, "engine")
+        tryVerify(() => engine.visible)
+        verify(w.configurer("Studio audio", ["engine","stage-editor"], false))
+        w.editCircuit("preset-9", "vst3", "Reprise", "preset-3")
+        w.choisir(w.onglets.indexOf("Studio audio"))
+        engine.ouvert = false
+        const action = findChild(w, "app-audio-settings")
+        action.triggered()
+        tryVerify(() => w.personnel && engine.visible)
+        const tabs = findChild(w, "workspace-tabs")
+        tabs.activated(tabs.model.indexOf("Circuit"))
+        tryVerify(() => !w.personnel && findChild(w, "processing").visible)
+        for (let i = 0; i < w.familles.length; ++i) {
+            tabs.activated(i)
+            tryCompare(w, "onglet", i)
+            verify(findChild(w, "app-menu-button").visible)
+            verify(findChild(w, "workspace-selector").visible)
+            verify(findChild(w, "bar-settings").visible)
+            compare(findChild(w, "processing").circuitId, "preset-9")
+        }
+        engine.flottant = true
+        w.choisir(w.onglets.indexOf("Session"))
+        engine.ouvert = false
+        action.triggered()
+        tryVerify(() => engine.fenetreFlottante.visible)
+        engine.flottant = false
+        compare(findChild(w, "processing").circuitId, "preset-9")
+    }
+
+    function test_audioFromNarrowWorkspace_data() {
+        return [{tag:"Mesures", family:"Mesures", width:320}, {tag:"VST", family:"Effets VST3", width:355}]
+    }
+    function test_audioFromNarrowWorkspace(data) {
+        testBridge.reset()
+        const state = JSON.parse(JSON.stringify(stateFixture))
+        state.recording = {state:"recording", recordedSeconds:65, sampleFormat:"int24"}
+        testBridge.applyState(state)
+        const w = createTemporaryObject(mixer, null)
+        w.editCircuit("preset-8", "vst3", "Essai", "preset-1")
+        w.choisir(w.onglets.indexOf(data.family))
+        w.width = data.width
+        tryCompare(w, "width", data.width)
+        waitForRendering(w.header)
+        for (const name of ["app-menu-button", "workspace-selector", "workspace-compact",
+                            "bar-recording-stop", "bar-panic", "bar-settings"]) {
+            const button = findChild(w, name)
+            tryVerify(() => button.visible && button.width > 0
+                      && button.mapToItem(w.header, 0, 0).x >= 0
+                      && button.mapToItem(w.header, button.width, 0).x <= w.width, 1000, name)
+        }
+        mouseClick(findChild(w, "app-menu-button"))
+        tryCompare(findChild(w, "app-menu"), "opened", true)
+        mouseClick(findChild(w, "app-audio-settings"))
+        tryVerify(() => findChild(w, "button-stop").visible)
+        compare(findChild(w, "processing").circuitId, "preset-8")
+    }
+
     function test_dispositionDesPanneauxVst() {
         const w = createTemporaryObject(mixer, null)
         w.choisir(w.onglets.indexOf("Effets VST3"))

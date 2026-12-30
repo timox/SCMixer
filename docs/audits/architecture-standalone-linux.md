@@ -1614,3 +1614,12 @@ VDiskIn et Server.makeBundle. Les modules du catalogue utilisent l’architectur
 Le client Qt ne lance plus de processus de compilation. Essai Linux sur JACK
 virtuel avec deux WAV, LowEnd, compresseur et LPF, coupure de la commande et arrêt.
 La sortie physique et le rappel dans un hôte Windows restent à qualifier.
+
+### Navigation pendant la conception des circuits
+
+Sur la base 93f6afe, la barre spécifique aux circuits masquait les familles et les espaces personnels. Elle empêchait notamment de rejoindre Diagnostic pour démarrer SuperCollider. La maquette 10 Couloirs et les règles de navigation ont été vérifiées. La correction réutilise la barre commune et le panneau Moteur existant.
+
+- `MixerWindow.qml` conserve le circuit et la disposition. `OngletsEspaces.qml` renomme uniquement le libellé Couloirs en Circuit. L’accueil et le menu SCMixer ouvrent le même panneau Moteur, y compris si celui-ci est replié ou détaché. La prise Master reste disponible dans Session.
+- `EngineBar.qml` répartit les commandes sur plusieurs lignes quand la navigation manque de place. Les tests à 320 et 355 px reproduisaient la disparition du sélecteur avec une prise active.
+- `tst_espace.qml` vérifie les sept familles, les deux cibles, la reprise, l’accueil, un espace personnel et la fenêtre détachée. Le clic sur Démarrer émet une seule commande avec une ressource simulée. La navigation seule ne démarre pas le moteur.
+- Les outils de mesure par câble, de détection de tempo et de rendu du mixeur restent spécifiques à sa session. La préécoute du circuit utilise ses propres bus. Aucun changement de DSP ou de pilote. Test Qt hors écran, sans validation physique ASIO.

@@ -11,9 +11,11 @@ RowLayout {
     id: bar
     required property var mixer
     property bool circuitOpen: false
-    signal circuitPageRequested(int index)
+    signal audioSettingsRequested()
+    signal familyRequested(int index)
     readonly property alias panneauxMenu: menu
-    readonly property var familles: mixer.familles.map(f => f.label)
+    readonly property var familles: mixer.familles.map(f =>
+        circuitOpen && f.label === Theme.traitements.label ? qsTr("Circuit") : f.label)
     readonly property int famille: mixer.personnel ? -1 : mixer.onglet
     spacing: Theme.space2
 
@@ -28,6 +30,11 @@ RowLayout {
             id: appMenu
             objectName: "app-menu"
             MenuItem {
+                objectName: "app-audio-settings"
+                text: qsTr("Configuration audio")
+                onTriggered: bar.audioSettingsRequested()
+            }
+            MenuItem {
                 objectName: "app-quit"
                 text: qsTr("Quitter…  Ctrl+Q")
                 onTriggered: bar.mixer.askQuit()
@@ -36,13 +43,12 @@ RowLayout {
     }
     ActionButton {
         id: selecteur
-        visible: !bar.circuitOpen
         objectName: "workspace-selector"
         size: "standard"
         Layout.minimumWidth: 0
         Layout.maximumWidth: implicitWidth
         Layout.fillWidth: true
-        text: qsTr("Espace : %1 ▾").arg(bar.mixer.personnel ? bar.mixer.onglets[bar.mixer.onglet] : qsTr("par défaut"))
+        text: bar.width < 410 ? qsTr("Espaces ▾") : qsTr("Espace : %1 ▾").arg(bar.mixer.personnel ? bar.mixer.onglets[bar.mixer.onglet] : qsTr("par défaut"))
         Accessible.name: qsTr("Espace de travail enregistré")
         Accessible.description: text
         onClicked: espaces.popup(selecteur, 0, selecteur.height)
@@ -84,17 +90,8 @@ RowLayout {
         }
     }
     Rectangle { implicitWidth: 1; implicitHeight: Theme.segmentedHeight - Theme.space2; color: Theme.borderHairline }
-    SegmentedControl {
-        visible: bar.circuitOpen
-        accessibleName: qsTr("Circuit ouvert")
-        model: [qsTr("Circuit"), qsTr("Session")]
-        currentIndex: bar.mixer.familleCourante === Theme.session.label ? 1 : 0
-        onActivated: index => bar.circuitPageRequested(index)
-    }
-    Item { visible: bar.circuitOpen; Layout.fillWidth: true }
     Item {
         id: zone
-        visible: !bar.circuitOpen
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         implicitHeight: Theme.controlHeight
@@ -102,14 +99,16 @@ RowLayout {
         readonly property bool large: width >= tabs.implicitWidth
         SegmentedControl {
             id: tabs
+            objectName: "workspace-tabs"
             visible: zone.large
             anchors.verticalCenter: parent.verticalCenter
             accessibleName: qsTr("Espaces de travail")
             model: bar.familles
             currentIndex: bar.famille
-            onActivated: index => bar.mixer.choisir(index)
+            onActivated: index => bar.familyRequested(index)
         }
         Styled.ComboBox {
+            objectName: "workspace-compact"
             visible: !zone.large
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, zone.width)
@@ -117,7 +116,7 @@ RowLayout {
             model: bar.familles
             currentIndex: bar.famille
             displayText: currentIndex < 0 ? qsTr("Famille…") : currentText
-            onActivated: index => bar.mixer.choisir(index)
+            onActivated: index => bar.familyRequested(index)
         }
     }
     Styled.Menu {
