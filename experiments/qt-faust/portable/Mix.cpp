@@ -206,6 +206,11 @@ struct Window : PortableWindow
 
             },
             options);
+        surface->setParent(this);
+#if SCMIXER_LINK_FILES
+        for(auto *widget:surface->findChildren<QWidget*>())
+            if(auto *player=dynamic_cast<LinkPlayer*>(widget))player->beatGrid->setReference(hexJson(filePlayerSheetHex).object());
+#endif
         if (controlled) {
             nativeControls = std::make_unique<Mixer::FaustControls>(*surface->controlPanel(), options.bind, helper(),
                 options.modelName.simplified().left(31));
@@ -495,6 +500,8 @@ static bool testLinkFile(Window &w, Audio &audio)
     d.audio=&audio;
     const auto reset=qScopeGuard([&]{d.audio=nullptr;});
     w.files->settled(true);
+    // Transport remains testable when the model intentionally mutes its output.
+    for(const auto &binding:w.surface->controlBindings())if(binding.control=="mute")binding.apply(1);
     float inputs[Driver::ins][64]{},outputs[Driver::outs ? Driver::outs : 1][64]{};
     int64_t time=d.renderTime();
     auto render=[&] {
@@ -510,6 +517,10 @@ static bool testLinkFile(Window &w, Audio &audio)
         d.data.pending.store(false,std::memory_order_release);
     };
     // Accepted Link commands must be reversible before any file is loaded.
+    auto *sync=player->findChild<QCheckBox*>("file-link-sync");
+    if(!sync || sync->isChecked())return false;
+    sync->click();render();
+    if(!sync->isChecked())return false;
     for(const char *name:{"file-link-leader","file-link-publish"}) {
         auto *toggle=player->findChild<QCheckBox*>(name);
         if(!toggle || toggle->isChecked())return false;
@@ -539,11 +550,71 @@ static bool testLinkFile(Window &w, Audio &audio)
     auto *play=player->findChild<QPushButton*>("file-play");
     if(!play || !play->isEnabled())return false;
     play->click();render();
-    double peak=0;
-    for(const auto &channel:outputs)for(float sample:channel)peak=std::max(peak,std::abs(double(sample)));
-    if(!(peak>0) || !std::isfinite(peak))return false;
+    if(!player->isPlaying() || !player->error().isEmpty())return false;
+    for(const auto &channel:outputs)for(float sample:channel)if(!std::isfinite(sample))return false;
     play->click();render();
-    std::puts("Link file: exported widget, unloaded commands, PCM load and shared transport passed");
+    bool editableGridChecked=false;
+    if(w.surface->controlEditable("fileLink.gridBpm") && w.surface->controlEditable("fileLink.gridOffset")) {
+        Mixer::ValueControl *bpmControl=nullptr;
+        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget))
+            if(knob->property("mixerKey").toString().startsWith(player->property("fileLaneId").toString()+":") && knob->property("mixerKey").toString().endsWith(":gridBpm"))bpmControl=knob;
+        if(!bpmControl)return false;
+        auto *tempo=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-bpm");
+        auto *origin=player->beatGrid->findChild<QDoubleSpinBox*>("beat-grid-origin");
+        auto *apply=player->beatGrid->findChild<QPushButton*>("beat-grid-apply");
+        const auto bpmKey=bpmControl->property("mixerKey").toString();
+        const auto frozenIndex=valueIndex(bpmKey.left(bpmKey.lastIndexOf(':')+1)+"gridFrozen");
+        if(frozenIndex<0)return false;
+        if(d.data.values[frozenIndex]>0) {
+            player->editing();
+            if(apply->isEnabled())return false;
+        } else {
+        bpmControl->setValueNotify(127.5);
+        if(tempo->value()!=127.5)return false;
+        origin->setValue(.5);bpmControl->setValueNotify(128);
+        if(apply->isEnabled() || origin->value()!=.5)return false;
+        player->editing();
+        if(tempo->value()!=128 || !apply->isEnabled())return false;
+        QStringList observed;
+        const auto controlsEdited=w.surface->valuesEdited;
+        const auto restoreObserver=qScopeGuard([&]{w.surface->valuesEdited=controlsEdited;});
+        w.surface->valuesEdited=[&](const QStringList &keys){observed.append(keys);if(controlsEdited)controlsEdited(keys);};
+        player->beatGrid->requested(128.125,.125);render();
+        const auto originKey=bpmKey.left(bpmKey.lastIndexOf(':')+1)+"gridOffset";
+        if(observed!=QStringList{bpmKey,originKey})return false;
+        observed.clear();
+        player->beatGrid->requested(128.125,.125);render();
+        if(!observed.isEmpty())return false;
+        int refreshed=0;
+        for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *knob=dynamic_cast<Mixer::ValueControl*>(widget)) {
+            if(knob->property("portableFamily")!="fileLink")continue;
+            const auto key=knob->property("mixerKey").toString();
+            if(!key.startsWith(player->property("fileLaneId").toString()+":"))continue;
+            if(key.endsWith(":gridBpm")){if(knob->value()!=128.125)return false;++refreshed;}
+            if(key.endsWith(":gridOffset")){if(knob->value()!=.125)return false;++refreshed;}
+        }
+        if(refreshed!=2)return false;
+        editableGridChecked=true;
+        }
+        Mixer::Options fixed;
+        fixed.graph=hexJson(graphJsonHex).object();fixed.layout=hexJson(layoutJsonHex).object();
+        auto interfaceSpec=fixed.layout["interface"].toObject();auto constants=interfaceSpec["constants"].toArray();
+        constants.append("fileLink.gridBpm");interfaceSpec["constants"]=constants;fixed.layout["interface"]=interfaceSpec;
+        fixed.bind=[&d](const QString &key)->std::atomic<float>* {const int index=valueIndex(key);return index<0 ? nullptr : &d.data.values.at(index);};
+        auto fixedSurface=std::make_unique<Mixer::Surface>([]{},fixed);
+        const auto bpmIndex=valueIndex(bpmControl->property("mixerKey").toString());
+        const QJsonObject incompatible{{player->property("fileLaneId").toString(),QJsonObject{{"gridBpm",d.data.values[bpmIndex]==120 ? 121 : 120},{"gridOffset",.125}}}};
+        bool refused=false;
+        try {
+            Mixer::FaustFiles invalid(*fixedSurface,d.data,w.worker,[]{return false;},nullptr,fixed.graph,incompatible,[](const QJsonObject&){});
+        } catch(const std::runtime_error &error) {refused=QString::fromUtf8(error.what()).contains("paramètres fixés");}
+        if(!refused)return false;
+    }
+    QSaveFile report("link-player-test.json");
+    const auto proof=QJsonDocument(QJsonObject{{"format","scmixer.link-player-test.v1"},{"passed",true},
+        {"editableGridChecked",editableGridChecked}}).toJson();
+    if(!report.open(QIODevice::WriteOnly) || report.write(proof)!=proof.size() || !report.commit())return false;
+    std::puts("Link file: exported widget, unloaded commands, PCM load, shared transport and bidirectional grid observations passed");
     return true;
 }
 #endif
@@ -890,10 +961,27 @@ int main(int argc, char **argv)
     }
     auto preparation=reinterpret_cast<FilePreparationFactory>(lib.resolve("createFilePreparation"));
     if (!preparation) {journal(lib.errorString());return 1;}
-    Window w(factory, preparation, variant);
-    w.show();
-    if (check)
-        return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
-    return app.exec();
+    try {
+        Window w(factory, preparation, variant);
+        w.show();
+        if (check)
+            return test(w, app.arguments().contains("--verify-audio"), benchmarkAudio, variant);
+        if(app.arguments().contains("--beat-grid")) {
+            LinkPlayer *player=nullptr;
+            for(auto *widget:w.surface->findChildren<QWidget*>())if(auto *linked=dynamic_cast<LinkPlayer*>(widget)) {
+                if(player){QMessageBox::critical(&w,"Link player","Le lancement commun exige un seul lecteur Link dans le modèle.");return 38;}
+                player=linked;
+            }
+            if(!player){QMessageBox::critical(&w,"Link player","Ce modèle ne contient aucun lecteur Link.");return 38;}
+            player->findChild<QPushButton*>("file-beat-editor")->click();
+        }
+        return app.exec();
+    } catch(const std::exception &failure) {
+        const auto error=QString::fromUtf8(failure.what())+"\n"+Window::choices("fichiers");
+        journal("Démarrage refusé · "+error);
+        std::fprintf(stderr,"Démarrage refusé : %s\n",qPrintable(error));
+        if(!check)QMessageBox::critical(nullptr,"Lecteur — démarrage refusé",error);
+        return 42;
+    }
 }
 

@@ -43,6 +43,8 @@ jobs:
   portable:
     runs-on: windows-2022
     timeout-minutes: 35
+    outputs:
+      artifact_id: ${{ steps.package.outputs.artifact-id }}
     env:
       PYTHONUTF8: "1"
       LIBRARY_MODEL: ${{ inputs.library }}
@@ -120,6 +122,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_native_faust.py win-bench/tools.json fc sc-vst
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Qualifier le calage graphique de la grille
+        if: inputs.qualify_sources
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:QT_ROOT_DIR\..\..\Tools\mingw1310_64\bin;$env:PATH"
+          cmake -S experiments/qt-faust/portable/beat-grid-test -B win-bench/beat-grid -G "MinGW Makefiles" "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build win-bench/beat-grid
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir win-bench/beat-grid --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Construire puis tester la console
         id: build
         shell: cmd
@@ -136,15 +149,25 @@ jobs:
           $result = Start-Process -FilePath ".\$exe" -ArgumentList "--test", "--generic", "--avx2" -NoNewWindow -Wait -PassThru
           if ($result.ExitCode -ne 36) { throw "Options CPU contradictoires : code $($result.ExitCode), attendu 36" }
       - uses: actions/upload-artifact@v4
+        id: package
         with:
           name: ${{ steps.build.outputs.base }}-Windows-x64
           path: Mix/
           if-no-files-found: error
+  verify:
+    needs: portable
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ steps.build.outputs.base }}-Windows-x64
+          artifact-ids: ${{ needs.portable.outputs.artifact_id }}
+          merge-multiple: true
           path: verified-zip
       - name: Vérifier les ressources et le manifeste de l’artefact Windows
         working-directory: verified-zip
         shell: cmd
-        run: '"%PORTABLE_PYTHON%" sources/portable/version.py'
+        run: 'python sources/portable/version.py'

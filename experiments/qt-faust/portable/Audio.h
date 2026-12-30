@@ -24,7 +24,7 @@ struct Data
 #if SCMIXER_LINK_FILES
     // One session/transport for every reader, owned outside the render DLL.
     ableton::LinkAudio link{120,"SCMixer"};
-    Data() {link.enableStartStopSync(true);link.enableLinkAudio(true);link.enable(true);}
+    Data() {link.enableLinkAudio(true);link.enable(true);}
 #endif
     graph::Values values;
     graph::FileResources files;

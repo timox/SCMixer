@@ -59,6 +59,11 @@ controls = compile_dsps(graph["defs"], plan, out.resolve(), tools["faust"], tool
                         vectorize=not benchmark_requested, record=record,
                         faust_options=profile["faustOptions"] if profile else ())
 write_graph_data(graph, controls, out, probe_points(graph, layout))
+if has_link:
+    sheet=sp.check_output(["node","--input-type=module","-e",
+        "import {filePlayerSheet} from './engine/src/contract/file-player.js'; process.stdout.write(JSON.stringify(filePlayerSheet));"])
+    with (out/"Model.h").open("a",encoding="utf-8") as model_header:
+        model_header.write(f'inline constexpr char filePlayerSheetHex[]="{sheet.hex()}";\n')
 record_generated(record, [out/"Model.h", out/"GraphData.h", out/"Dsps.h", *sorted(out.glob("d*.hpp"))])
 if profile and profile["generated"] != {name: digest for name, digest in record["generated"].items() if name != "Model.h"}:
     raise ValueError("Sources C++ générées différentes de celles mesurées")
@@ -129,6 +134,9 @@ if codec:
     record["fileReader"]["codec"]=file_codec.package(codec,out)
 info = json.loads((out/"build.json").read_bytes())
 info["compileOptionsSha256"] = write_record(record, out/"compile-options.json")
+if has_link:
+    info["linkPlayer"]={"version":1,"files":{file.name:hashlib.sha256(file.read_bytes()).hexdigest()
+        for file in [exe,*[out/f"mix-{target}.dll" for target,_ in targets]]}}
 (out/"build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 guide = (src/"README.md").read_text(encoding="utf-8")
 (out/"Lisez-moi.md").write_text(guide.replace("{{modelName}}", info["modelName"]).replace("{{executable}}", exe.name), encoding="utf-8")
@@ -167,13 +175,19 @@ checks = [("FMA", ["--fma"])] if profile else [
 for cpu_profile, option in checks:
     # Host contracts are independent of CPU dispatch; exercise them once on the reference model.
     host_tests = ["--test-controllers", "--test-asio-capacity"] if cpu_profile == checks[0][0] and not (inputs.get("model") or library or benchmark_requested) else []
+    link_tests = ["--test-link-file"] if has_link and cpu_profile == checks[0][0] else []
     report = out/"audio-test.txt"
     try:
-        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*host_tests,env=env,cwd=out)
+        run(exe.resolve(),"--test",*verify,*benchmark_args,*option,*host_tests,*link_tests,env=env,cwd=out)
     finally:
         if verify and report.is_file():
             print(report.read_text(encoding="utf-8"), flush=True)
             report.replace(out/f"audio-{cpu_profile.lower()}.txt")
+    if link_tests:
+        proof=json.loads((out/"link-player-test.json").read_text(encoding="utf-8"))
+        if proof.get("format")!="scmixer.link-player-test.v1" or proof.get("passed") is not True:
+            raise ValueError("Qualification du lecteur Link non exécutée ou en échec")
+        print("Link player integration:",json.dumps(proof),flush=True)
     if verify and not (out/f"audio-{cpu_profile.lower()}.txt").is_file():
         raise ValueError(f"Rapport de vérification audio absent : {cpu_profile}")
     if benchmark_audio:

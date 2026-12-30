@@ -281,20 +281,32 @@ public:
         for(int i=0;i<opCount;++i) {
             auto &unit=instances[i];
             auto change=files->engaged[i];
-            if(!change || change->kind<=FileChange::Seek)continue;
+            if(!change || change->kind==FileChange::Load || change->refusal)continue;
+            if(change->kind==FileChange::Seek) {
+                if(unit.link)unit.link->cancelForEdit("Position modifiée : lecture synchronisée suspendue, relancer pour se recaler");
+                continue;
+            }
             if(!unit.link){change->refusal="Commande Link sur un lecteur simple";continue;}
-            if(change->kind==FileChange::LinkMode) {
+            if(change->kind==FileChange::GridEdit) {if(change->gridChanged)unit.link->observeGridControls();}
+            else if(change->kind==FileChange::LinkSync) {
+                change->refusal=unit.link->setSynchronized(change->play);
+                if(!change->refusal) {
+                    bool enabled=false;
+                    for(auto &other:instances)if(other.link && other.link->isSynchronized())enabled=true;
+                    session->enableStartStopSync(enabled);
+                }
+            } else if(change->kind==FileChange::LinkMode) {
                 // A single explicitly chosen grid owner for the shared session.
                 if(change->play)for(auto &other:instances)if(other.link && &other!=&unit && other.link->isLeader()) {
                     if(auto refusal=other.link->setLeader(false)){change->refusal=refusal;break;}
                 }
                 if(!change->refusal)change->refusal=unit.link->setLeader(change->play);
-            } else if(change->kind==FileChange::LinkTransport)unit.link->requestTransport(change->play);
+            } else if(change->kind==FileChange::LinkTransport)change->refusal=unit.link->requestTransport(change->play);
             else if(change->kind==FileChange::LinkGrid || change->kind==FileChange::LinkResetGrid) {
                 const double position=unit.stretched->audiblePosition();
                 if(!unit.stretched->readyToRead() || !unit.stretched->hasObservation() || !std::isfinite(position))change->refusal="Grille audible Faust non observee";
                 else {
-                    unit.stretched->observeControls();
+                    unit.link->observeGridControls();
                     // Time/beat coordinates of the same audible boundary; Faust owns the frozen grid.
                     const double beat=change->kind==FileChange::LinkResetGrid ? 0 : (position-*unit.gridOrigin)*(*unit.gridTempo)/60.;
                     change->refusal=unit.link->requestGrid(*unit.gridTempo,beat,renderTime);
@@ -353,7 +365,9 @@ public:
 #if SCMIXER_LINK_FILES
         if(unit.link)return FileObservation{float(unit.stretched->audiblePosition()),float(unit.observation.playing),
             float(unit.stretched->finished()),*unit.ui.resource,unit.observation.bpm,unit.observation.phase,
-            unit.link->isLeader(),unit.link->publication()!=nullptr,unit.link->error() ? unit.link->error() : unit.controlRefusal};
+            unit.link->isLeader(),unit.link->publication()!=nullptr,
+            unit.link->error() ? unit.link->error() : unit.link->launchError() ? unit.link->launchError() : unit.controlRefusal,
+            unit.link->isSynchronized(),unit.observation.waiting};
 #endif
         return unit.ui.resource ? FileObservation{*unit.position,*unit.active,*unit.ended,*unit.ui.resource} : FileObservation{};
     }
@@ -408,7 +422,7 @@ private:
             // File DSP state is bounded and allocation-free. A new paused file
             // must never inherit the old file's nonzero playback envelope.
 #if SCMIXER_LINK_FILES
-            if(unit.stretched)unit.stretched->bindResource(files->current[index]);
+            if(unit.stretched){unit.link->resetPlayback();unit.stretched->bindResource(files->current[index]);}
             else
 #endif
             {unit.unit->instanceClear();*unit.ui.resource = files->current[index];}
