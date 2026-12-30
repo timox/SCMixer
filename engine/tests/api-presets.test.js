@@ -2222,3 +2222,43 @@ test('nouveau circuit standalone : lecture physique fraîche, trous et capacité
   assert.equal((await create(1, 2)).status, 400);
   assert.equal((await h.call('GET', '/api/presets')).body.length, 1);
 });
+
+test('fermer une carte ne modifie la session que sur décision explicite', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const post = (body) => h.call('POST', '/api/presets', body);
+  const decide = (id, action) => h.call('POST', '/api/presets/' + id + '/session', { action });
+  const fresh = await post({ name: 'Sans suite', template: 'vst3Circuit', draft: true });
+  assert.equal(fresh.status, 201, JSON.stringify(fresh.body));
+  assert.deepEqual(h.presets.list(), []);
+  assert.equal((await decide(fresh.body.id, 'discard')).status, 200);
+  assert.equal((await decide(fresh.body.id, 'save')).status, 404);
+  const base = await post({ name: 'Original', template: 'vst3', width: 2, effects: ['faust.lowend'] });
+  const work = await post({ name: 'Travail', template: 'circuitCopy', presetId: base.body.id, draft: true });
+  const { savedId } = (await decide(work.body.id, 'saveClose')).body;
+  const before = fs.readFileSync(h.presets.fileOf(savedId));
+  const open = async () => (await decide(savedId, 'open')).body.id;
+  const edit = async (id, mix) => {
+    const lanes = (await h.call('GET', '/api/lanes?model=' + id)).body;
+    const lane = lanes.find((l) => l.kind === 'bus');
+    const changed = await h.call('PATCH', '/api/lanes/' + lane.id + '/steps/' + lane.steps[0].id + '?model=' + id, {
+      revision: lane.revision,
+      values: { mix },
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  };
+  const id = await open();
+  await edit(id, 23);
+  assert.deepEqual(fs.readFileSync(h.presets.fileOf(savedId)), before);
+  await decide(id, 'discard');
+  assert.deepEqual(fs.readFileSync(h.presets.fileOf(savedId)), before);
+  const saved = await open(),
+    concurrent = await open();
+  await edit(saved, 37);
+  assert.equal((await decide(saved, 'save')).body.savedId, savedId);
+  await edit(saved, 48);
+  await decide(saved, 'discard');
+  assert.equal(h.presets.read(savedId).content.lanes.find((l) => l.kind === 'bus').steps[0].values.mix, 37);
+  assert.equal((await decide(concurrent, 'saveClose')).status, 409);
+  assert.equal((await decide(concurrent, 'discard')).status, 200);
+});

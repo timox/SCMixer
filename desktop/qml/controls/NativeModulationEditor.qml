@@ -6,8 +6,7 @@ import SCMixer.Theme
 import "../dsp"
 import "../tabs/DspDictionary.js" as Dictionary
 
-// Le contrat de modulation du catalogue est partagé par les modèles historiques
-// et l'inspecteur de chaîne. Les valeurs sont confirmées par le propriétaire du modèle.
+// Les réglages de modulation du traitement sont confirmés par le circuit.
 ColumnLayout {
     id: editor
     property var effect: null

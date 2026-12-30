@@ -52,32 +52,56 @@ Item {
     property string circuitId: ""
     property string circuitTarget: ""
     property string circuitName: ""
-    readonly property var studioStatus: presetsResource?.portable?.id === circuitId
-        ? presetsResource.portable : ({})
-    property bool switchingContext: false
-    signal circuitStudioRequested(string id)
+    property bool mapClosed: false
+    property var circuitSession: null
+    readonly property bool editing: !!laneLoader.item?.pending || Object.keys(laneLoader.item?.editQueue ?? {}).length > 0
+    signal circuitHomeRequested()
+    // Les identifiants de travail sont temporaires. Ne publier la disposition
+    // locale (notamment les axes X/Y) qu'après confirmation de la sauvegarde.
+    Settings { id: layoutSource }
+    Settings { id: layoutTarget }
+    function copyLayout(from, to, current) {
+        layoutSource.category = from ? "LaneMap/" + from : "LaneMap"
+        layoutTarget.category = "LaneMap/" + to
+        const defaults = {compactCards:false, hideBypassed:true, hidden:"{}", shown:"{}",
+            placements:"{}", currentLane:"", sessionFrames:"{}", circuitNotes:"{}", padPoints:"{}"}
+        for (const key of Object.keys(defaults)) {
+            const value = current ? current.mapPreference(key)
+                : from ? layoutSource.value(key, defaults[key]) : defaults[key]
+            layoutTarget.setValue(key, value)
+        }
+        layoutTarget.sync()
+    }
+    function saveLayout(id) {
+        if (id && circuitId) copyLayout(circuitId, id, laneLoader.item)
+    }
     function openCircuit(id, target, name) {
         if (!id || !["vst3", "standalone"].includes(target)) return
-        if (circuitId === id) return
-        switchingContext = true
-        closeInspector()
-        mapRequest = null
-        pendingFocus = false
+        if (circuitId) return
+        closeMap()
+        copyLayout(circuitSession?.savedId, id, null)
         circuitId = id
         circuitTarget = target
         circuitName = name
-        switchingContext = false
+        mapClosed = false
     }
-    function showSession() {
-        if (!circuitId) return
-        switchingContext = true
+    function closeMap() {
         closeInspector()
+        mapClosed = true
         mapRequest = null
         pendingFocus = false
+        pendingStage = ""
         circuitId = ""
         circuitTarget = ""
         circuitName = ""
-        switchingContext = false
+    }
+    function showSession() {
+        if (circuitId) {
+            circuitSession?.ask("mixer")
+            return false
+        }
+        mapClosed = false
+        return true
     }
     property var store: null
     property var curves: null
@@ -105,7 +129,7 @@ Item {
         else if (lane.kind === "output" && lane.outputId) showOutput(lane.outputId)
     }
     function focusTarget(id, isOutput, stage) {
-        showSession()
+        if (!showSession()) return
         if (isOutput) showOutput(id)
         else show(id)
         pendingStage = stage || ""
@@ -115,7 +139,7 @@ Item {
     }
     property var mapRequest: null
     function requestMap(action, lane) {
-        showSession()
+        if (!showSession()) return
         pendingFocus = false
         mapRequest = {action, lane}
         Qt.callLater(applyFocus)
@@ -182,51 +206,56 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        visible: !!tab.circuitId
+        visible: !!tab.presetsResource
         RowLayout {
             Layout.fillWidth: true
+            ActionButton {
+                objectName: "circuit-home"
+                text: tab.circuitId ? qsTr("Fermer le circuit…") : qsTr("Circuits…")
+                enabled: !laneLoader.item?.pending
+                onClicked: tab.circuitId ? tab.circuitSession.ask("home") : tab.circuitHomeRequested()
+            }
+            ActionButton {
+                objectName: "save-circuit-session"
+                visible: !!tab.circuitId
+                variant: "primary"
+                text: qsTr("Enregistrer la session")
+                enabled: !!tab.circuitSession && !tab.circuitSession.busy
+                onClicked: tab.circuitSession.decide("save")
+            }
             Label {
                 Layout.fillWidth: true
                 color: Theme.textStrong
                 elide: Text.ElideRight
-                text: (tab.circuitTarget === "vst3" ? qsTr("Éditeur de chaîne VST3") : qsTr("Éditeur de chaîne Standalone"))
-                    + " · " + tab.circuitName
-            }
-            ActionButton {
-                objectName: "circuit-open-studio"
-                text: tab.studioStatus.phase === "reading" ? qsTr("Vérification…") : qsTr("Studio graphique…")
-                enabled: !!laneLoader.item?.loaded && !laneLoader.item?.pending && !laneLoader.item?.readError
-                    && tab.studioStatus.phase !== "reading"
-                onClicked: tab.circuitStudioRequested(tab.circuitId)
-            }
-            ActionButton {
-                objectName: "circuit-return-session"
-                text: qsTr("Couloirs de la session")
-                enabled: !laneLoader.item?.pending
-                onClicked: tab.showSession()
+                text: tab.mapClosed ? qsTr("Aucune carte ouverte") : !tab.circuitId ? qsTr("Couloirs du mixeur")
+                    : (tab.circuitTarget === "vst3" ? "VST3" : "Standalone") + " · " + tab.circuitName + (tab.circuitSession?.status ? " · " + tab.circuitSession.status : "")
             }
         }
-        Label {
-            objectName: "circuit-studio-error"
-            Layout.fillWidth: true
-            visible: tab.studioStatus.phase === "error"
-            color: Theme.warn
-            wrapMode: Text.Wrap
-            text: tab.studioStatus.message ?? ""
-        }
+    }
+
+    VstAudition {
+        id: audition
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        visible: tab.circuitTarget === "vst3" && !!tab.presetsResource
+        modelId: tab.circuitId
+        resource: tab.presetsResource
+        ready: !!laneLoader.item?.loaded && !tab.editing && !laneLoader.item?.readError
     }
 
     Loader {
         id: laneLoader
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: audition.visible ? audition.top : parent.bottom
         anchors.top: circuitHeader.visible ? circuitHeader.bottom : parent.top
-        active: tab.visible && !tab.switchingContext
+        active: tab.visible && !tab.mapClosed
         onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
             modelId: tab.circuitId
+            onLocalEdit: if (tab.circuitId && tab.circuitSession) tab.circuitSession.dirty = true
             deliveryTarget: tab.circuitTarget
             runtime: tab.circuitId ? null : tab.store?.runtime ?? null
             mixerCheck: tab.circuitId ? null : tab.store?.engine?.mixerCheck ?? null
@@ -269,11 +298,11 @@ Item {
         dspLibrary: tab.dspLibrary
         waveformStream: tab.waveformStream
         id: workspace
-        dspTarget: tab.circuitId ? null : tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
+        dspTarget: tab.mapClosed || tab.circuitId ? null : tab.scope === "source" ? (tab.source ? tab.processingResources?.source(tab.sourceId) : null)
                                             : tab.processingResources?.output(tab.output)
         parent: laneLoader.item?.settingsHost ?? null
         anchors.fill: parent
-        visible: !tab.circuitId && !!parent && (tab.scope === "output" || tab.source !== null)
+        visible: !tab.mapClosed && !tab.circuitId && !!parent && (tab.scope === "output" || tab.source !== null)
         client: tab.client
         store: tab.store
         curves: tab.curves

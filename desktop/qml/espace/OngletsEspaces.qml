@@ -10,6 +10,8 @@ import "../controls"
 RowLayout {
     id: bar
     required property var mixer
+    property bool circuitOpen: false
+    signal circuitPageRequested(int index)
     readonly property alias panneauxMenu: menu
     readonly property var familles: mixer.familles.map(f => f.label)
     readonly property int famille: mixer.personnel ? -1 : mixer.onglet
@@ -34,6 +36,7 @@ RowLayout {
     }
     ActionButton {
         id: selecteur
+        visible: !bar.circuitOpen
         objectName: "workspace-selector"
         size: "standard"
         Layout.minimumWidth: 0
@@ -81,8 +84,17 @@ RowLayout {
         }
     }
     Rectangle { implicitWidth: 1; implicitHeight: Theme.segmentedHeight - Theme.space2; color: Theme.borderHairline }
+    SegmentedControl {
+        visible: bar.circuitOpen
+        accessibleName: qsTr("Circuit ouvert")
+        model: [qsTr("Circuit"), qsTr("Session")]
+        currentIndex: bar.mixer.familleCourante === Theme.session.label ? 1 : 0
+        onActivated: index => bar.circuitPageRequested(index)
+    }
+    Item { visible: bar.circuitOpen; Layout.fillWidth: true }
     Item {
         id: zone
+        visible: !bar.circuitOpen
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         implicitHeight: Theme.controlHeight

@@ -16,7 +16,23 @@ struct Values
         for (int i = 0; i < valueCount; ++i)
             v[i] = values[i].initial;
     }
-    float operator[](int i) const { return i < 0 ? 0.f : v[i].load(std::memory_order_relaxed); }
+    float operator[](int i) const
+    {
+        if (i < 0)
+            return 0.f;
+        const float base = v[i].load(std::memory_order_relaxed);
+#ifdef SCMIXER_PARAMETER_LINKS
+        if (const int slot = linkSlots[i]; slot >= 0) {
+            // Use the exposed source value, never its DSP result. Host automation
+            // and saved state retain the target's independent base value.
+            const auto &link = parameterLinks[slot];
+            const auto &target = controls[link.target];
+            const double delta = link.offset(v[link.source].load(std::memory_order_relaxed));
+            return float(std::clamp(base + delta, double(target.min), double(target.max)));
+        }
+#endif
+        return base;
+    }
     std::atomic<float> &at(int i) { return v[i]; }
     // Value of an operation by its control name, or -1.
     static int find(int op, const char *control)

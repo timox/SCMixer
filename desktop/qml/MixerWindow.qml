@@ -25,6 +25,47 @@ FenetrePanneaux {
     property var engineLog: null
     property var presetsResource: null
     property var physicalOutputs: null
+    property bool showCircuitHome: false
+    CircuitDialog {
+        id: circuitHome
+        resource: win.presetsResource
+        sources: win.store.sources
+        connected: win.client.connected
+        physicalOutputs: win.physicalOutputs
+        probing: !!win.store.engine?.audioSelection?.probing
+        onCircuitRequested: (id, target, name, savedId) => win.editCircuit(id, target, name, savedId)
+    }
+    CircuitSession {
+        id: circuitSessionState
+        resource: win.presetsResource
+        client: win.client
+        modelId: traitements.circuitId
+        modelName: traitements.circuitName
+        editing: traitements.editing
+        onSaved: id => traitements.saveLayout(id)
+        onFinished: destination => {
+            traitements.closeMap()
+            if (win.presetsResource?.portable?.phase) win.presetsResource.dismissPortable()
+            if (destination === "quit") {
+                win.quitRequested = true
+                win.finishQuit()
+            } else if (destination === "mixer") traitements.showSession()
+            else circuitHome.open()
+        }
+    }
+    Shortcut {
+        sequence: StandardKey.Save
+        enabled: !!traitements.circuitId && !circuitSessionState.visible && !circuitSessionState.busy && win.client.connected
+        onActivated: circuitSessionState.decide("save")
+    }
+    function editCircuit(id, target, name, savedId = "") {
+        if (presetsResource?.portable?.phase) presetsResource.dismissPortable()
+        circuitSessionState.openedModel(savedId)
+        traitements.openCircuit(id, target, name)
+        // Même si un espace personnel contient déjà le panneau, ouvrir la carte dédiée.
+        if (!processingPane.flottant) choisir(familles.findIndex(f => f.label === Theme.traitements.label))
+        ouvrir(processingPane)
+    }
     property var benches: null
     required property var client
     required property var store
@@ -284,6 +325,7 @@ FenetrePanneaux {
     // en plus l'enregistrer comme preset. Puis arrêt de SuperCollider, fermeture de l'interface, et arrêt du
     // service Node par main.cpp quand c'est l'interface qui l'a lancé.
     function askQuit() {
+        if (traitements.circuitId) return circuitSessionState.ask("quit")
         quitPresetName.text = qsTr("Fermeture du %1").arg(new Date().toLocaleString(Qt.locale("fr_FR"), "d MMMM yyyy HH:mm"))
         quitSavePreset.checked = false
         quitDialog.open()
@@ -354,6 +396,11 @@ FenetrePanneaux {
         }
     }
     onClosing: event => {
+        if (traitements.circuitId) {
+            event.accepted = false
+            circuitSessionState.ask("quit")
+            return
+        }
         if (ownsService && engineCommands && !quitConfirmed && store?.engine?.status !== "stopped") {
             event.accepted = false
             quitRequested = true
@@ -448,6 +495,7 @@ FenetrePanneaux {
         // Chaque famille présente ses outils dès son ouverture, sauf le routage secondaire du mix.
         initiale.replies = ["routing"]
         chargerEspaces()
+        if (showCircuitHome) circuitHome.open()
     }
     function ouvrir(panneau) {
         if ((!personnel || !membres.includes(panneau)) && !panneau.flottant && panneau.famille?.label === Theme.mesures.label)
@@ -521,7 +569,14 @@ FenetrePanneaux {
         }
         workspaceError: win.erreurEspaces
         onInspectInsert: (sourceId, instanceId) => win.afficherInsert(sourceId, instanceId)
-        OngletsEspaces { id: navigation; mixer: win; Layout.fillWidth: true; Layout.minimumWidth: 0 }
+        OngletsEspaces {
+            id: navigation
+            mixer: win
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            circuitOpen: !!traitements.circuitId
+            onCircuitPageRequested: index => win.ouvrir(index === 0 ? processingPane : presetsPane)
+        }
     }
     footer: StatusBar {
         objectName: "status-bar"
@@ -702,7 +757,7 @@ FenetrePanneaux {
                 objectName: "stage-editor"
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.traitements
-                titre: "Couloirs"
+                titre: traitements.circuitId ? qsTr("Carte des circuits") : qsTr("Couloirs")
                 ouvert: false
                 SplitView.preferredHeight: 450
                 ProcessingTab {
@@ -721,7 +776,8 @@ FenetrePanneaux {
                     curves: win.curves
                     waveformStream: win.waveformStream
                     inlineMeasures: false
-                    onCircuitStudioRequested: id => win.presetsResource.preparePortable(id)
+                    circuitSession: circuitSessionState
+                    onCircuitHomeRequested: circuitHome.open()
                 }
             }
             Panneau {
@@ -750,21 +806,21 @@ FenetrePanneaux {
                 objectName: "presets"
                 dansOnglet: win.membres.includes(this)
                 famille: Theme.session
-                titre: "Presets"
+                titre: traitements.circuitId ? qsTr("Session") : qsTr("Sessions enregistrées")
                 ouvert: false
                 PresetsTab {
                     anchors.fill: parent
                     readProbes: () => traitements.modelProbes()
                     resource: win.presetsResource
-                    parameters: win.store.parameters
                     sources: win.store.sources
-                    engine: win.store.engine
-                    physicalOutputs: win.physicalOutputs
+                    circuitId: traitements.circuitId
+                    circuitName: traitements.circuitName
+                    circuitSession: circuitSessionState
                     enabled: win.client.connected
                     running: win.store.engine.status === "running"
                     onCircuitRequested: (id, target, name) => {
-                        traitements.openCircuit(id, target, name)
-                        win.ouvrir(processingPane)
+                        if (traitements.circuitId) win.ouvrir(processingPane)
+                        else circuitHome.reopen(id)
                     }
                     onRenderRequested: { win.ouvrir(processingPane); traitements.requestMap("render", "") }
                 }
@@ -882,7 +938,7 @@ FenetrePanneaux {
                 ouvert: false
                 EngineTab {
                     onJournalRequested: message => { win.ouvrir(logPane); diagnosticJournal.showMessage(message) }
-                    onLanesRequested: { win.ouvrir(processingPane); traitements.showSession(); traitements.closeInspector() }
+                    onLanesRequested: { win.ouvrir(processingPane); if (traitements.showSession()) traitements.closeInspector() }
                     notifications: win.engineLog; commands: win.engineCommands; benches: win.benches; anchors.fill: parent; store: win.store; enabled: win.client.connected }
             }
             Panneau {
@@ -994,7 +1050,7 @@ FenetrePanneaux {
             Panneau {
                 id: recordingPane
                 objectName: "recording"
-                dansOnglet: win.membres.includes(this)
+                dansOnglet: !traitements.circuitId && win.membres.includes(this)
                 famille: Theme.session
                 hauteurCompacte: transport.implicitHeight + 16
                 titre: qsTr("Prise du Master en direct")

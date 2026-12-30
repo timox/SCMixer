@@ -986,11 +986,12 @@ private slots:
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         const auto first = presets.saveCircuit("VST", "vst3");
         const int request = transport.requests.size() - 1;
-        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}};
+        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}, {"draft", true}};
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), host);
         const QVariantList ports{QVariantMap{{"firstChannel", 9}, {"width", 2}}};
         const auto second = presets.saveCircuit("Console", "standalone", "src-3", ports);
-        QVariantMap physical{{"name", "Console"}, {"template", "standaloneCircuit"}, {"sourceId", "src-3"}};
+        QVariantMap physical{
+            {"name", "Console"}, {"template", "standaloneCircuit"}, {"draft", true}, {"sourceId", "src-3"}};
         physical.insert("outputPorts", ports);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), physical);
         QVERIFY(second > first);
@@ -1002,7 +1003,8 @@ private slots:
         QCOMPARE(opened.last().at(1).toString(), "preset-2");
         QCOMPARE(opened.last().at(2).toString(), "standalone");
         presets.copyCircuit("Variante", "preset-2");
-        const QVariantMap copy{{"name", "Variante"}, {"template", "circuitCopy"}, {"presetId", "preset-2"}};
+        const QVariantMap copy{
+            {"name", "Variante"}, {"template", "circuitCopy"}, {"draft", true}, {"presetId", "preset-2"}};
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), copy);
     }
 

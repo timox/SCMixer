@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { circuitParameters } from './portable-graph.js';
 import { ApiError, parse } from '../contract/errors.js';
 import {
   bandLaneSchema,
@@ -15,7 +16,56 @@ import { hostStepIssue, nativeFaustStep } from './host-model.js';
 
 // Les ports sont des extrémités, pas des couloirs de traitement. Les transits et
 // les bandes utilisent exactement les types, les étapes et le validateur existants.
-const step = z.union([laneStepSchema(ProcessingVariantSnapshot), nativeFaustStep]);
+export const ParameterLinks = z
+  .array(
+    z.strictObject({
+      sourceStep: z.string().min(1),
+      sourceControl: z.string().min(1),
+      targetControl: z.string().min(1),
+      depth: z.number().refine((n) => Number.isFinite(Math.fround(n))),
+    }),
+  )
+  .min(1);
+const linkFields = { parameterLinks: ParameterLinks.optional() };
+const step = z.discriminatedUnion('type', [
+  ...laneStepSchema(ProcessingVariantSnapshot).options.map((schema) =>
+    schema.shape.type.value === 'processing' ? schema.extend(linkFields) : schema,
+  ),
+  nativeFaustStep.extend(linkFields),
+]);
+
+function checkParameterLinks(model, issue) {
+  const links = model.lanes.flatMap((l) => l.steps.filter((s) => s.parameterLinks));
+  if (!links.length) return;
+  if (model.deliveryTarget !== 'vst3') return issue(['lanes'], 'Les liaisons de réglages exigent un circuit VST3.');
+  const controls = new Map();
+  for (const lane of model.lanes) {
+    for (const [id, params] of circuitParameters(model, lane))
+      controls.set(id, new Set(params.controls.map((c) => c.control)));
+  }
+  for (const step of links) {
+    const targets = new Set();
+    for (const { sourceStep, sourceControl, targetControl } of step.parameterLinks) {
+      if (sourceStep === step.id) return issue(['lanes'], 'Choisissez un autre traitement comme source.');
+      if (!controls.get(sourceStep)?.has(sourceControl))
+        return issue(
+          ['lanes'],
+          'Source de liaison absente : ' +
+            sourceStep +
+            ' / ' +
+            sourceControl +
+            '. Retirez la liaison sur ' +
+            step.id +
+            '.',
+        );
+      if (!controls.get(step.id)?.has(targetControl))
+        return issue(['lanes'], 'Cible de liaison absente : ' + step.id + ' / ' + targetControl + '.');
+      if (targets.has(targetControl))
+        return issue(['lanes'], 'Une seule liaison par réglage cible : ' + targetControl + '.');
+      targets.add(targetControl);
+    }
+  }
+}
 const width = z.number().int().min(1).max(MAX_CHANNELS);
 const port = z.strictObject({ ...laneFields(step), steps: z.tuple([]), width }).omit({ solo: true, mute: true }).shape;
 const entry = z.strictObject({
@@ -89,6 +139,7 @@ export const CircuitContent = z
         if (why) issue(['lanes', i, 'steps', j], why);
       }
     }
+    if (!ctx.issues.length) checkParameterLinks(model, issue);
   });
 
 const route = (laneId, from, to, count) => ({

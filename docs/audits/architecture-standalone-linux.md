@@ -1578,3 +1578,10 @@ Sur Linux x86-64, GCC 14.2, FAUST 2.79.3, 48 kHz, blocs de 64, les six inserts c
 Branche `codex/vst3-bibliotheque-xy` sur f9d12cb. [Relevé de la bibliothèque](../vst3/audit-bibliotheque.md).
 Le catalogue du moteur reste l’autorité pour les DSP insérables. LaneView sélectionne un transit par défaut et expose les commandes X/Y locales.
 Le test API vérifie chaque insertion et le graphe. Le banc Qt isolé couvre la recherche et les axes Faust. La qualification sonore individuelle reste ouverte.
+
+## Circuits, sessions et écoute VST3
+
+Branche `codex/circuits-session-ecoute` après la PR #374. Voir [le parcours](circuits-ecoute.md), [l’écoute](../vst3/ecoute.md) et [les liaisons](../vst3/liaisons.md).
+PresetStore détient la copie de travail et vérifie la version avant écriture atomique. La carte porte les traitements et leurs liaisons. Le graphe portable les applique par GraphValues. Le lecteur de test temporaire reçoit les entrées indépendamment de la session.
+
+Références audio utilisées avec la base SCMixer f9d12cb : engine/src/contract/file-player.js (filePlayerDefinition et filePreparationDefinition), portable/Graph.h (Executor::process) et Faust 2.95.5 architecture/faust/dsp/dsp.h (dsp::compute, buffers séparés). Les deux lecteurs locaux réutilisent ces définitions. Le flux duplex fournit des blocs bornés au même exécuteur. Le banc test_audition.py vérifie 12 800 trames, la clé externe et la parité fichier/entrée. L’exécution PortAudio avec ALSA virtuel ne qualifie pas le matériel Windows. Les outils de compilation de développement sont nécessaires.

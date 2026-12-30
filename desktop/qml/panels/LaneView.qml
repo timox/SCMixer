@@ -293,6 +293,7 @@ ColumnLayout {
         property string circuitNotes: "{}"
         property string padPoints: "{}"
     }
+    function mapPreference(key) { return mapSettings[key] }
     function resetModelProbes() {
         spectra = ({})
         probeStats = ({})
@@ -332,11 +333,13 @@ ColumnLayout {
     readonly property var notes: readJson(mapSettings.circuitNotes)
     // Surfaces X/Y posées sur la carte : {point: {x, y}}, chaque axe désigne un réglage par « étape/champ ».
     readonly property var pads: readJson(mapSettings.padPoints)
+    signal localEdit()
     function setPad(point, axes) {
         const next = Object.assign({}, pads);
         if (axes) next[point] = {x: axes.x || "", y: axes.y || ""};
         else delete next[point];
         mapSettings.padPoints = JSON.stringify(next);
+        localEdit()
     }
     // Réglages continus des traitements ajoutés d'un couloir, avec leur valeur confirmée.
     function padChoices(row) {
@@ -743,6 +746,7 @@ ColumnLayout {
             if (noteField.text.trim()) next[point] = noteField.text.trim();
             else delete next[point];
             mapSettings.circuitNotes = JSON.stringify(next);
+            localEdit()
         }
     }
     function openSheet(row, step) {
@@ -1247,7 +1251,7 @@ ColumnLayout {
             mutate(row, step.id, qsTr("Modification demandée…"), done => resources.editLaneStep(row.lane.id, step.id, fields, row.lane.revision, view, done), "step", true);
             return;
         }
-        const part = ["values", "channels", "profile", "modulation"].find(name => Object.prototype.hasOwnProperty.call(fields, name));
+        const part = ["values", "channels", "profile", "modulation", "parameterLinks"].find(name => Object.prototype.hasOwnProperty.call(fields, name));
         const key = row.lane.id + "/" + step.id + (part ? "/" + part : ""), previous = editQueue[key];
         const merged = Object.assign({}, previous ? previous.fields : {}, fields);
         if (previous?.fields.values && fields.values)

@@ -183,10 +183,51 @@ int main() {{
     check_effect_chain(tools, fc)
     check_sidechain(tools, fc)
     check_circuit_sidechain(tools, fc)
+    check_parameter_links(tools)
     check_modulation(tools, fc)
     check_stereo_modulation(tools, fc)
     check_gain_domain(tools, fc)
     check_boost_catalogue(tools, fc)
+
+def check_parameter_links(tools):
+    """The processor automates exposed values. A later source changes the effective target, never its base."""
+    js = """
+import { hostModel } from './engine/src/session/host-model.js';
+import { copyCircuit, CircuitContent } from './engine/src/session/circuit-model.js';
+import { portableGraph } from './engine/src/session/portable-graph.js';
+const model = copyCircuit(hostModel(2,['faust.lowendboostextended','faust.lowendboostextended']));
+const [target,source] = model.lanes.find(l => l.kind === 'bus').steps;
+target.parameterLinks = [{targetControl:'Boost',sourceControl:'Frequency',sourceStep:source.id,depth:-10}];
+console.log(JSON.stringify(portableGraph(CircuitContent.parse(model))));
+"""
+    graph = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", js], cwd=ROOT, text=True, timeout=60))
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        # No DSP is required to exercise the generated host value table.
+        write_graph_data(graph, [{}], out)
+        cpp = out / "parameter_links.cpp"
+        cpp.write_text("""
+#include "GraphValues.h"
+#include <cassert>
+int main() {
+    graph::Values v;
+    int a = graph::Values::find(1, "Frequency");
+    int b = graph::Values::find(0, "Boost");
+    assert(a >= 0 && b >= 0);
+    v.at(b) = 8;
+    v.at(a) = 20;  assert(v[b] == 8);
+    v.at(a) = 260; assert(v[b] == 3);
+    v.at(a) = 500; assert(v[b] == 0);
+    v.at(b) = 24;  assert(v[b] == 14);
+    v.at(a) = 20;  assert(v[b] == 24);
+}
+""", encoding="utf-8")
+        exe = out / "parameter_links.exe"
+        subprocess.run(["g++", "-std=c++17", "-O2", "-I", ROOT / "experiments/qt-faust/portable",
+                        "-I", out, "-I", tools["include"], cpp, "-o", exe], check=True, timeout=120)
+        subprocess.run([exe], check=True, timeout=30)
+
 
 def check_effect_chain(tools, fc):
     """Run the standalone audio factory with a modulated spectral insert, without a host clock."""

@@ -76,6 +76,8 @@ def build_tables(graph, def_controls, points=()):
             raise ValueError("Bus hôte incompatibles avec le circuit")
     values, ops, sends, maps, inputs, ports, controls, families, meters = [], [], [], [], [], [], [], [], []
     family_index = {}
+    parameter_controls = {}
+    links = []
 
     keys = []
     prefix = [""]
@@ -208,8 +210,13 @@ def build_tables(graph, def_controls, points=()):
                     names = {values[k][0]: k for k in range(row["values"], len(values))}
                     for control in op.get("controls", []):
                         if control["control"] in names:
+                            if host is not None and op.get("id"):
+                                parameter_controls[op["id"], control["control"]] = len(controls)
                             controls.append(dict(control, value=names[control["control"]], op=len(ops),
                                                  family=row["family"]))
+            for link in op.get("parameterLinks", []):
+                links.append(((link["sourceStep"], link["sourceControl"]),
+                              (op["id"], link["targetControl"]), link["depth"]))
             measured.append(point_of.get((i, op_index), -1))
             row["count"] = len(values) - row["values"]
             ops.append(row)
@@ -239,7 +246,14 @@ def build_tables(graph, def_controls, points=()):
                           first_send, len(sends) - first_send, first_input, mute, lane["id"], lane["name"]))
     if len(set(keys)) != len(keys):
         raise ValueError("Clé de valeur répétée dans le graphe")
-    return dict(keys=keys, values=values, ops=ops, sends=sends, maps=maps, inputs=inputs, ports=ports, controls=controls,
+    # Stable step IDs are resolved only after collecting all controls. A source
+    # can occur after its target, or in a different branch of the circuit.
+    resolved = []
+    for source, target, depth in links:
+        if source not in parameter_controls or target not in parameter_controls:
+            raise ValueError(f"Liaison sans contrôle exposé : {source} → {target}")
+        resolved.append((parameter_controls[source], parameter_controls[target], depth))
+    return dict(keys=keys, links=resolved, values=values, ops=ops, sends=sends, maps=maps, inputs=inputs, ports=ports, controls=controls,
                 families=families, meters=meters, lanes=lane_rows, order=order, outputs=logical_out,
                 inputCount=logical_in, points=len(point_of), measured=measured)
 
@@ -285,6 +299,18 @@ def write_graph_data(graph, def_controls, out, points=()):
                     f"{c_string(c.get('display'))},{c_float(lo if lo is not None else 0)},"
                     f"{c_float(hi if hi is not None else 1)},{str(boolean).lower()},{str(bool(c.get('log'))).lower()}}}")
     lines.append(array("Control", "controls", rows, "{}"))
+    if t["links"]:
+        lines.insert(2, '#include "faust/gui/ValueConverter.h"')
+        lines.append("#define SCMIXER_PARAMETER_LINKS 1")
+        lines.append("struct ParameterLink { int source, target; Interpolator offset; };")
+        slots = ["-1"] * len(t["values"])
+        rows = []
+        for source, target, depth in t["links"]:
+            slots[t["controls"][target]["value"]] = str(len(rows))
+            rows.append(f"{{controls[{source}].value,{target},"
+                        f"{{controls[{source}].min,controls[{source}].max,0,{c_float(depth)}}}}}")
+        lines.append(array("int", "linkSlots", slots, "-1"))
+        lines.append("inline const ParameterLink parameterLinks[] = {\n    " + ",\n    ".join(rows) + "\n};")
     lines.append(array("Port", "ports", [f"{{{l},{w},{f},{str(i).lower()}}}" for l, w, f, i in t["ports"]], "{}"))
     lines.append(array("const char *", "meterIds", [c_string(m) for m in t["meters"]], '""'))
     lines.append("} // namespace graph")

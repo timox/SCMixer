@@ -306,6 +306,25 @@ function computeOrder(lanes) {
   return order;
 }
 
+// The editor may inspect a still-disconnected circuit. Compile only its DSP steps,
+// with the same control descriptors and identities used for host automation.
+export function circuitParameters(session, lane) {
+  const steps = lane.steps.filter((s) => s.type === 'processing' || s.type === 'faust');
+  if (!steps.length) return new Map();
+  const variants = new Map(steps.map((s) => [s.id, s.variant]));
+  const { ops } = portableLaneProgram({ ...lane, steps }, session);
+  return new Map(
+    ops.map((op) => {
+      const variant = variants.get(op.id);
+      const family = familyOf(op, variant);
+      const controls = describe(op, family, variant).filter(
+        (c) => c.type === 'number' && Math.fround(c.min) < Math.fround(c.max),
+      );
+      return [op.id, { name: family.label, controls }];
+    }),
+  );
+}
+
 /** Graphe portable d'un modèle enregistré. `problems` liste chaque étape refusée avec son couloir. */
 export function portableGraph(session) {
   const problems = [];
@@ -320,9 +339,11 @@ export function portableGraph(session) {
   const defs = [];
   const defIndex = new Map();
   const variants = new Map();
+  const links = new Map();
   const collect = (steps) => {
     for (const step of steps) {
       if (step.variant) variants.set(step.variant.def, step.variant);
+      if (step.parameterLinks) links.set(step.id, step.parameterLinks);
       if (step.type === 'splitter')
         for (const b of step.bands) collect(session.lanes.find((l) => l.id === b.laneId)?.steps ?? []);
     }
@@ -393,6 +414,7 @@ export function portableGraph(session) {
           : faust;
       return {
         ...operation,
+        ...(links.has(op.id) && { parameterLinks: links.get(op.id) }),
         args,
         // Les SynthDefs de sortie sont stéréo, même insérées dans un couloir plus large (deux premières voies).
         def: useDef(name, fixed, /^mx_output_/.test(name) ? 2 : width, variant, native),
@@ -473,6 +495,14 @@ export function portableGraph(session) {
     result.push(entry);
   }
   if (problems.length) return { problems };
+  if (links.size) {
+    // A bypassed splitter can omit entire branches from the portable program.
+    const active = new Set(result.flatMap((l) => l.ops.map((o) => o.id)));
+    for (const [target, list] of links) {
+      if (!active.has(target) || list.some((l) => !active.has(l.sourceStep)))
+        return { problems: ['Une liaison de réglages dépend d’une étape absente du graphe exporté.'] };
+    }
+  }
   const circuitOutput = lanes.find((l) => l.kind === 'exit');
   const host = session.deliveryTarget === 'vst3' && !circuitInput && lanes[0];
   const auxiliary =
