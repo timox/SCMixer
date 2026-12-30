@@ -1,0 +1,142 @@
+<svg width="617pt" height="636pt"
+ viewBox="0.00 0.00 617.08 636.08" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(23.04 613.04)">
+<title>Créer un circuit</title>
+<polygon fill="#101820" stroke="transparent" points="-23.04,23.04 -23.04,-613.04 594.04,-613.04 594.04,23.04 -23.04,23.04"/>
+<!-- new&#45;&gt;v -->
+<g id="edge1" class="edge">
+<title>new&#45;&gt;v</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M201.03,-549.94C191.36,-536.25 178.21,-517.64 167.62,-502.64"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="169.68,-500.83 162.95,-496.04 165.22,-503.98 169.68,-500.83"/>
+<text text-anchor="middle" x="191.5" y="-519.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- new&#45;&gt;s -->
+<g id="edge2" class="edge">
+<title>new&#45;&gt;s</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M228.18,-549.94C238,-536.25 251.35,-517.64 262.1,-502.64"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="264.51,-503.97 266.84,-496.04 260.08,-500.78 264.51,-503.97"/>
+<text text-anchor="middle" x="255.5" y="-519.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- v&#45;&gt;ve -->
+<g id="edge3" class="edge">
+<title>v&#45;&gt;ve</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M118.02,-455.9C100.16,-443.12 79.44,-424.53 69.5,-402 59.79,-379.99 62.78,-352.99 68.08,-331.75"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="70.72,-332.45 70.11,-324.21 65.44,-331.02 70.72,-332.45"/>
+<text text-anchor="middle" x="99.5" y="-425.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- v&#45;&gt;copy -->
+<g id="edge4" class="edge">
+<title>v&#45;&gt;copy</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M163.19,-455.53C172.5,-442.28 185.07,-424.4 196.07,-408.75"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="198.42,-410.15 200.68,-402.2 193.96,-407.01 198.42,-410.15"/>
+<text text-anchor="middle" x="190.5" y="-425.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- s&#45;&gt;se -->
+<g id="edge6" class="edge">
+<title>s&#45;&gt;se</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M318.21,-455.76C345.85,-441.66 384.01,-422.2 416.15,-405.8"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="417.63,-408.11 423.34,-402.14 415.15,-403.25 417.63,-408.11"/>
+<text text-anchor="middle" x="384.5" y="-425.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- s&#45;&gt;copy -->
+<g id="edge5" class="edge">
+<title>s&#45;&gt;copy</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M268.93,-455.53C261.14,-442.4 250.63,-424.72 241.39,-409.17"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="243.58,-407.51 237.25,-402.2 238.89,-410.3 243.58,-407.51"/>
+<text text-anchor="middle" x="260.5" y="-425.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- ve&#45;&gt;edit -->
+<g id="edge9" class="edge">
+<title>ve&#45;&gt;edit</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M102.68,-265.64C129.65,-231.16 174.74,-173.51 200.61,-140.42"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="202.87,-141.97 205.52,-134.15 198.57,-138.61 202.87,-141.97"/>
+<text text-anchor="middle" x="167.5" y="-213.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- se&#45;&gt;io -->
+<g id="edge7" class="edge">
+<title>se&#45;&gt;io</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M467.68,-343.75C457.95,-318.36 443.61,-280.93 433.11,-253.52"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="435.59,-252.37 430.25,-246.07 430.49,-254.33 435.59,-252.37"/>
+<text text-anchor="middle" x="463.5" y="-291.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- copy&#45;&gt;edit -->
+<g id="edge10" class="edge">
+<title>copy&#45;&gt;edit</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M220.5,-343.51C220.5,-293.6 220.5,-191.01 220.5,-142.1"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="223.23,-141.97 220.5,-134.17 217.77,-141.97 223.23,-141.97"/>
+<text text-anchor="middle" x="225.5" y="-213.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- io&#45;&gt;edit -->
+<g id="edge8" class="edge">
+<title>io&#45;&gt;edit</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M364.33,-188C333.16,-172.18 294.68,-152.65 265.37,-137.77"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="266.32,-135.19 258.13,-134.1 263.85,-140.06 266.32,-135.19"/>
+<text text-anchor="middle" x="324.5" y="-157.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- edit&#45;&gt;card -->
+<g id="edge11" class="edge">
+<title>edit&#45;&gt;card</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M220.5,-93.94C220.5,-80.62 220.5,-62.64 220.5,-47.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="223.23,-47.84 220.5,-40.04 217.77,-47.84 223.23,-47.84"/>
+<text text-anchor="middle" x="225.5" y="-63.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- new -->
+<g id="node1" class="node">
+<title>new</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M283,-590C283,-590 146,-590 146,-590 140,-590 134,-584 134,-578 134,-578 134,-562 134,-562 134,-556 140,-550 146,-550 146,-550 283,-550 283,-550 289,-550 295,-556 295,-562 295,-562 295,-578 295,-578 295,-584 289,-590 283,-590"/>
+<text text-anchor="middle" x="214.5" y="-566.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Nouveau circuit</text>
+</g>
+<!-- v -->
+<g id="node2" class="node">
+<title>v</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M176,-496C176,-496 123,-496 123,-496 117,-496 111,-490 111,-484 111,-484 111,-468 111,-468 111,-462 117,-456 123,-456 123,-456 176,-456 176,-456 182,-456 188,-462 188,-468 188,-468 188,-484 188,-484 188,-490 182,-496 176,-496"/>
+<text text-anchor="middle" x="149.5" y="-472.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">VST3</text>
+</g>
+<!-- s -->
+<g id="node3" class="node">
+<title>s</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M331.5,-496C331.5,-496 229.5,-496 229.5,-496 223.5,-496 217.5,-490 217.5,-484 217.5,-484 217.5,-468 217.5,-468 217.5,-462 223.5,-456 229.5,-456 229.5,-456 331.5,-456 331.5,-456 337.5,-456 343.5,-462 343.5,-468 343.5,-468 343.5,-484 343.5,-484 343.5,-490 337.5,-496 331.5,-496"/>
+<text text-anchor="middle" x="280.5" y="-472.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Standalone</text>
+</g>
+<!-- ve -->
+<g id="node4" class="node">
+<title>ve</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M149,-324C149,-324 12,-324 12,-324 6,-324 0,-318 0,-312 0,-312 0,-278 0,-278 0,-272 6,-266 12,-266 12,-266 149,-266 149,-266 155,-266 161,-272 161,-278 161,-278 161,-312 161,-312 161,-318 155,-324 149,-324"/>
+<text text-anchor="middle" x="80.5" y="-300.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Circuit vide</text>
+<text text-anchor="middle" x="80.5" y="-282.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Bus hôte stéréo</text>
+</g>
+<!-- se -->
+<g id="node5" class="node">
+<title>se</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M559,-402C559,-402 398,-402 398,-402 392,-402 386,-396 386,-390 386,-390 386,-356 386,-356 386,-350 392,-344 398,-344 398,-344 559,-344 559,-344 565,-344 571,-350 571,-356 571,-356 571,-390 571,-390 571,-396 565,-402 559,-402"/>
+<text text-anchor="middle" x="478.5" y="-378.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Circuit vide</text>
+<text text-anchor="middle" x="478.5" y="-360.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Choisir une source</text>
+</g>
+<!-- copy -->
+<g id="node6" class="node">
+<title>copy</title>
+<path fill="#282844" stroke="#a49aef" stroke-width="1.5" d="M344.5,-402C344.5,-402 96.5,-402 96.5,-402 90.5,-402 84.5,-396 84.5,-390 84.5,-390 84.5,-356 84.5,-356 84.5,-350 90.5,-344 96.5,-344 96.5,-344 344.5,-344 344.5,-344 350.5,-344 356.5,-350 356.5,-356 356.5,-356 356.5,-390 356.5,-390 356.5,-396 350.5,-402 344.5,-402"/>
+<text text-anchor="middle" x="220.5" y="-378.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Copie d’un circuit compatible</text>
+<text text-anchor="middle" x="220.5" y="-360.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Routage et réglages repris</text>
+</g>
+<!-- io -->
+<g id="node7" class="node">
+<title>io</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M508.5,-246C508.5,-246 330.5,-246 330.5,-246 324.5,-246 318.5,-240 318.5,-234 318.5,-234 318.5,-200 318.5,-200 318.5,-194 324.5,-188 330.5,-188 330.5,-188 508.5,-188 508.5,-188 514.5,-188 520.5,-194 520.5,-200 520.5,-200 520.5,-234 520.5,-234 520.5,-240 514.5,-246 508.5,-246"/>
+<text text-anchor="middle" x="419.5" y="-222.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Format et canaux</text>
+<text text-anchor="middle" x="419.5" y="-204.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">de sortie disponibles</text>
+</g>
+<!-- edit -->
+<g id="node8" class="node">
+<title>edit</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M284.5,-134C284.5,-134 156.5,-134 156.5,-134 150.5,-134 144.5,-128 144.5,-122 144.5,-122 144.5,-106 144.5,-106 144.5,-100 150.5,-94 156.5,-94 156.5,-94 284.5,-94 284.5,-94 290.5,-94 296.5,-100 296.5,-106 296.5,-106 296.5,-122 296.5,-122 296.5,-128 290.5,-134 284.5,-134"/>
+<text text-anchor="middle" x="220.5" y="-110.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Créer et éditer</text>
+</g>
+<!-- card -->
+<g id="node9" class="node">
+<title>card</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M288,-40C288,-40 153,-40 153,-40 147,-40 141,-34 141,-28 141,-28 141,-12 141,-12 141,-6 147,0 153,0 153,0 288,0 288,0 294,0 300,-6 300,-12 300,-12 300,-28 300,-28 300,-34 294,-40 288,-40"/>
+<text text-anchor="middle" x="220.5" y="-16.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Carte du circuit</text>
+</g>
+</g>
+</svg>
