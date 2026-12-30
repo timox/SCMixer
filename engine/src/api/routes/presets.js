@@ -144,7 +144,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
   const file = z
     .string()
     .max(4096)
-    .refine((v) => v === '' || (isAbsolute(v) && !/[\x00-\x1f]/.test(v)));
+    .refine((v) => v === '' || (isAbsolute(v) && !/\p{Cc}/u.test(v)));
   const audition = z.discriminatedUnion('action', [
     z.strictObject({
       client,

@@ -46,6 +46,7 @@ jobs:
           path-type: inherit
           update: true
           install: >-
+            mingw-w64-ucrt-x86_64-make
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
@@ -60,7 +61,6 @@ jobs:
           path: wasapi-scsynth
           key: scmixer-scsynth-exclusive-3.14.1-${{ runner.os }}-${{ hashFiles('installer/scsynth-wasapi/**') }}
       - uses: actions/checkout@v4
-        if: steps.sc-exclusive.outputs.cache-hit != 'true'
         with:
           repository: supercollider/supercollider
           ref: 426edf6d8742e1cc3bd85b51ca0c4e595d37a903
@@ -126,6 +126,12 @@ jobs:
           $sclang = Get-ChildItem C:\sc -Recurse -Filter sclang.exe | Select-Object -First 1
           if (-not $sclang) { throw 'sclang.exe introuvable dans l''archive SuperCollider.' }
           "SC_DIR=$($sclang.DirectoryName)" | Out-File $env:GITHUB_ENV -Append
+      - name: Préparer les modules Faust de SuperCollider
+        shell: pwsh
+        run: |
+          npm ci --prefix engine --omit=dev --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python installer/build-audition.py sc-source/include engine/sc/plugins build/audition
       - name: Assembler l'installateur
         shell: pwsh
         run: |

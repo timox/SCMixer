@@ -18,6 +18,8 @@ function number(value) {
 }
 const array = (items) => '[' + items.join(',') + ']';
 
+// SynthDesc builds a function whose arguments must start with a lowercase letter.
+const faustControl = (key) => 'mxP_' + key;
 function definition(d) {
   if (d.variant) return [symbol(d.name), '{' + buildVariant(d.variant, d.width) + '}'];
   if (d.faust) {
@@ -30,7 +32,7 @@ function definition(d) {
     const controls = effect.descriptor.parameters.map((p) => {
       const key = symbol(p.id);
       const mod = modulation.find((m) => m.parameter === p.id);
-      let value = key + '.kr(' + number(p.default) + ')';
+      let value = symbol(faustControl(p.id)) + '.kr(' + number(p.default) + ')';
       if (mod) {
         const source =
           mod.source === 'lfo'
@@ -40,7 +42,7 @@ function definition(d) {
           '(' +
           value +
           ' + (' +
-          symbol('modDepth_' + p.id) +
+          symbol(faustControl('modDepth_' + p.id)) +
           '.kr(0) * ' +
           source +
           ')).clip(' +
@@ -127,7 +129,15 @@ export function auditionPlan(content) {
             ? ['\\in', bus, '\\out', bus]
             : ['\\bus', bus];
       for (const field of ['left', 'right']) if (op[field] !== undefined) io.push(symbol(field), base + op[field]);
-      add(name, io, linkedArgs(op, steps), op.bypass);
+      const args = linkedArgs(op, steps);
+      add(
+        name,
+        io,
+        graph.defs[op.def]?.faust
+          ? Object.fromEntries(Object.entries(args).map(([k, v]) => [faustControl(k), v]))
+          : args,
+        op.bypass,
+      );
     }
     for (const send of lane.destinations) {
       for (const { from, to } of send.channelMap) {

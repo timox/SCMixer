@@ -54,7 +54,7 @@
       side = file.(key);
       factories = factories.add([\mx_audition_key, {
         SynthDef(\mx_audition_key, { |in, out, connected=1|
-          ReplaceOut.ar(out, In.ar(in,2).abs.reduce(\max) * connected)
+          ReplaceOut.ar(out, ~mxLinkedControl.(In.ar(in,2), 2) * connected)
         })
       }]);
     };
