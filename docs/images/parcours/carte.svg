@@ -1,0 +1,151 @@
+<svg width="668pt" height="650pt"
+ viewBox="0.00 0.00 668.08 650.08" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(23.04 627.04)">
+<title>Construire le traitement</title>
+<polygon fill="#101820" stroke="transparent" points="-23.04,23.04 -23.04,-627.04 645.04,-627.04 645.04,23.04 -23.04,23.04"/>
+<!-- i&#45;&gt;f -->
+<g id="edge1" class="edge">
+<title>i&#45;&gt;f</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M225,-563.94C225,-550.62 225,-532.64 225,-517.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="227.73,-517.84 225,-510.04 222.27,-517.84 227.73,-517.84"/>
+<text text-anchor="middle" x="230" y="-533.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- f&#45;&gt;r -->
+<g id="edge2" class="edge">
+<title>f&#45;&gt;r</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M225,-469.94C225,-456.62 225,-438.64 225,-423.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="227.73,-423.84 225,-416.04 222.27,-423.84 227.73,-423.84"/>
+<text text-anchor="middle" x="230" y="-439.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- f&#45;&gt;g -->
+<g id="edge11" class="edge">
+<title>f&#45;&gt;g</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M187.85,-489.8C123.94,-489.02 0,-477.18 0,-397 0,-397 0,-397 0,-207 0,-158.28 155.83,-130.94 234.16,-120.28"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="234.57,-122.98 241.94,-119.24 233.85,-117.57 234.57,-122.98"/>
+<text text-anchor="middle" x="63.5" y="-298.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> Fréquence → gain </text>
+</g>
+<!-- r&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>r&#45;&gt;d</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M221.68,-375.94C219.37,-362.62 216.24,-344.64 213.67,-329.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="216.34,-329.25 212.31,-322.04 210.96,-330.19 216.34,-329.25"/>
+<text text-anchor="middle" x="256.5" y="-345.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Branche 1 </text>
+</g>
+<!-- r&#45;&gt;v -->
+<g id="edge4" class="edge">
+<title>r&#45;&gt;v</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M266.69,-375.91C277.61,-370.15 289.1,-363.37 299,-356 309.96,-347.84 320.76,-337.35 329.65,-327.86"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="331.67,-329.7 334.93,-322.11 327.64,-326.01 331.67,-329.7"/>
+<text text-anchor="middle" x="353.5" y="-345.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Branche 2 </text>
+</g>
+<!-- d&#45;&gt;m -->
+<g id="edge5" class="edge">
+<title>d&#45;&gt;m</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M223.3,-281.94C233.57,-268.25 247.52,-249.64 258.77,-234.64"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="261.23,-235.92 263.72,-228.04 256.86,-232.64 261.23,-235.92"/>
+<text text-anchor="middle" x="253" y="-251.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- v&#45;&gt;m -->
+<g id="edge6" class="edge">
+<title>v&#45;&gt;m</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M335.87,-281.94C324.91,-268.12 309.98,-249.3 298.03,-234.24"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="300.09,-232.45 293.11,-228.04 295.82,-235.85 300.09,-232.45"/>
+<text text-anchor="middle" x="324" y="-251.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- m&#45;&gt;g -->
+<g id="edge7" class="edge">
+<title>m&#45;&gt;g</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M278,-187.94C278,-174.62 278,-156.64 278,-141.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="280.73,-141.84 278,-134.04 275.27,-141.84 280.73,-141.84"/>
+<text text-anchor="middle" x="283" y="-157.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- g&#45;&gt;o -->
+<g id="edge8" class="edge">
+<title>g&#45;&gt;o</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M278,-93.94C278,-80.62 278,-62.64 278,-47.87"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="280.73,-47.84 278,-40.04 275.27,-47.84 280.73,-47.84"/>
+<text text-anchor="middle" x="283" y="-63.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> &#160;</text>
+</g>
+<!-- p&#45;&gt;f -->
+<g id="edge9" class="edge">
+<title>p&#45;&gt;f</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M323.31,-563.94C304.1,-549.69 277.73,-530.12 257.13,-514.84"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="258.55,-512.49 250.66,-510.04 255.3,-516.88 258.55,-512.49"/>
+<text text-anchor="middle" x="319" y="-533.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> Axe X </text>
+</g>
+<!-- p&#45;&gt;g -->
+<g id="edge10" class="edge">
+<title>p&#45;&gt;g</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M395.49,-563.98C423.97,-548.91 455,-524.75 455,-491 455,-491 455,-491 455,-207 455,-147.21 374.51,-126.22 322.08,-118.89"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="322.33,-116.17 314.25,-117.87 321.63,-121.59 322.33,-116.17"/>
+<text text-anchor="middle" x="478.5" y="-345.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> Axe Y </text>
+</g>
+<!-- q&#45;&gt;v -->
+<g id="edge12" class="edge">
+<title>q&#45;&gt;v</title>
+<path fill="none" stroke="#a49aef" stroke-width="1.7" stroke-dasharray="5,2" d="M527.18,-563.68C537.95,-518.87 557.43,-406.73 503,-342 491.83,-328.72 454.15,-319 419.11,-312.59"/>
+<polygon fill="#a49aef" stroke="#a49aef" stroke-width="1.7" points="419.37,-309.86 411.21,-311.19 418.42,-315.24 419.37,-309.86"/>
+<text text-anchor="middle" x="580.5" y="-439.6" font-family="DejaVu Sans" font-size="13.00" fill="#c6bcff"> Modulation </text>
+</g>
+<!-- i -->
+<g id="node1" class="node">
+<title>i</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M256,-604C256,-604 194,-604 194,-604 188,-604 182,-598 182,-592 182,-592 182,-576 182,-576 182,-570 188,-564 194,-564 194,-564 256,-564 256,-564 262,-564 268,-570 268,-576 268,-576 268,-592 268,-592 268,-598 262,-604 256,-604"/>
+<text text-anchor="middle" x="225" y="-580.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Entrée</text>
+</g>
+<!-- f -->
+<g id="node2" class="node">
+<title>f</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M250,-510C250,-510 200,-510 200,-510 194,-510 188,-504 188,-498 188,-498 188,-482 188,-482 188,-476 194,-470 200,-470 200,-470 250,-470 250,-470 256,-470 262,-476 262,-482 262,-482 262,-498 262,-498 262,-504 256,-510 250,-510"/>
+<text text-anchor="middle" x="225" y="-486.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Filtre</text>
+</g>
+<!-- r -->
+<g id="node3" class="node">
+<title>r</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M275.5,-416C275.5,-416 174.5,-416 174.5,-416 168.5,-416 162.5,-410 162.5,-404 162.5,-404 162.5,-388 162.5,-388 162.5,-382 168.5,-376 174.5,-376 174.5,-376 275.5,-376 275.5,-376 281.5,-376 287.5,-382 287.5,-388 287.5,-388 287.5,-404 287.5,-404 287.5,-410 281.5,-416 275.5,-416"/>
+<text text-anchor="middle" x="225" y="-392.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Répartiteur</text>
+</g>
+<!-- d -->
+<g id="node4" class="node">
+<title>d</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M249.5,-322C249.5,-322 168.5,-322 168.5,-322 162.5,-322 156.5,-316 156.5,-310 156.5,-310 156.5,-294 156.5,-294 156.5,-288 162.5,-282 168.5,-282 168.5,-282 249.5,-282 249.5,-282 255.5,-282 261.5,-288 261.5,-294 261.5,-294 261.5,-310 261.5,-310 261.5,-316 255.5,-322 249.5,-322"/>
+<text text-anchor="middle" x="209" y="-298.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">De&#45;esser</text>
+</g>
+<!-- v -->
+<g id="node5" class="node">
+<title>v</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M399,-322C399,-322 303,-322 303,-322 297,-322 291,-316 291,-310 291,-310 291,-294 291,-294 291,-288 297,-282 303,-282 303,-282 399,-282 399,-282 405,-282 411,-288 411,-294 411,-294 411,-310 411,-310 411,-316 405,-322 399,-322"/>
+<text text-anchor="middle" x="351" y="-298.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Autre effet</text>
+</g>
+<!-- m -->
+<g id="node6" class="node">
+<title>m</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M314,-228C314,-228 242,-228 242,-228 236,-228 230,-222 230,-216 230,-216 230,-200 230,-200 230,-194 236,-188 242,-188 242,-188 314,-188 314,-188 320,-188 326,-194 326,-200 326,-200 326,-216 326,-216 326,-222 320,-228 314,-228"/>
+<text text-anchor="middle" x="278" y="-204.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Somme</text>
+</g>
+<!-- g -->
+<g id="node7" class="node">
+<title>g</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M302,-134C302,-134 254,-134 254,-134 248,-134 242,-128 242,-122 242,-122 242,-106 242,-106 242,-100 248,-94 254,-94 254,-94 302,-94 302,-94 308,-94 314,-100 314,-106 314,-106 314,-122 314,-122 314,-128 308,-134 302,-134"/>
+<text text-anchor="middle" x="278" y="-110.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Gain</text>
+</g>
+<!-- o -->
+<g id="node8" class="node">
+<title>o</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M307,-40C307,-40 249,-40 249,-40 243,-40 237,-34 237,-28 237,-28 237,-12 237,-12 237,-6 243,0 249,0 249,0 307,0 307,0 313,0 319,-6 319,-12 319,-12 319,-28 319,-28 319,-34 313,-40 307,-40"/>
+<text text-anchor="middle" x="278" y="-16.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Sortie</text>
+</g>
+<!-- p -->
+<g id="node9" class="node">
+<title>p</title>
+<path fill="#282844" stroke="#a49aef" stroke-width="1.5" d="M384.5,-604C384.5,-604 313.5,-604 313.5,-604 307.5,-604 301.5,-598 301.5,-592 301.5,-592 301.5,-576 301.5,-576 301.5,-570 307.5,-564 313.5,-564 313.5,-564 384.5,-564 384.5,-564 390.5,-564 396.5,-570 396.5,-576 396.5,-576 396.5,-592 396.5,-592 396.5,-598 390.5,-604 384.5,-604"/>
+<text text-anchor="middle" x="349" y="-580.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Pad X/Y</text>
+</g>
+<!-- q -->
+<g id="node10" class="node">
+<title>q</title>
+<path fill="#282844" stroke="#a49aef" stroke-width="1.5" d="M600.5,-604C600.5,-604 443.5,-604 443.5,-604 437.5,-604 431.5,-598 431.5,-592 431.5,-592 431.5,-576 431.5,-576 431.5,-570 437.5,-564 443.5,-564 443.5,-564 600.5,-564 600.5,-564 606.5,-564 612.5,-570 612.5,-576 612.5,-576 612.5,-592 612.5,-592 612.5,-598 606.5,-604 600.5,-604"/>
+<text text-anchor="middle" x="522" y="-580.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">LFO ou enveloppe</text>
+</g>
+</g>
+</svg>

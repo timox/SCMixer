@@ -40,41 +40,19 @@ Item {
         function dismissError() { error = "" }
         property string loaded: ""
         signal saved(double request, string name)
-        signal circuitCreated(double request, string id, string target, string name)
-        property var circuitRequest: ({})
-        function saveCircuit(name, target, sourceId, ports) {
-            circuitRequest = {name,target,sourceId,ports}
-            return 11
-        }
-        function copyCircuit(name,id) {
-            circuitRequest = {name,id}
-            return 12
-        }
         property string modelName: ""
         property bool decks: false
         property string mixerId: ""
         function saveMixer(name,id) { mixerId = id; modelName = name; return 9 }
         function save(name) { return 7 }
         function saveModel(name, dj) { modelName = name; decks = dj; return 8 }
-        property var vstRequest: ({})
-        function saveEffects(name, width, effects, standalone) { vstRequest = {name:name, width:width, effects:effects, standalone:standalone}; return 10 }
         function load(id) { loaded = id }
         function refresh() {}
-    }
-    QtObject {
-        id: physicalInventory
-        property var channels: []
-        property string error: ""
-        property int reads: 0
-        function refresh() { ++reads; channels = [] }
     }
     PresetsTab {
         id: presets
         width: 700; height: 400
         resource: presetModel
-        physicalOutputs: physicalInventory
-        property var opened: null
-        onCircuitRequested: (id,target,name) => opened = {id,target,name}
     }
     QtObject {
         id: engineCommands
@@ -224,79 +202,6 @@ Item {
             }
         }
 
-        function test_newCircuitUsesConfirmedIdentity() {
-            presets.opened = null
-            presetModel.circuitRequest = ({})
-            presetModel.list = []
-            const dialog = presets.circuitCreationDialog
-            try {
-                child(presets, "open-vst3-chain-editor").clicked()
-                tryCompare(dialog, "visible", true)
-                child(dialog.contentItem, "circuit-name").text = "Circuit VST"
-                child(dialog.footer, "create-circuit-confirm").clicked()
-                compare(presetModel.circuitRequest, {name:"Circuit VST",target:"vst3",sourceId:"",ports:[]})
-                compare(presets.opened, null)
-                presetModel.circuitCreated(10,"preset-old","vst3","Autre")
-                compare(presets.opened, null)
-                presetModel.circuitCreated(11,"preset-42","vst3","Circuit VST")
-                compare(presets.opened,{id:"preset-42",target:"vst3",name:"Circuit VST"})
-                presetModel.list = [{id:"preset-8",name:"Collection",deliveryTarget:"vst3",circuitTemplate:true}]
-                child(presets, "open-vst3-chain-editor").clicked()
-                tryCompare(dialog,"visible", true)
-                child(dialog.contentItem,"circuit-name").text = "Copie"
-                child(dialog.contentItem,"circuit-copy").currentIndex = 0
-                child(dialog.footer,"create-circuit-confirm").clicked()
-                compare(presetModel.circuitRequest,{name:"Copie",id:"preset-8"})
-                presetModel.circuitCreated(12,"preset-43","vst3","Copie")
-                compare(presets.opened.id,"preset-43")
-            } finally {
-                dialog.close()
-                presetModel.list = []
-            }
-        }
-
-        function test_standaloneCircuitUsesReportedIndividualChannels() {
-            presets.opened = null
-            presetModel.circuitRequest = ({})
-            presets.circuitSources = [{id:"src-1",name:"Source",width:2}]
-            presetModel.list = []
-            physicalInventory.channels = [1,2]
-            physicalInventory.reads = 0
-            const dialog = presets.circuitCreationDialog
-            try {
-                child(presets, "open-standalone-chain-editor").clicked()
-                tryCompare(dialog, "visible", true)
-                compare(physicalInventory.reads, 1)
-                compare(presets.availableOutputChannels, [])
-                child(dialog.contentItem,"circuit-name").text = "Console"
-                child(dialog.contentItem,"circuit-source").currentIndex = 0
-                physicalInventory.channels = [1,2,9,10,13]
-                const first = child(dialog.contentItem, "circuit-port-first")
-                const width = child(dialog.contentItem, "circuit-port-width")
-                const add = child(dialog.contentItem, "circuit-add-port")
-                first.text = "10"
-                width.text = "2"
-                verify(!add.enabled)
-                first.text = "9"
-                verify(add.enabled)
-                add.clicked()
-                compare(dialog.ports, [{firstChannel:9,width:2}])
-                const confirm = child(dialog.footer, "create-circuit-confirm")
-                verify(confirm.enabled)
-                physicalInventory.channels = [1,2]
-                verify(!confirm.enabled)
-                physicalInventory.channels = [1,2,9,10,13]
-                confirm.clicked()
-                compare(presetModel.circuitRequest, {name:"Console",target:"standalone",sourceId:"src-1",ports:[{firstChannel:9,width:2}]})
-                presetModel.circuitCreated(11,"preset-44","standalone","Console")
-                compare(presets.opened.id, "preset-44")
-            } finally {
-                dialog.close()
-                presets.circuitSources = []
-                physicalInventory.channels = []
-            }
-        }
-
         function test_saveKeepsDraftAcrossRefusalAndOtherResponses() {
             const field = child(presets, "field-preset-name");
             field.text = "Soirée";
@@ -335,140 +240,6 @@ Item {
             verify(!presetModel.decks);
             compare(presetModel.modelName, "Soirée");
             compare(presetModel.loaded, "");
-        }
-
-        function test_targetDraftsAndLateSave() {
-            const target = child(presets, "model-delivery-target")
-            const field = child(presets, "field-preset-name")
-            try {
-                field.text = "Soirée"
-                child(presets, "save-model").clicked()
-                presetModel.preparePortable("standalone")
-                target.currentIndex = 1
-                compare(field.text, "")
-                verify(!presets.buildInfo.phase)
-                field.text = "Soirée"
-                presetModel.saved(8, "Soirée")
-                compare(field.text, "Soirée")
-                field.text = "Concert"
-                target.currentIndex = 0
-                compare(field.text, "Soirée")
-                target.currentIndex = 1
-                compare(field.text, "Concert")
-            } finally {
-                field.clear()
-                target.currentIndex = 0
-                field.clear()
-            }
-        }
-
-        function test_vst3CreationUsesFilteredLibrary() {
-            const target = child(presets, "model-delivery-target")
-            const field = child(presets, "field-preset-name")
-            presets.parameters = {
-                source: {
-                    inputCompressor: {vst3Effect:{name:"Sidechain",variantId:"inputCompressor",sidechainWidth:1}},
-                    lp: {scDsp: {
-                        warm:{name:"Warm Channel",variantId:"warm",vst3:true},
-                        volume:{name:"Volume seul",variantId:"volume",vst3:true,hostGainMax:true},
-                        low:{name:"Low End",variantId:"faust.lowend",vst3:true,engine:"faust",inputs:2,outputs:2,
-                            profiles:["Tight Kick","Deep Bass"], lfoTargets:[
-                                {parameter:"mix",depthControl:"modDepth_mix",min:-100,max:100,unit:"%"},
-                                {parameter:"punch",depthControl:"modDepth_punch",min:-15,max:15,unit:"dB"}
-                            ]},
-                        file:{name:"FilePlayer",variantId:"file"}
-                    }}
-                },
-                output: {eq:{vst3Effect:{name:"Égaliseur paramétrique",variantId:"output.eq",width:2}}}
-            }
-            try {
-                target.currentIndex = 1
-                verify(!child(presets, "button-save").visible)
-                verify(!child(presets, "save-model").visible)
-                field.text = "Warm"
-                const library = child(presets, "vst3-dsp-library")
-                compare(library.count, 5)
-                library.currentIndex = library.find("Warm Channel")
-                const configure = child(presets, "vst3-configure-lfo")
-                verify(!configure.visible)
-                child(presets, "vst3-add-dsp").clicked()
-                library.currentIndex = library.find("Low End")
-                const profile = child(presets, "vst3-dsp-profile")
-                compare(profile.count, 3)
-                profile.currentIndex = 2
-                const addLfo = child(presets, "vst3-add-modulation")
-                const rate = child(presets, "vst3-modulation-rate")
-                const depth = child(presets, "vst3-modulation-depth")
-                const parameter = child(presets, "vst3-modulation-parameter")
-                configure.clicked()
-                verify(child(presets, "vst3-modulation-sheet").visible)
-                verify(!addLfo.enabled)
-                parameter.currentIndex = parameter.find("mix")
-                compare(rate.validator.locale, "C")
-                compare(depth.validator.locale, "C")
-                rate.text = "0.5"
-                depth.text = "-101"
-                verify(!addLfo.enabled)
-                depth.text = "-20"
-                verify(addLfo.enabled)
-                addLfo.clicked()
-                child(presets, "vst3-configure-envelope").clicked()
-                compare(parameter.count, 1)
-                compare(parameter.currentText, "punch")
-                rate.text = "3.25"
-                depth.text = "-5.5"
-                const release = child(presets, "vst3-modulation-release")
-                verify(release.visible)
-                verify(!addLfo.enabled)
-                release.text = "100.25"
-                verify(addLfo.enabled)
-                addLfo.clicked()
-                verify(!configure.visible)
-                child(presets, "vst3-add-dsp").clicked()
-                library.currentIndex = library.find("Sidechain")
-                child(presets, "vst3-add-parallel-dsp").clicked()
-                library.currentIndex = library.find("Égaliseur paramétrique")
-                child(presets, "vst3-add-dsp").clicked()
-                library.currentIndex = library.find("Volume seul")
-                const gainMax = child(presets, "vst3-gain-max")
-                const add = child(presets, "vst3-add-dsp")
-                verify(gainMax.visible)
-                compare(gainMax.validator.locale, "C")
-                compare(gainMax.text, "1")
-                gainMax.text = "0.75"
-                verify(!add.enabled)
-                gainMax.text = "8.5"
-                verify(add.enabled)
-                add.clicked()
-                const width = child(presets, "vst3-host-width")
-                const save = child(presets, "create-vst3-model")
-                width.currentIndex = 0
-                compare(library.find("Égaliseur paramétrique"), -1)
-                compare(library.find("Low End"), -1)
-                verify(!save.enabled)
-                width.currentIndex = 1
-                save.clicked()
-                compare(presetModel.vstRequest.name, "Warm")
-                compare(presetModel.vstRequest.width, 2)
-                compare(presetModel.vstRequest.effects, ["warm", {id:"faust.lowend",profile:"Deep Bass",modulation:[
-                    {source:"lfo",parameter:"mix",rateHz:0.5,depth:-20},
-                    {source:"envelope",parameter:"punch",attackMs:3.25,releaseMs:100.25,depth:-5.5}
-                ]}, {id:"inputCompressor",parallel:true}, "output.eq", {id:"volume",gainMax:8.5}])
-                compare(presetModel.vstRequest.standalone, false)
-                target.currentIndex = 2
-                compare(field.text, "")
-                field.text = "Chaîne"
-                verify(!save.enabled)
-                presets.vstChain = ["faust.lowend"]
-                verify(save.enabled)
-                save.clicked()
-                compare(presetModel.vstRequest.standalone, true)
-            } finally {
-                presets.vstChain = []
-                presets.parameters = ({})
-                target.currentIndex = 0
-                field.clear()
-            }
         }
 
         function test_optimiserSansAppliquer() {

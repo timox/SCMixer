@@ -79,6 +79,18 @@ TestCase {
         verify(!relu.configurer("COULOIRS", ["wave"], false))
     }
 
+    function test_circuitOpensDedicatedMap() {
+        const w = createTemporaryObject(mixer, null, {fichierEspaces: String(testDspNotesLocation) + ".circuit.ini"})
+        verify(w.configurer("Mon VST", ["stage-editor","routing","outputs"], false))
+        verify(w.personnel)
+        w.editCircuit("preset-8", "vst3", "Essai")
+        compare(w.familleCourante, "Couloirs")
+        compare(w.membres.length, 1)
+        compare(w.membres[0].objectName, "stage-editor")
+        verify(w.membres[0].ouvert)
+        verify(w.onglets.includes("Mon VST"))
+    }
+
     function test_dispositionDesPanneauxVst() {
         const w = createTemporaryObject(mixer, null)
         w.choisir(w.onglets.indexOf("Effets VST3"))

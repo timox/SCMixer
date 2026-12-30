@@ -45,6 +45,9 @@ const PresetFile = z.strictObject({
 });
 
 export class PresetStore {
+  // Les cartes en cours ont une identité propre. Seules les sessions nommées sont sur disque.
+  #drafts = new Map();
+
   constructor(dataDir) {
     this.dir = path.join(dataDir, 'presets');
     this.seqFile = path.join(this.dir, 'sequence.json');
@@ -178,17 +181,48 @@ export class PresetStore {
     return this.insert(parsed.data.name, content.data, savedProbes);
   }
 
-  createCircuit(name, content) {
+  createCircuit(name, content, draft = false) {
     const request = parse(PresetCreate, { name }, 'Preset');
-    return this.insert(request.name, parse(CircuitContent, content, 'Circuit'));
+    return this.insert(request.name, parse(CircuitContent, content, 'Circuit'), undefined, draft);
   }
 
-  copyCircuit(name, id) {
-    return this.createCircuit(name, copyCircuit(this.read(id).content));
+  copyCircuit(name, id, draft = false) {
+    return this.createCircuit(name, copyCircuit(this.read(id).content), draft);
+  }
+
+  openCircuit(id) {
+    const saved = this.read(id);
+    if (!saved.content.lanes.some((lane) => lane.kind === 'entry'))
+      throw fail('VALIDATION', 'Seule une session de circuit peut être rouverte.');
+    return this.insert(saved.name, saved.content, undefined, true, saved);
+  }
+
+  resolveCircuit(id, action) {
+    const draft = this.#drafts.get(id);
+    if (!draft) throw fail('NOT_FOUND', 'Carte fermée ou inconnue : ' + id);
+    if (action === 'discard') {
+      this.#drafts.delete(id);
+      return {};
+    }
+    const { working, saved } = draft;
+    if (saved && !isDeepStrictEqual(this.read(saved.id), saved))
+      throw fail('MODEL_LAYOUT_CHANGED', 'La session a changé sur disque. Enregistrement refusé.');
+    const modified = !saved || !isDeepStrictEqual(working.content, saved.content);
+    if (modified) {
+      if (saved) {
+        const updated = { ...saved, content: working.content };
+        writeJsonAtomic(this.fileOf(saved.id), updated);
+        draft.saved = updated;
+      } else {
+        draft.saved = this.insert(working.name, working.content);
+      }
+    }
+    if (action === 'saveClose') this.#drafts.delete(id);
+    return { saved: draft.saved, modified };
   }
 
   circuit(id) {
-    const preset = this.read(id);
+    const preset = this.get(id);
     if (!preset.content.lanes.some((lane) => lane.kind === 'entry'))
       throw fail('VALIDATION', 'Ce modèle historique ne peut pas être modifié comme un circuit.');
     return preset;
@@ -201,7 +235,9 @@ export class PresetStore {
     const content = parse(CircuitContent, session, 'Circuit');
     if (!isDeepStrictEqual(content, previous)) {
       const updated = { ...preset, content };
-      writeJsonAtomic(this.fileOf(id), updated);
+      const draft = this.#drafts.get(id);
+      if (draft) draft.working = updated;
+      else writeJsonAtomic(this.fileOf(id), updated);
       for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
       notifyModel(updated);
     }
@@ -212,7 +248,7 @@ export class PresetStore {
     return this.insert(name, hostModel(width, effects, target));
   }
 
-  insert(name, content, probes) {
+  insert(name, content, probes, draft = false, saved) {
     const seq = Math.max(this.nextSeq(), this.maxOnDisk() + 1);
     const preset = {
       ...(probes && { probes }),
@@ -226,12 +262,13 @@ export class PresetStore {
       throw new Error(`Preset déjà existant, écriture refusée : ${this.fileOf(preset.id)}`);
     }
     writeJsonAtomic(this.seqFile, { nextPresetSeq: seq + 1 });
-    writeJsonAtomic(this.fileOf(preset.id), preset);
+    if (draft) this.#drafts.set(preset.id, { working: preset, saved });
+    else writeJsonAtomic(this.fileOf(preset.id), preset);
     return preset;
   }
 
   get(id) {
-    return this.read(id);
+    return this.#drafts.get(id)?.working ?? this.read(id);
   }
 
   mixerLayout(id) {

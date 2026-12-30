@@ -1,0 +1,9 @@
+# Circuit, session et Studio
+
+Référence f9d12cb. Les captures utilisateur, la maquette 10 Couloirs et la direction Ardoise ont été examinées avant intervention. Dans l’espace personnel nommé « vst », la carte partageait une colonne avec le routage et le dictionnaire. Le choix du circuit ouvre désormais la famille Couloirs, sans modifier les panneaux de cet espace. Le dialogue de démarrage et le bouton Circuits réutilisent le même composant.
+
+À l’accueil, le choix d’un circuit neuf précède celui de sa cible. Une session enregistrée se rouvre par son identifiant et conserve sa cible. La création utilise les sources du mixeur et les canaux signalés par PhysicalOutputs pour un Standalone. Seules les plages libres et contiguës sont proposées. Le choix d’une plage l’inscrit dans la liste des ports, dans l’ordre choisi. La vérification finale appartient au moteur.
+
+La carte et son inspecteur portent seuls le routage, la chaîne et ses modulations. L’éditeur travaille sur une copie en mémoire. Enregistrer la session ou Ctrl+S écrit le circuit et conserve la carte ouverte. La fermeture propose d’enregistrer, d’abandonner les changements ou d’annuler. Une session enregistrée et à jour donne accès au Studio depuis Session. L’ancien formulaire de chaîne a été retiré. Les anciennes chaînes stéréo VST3 restent disponibles comme bases de nouveaux circuits.
+
+Les tests isolés Qt 6.12.1 vérifient la création, la réouverture, les sorties discontinues, le cas stéréo 1–2, la décision de fermeture et les liaisons. Une vérification hors écran avec des ressources simulées couvre la sélection du transit, la recherche du déesseur, les axes Faust et la réouverture de la carte. La disposition et les affectations du pad restent locales au poste. Le test complet des espaces nécessite le banc Qt de l’application. L’écoute nécessite les outils décrits dans [le guide](../vst3/ecoute.md).

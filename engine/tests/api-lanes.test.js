@@ -1731,5 +1731,33 @@ test('les circuits éditables conservent les noms Faust et le routage des varian
     });
     assert.equal(reset.status, 200, JSON.stringify(reset.body));
     assert.equal(reset.body.lane.steps[1].channels, undefined);
+    const link = { sourceStep: step.id, sourceControl: 'mxVar0', targetControl: 'Boost', depth: -10 };
+    const edit = (revision, parameterLinks) => call('PATCH', at + '/steps/' + id, { revision, parameterLinks });
+    const revision = reset.body.lane.revision;
+    if (template === 'standaloneCircuit') {
+      assert.equal((await edit(revision, [link])).status, 400);
+      continue;
+    }
+    assert.ok(step.hostParameters.controls.some((c) => c.control === link.sourceControl));
+    assert.ok(reset.body.lane.steps[0].hostParameters.controls.some((c) => c.control === link.targetControl));
+    for (const invalid of [
+      [link, link],
+      [{ ...link, sourceStep: id, sourceControl: 'Focus' }],
+      [{ ...link, targetControl: 'unknown' }],
+      [{ ...link, sourceControl: 'unknown' }],
+    ])
+      assert.equal((await edit(revision, invalid)).status, 400, JSON.stringify(invalid));
+    const linked = await edit(revision, [link]);
+    assert.equal(linked.status, 200, JSON.stringify(linked.body));
+    const graph = (await h.call('GET', '/api/models/' + model)).body.portable;
+    assert.deepEqual(graph.lanes.flatMap((l) => l.ops).find((o) => o.id === id).parameterLinks, [link]);
+    const removal = await h.call(
+      'DELETE',
+      '/api/lanes' + at + '/steps/' + step.id + '?model=' + model + '&revision=' + linked.body.lane.revision,
+    );
+    assert.equal(removal.status, 400, JSON.stringify(removal.body));
+    assert.match(removal.body.error.message, /liaison/);
+    const unlinked = await edit(linked.body.lane.revision, null);
+    assert.equal(unlinked.body.lane.steps[0].parameterLinks, undefined);
   }
 });

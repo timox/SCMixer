@@ -1,0 +1,97 @@
+<svg width="696pt" height="422pt"
+ viewBox="0.00 0.00 695.58 422.08" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(23.04 399.04)">
+<title>Écouter le VST3 dans SCMixer</title>
+<polygon fill="#101820" stroke="transparent" points="-23.04,23.04 -23.04,-399.04 672.54,-399.04 672.54,23.04 -23.04,23.04"/>
+<!-- f&#45;&gt;i -->
+<g id="edge1" class="edge">
+<title>f&#45;&gt;i</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M146.89,-317.96C179.08,-302.63 219.05,-283.59 252.38,-267.73"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="253.95,-270 259.82,-264.18 251.6,-265.07 253.95,-270"/>
+<text text-anchor="middle" x="244.5" y="-287.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Fichier </text>
+</g>
+<!-- m&#45;&gt;i -->
+<g id="edge2" class="edge">
+<title>m&#45;&gt;i</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M319,-317.96C319,-304.1 319,-287.21 319,-272.37"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="321.73,-272.17 319,-264.37 316.27,-272.17 321.73,-272.17"/>
+<text text-anchor="middle" x="343.5" y="-287.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Direct </text>
+</g>
+<!-- k&#45;&gt;b -->
+<g id="edge3" class="edge">
+<title>k&#45;&gt;b</title>
+<path fill="none" stroke="#f2ad68" stroke-width="1.7" stroke-dasharray="5,2" d="M548.75,-317.96C548.62,-304.1 548.47,-287.21 548.33,-272.37"/>
+<polygon fill="#f2ad68" stroke="#f2ad68" stroke-width="1.7" points="551.06,-272.15 548.26,-264.37 545.6,-272.2 551.06,-272.15"/>
+<text text-anchor="middle" x="590.5" y="-287.6" font-family="DejaVu Sans" font-size="13.00" fill="#f2ad68"> Clé externe </text>
+</g>
+<!-- i&#45;&gt;c -->
+<g id="edge4" class="edge">
+<title>i&#45;&gt;c</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M348.06,-205.96C363.22,-191.33 381.88,-173.33 397.85,-157.92"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="399.88,-159.75 403.59,-152.37 396.09,-155.83 399.88,-159.75"/>
+<text text-anchor="middle" x="405.5" y="-175.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Audio </text>
+</g>
+<!-- b&#45;&gt;c -->
+<g id="edge5" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#f2ad68" stroke-width="1.7" stroke-dasharray="5,2" d="M518.68,-205.96C503.39,-191.33 484.57,-173.33 468.46,-157.92"/>
+<polygon fill="#f2ad68" stroke="#f2ad68" stroke-width="1.7" points="470.19,-155.79 462.66,-152.37 466.41,-159.74 470.19,-155.79"/>
+<text text-anchor="middle" x="539.5" y="-175.6" font-family="DejaVu Sans" font-size="13.00" fill="#f2ad68"> Commande </text>
+</g>
+<!-- c&#45;&gt;o -->
+<g id="edge6" class="edge">
+<title>c&#45;&gt;o</title>
+<path fill="none" stroke="#91b3c5" stroke-width="1.7" d="M433,-93.87C433,-79.52 433,-62.16 433,-47.98"/>
+<polygon fill="#91b3c5" stroke="#91b3c5" stroke-width="1.7" points="435.73,-47.85 433,-40.05 430.27,-47.85 435.73,-47.85"/>
+<text text-anchor="middle" x="478.5" y="-63.6" font-family="DejaVu Sans" font-size="13.00" fill="#c5dae6"> Signal traité </text>
+</g>
+<!-- f -->
+<g id="node1" class="node">
+<title>f</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M164,-376C164,-376 12,-376 12,-376 6,-376 0,-370 0,-364 0,-364 0,-330 0,-330 0,-324 6,-318 12,-318 12,-318 164,-318 164,-318 170,-318 176,-324 176,-330 176,-330 176,-364 176,-364 176,-370 170,-376 164,-376"/>
+<text text-anchor="middle" x="88" y="-352.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Lecteur principal</text>
+<text text-anchor="middle" x="88" y="-334.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">WAV · AIFF · FLAC</text>
+</g>
+<!-- m -->
+<g id="node2" class="node">
+<title>m</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M420.5,-376C420.5,-376 217.5,-376 217.5,-376 211.5,-376 205.5,-370 205.5,-364 205.5,-364 205.5,-330 205.5,-330 205.5,-324 211.5,-318 217.5,-318 217.5,-318 420.5,-318 420.5,-318 426.5,-318 432.5,-324 432.5,-330 432.5,-330 432.5,-364 432.5,-364 432.5,-370 426.5,-376 420.5,-376"/>
+<text text-anchor="middle" x="319" y="-352.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Entrée audio par défaut</text>
+<text text-anchor="middle" x="319" y="-334.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Mono 1 ou stéréo 1–2</text>
+</g>
+<!-- k -->
+<g id="node3" class="node">
+<title>k</title>
+<path fill="#3d3128" stroke="#f2ad68" stroke-width="1.5" d="M624,-376C624,-376 474,-376 474,-376 468,-376 462,-370 462,-364 462,-364 462,-330 462,-330 462,-324 468,-318 474,-318 474,-318 624,-318 624,-318 630,-318 636,-324 636,-330 636,-330 636,-364 636,-364 636,-370 630,-376 624,-376"/>
+<text text-anchor="middle" x="549" y="-352.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Lecteur auxiliaire</text>
+<text text-anchor="middle" x="549" y="-334.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Fichier facultatif</text>
+</g>
+<!-- i -->
+<g id="node4" class="node">
+<title>i</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M404,-264C404,-264 234,-264 234,-264 228,-264 222,-258 222,-252 222,-252 222,-218 222,-218 222,-212 228,-206 234,-206 234,-206 404,-206 404,-206 410,-206 416,-212 416,-218 416,-218 416,-252 416,-252 416,-258 410,-264 404,-264"/>
+<text text-anchor="middle" x="319" y="-240.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Signal principal</text>
+<text text-anchor="middle" x="319" y="-222.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Une source à la fois</text>
+</g>
+<!-- b -->
+<g id="node5" class="node">
+<title>b</title>
+<path fill="#3d3128" stroke="#f2ad68" stroke-width="1.5" d="M637.5,-264C637.5,-264 458.5,-264 458.5,-264 452.5,-264 446.5,-258 446.5,-252 446.5,-252 446.5,-218 446.5,-218 446.5,-212 452.5,-206 458.5,-206 458.5,-206 637.5,-206 637.5,-206 643.5,-206 649.5,-212 649.5,-218 649.5,-218 649.5,-252 649.5,-252 649.5,-258 643.5,-264 637.5,-264"/>
+<text text-anchor="middle" x="548" y="-240.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Envoyer le sidechain</text>
+<text text-anchor="middle" x="548" y="-222.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Activé ou coupé</text>
+</g>
+<!-- c -->
+<g id="node6" class="node">
+<title>c</title>
+<path fill="#1e2d3b" stroke="#526f87" stroke-width="1.5" d="M549.5,-152C549.5,-152 316.5,-152 316.5,-152 310.5,-152 304.5,-146 304.5,-140 304.5,-140 304.5,-106 304.5,-106 304.5,-100 310.5,-94 316.5,-94 316.5,-94 549.5,-94 549.5,-94 555.5,-94 561.5,-100 561.5,-106 561.5,-106 561.5,-140 561.5,-140 561.5,-146 555.5,-152 549.5,-152"/>
+<text text-anchor="middle" x="433" y="-128.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Circuit VST3</text>
+<text text-anchor="middle" x="433" y="-110.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Compresseur ou enveloppe</text>
+</g>
+<!-- o -->
+<g id="node7" class="node">
+<title>o</title>
+<path fill="#143c44" stroke="#63d7d6" stroke-width="1.5" d="M534.5,-40C534.5,-40 331.5,-40 331.5,-40 325.5,-40 319.5,-34 319.5,-28 319.5,-28 319.5,-12 319.5,-12 319.5,-6 325.5,0 331.5,0 331.5,0 534.5,0 534.5,0 540.5,0 546.5,-6 546.5,-12 546.5,-12 546.5,-28 546.5,-28 546.5,-34 540.5,-40 534.5,-40"/>
+<text text-anchor="middle" x="433" y="-16.2" font-family="DejaVu Sans" font-size="16.00" fill="#f4f8fc">Sortie stéréo par défaut</text>
+</g>
+</g>
+</svg>

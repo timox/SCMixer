@@ -540,6 +540,17 @@ Column {
     }
     Loader {
         width: parent.width
+        active: inspector.controller.deliveryTarget === "vst3" && !!inspector.step?.hostParameters?.controls.length
+        sourceComponent: ParameterLinks {
+            enabled: inspector.controller.editable
+            lanes: inspector.controller.lanes
+            target: inspector.step
+            onEdited: links => inspector.controller.edit(inspector.row, inspector.step,
+                {parameterLinks:links.length ? links : null}, false)
+        }
+    }
+    Loader {
+        width: parent.width
         active: inspector.step?.type === "faust"
         sourceComponent: ColumnLayout {
             id: nativeSettings

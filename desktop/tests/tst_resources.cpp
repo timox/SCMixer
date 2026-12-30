@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QtTest>
+#include <QScopeGuard>
 
 class TestResources : public QObject
 {
@@ -975,6 +976,68 @@ private slots:
         QVERIFY(presets.error().isEmpty());
     }
 
+#ifdef Q_OS_LINUX
+    void obsoleteAuditionStopsDuringCompilation()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath("experiments/qt-faust/portable"));
+        QFile driver(root.filePath("experiments/qt-faust/portable/audition.py"));
+        QVERIFY(driver.open(QIODevice::WriteOnly));
+        driver.write("exec sleep 60\n");
+        driver.close();
+        QFile config(root.filePath("tools.json"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        config.write(QJsonDocument(QJsonObject{{"python", "/bin/sh"}, {"scmixer", root.path()}}).toJson());
+        config.close();
+        const auto previous = qgetenv("SCMIXER_VST_AUDITION");
+        const auto restore = qScopeGuard([&] {
+            if (previous.isNull())
+                qunsetenv("SCMIXER_VST_AUDITION");
+            else
+                qputenv("SCMIXER_VST_AUDITION", previous);
+        });
+        qputenv("SCMIXER_VST_AUDITION", config.fileName().toUtf8());
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        presets.startAudition("preset-2", {}, {}, 2);
+        transport.reply(transport.requests.size() - 1, 200,
+                        R"({"id":"preset-2","circuit":true,"deliveryTarget":"vst3","graph":{}})");
+        QCOMPARE(presets.audition()["phase"].toString(), QString("compiling"));
+        emit api.eventReceived("lanes.changed", QJsonObject{{"modelId", "preset-2"}});
+        QTRY_COMPARE_WITH_TIMEOUT(presets.audition()["phase"].toString(), QString("error"), 5000);
+        QVERIFY(presets.audition()["message"].toString().contains("Circuit modifié"));
+        presets.startAudition("preset-2", {}, {}, 2);
+        QCOMPARE(presets.audition()["phase"].toString(), QString("reading"));
+        presets.stopAudition();
+    }
+#endif
+
+    void discardedDraftCanCloseAfterEngineRestart()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        QSignalSpy resolved(&presets, &Presets::circuitResolved);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        presets.resolveCircuit("preset-2", "discard");
+        transport.reply(transport.requests.size() - 1, 0, {});
+        QCOMPARE(resolved.count(), 1);
+        QVERIFY(!resolved.takeFirst().at(3).toString().isEmpty());
+        for (const QString &action : {QStringLiteral("save"), QStringLiteral("discard")}) {
+            presets.resolveCircuit("preset-2", action);
+            transport.reply(transport.requests.size() - 1, 404, R"({"error":{"code":"NOT_FOUND","message":"Absent"}})");
+            QCOMPARE(resolved.count(), 1);
+            QCOMPARE(resolved.takeFirst().at(3).toString().isEmpty(), action == "discard");
+        }
+    }
+
     void circuitCreationUsesExplicitTargetAndConfirmedId()
     {
         FakeTransport transport;
@@ -986,11 +1049,12 @@ private slots:
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
         const auto first = presets.saveCircuit("VST", "vst3");
         const int request = transport.requests.size() - 1;
-        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}};
+        const QVariantMap host{{"name", "VST"}, {"template", "vst3Circuit"}, {"draft", true}};
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), host);
         const QVariantList ports{QVariantMap{{"firstChannel", 9}, {"width", 2}}};
         const auto second = presets.saveCircuit("Console", "standalone", "src-3", ports);
-        QVariantMap physical{{"name", "Console"}, {"template", "standaloneCircuit"}, {"sourceId", "src-3"}};
+        QVariantMap physical{
+            {"name", "Console"}, {"template", "standaloneCircuit"}, {"draft", true}, {"sourceId", "src-3"}};
         physical.insert("outputPorts", ports);
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), physical);
         QVERIFY(second > first);
@@ -1002,7 +1066,8 @@ private slots:
         QCOMPARE(opened.last().at(1).toString(), "preset-2");
         QCOMPARE(opened.last().at(2).toString(), "standalone");
         presets.copyCircuit("Variante", "preset-2");
-        const QVariantMap copy{{"name", "Variante"}, {"template", "circuitCopy"}, {"presetId", "preset-2"}};
+        const QVariantMap copy{
+            {"name", "Variante"}, {"template", "circuitCopy"}, {"draft", true}, {"presetId", "preset-2"}};
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), copy);
     }
 

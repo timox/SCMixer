@@ -3,6 +3,7 @@ import SCMixer.Resources
 import SCMixer.Api
 
 MixerWindow {
+    showCircuitHome: !Qt.application.arguments.includes("--capture")
     analyzerResource: Analyzer
     recordingResource: Recording
     engineLog: EngineLog

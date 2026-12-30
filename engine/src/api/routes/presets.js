@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { ApiError, codes, parse } from '../../contract/errors.js';
 import {
@@ -65,8 +66,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
       const data = parse(PresetCreate, req.body, 'Preset');
       const { name, template, sourceId, probes } = data;
       if (template === 'circuitCopy') {
-        const { id, createdAt, content } = presets.copyCircuit(name, data.presetId);
-        changed(id);
+        const { id, createdAt, content } = presets.copyCircuit(name, data.presetId, data.draft);
+        if (!data.draft) changed(id);
         return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
       }
       if (template === 'vst3Circuit' || template === 'standaloneCircuit') {
@@ -92,8 +93,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
               if (!available.has(channel))
                 throw new ApiError('VALIDATION', 400, 'Canal de sortie physique indisponible : ' + channel + '.');
         }
-        const { id, createdAt } = presets.createCircuit(name, circuit);
-        changed(id);
+        const { id, createdAt } = presets.createCircuit(name, circuit, data.draft);
+        if (!data.draft) changed(id);
         return res.status(201).json({ id, name, createdAt, deliveryTarget, circuit: true });
       }
       if (template === 'vst3' || template === 'standaloneEffects') {
@@ -133,6 +134,27 @@ export function registerPresetRoutes(api, engine, presets, github) {
         ...(omittedProbes?.length && { omittedProbes }),
         ...(template && { withOutputs: true, deliveryTarget: 'standalone' }),
       });
+    }),
+  );
+
+  api.post(
+    '/presets/:id/session',
+    route((req, res) => {
+      const { action } = parse(
+        z.strictObject({ action: z.enum(['open', 'save', 'saveClose', 'discard']) }),
+        req.body,
+        'Session de circuit',
+      );
+      if (action === 'open') {
+        const { id, name, createdAt, content } = presets.openCircuit(req.params.id);
+        return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
+      }
+      const { saved, modified } = presets.resolveCircuit(req.params.id, action);
+      if (modified) {
+        changed(saved.id);
+        publishModel(saved.id, layoutFor(saved.id, modelRevision(saved)));
+      }
+      res.json({ id: req.params.id, savedId: saved?.id });
     }),
   );
 

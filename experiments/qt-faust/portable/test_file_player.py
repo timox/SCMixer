@@ -86,7 +86,9 @@ CPP = r'''#include <faust/gui/Soundfile.h>
 #include "Graph.h"
 // This harness has one render thread. A C++ allocation from the actual source
 // or selected stretcher during compute is a CI failure, including first use/seek.
-static bool rendering=false;
+// Link runs its own background threads. Only allocations on the thread
+// executing compute are violations, and no global flag can race those threads.
+static thread_local bool rendering=false;
 void* operator new(std::size_t n) {
     if(rendering) {std::fputs("FAIL allocation in file render\n",stderr);std::abort();}
     if(auto p=std::malloc(n ? n : 1))return p;
@@ -103,6 +105,7 @@ using Reader=d0;
 #endif
 #ifdef TEST_LINK
 #include "LinkFilePlayer.h"
+#include <thread>
 #endif
 #ifdef TEST_LOADER
 #include "FileLoader.h"
@@ -389,6 +392,10 @@ int main() {
     check(!client.error() && std::abs(observation.bpm-90)<1e-6 && observation.playing,"explicit Leader grid and transport use the official SDK");
     const auto stoppedAt=now+timox_link::Time(5334);
     client.requestTransport(false);client.process(256,result,stoppedAt);
+    // Link.ipp stamps commits with clock().micros(), independently of the
+    // simulated block time. Controller.hpp rejects an equal commit timestamp.
+    auto nextTransportTick=[&] { std::this_thread::sleep_for(timox_link::Time(1)); };
+    nextTransportTick();
     auto scheduled=session.captureAudioSessionState();
     scheduled.setIsPlaying(true,stoppedAt+timox_link::Time(5000));
     auto &grid=linkSource.sourceUI();
@@ -425,6 +432,7 @@ int main() {
     check(observation.playing && !observation.waiting && linkSource.audiblePosition()>beforeRebase,"timeline rebase after launch does not create another count-in");
     const auto firstPauseAt=rebasedAt+timox_link::Time(5334);
     client.requestTransport(false);client.process(256,result,firstPauseAt);
+    nextTransportTick();
     auto armed=session.captureAudioSessionState();
     armed.setIsPlaying(true,firstPauseAt+timox_link::Time(100000));
     const double armedBeat=(linkSource.audiblePosition()-*grid.getParamZone("gridOrigin"))*(*grid.getParamZone("gridTempo"))/60.;
@@ -439,17 +447,21 @@ int main() {
     check(!client.launchError() && observation.playing && !observation.waiting && linkSource.audiblePosition()>armedHead,"armed start plays at the first representable sample of the contiguous block");
     const auto pauseAt=nextBlockAt+timox_link::Time(1334);
     client.requestTransport(false);client.process(256,result,pauseAt);
+    nextTransportTick();
     auto missed=session.captureAudioSessionState();
     missed.setIsPlaying(true,pauseAt+timox_link::Time(5000));
     const double missedBeat=(linkSource.audiblePosition()-*grid.getParamZone("gridOrigin"))*(*grid.getParamZone("gridTempo"))/60.;
     const auto missedDeadline=missed.timeAtBeat(LinkFilePlayer::quantizedLaunchBeat(missed,missedBeat,missed.timeForIsPlaying()),4);
     session.commitAudioSessionState(missed);
-    const auto lateAt=std::max(pauseAt+timox_link::Time(25000),missedDeadline+timox_link::Time(25000));
+    const auto committed=session.captureAudioSessionState();
+    check(committed.isPlaying() && committed.timeForIsPlaying()==missed.timeForIsPlaying(),"SDK accepted the missed launch request");
+    const auto lateAt=std::max(committed.timeForIsPlaying(),missedDeadline)+timox_link::Time(25000);
     const double heldHead=linkSource.audiblePosition();
     observation=client.process(256,result,lateAt);
     check(client.launchError() && !client.error() && !observation.playing && !observation.waiting && linkSource.audiblePosition()==heldHead,"expired quantized start is refused instead of launching the unchanged head off-grid");
     client.process(256,result,lateAt+timox_link::Time(5334));
     check(client.launchError() && linkSource.audiblePosition()==heldHead,"expired start is not automatically replayed");
+    nextTransportTick();
     client.requestTransport(true);
     observation=client.process(256,result,lateAt+timox_link::Time(10668));
     check(!client.launchError() && observation.playing,"a new explicit transport request may start after a refused deadline");

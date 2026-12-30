@@ -2,6 +2,7 @@
 
 ## Prendre en main le mixeur
 
+- [Parcours de SCMixer en six diagrammes](parcours.md)
 - [Installer et démarrer SCMixer sous Windows](guide-demarrage.md)
 - [Installer SCMixer avec APT sous Debian 13 ou Ubuntu 26.04](../installer/linux/README.md)
 - [Configurer Renoise](renoise-timoxvasio-scmixer.md), [Mixxx](mixxx-timoxvasio-scmixer.md) ou [les deux ensemble](mixxx-renoise-scmixer.md)
