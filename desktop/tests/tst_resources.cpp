@@ -1,5 +1,6 @@
 #include "Benches.h"
 #include "Presets.h"
+#include "PhysicalOutputs.h"
 #include "Sources.h"
 #include "StateStore.h"
 #include "ApiDocument.h"
@@ -1003,6 +1004,37 @@ private slots:
         presets.copyCircuit("Variante", "preset-2");
         const QVariantMap copy{{"name", "Variante"}, {"template", "circuitCopy"}, {"presetId", "preset-2"}};
         QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), copy);
+    }
+
+    void physicalCircuitChannelsComeFromTheCurrentInventory()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        PhysicalOutputs physical(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        const int initial = transport.requests.size() - 1;
+        QCOMPARE(transport.requests.last().url.path(), "/api/outputs/physical");
+        transport.reply(initial, 200, R"({"pairs":[{"channels":[1,2]}],"channels":[1,2,9,10,13]})");
+        QCOMPARE(physical.channels().size(), 5);
+        QCOMPARE(physical.channels().last().toInt(), 13);
+        QCOMPARE(physical.pairs().size(), 1);
+        physical.refresh();
+        const int stale = transport.requests.size() - 1;
+        QVERIFY(physical.channels().isEmpty());
+        QCOMPARE(physical.pairs().size(), 1);
+        physical.refresh();
+        const int current = transport.requests.size() - 1;
+        transport.reply(current, 200, R"({"pairs":[],"channels":[1,2]})");
+        transport.reply(stale, 200, R"({"pairs":[],"channels":[9,10,13]})");
+        QCOMPARE(physical.channels().size(), 2);
+        physical.refresh();
+        transport.reply(transport.requests.size() - 1, 400, R"({"error":{"code":"VALIDATION","message":"Refus"}})");
+        QVERIFY(physical.channels().isEmpty());
+        QCOMPARE(physical.error(), QString("Refus"));
+        emit channel.disconnected();
+        QVERIFY(physical.channels().isEmpty());
     }
 
     void presetsIgnoreStaleListsAndReportFailedSaves()

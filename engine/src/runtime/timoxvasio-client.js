@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { isDeepStrictEqual } from 'node:util';
 import WebSocket from 'ws';
 import { ApiError } from '../contract/errors.js';
+import { MAX_CHANNELS } from '../contract/channel-limits.js';
 import { listProcessesWindows } from './process-registry.js';
 import { describeSources } from '../session/source-inputs.js';
 
@@ -111,7 +112,13 @@ export function physicalOutputPairs(state) {
     if (channel % 2 === 1 && right)
       pairs.push({ endpointId: left.id, name: `${left.name} / ${right.name}`, channels: [channel, channel + 1] });
   }
-  return { driverId, driverName: driver?.name ?? null, pairs };
+  // Le nouveau circuit choisit des voies individuelles, y compris les voies impaires isolées.
+  // Une liste d'anciens endpoints ne constitue pas une capacité annoncée.
+  const channels =
+    driver?.capabilitiesKnown === true
+      ? [...endpoints.keys()].filter((c) => positiveInt(c) && c <= MAX_CHANNELS).sort((a, b) => a - b)
+      : [];
+  return { driverId, driverName: driver?.name ?? null, pairs, channels };
 }
 
 export const FEED_ROUTE_PREFIX = 'scmixer-input-';

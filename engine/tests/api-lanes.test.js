@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once, on } from 'node:events';
 import { WebSocket } from 'ws';
-import { startHarness } from './helpers/api-harness.js';
+import { startHarness, fakeTimoxVasio } from './helpers/api-harness.js';
 import catalog from '../src/contract/sc-dsp.json' with { type: 'json' };
 import { responseSettings } from '../src/runtime/measured-response.js';
 import { laneSpectrumCode } from '../src/sc/commands.js';
@@ -1483,7 +1483,19 @@ test('Entrée à quatre canaux : somme directe ou deux paires isolées puis somm
 });
 
 test('les mêmes routes éditent un circuit enregistré sans toucher à la session active', async (t) => {
-  const h = await startHarness();
+  const h = await startHarness({
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({
+          driverId: 'drv',
+          driverName: 'Interface',
+          pairs: [],
+          channels: Array.from({ length: 10 }, (_, i) => i + 1),
+        }),
+      },
+    },
+  });
   t.after(() => h.close());
   const source = await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 });
   assert.equal(source.status, 201);
@@ -1613,7 +1625,19 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
 });
 
 test('les circuits éditables conservent les noms Faust et le routage des variantes', async (t) => {
-  const h = await startHarness();
+  const h = await startHarness({
+    engineOptions: {
+      timoxVasio: {
+        ...fakeTimoxVasio(),
+        physicalOutputs: async () => ({
+          driverId: 'drv',
+          driverName: 'Interface',
+          pairs: [],
+          channels: Array.from({ length: 10 }, (_, i) => i + 1),
+        }),
+      },
+    },
+  });
   t.after(() => h.close());
   const source = await h.call('POST', '/api/sources', { firstChannel: 5, width: 2 });
   assert.equal(source.status, 201);

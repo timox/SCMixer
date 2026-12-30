@@ -25,13 +25,7 @@ Item {
     property var engine: ({})
     property var physicalOutputs: null
     property var circuitSources: []
-    readonly property var availableOutputChannels: {
-        const reported = Number(engine?.audioSelection?.outputs ?? 0)
-        if (Number.isInteger(reported) && reported > 0) return Array.from({length: reported}, (_, i) => i + 1)
-        if (!engine?.audioSelection?.driver && engine?.audioBackend !== "pipewire" && engine?.audioBackend !== "wasapi")
-            return Array.from(new Set((physicalOutputs?.pairs || []).flatMap(pair => pair.channels || []))).sort((a,b) => a-b)
-        return []
-    }
+    readonly property var availableOutputChannels: engine?.audioSelection?.probing ? [] : Array.from(physicalOutputs?.channels || [])
     signal circuitRequested(string id, string target, string name)
     readonly property alias circuitCreationDialog: circuitDialog
     function startCircuit(targetName) {
@@ -42,7 +36,7 @@ Item {
         circuitDialog.request = 0
         circuitSource.currentIndex = -1
         circuitCopy.currentIndex = -1
-        if (targetName === "standalone" && physicalOutputs && !availableOutputChannels.length)
+        if (targetName === "standalone" && physicalOutputs)
             physicalOutputs.refresh()
         circuitDialog.open()
     }
@@ -233,7 +227,7 @@ Item {
                 }
                 Label {
                     visible: !tab.availableOutputChannels.length
-                    text: qsTr("Aucune capacité de sortie annoncée. Sélectionnez le périphérique audio avant de créer le circuit.")
+                    text: tab.physicalOutputs?.error || qsTr("Aucune capacité de sortie annoncée. Sélectionnez le périphérique audio avant de créer le circuit.")
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     color: Theme.warn

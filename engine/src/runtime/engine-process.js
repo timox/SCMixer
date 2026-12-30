@@ -553,9 +553,19 @@ export class EngineProcess extends EventEmitter {
     );
   }
 
-  /** Paires de sorties physiques que TimoxVasio propose pour Master et Cue. */
+  /** Paires historiques et canaux individuels annoncés par le périphérique choisi. */
   async physicalOutputs() {
-    if (!this.#timoxVasio.physicalOutputs) return { driverId: null, driverName: null, pairs: [] };
+    if (this.#windows && this.#timoxVasio === this.#windows) {
+      // La sonde Windows a déjà lu la capacité lors de la sélection/préparation.
+      // Ne pas réouvrir un pilote actif, ni utiliser la limite DJ de outputChannels.
+      const count = this.#windows.pending ? 0 : this.#windows.info?.outputs;
+      const channels =
+        Number.isSafeInteger(count) && count > 0
+          ? Array.from({ length: Math.min(count, MAX_CHANNELS) }, (_, i) => i + 1)
+          : [];
+      return { driverId: null, driverName: null, pairs: [], channels };
+    }
+    if (!this.#timoxVasio.physicalOutputs) return { driverId: null, driverName: null, pairs: [], channels: [] };
     return this.#timoxVasio.physicalOutputs();
   }
 
