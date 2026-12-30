@@ -959,6 +959,28 @@ function sessionOrder(lanes) {
 }
 function sessionRank(order, id) { const o = order[id]; return o ? o.column * 10000 + o.index : Infinity }
 
+// Positions d'une colonne au plus près des positions voulues, dans l'ordre donné et sans chevauchement. Les
+// couloirs qui se gênent forment un groupe, centré sur la moyenne de leurs positions voulues : empiler vers le
+// bas depuis la première ferait dériver toute la colonne à chaque passe. steps : hauteur et écart de chacun.
+function settleColumn(wanted, steps) {
+    const offsets = [], groups = []
+    let offset = 0
+    for (let i = 0; i < wanted.length; i++) {
+        offsets.push(offset)
+        let group = {sum: wanted[i] - offset, count: 1}
+        while (groups.length && groups[groups.length - 1].sum / groups[groups.length - 1].count > group.sum / group.count) {
+            const previous = groups.pop()
+            group = {sum: previous.sum + group.sum, count: previous.count + group.count}
+        }
+        groups.push(group)
+        offset += steps[i]
+    }
+    const tops = []
+    for (const group of groups)
+        for (let k = 0; k < group.count; k++) tops.push(group.sum / group.count + offsets[tops.length])
+    return tops
+}
+
 // Disposition de la vue d'ensemble : colonnes par rôle, couloirs ordonnés (sessionOrder) et placés à hauteur
 // des couloirs auxquels ils sont reliés ; les écarts entre colonnes s'élargissent selon le nombre de liens qui
 // les traversent. Les positions manuelles restent locales et ne changent jamais les destinations.
@@ -996,13 +1018,11 @@ function sessionLayout(lanes, sizes, gap, saved, spacing) {
     for (let pass = 0; pass < 6; pass++) {
         const sweep = pass % 2 ? lists.slice().reverse() : lists
         for (const list of sweep) {
-            let floor = 0
-            for (const id of list) {
+            const wanted = list.map(id => {
                 const n = neighbours.get(id).filter(x => columns.get(x) !== columns.get(id))
-                const wanted = n.length ? n.reduce((a, x) => a + y.get(x) + sizeOf.get(x).h / 2, 0) / n.length - sizeOf.get(id).h / 2 : y.get(id)
-                y.set(id, Math.max(floor, wanted))
-                floor = y.get(id) + sizeOf.get(id).h + gap
-            }
+                return n.length ? n.reduce((a, x) => a + y.get(x) + sizeOf.get(x).h / 2, 0) / n.length - sizeOf.get(id).h / 2 : y.get(id)
+            })
+            settleColumn(wanted, list.map(id => sizeOf.get(id).h + gap)).forEach((top, i) => y.set(list[i], top))
         }
     }
     let minY = Infinity
@@ -1016,20 +1036,41 @@ function sessionLayout(lanes, sizes, gap, saved, spacing) {
     for (const lane of lanes)
         if (Number.isFinite(saved?.[lane.id]?.x) && Number.isFinite(saved?.[lane.id]?.y))
             place(lane.id, {x: saved[lane.id].x, y: saved[lane.id].y})
+    // Un couloir gêné reste du côté où il était : au-dessus du cadre posé si son milieu est plus haut, au-dessous
+    // sinon. Les couloirs qui le précèdent montent avec lui, les suivants descendent.
+    const base = Number.isFinite(minY) ? minY : 0
     for (const list of lists) {
-        let floor = 0
-        for (const id of list) {
-            if (result[id]) continue
-            const x = colX[columns.get(id)], size = sizeOf.get(id)
-            let top = Math.max(floor, y.get(id) - (Number.isFinite(minY) ? minY : 0))
-            const blocks = occupied.filter(f => x < f.x + f.w + gap && x + size.w + gap > f.x)
-                .sort((a, b) => a.y - b.y)
-            for (const f of blocks)
-                if (top < f.y + f.h + gap && top + size.h + gap > f.y)
-                    top = f.y + f.h + gap
-            place(id, {x, y: top})
-            floor = top + size.h + gap
+        const free = list.filter(id => !result[id])
+        const near = free.map(id => {
+            const x = colX[columns.get(id)], w = sizeOf.get(id).w
+            return occupied.filter(f => x < f.x + f.w + gap && x + w + gap > f.x).sort((a, b) => a.y - b.y)
+        })
+        const hits = (f, top, h) => top < f.y + f.h + gap && top + h + gap > f.y
+        const wanted = free.map(id => y.get(id) - base)
+        let lastUp = -1
+        free.forEach((id, i) => {
+            const h = sizeOf.get(id).h
+            if (near[i].some(f => hits(f, wanted[i], h) && wanted[i] + h / 2 < f.y + f.h / 2)) lastUp = i
+        })
+        const tops = wanted.slice()
+        let ceiling = Infinity
+        for (let i = lastUp; i >= 0; i--) {
+            const h = sizeOf.get(free[i]).h
+            let top = Math.min(wanted[i], ceiling - gap - h)
+            for (const f of near[i].slice().reverse())
+                if (hits(f, top, h)) top = f.y - gap - h
+            tops[i] = ceiling = top
         }
+        let floor = lastUp >= 0 ? tops[lastUp] + sizeOf.get(free[lastUp]).h + gap : -Infinity
+        for (let i = lastUp + 1; i < free.length; i++) {
+            const h = sizeOf.get(free[i]).h
+            let top = Math.max(floor, wanted[i])
+            for (const f of near[i])
+                if (hits(f, top, h)) top = f.y + f.h + gap
+            tops[i] = top
+            floor = top + h + gap
+        }
+        free.forEach((id, i) => place(id, {x: colX[columns.get(id)], y: tops[i]}))
     }
     return result
 }
@@ -1040,7 +1081,7 @@ function sessionLayout(lanes, sizes, gap, saved, spacing) {
 // Rend [{id, points, path, mid}].
 function sessionLinks(links, frames, m) {
     const eps = 0.5
-    const blocks = (x0, x1, y) => frames.some(f => f.x < Math.max(x0, x1) - eps && f.x + f.w > Math.min(x0, x1) + eps
+    const blocks = (x0, x1, y, among) => (among || frames).some(f => f.x < Math.max(x0, x1) - eps && f.x + f.w > Math.min(x0, x1) + eps
                                                     && y > f.y - eps && y < f.y + f.h + eps)
     const columnBlocks = (x, y0, y1) => frames.some(f => x > f.x - eps && x < f.x + f.w + eps
                                                          && f.y < Math.max(y0, y1) - eps && f.y + f.h > Math.min(y0, y1) + eps)
@@ -1065,8 +1106,11 @@ function sessionLinks(links, frames, m) {
             return {l, gaps: [after, before], corridor: corridorNear(before.lo, after.hi, (a.y + b.y) / 2)}
         }
         const before = {lo: Math.max(a.x, freeBefore(b.x)), hi: b.x}
-        if (Math.abs(a.y - b.y) < eps && !blocks(a.x, b.x, a.y)) return {l, straight: true}
-        if (!blocks(a.x, before.lo + 1, a.y) && !columnBlocks((before.lo + before.hi) / 2, a.y, b.y))
+        // Un renvoi est dessiné en retrait du bord de son couloir : ce cadre ne barre pas son propre lien.
+        const holds = (f, p) => p.x >= f.x - eps && p.x <= f.x + f.w + eps && p.y >= f.y - eps && p.y <= f.y + f.h + eps
+        const others = frames.filter(f => !holds(f, a) && !holds(f, b))
+        if (Math.abs(a.y - b.y) < eps && !blocks(a.x, b.x, a.y, others)) return {l, straight: true}
+        if (!blocks(a.x, before.lo + 1, a.y, others) && !columnBlocks((before.lo + before.hi) / 2, a.y, b.y))
             return {l, gaps: [before]}
         // Couloir : sortie dans l'écart après la source, horizontale libre, entrée dans l'écart devant la cible.
         const after = {lo: a.x, hi: Math.min(freeAfter(a.x + 1), b.x)}

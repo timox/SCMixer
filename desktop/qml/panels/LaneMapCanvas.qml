@@ -47,6 +47,9 @@ Item {
     readonly property var frames: Object.assign({}, layoutFrames, liveFrames)
     readonly property real worldWidth: laneIds.reduce((w, id, i) => Math.max(w, (frames[id]?.x ?? 0) + (sizes[i]?.w ?? 0)), 0)
     readonly property real worldHeight: laneIds.reduce((h, id, i) => Math.max(h, (frames[id]?.y ?? 0) + (sizes[i]?.h ?? 0)), 0)
+    // Un cadre posé au-dessus ou à gauche de l'origine étend la carte ; les autres positions ne changent pas.
+    readonly property real worldLeft: laneIds.reduce((x, id) => Math.min(x, frames[id]?.x ?? 0), 0)
+    readonly property real worldTop: laneIds.reduce((y, id) => Math.min(y, frames[id]?.y ?? 0), 0)
     readonly property int hiddenTotal: laneIds.reduce((n, id) => n + (LaneMap.laneMap(view.lanes, id, view.mapOptions(id))?.hiddenCount || 0), 0)
     objectName: "lane-map-canvas"
     clip: true
@@ -90,7 +93,7 @@ Item {
     }
 
     readonly property real sessionZoom: pan.width > 0 && pan.height > 0
-        ? LaneMap.fitZoom(worldWidth + 2 * Theme.space4, worldHeight + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
+        ? LaneMap.fitZoom(worldWidth - worldLeft + 2 * Theme.space4, worldHeight - worldTop + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
     property string focusId: ""
     property bool automatic: true
     function zoomAt(value, anchor) {
@@ -101,8 +104,8 @@ Item {
         const dx = point.x - pan.width / 2, dy = point.y - pan.height / 2
         const x = (pan.contentX + dx) / zoom, y = (pan.contentY + dy) / zoom
         zoom = next
-        pan.contentX = Math.max(0, Math.min(worldWidth * next, x * next - dx))
-        pan.contentY = Math.max(0, Math.min(worldHeight * next, y * next - dy))
+        pan.contentX = Math.max(worldLeft * next, Math.min(worldWidth * next, x * next - dx))
+        pan.contentY = Math.max(worldTop * next, Math.min(worldHeight * next, y * next - dy))
     }
     function reframe() {
         if (!automatic || pan.width <= 0 || pan.height <= 0 || !laneIds.length) return
@@ -111,8 +114,8 @@ Item {
         if (i < 0 || !box || !origin) {
             focusId = ""
             zoom = sessionZoom
-            pan.contentX = worldWidth * zoom / 2
-            pan.contentY = worldHeight * zoom / 2
+            pan.contentX = (worldLeft + worldWidth) * zoom / 2
+            pan.contentY = (worldTop + worldHeight) * zoom / 2
             return
         }
         zoom = LaneMap.fitZoom(box.w + 2 * Theme.space4, box.h + 2 * Theme.space4, pan.width, pan.height, 0, 1)
@@ -132,6 +135,8 @@ Item {
     }
     onWorldWidthChanged: Qt.callLater(reframe)
     onWorldHeightChanged: Qt.callLater(reframe)
+    onWorldLeftChanged: Qt.callLater(reframe)
+    onWorldTopChanged: Qt.callLater(reframe)
     // Point d'insertion sous le pointeur pour un traitement glissé depuis la bibliothèque.
     function offerAt(offer, pointer, px, py) {
         const p = pointer.mapToItem(world, px, py)
@@ -146,7 +151,7 @@ Item {
         const base = frames[id]
         if (!map.frameOrigin[id]) map.frameOrigin = Object.assign({}, map.frameOrigin, {[id]: {x: base.x, y: base.y}})
         const o = map.frameOrigin[id]
-        liveFrames = Object.assign({}, liveFrames, {[id]: {x: Math.max(0, o.x + delta.x / zoom), y: Math.max(0, o.y + delta.y / zoom)}})
+        liveFrames = Object.assign({}, liveFrames, {[id]: {x: o.x + delta.x / zoom, y: o.y + delta.y / zoom}})
     }
     property var frameOrigin: ({})
     function releaseFrame(id) {
@@ -332,6 +337,8 @@ Item {
             // Une demi-fenêtre autour du monde permet de centrer même le premier ou le dernier cadre.
             contentWidth: width + map.worldWidth * map.zoom
             contentHeight: height + map.worldHeight * map.zoom
+            leftMargin: -map.worldLeft * map.zoom
+            topMargin: -map.worldTop * map.zoom
             boundsBehavior: Flickable.StopAtBounds
             // Flickable accepte le bouton gauche par défaut sous Qt 6.8.
             Component.onCompleted: {

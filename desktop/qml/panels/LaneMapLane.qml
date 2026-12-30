@@ -144,6 +144,20 @@ Item {
             PathRectangle { x: 1; y: 1; width: laneItem.width - 2; height: laneItem.height - 2; radius: Theme.radiusCard }
         }
     }
+    component FrameDrag: DragHandler {
+        target: null
+        onActiveChanged: if (!active) laneItem.frameReleased()
+        onActiveTranslationChanged: if (active) laneItem.frameMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                                                               centroid.scenePosition.y - centroid.scenePressPosition.y))
+    }
+    // Sur une carte réduite, la prise déborde sous le bandeau pour rester saisissable. Elle est derrière les blocs :
+    // leurs clics et leurs gestes passent d'abord.
+    Item {
+        objectName: "lane-drag-" + laneItem.laneId
+        width: parent.width
+        height: Math.min(parent.height, Theme.controlHeight / laneItem.canvas.zoom)
+        FrameDrag {}
+    }
     Item {
         id: frameHeader
         Rectangle {
@@ -159,12 +173,7 @@ Item {
         }
         width: parent.width
         height: Theme.laneMapGroupHeaderHeight
-        DragHandler {
-            target: null
-            onActiveChanged: if (!active) laneItem.frameReleased()
-            onActiveTranslationChanged: if (active) laneItem.frameMoved(Qt.point(centroid.scenePosition.x - centroid.scenePressPosition.x,
-                                                                                   centroid.scenePosition.y - centroid.scenePressPosition.y))
-        }
+        FrameDrag {}
         TapHandler {
             acceptedButtons: Qt.RightButton
             onTapped: eventPoint => laneItem.canvas.menus.openLane(laneItem.laneId, frameHeader, eventPoint.position)

@@ -2171,6 +2171,40 @@ Rectangle {
             compare(targets.change,null)
         }
 
+        function test_frameAboveOrigin() {
+            targets.laneData=mapLanes(); targets.change=null
+            const view=mapView("map-src")
+            const canvas=child(view,"lane-map-canvas"), pan=inMap(view,"lane-map-pan")
+            const frame=inMap(view,"lane-map-lane-map-src"), other=inMap(view,"lane-map-lane-map-master")
+            view.arrangeAll()
+            tryVerify(() => pan.width>0 && pan.height>0)
+            const start=Qt.point(frame.x,frame.y), otherY=other.y
+            mouseClick(inMap(view,"lane-map-fit"))
+            const shift=pan.contentY
+            canvas.moveFrame("map-src",Qt.point(-200*canvas.zoom,-start.y*canvas.zoom-300*canvas.zoom))
+            fuzzyCompare(pan.contentY,shift,1)
+            canvas.releaseFrame("map-src")
+            tryCompare(frame,"y",-300)
+            fuzzyCompare(frame.x,start.x-200,1)
+            compare(other.y,otherY)
+            // « Tout voir » montre aussi le cadre posé au-dessus de l'origine.
+            mouseClick(inMap(view,"lane-map-fit"))
+            const top=frame.mapToItem(pan,0,0)
+            verify(top.y>=0 && top.x>=0)
+            view.arrangeAll()
+            tryCompare(frame,"y",start.y)
+            // Carte réduite : la prise garde une hauteur saisissable et le geste déplace le couloir, pas la carte.
+            canvas.automatic=false
+            canvas.zoom=0.25
+            pan.contentX=(frame.x+frame.width/2)*canvas.zoom; pan.contentY=(frame.y+frame.height/2)*canvas.zoom
+            const at=frame.mapToItem(pan,frame.width/2,0), panY=pan.contentY
+            mouseDrag(pan,at.x,at.y+Theme.laneMapGroupHeaderHeight*canvas.zoom+4,0,-40)
+            verify(frame.y<start.y-50)
+            fuzzyCompare(pan.contentY,panY,1)
+            compare(targets.change,null)
+            view.arrangeAll()
+        }
+
         function test_sessionMapZoomAndReturn() {
             targets.laneData=mapLanes(); targets.change=null
             const view=mapView("map-src")

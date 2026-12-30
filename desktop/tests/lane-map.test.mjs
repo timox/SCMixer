@@ -384,6 +384,40 @@ test('vue d’ensemble : lien vers une cible placée à gauche, temps de calcul 
     assert.ok(performance.now() - start < 500, 'routage en moins de 500 ms');
 });
 
+test('lien parti d’un renvoi en retrait du bord : trajet direct quand la voie est libre', () => {
+    const frames = [{id: 'a', x: 0, y: 500, w: 300, h: 100}, {id: 'bus', x: 400, y: 0, w: 200, h: 200}, {id: 'cue', x: 800, y: 0, w: 300, h: 600}];
+    const [link] = Map_.sessionLinks([{id: 'a→cue', from: {x: 290, y: 550}, to: {x: 810, y: 300}}], frames, metrics);
+    assert.equal(link.points.length, 4, 'un seul coude, devant la cible');
+    assert.ok(link.points[1][0] > 600 && link.points[1][0] < 800, 'la verticale reste entre le transit et la cible');
+});
+
+test('rangement : sources, transit et sorties centrés les uns face aux autres', () => {
+    const to = (...ids) => ids.map((laneId) => ({kind: 'lane', laneId}));
+    const roots = [...Array.from({length: 10}, (_, i) => ({id: 's' + i, kind: 'source', destinations: i < 4 ? to('bus', 'cue') : to('cue', 'master')})),
+        {id: 'bus', kind: 'bus', destinations: to('master')}, {id: 'master', kind: 'output', destinations: []}, {id: 'cue', kind: 'output', destinations: []}];
+    const heights = {source: 230, bus: 330, output: 600};
+    const layout = Map_.sessionLayout(roots, roots.map((l) => ({w: 900, h: heights[l.kind]})), 48, {});
+    const middle = (kind) => {
+        const boxes = roots.filter((l) => l.kind === kind).map((l) => layout[l.id].y);
+        return (Math.min(...boxes) + Math.max(...boxes) + heights[kind]) / 2;
+    };
+    assert.ok(Math.abs(middle('source') - middle('output')) < heights.source, 'sorties à mi-hauteur des sources');
+    assert.ok(layout.bus.y >= layout.s0.y && layout.bus.y + heights.bus <= layout.s3.y + heights.source, 'transit face à ses quatre sources');
+});
+
+test('couloir posé sur un autre : les voisins s’écartent chacun de leur côté', () => {
+    const lanes = ['a', 'b', 'c', 'd'].map((id) => ({id, kind: 'source', destinations: [{kind: 'lane', laneId: 'm'}]})).concat({id: 'm', kind: 'output', destinations: []});
+    const sizes = lanes.map(() => ({w: 900, h: 230})), gap = 48;
+    const {x} = Map_.sessionLayout(lanes, sizes, gap, {}).c;
+    // Entre a et b, en mordant de 18 px sur l’intervalle de a : a reste au-dessus.
+    for (const y of [260, 100]) {
+        const layout = Map_.sessionLayout(lanes, sizes, gap, {c: {x, y}});
+        assert.equal(layout.c.y, y, 'la position choisie est gardée');
+        const order = ['a', 'c', 'b', 'd'].map((id) => layout[id].y);
+        for (let i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1] + 230 + gap, 'ordre et intervalle gardés');
+    }
+});
+
 test('mise à jour par couloir : révision connue ignorée, couloir retiré, destinations relues', () => {
     const lanes = [source_('a'), source_('b'), master()];
     assert.equal(Map_.mergeLane(lanes, lanes[0]).changed, false);
@@ -556,7 +590,7 @@ test('transit isolé et cadres agrandis : aucun faux port physique ni recouvreme
     const saved = {bus: {x: 0, y: 0, w: 300, h: 240}};
     const layout = Map_.sessionLayout(roots, sizes, 10, saved);
     assert.deepEqual(layout.bus, {x: 0, y: 0});
-    assert.ok(layout.a.y >= 250);
+    assert.ok(layout.a.y >= 250 || layout.a.y + 60 <= -10, 'écarté du cadre posé, d’un côté ou de l’autre');
     const auto = Map_.sessionLayout(roots, sizes, 10, {bus: {w: 300, h: 240}});
     assert.ok(Number.isFinite(auto.bus.x) && Number.isFinite(auto.bus.y));
     for (const positions of [layout, auto]) {
