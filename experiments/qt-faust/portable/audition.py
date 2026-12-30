@@ -17,7 +17,7 @@ def build(content, tools, out, auxiliary):
     graph = plan['graph']
     definitions = graph['defs'] + plan['readers']
     controls = generate_dsps(definitions, out / 'work', out, tools['sclang'], tools['faust'],
-                             tools['lib'], Path(tools['fc']), vectorize=False)
+                             tools['lib'], Path(tools['fc']) if tools['fc'] else None, vectorize=False)
     write_graph_data(graph, controls, out)
     subprocess.run([tools['cxx'], '-std=c++20', '-pthread', '-O2', '-ffp-contract=off', '-DNOMINMAX',
                     *(['-municode'] if os.name == 'nt' else []),

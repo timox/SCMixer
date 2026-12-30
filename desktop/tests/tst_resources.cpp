@@ -21,6 +21,7 @@
 #include <QJsonDocument>
 #include <QtTest>
 #include <QScopeGuard>
+#include <QSettings>
 
 class TestResources : public QObject
 {
@@ -976,6 +977,40 @@ private slots:
         QVERIFY(presets.error().isEmpty());
     }
 
+    void auditionToolSettings()
+    {
+        const auto previous = qgetenv("SCMIXER_VST_AUDITION");
+        const auto organization = QCoreApplication::organizationName();
+        QCoreApplication::setOrganizationName(QUuid::createUuid().toString());
+        const auto restore = qScopeGuard([&] {
+            QSettings().clear();
+            QCoreApplication::setOrganizationName(organization);
+            if (previous.isNull())
+                qunsetenv("SCMIXER_VST_AUDITION");
+            else
+                qputenv("SCMIXER_VST_AUDITION", previous);
+        });
+        qunsetenv("SCMIXER_VST_AUDITION");
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        const auto automatic = presets.auditionSettings()["tools"].toMap();
+        QCOMPARE(automatic["scmixer"].toString(), QDir::cleanPath(QStringLiteral(DESKTOP_SOURCES "/..")));
+        QVERIFY(presets.saveAuditionSettings({{"python", "absent"}}).isEmpty());
+        QVERIFY(presets.auditionSettings()["error"].toString().contains("Python"));
+        QVERIFY(presets.saveAuditionSettings({}).isEmpty());
+        QCOMPARE(presets.auditionSettings()["tools"].toMap(), automatic);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto path = root.filePath("absent.json");
+        qputenv("SCMIXER_VST_AUDITION", path.toUtf8());
+        presets.startAudition("id", {}, {}, 1);
+        QVERIFY(presets.audition()["message"].toString().contains(path));
+        QVERIFY(!presets.saveAuditionSettings({}).isEmpty());
+        QVERIFY(transport.requests.isEmpty());
+    }
+
 #ifdef Q_OS_LINUX
     void obsoleteAuditionStopsDuringCompilation()
     {
@@ -988,7 +1023,19 @@ private slots:
         driver.close();
         QFile config(root.filePath("tools.json"));
         QVERIFY(config.open(QIODevice::WriteOnly));
-        config.write(QJsonDocument(QJsonObject{{"python", "/bin/sh"}, {"scmixer", root.path()}}).toJson());
+        for (const auto name : {"faust/dsp/dsp.h", "stdfaust.lib"}) {
+            QVERIFY(QDir(root.path()).mkpath(QFileInfo(name).path()));
+            QVERIFY(QFile(root.filePath(name)).open(QIODevice::WriteOnly));
+        }
+        config.write(QJsonDocument(QJsonObject{{"python", "/bin/sh"},
+                                               {"scmixer", root.path()},
+                                               {"faust", "/bin/sh"},
+                                               {"cxx", "/bin/sh"},
+                                               {"lib", root.path()},
+                                               {"include", root.path()},
+                                               {"includes", QJsonArray{}},
+                                               {"libraries", QJsonArray{}}})
+                         .toJson());
         config.close();
         const auto previous = qgetenv("SCMIXER_VST_AUDITION");
         const auto restore = qScopeGuard([&] {

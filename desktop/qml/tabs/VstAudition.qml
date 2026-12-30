@@ -21,13 +21,28 @@ Rectangle {
     radius: Theme.radiusCard
     border.color: Theme.borderHairline
     implicitHeight: body.implicitHeight + 2 * Theme.space3
+    property string settingsError: ""
+    function checkSettings() {
+        settingsError = resource?.auditionSettings ? resource.auditionSettings().error ?? "" : ""
+    }
+    function openSettings() { settings.open() }
+    AuditionSettings { id: settings; resource: panel.resource }
+    Connections {
+        target: panel.resource ?? null
+        ignoreUnknownSignals: true
+        function onAuditionSettingsChanged() { panel.checkSettings() }
+    }
+    onResourceChanged: if (visible) checkSettings()
     function reset() {
         if (resource?.stopAudition) resource.stopAudition()
         files = ["", ""]
         sourceMode.currentIndex = 0
         key.checked = true
     }
-    onVisibleChanged: if (!visible && modelId) reset()
+    onVisibleChanged: {
+        if (visible) checkSettings()
+        else if (modelId) reset()
+    }
     onModelIdChanged: if (body && sourceMode && key) reset()
     ColumnLayout {
         id: body
@@ -45,14 +60,20 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: qsTr("Sources temporaires · hors session et VST3")
-                color: Theme.textSecondary
+                text: panel.settingsError || qsTr("Sources temporaires · hors session et VST3")
+                textFormat: Text.PlainText
+                color: panel.settingsError ? Theme.warn : Theme.textSecondary
+            }
+            ActionButton {
+                text: qsTr("Réglages…")
+                enabled: !panel.busy
+                onClicked: panel.openSettings()
             }
             ActionButton {
                 objectName: "audition-play"
                 variant: "primary"
                 text: panel.busy ? qsTr("Arrêter") : panel.live ? qsTr("Écouter en direct") : qsTr("Lecture")
-                enabled: panel.busy ? panel.state.phase !== "stopping" : panel.ready && (panel.live || !!panel.files[0])
+                enabled: panel.busy ? panel.state.phase !== "stopping" : !panel.settingsError && panel.ready && (panel.live || !!panel.files[0])
                 onClicked: {
                     if (panel.busy) panel.resource.stopAudition()
                     else {
