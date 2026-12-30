@@ -83,7 +83,7 @@ Item {
                 const from = a?.nodeBox(lane.id + "#to#" + d.laneId)
                 const to = b?.nodeBox(d.laneId + "#from#" + lane.id)
                 if (!from || !to) continue
-                result.push({id: lane.id + "→" + d.laneId, mute: !!lane.mute || !!d.mute,
+                result.push({source: lane.id, target: d.laneId, id: lane.id + "→" + d.laneId, mute: !!lane.mute || !!d.mute,
                     from: {x: from.x + from.w, y: from.y + from.h / 2}, to: {x: to.x, y: to.y + to.h / 2}})
             }
             if (a) rects.push({x: a.x, y: a.y, w: a.width, h: a.height})
@@ -95,6 +95,36 @@ Item {
     readonly property real sessionZoom: pan.width > 0 && pan.height > 0
         ? LaneMap.fitZoom(worldWidth - worldLeft + 2 * Theme.space4, worldHeight - worldTop + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
     property string focusId: ""
+    property bool lensOn: false
+    readonly property bool canMagnify: GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property string activeLane: lensHover.hovered && lens.hoverIndex >= 0 ? laneIds[lens.hoverIndex] : view.currentLane
+    function actualSize() {
+        const f = frames[view.currentLane], box = sizes[laneIds.indexOf(view.currentLane)]
+        if (!f || !box) { zoomAt(1); return }
+        pan.cancelFlick()
+        automatic = false
+        zoom = 1
+        pan.contentX = f.x + box.w / 2
+        pan.contentY = f.y + box.h / 2
+    }
+    Styled.Dialog {
+        id: confirmArrange
+        objectName: "confirm-arrange"
+        anchors.centerIn: Overlay.overlay
+        title: qsTr("Ranger toute la carte ?")
+        modal: true
+        Label {
+            text: qsTr("Les positions, les tailles et les points d’attache manuels seront réinitialisés.")
+            width: 340
+            wrapMode: Text.Wrap
+            color: Theme.textPrimary
+        }
+        footer: Styled.DialogButtonBox {
+            ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            ActionButton { text: qsTr("Ranger"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
+        onAccepted: map.arrangeAll()
+    }
     property bool automatic: true
     function zoomAt(value, anchor) {
         if (value <= sessionZoom && (sessionZoom < 1 || zoom > 1) && value < zoom) { fit(); return }
@@ -172,14 +202,18 @@ Item {
         delete next[id]
         liveSizes = next
     }
-    // ---- En-tête de la carte : nom, compte, M / S, étapes cachées, détail, zoom ------------------------
+    // Les outils partagent la barre du couloir quand sa largeur le permet.
     Rectangle {
         id: header
         objectName: "lane-map-header"
+        readonly property bool inlineTools: !!map.view.toolsHost?.inlineTools
+        parent: inlineTools ? map.view.toolsHost : map
         width: parent.width
-        height: Theme.toolbarHeight
-        color: Theme.bgSurface
-        border.color: Theme.borderStrong
+        readonly property bool compact: width < 910
+        readonly property bool tiny: width < 370
+        height: inlineTools ? parent.height : Theme.toolbarHeight
+        color: inlineTools ? "transparent" : Theme.bgSurface
+        border.color: inlineTools ? "transparent" : Theme.borderStrong
         readonly property var lane: map.view.lanes.find(l => l.id === map.view.currentLane) ?? null
         TapHandler {
             acceptedButtons: Qt.RightButton
@@ -190,34 +224,13 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: Theme.space3
             anchors.rightMargin: Theme.space2
-            spacing: Theme.space2
-            LaneKindBadge {
-                visible: !!header.lane
-                kind: header.lane?.kind ?? ""
-            }
-            Label {
-                objectName: "lane-map-title"
-                text: header.lane?.name ?? qsTr("Aucun couloir")
-                color: Theme.textStrong
-                font.weight: Font.DemiBold
-                font.pixelSize: Theme.fontCaption
-            }
-            Label {
-                objectName: "lane-map-meta"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                elide: Text.ElideRight
-                text: header.lane ? map.view.laneMeta(header.lane.id) : ""
-                color: Theme.textMuted
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.fontMonoSmall
-            }
-            LaneMonitor { view: map.view; lane: header.lane }
+            spacing: header.tiny ? 2 : Theme.space2
+            LaneMonitor { visible: !header.compact; view: map.view; lane: header.lane }
             // Rien ne disparaît sans trace (§ 10.4) : compte des étapes contournées cachées, « Afficher ».
             AbstractButton {
                 id: hiddenPill
                 objectName: "lane-map-hidden"
-                visible: map.hiddenTotal > 0 || map.view.revealHidden
+                visible: (map.hiddenTotal > 0 || map.view.revealHidden) && header.width >= 530
                 Layout.preferredHeight: Theme.controlHeight - Theme.space1
                 implicitWidth: hiddenRow.implicitWidth + 2 * Theme.space2
                 Accessible.name: hiddenLabel.text + " · " + hiddenAction.text
@@ -239,9 +252,10 @@ Item {
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fontMonoTiny
                     }
-                    Rectangle { width: 1; height: hiddenRow.height - Theme.space2; color: Theme.borderStrong; anchors.verticalCenter: parent.verticalCenter }
+                    Rectangle { visible: hiddenAction.visible; width: 1; height: hiddenRow.height - Theme.space2; color: Theme.borderStrong; anchors.verticalCenter: parent.verticalCenter }
                     Text {
                         id: hiddenAction
+                        visible: header.width >= 1130
                         anchors.verticalCenter: parent.verticalCenter
                         text: map.view.revealHidden ? qsTr("Masquer les contournés") : qsTr("Afficher les contournés")
                         color: Theme.textPrimary
@@ -251,6 +265,7 @@ Item {
             }
             Item { Layout.fillWidth: true }
             Label {
+                visible: header.width >= 1200
                 text: qsTr("Cartes")
                 color: Theme.textMuted
                 font.family: Theme.fontMono
@@ -258,6 +273,7 @@ Item {
             }
             SegmentedControl {
                 objectName: "lane-map-detail"
+                visible: !header.compact
                 model: [qsTr("Complètes"), qsTr("Compactes")]
                 segmentNames: ["lane-map-detail-full", "lane-map-detail-compact"]
                 accessibleName: qsTr("Détail des cartes")
@@ -276,7 +292,7 @@ Item {
                 text: Math.round(map.zoom * 100) + " %"
                 Accessible.name: qsTr("Rétablir le zoom à 100 %")
                 font.family: Theme.fontMono
-                onClicked: map.zoomAt(1)
+                onClicked: map.actualSize()
             }
             ActionButton {
                 objectName: "lane-map-zoom-in"
@@ -286,22 +302,65 @@ Item {
                 onClicked: map.zoomAt(map.zoom * 1.2)
             }
             ActionButton {
+                objectName: "lane-map-lens"
+                visible: !header.compact && map.canMagnify
+                text: qsTr("Loupe")
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: qsTr("Agrandir le couloir survolé ou sélectionné sous 70 % de zoom")
+                checkable: true
+                checked: map.lensOn
+                onClicked: map.lensOn = checked
+            }
+            ActionButton {
                 objectName: "lane-map-arrange-all"
-                text: qsTr("Ranger")
+                text: header.tiny ? "▦" : qsTr("Ranger")
                 Accessible.name: qsTr("Ranger toute la carte")
-                onClicked: map.arrangeAll()
+                onClicked: {
+                    if (Object.keys(map.view.placements).length || Object.keys(map.view.sessionFrames).length)
+                        confirmArrange.open()
+                    else map.arrangeAll()
+                }
             }
             ActionButton {
                 objectName: "lane-map-fit"
-                text: qsTr("Tout voir")
+                text: header.tiny ? "⛶" : qsTr("Tout voir")
+                Accessible.name: qsTr("Tout voir")
                 onClicked: map.fit()
+            }
+            ActionButton {
+                text: "…"
+                Accessible.name: qsTr("Options de la carte")
+                onClicked: options.open()
+                Styled.Menu {
+                    id: options
+                    MenuItem {
+                        text: map.view.compactCards ? qsTr("Cartes complètes") : qsTr("Cartes compactes")
+                        onTriggered: map.view.compactCards = !map.view.compactCards
+                    }
+                    MenuItem {
+                        text: map.canMagnify ? qsTr("Loupe sous 70 %") : qsTr("Loupe · accélération graphique requise")
+                        enabled: map.canMagnify
+                        checkable: true
+                        checked: map.lensOn
+                        onTriggered: map.lensOn = !map.lensOn
+                    }
+                    MenuItem {
+                        text: map.view.revealHidden ? qsTr("Masquer les contournés") : qsTr("Afficher les contournés (%1)").arg(map.hiddenTotal)
+                        enabled: map.hiddenTotal > 0 || map.view.revealHidden
+                        onTriggered: map.view.revealHidden = !map.view.revealHidden
+                    }
+                    MenuItem {
+                        text: qsTr("Aide aux gestes")
+                        onTriggered: gestures.visible = !gestures.visible
+                    }
+                }
             }
         }
     }
 
     Item {
         id: surface
-        anchors.top: header.bottom
+        anchors.top: header.inlineTools ? parent.top : header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -376,7 +435,9 @@ Item {
                         objectName: "lane-chain-link-" + modelData.id
                         anchors.fill: parent
                         z: map.highlightedSend === chainLink.modelData.id ? 0 : -1
-                        opacity: map.highlightedSend === "" || map.highlightedSend === chainLink.modelData.id ? 1 : Theme.laneMapLinkDimmedOpacity
+                        readonly property bool related: map.highlightedSend ? map.highlightedSend === modelData.id
+                            : !map.activeLane || modelData.source === map.activeLane || modelData.target === map.activeLane
+                        opacity: related ? 1 : Theme.laneMapLinkDimmedOpacity
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
                             strokeColor: map.highlightedSend === chainLink.modelData.id ? Theme.focusRing : chainLink.modelData.mute ? Theme.textMuted : Theme.accent
@@ -411,11 +472,51 @@ Item {
             text: map.view.lanes.length ? qsTr("Choisir un couloir dans la barre.") : qsTr("Aucun couloir.")
             color: Theme.textMuted
         }
+        // Loupe ciblée : montre à 100 % le couloir sous le pointeur, sans bouger la carte.
+        HoverHandler { id: lensHover }
+        Rectangle {
+            id: lens
+            objectName: "lane-lens"
+            z: 3
+            readonly property point at: Qt.point((lensHover.point.position.x - pan.width / 2 + pan.contentX) / map.zoom,
+                                                 (lensHover.point.position.y - pan.height / 2 + pan.contentY) / map.zoom)
+            readonly property int hoverIndex: map.laneIds.findIndex((id, i) => {
+                const f = map.frames[id], s = map.sizes[i]
+                return !!f && !!s && at.x >= f.x && at.x <= f.x + s.w && at.y >= f.y && at.y <= f.y + s.h
+            })
+            readonly property int index: lensHover.hovered ? hoverIndex : map.laneIds.indexOf(map.view.currentLane)
+            readonly property var frame: index < 0 ? null : map.frames[map.laneIds[index]]
+            readonly property var box: index < 0 ? null : map.sizes[index]
+            readonly property real inset: Theme.focusRingWidth
+            // La fenêtre glisse le long du couloir : proportionnelle à la position du pointeur dans son cadre.
+            function along(value, start, size, view) { return start + Math.max(0, size - view) * Math.max(0, Math.min(1, (value - start) / size)) }
+            visible: map.canMagnify && map.lensOn && !!frame && map.zoom < 0.7
+            width: Math.min(surface.width / 2, (box?.w ?? 0) + 2 * inset)
+            height: Math.min(surface.height * 0.42, (box?.h ?? 0) + 2 * inset)
+            // Ancrée du côté opposé au pointeur : le couloir visé et ses voisins restent visibles.
+            x: lensHover.point.position.x < surface.width / 2 ? surface.width - width - Theme.space2 : Theme.space2
+            y: Math.max(Theme.space2, Math.min(surface.height - height - Theme.space2, lensHover.point.position.y - height / 2))
+            color: Theme.bgCanvas
+            radius: Theme.radiusSmall
+            border.color: Theme.accent
+            border.width: inset
+            ShaderEffectSource {
+                anchors.fill: parent
+                anchors.margins: lens.inset
+                sourceItem: lens.visible ? world : null
+                live: true
+                sourceRect: lens.frame && lens.box ? Qt.rect(lens.along(lensHover.hovered ? lens.at.x : lens.frame.x, lens.frame.x, lens.box.w, width),
+                                                 lens.along(lensHover.hovered ? lens.at.y : lens.frame.y, lens.frame.y, lens.box.h, height), width, height) : Qt.rect(0, 0, 0, 0)
+                textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
+            }
+        }
         // Le premier clic droit est annoncé une fois par session (§ 10.6).
         HintBubble {
             objectName: "lane-map-hint"
             z: 2
-            visible: !map.menus.seen && surface.width >= implicitWidth + 2 * Theme.space4
+            id: gestures
+            visible: false
+            TapHandler { onTapped: gestures.visible = false }
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.space4

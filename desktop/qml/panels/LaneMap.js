@@ -919,7 +919,7 @@ function sessionColumns(lanes) {
         columns.set(lane.id, 0)
         if (lane.kind === "bus") {
             const parents = (upstream.get(lane.id) || []).filter(l => lanes.includes(l))
-            columns.set(lane.id, parents.length ? 1 + Math.max(...parents.map(depth)) : 0)
+            columns.set(lane.id, parents.length ? 1 + Math.max(...parents.map(depth)) : 1)
         }
         return columns.get(lane.id)
     }

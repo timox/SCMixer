@@ -585,7 +585,11 @@ test('transit isolé et cadres agrandis : aucun faux port physique ni recouvreme
         assert.ok(layout.positions[lane.id + '#disconnected']);
         assert.ok(Map_.mapLinks(map, layout, metrics).length > 0);
     }
-    assert.equal(Map_.sessionOrder(roots).master.column, 1, 'un transit isolé ne repousse pas toute la chaîne');
+    const order = Map_.sessionOrder(roots);
+    assert.equal(order.bus.column, 1);
+    assert.equal(order.master.column, 2);
+    const wired = {...source, destinations: [{kind: 'lane', laneId: bus.id}]};
+    assert.equal(Map_.sessionOrder([wired, bus, roots[2]]).bus.column, order.bus.column);
     const sizes = [{w: 100, h: 60}, {w: 300, h: 240}, {w: 100, h: 100}];
     const saved = {bus: {x: 0, y: 0, w: 300, h: 240}};
     const layout = Map_.sessionLayout(roots, sizes, 10, saved);

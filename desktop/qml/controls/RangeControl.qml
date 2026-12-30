@@ -112,7 +112,10 @@ Item {
         onPositionChanged: function (event) {
             if (!pressed)
                 return;
-            var next = root.positionToValue(startPosition + (startY - event.y) / root.dragRange);
+            const delta = (startY - event.y) / root.dragRange / (event.modifiers & Qt.ShiftModifier ? 10 : 1);
+            startPosition = Math.max(0, Math.min(1, startPosition + delta));
+            startY = event.y;
+            var next = root.positionToValue(startPosition);
             moved = true;
             if (next !== root.dragValue) {
                 root.dragValue = next;
@@ -122,7 +125,11 @@ Item {
         onReleased: moved = false
         onDoubleClicked: root.moved(root.clampValue(root.defaultValue))
         onWheel: function (event) {
-            var step = event.angleDelta.y > 0 ? 1 : -1;
+            if (!event.angleDelta.y || !(event.modifiers & Qt.ControlModifier)) {
+                event.accepted = false;
+                return;
+            }
+            var step = Math.sign(event.angleDelta.y) / (event.modifiers & Qt.ShiftModifier ? 10 : 1);
             root.moved(root.positionToValue(root.valueToPosition(root.confirmedValue) + step / 50));
         }
     }

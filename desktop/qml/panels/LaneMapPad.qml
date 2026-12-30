@@ -8,7 +8,7 @@ import "../controls"
 import "../controls/Contract.js" as Contract
 import "../dsp"
 
-// Surface X/Y posée sur un lien de la carte : un réglage du couloir par axe. Elle ne garde aucune valeur, le point
+// Pad X/Y posé sur un lien de la carte : un réglage du couloir par axe. Il ne garde aucune valeur, le point
 // suit les réglages d'où qu'ils bougent. Clic droit : axes et retrait. Le titre déplace la carte.
 Rectangle {
     id: pad
@@ -127,7 +127,7 @@ Rectangle {
         spacing: Theme.space1
         Text {
             Layout.fillWidth: true
-            text: pad.across || pad.up ? [pad.across, pad.up].filter(Boolean).map(c => c.name).join(" × ") : qsTr("Surface X/Y")
+            text: pad.across || pad.up ? [pad.across, pad.up].filter(Boolean).map(c => c.name).join(" × ") : qsTr("Pad X/Y")
             color: Theme.accent
             font.pixelSize: Theme.fontCaption
             elide: Text.ElideRight
@@ -151,7 +151,7 @@ Rectangle {
             opacity: pad.ready ? 1 : Theme.bypassedOpacity
             activeFocusOnTab: true
             Accessible.role: Accessible.Slider
-            Accessible.name: qsTr("Surface X/Y · %1").arg(values.text)
+            Accessible.name: qsTr("Pad X/Y · %1").arg(values.text)
             // Pendant un geste, le point suit la main ; sinon il montre les valeurs confirmées par le moteur.
             readonly property real px: area.pressed && pad.across ? area.x01 : xAxis.position
             readonly property real py: area.pressed && pad.up ? area.y01 : yAxis.position
@@ -213,7 +213,7 @@ Rectangle {
         objectName: "lane-pad-dialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        title: qsTr("Surface X/Y")
+        title: qsTr("Pad X/Y")
         help: qsTr("Chaque axe règle un traitement ajouté dans ce couloir.")
         contentItem: GridLayout {
             columns: 2

@@ -201,6 +201,13 @@ Item {
         function onModelReset() { tab.refresh() }
     }
 
+    Rectangle {
+        anchors.fill: circuitHeader
+        visible: circuitHeader.visible && !!tab.circuitId
+        color: Theme.bgRaised
+        border.color: Theme.accent
+        radius: Theme.radiusSmall
+    }
     ColumnLayout {
         id: circuitHeader
         anchors.left: parent.left
@@ -227,6 +234,7 @@ Item {
                 Layout.fillWidth: true
                 color: Theme.textStrong
                 elide: Text.ElideRight
+                font.weight: Font.DemiBold
                 text: tab.mapClosed ? qsTr("Aucune carte ouverte") : !tab.circuitId ? qsTr("Couloirs du mixeur")
                     : (tab.circuitTarget === "vst3" ? "VST3" : "Standalone") + " · " + tab.circuitName + (tab.circuitSession?.status ? " · " + tab.circuitSession.status : "")
             }

@@ -330,6 +330,12 @@ Item {
             compare(tab.list.count, 64);
             var scrollBar = child(tab, "sources-horizontal-scrollbar");
             tryVerify(function () { return scrollBar.visible && scrollBar.width > 0; });
+            const fader = child(strip("src-1"), "fader-volume")
+            mouseWheel(fader, fader.width / 2, fader.height / 2, 0, -120)
+            tryVerify(() => tab.list.contentX > tab.list.originX)
+            compare(fakeApi.calls.length, 0)
+            tab.list.positionViewAtBeginning()
+            waitForPolish(tab)
             var thumb = Math.max(3, scrollBar.width * scrollBar.visualSize / 2);
             mouseDrag(scrollBar, thumb, scrollBar.height / 2, scrollBar.width - thumb - 2, 0);
             tryVerify(function () { return strip("src-64") !== null; });

@@ -177,3 +177,18 @@ Un prototype a été essayé dans la vraie carte. Il montre à 100 % le couloir 
 - Aucun son : le moteur était simulé. Les niveaux et la charge n'ont pas été évalués.
 - Linux avec un écran virtuel. Ni Windows, ni écran tactile, ni lecteur d'écran.
 - Aucun essai avec d'autres utilisateurs. Les propositions, sauf les corrections indiquées et le prototype de loupe, n'ont pas été essayées.
+
+## Suivi des corrections dans SCMixer
+
+La [PR 377](https://github.com/timox/SCMixer/pull/377) apporte le placement des cadres et le déplacement vers le haut. [L’exécution CI 1038](https://github.com/timox/SCMixer/actions/runs/52692320672) qualifie ces changements au commit `f1cb258`.
+
+Les corrections complémentaires modifient les gestes suivants.
+
+- Dans Mixage, la molette parcourt les tranches. Ctrl + molette règle le niveau. Maj affine le déplacement ou le réglage par Ctrl + molette. Le nom ouvre le couloir et le crayon modifie la source. M coupe la source et S commande le solo du couloir.
+- Un nouveau brouillon VST3 ou Standalone comporte un transit « Traitements ». Le raccordement aux sorties est automatique si le nombre total de canaux correspond à celui de l’entrée. Les circuits déjà enregistrés conservent leur routage.
+- Le bandeau identifie le circuit et sa cible. « Fermer le circuit… » conserve le choix d’enregistrer la session. Le studio reste accessible depuis la session enregistrée.
+- Sous 70 % de zoom, la loupe optionnelle suit le survol ou le couloir sélectionné en l’absence de pointeur. Elle exige le rendu accéléré. Le pourcentage revient à 100 % sur le couloir choisi. Le menu « … » regroupe les options et l’aide.
+- « Ranger » demande confirmation avant de retirer des placements manuels. Sur la poignée, les flèches changent la taille. Entrée ou un double-clic rétablit la taille naturelle. La suppression reste dans le menu contextuel du couloir.
+- Les erreurs restent affichées jusqu’à leur fermeture, sauf délai explicite. Tab et Espace permettent de fermer une erreur et de sélectionner un modèle.
+
+La validation locale couvre le moteur, le placement et des parcours Qt en rendu logiciel. Le rendu accéléré de la loupe avec trente sources, Windows, le tactile, le lecteur d’écran et l’écoute sur matériel restent à qualifier pour ces compléments.

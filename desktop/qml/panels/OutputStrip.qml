@@ -142,13 +142,18 @@ Rectangle {
                 context: ({width:2,targetLabel:strip.output}); visible: available
             }
         }
-        ActionButton {
-            objectName: "button-copy-master"
+        Item {
             Layout.fillWidth: true
-            variant: "subtle"
-            visible: strip.output === "cue"
-            label: qsTr("Copier Master → Cue")
-            onClicked: strip.resource?.copyMasterToCue()
+            implicitHeight: copyMaster.implicitHeight
+            ActionButton {
+                id: copyMaster
+                objectName: "button-copy-master"
+                width: parent.width
+                variant: "subtle"
+                visible: strip.output === "cue"
+                label: qsTr("Copier Master → Cue")
+                onClicked: strip.resource?.copyMasterToCue()
+            }
         }
     }
 }

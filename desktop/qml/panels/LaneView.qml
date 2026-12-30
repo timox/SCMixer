@@ -324,6 +324,7 @@ ColumnLayout {
     readonly property var defaultLane: circuitMode ? listedLanes.find(l => l.kind === "bus") ?? listedLanes[0] : listedLanes[0]
     readonly property string currentLane: lanes.some(l => l.id === mapSettings.currentLane && l.kind !== "band")
         ? mapSettings.currentLane : (defaultLane?.id ?? "")
+    readonly property alias toolsHost: mapTools
     readonly property var laneMapCanvas: mapLoader.item
     property var menuHost: laneMapCanvas?.menus ?? null
     function mapOptions(laneId) {
@@ -460,15 +461,16 @@ ColumnLayout {
         next[id] = Object.assign({}, next[id], {w: Math.round(size.w), h: Math.round(size.h)});
         mapSettings.sessionFrames = JSON.stringify(next);
     }
+    function resetFrameSize(id) {
+        const next = Object.assign({}, sessionFrames)
+        if (!next[id]) return
+        if (Number.isFinite(next[id].x)) next[id] = {x: next[id].x, y: next[id].y}
+        else delete next[id]
+        mapSettings.sessionFrames = JSON.stringify(next)
+    }
     function arrangeAll() {
-        // Clear placement overrides; the canonical layout remains responsive to future changes.
-        const next = {};
-        for (const id of Object.keys(sessionFrames)) {
-            const f = sessionFrames[id];
-            if (Number.isFinite(f.w) || Number.isFinite(f.h)) next[id] = {w: f.w, h: f.h};
-        }
-        mapSettings.placements = "{}";
-        mapSettings.sessionFrames = JSON.stringify(next);
+        mapSettings.placements = "{}"
+        mapSettings.sessionFrames = "{}"
     }
 
     function placementsFor(id) {
@@ -924,6 +926,10 @@ ColumnLayout {
     // Ligne de la présentation (Presentation.rows) d'un couloir donné : cible des commandes existantes.
     function rowOf(ownerId) {
         return rows.find(r => r.owner.id === ownerId) || null;
+    }
+    onCurrentStepChanged: if (!currentStep && !beatSelected && inspectorOpen) Qt.callLater(closeEmptyInspector)
+    function closeEmptyInspector() {
+        if (!currentStep && !beatSelected) inspectorOpen = false
     }
     function clearSelection() {
         selectedLane = "";
@@ -1598,13 +1604,30 @@ ColumnLayout {
             enabled: view.listedLanes.length > 1
             onClicked: view.stepLane(1)
         }
-        Item { Layout.fillWidth: true }
+        Item {
+            id: mapTools
+            objectName: "lane-map-tools"
+            readonly property bool inlineTools: view.width >= (view.circuitMode ? 1040 : 1280)
+            Layout.fillWidth: true
+            Layout.minimumWidth: inlineTools ? 320 : 0
+            Layout.preferredHeight: Theme.controlHeight
+        }
         ActionButton {
             objectName: "open-fixed"
             visible: !view.circuitMode
             text: qsTr("Console fixe")
-            enabled: !view.pending && !view.probeLog?.active
+            enabled: !view.fixedProblem && !view.pending && !view.probeLog?.active
             onClicked: view.openFixed()
+        }
+        Label {
+            visible: !view.circuitMode && !!view.fixedProblem
+            Layout.maximumWidth: Math.min(190, Math.max(50, view.width - 1020))
+            elide: Text.ElideRight
+            text: view.fixedProblem || ""
+            color: Theme.textSecondary
+            HoverHandler { id: reasonHover }
+            Styled.ToolTip.visible: reasonHover.hovered
+            Styled.ToolTip.text: text
         }
         ActionButton { visible: !view.circuitMode && !view.fixedProblem; text: view.measureStart ? qsTr("Mesure CPU…") : qsTr("Comparer"); onClicked: compareCpu.open() }
         ActionButton {
@@ -1626,25 +1649,8 @@ ColumnLayout {
             onClicked: newBus.open()
         }
         ActionButton {
-            objectName: "lane-map-library"
-            text: qsTr("Bibliothèque")
-            checkable: true
-            checked: view.libraryOpen
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.libraryOpen = checked
-        }
-        ActionButton {
-            objectName: "lane-map-inspector"
-            text: qsTr("Inspecteur")
-            checkable: true
-            checked: view.inspectorOpen
-            Accessible.checkable: true
-            Accessible.checked: checked
-            onClicked: view.inspectorOpen = checked
-        }
-        ActionButton {
-            text: view.width < 1100 ? qsTr("Annuler modification") : qsTr("Annuler la dernière modification")
+            text: qsTr("Annuler")
+            Accessible.name: qsTr("Annuler la dernière modification")
             objectName: "lane-undo"
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: {
@@ -2010,43 +2016,64 @@ ColumnLayout {
         id: newBus
         title: qsTr("Nouveau couloir de transit")
         anchors.centerIn: Overlay.overlay
+        width: Math.min(440, (Overlay.overlay?.width ?? 464) - 24)
         footer: Styled.DialogButtonBox {
             ActionButton { text: qsTr("Annuler"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-        }
-        ColumnLayout {
-            Label {
-                Layout.fillWidth: true
-                Layout.preferredWidth: Theme.sidePanelWidth
-                color: Theme.textSecondary
-                wrapMode: Text.Wrap
-                text: qsTr("Ce couloir peut rester isolé. Pour le connecter, utilisez le routage de ce couloir ou celui d’un autre couloir.")
+            ActionButton {
+                id: createBus
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                readonly property var pairs: busMap.pairs
+                variant: "primary"
+                text: qsTr("Créer le transit")
+                enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && (busDestination.currentIndex === 0 || !!pairs)
+                onClicked: {
+                    const destinations = [];
+                    if (busDestination.currentIndex > 0) {
+                        const destination = Presentation.destination(view.busTargets[busDestination.currentIndex - 1]);
+                        destination.channelMap = pairs;
+                        destinations.push(destination);
+                    }
+                    view.mutate(null, "new-bus", qsTr("Création demandée…"), done => view.resources.createBus(busName.text.trim(), Number(busWidth.text), destinations, view, done), "structural", false);
+                    newBus.close();
+                }
             }
+        }
+        contentItem: ColumnLayout {
+            Label { text: qsTr("Nom du transit"); color: Theme.textSecondary }
             Styled.TextField {
                 id: busName
-                placeholderText: qsTr("Nom du transit")
-                Accessible.name: placeholderText
+                Layout.fillWidth: true
+                placeholderText: qsTr("Ex. Voix")
+                Accessible.name: qsTr("Nom du transit")
             }
+            Label { text: qsTr("Largeur du transit en canaux"); color: Theme.textSecondary }
             Styled.TextField {
                 id: busWidth
+                Layout.fillWidth: true
                 font.family: Theme.fontMono; font.pixelSize: Theme.fontMonoNormal
-                placeholderText: qsTr("Largeur du transit en canaux")
-                Accessible.name: placeholderText
+                placeholderText: qsTr("2 pour la stéréo")
+                Accessible.name: qsTr("Largeur du transit en canaux")
                 validator: IntValidator {
                     bottom: 1
                 }
             }
+            Label { text: qsTr("Première destination"); color: Theme.textSecondary }
             Styled.ComboBox {
                 id: busDestination
+                Layout.fillWidth: true
                 model: [qsTr("Aucune destination")].concat(view.busTargets.map(d => Presentation.destinationName(d, view.lanes)))
                 Accessible.name: qsTr("Première destination")
             }
             Label {
-                visible: busDestination.currentIndex > 0
-                text: qsTr("Canaux du transit vers la destination")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: busDestination.currentIndex > 0 ? qsTr("Canaux du transit vers la destination")
+                    : qsTr("Ce transit ne sera pas entendu tant qu’il n’est pas raccordé.")
                 color: Theme.textSecondary
             }
             LaneChannelField {
                 id: busMap
+                Layout.fillWidth: true
                 objectName: "new-bus-map"
                 // Tant que l'utilisateur n'a pas écrit dans le champ, il suit la largeur et la destination choisies.
                 property bool edited: false
@@ -2068,23 +2095,7 @@ ColumnLayout {
                 Layout.maximumWidth: busMap.implicitWidth * 1.5
                 color: Theme.textSecondary
             }
-            ActionButton {
-                id: createBus
-                readonly property var pairs: busMap.pairs
-                variant: "primary"
-                text: qsTr("Créer le transit")
-                enabled: view.editable && !!busName.text.trim() && busWidth.acceptableInput && (busDestination.currentIndex === 0 || !!pairs)
-                onClicked: {
-                    const destinations = [];
-                    if (busDestination.currentIndex > 0) {
-                        const destination = Presentation.destination(view.busTargets[busDestination.currentIndex - 1]);
-                        destination.channelMap = pairs;
-                        destinations.push(destination);
-                    }
-                    view.mutate(null, "new-bus", qsTr("Création demandée…"), done => view.resources.createBus(busName.text.trim(), Number(busWidth.text), destinations, view, done), "structural", false);
-                    newBus.close();
-                }
-            }
+
         }
         onOpened: {
             busName.clear();
@@ -2165,7 +2176,6 @@ ColumnLayout {
                 id: inspectorPanel
                 objectName: "lane-inspector-panel"
                 titre: qsTr("Inspecteur")
-                sousTitre: view.currentStep ? view.currentRow.title + " · " + view.title(view.currentRow.lane,view.currentStep) : ""
                 function restoreFocus() {
                     if (!view.visible || flottant) return
                     view.Window.window?.requestActivate()
@@ -2177,7 +2187,7 @@ ColumnLayout {
                 ouvert: false
                 echangeable: false
                 SplitView.minimumWidth: Math.min(160,lanePanes.width/4)
-                SplitView.preferredWidth: view.settingsStage ? Math.min(760,lanePanes.width/2) : Math.min(360,lanePanes.width*0.3)
+                SplitView.preferredWidth: ["eq", "hp", "lp", "inputCompressor", "bandCompressor", "compressor", "limiter"].includes(view.settingsStage) ? Math.min(760,lanePanes.width/2) : Math.min(360,lanePanes.width*0.3)
                 SplitView.maximumWidth: Math.max(SplitView.minimumWidth,lanePanes.width/2)
                 SplitView.preferredHeight: Math.min(196,lanePanes.height/3)
                 // Les pages DSP gardent leurs commandes et leur défilement vertical.
@@ -2286,6 +2296,7 @@ ColumnLayout {
             title: qsTr("Inspecteur")
             expanded: view.inspectorOpen
             rightSide: true
+            enabled: view.inspectorOpen || !!view.currentStep || view.beatSelected
             onClicked: view.inspectorOpen=!view.inspectorOpen
         }
     }

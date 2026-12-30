@@ -36,7 +36,16 @@ Row {
                 width: optionText.implicitWidth + 16
                 height: 24
                 color: current ? Theme.accent : Theme.bgRaised
-                border.color: Theme.borderStrong
+                activeFocusOnTab: true
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: (selector.label + " " + modelData).trim()
+                Accessible.checked: current
+                Accessible.onPressAction: choose()
+                function choose() { if (enabled && !current) selector.selected(modelData) }
+                Keys.onSpacePressed: choose()
+                Keys.onReturnPressed: choose()
+                Keys.onEnterPressed: choose()
+                border.color: activeFocus ? Theme.focusRing : Theme.borderStrong
                 opacity: !selector.enabled ? 0.45 : 1
                 Text {
                     id: optionText
@@ -48,10 +57,10 @@ Row {
                 MouseArea {
                     anchors.fill: parent
                     enabled: option.enabled && selector.enabled
-                    onClicked: if (!option.current) selector.selected(option.modelData)
+                    onClicked: option.choose()
                 }
                 HoverHandler { id: optionHover }
-                Styled.ToolTip.visible: optionHover.hovered && option.info.ugen !== undefined
+                Styled.ToolTip.visible: (optionHover.hovered || activeFocus) && option.info.ugen !== undefined
                 Styled.ToolTip.text: option.info.ugen + " — SynthDef " + option.info.synthDef
                               + "\n" + qsTr("Voir la correspondance des paramètres dans Fonction SuperCollider.")
                               + (option.info.availability ? "\n" + option.info.availability : "")

@@ -78,7 +78,9 @@ export function registerPresetRoutes(api, engine, presets, github) {
             : undefined;
         if (deliveryTarget === 'standalone' && !source)
           throw new ApiError('NOT_FOUND', 404, 'Source inconnue : ' + sourceId);
-        const circuit = newCircuit(deliveryTarget, source, data.outputPorts);
+        const circuit = newCircuit(deliveryTarget, source, data.outputPorts, {
+          withTransit: data.draft === true,
+        });
         if (deliveryTarget === 'standalone') {
           const { channels = [] } = await engine.physicalOutputs();
           if (!channels.length)
