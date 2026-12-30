@@ -912,6 +912,129 @@ private slots:
         QVERIFY(std::abs(value("band1Q") - q) < 1e-5);
     }
 
+    void sourceEqUsesFullEditorAndStableBindings()
+    {
+        QFile fixture(DESKTOP_FIXTURES "/source-eq-graph.json");
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const auto graph = QJsonDocument::fromJson(fixture.readAll()).object();
+        const QJsonObject pad{{"kind", "pad"}, {"x", "eq.band1Freq"}, {"y", "eq.low"}};
+        const QJsonObject linked{{"kind", "control"}, {"render", "knob"}, {"control", "eq.band1Freq"}};
+        const QJsonObject enabled{{"kind", "control"}, {"render", "switch"}, {"control", "eq.band1Enabled"}};
+        const QJsonObject cross{{"kind", "control"}, {"render", "knob"}, {"control", "eq.lowMidFreq"}};
+        const QJsonObject elements{{"#1", pad}, {"#2", linked}, {"#3", enabled}, {"#4", cross}};
+        const QJsonObject styles{{"eq", QJsonObject{{"elements", elements}, {"color", "#123456"}}},
+                                 {"output.eq", QJsonObject{{"color", "#654321"}}}};
+        const QJsonObject ui{{"dsp", styles}, {"constants", QJsonArray{"eq.midFreq"}}};
+        Bench bench(graph, QJsonObject{{"interface", ui}});
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        const int first = opOf(graph, 0, "eq"), second = opOf(graph, 1, "eq");
+        QVERIFY(first >= 0 && second >= 0);
+        const auto key = [&](int lane, int op, const QString &name) {
+            return Mixer::valueKey(laneId(graph, lane), op, name);
+        };
+        const auto stepKey = [&](int lane, int op) {
+            return "eq:" + graph["lanes"].toArray()[lane]["ops"].toArray()[op]["id"].toString();
+        };
+        auto *a = control<Mixer::EqEditor>(&mixer, 0, stepKey(0, first));
+        auto *b = control<Mixer::EqEditor>(&mixer, 1, stepKey(1, second));
+        QVERIFY(a && b && a != b);
+        QCOMPARE(a->state().number("lowFreq"), 80.);
+        QCOMPARE(b->state().number("lowFreq"), 320.);
+        QVERIFY(!a->findChild<QWidget *>("eq-midFreq")->isEnabled());
+        QVERIFY(a->findChild<QWidget *>("eq-curve"));
+        const auto master = mixer.equalizer(0);
+        QVERIFY(master && master != a && master != b);
+        QCOMPARE(master->state().number("lowFreq"), 200.);
+        QCOMPARE(a->findChild<QWidget *>("eq-midFreq")->property("brickAccent").toString(), QString("#123456"));
+        QCOMPARE(master->findChild<QWidget *>("eq-midFreq")->property("brickAccent").toString(), QString("#654321"));
+        QVERIFY(mixer.findChild<QWidget *>("mixer-eq-tab"));
+        auto *frame = a->parentWidget();
+        while (frame && !frame->property("stackItem").isValid())
+            frame = frame->parentWidget();
+        QVERIFY(frame);
+        auto *xy = static_cast<Mixer::Pad *>(frame->findChild<QWidget *>("brick-pad"));
+        auto *view = static_cast<Mixer::Knob *>(frame->findChild<QWidget *>("brick-linked-knob"));
+        auto *toggle = static_cast<Mixer::Switch *>(frame->findChild<QWidget *>("brick-linked-switch"));
+        QVERIFY(xy && view && toggle);
+        // No hidden primary knob for an inactive point: the X/Y surface uses the canonical binding.
+        QVERIFY(!xy->axis(0));
+        QVERIFY(!a->findChild<QWidget *>("eq-band1Freq"));
+        const auto freq = key(0, first, "band1Freq");
+        const auto crossover = key(0, first, "lowMidFreq");
+        const auto &bindings = mixer.controlBindings();
+        const auto crossBinding = std::find_if(bindings.cbegin(), bindings.cend(),
+                                               [&](const Mixer::Binding &one) { return one.key == crossover; });
+        QVERIFY(crossBinding != bindings.cend());
+        Mixer::Knob *crossView = nullptr;
+        for (auto *widget : frame->findChildren<QWidget *>("brick-linked-knob"))
+            if (widget->accessibleName() == crossBinding->title)
+                crossView = static_cast<Mixer::Knob *>(widget);
+        QVERIFY(crossView && crossView != view);
+        const auto otherFreq = key(1, second, "band1Freq");
+        const auto savedOther = bench.store.bind(otherFreq)->load();
+        xy->resize(200, 200);
+        QTest::mouseClick(xy, Qt::LeftButton, {}, xy->pointOf(.25, .75).toPoint());
+        QVERIFY(std::abs(view->range().toUnit(view->value()) - .25) < .01);
+        QVERIFY(std::abs(bench.store.bind(key(0, first, "low"))->load() - .75f) < .01);
+        QCOMPARE(bench.store.bind(otherFreq)->load(), savedOther);
+        toggle->click();
+        QCOMPARE(bench.store.bind(key(0, first, "band1Enabled"))->load(), 1.f);
+        a->choose("band1");
+        QTRY_VERIFY(a->findChild<QWidget *>("eq-band1Freq"));
+        view->setValueNotify(1700);
+        QCOMPARE(bench.store.bind(freq)->load(), 1700.f);
+        QVERIFY(std::abs(a->state().number("band1Freq") - 1700.) < 1e-4);
+        a->choose({});
+        QTRY_VERIFY(!a->findChild<QWidget *>("eq-band1Freq"));
+        QString error;
+        QVERIFY(mixer.observeHostValues({{freq, 2100.f}}, error));
+        QVERIFY(std::abs(view->value() - 2100.) < 1e-4);
+        QCOMPARE(a->state().number("band1Freq"), 2100.);
+        QCOMPARE(bench.store.bind(otherFreq)->load(), savedOther);
+        // A rejected crossover must refresh from the accepted state, not the attempted external value.
+        const auto savedCross = bench.store.bind(crossover)->load();
+        bench.store.bind(crossover)->store(6000.f);
+        crossBinding->refresh();
+        QCOMPARE(bench.store.bind(crossover)->load(), savedCross);
+        QCOMPARE(crossView->value(), double(savedCross));
+        // A zero gain range has no travel but must not overwrite the saved normalized gain.
+        const auto gain = key(0, first, "low");
+        const auto range = key(0, first, "rangeDb");
+        const auto savedGain = bench.store.bind(gain)->load();
+        QVERIFY(mixer.observeHostValues({{range, 0.f}}, error));
+        QVERIFY(std::isfinite(a->displayScale("low").toUnit(a->displayValue("low"))));
+        QTest::mouseClick(xy, Qt::LeftButton, {}, xy->pointOf(.25, .1).toPoint());
+        QCOMPARE(bench.store.bind(gain)->load(), savedGain);
+        QVERIFY(mixer.observeHostValues({{range, 12.f}}, error));
+        QVERIFY(std::abs(a->displayValue("low") - (double(savedGain) * 2 - 1) * 12) < 1e-4);
+    }
+
+    void fullyFrozenSourceEqDoesNotConstructEditors()
+    {
+        QFile fixture(DESKTOP_FIXTURES "/source-eq-graph.json");
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const auto graph = QJsonDocument::fromJson(fixture.readAll()).object();
+        const int first = opOf(graph, 0, "eq"), second = opOf(graph, 1, "eq");
+        QVERIFY(first >= 0 && second >= 0);
+        const auto source = graph["lanes"].toArray()[0]["ops"].toArray()[first].toObject();
+        QJsonArray constants;
+        for (const auto &item : source["controls"].toArray())
+            constants.append("eq." + item["control"].toString());
+        const QJsonObject ui{{"constants", constants}};
+        Bench bench(graph, QJsonObject{{"interface", ui}});
+        const auto key = Mixer::valueKey(laneId(graph, 0), first, "lowFreq");
+        bench.store.bind(key)->store(700.f);
+        bench.options.keepValues = true;
+        Mixer::Surface mixer([] {}, bench.options);
+        QVERIFY(mixer.coversControls());
+        QCOMPARE(bench.store.bind(key)->load(), 80.f);
+        // Only the two historical Master/Cue editors remain; no hidden source editor or mirrored control.
+        QCOMPARE(mixer.findChildren<QWidget *>("eq-editor").size(), 2);
+        QVERIFY(mixer.equalizer(0) && mixer.equalizer(1));
+        QCOMPARE(mixer.equalizer(0)->state().number("lowFreq"), 200.);
+    }
+
     void bandsConversionsAndLockedEq()
     {
         auto graph = portableGraph();

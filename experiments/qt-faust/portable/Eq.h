@@ -571,6 +571,8 @@ class EqEditor : public QWidget
     QVBoxLayout *pointHost;
     QString current;
     std::function<void(const QString &)> help;
+    std::function<void(QWidget *, const QString &)> decorate;
+    QList<std::function<void()>> viewObservers;
     // Every control re-reads the model after a change made elsewhere (curve, menu, reset).
     QList<std::function<void()>> sync;
 
@@ -584,6 +586,8 @@ class EqEditor : public QWidget
             for (const auto &refresh : std::as_const(sync))
                 refresh();
             curve->update();
+            for (const auto &refresh : std::as_const(viewObservers))
+                refresh();
             return;
         }
         // Same rule as the engine schema and the generator: the low/mid crossover stays under the mid/high one.
@@ -600,6 +604,8 @@ class EqEditor : public QWidget
             }
             if (edit) {
                 for (const auto &refresh : std::as_const(sync))
+                    refresh();
+                for (const auto &refresh : std::as_const(viewObservers))
                     refresh();
                 return;
             }
@@ -626,6 +632,8 @@ class EqEditor : public QWidget
         curve->update();
         if (updated)
             updated();
+        for (const auto &refresh : std::as_const(viewObservers))
+            refresh();
         if (edit && changed)
             changed(change.keys());
     }
@@ -646,6 +654,8 @@ class EqEditor : public QWidget
         auto control
             = new Knob(title.isEmpty() ? model.label(key) : title, scaleOf(key), model.number(key), colors, look);
         control->setObjectName("eq-" + key);
+        if (decorate)
+            decorate(control, key);
         control->setEnabled(!isLocked(key));
         control->changed = [this, key](double v) {
             store({{key, v}});
@@ -654,24 +664,27 @@ class EqEditor : public QWidget
         return control;
     }
     // Band gains are stored from 0 to 1 and shown in dB, like the bipolar fields of SCMixer.
-    QWidget *gainKnob(const QString &band)
+    Scale gainScale(const QString &band) const
     {
         Scale range;
         range.min = -model.range();
         range.max = model.range();
         range.unit = "dB";
-        range.origin = (origin.value(band).toDouble(.5) * 2 - 1) * model.range();
-        auto control = new Knob(model.label(band), range, model.gainDb(band), colors, look);
+        range.origin = (origin.value(band).toDouble(.5) * 2 - 1) * origin.value("rangeDb").toDouble(model.range());
+        return range;
+    }
+    QWidget *gainKnob(const QString &band)
+    {
+        auto control = new Knob(model.label(band), gainScale(band), model.gainDb(band), colors, look);
         control->setObjectName("eq-" + band);
+        if (decorate)
+            decorate(control, band);
         control->setEnabled(!isLocked(band));
         control->changed = [this, band](double db) {
             store({{band, std::clamp((db / std::max(1e-6, model.range()) + 1) / 2, 0., 1.)}});
         };
         sync.append([this, control, band] {
-            auto scale = control->range();
-            scale.min = -model.range();
-            scale.max = model.range();
-            control->setScale(scale);
+            control->setScale(gainScale(band));
             control->setValue(model.gainDb(band));
         });
         return control;
@@ -681,6 +694,8 @@ class EqEditor : public QWidget
     {
         auto control = new Switch(title, on, off, model.flag(key) != inverted, colors);
         control->setObjectName("eq-" + key);
+        if (decorate)
+            decorate(control, key);
         control->setEnabled(!isLocked(key));
         connect(control, &QAbstractButton::toggled, this,
                 [this, key, inverted](bool checked) { store({{key, checked != inverted}}); });
@@ -775,11 +790,12 @@ class EqEditor : public QWidget
 
 public:
     EqEditor(const QJsonObject &contract, const QJsonObject &settings, BusEqControls *controls, const Colors &palette,
-             Knob::Style knobStyle)
+             Knob::Style knobStyle, std::function<void(QWidget *, const QString &)> fieldDecoration = {})
         : origin(settings)
         , live(controls)
         , colors(palette)
         , look(knobStyle)
+        , decorate(std::move(fieldDecoration))
     {
         setObjectName("eq-editor");
         model.contract = contract;
@@ -842,6 +858,16 @@ public:
     std::function<void()> updated;
     std::function<void(const QStringList &)> changed;
     const EqModel &state() const { return model; }
+    Scale displayScale(const QString &field) const
+    {
+        return field == "low" || field == "mid" || field == "high" ? gainScale(field) : scaleOf(field);
+    }
+    double displayValue(const QString &field) const
+    {
+        // Observe the accepted editor state, including a rejected crossover before Binding::refresh restores the atomic.
+        return field == "low" || field == "mid" || field == "high" ? model.gainDb(field) : model.number(field);
+    }
+    void watch(std::function<void()> refresh) { viewObservers << std::move(refresh); }
 };
 
 // Compact curve shown in the Master and Cue columns: a click opens the full editor.

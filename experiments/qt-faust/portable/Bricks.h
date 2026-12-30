@@ -3,11 +3,13 @@
 #pragma once
 #include "../Probe.h"
 #include <QtWidgets>
+#include <QPointer>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <initializer_list>
+#include <utility>
 
 namespace Mixer {
 struct Colors
@@ -51,6 +53,9 @@ struct Scale
     bool infiniteAtMin = false;
     double toUnit(double v) const
     {
+        // A collapsed display range has no travel (e.g. the EQ with rangeDb == 0).
+        if (min == max)
+            return .5;
         v = std::clamp(v, min, max);
         return log ? std::log(v / min) / std::log(max / min) : (v - min) / (max - min);
     }
@@ -252,12 +257,39 @@ public:
         scale = next;
         setValue(current);
     }
-    void follow(const ValueControl &control)
+    void follow(const Scale &next, double value)
     {
-        scale = control.range();
-        setValue(control.value());
+        scale = next;
+        setValue(value);
     }
+    void follow(const ValueControl &control) { follow(control.range(), control.value()); }
     const Scale &range() const { return scale; }
+};
+
+// A linked presentation uses the original normalized binding; it does not own another audio value.
+struct NumericView
+{
+    QString name;
+    QPointer<ValueControl> primary;
+    std::function<Scale()> range;
+    std::function<double()> read;
+    std::function<void(double)> write;
+    std::function<void(std::function<void()>)> watch;
+    std::function<bool()> available;
+
+    explicit operator bool() const { return available && available(); }
+    static NumericView from(ValueControl *control)
+    {
+        if (!control)
+            return {};
+        return {control->accessibleName(),
+                control,
+                [control] { return control->range(); },
+                [control] { return control->value(); },
+                [control](double value) { control->setValueNotify(value); },
+                [control](std::function<void()> refresh) { control->watchers << std::move(refresh); },
+                [guard = QPointer<ValueControl>(control)] { return !guard.isNull(); }};
+    }
 };
 
 class Knob : public ValueControl
@@ -1713,7 +1745,7 @@ class Pad : public QWidget
 {
     Colors colors;
     QString title;
-    QPointer<ValueControl> axes[2];
+    NumericView axes[2];
     QPointF anchor;
     double from[2]{};
     bool fine = false;
@@ -1723,11 +1755,11 @@ class Pad : public QWidget
         const int line = fontMetrics().height() + 2;
         return QRectF(rect()).adjusted(line, title.isEmpty() ? 2 : line, -2, -line);
     }
-    double unit(int axis) const { return axes[axis] ? axes[axis]->range().toUnit(axes[axis]->value()) : .5; }
+    double unit(int axis) const { return axes[axis] ? axes[axis].range().toUnit(axes[axis].read()) : .5; }
     void move(int axis, double at)
     {
         if (axes[axis])
-            axes[axis]->setValueNotify(axes[axis]->range().fromUnit(std::clamp(at, 0., 1.)));
+            axes[axis].write(axes[axis].range().fromUnit(std::clamp(at, 0., 1.)));
     }
     void drag(QPointF at, bool slow)
     {
@@ -1765,7 +1797,7 @@ class Pad : public QWidget
     {
         for (const auto &axis : axes)
             if (axis)
-                axis->setValueNotify(axis->range().origin);
+                axis.write(axis.range().origin);
     }
     void keyPressEvent(QKeyEvent *event) override
     {
@@ -1813,7 +1845,7 @@ class Pad : public QWidget
             p.drawText(QRectF(area.left(), 0, area.width(), line), Qt::AlignCenter, fontMetrics().elidedText(title, Qt::ElideRight, int(area.width())));
         p.setPen(colors.muted);
         auto legend = [&](int axis, double room) {
-            const auto text = axes[axis] ? axes[axis]->accessibleName() + " " + axes[axis]->range().text(axes[axis]->value())
+            const auto text = axes[axis] ? axes[axis].name + " " + axes[axis].range().text(axes[axis].read())
                                          : tr("Réglage figé");
             return fontMetrics().elidedText(text, Qt::ElideRight, int(room));
         };
@@ -1839,17 +1871,18 @@ public:
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
     // 0 for the horizontal axis, 1 for the vertical one. No control: its setting is frozen in the maquette.
-    void bind(int axis, ValueControl *control)
+    void bind(int axis, NumericView control)
     {
-        axes[axis] = control;
-        if (control)
-            control->watchers << [pad = QPointer<Pad>(this)] {
+        axes[axis] = std::move(control);
+        if (axes[axis])
+            axes[axis].watch([pad = QPointer<Pad>(this)] {
                 if (pad)
                     pad->update();
-            };
+            });
         update();
     }
-    ValueControl *axis(int which) const { return axes[which]; }
+    void bind(int axis, ValueControl *control) { bind(axis, NumericView::from(control)); }
+    ValueControl *axis(int which) const { return axes[which].primary; }
     QPointF pointOf(double x, double y) const
     {
         const auto area = field();
