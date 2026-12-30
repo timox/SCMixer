@@ -554,6 +554,12 @@ private:
         auto &bus = state.buses[op.bus];
         const int width = lane.width;
         switch (op.kind) {
+        case Sidechain:
+            // Disconnect only the auxiliary pair, before any transit reads it.
+            if (v[op.bypass] >= .5f)
+                for (int c = 0; c < hostAuxWidth; ++c)
+                    std::fill_n(channel(state.key, c), count, 0.f);
+            break;
         case Input:
             for (int c = 0; c < width; ++c) {
                 const int logical = inputChannels[lane.inputs + c];
@@ -584,8 +590,9 @@ private:
             break;
         case Sum: {
             auto &left = operationGain[i], &right = sumRightGain[i];
-            left.setTarget(v[op.values]);
-            right.setTarget(v[op.values + 1]);
+            const auto gains = v.sumGains(op);
+            left.setTarget(gains.left);
+            right.setTarget(gains.right);
             auto &a = state.buses[op.a], &b = state.buses[op.b];
             // SC audio * control starts at the old gain, reaching the new one at sample 64.
             // Advancing once per block preserves that phase for any callback partition.

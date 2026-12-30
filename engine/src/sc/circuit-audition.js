@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ApiError } from '../contract/errors.js';
 import { nativeFaustEffect } from '../contract/faust-dsp.js';
 import { portableGraph } from '../session/portable-graph.js';
+import { wetDryGains } from './lane-splitters.js';
 import { buildVariant } from './variant-code.js';
 
 function reject(message) {
@@ -86,7 +87,7 @@ function linkedArgs(op, steps) {
       Math.min(dst.max, values[dst.control] + link.depth * Math.max(0, Math.min(1, amount))),
     );
   }
-  return values;
+  return op.family === 'wetDry' ? wetDryGains(values.wetPct) : values;
 }
 
 // The same ordered lanes, bus IDs and channel maps drive the editor and export.
@@ -114,7 +115,8 @@ export function auditionPlan(content) {
     const lane = graph.lanes.find((l) => l.id === id);
     const base = buses.get(id);
     for (const op of lane.ops) {
-      if (op.kind === 'laneMeter') continue;
+      // The audition key player already gates the detector via ~mxAuditionKey.
+      if (op.kind === 'laneMeter' || op.kind === 'sidechain') continue;
       let name = defs[op.def]?.[0];
       if (!name) {
         if (!['laneTap', 'laneSum', 'laneSelect'].includes(op.kind)) reject('Opération inconnue · ' + op.kind);

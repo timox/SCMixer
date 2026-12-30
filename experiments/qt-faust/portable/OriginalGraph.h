@@ -259,15 +259,16 @@ private:
             case Tap:
                 tap(op, state, count, width);
                 break;
-            case Sum:
+            case Sum: {
+                const auto [ga, gb] = v.sumGains(op);
                 for (int c = 0; c < width; ++c) {
                     const float *a = channel(state.buses[op.a], c), *b = channel(state.buses[op.b], c);
                     float *x = channel(bus, c);
-                    const float ga = v[op.values], gb = v[op.values + 1];
                     for (int j = 0; j < count; ++j)
                         x[j] = a[j] * ga + b[j] * gb;
                 }
                 break;
+            }
             case Select:
                 // VarLag de 20 ms sur selectedB : rampe linéaire par bloc (64 échantillons = 1,3 ms).
                 selects[i].run(v[op.values], count, [&](int j, float g) {

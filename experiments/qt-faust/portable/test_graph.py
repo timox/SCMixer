@@ -129,6 +129,13 @@ def prepare_host_fixture(out, auxiliary):
     defs = []
     if auxiliary:
         host["sidechain"] = dict(lane=entry, width=2)
+        lanes[0]["ops"].append(dict(kind="sidechain", bus=0, family="sidechain", inserted=True, bypass=False))
+        branch = lanes[3]
+        branch["busCount"] = 1
+        branch["ops"].insert(0, dict(kind="laneTap", bus=0, left=1))
+        branch["ops"].append(dict(kind="laneSum", bus=0, left=0, right=1, family="wetDry", inserted=True,
+                                  args=dict(wetPct=100), controls=[dict(control="wetPct", label="Wet/Dry",
+                                                                        min=0, max=100, unit="%")]))
         defs = [{"name": "test-key", "faust": {"id": "test-key", "modulation": [{"source": "envelope"}]}}]
     graph = {"order": [entry, *buses[::2], *buses[1::2], exit], "lanes": lanes, "host": host, "defs": defs}
     # Only observe the actual auxiliary pointers; this is not a catalogue effect.

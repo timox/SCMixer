@@ -125,8 +125,11 @@ build = {
     lane[\ops].do { |op, rank|
       var kind = op[0], first = op[6], count = op[7], here = bus[op[2]], node, point = op[10];
       var pairs = List.newFrom(op[11]);
+      var wetDry = (kind == \sum) and: { names[first] == \wetPct };
+      var gains = { |pct| var wet = pct / 100; [\leftGain, wet, \rightGain, 1 - wet] };
       count.do { |i| if(played.(kind, names[first + i])) {
         pairs.add(names[first + i]); pairs.add(values[first + i]) } };
+      if(wetDry) { pairs = gains.(values[first]) };
       switch(kind,
         \input, { node = add.(("mxp_in_" ++ lane[\width]).asSymbol, [\bus, here] ++ pairs
           ++ Array.fill(lane[\width], { |i| [("in" ++ i).asSymbol,
@@ -147,7 +150,9 @@ build = {
       if(node.notNil) {
         count.do { |i|
           var name = names[first + i];
-          if(played.(kind, name)) { setters[first + i].add({ |v| node.set(name, v) }) } };
+          if(played.(kind, name)) {
+            setters[first + i].add({ |v| if(wetDry) { node.set(*gains.(v)) } { node.set(name, v) } })
+          } };
         if(op[8] >= 0) {
           // Contourné : le nœud s'arrête et laisse son bus tel quel.
           setters[op[8]].add({ |v| node.run(v == 0) });
