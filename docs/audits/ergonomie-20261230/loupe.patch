@@ -1,16 +1,16 @@
 diff --git a/desktop/qml/panels/LaneMapCanvas.qml b/desktop/qml/panels/LaneMapCanvas.qml
-index ea63028..f580857 100644
+index 1eeeaa1..e584e0f 100644
 --- a/desktop/qml/panels/LaneMapCanvas.qml
 +++ b/desktop/qml/panels/LaneMapCanvas.qml
-@@ -92,6 +92,7 @@ Item {
+@@ -95,6 +95,7 @@ Item {
      readonly property real sessionZoom: pan.width > 0 && pan.height > 0
-         ? LaneMap.fitZoom(worldWidth + 2 * Theme.space4, worldHeight + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
+         ? LaneMap.fitZoom(worldWidth - worldLeft + 2 * Theme.space4, worldHeight - worldTop + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
      property string focusId: ""
 +    property bool lensOn: false
      property bool automatic: true
      function zoomAt(value, anchor) {
          if (value <= sessionZoom && (sessionZoom < 1 || zoom > 1) && value < zoom) { fit(); return }
-@@ -280,6 +281,13 @@ Item {
+@@ -285,6 +286,13 @@ Item {
                  enabled: map.zoom < Theme.graphZoomMax
                  onClicked: map.zoomAt(map.zoom * 1.2)
              }
@@ -24,7 +24,7 @@ index ea63028..f580857 100644
              ActionButton {
                  objectName: "lane-map-arrange-all"
                  text: qsTr("Ranger")
-@@ -404,6 +412,43 @@ Item {
+@@ -411,6 +419,43 @@ Item {
              text: map.view.lanes.length ? qsTr("Choisir un couloir dans la barre.") : qsTr("Aucun couloir.")
              color: Theme.textMuted
          }
