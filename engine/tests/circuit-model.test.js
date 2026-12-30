@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PresetStore } from '../src/session/preset-store.js';
 import { CircuitContent, newCircuit } from '../src/session/circuit-model.js';
 import { assignInputs } from '../src/session/source-inputs.js';
-import { portableGraph, portableSynthDefScript } from '../src/session/portable-graph.js';
+import { graphCatalog, portableGraph, portableSynthDefScript } from '../src/session/portable-graph.js';
 import { hostModel, insertHostEffect } from '../src/session/host-model.js';
 import catalog from '../src/contract/sc-dsp.json' with { type: 'json' };
 import { library } from '../src/session/lane-steps.js';
@@ -105,7 +105,21 @@ test('nouveau VST3 : deux ports stéréo, dix transits, variantes et copie/somme
   assert.deepEqual(portableGraph(restored.content), portableGraph(model));
   const graph = portableGraph(model);
   assert.equal(graph.problems, undefined);
-  assert.deepEqual(graph.host, { input: { lane: entry.id, width: 2 }, output: { lane: exit.id, width: 2 } });
+  assert.deepEqual(graph.host, {
+    input: { lane: entry.id, width: 2 },
+    output: { lane: exit.id, width: 2 },
+    sidechain: { lane: entry.id, width: 2 },
+  });
+  const [key] = graph.lanes.find((l) => l.id === entry.id).ops;
+  assert.equal(key.kind, 'sidechain');
+  assert.deepEqual(key.sheet, { scope: 'synthdef', stage: 'mx_audition_key' });
+  assert.equal(key.bypass, false);
+  assert.deepEqual(
+    graphCatalog(graph)
+      .find((f) => f.id === 'sidechain')
+      .params.map((p) => [p.key, p.brick]),
+    [['sidechain.active', 'switch']],
+  );
   assert.deepEqual(graph.order, [entry.id, ...transits.map((l) => l.id), exit.id]);
   assert.equal(graph.lanes.length, 12);
   assert.equal(graph.defs.length, 3);

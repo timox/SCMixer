@@ -8,7 +8,7 @@ import json
 import math
 from bind_direct import TRANSPORT_SPECS
 
-OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8}
+OP_KINDS = {"Input": 0, "Dsp": 1, "Split": 2, "Mix": 3, "Tap": 4, "Sum": 5, "Select": 6, "Meter": 7, "Skip": 8, "Sidechain": 9}
 LANE_KINDS = {"source": 0, "bus": 1, "output": 2}
 HOST_LANE_KIND = 3
 HOST_OUTPUT_KIND = 4
@@ -62,12 +62,13 @@ def build_tables(graph, def_controls, points=()):
         legacy = host_lane == host_output
         expected = {"input": {"lane": entry["id"], "width": entry["width"]},
                     "output": {"lane": exit["id"], "width": exit["width"]}}
-        if external:
+        gated = not legacy and [op["kind"] for op in entry["ops"]] == ["sidechain"]
+        if external or gated:
             expected["sidechain"] = {"lane": entry["id"], "width": 1 if legacy else 2}
         if (host != expected
                 or (legacy and (len(lanes) != 1 or entry["width"] not in (1, 2) or entry["destinations"]))
                 or (not legacy and (entry["width"] != 2 or exit["width"] != 2
-                                    or entry["ops"] or exit["ops"] or exit["destinations"]))
+                                    or (entry["ops"] and not gated) or exit["ops"] or exit["destinations"]))
                 or any(lane["kind"] != ("source" if i == host_lane else "output" if i == host_output else "bus")
                        or lane.get("inputs") or lane.get("file") or lane.get("sidechain")
                        or any("physical" in d or d.get("lane") == entry["id"] for d in lane["destinations"])
@@ -139,7 +140,12 @@ def build_tables(graph, def_controls, points=()):
             args = dict(op.get("args", {}))
             row = dict(kind=0, lane=i, deff=-1, bus=op["bus"], a=-1, b=-1, aux=-1, values=len(values), count=0,
                        bypass=-1, key=-1, family=-1)
-            if kind == "input":
+            if kind == "sidechain":
+                if i != host_lane or not gated or op["bus"] != 0:
+                    raise ValueError("Interrupteur hors entrée sidechain")
+                row["kind"] = OP_KINDS["Sidechain"]
+                row["bypass"] = value("@bypass", 1 if op.get("bypass") else 0)
+            elif kind == "input":
                 row["kind"] = OP_KINDS["Input"]
                 row["a"] = value("mul", args.get("mul", 1))
                 row["b"] = value("add", args.get("add", 0))
@@ -152,8 +158,12 @@ def build_tables(graph, def_controls, points=()):
             elif kind == "laneSum":
                 row["kind"] = OP_KINDS["Sum"]
                 row["a"], row["b"] = op["left"], op["right"]
-                value("leftGain", args.get("leftGain", 1))
-                value("rightGain", args.get("rightGain", 1))
+                if op.get("family") == "wetDry":
+                    value("wetPct", args["wetPct"])
+                    row["bypass"] = value("@bypass", 1 if op.get("bypass") else 0)
+                else:
+                    value("leftGain", args.get("leftGain", 1))
+                    value("rightGain", args.get("rightGain", 1))
             elif kind == "laneSelect":
                 row["kind"] = OP_KINDS["Select"]
                 row["a"] = op["left"]
@@ -202,18 +212,18 @@ def build_tables(graph, def_controls, points=()):
                         row[field] = row["values"] + names.index(key)
                 elif kind != "laneSplit":
                     row["bypass"] = value("@bypass", 1 if op.get("bypass") else 0)
-                if op.get("family"):
-                    if op["family"] not in family_index:
-                        family_index[op["family"]] = len(families)
-                        families.append((op["family"], op.get("familyName", op["family"])))
-                    row["family"] = family_index[op["family"]]
-                    names = {values[k][0]: k for k in range(row["values"], len(values))}
-                    for control in op.get("controls", []):
-                        if control["control"] in names:
-                            if host is not None and op.get("id"):
-                                parameter_controls[op["id"], control["control"]] = len(controls)
-                            controls.append(dict(control, value=names[control["control"]], op=len(ops),
-                                                 family=row["family"]))
+            if op.get("family"):
+                if op["family"] not in family_index:
+                    family_index[op["family"]] = len(families)
+                    families.append((op["family"], op.get("familyName", op["family"])))
+                row["family"] = family_index[op["family"]]
+                names = {values[k][0]: k for k in range(row["values"], len(values))}
+                for control in op.get("controls", []):
+                    if control["control"] in names:
+                        if host is not None and op.get("id"):
+                            parameter_controls[op["id"], control["control"]] = len(controls)
+                        controls.append(dict(control, value=names[control["control"]], op=len(ops),
+                                             family=row["family"]))
             for link in op.get("parameterLinks", []):
                 links.append(((link["sourceStep"], link["sourceControl"]),
                               (op["id"], link["targetControl"]), link["depth"]))

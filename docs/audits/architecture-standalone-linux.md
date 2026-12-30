@@ -1628,4 +1628,12 @@ Sur la base 93f6afe, la barre spécifique aux circuits masquait les familles et 
 
 SuperCollider 3.13.0 définit le fondu linéaire à deux entrées dans `SCClassLibrary/Common/Audio/Pan.sc` et `HelpSource/Classes/LinXFade2.schelp` (LinXFade2). Les deux gains complémentaires conservent le niveau de deux signaux identiques au centre. SCMixer réutilise le prélèvement du sélecteur A/B puis la somme pondérée de `engine/sc/lane-splitters.scd`. Dans le graphe portable, `Graph.h` applique les deux gains de Sum aux mêmes bus. Le contrôleur transmet le pourcentage au moteur, qui dérive les deux gains ensemble. Aucun effet n’est dupliqué. Le point direct occupe un bus privé de la largeur du couloir.
 
-Essai scsynth hors ligne, WAV flottant à 48 kHz, quatre canaux. L’entrée vaut (2, −2, 3, −3). Après copie et inversion de la première paire, les valeurs mesurées sur le premier canal à 0 %, 25 %, 50 % et 100 % Wet sont 2, 1, 0 et −2. Le deuxième canal donne les valeurs opposées et la seconde paire reste à (3, −3). Les réglages du composant sont fixés à la fabrication. Aucun test de latence sur matériel externe.
+Essai scsynth hors ligne, WAV flottant à 48 kHz, quatre canaux. L’entrée vaut (2, −2, 3, −3). Après copie et inversion de la première paire, les valeurs mesurées sur le premier canal à 0 %, 25 %, 50 % et 100 % Wet sont 2, 1, 0 et −2. Le deuxième canal donne les valeurs opposées et la seconde paire reste à (3, −3). Aucun test de latence sur matériel externe.
+
+### Commandes du graphe dans l’atelier graphique
+
+Le dosage Wet/Dry est une valeur unique en pourcentage. Le lecteur et le moteur portable en déduisent les deux gains complémentaires. Le contournement rétablit 100 % Wet sans écraser la valeur. Le sommateur de branches garde ses gains indépendants.
+
+Dans un circuit VST3, l’entrée expose un seul interrupteur Sidechain. Comme pour un bus auxiliaire inactif dans le processeur VST3 de SCMixer-Builder au commit `6eefce98` (`Plugin.cpp`, traitement des pointeurs d’entrée), la coupure fournit du silence. `Graph.h` met à zéro la copie privée des deux canaux avant la lecture des détecteurs. L’écoute utilise le lecteur de clé de `engine/sc/circuit-audition.scd`. Les anciens modèles à couloir hôte unique conservent leur contrat de bus.
+
+Le banc `test_host_graph.cpp` exécute deux branches sur dix transits à 44,1, 48 et 96 kHz. Blocs de 64, 17, 1 et 29 échantillons, entrées et sorties en place, canal auxiliaire manquant, bus absent, coupure et reprise, puis dosage Wet/Dry et contournement. Écart absolu maximal mesuré de 0 avec et sans bus auxiliaire. Ce banc ne charge pas de plugin dans un séquenceur.

@@ -2133,8 +2133,26 @@ test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, p
       ).status,
       200,
     );
+    const route = '/' + bus.body.id + '/steps';
+    const added = await call('POST', route, {
+      type: 'selector',
+      mode: 'wetDry',
+      pointB: 'entry',
+      after: step.id,
+      revision: (await call('GET', '/' + bus.body.id)).body.revision,
+    });
+    assert.equal(added.status, 200, JSON.stringify(added.body.error));
+    const wet = added.body.lane.steps.at(-1);
+    const changed = await call('PATCH', route + '/' + wet.id, {
+      revision: added.body.lane.revision,
+      settings: { wetPct: 37 },
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body.error));
     const url = '/api/models/' + id;
     const model = (await h.call('GET', url)).body;
+    assert.ok(model.bricks.find((f) => f.id === 'wetDry').params.some((p) => p.key === 'wetDry.wetPct'));
+    const sum = model.portable.lanes.flatMap((l) => l.ops).find((op) => op.id === wet.id);
+    assert.deepEqual(sum.args, { wetPct: 37 });
     const key = model.bricks.flatMap((f) => f.params).find((p) => p.key.endsWith('.mix')).key;
     const layout = structuredClone(model.proposal);
     layout.interface ??= {};

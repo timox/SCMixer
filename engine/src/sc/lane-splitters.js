@@ -24,6 +24,11 @@ const numeric = (controls) =>
 // Contrôles lus à la création du UGen (PitchShift, Limiter) : un changement impose de reconstruire.
 const CREATION_ARGS = new Set(['windowSize', 'limiterDurMs']);
 
+export function wetDryGains(wetPct) {
+  const wet = wetPct / 100;
+  return { leftGain: wet, rightGain: 1 - wet };
+}
+
 function bandLane(lanes, band) {
   const lane = lanes.find((l) => l.id === band.laneId);
   if (!lane) throw Error('Couloir de bande inconnu : ' + band.laneId);
@@ -175,14 +180,15 @@ function compiler(session, portable = false, laneKind = 'source') {
       } else if (step.type === 'selector') {
         if (step.wetPct !== undefined) {
           // Le bus courant contient le signal traité. Le prélèvement mémorise le direct avant les effets.
-          const wet = step.bypass ? 1 : step.wetPct / 100;
           ops.push({
             kind: 'laneSum',
             id: step.id,
             bus,
             left: bus,
             right: memories.get(step.id),
-            args: { leftGain: wet, rightGain: 1 - wet },
+            ...(portable
+              ? { inserted: true, bypass: step.bypass, args: { wetPct: step.wetPct } }
+              : { args: wetDryGains(step.bypass ? 100 : step.wetPct) }),
           });
           return;
         }

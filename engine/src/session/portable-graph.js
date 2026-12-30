@@ -383,6 +383,17 @@ export function portableGraph(session) {
     const physicalChain = lane.kind === 'host' && session.deliveryTarget === 'standalone';
     if (physicalChain) program.ops.unshift({ kind: 'input', id: 'physical-input', bus: 0, args: { mul: 1, add: 0 } });
     const ops = program.ops.map((op) => {
+      if (op.kind === 'laneSum' && op.args.wetPct !== undefined) {
+        const stage = 'mx_laneSum_{width}';
+        catalog ??= buildParameterCatalog();
+        return {
+          ...op,
+          family: 'wetDry',
+          familyName: 'Wet/Dry',
+          sheet: { scope: 'synthdef', stage },
+          controls: describe(op, catalog.internalSynthDefs[stage]),
+        };
+      }
       if (EXECUTOR_OPS.has(op.kind)) return op;
       // Fréquence de coupure des répartiteurs et raccords : un contrôle de leur SynthDef.
       const args = { ...(op.args ?? {}), ...('hz' in op && { hz: op.hz }) };
@@ -505,14 +516,23 @@ export function portableGraph(session) {
   }
   const circuitOutput = lanes.find((l) => l.kind === 'exit');
   const host = session.deliveryTarget === 'vst3' && !circuitInput && lanes[0];
-  const auxiliary =
-    newHost &&
-    result.some((l) =>
-      l.ops.some(
-        (op) =>
-          op.kind === HOST_SIDECHAIN.stage || defs[op.def]?.faust?.modulation?.some((m) => m.source === 'envelope'),
-      ),
-    );
+  if (newHost) {
+    // One host switch for every detector, independent of the effects in the circuit.
+    result
+      .find((lane) => lane.id === circuitInput.id)
+      .ops.push({
+        id: circuitInput.id + '-sidechain',
+        kind: 'sidechain',
+        bus: 0,
+        family: 'sidechain',
+        familyName: 'Sidechain',
+        sheet: { scope: 'synthdef', stage: 'mx_audition_key' },
+        inserted: true,
+        bypass: false,
+        controls: [],
+        args: {},
+      });
+  }
 
   return {
     format: 'scmixer.graph.v1',
@@ -523,7 +543,7 @@ export function portableGraph(session) {
       host: {
         input: { lane: circuitInput.id, width: circuitInput.width },
         output: { lane: circuitOutput.id, width: circuitOutput.width },
-        ...(auxiliary && { sidechain: { lane: circuitInput.id, width: circuitInput.width } }),
+        sidechain: { lane: circuitInput.id, width: circuitInput.width },
       },
     }),
     ...(host && {

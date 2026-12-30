@@ -3,8 +3,8 @@
 // Tables of the portable graph, filled by graph_data.py in GraphData.h. Indices are -1 when absent.
 namespace graph {
 enum LaneKind { Source, Bus, Output, Host, HostOutput };
-// Input, Tap, Sum, Select, Meter and Skip are computed by the executor; the others run a Faust class.
-enum OpKind { Input, Dsp, Split, Mix, Tap, Sum, Select, Meter, Skip };
+// Input, Tap, Sum, Select, Meter, Skip and Sidechain are computed by the executor; the others run a Faust class.
+enum OpKind { Input, Dsp, Split, Mix, Tap, Sum, Select, Meter, Skip, Sidechain };
 struct Lane
 {
     int kind, width, buses, ops, opCount, sends, sendCount, inputs, mute;

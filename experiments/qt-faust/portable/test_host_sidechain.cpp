@@ -10,7 +10,10 @@ int main(int argc, char **argv)
     const int sampleRate = std::atoi(argv[1]);
     constexpr int width = graph::outputCount;
     constexpr int aux = graph::inputCount - width;
-    static_assert(graph::portCount == 0 && (aux == 1 || aux == 2) && graph::opCount == 1);
+    static_assert(graph::portCount == 0 && (aux == 1 || aux == 2));
+    constexpr int compressor = aux == 2 ? 1 : 0;
+    static_assert(graph::opCount == compressor + 1 && graph::ops[compressor].kind == graph::Dsp);
+    static_assert(aux == 1 || graph::ops[0].kind == graph::Sidechain);
     graph::Values shared;
     graph::Executor executor(shared, sampleRate);
     std::unique_ptr<graph::Executor> partitioned;
@@ -22,7 +25,7 @@ int main(int argc, char **argv)
     MapUI ui;
     reference->buildUserInterface(&ui);
     for (auto name = defControls[aux == 2 ? 1 : 0]; **name; ++name) {
-        const int index = graph::Values::find(0, *name);
+        const int index = graph::Values::find(compressor, *name);
         if (index < 0)
             return 2;
         *ui.getParamZone(*name) = shared[index];

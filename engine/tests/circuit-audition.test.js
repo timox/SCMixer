@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { addLaneStep, editCustomStep } from '../src/session/lane-steps.js';
-import { portableGraph } from '../src/session/portable-graph.js';
+import { graphCatalog, portableGraph } from '../src/session/portable-graph.js';
 import path from 'node:path';
 import { newCircuit } from '../src/session/circuit-model.js';
 import { insertHostEffect } from '../src/session/host-model.js';
@@ -40,7 +40,7 @@ test('Les réglages Faust changent en place et un nouveau routage demande une re
   const content = circuit();
   const step = insertHostEffect(content, content.lanes[2], 'faust.lowend', 2);
   const initial = auditionPlan(content);
-  assert.throws(() => startCode(initial, files), /auxiliaire/);
+  assert.ok(startCode(initial, files).includes('kick.wav'));
   step.values.threshold = -36;
   const next = auditionPlan(content);
   assert.match(changeCode(initial, next), /~mxAuditionSet.*threshold,-36/);
@@ -60,20 +60,32 @@ test('Wet/Dry : un seul prélèvement avant Faust et sidechain, dosage partagé 
   assert.deepEqual([tap.kind, a.id, b.id, sum.kind], ['laneTap', first.id, last.id, 'laneSum']);
   assert.equal(tap.left, sum.right);
   assert.equal(sum.left, sum.bus);
-  assert.deepEqual(sum.args, { leftGain: 1, rightGain: 0 });
+  assert.deepEqual(sum.args, { wetPct: 100 });
+  const family = graphCatalog(portableGraph(content)).find((f) => f.id === 'wetDry');
+  assert.deepEqual(
+    family.params.map((p) => [p.key, p.brick]),
+    [
+      ['wetDry.active', 'switch'],
+      ['wetDry.wetPct', 'knob'],
+    ],
+  );
+  assert.equal(sum.sheet.stage, 'mx_laneSum_{width}');
   let previous = auditionPlan(content);
   for (const pct of [0, 25, 50, 100]) {
     editCustomStep(mix, { settings: { wetPct: pct } });
-    const { leftGain, rightGain } = ops().at(-1).args;
-    assert.equal(leftGain * -2 + rightGain * 2, 2 - (4 * pct) / 100);
-    assert.equal((leftGain + rightGain) * 4, 4);
+    assert.equal(ops().at(-1).args.wetPct, pct);
     const next = auditionPlan(content);
+    const [[, leftGain, , rightGain]] = next.settings.find(([args]) => args[0] === '\\leftGain');
+    assert.equal(Number(leftGain) * -2 + Number(rightGain) * 2, 2 - (4 * pct) / 100);
+    assert.equal((Number(leftGain) + Number(rightGain)) * 4, 4);
     assert.match(changeCode(previous, next), /~mxAuditionSet.*leftGain.*rightGain/);
     previous = next;
   }
   editCustomStep(mix, { settings: { wetPct: 25 } });
   editCustomStep(mix, { bypass: true });
-  assert.deepEqual(ops().at(-1).args, { leftGain: 1, rightGain: 0 });
+  assert.equal(ops().at(-1).bypass, true);
+  assert.equal(ops().at(-1).args.wetPct, 25);
   editCustomStep(mix, { bypass: false });
-  assert.deepEqual(ops().at(-1).args, { leftGain: 0.25, rightGain: 0.75 });
+  assert.equal(ops().at(-1).bypass, false);
+  assert.equal(ops().at(-1).args.wetPct, 25);
 });

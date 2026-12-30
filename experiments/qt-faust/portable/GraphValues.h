@@ -33,6 +33,15 @@ struct Values
 #endif
         return base;
     }
+    // A Wet/Dry sum exposes one percentage. Read it once for both complementary gains.
+    struct Gains { float left, right; };
+    Gains sumGains(const Op &op) const
+    {
+        if (op.bypass < 0)
+            return {(*this)[op.values], (*this)[op.values + 1]};
+        const float wet = (*this)[op.bypass] ? 1.f : (*this)[op.values] / 100.f;
+        return {wet, 1.f - wet};
+    }
     std::atomic<float> &at(int i) { return v[i]; }
     // Value of an operation by its control name, or -1.
     static int find(int op, const char *control)
