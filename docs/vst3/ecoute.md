@@ -22,6 +22,8 @@ Dans l’atelier graphique, retrouvez **Sidechain → Actif** sur la tranche d�
 
 Dans la bibliothèque du couloir, ouvrez **Routage → Wet/Dry**. Placez **Wet** après le dernier effet et **Dry** juste avant le premier, dans le même couloir. Pour doser uniquement une réverbération placée après un égaliseur, choisissez Dry après l’égaliseur et Wet après la réverbération. Si la réverbération possède déjà son propre dosage, réglez-la sur 100 % traité pour éviter de mélanger deux fois le son direct.
 
+Pour vérifier le trajet, sélectionnez à nouveau **Wet/Dry** sur la carte. Dans l’inspecteur, **Dry · avant** indique le premier effet et **Wet · après** le dernier. Pour doser un seul effet, vérifiez que les deux listes affichent le même numéro et le même nom. Pour étendre la chaîne, déplacez d’abord la limite extérieure. Le dosage reste enregistré quand vous déplacez ces points ou remplacez un effet. Relancez l’écoute après une modification du routage.
+
 Le composant démarre à 100 % Wet, ce qui conserve le son actuel. Pendant l’écoute, déplacez le curseur de l’inspecteur. À 0 % Wet, seul le son direct passe. À 50 %, chaque signal contribue pour moitié en amplitude. Contourner **Wet/Dry** laisse passer la chaîne traitée et conserve le dosage pour le retour.
 
 L’atelier graphique propose **Wet/Dry** sur la tranche du traitement, avec un potentiomètre de dosage et un interrupteur **Actif**. Le plugin reprend le dosage enregistré dans le circuit et permet de le modifier et de l’automatiser. Les effets continuent à fonctionner à 0 % Wet. Les retards entre les deux signaux ne sont pas compensés et peuvent colorer le mélange.

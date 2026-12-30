@@ -3078,6 +3078,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        pointB: { type: string, minLength: 1, description: Point Dry en amont du traitement dosé par Wet/Dry. }
         pairRouting:
           type: object
           additionalProperties: false
@@ -3115,6 +3116,7 @@ components:
         revision: { type: integer, minimum: 1 }
       oneOf:
         - { required: [after] }
+        - { required: [pointB] }
         - { required: [pairRouting] }
         - { required: [firstChannel] }
         - { required: [channels] }

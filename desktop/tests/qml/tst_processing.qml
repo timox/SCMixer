@@ -880,8 +880,8 @@ Rectangle {
 
         function test_wetDry() {
             const step = {id:"mix",type:"selector",pointB:"entry",selectedB:false,wetPct:25,bypass:false,canBypass:true}
-            const offers = ["wetDry",undefined].map(mode=>({type:"selector",mode,after:["mix"],pointsAfter:{mix:["entry"]}}))
-            targets.laneData = [{id:"music",kind:"bus",name:"Musique",width:2,steps:[step],revision:1,library:offers}]
+            const offers = ["wetDry",undefined].map(mode=>({type:"selector",mode,after:["a","b","mix"],pointsAfter:{mix:["entry","a","b","mix"]}}))
+            targets.laneData = [{id:"music",kind:"bus",name:"Musique",width:2,steps:[{id:"a",type:"processing",stage:"hp",custom:true},{id:"b",type:"processing",stage:"eq",custom:true},step],revision:1,library:offers,moveTargets:{mix:["a","b"]}}]
             targets.change = null
             openMap()
             const view = laneView()
@@ -901,6 +901,23 @@ Rectangle {
                 compare(targets.change.fields,{settings:{wetPct:75}})
                 targets.change.done(null,"Refus de test")
                 tryCompare(wet,"value",25)
+                view.select(view.rowOf("music"),view.rowOf("music").steps[0])
+                tryVerify(() => !child(view,"lane-wet-dry")?.visible)
+                view.select(view.rowOf("music"),step)
+                tryVerify(() => !!child(view,"lane-wet-dry")?.visible)
+                compare(child(view,"lane-wet-dry").value,25)
+                const dry = child(view,"lane-dry-before")
+                const after = child(view,"lane-wet-after")
+                tryCompare(dry,"currentIndex",0)
+                compare(after.currentIndex,1)
+                dry.activated(1)
+                tryVerify(() => targets.change?.fields?.pointB === "a")
+                targets.change.done(null,"Refus")
+                tryVerify(() => view.editable)
+                after.activated(0)
+                compare(targets.moveRequest.after,"a")
+                targets.moveRequest.done(null,"Refus")
+                tryVerify(() => view.editable)
                 view.insert(view.rowOf("music"),offers[0],"mix",null,"entry")
                 compare(targets.change.body,{type:"selector",mode:"wetDry",after:"mix",pointB:"entry"})
                 targets.change.done(null,"Refus")

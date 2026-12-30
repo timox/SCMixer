@@ -89,3 +89,47 @@ test('Wet/Dry : un seul prélèvement avant Faust et sidechain, dosage partagé 
   assert.equal(ops().at(-1).bypass, false);
   assert.equal(ops().at(-1).args.wetPct, 25);
 });
+
+test('Wet/Dry : modifier les deux points, remplacer les effets et rouvrir le circuit', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  const content = circuit();
+  const lane = content.lanes[2];
+  const a = insertHostEffect(content, lane, 'faust.lowend', 2);
+  const b = insertHostEffect(content, lane, 'inputCompressor', 2, a.id);
+  const mix = addLaneStep(content, lane, { type: 'selector', mode: 'wetDry', pointB: 'entry', after: b.id }, 24000);
+  editCustomStep(mix, { settings: { wetPct: 37 } });
+  const { id } = h.presets.insert('Points', content);
+  const url = '/api/lanes/' + lane.id;
+  const read = async () => (await h.call('GET', url + '?model=' + id)).body;
+  const change = async (step, body, status = 200, replace = false) => {
+    const revision = (await read()).revision;
+    const result = await h.call(
+      replace ? 'POST' : 'PATCH',
+      url + '/steps/' + step + (replace ? '/replace' : '') + '?model=' + id,
+      { revision, ...body },
+    );
+    assert.equal(result.status, status, JSON.stringify(result.body.error));
+  };
+  await change(mix.id, { pointB: b.id }, 400);
+  await change(mix.id, { pointB: 'unknown' }, 400);
+  await change(a.id, { pointB: 'entry' }, 400);
+  await change(mix.id, { after: a.id });
+  assert.equal((await read()).steps[1].id, mix.id);
+  await change(mix.id, { after: b.id });
+  await change(mix.id, { pointB: a.id });
+  await change(mix.id, { after: a.id }, 400);
+  await change(a.id, { type: 'effect', selection: 'faust.lowendboostextended' }, 200, true);
+  await change(b.id, { type: 'effect', selection: 'faust.lowend' }, 200, true);
+  const [first, second, restored] = (await read()).steps;
+  assert.notEqual(first.id, a.id);
+  assert.notEqual(second.id, b.id);
+  assert.equal(restored.pointB, first.id);
+  assert.equal(restored.wetPct, 37);
+  assert.equal(restored.id, mix.id);
+  const ops = portableGraph(h.presets.get(id).content).lanes.find((l) => l.id === lane.id).ops;
+  assert.deepEqual(
+    ops.map((o) => o.kind),
+    ['faust', 'laneTap', 'faust', 'laneSum'],
+  );
+});
