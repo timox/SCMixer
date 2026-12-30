@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { addLaneStep, editCustomStep } from '../src/session/lane-steps.js';
+import { portableGraph } from '../src/session/portable-graph.js';
 import path from 'node:path';
 import { newCircuit } from '../src/session/circuit-model.js';
 import { insertHostEffect } from '../src/session/host-model.js';
@@ -45,4 +47,33 @@ test('Les réglages Faust changent en place et un nouveau routage demande une re
   assert.equal(changeCode(next, next), '');
   insertHostEffect(content, content.lanes[2], 'inputCompressor', 2);
   assert.throws(() => changeCode(next, auditionPlan(content)), /Relancez/);
+});
+
+test('Wet/Dry : un seul prélèvement avant Faust et sidechain, dosage partagé avec le graphe exporté', () => {
+  const content = circuit();
+  const lane = content.lanes[2];
+  const first = insertHostEffect(content, lane, 'faust.lowend', 2);
+  const last = insertHostEffect(content, lane, 'inputCompressor', 2, first.id);
+  const mix = addLaneStep(content, lane, { type: 'selector', mode: 'wetDry', after: last.id, pointB: 'entry' }, 24000);
+  const ops = () => portableGraph(content).lanes.find((l) => l.id === lane.id).ops;
+  const [tap, a, b, sum] = ops();
+  assert.deepEqual([tap.kind, a.id, b.id, sum.kind], ['laneTap', first.id, last.id, 'laneSum']);
+  assert.equal(tap.left, sum.right);
+  assert.equal(sum.left, sum.bus);
+  assert.deepEqual(sum.args, { leftGain: 1, rightGain: 0 });
+  let previous = auditionPlan(content);
+  for (const pct of [0, 25, 50, 100]) {
+    editCustomStep(mix, { settings: { wetPct: pct } });
+    const { leftGain, rightGain } = ops().at(-1).args;
+    assert.equal(leftGain * -2 + rightGain * 2, 2 - (4 * pct) / 100);
+    assert.equal((leftGain + rightGain) * 4, 4);
+    const next = auditionPlan(content);
+    assert.match(changeCode(previous, next), /~mxAuditionSet.*leftGain.*rightGain/);
+    previous = next;
+  }
+  editCustomStep(mix, { settings: { wetPct: 25 } });
+  editCustomStep(mix, { bypass: true });
+  assert.deepEqual(ops().at(-1).args, { leftGain: 1, rightGain: 0 });
+  editCustomStep(mix, { bypass: false });
+  assert.deepEqual(ops().at(-1).args, { leftGain: 0.25, rightGain: 0.75 });
 });

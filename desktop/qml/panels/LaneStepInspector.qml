@@ -126,6 +126,8 @@ Column {
                 return qsTr("Traitement parallèle : chaque branche reçoit le signal entier. Laissez une branche sans traitement, traitez l’autre franchement, puis dosez leur mélange avec les niveaux ci-dessous. Les retards ne sont pas compensés entre branches : un effet à latence (VST3 à anticipation, écrêteur ×2) peut creuser le son.");
             if (step?.type !== "selector") return "";
             const b = inspector.row.steps.find(s => s.id === step.pointB);
+            if (step.wetPct !== undefined)
+                return qsTr("Dry · %1. Wet · signal reçu ici. Les retards des effets ne sont pas compensés.").arg(b ? qsTr("après %1").arg(inspector.controller.title(inspector.lane,b)) : qsTr("entrée du couloir"))
             return qsTr("A · son à l’entrée du sélecteur. B · %1. Vous écoutez %2.")
                 .arg(b ? qsTr("après %1").arg(inspector.controller.title(inspector.lane,b)) : qsTr("entrée du couloir"))
                 .arg(step.selectedB && !step.bypass ? "B" : "A");
@@ -136,7 +138,7 @@ Column {
         spacing: 4
         visible: !!inspector.step
         ActionButton {
-            visible: inspector.step?.type === "selector" && typeof inspector.step?.selectedB === "boolean"
+            visible: inspector.step?.type === "selector" && inspector.step.wetPct === undefined && typeof inspector.step?.selectedB === "boolean"
             enabled: inspector.controller.editable
             HoverHandler {
                 onHoveredChanged: stepSheets.itemAt(0)?.highlightControl("selectedB", hovered)
@@ -151,7 +153,7 @@ Column {
         }
         Repeater {
             id: stepSheets
-            model: ["copy","pairs"].includes(inspector.step?.mode) ? ["mx_laneTap_{width}", "mx_laneSum_{width}"] : inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? ["mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
+            model: ["copy","pairs"].includes(inspector.step?.mode) ? ["mx_laneTap_{width}", "mx_laneSum_{width}"] : inspector.step?.type === "splitter" ? ["mx_laneSplit_{width}", "mx_lanePhase_{width}"] : inspector.step?.type === "sum" ? ["mx_laneSum_{width}"] : inspector.step?.type === "selector" ? [inspector.step.wetPct !== undefined ? "mx_laneSum_{width}" : "mx_laneSelect_{width}", "mx_laneTap_{width}"] : []
             delegate: DspSheetButton {
                 required property string modelData
                 visible: !!inspector.controller.parameters?.internalSynthDefs?.[modelData]
@@ -247,6 +249,31 @@ Column {
             label: qsTr("Coupures…")
             onClicked: cuts.open()
         }
+    }
+    RowLayout {
+        width: parent.width
+        visible: inspector.step?.wetPct !== undefined
+        Label { text: qsTr("Dry %1 %").arg(100 - wet.value); color: Theme.textSecondary }
+        Styled.Slider {
+            id: wet
+            objectName: "lane-wet-dry"
+            Layout.fillWidth: true
+            Accessible.name: qsTr("Signal traité (%)")
+            enabled: (inspector.controller.editable || pressed) && !inspector.step?.bypass
+            from: 0
+            to: 100
+            stepSize: 1
+            Binding on value {
+                when: !wet.pressed && !inspector.controller.pending
+                value: inspector.step?.wetPct ?? 100
+                restoreMode: Binding.RestoreNone
+            }
+            onMoved: inspector.controller.edit(inspector.row, inspector.step, {settings: {wetPct: value}}, false)
+            HoverHandler {
+                onHoveredChanged: stepSheets.itemAt(0)?.highlightControl("wetPct", hovered)
+            }
+        }
+        Label { text: qsTr("Wet %1 %").arg(wet.value); color: stepSheets.itemAt(0)?.highlightedKeys.includes("wetPct") ? Theme.focusRing : Theme.textPrimary }
     }
     // Répartiteur parallèle : niveau de chaque branche dans la somme, réglé en place sur le sommateur.
     GridLayout {

@@ -878,6 +878,33 @@ Rectangle {
             } finally { root.standalone = true }
         }
 
+        function test_wetDry() {
+            const step = {id:"mix",type:"selector",pointB:"entry",selectedB:false,wetPct:25,bypass:false,canBypass:true}
+            const offers = ["wetDry",undefined].map(mode=>({type:"selector",mode,after:["mix"],pointsAfter:{mix:["entry"]}}))
+            targets.laneData = [{id:"music",kind:"bus",name:"Musique",width:2,steps:[step],revision:1,library:offers}]
+            targets.change = null
+            openMap()
+            const view = laneView()
+            try {
+                tryVerify(() => view.editable && view.lanes.length === 1)
+                view.openLane("music")
+                view.inspectorOpen = true
+                view.select(view.rowOf("music"),step)
+                tryVerify(() => !!child(view,"lane-wet-dry")?.visible)
+                const wet = child(view,"lane-wet-dry")
+                compare(wet.value,25)
+                wet.value = 75
+                wet.moved()
+                tryVerify(() => !!targets.change)
+                compare(targets.change.fields,{settings:{wetPct:75}})
+                targets.change.done(null,"Refus de test")
+                tryCompare(wet,"value",25)
+                view.insert(view.rowOf("music"),offers[0],"mix",null,"entry")
+                compare(targets.change.body,{type:"selector",mode:"wetDry",after:"mix",pointB:"entry"})
+                targets.change.done(null,"Refus")
+            } finally { targets.change=null; root.standalone = true }
+        }
+
         function test_laneToneSwitches() {
             const step = {id:"tone", stage:"laneTone", model:"laneTone", type:"processing", custom:true,
                 bypass:true, canBypass:true, settings:{frequency:1000, replace:false, fade:false, emitting:false}}

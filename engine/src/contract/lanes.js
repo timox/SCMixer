@@ -143,6 +143,7 @@ export function processingLaneStepSchema(variantSnapshot) {
   });
 }
 
+export const wetPct = z.number().min(0).max(100);
 export const sumStep = z.strictObject({ ...base, type: z.literal('sum'), splitterId: id });
 
 export function laneStepSchema(variantSnapshot) {
@@ -163,7 +164,15 @@ export function laneStepSchema(variantSnapshot) {
     }),
     splitterStep,
     sumStep,
-    z.strictObject({ ...base, type: z.literal('selector'), pointB: id, selectedB: z.boolean().default(false) }),
+    z
+      .strictObject({
+        ...base,
+        type: z.literal('selector'),
+        pointB: id,
+        selectedB: z.boolean().default(false),
+        wetPct: wetPct.optional(),
+      })
+      .refine((s) => s.wetPct === undefined || !s.selectedB, 'Wet/Dry ne commute pas les points A/B.'),
   ]);
 }
 

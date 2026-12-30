@@ -171,6 +171,19 @@ function compiler(session, portable = false, laneKind = 'source') {
           ...(step.args && { args: step.args }),
         });
       } else if (step.type === 'selector') {
+        if (step.wetPct !== undefined) {
+          // Le bus courant contient le signal traité. Le prélèvement mémorise le direct avant les effets.
+          const wet = step.bypass ? 1 : step.wetPct / 100;
+          ops.push({
+            kind: 'laneSum',
+            id: step.id,
+            bus,
+            left: bus,
+            right: memories.get(step.id),
+            args: { leftGain: wet, rightGain: 1 - wet },
+          });
+          return;
+        }
         ops.push({
           kind: 'laneSelect',
           id: step.id,

@@ -1761,3 +1761,27 @@ test('les circuits éditables conservent les noms Faust et le routage des varian
     assert.equal(unlinked.body.lane.steps[0].parameterLinks, undefined);
   }
 });
+
+test('Wet/Dry sur un couloir large : réglage en place, refus et rappel', async (t) => {
+  const h = await startHarness();
+  t.after(() => h.close());
+  await h.sourceWithStages({ firstChannel: 1, width: 4 });
+  const lane = (await h.call('GET', '/api/lanes')).body.find((l) => l.kind === 'source');
+  assert.ok(lane.library.some((o) => o.mode === 'wetDry'));
+  const path = '/api/lanes/' + lane.id + '/steps';
+  const after = lane.steps.find((s) => s.stage === 'eq').id;
+  const insert = (pointB) =>
+    h.call('POST', path, { type: 'selector', mode: 'wetDry', after, pointB, revision: lane.revision });
+  assert.equal((await insert(after)).status, 400);
+  const added = await insert('entry');
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  const step = added.body.lane.steps.find((s) => s.wetPct === 100);
+  const patch = (settings) => h.call('PATCH', path + '/' + step.id, { revision: added.body.lane.revision, settings });
+  for (const settings of [{ wetPct: -1 }, { wetPct: 101 }, { selectedB: true }, { wetPct: 50, selectedB: true }])
+    assert.equal((await patch(settings)).status, 400);
+  const changed = await patch({ wetPct: 25 });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  assert.match(h.langs.at(-1).commands().at(-1), /~mxLaneSet.*leftGain: 0.25.*rightGain: 0.75/);
+  await h.engine.restart();
+  assert.equal((await h.call('GET', '/api/lanes/' + lane.id)).body.steps.find((s) => s.id === step.id).wetPct, 25);
+});

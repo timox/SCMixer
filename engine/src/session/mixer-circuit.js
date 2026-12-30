@@ -2,6 +2,7 @@ import { nativeFaustEffect } from '../contract/faust-dsp.js';
 import { STAGE_LABELS } from '../contract/descriptors.js';
 
 export function mixerStepLabel(step, kind) {
+  if (step.wetPct !== undefined) return 'Wet/Dry';
   return (
     (step.type === 'faust' && nativeFaustEffect(step.effect)?.name) ||
     step.variant?.name ||

@@ -327,7 +327,12 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       // Réglages de l'étape copiée (« Dupliquer vers un autre couloir ») ; validés par le schéma de l'étage.
       settings: z.record(z.string(), z.json()).optional(),
     }),
-    z.strictObject({ ...placement, type: z.literal('selector'), pointB: z.string().min(1) }),
+    z.strictObject({
+      ...placement,
+      type: z.literal('selector'),
+      mode: z.literal('wetDry').optional(),
+      pointB: z.string().min(1),
+    }),
     z.strictObject({
       ...placement,
       type: z.literal('vst3'),

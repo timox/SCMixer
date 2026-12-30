@@ -79,7 +79,9 @@ Button {
             result.push([qsTr("Branches"), String(modelData.bands?.length ?? "—")], [qsTr("Mode"), qsTr("Copie, sans coupure")])
         else if (modelData.type === "splitter")
             result.push([qsTr("Bandes"), String(modelData.bands?.length ?? "—")], [qsTr("Coupures"), (modelData.bands || []).slice(0, -1).map(b => Theme.formatValue(b.toHz, "Hz", 1)).join(" · ") || "—"])
-        if (modelData.type === "selector")
+        if (modelData.wetPct !== undefined)
+            result.push([qsTr("Wet"), modelData.wetPct + " %"])
+        else if (modelData.type === "selector")
             result.push([qsTr("Écoute"), modelData.selectedB ? qsTr("Point B") : qsTr("Point A")])
         if (modelData.channels || (plugin && modelData.pluginWidth)) {
             const range = modelData.channels ?? {first: modelData.firstChannel ?? 1, width: modelData.pluginWidth}

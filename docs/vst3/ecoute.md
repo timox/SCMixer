@@ -11,3 +11,11 @@ La barre de navigation reste disponible pendant la conception. Sur une fenêtre 
 SuperCollider lit les WAV, AIFF et FLAC et envoie le résultat au Master de SCMixer. Les réglages du Master et les autres sons de la session restent audibles. Les fichiers de test ne font partie ni du circuit enregistré ni du plugin. Les modules Faust du catalogue sont fournis avec SCMixer. Aucun outil de développement ni fichier de configuration n’est nécessaire pour écouter.
 
 Une fois le son réglé, passez à l’atelier graphique pour dessiner les commandes. La compilation du VST3 intervient uniquement à la fabrication finale dans SCMixer-Builder. Vérifiez alors l’automation, le rappel d’état et le branchement du bus auxiliaire dans votre hôte.
+
+## Doser un effet ou une chaîne avec Wet/Dry
+
+Dans la bibliothèque du couloir, ouvrez **Routage → Wet/Dry**. Placez **Wet** après le dernier effet et **Dry** juste avant le premier, dans le même couloir. Pour doser uniquement une réverbération placée après un égaliseur, choisissez Dry après l’égaliseur et Wet après la réverbération. Si la réverbération possède déjà son propre dosage, réglez-la sur 100 % traité pour éviter de mélanger deux fois le son direct.
+
+Le composant démarre à 100 % Wet, ce qui conserve le son actuel. Pendant l’écoute, déplacez le curseur de l’inspecteur. À 0 % Wet, seul le son direct passe. À 50 %, chaque signal contribue pour moitié en amplitude. Contourner **Wet/Dry** laisse passer la chaîne traitée et conserve le dosage pour le retour.
+
+Le réglage est enregistré dans le circuit et transmis au graphe exporté. Il reste fixe dans le plugin fabriqué. Les effets continuent à fonctionner à 0 % Wet. Les retards entre les deux signaux ne sont pas compensés et peuvent colorer le mélange.
