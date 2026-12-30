@@ -12,6 +12,11 @@ import "LanePresentation.js" as Presentation
 ColumnLayout {
     id: library
     required property var controller
+    function searchKey(value) {
+        return value.toLocaleLowerCase().replace(/[éèêë]/g, "e").replace(/[àâä]/g, "a")
+            .replace(/[îï]/g, "i").replace(/[ôö]/g, "o").replace(/[ùûü]/g, "u")
+            .replace(/ç/g, "c").replace(/[\s/·_‐‑–—-]+/g, "").replace(/deesseur/g, "deesser")
+    }
     readonly property var target: controller.libraryTarget
     readonly property var row: target ? controller.rowOf(target.owner) : controller.currentRow
     readonly property bool targeted: Array.isArray(target?.candidates)
@@ -86,6 +91,32 @@ ColumnLayout {
         text: library.target && !library.row ? qsTr("Couloir indisponible. Annulez la cible.") : qsTr("Aucune insertion disponible")
         color: Theme.textSecondary
         font.pixelSize: Theme.fontSmall
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: library.controller.circuitMode && ["entry", "exit"].includes(library.row?.owner.kind)
+        readonly property var buses: (library.controller.lanes ?? []).filter(l => l.kind === "bus")
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.textSecondary
+            text: parent.buses.length ? qsTr("Pour ajouter un traitement, sélectionnez un transit.")
+                : qsTr("Les ports ne reçoivent pas de traitements. Créez un transit et reliez-le entre l’entrée et la sortie.")
+        }
+        Styled.ComboBox {
+            Layout.fillWidth: true
+            visible: count > 0
+            model: parent.buses
+            textRole: "name"
+            currentIndex: -1
+            displayText: qsTr("Afficher les DSP d’un transit…")
+            onActivated: index => {
+                const id = model[index].id
+                library.controller.libraryTarget = null
+                library.controller.openLane(id)
+                currentIndex = -1
+            }
+        }
     }
     Styled.TextField {
         id: filter
@@ -228,12 +259,12 @@ ColumnLayout {
         spacing: 4
         ScrollBar.vertical: ScrollBar {}
         model: {
-            const query = filter.text.trim().toLocaleLowerCase()
+            const query = library.searchKey(filter.text)
             const groups = new Map()
             for (const e of library.offers) {
                 const section = library.sectionOf(e)
                 const subgroup = e.type === "vst3" ? library.assignments[e.pluginId]?.subgroup || "" : ""
-                if (![e.label || e.type, section, subgroup, e.category || ""].some(s => s.toLocaleLowerCase().includes(query))) continue
+                if (![e.label || e.type, section, subgroup, e.category || ""].some(s => library.searchKey(s).includes(query))) continue
                 if (!groups.has(section)) groups.set(section, [])
                 groups.get(section).push(Object.assign({}, e, {section, subgroup}))
             }

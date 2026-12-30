@@ -320,8 +320,9 @@ ColumnLayout {
     readonly property var placements: readJson(mapSettings.placements)
     readonly property var sessionFrames: readJson(mapSettings.sessionFrames)
     readonly property var listedLanes: lanes.filter(l => l.kind !== "band")
+    readonly property var defaultLane: circuitMode ? listedLanes.find(l => l.kind === "bus") ?? listedLanes[0] : listedLanes[0]
     readonly property string currentLane: lanes.some(l => l.id === mapSettings.currentLane && l.kind !== "band")
-        ? mapSettings.currentLane : (listedLanes[0]?.id ?? "")
+        ? mapSettings.currentLane : (defaultLane?.id ?? "")
     readonly property var laneMapCanvas: mapLoader.item
     property var menuHost: laneMapCanvas?.menus ?? null
     function mapOptions(laneId) {
@@ -341,7 +342,7 @@ ColumnLayout {
     function padChoices(row) {
         const list = [];
         for (const step of row?.owner.steps || []) {
-            if (!step.custom || step.type !== "processing" || step.stage === "bandCompressor") continue;
+            if (!step.custom || !["processing", "faust"].includes(step.type) || step.stage === "bandCompressor") continue;
             const descriptor = stepDescriptor(row.lane, step), settings = step.type === "faust" ? step.values : step.settings || {};
             const fields = (step.variant?.controls || []).map(c => Object.assign({}, c, {key: c.name, label: c.name, type: "number", variable: true,
                     unit: descriptor?.implementation?.parameters?.find(p => p.name === c.name)?.unit || c.unit || ""}))
@@ -700,11 +701,11 @@ ColumnLayout {
             {type:"stereoMeter", label:qsTr("Vumètre stéréo · deux canaux"),
              reason: row.owner.width >= 2 ? "" : qsTr("Deux canaux nécessaires · utilisez le vumètre par canal")},
             {type:"meter", label:qsTr("Vumètre · RMS et crête par canal")},
-            {type:"pad", label:qsTr("Surface X/Y · deux réglages d’un geste")},
+            {type:"pad", label:qsTr("Pad X/Y · deux réglages d’un geste")},
             {type:"spectrum", label:qsTr("Spectre et mesures · crête, RMS, LUFS…")},
             {type:"spectrogram", label:qsTr("Spectrogramme · évolution du spectre")}
         ].map(t => Object.assign(t, {tool:true, after}));
-        if (circuitMode) return tools.filter(t => t.type === "note");
+        if (circuitMode) return tools.filter(t => t.type === "note" || (t.type === "pad" && ["bus","band"].includes(row.owner.kind)));
         for (const tool of tools) {
             if (!["stereoMeter","meter","spectrum","spectrogram"].includes(tool.type)) continue
             tool.after = after.filter(id => !spectrumPoints[row.owner.id + "@" + (id ?? "entry")])
