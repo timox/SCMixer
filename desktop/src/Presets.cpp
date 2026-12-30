@@ -435,14 +435,22 @@ void Presets::startAudition(const QString &id, const QString &host, const QStrin
         return;
     if (channels < 0 || channels > 2 || (channels == 0 && !QDir::isAbsolutePath(host)))
         return finishAudition(tr("Sélectionnez un fichier ou une entrée audio."));
-    QFile tools(qEnvironmentVariable("SCMIXER_VST_AUDITION"));
-    if (tools.fileName().isEmpty() || !tools.open(QIODevice::ReadOnly))
-        return finishAudition(
-            tr("Configurez SCMIXER_VST_AUDITION avec le fichier des outils Faust locaux. Voir docs/vst3/ecoute.md."));
-    const auto config = QJsonDocument::fromJson(tools.readAll()).object();
+    const auto settings = auditionSettings();
+    if (settings.contains("error"))
+        return finishAudition(settings["error"].toString());
+    const auto config = QJsonObject::fromVariantMap(settings["tools"].toMap());
     const auto python = config["python"].toString(), root = config["scmixer"].toString();
-    if (!QDir::isAbsolutePath(root) || !QDir::isAbsolutePath(python))
-        return finishAudition(tr("Le fichier des outils doit indiquer les chemins absolus python et scmixer."));
+    m_directory = std::make_unique<QTemporaryDir>();
+    if (!m_directory->isValid())
+        return finishAudition(m_directory->errorString());
+    QFile tools(m_directory->filePath("vst-audition.json"));
+    const auto data = QJsonDocument(config).toJson();
+    if (!tools.open(QIODevice::WriteOnly) || tools.write(data) != data.size() || !tools.flush()) {
+        const auto error = tools.errorString();
+        tools.close();
+        return finishAudition(tr("Écriture de la configuration impossible · %1").arg(error));
+    }
+    tools.close();
     m_auditionId = id;
     m_files = {channels == 1 ? QStringLiteral("--live-mono") : channels == 2 ? QStringLiteral("--live-stereo") : host};
     QStringList args{QDir(root).filePath("experiments/qt-faust/portable/audition.py"),
@@ -461,9 +469,6 @@ void Presets::startAudition(const QString &id, const QString &host, const QStrin
             auto model = result.body.toMap();
             if (model["id"] != m_auditionId || !model["circuit"].toBool() || model["deliveryTarget"] != "vst3")
                 return finishAudition(tr("Réponse incompatible avec le circuit VST3 demandé."));
-            m_directory = std::make_unique<QTemporaryDir>();
-            if (!m_directory->isValid())
-                return finishAudition(m_directory->errorString());
             m_process.setWorkingDirectory(m_directory->path());
             m_compiling = true;
             m_deadline.start(600000);

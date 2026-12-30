@@ -575,6 +575,7 @@ FenetrePanneaux {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             circuitOpen: !!traitements.circuitId
+            onAuditionSettingsRequested: traitements.openAuditionSettings()
             onCircuitPageRequested: index => win.ouvrir(index === 0 ? processingPane : presetsPane)
         }
     }

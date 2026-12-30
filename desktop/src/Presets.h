@@ -17,6 +17,8 @@ class Presets : public QObject
     Q_PROPERTY(QVariantMap portable READ portable NOTIFY portableChanged)
     Q_PROPERTY(QVariantMap audition READ audition NOTIFY auditionChanged)
 public:
+    Q_INVOKABLE QVariantMap auditionSettings() const;
+    Q_INVOKABLE QString saveAuditionSettings(const QVariantMap &paths);
     QVariantMap audition() const { return m_audition; }
     Q_INVOKABLE QString auditionPath(const QUrl &file) const { return m_client->localPath(file); }
     Q_INVOKABLE void startAudition(const QString &id, const QString &host, const QString &key, int channels);
@@ -48,6 +50,7 @@ public:
 
 signals:
     void auditionChanged();
+    void auditionSettingsChanged();
     void portableChanged();
     void previewRequested(const QString &name, const QByteArray &profile, const QString &revision, const QString &id);
     void probesLoaded(const QVariantList &probes);
