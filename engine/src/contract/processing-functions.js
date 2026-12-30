@@ -830,9 +830,10 @@ export const INTERNAL_SYNTH_DEFS = {
     fn(
       'ReplaceOut.ar',
       signal('bus', 'Bus de commande mono réservé au circuit.'),
-      signal(
+      derived(
         'channelsArray',
-        'Maximum des valeurs absolues gauche et droite, multiplié par le commutateur Envoyer le sidechain.',
+        ['active'],
+        'En écoute, Envoyer le sidechain règle connected en direct. Le maximum des valeurs absolues gauche et droite est multiplié par 1 (Actif) ou 0 (Contourné). Dans le VST3, la coupure agit avant les détecteurs sur les deux canaux auxiliaires.',
       ),
     ),
   ],

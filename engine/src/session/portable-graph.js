@@ -526,6 +526,7 @@ export function portableGraph(session) {
         bus: 0,
         family: 'sidechain',
         familyName: 'Sidechain',
+        sheet: { scope: 'synthdef', stage: 'mx_audition_key' },
         inserted: true,
         bypass: false,
         controls: [],

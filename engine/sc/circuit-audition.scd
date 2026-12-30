@@ -53,9 +53,11 @@
       aux = allocate.(2);
       side = file.(key);
       factories = factories.add([\mx_audition_key, {
+        // dsp:begin mx_audition_key
         SynthDef(\mx_audition_key, { |in, out, connected=1|
           ReplaceOut.ar(out, ~mxLinkedControl.(In.ar(in,2), 2) * connected)
         })
+        // dsp:end mx_audition_key
       }]);
     };
     ~mxLoadDefs.(factories);

@@ -871,6 +871,19 @@ CATALOG.internalSynthDefs.mx_beatClick.fields = [
   describe(BeatCue.shape.accent, ['Accent', 'dB', 'Ajout au premier temps, sans dépasser 0 dB.'], 0, 'accent'),
   describe(BeatCue.shape.meter, ['Mesure', undefined, 'Nombre de temps entre accents.'], 4, 'meter'),
 ];
+CATALOG.internalSynthDefs.mx_audition_key.label = 'Sidechain';
+CATALOG.internalSynthDefs.mx_audition_key.fields = [
+  describe(
+    z.boolean(),
+    [
+      'Actif',
+      undefined,
+      'Transmet les deux canaux auxiliaires aux détecteurs du VST3. En position Contourné, ils reçoivent du silence. Le traitement de l’entrée principale continue. Le séquenceur règle le niveau d’envoi.',
+    ],
+    true,
+    'active',
+  ),
+];
 CATALOG.internalSynthDefs['mx_laneSum_{width}'].fields = [
   {
     ...describe(

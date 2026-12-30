@@ -112,6 +112,7 @@ test('nouveau VST3 : deux ports stéréo, dix transits, variantes et copie/somme
   });
   const [key] = graph.lanes.find((l) => l.id === entry.id).ops;
   assert.equal(key.kind, 'sidechain');
+  assert.deepEqual(key.sheet, { scope: 'synthdef', stage: 'mx_audition_key' });
   assert.equal(key.bypass, false);
   assert.deepEqual(
     graphCatalog(graph)
