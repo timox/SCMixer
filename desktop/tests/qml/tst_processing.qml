@@ -236,7 +236,7 @@ Rectangle {
             tryVerify(function () { return tab.workspace.chain.length > 0; });
         }
 
-        function cleanup() { tab.showSession(); tab.workspace.page = "input"; }
+        function cleanup() { if (tab.circuitId) tab.closeMap(); tab.showSession(); tab.workspace.page = "input"; }
 
 
 
@@ -252,6 +252,7 @@ Rectangle {
                 tryVerify(() => laneView()?.loaded === true)
                 const first = laneView()
                 compare(first.modelId,"preset-7")
+                compare(first.currentLane,"transit")
                 compare(targets.lastModel,"preset-7")
                 const libraryOffer = {type:"effect",stage:"lp",label:"Passe-bas",selection:"gfx.lpf",after:[null]}
                 targets.laneData[1].library = [libraryOffer]
@@ -277,15 +278,20 @@ Rectangle {
                 targets.laneData[1].revision = 2
                 fakeApi.eventReceived("lanes.changed",{laneId:"transit",revision:2,modelId:"preset-7"})
                 tryCompare(targets,"singleReads",before+1)
+                verify(first.toolOffers(first.rowOf("transit")).some(o => o.type === "pad"))
+                tab.closeMap()
+                tryVerify(() => !laneView())
                 tab.openCircuit("preset-8","vst3","Copie")
                 tryVerify(() => laneView()?.loaded === true)
                 compare(laneView().modelId,"preset-8")
                 compare(targets.lastModel,"preset-8")
+                tab.closeMap()
                 tab.showSession()
                 tryVerify(() => laneView()?.loaded === true)
                 compare(laneView().modelId,"")
                 compare(targets.lastModel,"")
             } finally {
+                tab.closeMap()
                 tab.showSession()
             }
         }

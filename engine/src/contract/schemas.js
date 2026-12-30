@@ -493,11 +493,17 @@ export const HostEffectSelection = z.union([
     ),
 ]);
 export const PresetCreate = z.union([
-  z.strictObject({ name: name(), template: z.literal('vst3Circuit') }),
-  z.strictObject({ name: name(), template: z.literal('circuitCopy'), presetId: z.string().min(1) }),
+  z.strictObject({ name: name(), template: z.literal('vst3Circuit'), draft: z.literal(true).optional() }),
+  z.strictObject({
+    name: name(),
+    template: z.literal('circuitCopy'),
+    draft: z.literal(true).optional(),
+    presetId: z.string().min(1),
+  }),
   z.strictObject({
     name: name(),
     template: z.literal('standaloneCircuit'),
+    draft: z.literal(true).optional(),
     sourceId: z.string().min(1),
     outputPorts: z
       .array(

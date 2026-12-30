@@ -2,7 +2,10 @@
 
 Un insert applique un effet à des canaux choisis dans le couloir. Les autres canaux poursuivent leur trajet. Chaque instance a ses propres réglages.
 
+- [Bibliothèque de la carte et vérification des 84 traitements](audit-bibliotheque.md)
+- [Écouter le circuit avec deux lecteurs de fichiers](ecoute.md)
 - [Trouver un effet et modifier ses paramètres](interface.md)
+- [Piloter le réglage d’un autre traitement dans un circuit VST3](liaisons.md)
 - [Repérer une bande et y placer une mesure](../guide-couloirs.md)
 - [Contrat HTTP du catalogue et des inserts](../../engine/openapi.yaml)
 - [Qualification de VSTPlugin sous Windows](qualification-hote.md)

@@ -1665,6 +1665,37 @@ paths:
       responses:
         '204': { description: Supprimé }
         '404': { $ref: '#/components/responses/Error' }
+  /api/presets/{id}/session:
+    parameters: [ { $ref: '#/components/parameters/PresetId' } ]
+    post:
+      tags: [Presets]
+      summary: Rouvrir une session de circuit, enregistrer la carte ou la fermer
+      description: open crée une carte de travail en mémoire avec un identifiant distinct. Les autres actions utilisent cet identifiant. discard abandonne uniquement les modifications depuis la dernière sauvegarde.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { enum: [open, save, saveClose, discard] }
+      responses:
+        '201': { description: Carte ouverte, content: { application/json: { schema: { $ref: '#/components/schemas/PresetSummary' } } } }
+        '200':
+          description: Décision appliquée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+                  savedId: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/presets/{id}/portable:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
@@ -2995,6 +3026,23 @@ components:
       properties:
         first: { type: integer, minimum: 1, maximum: 256 }
         width: { enum: [1, 2] }
+    ParameterLinks:
+      type: array
+      minItems: 1
+      description: >-
+        Circuit VST3 uniquement. Une liaison par réglage numérique cible.
+        La valeur exposée du réglage source, ramenée linéairement entre 0 et 1,
+        multiplie la profondeur signée en unité de la cible. La somme avec la
+        valeur de base de la cible reste dans son domaine publié.
+      items:
+        type: object
+        additionalProperties: false
+        required: [sourceStep, sourceControl, targetControl, depth]
+        properties:
+          sourceStep: { type: string, minLength: 1, description: Identifiant stable d'une autre étape du circuit. }
+          sourceControl: { type: string, minLength: 1 }
+          targetControl: { type: string, minLength: 1 }
+          depth: { type: number, format: float }
     LaneStepEdit:
       type: object
       additionalProperties: false
@@ -3022,6 +3070,11 @@ components:
           minProperties: 1
           description: Valeurs des variables de variante ou noms exacts des contrôles du catalogue Faust, validées selon leur domaine déclaré.
           additionalProperties: { type: number }
+        parameterLinks:
+          description: Remplace les liaisons de cette étape. Envoyer null pour toutes les retirer.
+          oneOf:
+            - { $ref: '#/components/schemas/ParameterLinks' }
+            - { type: 'null' }
         modulation:
           oneOf:
             - { $ref: '#/components/schemas/PresetCreate/properties/effects/items/oneOf/1/properties/modulation' }
@@ -3038,6 +3091,7 @@ components:
         - { required: [settings] }
         - { required: [values] }
         - { required: [modulation] }
+        - { required: [parameterLinks] }
     LaneMeterHint:
       type: object
       readOnly: true
@@ -3175,6 +3229,24 @@ components:
         id: { type: string, minLength: 1 }
         bypass: { type: boolean }
         custom: { const: true }
+        parameterLinks: { $ref: '#/components/schemas/ParameterLinks' }
+        hostParameters:
+          type: object
+          readOnly: true
+          required: [name, controls]
+          properties:
+            name: { type: string }
+            controls:
+              type: array
+              items:
+                type: object
+                required: [control, label, min, max]
+                properties:
+                  control: { type: string }
+                  label: { type: string }
+                  min: { type: number }
+                  max: { type: number }
+                  unit: { type: string }
         canBypass: { type: boolean }
         canRemove: { type: boolean }
         canEditCuts: { type: boolean }
@@ -3397,6 +3469,11 @@ components:
     PresetCreate:
       type: object
       allOf:
+        - if: { required: [draft] }
+          then: { required: [template], properties: { template: { enum: [vst3Circuit, standaloneCircuit, circuitCopy] } } }
+        - if: { required: [template], properties: { template: { const: circuitCopy } } }
+          then: { required: [presetId] }
+          else: { not: { required: [presetId] } }
         - if: { required: [probes] }
           then: { required: [template], properties: { template: { const: session } } }
         - if: { required: [template], properties: { template: { enum: [vst3, standaloneEffects] } } }
@@ -3412,10 +3489,12 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
+        draft: { const: true, description: Crée une carte de travail en mémoire jusqu’à la sauvegarde explicite. }
+        presetId: { type: string, minLength: 1 }
         probes: { $ref: '#/components/schemas/ModelProbes' }
         template:
           type: string
-          enum: [session, fourStereo, pairStrips, vst3, standaloneEffects, vst3Circuit, standaloneCircuit]
+          enum: [session, fourStereo, pairStrips, vst3, standaloneEffects, vst3Circuit, standaloneCircuit, circuitCopy]
           description: "Sans ce champ, preset classique sans destinations physiques. session mémorise aussi les sorties physiques. fourStereo prépare quatre platines stéréo sur 1–8 avec les sorties actuelles, sans appliquer le modèle. pairStrips remplace la source sélectionnée dans une copie de session par une tranche DJ par paire, avec Master et Cue. standaloneEffects crée une chaîne avec ports audio et tempo interne, sans session SuperCollider."
         sourceId: { type: string, minLength: 1, description: "Source pour pairStrips ou pour le nouveau circuit standalone." }
         outputPorts:

@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { ParameterLinks } from '../../session/circuit-model.js';
+import { circuitParameters } from '../../session/portable-graph.js';
 import { interpolationModes } from '../../runtime/render-interpolation.js';
 import { documentVariant } from '../../sc/variant-documentation.js';
 import { effectCategory, laneEffects, laneEffect, scDspSheets } from '../../contract/sc-dsp.js';
@@ -160,7 +162,9 @@ function presentLane(lane, session, engine, variants) {
   lane.library = !circuit && engine.vstAvailable() ? offers : offers.filter((e) => e.type !== 'vst3');
   const owner = band ? lane.id : (lane.sourceId ?? lane.outputId ?? lane.id);
   const inserts = lane.steps.some((s) => s.type === 'vst3') ? engine.vstInserts(owner) : [];
+  const parameters = host && circuitParameters(session, lane);
   for (const step of lane.steps) {
+    if (parameters && parameters.has(step.id)) step.hostParameters = parameters.get(step.id);
     if (
       !circuit &&
       !step.variantId &&
@@ -796,6 +800,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
           z.strictObject({ ...version, channels: LaneChannels.nullable() }),
           z.strictObject({ ...version, firstChannel: z.number().int().min(1).max(MAX_CHANNELS) }),
           z.strictObject({ ...version, values }),
+          z.strictObject({ ...version, parameterLinks: ParameterLinks.nullable() }),
           z.strictObject({ ...version, modulation: NativeFaustModulations.nullable() }),
           z.strictObject({ ...version, profile: z.string().min(1).nullable() }),
           z.strictObject({
@@ -841,6 +846,16 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
           if (edit.profile === null) delete step.profile;
           else step.profile = edit.profile;
           step.values = values;
+        });
+      }
+      if ('parameterLinks' in edit) {
+        if (!modelId(req) || !['processing', 'faust'].includes(selected.type))
+          throw new ApiError('VALIDATION', 400, 'Choisissez un traitement du circuit VST3.');
+        return change(req, res, revision ?? initial.revision, (lane, next) => {
+          if (next.deliveryTarget !== 'vst3') throw new ApiError('VALIDATION', 400, 'Choisissez un circuit VST3.');
+          const { step } = locateStep(lane, selected.id);
+          if (edit.parameterLinks) step.parameterLinks = edit.parameterLinks;
+          else delete step.parameterLinks;
         });
       }
       if ('modulation' in edit) {

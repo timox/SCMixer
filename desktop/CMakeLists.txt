@@ -229,6 +229,7 @@ qt_add_qml_module(scmixer
         qml/panels/LaneSimpleControls.qml
         qml/panels/LaneSpectrum.qml
         qml/panels/LaneStepInspector.qml
+        qml/panels/ParameterLinks.qml
         qml/panels/LaneLibrary.qml
         qml/panels/LaneChannelField.qml
         qml/panels/LaneChannelChoice.qml
@@ -263,7 +264,10 @@ qt_add_qml_module(scmixer
         qml/panels/SourceDialog.qml
         qml/tabs/ConsoleTab.qml
         qml/tabs/ProcessingTab.qml
+        qml/tabs/VstAudition.qml
         qml/controls/ConfirmButton.qml
+        qml/tabs/CircuitDialog.qml
+        qml/tabs/CircuitSession.qml
         qml/tabs/PresetsTab.qml
         qml/tabs/EngineTab.qml
         qml/panels/BenchPanel.qml

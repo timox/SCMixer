@@ -1578,3 +1578,16 @@ Sur Linux x86-64, GCC 14.2, FAUST 2.79.3, 48 kHz, blocs de 64, les six inserts c
 Branche `codex/vst3-bibliotheque-xy` sur f9d12cb. [Relevé de la bibliothèque](../vst3/audit-bibliotheque.md).
 Le catalogue du moteur reste l’autorité pour les DSP insérables. LaneView sélectionne un transit par défaut et expose les commandes X/Y locales.
 Le test API vérifie chaque insertion et le graphe. Le banc Qt isolé couvre la recherche et les axes Faust. La qualification sonore individuelle reste ouverte.
+
+## Circuits, sessions et écoute VST3
+
+Branche `codex/circuits-session-ecoute` après la PR #374. Voir [le parcours](circuits-ecoute.md), [l’écoute](../vst3/ecoute.md) et [les liaisons](../vst3/liaisons.md).
+PresetStore détient la copie de travail et vérifie la version avant écriture atomique. La carte porte les traitements et leurs liaisons. Le graphe portable les applique par GraphValues. Le lecteur de test temporaire reçoit les entrées indépendamment de la session.
+
+Références audio utilisées avec la base SCMixer f9d12cb : engine/src/contract/file-player.js (filePlayerDefinition et filePreparationDefinition), portable/Graph.h (Executor::process) et Faust 2.95.5 architecture/faust/dsp/dsp.h (dsp::compute, buffers séparés). Les deux lecteurs locaux réutilisent ces définitions. Le flux duplex fournit des blocs bornés au même exécuteur. Le banc test_audition.py vérifie 12 800 trames, la clé externe et la parité fichier/entrée. L’exécution PortAudio avec ALSA virtuel ne qualifie pas le matériel Windows. Les outils de compilation de développement sont nécessaires.
+
+### Suivi des PR #374 et #375
+
+La [PR #374](https://github.com/timox/SCMixer/pull/374) porte la bibliothèque. La [PR #375](https://github.com/timox/SCMixer/pull/375) ajoute le parcours et corrige les cas de perte du brouillon, de sauvegarde concurrente, de décrochage PortAudio et de délai de compilation. Le test du superviseur Linux vérifie la disparition du compilateur et de son enfant. Le test d’écoute injecte les deux avertissements PortAudio et un refus du graphe.
+
+Le banc de lecture de la #375 a échoué sur un départ Link expiré. Dans Ableton/link fd3cc125, Link.ipp (commitAudioSessionState) date le changement à la microseconde réelle et link/Controller.hpp (selectPreferredStartStopState) exige une date strictement croissante. Les commandes simulées consécutives du banc sont désormais séparées d’un tic de cette horloge. Le contrôle des allocations est local au fil de rendu, car les autres fils de Link peuvent allouer en parallèle. Le lecteur de production reste inchangé. Le banc natif a réussi vingt répétitions Linux après correction.
