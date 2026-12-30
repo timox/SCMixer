@@ -1,16 +1,16 @@
 import QtQuick
 import SCMixer.Theme
 
-// Message d'erreur de l'API, fermé au clic ou après quelques secondes.
+// Message d'erreur de l'API, persistant sauf délai explicite.
 Rectangle {
     id: banner
     property string text: ""
-    property int timeoutMs: 5000
+    property int timeoutMs: 0
     property bool expired: false
     signal dismissed()
 
     visible: text !== "" && !expired
-    implicitHeight: visible ? message.implicitHeight + 10 : 0
+    implicitHeight: visible ? Math.max(message.implicitHeight, close.implicitHeight) + 10 : 0
     radius: Theme.radiusSmall
     color: Theme.dangerBg
     border.color: Theme.mute
@@ -23,7 +23,7 @@ Rectangle {
 
     onTextChanged: {
         expired = false;
-        if (text === "")
+        if (text === "" || timeoutMs <= 0)
             timeout.stop();
         else
             timeout.restart();
@@ -46,15 +46,15 @@ Rectangle {
         color: Theme.textPrimary
         font.pixelSize: Theme.fontSmall
     }
-    Text {
+    ActionButton {
         id: close
         objectName: "close-error"
         anchors.right: parent.right
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         text: qsTr("Fermer")
-        color: Theme.textSecondary
-        font.pixelSize: Theme.fontSmall
-        MouseArea { anchors.fill: parent; onClicked: banner.dismiss() }
+        variant: "ghost"
+        Accessible.name: qsTr("Fermer le message d’erreur")
+        onClicked: banner.dismiss()
     }
 }

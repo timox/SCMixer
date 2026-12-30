@@ -8,7 +8,7 @@ import SCMixer.Theme
 
 // Onglet Console : une tranche par source (largeur partagée de sourceStripWidth à sourceStripMaxWidth,
 // défilement horizontal au-delà), puis les tranches Master et Cue, et la boîte de source. « Ajouter une source »
-// est l'action principale de la barre ; le bouton de l'en-tête ne sert qu'où la barre ne la propose pas. Le bouton « Couloirs » cadre la tranche sur la carte. Si la source affichée dans
+// est l'action principale de la barre ; le bouton de l'en-tête ne sert qu'où la barre ne la propose pas. Le nom de la source cadre la tranche sur la carte. Si la source affichée dans
 // la boîte disparaît (preset, autre fenêtre), la boîte se ferme et un message l'indique.
 Item {
     id: tab
@@ -27,6 +27,45 @@ Item {
     readonly property var sources: store ? store.sources : null
     property alias dialog: sourceDialog
     property alias list: stripList
+
+    // Après la lecture initiale, seul le couloir signalé par le moteur est relu.
+    property var monitors: []
+    property int monitorEpoch: 0
+    property var monitorReads: ({})
+    readonly property bool monitoring: visible && !!client?.connected && store?.engine?.status === "running"
+        && !!processingResources?.readLanes && !!processingResources?.readLane
+    onMonitoringChanged: {
+        const epoch = ++monitorEpoch
+        monitors = []
+        monitorReads = ({})
+        if (!monitoring) return
+        processingResources.readLanes(tab, (lanes, error) => {
+            if (epoch !== monitorEpoch) return
+            if (error) { notice = error; return }
+            monitors = monitors.concat(lanes.filter(l => l.kind === "source" && !monitorReads[l.id]))
+        })
+    }
+    function refreshMonitor(id, revision) {
+        if (!id || monitors.some(l => l.id === id && l.revision >= revision)) return
+        const epoch = monitorEpoch
+        const read = (monitorReads[id] || 0) + 1
+        monitorReads[id] = read
+        processingResources.readLane(id, tab, (lane, error, code) => {
+            if (epoch !== monitorEpoch || monitorReads[id] !== read) return
+            if (error && code !== "NOT_FOUND") { notice = error; return }
+            const next = monitors.filter(l => l.id !== id)
+            if (!error && lane?.kind === "source") next.push(lane)
+            if (next.length !== monitors.length || lane?.kind === "source") monitors = next
+        })
+    }
+    Connections {
+        target: tab.client
+        ignoreUnknownSignals: true
+        function onEventReceived(type, data) {
+            if (tab.monitoring && type === "lanes.changed" && !data?.modelId)
+                tab.refreshMonitor(data?.laneId, data?.revision)
+        }
+    }
 
     function sourceAt(id) {
         var row = sources ? sources.indexOf(id) : -1;
@@ -63,6 +102,12 @@ Item {
                 color: Theme.warn
                 font.pixelSize: Theme.fontSmall
                 elide: Text.ElideRight
+            }
+            ActionButton {
+                id: narrow
+                objectName: "narrow-strips"
+                text: qsTr("Tranches étroites")
+                checkable: true
             }
             ActionButton {
                 objectName: "button-add"
@@ -127,6 +172,22 @@ Item {
                                 highest = Math.max(highest, item.implicitHeight);
                         return highest;
                     }
+                    WheelHandler {
+                        target: null
+                        acceptedModifiers: Qt.NoModifier
+                        enabled: stripList.contentWidth > stripList.width
+                        onWheel: event => {
+                            const delta = event.pixelDelta.y || event.angleDelta.y / 120 * 60
+                            if (!delta || event.modifiers !== Qt.NoModifier) {
+                                event.accepted = false
+                                return
+                            }
+                            stripList.cancelFlick()
+                            stripList.contentX = Math.max(stripList.originX, Math.min(
+                                stripList.originX + stripList.contentWidth - stripList.width, stripList.contentX - delta))
+                            event.accepted = true
+                        }
+                    }
                     orientation: ListView.Horizontal
                     flickableDirection: Flickable.HorizontalFlick
                     spacing: Theme.space3
@@ -146,13 +207,20 @@ Item {
                         // Rôles lus par model.* : le rôle « width » (canaux) ne doit pas masquer la largeur de l'élément.
                         required property var model
                         // Les tranches se partagent la largeur, bornée (audit V-01).
-                        width: Math.max(Theme.sourceStripWidth, Math.min(Theme.sourceStripMaxWidth,
+                        width: narrow.checked ? 126 : Math.max(Theme.sourceStripWidth, Math.min(Theme.sourceStripMaxWidth,
                                (stripList.width - stripList.spacing * (stripList.count - 1)) / Math.max(1, stripList.count)))
                         height: Math.max(minimumContentHeight, viewport.height - viewport.bottomGutter - 12)
                         client: tab.client
                         parameters: tab.store ? tab.store.parameters : ({})
                         resource: tab.processingResources?.source(model.sourceId) || null
                         sourceId: model.sourceId
+                        monitor: tab.monitors.find(l => l.sourceId === sourceId) ?? null
+                        onSoloRequested: on => {
+                            if (!monitor?.canSolo) return
+                            tab.processingResources.monitorLane(monitor.id, {solo: on}, monitor.revision, tab, (data, error) => {
+                                if (error) tab.notice = error
+                            })
+                        }
                         name: model.name
                         inputs: model.inputs
                         file: model.file ?? null

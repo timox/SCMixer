@@ -55,7 +55,7 @@ Item {
         if (node?.step) return view.title(view.lanes.find(l=>l.id === node.owner) ?? lane, node.step)
         if (node?.kind === "physical") return qsTr("Sorties physiques")
         if (node?.kind === "disconnected") return qsTr("Non raccordé")
-        return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : node?.kind === "pad" ? qsTr("Surface X/Y") : lane?.name || id)
+        return node?.name || (node?.kind === "spectrum" ? qsTr("Mesures") : node?.kind === "pad" ? qsTr("Pad X/Y") : lane?.name || id)
     }
     objectName: "lane-map-lane-" + laneId
     visible: !!map
@@ -85,8 +85,9 @@ Item {
     }
     // Dépôt depuis la bibliothèque (glisser une tuile sur un lien) : le point d'insertion le plus proche
     // du pointeur, s'il accepte ce traitement. point : coordonnées de la surface.
+    readonly property bool acceptsSteps: lane?.kind !== "entry" && lane?.kind !== "exit"
     function offerAt(offer, point) {
-        if (!map) return null
+        if (!map || !acceptsSteps) return null
         for (const link of LaneMap.insertionLinks(map, links)) {
             const mx = x + pad + link.mid.x, my = y + chrome + link.mid.y
             if (Math.abs(point.x - mx) > Theme.controlHeight || Math.abs(point.y - my) > Theme.controlHeight) continue
@@ -208,15 +209,6 @@ Item {
             }
             LaneMonitor { view: laneItem.view; lane: laneItem.lane; frame: true }
             ActionButton {
-                objectName: "lane-frame-remove-" + laneItem.laneId
-                visible: laneItem.lane?.kind === "source" || laneItem.lane?.kind === "bus"
-                enabled: laneItem.view.canDeleteLane(laneItem.lane)
-                variant: "ghost"
-                text: qsTr("Supprimer…")
-                Accessible.name: qsTr("Supprimer le couloir %1").arg(laneItem.lane?.name ?? "")
-                onClicked: laneItem.view.confirmRemoval(laneItem.lane)
-            }
-            ActionButton {
                 objectName: "lane-frame-open-" + laneItem.laneId
                 variant: "subtle"
                 text: qsTr("Cadrer ↗")
@@ -231,9 +223,27 @@ Item {
         objectName: "lane-resize-" + laneItem.laneId
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: Theme.space1
-        width: Theme.controlHeight
-        height: Theme.controlHeight
+        width: laneItem.pad
+        height: laneItem.pad
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Redimensionner %1 avec les flèches, Entrée pour rétablir la taille").arg(laneItem.lane?.name ?? "")
+        function resetSize() { laneItem.view.resetFrameSize(laneItem.laneId) }
+        function grow(dx, dy) {
+            laneItem.view.resizeFrame(laneItem.laneId, {
+                w: Math.max(laneItem.naturalWidth, laneItem.width + dx),
+                h: Math.max(laneItem.naturalHeight, laneItem.height + dy)
+            })
+        }
+        border.color: activeFocus ? Theme.focusRing : "transparent"
+        Accessible.onPressAction: resetSize()
+        Keys.onReturnPressed: resetSize()
+        Keys.onSpacePressed: resetSize()
+        Keys.onRightPressed: grow(16, 0)
+        Keys.onLeftPressed: grow(-16, 0)
+        Keys.onUpPressed: grow(0, -16)
+        Keys.onDownPressed: grow(0, 16)
+        TapHandler { onDoubleTapped: grip.resetSize() }
         z: 5
         color: "transparent"
         Text {
@@ -398,7 +408,7 @@ Item {
         // pastille ambre « n » quand le lien traverse des étapes cachées ; « + » au survol. Clic ou clic droit :
         // menu « Insérer ici ».
         Repeater {
-            model: laneItem.map ? LaneMap.insertionLinks(laneItem.map, laneItem.links) : []
+            model: laneItem.acceptsSteps && laneItem.map ? LaneMap.insertionLinks(laneItem.map, laneItem.links) : []
             delegate: Item {
                 id: spot
                 required property var modelData

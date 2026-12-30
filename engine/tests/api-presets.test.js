@@ -2217,6 +2217,16 @@ test('nouveau circuit standalone : lecture physique fraîche, trous et capacité
     h.call('POST', '/api/presets', { ...data, outputPorts: [{ firstChannel, width }] });
   assert.deepEqual((await h.call('GET', '/api/outputs/physical')).body.channels, channels);
   assert.equal((await create(10, 2)).status, 400);
+  const draft = await h.call('POST', '/api/presets', {
+    ...data,
+    draft: true,
+    outputPorts: [{ firstChannel: 9, width: 2 }],
+  });
+  assert.equal(draft.status, 201, JSON.stringify(draft.body));
+  const graph = (await h.call('GET', '/api/lanes?model=' + draft.body.id)).body;
+  const bus = graph.find((lane) => lane.kind === 'bus');
+  assert.equal(graph.find((lane) => lane.kind === 'entry').destinations[0].laneId, bus.id);
+  assert.equal(bus.destinations[0].laneId, graph.find((lane) => lane.kind === 'exit').id);
   assert.equal((await create(12, 1)).status, 201);
   channels = [];
   assert.equal((await create(1, 2)).status, 400);
@@ -2230,6 +2240,10 @@ test('fermer une carte ne modifie la session que sur décision explicite', async
   const decide = (id, action) => h.call('POST', '/api/presets/' + id + '/session', { action });
   const fresh = await post({ name: 'Sans suite', template: 'vst3Circuit', draft: true });
   assert.equal(fresh.status, 201, JSON.stringify(fresh.body));
+  const graph = (await h.call('GET', '/api/lanes?model=' + fresh.body.id)).body;
+  const bus = graph.find((lane) => lane.kind === 'bus');
+  assert.equal(graph.find((lane) => lane.kind === 'entry').destinations[0].laneId, bus.id);
+  assert.equal(bus.destinations[0].laneId, graph.find((lane) => lane.kind === 'exit').id);
   assert.deepEqual(h.presets.list(), []);
   assert.equal((await decide(fresh.body.id, 'discard')).status, 200);
   assert.equal((await decide(fresh.body.id, 'save')).status, 404);

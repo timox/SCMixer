@@ -1513,7 +1513,9 @@ Rectangle {
                 {id:"map-high",kind:"band",parentLaneId:"map-master",splitterId:split.id,width:2,revision:1,steps:[]}
             ]
         }
-        function inMap(view, name) { return child(child(view, "lane-map-canvas"), name) }
+        function inMap(view, name) {
+            return child(child(view, "lane-map-canvas"), name) || child(child(view, "lane-map-tools"), name)
+        }
         function mapView(lane) {
             openMap()
             tryVerify(() => !!child(tab,"lane-view"))
@@ -1645,7 +1647,7 @@ Rectangle {
                 // Le Master et ses bandes restent sur la même carte que la source.
                 tryVerify(() => !!inMap(view,"lane-map-lane-map-master"))
                 verify(!!inMap(view,"lane-map-lane-map-src"))
-                compare(inMap(view,"lane-map-title").text,"Master")
+                compare(view.currentLane,"map-master")
                 verify(!!inMap(view,"lane-band-map-low") && !!inMap(view,"lane-band-map-high"))
                 verify(!!inMap(view,"lane-handle-map-split-1") && !!inMap(view,"lane-handle-map-split-2"))
                 verify(!!inMap(view,"lane-handle-map-sum-2"))
@@ -2086,7 +2088,7 @@ Rectangle {
                 canvas.fit()
                 const mute = inMap(view,"lane-frame-mute-map-src")
                 tryVerify(() => mute.checked && canvas.chainLinks.some(link => link.mute))
-                verify(!inMap(view,"lane-frame-remove-map-master").visible)
+                verify(!inMap(view,"lane-frame-remove-map-master"))
                 waitForPolish(view); waitForRendering(view)
                 verify(testBridge.captureMeasures(root.Window.window,"muet"))
                 mouseClick(mute)
@@ -2094,13 +2096,24 @@ Rectangle {
                 compare(targets.change.lane,"map-src")
                 targets.change.done(null,"Refus")
                 verify(mute.checked)
-                const button = inMap(view,"lane-frame-remove-map-src")
-                mouseClick(button)
+                function removeSource() {
+                    canvas.menus.openLane("map-src", canvas, Qt.point(30, 30))
+                    tryCompare(canvas.menus.laneMenu, "visible", true)
+                    const menu = canvas.menus.laneMenu
+                    for (let i = 0; i < menu.count; ++i) {
+                        if (menu.itemAt(i)?.objectName === "lane-menu-remove-bus") {
+                            mouseClick(menu.itemAt(i))
+                            return
+                        }
+                    }
+                    fail("Commande de suppression absente")
+                }
+                removeSource()
                 const dialog = findChild(view,"lane-removal")
                 tryCompare(dialog,"visible",true)
                 dialog.reject()
                 compare(removed.length,0)
-                mouseClick(button)
+                removeSource()
                 tryCompare(dialog,"visible",true)
                 waitForPolish(view); waitForRendering(view)
                 verify(testBridge.captureMeasures(root.Window.window,"suppression"))
@@ -2226,6 +2239,11 @@ Rectangle {
             compare(canvas.zoom,canvas.sessionZoom)
             verify(canvas.zoom<=detail)
             compare(inMap(view,"lane-map-lane-map-master"),frame)
+            mouseClick(inMap(view,"lane-map-zoom-reset"))
+            compare(canvas.zoom, 1)
+            const pan = inMap(view, "lane-map-pan")
+            fuzzyCompare(pan.contentX, frame.x + frame.width / 2, 1)
+            fuzzyCompare(pan.contentY, frame.y + frame.height / 2, 1)
             compare(targets.change,null)
         }
 

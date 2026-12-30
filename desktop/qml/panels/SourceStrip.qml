@@ -30,6 +30,8 @@ Rectangle {
     property var meterModel: null
     signal processingRequested(string stage)
     signal editRequested()
+    property var monitor: null
+    signal soloRequested(bool on)
 
     readonly property string mixStage: Contract.mixStage(parameters.source)
 
@@ -55,24 +57,34 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.space2
-            GraphBadge { kind: "input" }
+            ActionButton {
+                objectName: "edit-source"
+                text: "✎"
+                variant: "subtle"
+                Accessible.name: qsTr("Modifier la source %1").arg(strip.name)
+                Styled.ToolTip.visible: hovered || visualFocus
+                Styled.ToolTip.text: Accessible.name
+                onClicked: strip.editRequested()
+            }
             Text {
                 Layout.fillWidth: true
                 text: strip.name
                 color: Theme.textStrong
-                font.pixelSize: Theme.fontTitle
+                font.pixelSize: Theme.fontNormal
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 AbstractButton {
-                    anchors.fill: parent; Accessible.name: qsTr("Modifier la source %1").arg(strip.name)
+                    objectName: "button-processing"
+                    anchors.fill: parent
+                    Accessible.name: qsTr("Cadrer le couloir de %1").arg(strip.name)
                     background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }
                     Styled.ToolTip.visible: hovered || visualFocus
                     Styled.ToolTip.text: strip.name + " · " + strip.sourceId
-                    onClicked: strip.editRequested()
+                    onClicked: strip.processingRequested("")
                 }
             }
             Badge {
-                visible: strip.channelCount > 0
+                visible: strip.channelCount > 0 && strip.width >= 190
                 tone: "source"
                 text: qsTr("%1 ch").arg(strip.channelCount)
                 Accessible.name: strip.channelCount === 1 ? qsTr("1 canal") : qsTr("%1 canaux").arg(strip.channelCount)
@@ -227,7 +239,9 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: Theme.space1
             Toggle {
-                objectName: "toggle-mute"; label: qsTr("Coupure")
+                objectName: "toggle-mute"; label: "M"
+                Accessible.name: qsTr("Coupure · %1").arg(strip.name)
+                hint: Accessible.name
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
                 onColor: Theme.mute
                 checked: !!strip.processing[strip.mixStage]?.mute
@@ -235,12 +249,14 @@ Rectangle {
                 border.color: mixSheet.highlightedKeys.includes("mute") ? Theme.dspHighlight : activeFocus ? Theme.focusRing : Theme.controlBorder
                 HoverHandler { onHoveredChanged: mixSheet.highlightControl("mute",hovered) }
             }
-            ActionButton {
-                objectName: "button-processing"; label: qsTr("Couloirs")
-                variant: "subtle"
+            Toggle {
+                objectName: "toggle-solo"; label: "S"
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
-                Accessible.name: qsTr("Cadrer le couloir de %1").arg(strip.name)
-                onClicked: strip.processingRequested("")
+                Accessible.name: qsTr("Solo · %1").arg(strip.name)
+                hint: Accessible.name
+                enabled: !!strip.monitor?.canSolo
+                checked: !!strip.monitor?.solo
+                onToggled: on => strip.soloRequested(on)
             }
             DspSheetButton {
                 id: mixSheet

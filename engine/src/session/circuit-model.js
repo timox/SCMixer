@@ -152,7 +152,7 @@ const route = (laneId, from, to, count) => ({
 
 // No effect is imposed on either endpoint. A stereo host is never interpreted
 // as a physical source; the chosen source fixes the standalone input width.
-export function newCircuit(deliveryTarget, source, outputPorts) {
+export function newCircuit(deliveryTarget, source, outputPorts, { withTransit = false } = {}) {
   if (deliveryTarget !== 'vst3' && deliveryTarget !== 'standalone')
     throw new ApiError('VALIDATION', 400, 'Cible inconnue.');
   const host = deliveryTarget === 'vst3';
@@ -186,11 +186,21 @@ export function newCircuit(deliveryTarget, source, outputPorts) {
       sourceChannel += lane.width;
     }
   }
-  return parse(
-    CircuitContent,
-    { deliveryTarget, sources: host ? [] : [source], lanes: [input, ...outputs] },
-    'Circuit',
-  );
+  const lanes = [input, ...outputs];
+  if (withTransit) {
+    const bus = {
+      id: 'circuit-transit',
+      kind: 'bus',
+      revision: 1,
+      name: 'Traitements',
+      width: input.width,
+      steps: [],
+      destinations: input.destinations,
+    };
+    input.destinations = [route(bus.id, 1, 1, input.width)];
+    lanes.push(bus);
+  }
+  return parse(CircuitContent, { deliveryTarget, sources: host ? [] : [source], lanes }, 'Circuit');
 }
 
 // Copy the existing stereo host graph, including all band owners and step identities.
