@@ -692,7 +692,8 @@ private slots:
         graph["lanes"] = QJsonArray{lane};
         graph["host"] = QJsonObject{};
         Bench bench(graph);
-        Mixer::Surface mixer([] {}, bench.options);
+        int edits = 0;
+        Mixer::Surface mixer([&] { ++edits; }, bench.options);
         QVERIFY(mixer.coversControls());
         const auto previews = mixer.findChildren<QWidget *>("eq-preview");
         QCOMPARE(previews.size(), 2);
@@ -702,6 +703,17 @@ private slots:
         mixer.equalizer(1)->apply({{"lowFreq", 340}});
         QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load(), before);
         QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 1, "eqLowFreq"))->load(), 340.f);
+        const int beforeObservation = edits;
+        QString error;
+        const auto freq = Mixer::valueKey("host-main", 1, "eqLowFreq");
+        const auto range = Mixer::valueKey("host-main", 1, "eqRangeDb");
+        QVERIFY2(mixer.observeHostValues({{freq, 420.f}, {range, 0.f}}, error), qPrintable(error));
+        QCOMPARE(mixer.equalizer(1)->state().number("lowFreq"), 420.);
+        QCOMPARE(mixer.equalizer(1)->state().number("rangeDb"), 0.);
+        QCOMPARE(bench.store.bind(freq)->load(), 420.f);
+        QCOMPARE(bench.store.bind(range)->load(), 0.f);
+        QCOMPARE(bench.store.bind(Mixer::valueKey("host-main", 0, "eqLowFreq"))->load(), before);
+        QCOMPARE(edits, beforeObservation);
     }
 
     void insertedOutputEqualizerHasIndependentStepBypass()
@@ -989,7 +1001,18 @@ private slots:
         a->choose({});
         QTRY_VERIFY(!a->findChild<QWidget *>("eq-band1Freq"));
         QString error;
-        QVERIFY(mixer.observeHostValues({{freq, 2100.f}}, error));
+        // This real source graph has physical I/O, not a host bus. Keep the two contracts distinct.
+        QVERIFY(!mixer.observeHostValues({{freq, 2100.f}}, error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(bench.store.bind(freq)->load(), 1700.f);
+        const auto refreshValue = [&](const QString &field, float value) {
+            const auto binding = std::find_if(bindings.cbegin(), bindings.cend(),
+                                              [&](const Mixer::Binding &one) { return one.key == field; });
+            QVERIFY(binding != bindings.cend());
+            bench.store.bind(field)->store(value);
+            binding->refresh();
+        };
+        refreshValue(freq, 2100.f);
         QVERIFY(std::abs(view->value() - 2100.) < 1e-4);
         QCOMPARE(a->state().number("band1Freq"), 2100.);
         QCOMPARE(bench.store.bind(otherFreq)->load(), savedOther);
@@ -1003,11 +1026,11 @@ private slots:
         const auto gain = key(0, first, "low");
         const auto range = key(0, first, "rangeDb");
         const auto savedGain = bench.store.bind(gain)->load();
-        QVERIFY(mixer.observeHostValues({{range, 0.f}}, error));
+        refreshValue(range, 0.f);
         QVERIFY(std::isfinite(a->displayScale("low").toUnit(a->displayValue("low"))));
         QTest::mouseClick(xy, Qt::LeftButton, {}, xy->pointOf(.25, .1).toPoint());
         QCOMPARE(bench.store.bind(gain)->load(), savedGain);
-        QVERIFY(mixer.observeHostValues({{range, 12.f}}, error));
+        refreshValue(range, 12.f);
         QVERIFY(std::abs(a->displayValue("low") - (double(savedGain) * 2 - 1) * 12) < 1e-4);
     }
 
