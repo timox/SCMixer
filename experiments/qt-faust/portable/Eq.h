@@ -11,6 +11,7 @@
 #include <complex>
 #include <functional>
 #include <string>
+#include <utility>
 
 // Master or Cue equalizer bound to the audio thread: the atomic value of a field of portable-eq.json, by name.
 struct BusEqControls
@@ -220,6 +221,11 @@ class EqCurve : public QWidget
     QString selected;
     QString dragging;
     QPointF preview;
+    // Keep a right click pending until the pointer crosses the vertical drag threshold.
+    QString widthBand;
+    QPointF widthAnchor;
+    double widthOrigin = 0;
+    bool widthDragging = false;
     const QStringList bands{"low", "mid", "high"};
     std::function<void(const QJsonObject &)> apply;
     std::function<void(const QString &)> select;
@@ -361,12 +367,24 @@ class EqCurve : public QWidget
         selected = band;
         if (select)
             select(band);
-        if (event->button() == Qt::RightButton && !bands.contains(band))
-            menu(band, event->globalPosition().toPoint());
+        if (event->button() == Qt::RightButton && !bands.contains(band)) {
+            widthBand = band;
+            widthAnchor = at;
+            widthOrigin = model.number(band + EqModel::widthKey(model.shape(band)));
+            widthDragging = false;
+        }
         update();
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
+        if ((event->buttons() & Qt::RightButton) && !widthBand.isEmpty()) {
+            const double dy = event->position().y() - widthAnchor.y();
+            if (!widthDragging && std::abs(dy) < QApplication::startDragDistance())
+                return;
+            widthDragging = true;
+            setWidth(widthBand, widthOrigin, dy / 12.);
+            return;
+        }
         if (!(event->buttons() & Qt::LeftButton) || selected.isEmpty())
             return;
         const auto area = plot();
@@ -377,9 +395,16 @@ class EqCurve : public QWidget
         dragging = selected;
         update();
     }
-    void mouseReleaseEvent(QMouseEvent *) override
+    void mouseReleaseEvent(QMouseEvent *event) override
     {
-        if (dragging.isEmpty())
+        if (event->button() == Qt::RightButton) {
+            const auto band = std::exchange(widthBand, QString{});
+            const bool clicked = !std::exchange(widthDragging, false);
+            if (!band.isEmpty() && clicked)
+                menu(band, event->globalPosition().toPoint());
+            return;
+        }
+        if (event->button() != Qt::LeftButton || dragging.isEmpty())
             return;
         const auto band = dragging;
         dragging.clear();
@@ -402,7 +427,9 @@ class EqCurve : public QWidget
         const auto band = hit(event->position());
         if (band.isEmpty() || bands.contains(band))
             return QWidget::wheelEvent(event);
-        nudgeWidth(band, event->angleDelta().y() / 120.);
+        // Preserve the existing wheel direction in the stored width parameter.
+        const auto sign = EqModel::widthKey(model.shape(band)) == "Q" ? -1 : 1;
+        nudgeWidth(band, sign * event->angleDelta().y() / 120.);
         event->accept();
     }
     void keyPressEvent(QKeyEvent *event) override
@@ -433,8 +460,9 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setMinimumSize(320, 180);
         setAccessibleName(QObject::tr("Réponse en fréquence de l’égaliseur"));
-        setToolTip(QObject::tr("Glisser une poignée : fréquence et gain. Double-clic : poser un point. Molette sur un "
-                               "point : largeur ou Q. Clic droit : choisir une forme. Suppr : retirer le point."));
+        setToolTip(QObject::tr("Glisser une poignée : fréquence et gain. Glisser un point avec le bouton droit : "
+                               "haut pour resserrer, bas pour élargir. Molette sur un point : largeur ou Q. "
+                               "Double-clic : poser un point. Clic droit : choisir une forme. Suppr : retirer le point."));
     }
     QString name(const QString &band) const
     {
@@ -483,10 +511,17 @@ public:
         if (select)
             select({});
     }
+    void setWidth(const QString &band, double from, double steps)
+    {
+        const auto field = EqModel::widthKey(model.shape(band));
+        const auto key = band + field;
+        // An octave bandwidth grows when widened; Q (or the shelf slope S) shrinks.
+        apply({{key, clamp(key, from * std::pow(2., (field == "Q" ? -steps : steps) / 8))}});
+    }
     void nudgeWidth(const QString &band, double steps)
     {
         const auto key = band + EqModel::widthKey(model.shape(band));
-        apply({{key, clamp(key, model.number(key) * std::pow(2., steps / 8))}});
+        setWidth(band, model.number(key), steps);
     }
     void setShape(const QString &band, int shape)
     {
