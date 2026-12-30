@@ -21,7 +21,6 @@
 #include <QJsonDocument>
 #include <QtTest>
 #include <QScopeGuard>
-#include <QSettings>
 
 class TestResources : public QObject
 {
@@ -977,92 +976,28 @@ private slots:
         QVERIFY(presets.error().isEmpty());
     }
 
-    void auditionToolSettings()
+    void auditionUsesBothFilesAndStopsAfterLoading()
     {
-        const auto previous = qgetenv("SCMIXER_VST_AUDITION");
-        const auto organization = QCoreApplication::organizationName();
-        QCoreApplication::setOrganizationName(QUuid::createUuid().toString());
-        const auto restore = qScopeGuard([&] {
-            QSettings().clear();
-            QCoreApplication::setOrganizationName(organization);
-            if (previous.isNull())
-                qunsetenv("SCMIXER_VST_AUDITION");
-            else
-                qputenv("SCMIXER_VST_AUDITION", previous);
-        });
-        qunsetenv("SCMIXER_VST_AUDITION");
-        FakeTransport transport;
-        FakeChannel channel;
-        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
-        Presets presets(&api);
-        const auto automatic = presets.auditionSettings()["tools"].toMap();
-        QCOMPARE(automatic["scmixer"].toString(), QDir::cleanPath(QStringLiteral(DESKTOP_SOURCES "/..")));
-        QVERIFY(presets.saveAuditionSettings({{"python", "absent"}}).isEmpty());
-        QVERIFY(presets.auditionSettings()["error"].toString().contains("Python"));
-        QVERIFY(presets.saveAuditionSettings({}).isEmpty());
-        QCOMPARE(presets.auditionSettings()["tools"].toMap(), automatic);
-        QTemporaryDir root;
-        QVERIFY(root.isValid());
-        const auto path = root.filePath("absent.json");
-        qputenv("SCMIXER_VST_AUDITION", path.toUtf8());
-        presets.startAudition("id", {}, {}, 1);
-        QVERIFY(presets.audition()["message"].toString().contains(path));
-        QVERIFY(!presets.saveAuditionSettings({}).isEmpty());
-        QVERIFY(transport.requests.isEmpty());
-    }
-
-#ifdef Q_OS_LINUX
-    void obsoleteAuditionStopsDuringCompilation()
-    {
-        QTemporaryDir root;
-        QVERIFY(root.isValid());
-        QVERIFY(QDir(root.path()).mkpath("experiments/qt-faust/portable"));
-        QFile driver(root.filePath("experiments/qt-faust/portable/audition.py"));
-        QVERIFY(driver.open(QIODevice::WriteOnly));
-        driver.write("exec sleep 60\n");
-        driver.close();
-        QFile config(root.filePath("tools.json"));
-        QVERIFY(config.open(QIODevice::WriteOnly));
-        for (const auto name : {"faust/dsp/dsp.h", "stdfaust.lib"}) {
-            QVERIFY(QDir(root.path()).mkpath(QFileInfo(name).path()));
-            QVERIFY(QFile(root.filePath(name)).open(QIODevice::WriteOnly));
-        }
-        config.write(QJsonDocument(QJsonObject{{"python", "/bin/sh"},
-                                               {"scmixer", root.path()},
-                                               {"faust", "/bin/sh"},
-                                               {"cxx", "/bin/sh"},
-                                               {"lib", root.path()},
-                                               {"include", root.path()},
-                                               {"includes", QJsonArray{}},
-                                               {"libraries", QJsonArray{}}})
-                         .toJson());
-        config.close();
-        const auto previous = qgetenv("SCMIXER_VST_AUDITION");
-        const auto restore = qScopeGuard([&] {
-            if (previous.isNull())
-                qunsetenv("SCMIXER_VST_AUDITION");
-            else
-                qputenv("SCMIXER_VST_AUDITION", previous);
-        });
-        qputenv("SCMIXER_VST_AUDITION", config.fileName().toUtf8());
         FakeTransport transport;
         FakeChannel channel;
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         Presets presets(&api);
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
-        presets.startAudition("preset-2", {}, {}, 2);
-        transport.reply(transport.requests.size() - 1, 200,
-                        R"({"id":"preset-2","circuit":true,"deliveryTarget":"vst3","graph":{}})");
-        QCOMPARE(presets.audition()["phase"].toString(), QString("compiling"));
-        emit api.eventReceived("lanes.changed", QJsonObject{{"modelId", "preset-2"}});
-        QTRY_COMPARE_WITH_TIMEOUT(presets.audition()["phase"].toString(), QString("error"), 5000);
-        QVERIFY(presets.audition()["message"].toString().contains("Circuit modifié"));
-        presets.startAudition("preset-2", {}, {}, 2);
-        QCOMPARE(presets.audition()["phase"].toString(), QString("reading"));
+        presets.startAudition("preset-2", QDir::temp().filePath("main.wav"), QDir::temp().filePath("key.wav"), 0);
+        QCOMPARE(transport.requests.last().url.path(), "/api/models/preset-2/audition");
+        auto body = [&]() {
+            return QJsonDocument::fromJson(transport.requests.last().body).object();
+        };
+        QVERIFY(body()["host"].toString().endsWith("main.wav"));
+        QVERIFY(body()["key"].toString().endsWith("key.wav"));
         presets.stopAudition();
+        QCOMPARE(body()["action"].toString(), "start");
+        transport.reply(transport.requests.size() - 1, 204, {});
+        QCOMPARE(body()["action"].toString(), "stop");
+        transport.reply(transport.requests.size() - 1, 204, {});
+        QVERIFY(presets.audition()["phase"].toString().isEmpty());
     }
-#endif
 
     void discardedDraftCanCloseAfterEngineRestart()
     {

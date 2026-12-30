@@ -21,28 +21,13 @@ Rectangle {
     radius: Theme.radiusCard
     border.color: Theme.borderHairline
     implicitHeight: body.implicitHeight + 2 * Theme.space3
-    property string settingsError: ""
-    function checkSettings() {
-        settingsError = resource?.auditionSettings ? resource.auditionSettings().error ?? "" : ""
-    }
-    function openSettings() { settings.open() }
-    AuditionSettings { id: settings; resource: panel.resource }
-    Connections {
-        target: panel.resource ?? null
-        ignoreUnknownSignals: true
-        function onAuditionSettingsChanged() { panel.checkSettings() }
-    }
-    onResourceChanged: if (visible) checkSettings()
     function reset() {
         if (resource?.stopAudition) resource.stopAudition()
         files = ["", ""]
         sourceMode.currentIndex = 0
         key.checked = true
     }
-    onVisibleChanged: {
-        if (visible) checkSettings()
-        else if (modelId) reset()
-    }
+    onVisibleChanged: if (!visible && modelId) reset()
     onModelIdChanged: if (body && sourceMode && key) reset()
     ColumnLayout {
         id: body
@@ -60,20 +45,14 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: panel.settingsError || qsTr("Sources temporaires · hors session et VST3")
-                textFormat: Text.PlainText
-                color: panel.settingsError ? Theme.warn : Theme.textSecondary
-            }
-            ActionButton {
-                text: qsTr("Réglages…")
-                enabled: !panel.busy
-                onClicked: panel.openSettings()
+                text: qsTr("Sources temporaires · hors session et VST3")
+                color: Theme.textSecondary
             }
             ActionButton {
                 objectName: "audition-play"
                 variant: "primary"
                 text: panel.busy ? qsTr("Arrêter") : panel.live ? qsTr("Écouter en direct") : qsTr("Lecture")
-                enabled: panel.busy ? panel.state.phase !== "stopping" : !panel.settingsError && panel.ready && (panel.live || !!panel.files[0])
+                enabled: panel.busy ? panel.state.phase !== "stopping" : panel.ready && (panel.live || !!panel.files[0])
                 onClicked: {
                     if (panel.busy) panel.resource.stopAudition()
                     else {
@@ -93,8 +72,8 @@ Rectangle {
                 Layout.fillWidth: true
                 enabled: !panel.busy
                 Accessible.name: qsTr("Signal de l’hôte")
-                model: [qsTr("Lecteur de fichier"), qsTr("Entrée audio par défaut · mono 1"),
-                    qsTr("Entrée audio par défaut · stéréo 1–2")]
+                model: [qsTr("Lecteur de fichier"), qsTr("Entrée du moteur · mono 1"),
+                    qsTr("Entrée du moteur · stéréo 1–2")]
             }
             Styled.CheckBox {
                 id: key
@@ -154,7 +133,7 @@ Rectangle {
             wrapMode: Text.Wrap
             color: panel.state.phase === "error" || panel.live ? Theme.warn : Theme.textSecondary
             text: panel.state.message || (panel.live ? qsTr("Micro connecté ? Utilisez un casque pour éviter le larsen.")
-                : qsTr("Lecture simultanée en boucle · sortie stéréo par défaut"))
+                : qsTr("Lecture simultanée en boucle · Master"))
             ToolTip.visible: hover.hovered && truncated
             ToolTip.text: text
             HoverHandler { id: hover }

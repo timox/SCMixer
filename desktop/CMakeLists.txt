@@ -29,7 +29,7 @@ add_library(desktop_core STATIC
     src/EngineCommands.h
     src/ApiDocument.h src/ApiDocument.cpp
     src/Sources.h src/Sources.cpp
-    src/Presets.h src/Presets.cpp src/AuditionSettings.cpp
+    src/Presets.h src/Presets.cpp
     src/PhysicalOutputs.h src/PhysicalOutputs.cpp
     src/Benches.h src/Benches.cpp
     src/GlobalActions.h
@@ -55,7 +55,6 @@ target_link_libraries(desktop_waveform PUBLIC Qt6::Quick Qt6::WebSockets)
 
 # Icône de l'exécutable (raccourcis, barre des tâches) : resources/scmixer.ico, rendu de assets/logo/scmix-icon.svg.
 qt_add_executable(scmixer src/main.cpp resources/scmixer.rc)
-include(cmake/VstAudition.cmake)
 if(WIN32)
     add_subdirectory(../experiments/qt-faust/portable/wasapi wasapi)
     add_executable(scmixer-asio src/AsioProbe.cpp)
@@ -266,7 +265,6 @@ qt_add_qml_module(scmixer
         qml/tabs/ConsoleTab.qml
         qml/tabs/ProcessingTab.qml
         qml/tabs/VstAudition.qml
-        qml/tabs/AuditionSettings.qml
         qml/controls/ConfirmButton.qml
         qml/tabs/CircuitDialog.qml
         qml/tabs/CircuitSession.qml

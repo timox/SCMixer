@@ -6,8 +6,13 @@
 #include <fftw3.h>
 #include <memory>
 #include <stdexcept>
+#ifdef SCMIXER_SC_PLUGIN
+#include <SC_Complex.h>
+#include <SC_RGen.h>
+#else
 #include "sc/SC_Complex.h"
 #include "sc/SC_RGen.h"
+#endif
 
 // The portable audio module is a single translation unit, including on MinGW.
 #pragma push_macro("RESTRICT")

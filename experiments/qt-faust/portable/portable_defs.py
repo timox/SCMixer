@@ -229,10 +229,6 @@ def prepare_dsps(defs, work, sclang, fc, *, played=None, widths=()):
     native = {f"d{i}" for i, d in enumerate(defs) if d.get("faust")}
     translated = [f"d{i}" for i in range(len(defs)) if f"d{i}" not in native]
     if translated or played:
-        if not sclang:
-            raise ValueError("Ce circuit nécessite SuperCollider (sclang).")
-        if translated and fc is None:
-            raise ValueError("Ce circuit nécessite FaustCollision.")
         run(sclang, "-l", sclang_config(work), "-D", script, cwd=Path(sclang).parent)
     defaults_by_name = write_metas(work)
     if list(defaults_by_name) != translated:
@@ -252,8 +248,6 @@ def prepare_dsps(defs, work, sclang, fc, *, played=None, widths=()):
         for library in libraries:
             # Reuse the exact translator libraries already used by the SC definitions.
             if not (gen / library).is_file():
-                if fc is None:
-                    raise ValueError(f"{library} nécessite FaustCollision.")
                 shutil.copyfile(fc / "translator/faust" / library, gen / library)
         defaults_by_name[name] = {p["id"]: p["default"] for p in descriptor["parameters"]}
         (stages / f"{name}.native.dsp").replace(gen / f"{name}.dsp")

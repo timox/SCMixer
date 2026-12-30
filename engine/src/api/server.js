@@ -134,6 +134,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       'response.changed': (data) => send('response.changed', data),
       'sources.changed': (data) => send('sources.changed', data),
       'outputs.changed': (data) => send('outputs.changed', data),
+      auditionStopped: (data) => send('auditionStopped', data),
       modelProbes: (data) => send('modelProbes', data),
       'models.changed': (data) => send('models.changed', data),
       'presets.changed': (data) => send('presets.changed', data),
@@ -165,7 +166,11 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       });
       // Identité du client (ApiClient) : ses demandes de détail du tempo tombent avec sa connexion.
       const client = new URL(request?.url ?? '/', 'http://localhost').searchParams.get('client');
-      if (client) ws.on('close', () => engine.releaseBeatWatch?.(client));
+      if (client)
+        ws.on('close', () => {
+          engine.releaseBeatWatch?.(client);
+          engine.releaseAudition?.({ client });
+        });
       ws.send(JSON.stringify({ type: 'stateChanged', data: statePayload(engine) }));
       // Horloge active : son dernier état est rejoué, sans relance périodique.
       const beat = engine.beatState?.();

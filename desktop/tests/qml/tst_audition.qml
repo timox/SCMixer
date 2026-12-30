@@ -9,16 +9,6 @@ Item {
         id: player
         property var audition: ({})
         property var started: []
-        property string problem: ""
-        signal auditionSettingsChanged()
-        function auditionSettings() {
-            return {error: problem, fields: [{key:"python",label:"Python",value:"",detected:"",valid:false}]}
-        }
-        function saveAuditionSettings(paths) {
-            problem = paths.python === "/tools/python" ? "" : "Python"
-            auditionSettingsChanged()
-            return ""
-        }
         function startAudition(id, host, aux, channels) {
             started = [id, host, aux, channels]
             audition = {phase:"playing"}
@@ -29,24 +19,6 @@ Item {
     TestCase {
         name: "Audition"
         when: windowShown
-        function test_settingsBeforePlayback() {
-            player.problem = "Python"
-            player.auditionSettingsChanged()
-            listen.files = ["host.wav", ""]
-            const play = findChild(listen, "audition-play")
-            verify(!play.enabled)
-            listen.openSettings()
-            const dialog = findChild(listen, "audition-settings-dialog")
-            verify(dialog)
-            tryCompare(dialog, "opened", true)
-            const input = findChild(dialog.contentItem, "audition-tool-python")
-            verify(input)
-            input.text = "/tools/python"
-            mouseClick(findChild(dialog.footer, "save-audition-settings"))
-            tryCompare(dialog, "visible", false)
-            verify(play.enabled)
-            compare(player.started, [])
-        }
         function test_temporarySources() {
             const panel = listen
             const mode = findChild(panel, "audition-source")

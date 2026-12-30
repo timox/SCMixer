@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { ApiError, codes, parse } from '../../contract/errors.js';
@@ -139,6 +140,35 @@ export function registerPresetRoutes(api, engine, presets, github) {
     }),
   );
 
+  const client = z.string().uuid();
+  const file = z
+    .string()
+    .max(4096)
+    .refine((v) => v === '' || (isAbsolute(v) && !/[\x00-\x1f]/.test(v)));
+  const audition = z.discriminatedUnion('action', [
+    z.strictObject({
+      client,
+      action: z.literal('start'),
+      host: file,
+      key: file,
+      channels: z.number().int().min(0).max(2),
+    }),
+    z.strictObject({ client, action: z.literal('key'), connected: z.boolean() }),
+    z.strictObject({ client, action: z.literal('stop') }),
+  ]);
+  api.post(
+    '/models/:id/audition',
+    route(async (req, res) => {
+      assertLocal(req, 'Écoute réservée à cette machine.');
+      const command = parse(audition, req.body, 'Écoute');
+      if (command.action === 'start' && Boolean(command.host) !== (command.channels === 0))
+        throw new ApiError('VALIDATION', 400, 'Choisissez un fichier ou une entrée audio.');
+      const id = req.params.id;
+      await engine.audition(id, command, () => presets.circuit(id).content);
+      res.status(204).end();
+    }),
+  );
+
   api.post(
     '/presets/:id/session',
     route((req, res) => {
@@ -152,6 +182,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
         return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
       }
       const { saved, modified } = presets.resolveCircuit(req.params.id, action);
+      if (action !== 'save') engine.releaseAudition?.({ id: req.params.id });
       if (modified) {
         changed(saved.id);
         publishModel(saved.id, layoutFor(saved.id, modelRevision(saved)));
@@ -366,6 +397,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
     '/presets/:id',
     route((req, res) => {
       presets.remove(req.params.id);
+      engine.releaseAudition?.({ id: req.params.id });
       changed(req.params.id, true);
       publishModel(req.params.id);
       res.status(204).end();
@@ -389,5 +421,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
       res.json({ ...statePayload(engine, session), ...(probes && { probes }) });
     }),
   );
-  return (preset) => publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
+  return (preset) => {
+    publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
+    engine.updateAudition?.(preset);
+  };
 }

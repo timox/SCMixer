@@ -170,7 +170,7 @@ Rectangle {
             size: "standard"
             implicitWidth: Theme.controlHeight
             text: "⚙"
-            Accessible.name: qsTr("Réglages")
+            Accessible.name: qsTr("Réglages de l’affichage")
             Styled.ToolTip.visible: hovered || visualFocus
             Styled.ToolTip.text: Accessible.name
             onClicked: bar.settingsMenu.popup(settingsButton, 0, settingsButton.height)
