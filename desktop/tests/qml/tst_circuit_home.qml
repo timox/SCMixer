@@ -8,6 +8,7 @@ Item {
     height: 800
     QtObject {
         id: presetModel
+        property bool connected: true
         property var list: []
         property string error: ""
         signal saved(double request, string name)
@@ -132,9 +133,21 @@ Item {
                 compare(decision.error,"Disque plein")
                 child(decision.contentItem,"discard-circuit").clicked()
                 compare(presetModel.circuitRequest.action,"discard")
+                presetModel.circuitResolved("preset-11","discard","","API injoignable")
+                verify(decision.visible)
+                compare(decision.destination, "")
+                compare(decision.error, "API injoignable")
+                child(decision.contentItem,"discard-circuit").clicked()
                 presetModel.circuitResolved("preset-11","discard","","")
                 compare(decision.destination,"home")
+                presetModel.connected = false
+                decision.ask("quit")
+                verify(decision.offlineQuit)
+                verify(!child(decision.contentItem,"save-close-circuit").enabled)
+                child(decision.contentItem,"discard-circuit").clicked()
+                compare(decision.destination,"quit")
             } finally {
+                presetModel.connected = true
                 decision.close()
                 session.circuitId = ""
             }

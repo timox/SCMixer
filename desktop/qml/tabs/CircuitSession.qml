@@ -25,6 +25,7 @@ Styled.Dialog {
     property string error: ""
     property string next: ""
     property bool editing: false
+    readonly property bool offlineQuit: next === "quit" && client?.connected === false
     readonly property bool busy: !!action || editing
     readonly property string status: error || (action ? qsTr("Opération en cours…") :
         dirty ? qsTr("Modifications non enregistrées") : savedId ? qsTr("Session enregistrée") : "")
@@ -95,13 +96,24 @@ Styled.Dialog {
                 : decision.savedId ? qsTr("Sans enregistrement, la dernière version sauvegardée sera conservée.")
                 : qsTr("Sans enregistrement, ce nouveau circuit sera perdu."))
         }
+        Label {
+            visible: decision.offlineQuit
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.warn
+            text: qsTr("Moteur déconnecté. Quitter hors ligne perd les modifications locales. La suppression du brouillon sur le moteur ne peut pas être confirmée.")
+        }
         RowLayout {
             Layout.fillWidth: true
             ActionButton {
                 objectName: "discard-circuit"
-                text: qsTr("Ne pas enregistrer")
+                text: decision.offlineQuit ? qsTr("Quitter hors ligne") : qsTr("Ne pas enregistrer")
                 enabled: !decision.busy
-                onClicked: decision.decide("discard")
+                onClicked: {
+                    if (!decision.offlineQuit) return decision.decide("discard")
+                    decision.close()
+                    decision.finished("quit")
+                }
             }
             Item { Layout.fillWidth: true }
             ActionButton {
@@ -114,7 +126,7 @@ Styled.Dialog {
                 objectName: "save-close-circuit"
                 text: qsTr("Enregistrer")
                 variant: "primary"
-                enabled: !decision.busy
+                enabled: !decision.busy && !decision.offlineQuit
                 onClicked: decision.decide("saveClose")
             }
         }

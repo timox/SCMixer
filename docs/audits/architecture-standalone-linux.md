@@ -1591,3 +1591,7 @@ Références audio utilisées avec la base SCMixer f9d12cb : engine/src/contract
 La [PR #374](https://github.com/timox/SCMixer/pull/374) porte la bibliothèque. La [PR #375](https://github.com/timox/SCMixer/pull/375) ajoute le parcours et corrige les cas de perte du brouillon, de sauvegarde concurrente, de décrochage PortAudio et de délai de compilation. Le test du superviseur Linux vérifie la disparition du compilateur et de son enfant. Le test d’écoute injecte les deux avertissements PortAudio et un refus du graphe.
 
 Le banc de lecture de la #375 a échoué sur un départ Link expiré. Dans Ableton/link fd3cc125, Link.ipp (commitAudioSessionState) date le changement à la microseconde réelle et link/Controller.hpp (selectPreferredStartStopState) exige une date strictement croissante. Les commandes simulées consécutives du banc sont désormais séparées d’un tic de cette horloge. Le contrôle des allocations est local au fil de rendu, car les autres fils de Link peuvent allouer en parallèle. Le lecteur de production reste inchangé. Le banc natif a réussi vingt répétitions Linux après correction.
+
+### Intégration #376
+
+Le contrôle de la [PR #376](https://github.com/timox/SCMixer/pull/376) distingue un brouillon absent confirmé par NOT_FOUND d’une perte de transport. Une erreur réseau conserve la carte, son identifiant et le dialogue pour réessayer. Seule la sortie hors ligne explicitement choisie avertit que le nettoyage reste sans confirmation. Le test Qt couvre les deux chemins.

@@ -1024,11 +1024,12 @@ private slots:
         ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
         Presets presets(&api);
         QSignalSpy resolved(&presets, &Presets::circuitResolved);
-        presets.resolveCircuit("preset-2", "discard");
-        QCOMPARE(resolved.count(), 1);
-        QVERIFY(resolved.takeFirst().at(3).toString().isEmpty());
         emit channel.connected();
         emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        presets.resolveCircuit("preset-2", "discard");
+        transport.reply(transport.requests.size() - 1, 0, {});
+        QCOMPARE(resolved.count(), 1);
+        QVERIFY(!resolved.takeFirst().at(3).toString().isEmpty());
         for (const QString &action : {QStringLiteral("save"), QStringLiteral("discard")}) {
             presets.resolveCircuit("preset-2", action);
             transport.reply(transport.requests.size() - 1, 404, R"({"error":{"code":"NOT_FOUND","message":"Absent"}})");

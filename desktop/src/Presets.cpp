@@ -206,29 +206,23 @@ quint64 Presets::openCircuit(const QString &id)
 
 void Presets::resolveCircuit(const QString &id, const QString &action)
 {
-    if (action == "discard" && !m_client->isConnected()) {
-        emit circuitResolved(id, action, {}, {});
-        return;
-    }
-    m_client->request(
-        ApiRoutes::postPresetsByIdSession(id), this,
-        [this, id, action](const auto &result) {
-            const auto body = result.body.toMap();
-            const auto savedId = body.value("savedId").toString();
-            QString error;
-            // An explicitly discarded working copy can already be gone after a restart.
-            if (action == "discard"
-                && (result.code == "NOT_FOUND" || result.code == "HTTP_404" || result.code == "NETWORK")) {
-                emit circuitResolved(id, action, {}, {});
-                return;
-            }
-            if (!result.code.isEmpty())
-                error = result.message.isEmpty() ? result.code : result.message;
-            else if (body.value("id") != id || (action != "discard" && savedId.isEmpty()))
-                error = tr("Réponse incompatible avec la session de circuit.");
-            emit circuitResolved(id, action, savedId, error);
-        },
-        {{"action", action}});
+    m_client->request(ApiRoutes::postPresetsByIdSession(id), this,
+                      [this, id, action](const auto &result) {
+                          const auto body = result.body.toMap();
+                          const auto savedId = body.value("savedId").toString();
+                          QString error;
+                          // An explicitly discarded working copy can already be gone after a restart.
+                          if (action == "discard" && result.code == "NOT_FOUND") {
+                              emit circuitResolved(id, action, {}, {});
+                              return;
+                          }
+                          if (!result.code.isEmpty())
+                              error = result.message.isEmpty() ? result.code : result.message;
+                          else if (body.value("id") != id || (action != "discard" && savedId.isEmpty()))
+                              error = tr("Réponse incompatible avec la session de circuit.");
+                          emit circuitResolved(id, action, savedId, error);
+                      },
+                      {{"action", action}});
 }
 
 quint64 Presets::saveMixer(const QString &name, const QString &sourceId)
