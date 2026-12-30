@@ -334,6 +334,7 @@ class Surface : public QWidget
     bool duplicate = false, missing = false;
     QList<EqEditor *> editors;
     QList<QPair<int, int>> editorLocation;
+    QList<int> outputEditors;
     QList<BusEqControls *> eqBindings;
     QStackedWidget *eqStack = nullptr;
     QWidget *eqPage = nullptr;
@@ -772,6 +773,51 @@ private:
     }
 
     // An element added to a table: a text, a meter or a surface with two axes. In a panel, `index` is its step.
+    struct EqFieldBinding
+    {
+        EqEditor *editor = nullptr;
+        QString field;
+        Binding binding;
+    };
+    EqFieldBinding eqFieldBinding(const QString &key) const
+    {
+        const auto bound = std::find_if(bindings.cbegin(), bindings.cend(),
+                                        [&key](const Binding &one) { return one.key == key; });
+        if (bound == bindings.cend())
+            return {};
+        for (int i = 0; i < editorLocation.size(); ++i) {
+            const auto [strip, index] = editorLocation[i];
+            const auto prefix = valueKey(laneId(strip), index, {});
+            if (!key.startsWith(prefix))
+                continue;
+            const auto family = lane(strip)["ops"].toArray().at(index)["family"].toString();
+            const auto name = key.mid(prefix.size());
+            const auto field = family == "output.eq" ? name.mid(2, 1).toLower() + name.mid(3) : name;
+            if (editors[i]->state().contract["controls"].toObject().contains(field))
+                return {editors[i], field, *bound};
+        }
+        return {};
+    }
+    NumericView numericView(const QString &key) const
+    {
+        if (auto *primary = dynamic_cast<ValueControl *>(controls.value(key)))
+            return NumericView::from(primary);
+        const auto eq = eqFieldBinding(key);
+        if (!eq.editor || eq.binding.toggle)
+            return {};
+        return {eq.binding.title,
+                {},
+                [eq] { return eq.editor->displayScale(eq.field); },
+                [eq] { return eq.editor->displayValue(eq.field); },
+                [eq](double value) {
+                    const auto range = eq.editor->displayScale(eq.field);
+                    // A zero dB range has no travel: keep the normalized band gain unchanged.
+                    if (range.min != range.max)
+                        eq.binding.apply(range.toUnit(value));
+                },
+                [eq](std::function<void()> refresh) { eq.editor->watch(std::move(refresh)); },
+                [guard = QPointer<EqEditor>(eq.editor)] { return !guard.isNull(); }};
+    }
     QWidget *element(const QString &key, const QJsonObject &from, const QString &family, int strip, int index)
     {
         QWidget *widget = nullptr;
@@ -807,14 +853,14 @@ private:
             links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
                 if (!box)
                     return;
-                QWidget *original = nullptr;
+                QString originalKey;
                 QString branchName;
                 if (strip >= 0) {
                     const auto param = from["control"].toString();
                     if (index < 0 && param == "band.level") {
                         for (const QJsonValue item : lane(strip)["bands"].toArray())
                             if (item["id"] == from["op"]) {
-                                original = controls.value(bandGainKey(laneId(strip), item.toObject()));
+                                originalKey = bandGainKey(laneId(strip), item.toObject());
                                 branchName = item["name"].toString();
                                 break;
                             }
@@ -828,12 +874,12 @@ private:
                                     break;
                                 }
                         if (target >= 0 && ops.at(target)["family"].toString() == param.section('.', 0, -2))
-                            original = controls.value(valueKey(laneId(strip), target,
-                                from["render"] == "switch" && param.section('.', -1) == "active" ? QString("@bypass") : param.section('.', -1)));
+                            originalKey = valueKey(laneId(strip), target,
+                                from["render"] == "switch" && param.section('.', -1) == "active" ? QString("@bypass") : param.section('.', -1));
                     }
                 }
                 if (from["render"] == "switch") {
-                    if (auto *primary = dynamic_cast<Switch *>(original)) {
+                    if (auto *primary = dynamic_cast<Switch *>(controls.value(originalKey))) {
                         auto *view = primary->linkedView(palette, Switch::styleOf(from["shape"].toString("slide")));
                         view->setObjectName("brick-linked-switch");
                         layout->addWidget(view);
@@ -844,21 +890,39 @@ private:
                         };
                         return;
                     }
+                    const auto eq = eqFieldBinding(originalKey);
+                    if (eq.editor && eq.binding.toggle) {
+                        Look look;
+                        look.toggle = Switch::styleOf(from["shape"].toString("slide"));
+                        const auto title = eq.binding.title;
+                        auto *view = new Switch(title, title, title, eq.editor->state().flag(eq.field), palette, look);
+                        view->setObjectName("brick-linked-switch");
+                        layout->addWidget(view);
+                        const auto refresh = [view = QPointer<Switch>(view), eq] {
+                            if (view)
+                                view->syncState(eq.editor->state().flag(eq.field));
+                        };
+                        connect(view, &QAbstractButton::toggled, view, [eq](bool checked) {
+                            eq.binding.apply(checked ? 1. : 0.);
+                        });
+                        eq.editor->watch(refresh);
+                        return;
+                    }
                 }
-                auto *primary = dynamic_cast<ValueControl *>(original);
+                const auto primary = numericView(originalKey);
                 if (!primary) {
                     auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
                     label->setWordWrap(true);
                     layout->addWidget(label);
                     return;
                 }
-                const auto title = branchName.isEmpty() ? primary->accessibleName() : primary->accessibleName() + " · " + branchName;
+                const auto title = branchName.isEmpty() ? primary.name : primary.name + " · " + branchName;
                 const auto shape = from["shape"].toString("classic");
                 const bool slider = from["render"] == "fader";
                 ValueControl *view = slider
-                    ? static_cast<ValueControl *>(new Fader(title, primary->range(), primary->value(), palette,
+                    ? static_cast<ValueControl *>(new Fader(title, primary.range(), primary.read(), palette,
                                                              Fader::styleOf(shape)))
-                    : new Knob(title, primary->range(), primary->value(), palette, Knob::styleOf(shape));
+                    : new Knob(title, primary.range(), primary.read(), palette, Knob::styleOf(shape));
                 view->setObjectName(slider ? "brick-linked-fader" : "brick-linked-knob");
                 QLabel *value = nullptr;
                 if (slider) {
@@ -876,17 +940,20 @@ private:
                 layout->addWidget(view, 1);
                 if (value)
                     layout->addWidget(value);
-                view->changed = [control = QPointer<ValueControl>(primary)](double next) {
-                    if (control)
-                        control->setValueNotify(next);
-                };
-                primary->watchers << [primary, view = QPointer<ValueControl>(view), value = QPointer<QLabel>(value)] {
+                const auto refresh = [primary, view = QPointer<ValueControl>(view), value = QPointer<QLabel>(value)] {
                     if (!view)
                         return;
-                    view->follow(*primary);
+                    if (!primary)
+                        return;
+                    view->follow(primary.range(), primary.read());
                     if (value)
-                        value->setText(primary->range().text(primary->value()));
+                        value->setText(primary.range().text(primary.read()));
                 };
+                view->changed = [primary](double next) {
+                    if (primary)
+                        primary.write(next);
+                };
+                primary.watch(refresh);
             };
             widget = box;
         } else if (isKind(from, "pad")) {
@@ -894,8 +961,8 @@ private:
             // The controls of the lane may be built after this panel: the axes are bound at the end.
             if (strip >= 0)
                 links << [this, pad, from, strip, index] {
-                    pad->bind(0, controlOf(strip, index, from["x"].toString()));
-                    pad->bind(1, controlOf(strip, index, from["y"].toString()));
+                    pad->bind(0, numericView(controlKeyOf(strip, index, from["x"].toString())));
+                    pad->bind(1, numericView(controlKeyOf(strip, index, from["y"].toString())));
                 };
             widget = pad;
         } else
@@ -905,16 +972,16 @@ private:
         return widget;
     }
     // Control of a catalog key in a lane: the one of the given step when it is its own, else the first of the lane.
-    ValueControl *controlOf(int strip, int index, const QString &key) const
+    QString controlKeyOf(int strip, int index, const QString &key) const
     {
         const auto family = key.left(key.lastIndexOf('.')), name = key.mid(key.lastIndexOf('.') + 1);
         const auto ops = lane(strip)["ops"].toArray();
         if (index >= 0 && ops.at(index)["family"].toString() == family)
-            return dynamic_cast<ValueControl *>(controls.value(valueKey(laneId(strip), index, name)));
+            return valueKey(laneId(strip), index, name);
         for (int i = 0; i < ops.size(); ++i)
             if (ops.at(i)["family"].toString() == family)
-                return dynamic_cast<ValueControl *>(controls.value(valueKey(laneId(strip), i, name)));
-        return nullptr;
+                return valueKey(laneId(strip), i, name);
+        return {};
     }
     // Text written on the cells of a table. Its variables follow the strip, like the titles.
     QLabel *caption(const QString &key, const QJsonObject &from, const QString &family = {}) const
@@ -1146,36 +1213,41 @@ private:
                                holder, strip, -1);
         stack->addWidget(holder);
     }
-    // EQ of an output lane: compact curve in the column, full editor in its own tab.
-    QWidget *eqPreview(int strip, int index, const QJsonObject &op)
+    // Both EQ families use the same editor and contract. Source SynthDefs use the raw field names;
+    // output SynthDefs prefix them with eq, as declared by the engine's portable graph.
+    static QString eqControlName(const QString &family, const QString &field)
+    {
+        return family == "output.eq" ? "eq" + field.left(1).toUpper() + field.mid(1) : field;
+    }
+    EqEditor *makeEqualizer(int strip, int index, const QJsonObject &op)
     {
         const auto id = laneId(strip);
-        const auto tinted = tint(op["family"].toString());
+        const auto family = op["family"].toString();
         const auto contract = options.eqContract["controls"].toObject();
         const auto args = op["args"].toObject();
         QJsonObject settings;
         for (auto it = contract.begin(); it != contract.end(); ++it) {
-            const auto name = "eq" + it.key().left(1).toUpper() + it.key().mid(1);
+            const auto name = eqControlName(family, it.key());
             const auto spec = it.value().toObject();
             const double v = args.contains(name) ? args[name].toDouble() : spec["default"].toDouble();
             settings[it.key()] = spec["boolean"].toBool() ? QJsonValue(v != 0) : QJsonValue(v);
         }
         auto *binding = new BusEqControls;
         eqBindings.append(binding);
-        binding->locked = [this](const std::string &key) {
+        binding->locked = [this, family](const std::string &key) {
             const auto field = QString::fromStdString(key);
-            return !shown("output.eq.eq" + field.left(1).toUpper() + field.mid(1));
+            return !shown(family + "." + eqControlName(family, field));
         };
-        binding->find = [this, id, index](const std::string &key) -> std::atomic<float> * {
+        binding->find = [this, id, index, family](const std::string &key) -> std::atomic<float> * {
             const auto field = QString::fromStdString(key);
-            return value(valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1)));
+            return value(valueKey(id, index, eqControlName(family, field)));
         };
-        // Labels renamed in the maquette (output.eq.eq<Field>) replace those of the contract.
+        // Labels renamed in the maquette replace those of the contract.
         auto eqContract = options.eqContract;
         auto eqLabels = eqContract["labels"].toObject();
         for (auto it = contract.begin(); it != contract.end(); ++it) {
             const auto custom
-                = bricks["labels"]["output.eq.eq" + it.key().left(1).toUpper() + it.key().mid(1)].toString();
+                = bricks["labels"][family + "." + eqControlName(family, it.key())].toString();
             if (custom.isEmpty())
                 continue;
             auto entry = eqLabels[it.key()].toObject();
@@ -1183,15 +1255,23 @@ private:
             eqLabels[it.key()] = entry;
         }
         eqContract["labels"] = eqLabels;
-        auto editor = new EqEditor(eqContract, settings, binding, colors, knobOf("output.eq"));
+        std::function<void(QWidget *, const QString &)> decorate;
+        if (family == "eq")
+            decorate = [id, strip, index, family](QWidget *widget, const QString &field) {
+                const auto name = eqControlName(family, field);
+                widget->setProperty("brickKey", family + "." + name);
+                widget->setProperty("mixerKey", valueKey(id, index, name));
+                widget->setProperty("mixerStrip", strip);
+                widget->setProperty("portableFamily", family);
+            };
+        auto editor = new EqEditor(eqContract, settings, binding, colors, knobOf(family), decorate);
         editor->setParent(this);
         editor->hide();
-        editor->setProperty("portableDsp", "output.eq");
         if (options.keepValues) {
             QJsonObject tried;
             for (auto it = contract.begin(); it != contract.end(); ++it) {
-                const auto name = "eq" + it.key().left(1).toUpper() + it.key().mid(1);
-                if (!shown("output.eq." + name))
+                const auto name = eqControlName(family, it.key());
+                if (!shown(family + "." + name))
                     restore(valueKey(id, index, name));
                 else if (auto *atomic = binding->find(it.key().toStdString()))
                     tried[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(*atomic != 0)
@@ -1202,7 +1282,7 @@ private:
             if (low && high && *low >= *high)
                 for (const char *name : {"lowMidFreq", "midHighFreq"}) {
                     const QString parameter(name);
-                    restore(valueKey(id, index, "eq" + parameter.left(1).toUpper() + parameter.mid(1)));
+                    restore(valueKey(id, index, eqControlName(family, parameter)));
                     tried.remove(parameter);
                 }
             editor->apply(tried);
@@ -1211,8 +1291,8 @@ private:
         editorLocation.append({strip, index});
         for (const QJsonValue item : op["controls"].toArray()) {
             const auto name = item["control"].toString();
-            const auto field = name.mid(2, 1).toLower() + name.mid(3);
-            if (!shown("output.eq." + name) || !contract.contains(field))
+            const auto field = family == "output.eq" ? name.mid(2, 1).toLower() + name.mid(3) : name;
+            if (!shown(family + "." + name) || !contract.contains(field))
                 continue;
             const auto spec = contract[field].toObject();
             const bool boolean = spec["boolean"].toBool();
@@ -1235,11 +1315,31 @@ private:
                       editor->apply({{field, boolean ? QJsonValue(u >= .5) : QJsonValue(range.fromUnit(u))}});
                   });
         }
-        // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
+        editor->changed = [this, id, index, family](const QStringList &fields) {
+            QStringList keys;
+            for (const auto &field : fields)
+                keys << valueKey(id, index, eqControlName(family, field));
+            notifyEdited(keys);
+        };
+        return editor;
+    }
+    bool eqFieldsEditable(const QJsonObject &op) const
+    {
+        const auto family = op["family"].toString();
         const auto controls = op["controls"].toArray();
-        const bool editable = std::any_of(controls.begin(), controls.end(), [this](const QJsonValue &c) {
-            return shown("output.eq." + c.toObject()["control"].toString());
+        return std::any_of(controls.begin(), controls.end(), [this, family](const QJsonValue &c) {
+            return shown(family + "." + c.toObject()["control"].toString());
         });
+    }
+    // Master and Cue retain their compact preview and their existing equalizer page.
+    QWidget *eqPreview(int strip, int index, const QJsonObject &op)
+    {
+        const auto tinted = tint(op["family"].toString());
+        auto *editor = makeEqualizer(strip, index, op);
+        editor->setProperty("portableDsp", "output.eq");
+        outputEditors.append(editors.size() - 1);
+        // Hidden only when every setting of the equalizer is a constant; otherwise each frozen field stays locked.
+        const bool editable = eqFieldsEditable(op);
         eqEditable |= editable;
         if (!editable) {
             if (!options.frozen)
@@ -1251,18 +1351,65 @@ private:
         }
         const auto previewKey = "output.eq:" + op["id"].toString();
         expect(strip, previewKey);
-        const int which = editors.size() - 1;
+        const int which = outputEditors.size() - 1;
         auto preview = new EqPreview(editor->state(), colors, [this, which] { openEq(which); });
         preview->setProperty("portableDsp", "output.eq");
         claim(preview, strip, previewKey);
         editor->updated = [preview] { preview->update(); };
-        editor->changed = [this, id, index](const QStringList &fields) {
-            QStringList keys;
-            for (const auto &field : fields)
-                keys << valueKey(id, index, "eq" + field.left(1).toUpper() + field.mid(1));
-            notifyEdited(keys);
-        };
         return preview;
+    }
+    // Inserted/source EQ stays in its own lane and tab, with the full graph and band editor, not a generic grid.
+    QWidget *eqPanel(int strip, int index, const QJsonObject &op)
+    {
+        const auto family = op["family"].toString();
+        const auto tinted = tint(family);
+        auto *frame = panel(naming.step, family, op["sheet"].toObject());
+        QStringList frozen;
+        const bool active = stepState(frame, strip, index, op, frozen);
+        const bool editable = eqFieldsEditable(op);
+        if (editable) {
+            auto *editor = makeEqualizer(strip, index, op);
+            const auto key = family + ":" + op["id"].toString();
+            expect(strip, key);
+            claim(editor, strip, key);
+            frame->addRow(editor);
+            editor->show();
+            const auto table = Table::read(dspStyle(family), 4);
+            QList<QWidget *> placed;
+            QList<QSize> spans;
+            QList<int> pins;
+            for (const auto &caption : Table::order(table.captions)) {
+                placed << element(caption, table.captions[caption].toObject(), family, strip, index);
+                spans << Table::spanOf(table.captions[caption].toObject());
+                pins << table.cells[caption].toInt(-1);
+            }
+            const auto rects = gridCells(spans, pins, table.columns);
+            int rows = 0;
+            for (qsizetype i = 0; i < placed.size(); ++i) {
+                frame->grid->addWidget(placed[i], rects[i].y(), rects[i].x(), rects[i].height(), rects[i].width());
+                rows = std::max(rows, rects[i].y() + rects[i].height());
+            }
+            table.size(frame->grid, rows, 48);
+        } else {
+            // No editable EQ: restore the frozen values without constructing an unused editor.
+            for (const auto &item : op["controls"].toArray())
+                restore(valueKey(laneId(strip), index, item.toObject()["control"].toString()));
+        }
+        // The whole equalizer is one component; frozen fields retain their value and are not changed by its gestures.
+        if (options.frozen) {
+            for (const auto &item : op["controls"].toArray()) {
+                const auto key = family + "." + item.toObject()["control"].toString();
+                if (!shown(key))
+                    frozen << key;
+            }
+            if (!frozen.isEmpty())
+                frame->addRow(options.frozen(family, frozen));
+        }
+        if (!editable && !active && (!options.frozen || frozen.isEmpty())) {
+            delete frame;
+            return nullptr;
+        }
+        return frame;
     }
     int homeOf(int strip) const
     {
@@ -1508,7 +1655,7 @@ private:
                 continue;
             }
             const int tab = movable(family) && tabOf(family) ? tabOf(family) : home;
-            auto *frame = stepPanel(strip, index, op, skip);
+            auto *frame = family == "eq" ? eqPanel(strip, index, op) : stepPanel(strip, index, op, skip);
             if (frame)
                 frame->setProperty("stackItem", "step:" + op["id"].toString());
             if(frame && family=="fileLink")
@@ -1722,7 +1869,7 @@ private:
     }
     void buildEqTab()
     {
-        if (editors.isEmpty() || !eqEditable)
+        if (outputEditors.isEmpty() || !eqEditable)
             return;
         eqPage = new QWidget;
         eqPage->setObjectName("mixer-eq-tab");
@@ -1730,12 +1877,13 @@ private:
         auto head = new QHBoxLayout;
         eqChoice = new QButtonGroup(eqPage);
         eqStack = new QStackedWidget;
-        for (int i = 0; i < editors.size(); ++i) {
+        for (int i = 0; i < outputEditors.size(); ++i) {
+            const int editor = outputEditors[i];
             auto choice = new QToolButton;
-            const auto outputId = lane(editorLocation[i].first)["outputId"].toString();
+            const auto outputId = lane(editorLocation[editor].first)["outputId"].toString();
             choice->setObjectName("eq-choose-" + (outputId.isEmpty() ? QString::number(i) : outputId));
-            const QString name = stripName(editorLocation[i].first);
-            choice->setText(outputId.isEmpty() && editors.size() > 1 ? QString("%1 · %2").arg(name).arg(i + 1) : name);
+            const QString name = stripName(editorLocation[editor].first);
+            choice->setText(outputId.isEmpty() && outputEditors.size() > 1 ? QString("%1 · %2").arg(name).arg(i + 1) : name);
             choice->setCheckable(true);
             choice->setChecked(!i);
             eqChoice->addButton(choice, i);
@@ -1743,7 +1891,7 @@ private:
             auto area = new QScrollArea;
             area->setObjectName(QString("eq-scroll-%1").arg(i));
             area->setWidgetResizable(true);
-            area->setWidget(editors[i]);
+            area->setWidget(editors[editor]);
             eqStack->addWidget(area);
         }
         if (sheets()) {
@@ -2014,7 +2162,7 @@ public:
             QJsonObject fields;
             const auto contract = editors[i]->state().contract["controls"].toObject();
             for (auto it = contract.constBegin(); it != contract.constEnd(); ++it) {
-                const auto key = prefix + "eq" + it.key().left(1).toUpper() + it.key().mid(1);
+                const auto key = prefix + eqControlName(lane(strip)["ops"].toArray().at(op)["family"].toString(), it.key());
                 if (changed.remove(key)) {
                     const float v = changes.value(key);
                     fields[it.key()] = it.value().toObject()["boolean"].toBool() ? QJsonValue(v != 0)
@@ -2221,7 +2369,7 @@ public:
             page = page->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly)->currentWidget();
         return qobject_cast<QScrollArea *>(page);
     }
-    EqEditor *equalizer(int index) const { return editors.value(index); }
+    EqEditor *equalizer(int index) const { return index >= 0 && index < outputEditors.size() ? editors.value(outputEditors.at(index)) : nullptr; }
 };
 } // namespace Mixer
 

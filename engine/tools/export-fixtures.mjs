@@ -14,6 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startHarness } from '../tests/helpers/api-harness.js';
 import { exampleTopology } from './example-topology.mjs';
+import { addSource, emptySession, setSourcePresence, setSourceStage } from '../src/session/session-model.js';
+import { storedSession } from '../src/session/session-lanes.js';
+import { portableGraph } from '../src/session/portable-graph.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '..', '..', 'desktop', 'tests', 'fixtures');
@@ -46,6 +49,20 @@ try {
   const model = await ok('POST', '/api/presets', { name: 'Mix', template: 'fourStereo' });
   const { graph: _graph, ...portable } = await ok('GET', `/api/models/${model.id}`);
   fs.writeFileSync(path.join(out, 'portable-model.json'), `${JSON.stringify(portable, null, 2)}\n`);
+  // Deux EQ de source réels (les variantes DJ du modèle Mix ne portent pas cette famille).
+  let sourceEq = emptySession();
+  for (const [firstChannel, lowFreq] of [
+    [1, 80],
+    [3, 320],
+  ]) {
+    const { session, source } = addSource(sourceEq, { name: 'EQ ' + firstChannel, firstChannel, width: 2 });
+    sourceEq = setSourcePresence(session, source.id, 'eq', true);
+    sourceEq = setSourceStage(sourceEq, source.id, 'eq', { lowFreq }, true);
+  }
+  fs.writeFileSync(
+    path.join(out, 'source-eq-graph.json'),
+    `${JSON.stringify(portableGraph(storedSession(sourceEq)), null, 2)}\n`,
+  );
   const effects = Object.values(parameters.source.lp.scDsp);
   const warm = effects.find((effect) => effect.id === 'scmixer.mixwarmchannel');
   const vst = await ok('POST', '/api/presets', {
