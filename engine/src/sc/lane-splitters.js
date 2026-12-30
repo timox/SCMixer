@@ -5,7 +5,7 @@ import { sourceControls, outputControls, bandCompressorControls } from '../contr
 import { outputSynthDefEntry } from '../contract/synthdef-catalog.js';
 import { buildVariant } from './variant-code.js';
 import { toScEvent } from './commands.js';
-import { sourceInputParts, sourceRootOrder } from './lane-plan.js';
+import { dryTapId, sourceInputParts, sourceRootOrder } from './lane-plan.js';
 import { HOST_EQUALIZER, rootLane } from '../contract/lanes.js';
 import { inputGroups } from '../session/source-inputs.js';
 
@@ -72,7 +72,9 @@ function compiler(session, portable = false, laneKind = 'source') {
       const bus = ++busCount;
       memories.set(step.id, bus);
       if (!taps.has(source)) taps.set(source, []);
-      taps.get(source).push({ type: 'tap', left: bus });
+      taps
+        .get(source)
+        .push({ type: 'tap', left: bus, ...(!portable && step.wetPct !== undefined && { id: dryTapId(step) }) });
     }
     return [...(taps.get(null) ?? []), ...chain.flatMap((s) => [s, ...(taps.get(s.id) ?? [])])];
   }

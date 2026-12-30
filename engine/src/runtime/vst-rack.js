@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { rootLane, routedWidth } from '../contract/lanes.js';
 import { ApiError } from '../contract/errors.js';
+import { vstSteps } from '../sc/lane-plan.js';
 import { VstInserts } from './vst-inserts.js';
 
 function pluginRoute(session, root, inserting, first) {
@@ -75,19 +76,22 @@ export class VstRack {
     );
   }
 
-  #anchor(lane, index, rack) {
+  #anchor(lane, step, rack, saved = true) {
     const live = new Set(
       rack
         .list(lane.sourceId)
         .filter((r) => ['active', 'unresponsive'].includes(r.status))
         .map((r) => r.instanceId),
     );
-    const anchor = lane.steps
-      .slice(index)
+    const steps = vstSteps(lane.steps);
+    const anchor = steps
+      .slice(steps.indexOf(step) + (saved ? 1 : 0))
       .find(
         (s) =>
           (s.type === 'processing' && s.settings.inserted !== false && (!s.custom || !s.bypass)) ||
           (s.type === 'splitter' && !s.bypass) ||
+          s.type === 'selector' ||
+          s.type === 'tap' ||
           (s.type === 'vst3' && live.has(s.id)),
       );
     if (anchor?.custom) return anchor.id;
@@ -124,7 +128,7 @@ export class VstRack {
           instanceId,
           pluginPath,
           missing ? saved : undefined,
-          this.#anchor(lane, position + (saved ? 1 : 0), rack),
+          this.#anchor(lane, lane.steps[position], rack, Boolean(saved)),
           Boolean(missing),
           first,
           pluginRoute(this.#host.session(), lane, !saved, firstChannel),
@@ -193,7 +197,7 @@ export class VstRack {
             step.id,
             step.plugin.path,
             step,
-            this.#anchor(lane, lane.steps.indexOf(step) + 1, rack),
+            this.#anchor(lane, step, rack),
             false,
             step.firstChannel ?? 1,
             pluginRoute(
