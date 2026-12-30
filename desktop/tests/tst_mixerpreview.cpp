@@ -822,6 +822,96 @@ private slots:
         QVERIFY(hidden.equalizer(0) && hidden.equalizer(0)->parent() == &hidden);
     }
 
+    void equalizerWidthGesture()
+    {
+        const auto graph = portableGraph();
+        const int master = 4;
+        const int op = opOf(graph, master, "output.eq");
+        Bench bench(graph);
+        Mixer::Surface mixer([] {}, bench.options);
+        mixer.resize(1200, 900);
+        mixer.show();
+        mixer.tabWidget()->setCurrentWidget(mixer.findChild<QWidget *>("mixer-eq-tab"));
+        mixer.showEqualizer(0);
+        auto *editor = mixer.equalizer(0);
+        auto *other = mixer.equalizer(1);
+        auto *curve = editor->findChild<QWidget *>("eq-curve");
+        QVERIFY(curve && other);
+        auto *eq = static_cast<Mixer::EqCurve *>(curve);
+        eq->addPoint(1800, 0);
+        QCoreApplication::processEvents();
+        const auto value = [&](const QString &field) {
+            const auto name = "eq" + field.left(1).toUpper() + field.mid(1);
+            return bench.store.bind(Mixer::valueKey(laneId(graph, master), op, name))->load();
+        };
+        const auto handle = [&] {
+            const auto &state = editor->state();
+            const auto area = QRectF(curve->rect()).adjusted(40, 8, -8, -20);
+            const double span = std::max(12., std::ceil((state.range() + 3) / 6) * 6);
+            const double bottom = state.shape("band1") == 0 ? -span : std::min(-48., -span);
+            const double x = area.left() + area.width() * std::log(1800. / 20) / std::log(1000.);
+            const double y = area.top() + area.height() * span / (span - bottom);
+            return QPointF(x, y).toPoint();
+        };
+        bool menuSeen = false;
+        const auto closeMenu = [&] {
+            if (auto *menu = curve->findChild<QMenu *>("eq-point-menu")) {
+                menuSeen = menu->isVisible();
+                menu->close();
+            }
+        };
+        const auto drag = [&](int dy) {
+            const auto start = handle();
+            const auto end = start + QPoint(0, dy);
+            // Close a wrongly opened menu too, so a regression fails instead of blocking the test.
+            QTimer::singleShot(0, curve, closeMenu);
+            QTest::mousePress(curve, Qt::RightButton, {}, start);
+            QCoreApplication::processEvents();
+            QMouseEvent move(QEvent::MouseMove, end, curve->mapToGlobal(end), Qt::NoButton, Qt::RightButton, {});
+            QCoreApplication::sendEvent(curve, &move);
+            QTimer::singleShot(0, curve, closeMenu);
+            QTest::mouseRelease(curve, Qt::RightButton, {}, end);
+            QCoreApplication::processEvents();
+        };
+        const auto frequency = value("band1Freq");
+        const auto gain = value("band1Gain");
+        const auto bandwidth = value("band1Bandwidth");
+        const auto otherBandwidth = other->state().number("band1Bandwidth");
+        drag(-48);
+        QVERIFY(value("band1Bandwidth") < bandwidth);
+        drag(48);
+        QVERIFY(std::abs(value("band1Bandwidth") - bandwidth) < 1e-5);
+        eq->setShape("band1", 3);
+        QCoreApplication::processEvents();
+        const auto q = value("band1Q");
+        drag(-48);
+        QVERIFY(value("band1Q") > q);
+        drag(48);
+        QVERIFY(std::abs(value("band1Q") - q) < 1e-5);
+        QVERIFY(!menuSeen);
+        QCOMPARE(value("band1Freq"), frequency);
+        QCOMPARE(value("band1Gain"), gain);
+        QCOMPARE(other->state().number("band1Bandwidth"), otherBandwidth);
+        // A right click remains a menu, without changing the width.
+        const auto start = handle();
+        QTimer::singleShot(0, curve, closeMenu);
+        QTest::mousePress(curve, Qt::RightButton, {}, start);
+        QCoreApplication::processEvents();
+        QVERIFY(!menuSeen);
+        QTimer::singleShot(0, curve, closeMenu);
+        QTest::mouseRelease(curve, Qt::RightButton, {}, start);
+        QVERIFY(menuSeen);
+        QVERIFY(std::abs(value("band1Q") - q) < 1e-5);
+        // Left drag still changes frequency, not width.
+        const auto end = start + QPoint(20, 0);
+        QTest::mousePress(curve, Qt::LeftButton, {}, start);
+        QMouseEvent move(QEvent::MouseMove, end, curve->mapToGlobal(end), Qt::NoButton, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(curve, &move);
+        QTest::mouseRelease(curve, Qt::LeftButton, {}, end);
+        QVERIFY(value("band1Freq") > frequency);
+        QVERIFY(std::abs(value("band1Q") - q) < 1e-5);
+    }
+
     void bandsConversionsAndLockedEq()
     {
         auto graph = portableGraph();
