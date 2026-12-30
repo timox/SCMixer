@@ -1,0 +1,70 @@
+diff --git a/desktop/qml/panels/LaneMapCanvas.qml b/desktop/qml/panels/LaneMapCanvas.qml
+index 1eeeaa1..e584e0f 100644
+--- a/desktop/qml/panels/LaneMapCanvas.qml
++++ b/desktop/qml/panels/LaneMapCanvas.qml
+@@ -95,6 +95,7 @@ Item {
+     readonly property real sessionZoom: pan.width > 0 && pan.height > 0
+         ? LaneMap.fitZoom(worldWidth - worldLeft + 2 * Theme.space4, worldHeight - worldTop + 2 * Theme.space4, pan.width, pan.height, 0, 1) : 1
+     property string focusId: ""
++    property bool lensOn: false
+     property bool automatic: true
+     function zoomAt(value, anchor) {
+         if (value <= sessionZoom && (sessionZoom < 1 || zoom > 1) && value < zoom) { fit(); return }
+@@ -285,6 +286,13 @@ Item {
+                 enabled: map.zoom < Theme.graphZoomMax
+                 onClicked: map.zoomAt(map.zoom * 1.2)
+             }
++            ActionButton {
++                objectName: "lane-map-lens"
++                text: qsTr("Loupe")
++                checkable: true
++                checked: map.lensOn
++                onClicked: map.lensOn = checked
++            }
+             ActionButton {
+                 objectName: "lane-map-arrange-all"
+                 text: qsTr("Ranger")
+@@ -411,6 +419,43 @@ Item {
+             text: map.view.lanes.length ? qsTr("Choisir un couloir dans la barre.") : qsTr("Aucun couloir.")
+             color: Theme.textMuted
+         }
++        // Loupe ciblée : montre à 100 % le couloir sous le pointeur, sans bouger la carte.
++        HoverHandler { id: lensHover }
++        Rectangle {
++            id: lens
++            objectName: "lane-lens"
++            z: 3
++            readonly property point at: Qt.point((lensHover.point.position.x - pan.width / 2 + pan.contentX) / map.zoom,
++                                                 (lensHover.point.position.y - pan.height / 2 + pan.contentY) / map.zoom)
++            readonly property int index: map.laneIds.findIndex((id, i) => {
++                const f = map.frames[id], s = map.sizes[i]
++                return !!f && !!s && at.x >= f.x && at.x <= f.x + s.w && at.y >= f.y && at.y <= f.y + s.h
++            })
++            readonly property var frame: index < 0 ? null : map.frames[map.laneIds[index]]
++            readonly property var box: index < 0 ? null : map.sizes[index]
++            readonly property real inset: Theme.focusRingWidth
++            // La fenêtre glisse le long du couloir : proportionnelle à la position du pointeur dans son cadre.
++            function along(value, start, size, view) { return start + Math.max(0, size - view) * Math.max(0, Math.min(1, (value - start) / size)) }
++            visible: map.lensOn && lensHover.hovered && !!frame && map.zoom < 0.7
++            width: Math.min(surface.width / 2, (box?.w ?? 0) + 2 * inset)
++            height: Math.min(surface.height * 0.42, (box?.h ?? 0) + 2 * inset)
++            // Ancrée du côté opposé au pointeur : le couloir visé et ses voisins restent visibles.
++            x: lensHover.point.position.x < surface.width / 2 ? surface.width - width - Theme.space2 : Theme.space2
++            y: Math.max(Theme.space2, Math.min(surface.height - height - Theme.space2, lensHover.point.position.y - height / 2))
++            color: Theme.bgCanvas
++            radius: Theme.radiusSmall
++            border.color: Theme.accent
++            border.width: inset
++            ShaderEffectSource {
++                anchors.fill: parent
++                anchors.margins: lens.inset
++                sourceItem: lens.visible ? world : null
++                live: true
++                sourceRect: lens.frame && lens.box ? Qt.rect(lens.along(lens.at.x, lens.frame.x, lens.box.w, width),
++                                                 lens.along(lens.at.y, lens.frame.y, lens.box.h, height), width, height) : Qt.rect(0, 0, 0, 0)
++                textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
++            }
++        }
+         // Le premier clic droit est annoncé une fois par session (§ 10.6).
+         HintBubble {
+             objectName: "lane-map-hint"
