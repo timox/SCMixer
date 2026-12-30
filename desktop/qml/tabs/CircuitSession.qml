@@ -101,13 +101,13 @@ Styled.Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.warn
-            text: qsTr("Moteur déconnecté. Quitter hors ligne perd les modifications locales. La suppression du brouillon sur le moteur ne peut pas être confirmée.")
+            text: qsTr("Le moteur de SCMixer ne répond plus. Si vous quittez maintenant, les changements ne seront pas enregistrés. La suppression du brouillon reste à confirmer.")
         }
         RowLayout {
             Layout.fillWidth: true
             ActionButton {
                 objectName: "discard-circuit"
-                text: decision.offlineQuit ? qsTr("Quitter hors ligne") : qsTr("Ne pas enregistrer")
+                text: decision.offlineQuit ? qsTr("Quitter sans le moteur") : qsTr("Ne pas enregistrer")
                 enabled: !decision.busy
                 onClicked: {
                     if (!decision.offlineQuit) return decision.decide("discard")

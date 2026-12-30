@@ -1594,4 +1594,4 @@ Le banc de lecture de la #375 a échoué sur un départ Link expiré. Dans Ablet
 
 ### Intégration #376
 
-Le contrôle de la [PR #376](https://github.com/timox/SCMixer/pull/376) distingue un brouillon absent confirmé par NOT_FOUND d’une perte de transport. Une erreur réseau conserve la carte, son identifiant et le dialogue pour réessayer. Seule la sortie hors ligne explicitement choisie avertit que le nettoyage reste sans confirmation. Le test Qt couvre les deux chemins.
+Le contrôle de la [PR #376](https://github.com/timox/SCMixer/pull/376) distingue un brouillon absent confirmé par NOT_FOUND d’une perte de transport. Une erreur réseau conserve la carte, son identifiant et le dialogue pour réessayer. La commande « Quitter sans le moteur » avertit que le nettoyage reste sans confirmation. Le moteur communique par défaut sur la boucle locale 127.0.0.1, sans accès Internet. Le test Qt couvre les deux chemins.

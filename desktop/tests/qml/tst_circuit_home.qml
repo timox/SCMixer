@@ -143,6 +143,7 @@ Item {
                 presetModel.connected = false
                 decision.ask("quit")
                 verify(decision.offlineQuit)
+                compare(child(decision.contentItem,"discard-circuit").text, "Quitter sans le moteur")
                 verify(!child(decision.contentItem,"save-close-circuit").enabled)
                 child(decision.contentItem,"discard-circuit").clicked()
                 compare(decision.destination,"quit")
