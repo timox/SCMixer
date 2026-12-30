@@ -40,7 +40,7 @@ Rectangle {
         for (const [choice, value] of [[across, x], [up, y]]) {
             if (!choice || value === undefined || value === (asked[choice.id] ?? choice.value)) continue
             asked[choice.id] = value
-            const part = choice.variable ? "values" : "settings"
+            const part = choice.variable || choice.step.type === "faust" ? "values" : "settings"
             let one = edits.find(e => e.step.id === choice.step.id)
             if (!one) edits.push(one = {step: choice.step, fields: {}})
             one.fields[part] = Object.assign({}, one.fields[part], {[choice.key]: value})
@@ -79,9 +79,9 @@ Rectangle {
     component AxisSheet: DspSheetButton {
         property var source: null
         visible: false
-        stage: source?.step.stage || ""
+        stage: source?.step.stage || source?.step.effect || ""
         descriptors: source ? pad.view.stepDescriptor(pad.row?.lane, source.step) || ({}) : ({})
-        value: source?.step.settings || ({})
+        value: source?.step.values || source?.step.settings || ({})
         appliedVariant: source?.step.variant || null
         dspLibrary: pad.view.dspLibrary
         dspTarget: ({scope: "lane", targetId: pad.row?.owner.id || ""})
