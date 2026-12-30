@@ -403,7 +403,16 @@ int main() {
     const auto refusal=client.requestGrid(140,0,now);
     check(refusal && !client.error(),"Follower grid refusal is explicit and is not a render fault");
     check(client.setNudge(std::numeric_limits<double>::quiet_NaN()) && !client.error(),"invalid nudge is a control refusal");
-    const auto continuedAt=std::max(stoppedAt+timox_link::Time(5334),launchAt);
+    // Render every callback through the launch, then measure one full playing block.
+    // Jumping straight to a predicted timestamp can skip the launch sample.
+    int block=1;
+    auto callbackAt=[&](int index){return stoppedAt+timox_link::Time(int64_t(index)*256*1000000/48000);};
+    while(callbackAt(block)<=launchAt+timox_link::Time(5334) && !observation.playing) {
+        observation=client.process(256,result,callbackAt(block++));
+        check(!client.launchError(),"continuous callbacks meet the announced launch deadline");
+    }
+    check(observation.playing,"announced launch reached before checking continued playback");
+    const auto continuedAt=callbackAt(block);
     const double beforeRefusalRender=linkSource.audiblePosition();
     observation=client.process(256,result,continuedAt);
     double ongoingEnergy=0;for(int i=0;i<256;++i)ongoingEnergy+=left[i]*left[i];
