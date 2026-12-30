@@ -23,3 +23,11 @@ Le modèle conserve les identifiants des étapes et des contrôles. L’API vali
 - [Faust 2.95.5, Interpolator](https://github.com/grame-cncm/faust/blob/2.95.5/architecture/faust/gui/ValueConverter.h) fournit la transformation linéaire utilisée dans les tables générées. Les interfaces [MIDI](https://faustdoc.grame.fr/manual/midi/) et [OSC](https://faustdoc.grame.fr/manual/osc/) transportent des commandes externes. Le lien interne n’ouvre aucun port.
 - [Steinberg IParamValueQueue](https://github.com/steinbergmedia/vst3_pluginterfaces/blob/4f547e8e102b47de4a8b8aaf343c73b700786372/vst/ivstparameterchanges.h) fournit les points d’automation à SCMixer-Builder. Le processeur existant les applique avant chaque segment de calcul. La fabrication doit utiliser la révision de SCMixer comprenant ces liaisons.
 - Les tests couvrent la commande Qt, le refus de références invalides, la sauvegarde et le calcul C++ des valeurs sur un vrai plan exporté. Ils ne qualifient ni un binaire VST3 Windows, ni sa charge audio temps réel. Le Validator et un essai d’automation dans un hôte restent à exécuter sur le binaire fabriqué.
+
+## Piloter plusieurs réglages avec une variable globale
+
+Dans le circuit VST3, cherchez **Variable globale** dans la bibliothèque et insérez-la dans un couloir actif. Son paramètre **macro** varie de 0 à 100 %. Ce bloc laisse le son inchangé. Ajoutez une instance par commande indépendante.
+
+Dans **Lier les réglages** de chaque traitement cible, sélectionnez le couloir de la variable, son instance et **macro**. Par exemple, utilisez une variation de +6 dB sur un seuil et de −6 dB sur un autre. À 50 %, les deux seuils se déplacent de +3 et −3 dB, dans leurs limites respectives. Les deux cibles peuvent appartenir à des couloirs différents.
+
+Associez le paramètre à une commande dans l’atelier graphique. Après la fabrication, automatisez ce paramètre dans votre hôte. Les fichiers d’écoute ne sont pas nécessaires à cette automation.

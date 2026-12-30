@@ -9,7 +9,7 @@ import { Lanes } from '../src/contract/schemas.js';
 
 test('SC-DSP : chaque fiche décrit les réglages des expressions validées', () => {
   const entries = laneEffects();
-  assert.equal(entries.length, 44);
+  assert.equal(entries.length, 45);
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length);
   assert.equal(Object.keys(scDspSheets).length, entries.length);
   for (const { id } of entries) {

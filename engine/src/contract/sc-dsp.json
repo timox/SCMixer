@@ -1704,6 +1704,25 @@
           "help": "Niveau maximal en sortie."
         }
       ]
+    },
+    {
+      "id": "scmixer.macro",
+      "uuid": "f46ad831-054c-4959-b527-291bd3662a9e",
+      "name": "Variable globale",
+      "category": "Automation",
+      "vst3": true,
+      "description": "Commande indépendante du signal. Dans le circuit VST3, utilisez cette variable comme source dans Lier les réglages sur chaque cible.",
+      "expression": "input + (macro * 0)",
+      "parameters": [
+        {
+          "name": "macro",
+          "min": 0,
+          "max": 100,
+          "default": 0,
+          "unit": "%",
+          "help": "Position de la variable globale. Chaque cible définit sa propre variation entre 0 et 100 %."
+        }
+      ]
     }
   ]
 }

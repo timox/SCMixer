@@ -1586,6 +1586,14 @@ PresetStore détient la copie de travail et vérifie la version avant écriture 
 
 Références audio utilisées avec la base SCMixer f9d12cb : engine/src/contract/file-player.js (filePlayerDefinition et filePreparationDefinition), portable/Graph.h (Executor::process) et Faust 2.95.5 architecture/faust/dsp/dsp.h (dsp::compute, buffers séparés). Les deux lecteurs locaux réutilisent ces définitions. Le flux duplex fournit des blocs bornés au même exécuteur. Le banc test_audition.py vérifie 12 800 trames, la clé externe et la parité fichier/entrée. L’exécution PortAudio avec ALSA virtuel ne qualifie pas le matériel Windows. Les outils de compilation de développement sont nécessaires.
 
+### Variable globale VST3
+
+Le catalogue décrit une macro de 0 à 100 % à signal inchangé. Chaque instance
+conserve son identité de paramètre dans le graphe existant. Les liaisons de
+GraphValues.h appliquent les variations aux cibles. Le test circuit-model couvre
+deux variations opposées et la relecture. Le rappel et l’automation en hôte
+restent à qualifier.
+
 ### Suivi des PR #374 et #375
 
 La [PR #374](https://github.com/timox/SCMixer/pull/374) porte la bibliothèque. La [PR #375](https://github.com/timox/SCMixer/pull/375) ajoute le parcours et corrige les cas de perte du brouillon, de sauvegarde concurrente, de décrochage PortAudio et de délai de compilation. Le test du superviseur Linux vérifie la disparition du compilateur et de son enfant. Le test d’écoute injecte les deux avertissements PortAudio et un refus du graphe.
