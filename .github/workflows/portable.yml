@@ -43,6 +43,8 @@ jobs:
   portable:
     runs-on: windows-2022
     timeout-minutes: 35
+    outputs:
+      artifact_id: ${{ steps.package.outputs.artifact-id }}
     env:
       PYTHONUTF8: "1"
       LIBRARY_MODEL: ${{ inputs.library }}
@@ -152,12 +154,20 @@ jobs:
           name: ${{ steps.build.outputs.base }}-Windows-x64
           path: Mix/
           if-no-files-found: error
+  verify:
+    needs: portable
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ steps.package.outputs.artifact-id }}
+          artifact-ids: ${{ needs.portable.outputs.artifact_id }}
           merge-multiple: true
           path: verified-zip
       - name: Vérifier les ressources et le manifeste de l’artefact Windows
         working-directory: verified-zip
         shell: cmd
-        run: '"%PORTABLE_PYTHON%" sources/portable/version.py'
+        run: 'python sources/portable/version.py'

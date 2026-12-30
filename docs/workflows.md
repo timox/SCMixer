@@ -147,8 +147,10 @@ Il ne se déclenche ni sur un push, ni sur une PR, ni à la sortie d’une versi
 - `model_name` nomme le programme et le ZIP. Il ne sélectionne aucun fichier. Si `model` est vide,
   le générateur utilise [default-model.json](../experiments/qt-faust/portable/default-model.json)
   pour une compilation ordinaire. Réservez `request` au suivi de SCMixer et aux bancs de mesure.
-- `verify_audio` ajoute un test de signal. Le job compile le graphe et l’interface, dépose le ZIP
-  dans **Artifacts**, puis le télécharge dans un dossier distinct et vérifie les trois modes de lancement.
+- `verify_audio` ajoute un test de signal. Le job compile le graphe et l’interface, teste ses profils CPU, puis dépose le ZIP
+  dans **Artifacts**. Un job dépendant le télécharge par son identifiant sur un runner Windows
+  distinct et vérifie ses ressources de version, ses références modèle/commit, le reçu des
+  options de compilation et les bibliothèques Qt embarquées. Aucun délai ni nouvel essai automatique.
   Attendez la réussite du job avant de l’utiliser. Aucune release ni aucun brouillon ne sont créés.
 
 Pour publier un modèle, déposez volontairement l’export JSON dans [models/](../models/README.md).
