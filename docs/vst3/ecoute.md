@@ -8,7 +8,7 @@ Quitter la carte efface la sélection des fichiers et de l’entrée de test. Le
 
 ## Poste de compilation
 
-Cette fonction demande une installation de développement locale. L’installeur standard ne fournit pas la chaîne de compilation. Préparez le dépôt SCMixer de même révision que l’éditeur avec Node 22 et les dépendances npm du moteur, Python, Faust 2.95.5 avec ses en-têtes et bibliothèques, g++, libsndfile et PortAudio. Les variantes traduites demandent en plus SuperCollider et FaustCollision comme pour la fabrication VST3. Les bibliothèques dynamiques doivent être accessibles au lancement.
+Cette fonction demande une installation de développement locale. L’installeur standard ne fournit pas la chaîne de compilation. Préparez le dépôt SCMixer de même révision que l’éditeur avec Node 22 et les dépendances npm du moteur, Python, Faust 2.95.5 avec ses en-têtes et bibliothèques, g++ avec C++20 et les threads POSIX, libsndfile et PortAudio. Les variantes traduites demandent en plus SuperCollider et FaustCollision comme pour la fabrication VST3. Les bibliothèques dynamiques doivent être accessibles au lancement.
 
 Définissez la variable d’environnement `SCMIXER_VST_AUDITION` avant de lancer SCMixer. Elle indique le chemin absolu d’un fichier JSON local de confiance. Exemple Linux à adapter au poste de compilation.
 

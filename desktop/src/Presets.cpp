@@ -38,9 +38,16 @@ Presets::Presets(ApiClient *client, QObject *parent)
     m_deadline.setSingleShot(true);
     connect(&m_deadline, &QTimer::timeout, this, [this] {
         m_aborted = tr("Délai dépassé · %1").arg(m_audition["message"].toString());
-        if (m_process.state() != QProcess::NotRunning)
+        if (m_process.state() != QProcess::NotRunning) {
+#ifdef Q_OS_LINUX
+            if (m_process.program() != m_directory->filePath("audition.exe")) {
+                // The driver kills its process group and reaps adopted tools before exiting.
+                m_process.terminate();
+                return;
+            }
+#endif
             m_process.kill();
-        else
+        } else
             finishAudition(m_aborted);
     });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -57,7 +64,9 @@ Presets::Presets(ApiClient *client, QObject *parent)
             if (line == "playing") {
                 m_deadline.stop();
                 auditionState("playing", tr("Écoute active · sortie stéréo par défaut"));
-            } else if (line == "failed")
+            } else if (line == "xrun" && m_audition["phase"] == "playing")
+                auditionState("playing", tr("Décrochage audio détecté · écoute maintenue"));
+            else if (line == "failed")
                 interruptAudition(tr("Le flux audio s’est interrompu."));
         }
     });
@@ -79,6 +88,13 @@ Presets::Presets(ApiClient *client, QObject *parent)
 Presets::~Presets()
 {
     m_process.disconnect(this);
+#ifdef Q_OS_LINUX
+    if (m_process.state() != QProcess::NotRunning && m_directory
+        && m_process.program() != m_directory->filePath("audition.exe")) {
+        m_process.terminate();
+        m_process.waitForFinished(5000);
+    }
+#endif
 }
 
 void Presets::setError(const QString &message)
@@ -171,18 +187,29 @@ quint64 Presets::openCircuit(const QString &id)
 
 void Presets::resolveCircuit(const QString &id, const QString &action)
 {
-    m_client->request(ApiRoutes::postPresetsByIdSession(id), this,
-                      [this, id, action](const auto &result) {
-                          const auto body = result.body.toMap();
-                          const auto savedId = body.value("savedId").toString();
-                          QString error;
-                          if (!result.code.isEmpty())
-                              error = result.message.isEmpty() ? result.code : result.message;
-                          else if (body.value("id") != id || (action != "discard" && savedId.isEmpty()))
-                              error = tr("Réponse incompatible avec la session de circuit.");
-                          emit circuitResolved(id, action, savedId, error);
-                      },
-                      {{"action", action}});
+    if (action == "discard" && !m_client->isConnected()) {
+        emit circuitResolved(id, action, {}, {});
+        return;
+    }
+    m_client->request(
+        ApiRoutes::postPresetsByIdSession(id), this,
+        [this, id, action](const auto &result) {
+            const auto body = result.body.toMap();
+            const auto savedId = body.value("savedId").toString();
+            QString error;
+            // An explicitly discarded working copy can already be gone after a restart.
+            if (action == "discard"
+                && (result.code == "NOT_FOUND" || result.code == "HTTP_404" || result.code == "NETWORK")) {
+                emit circuitResolved(id, action, {}, {});
+                return;
+            }
+            if (!result.code.isEmpty())
+                error = result.message.isEmpty() ? result.code : result.message;
+            else if (body.value("id") != id || (action != "discard" && savedId.isEmpty()))
+                error = tr("Réponse incompatible avec la session de circuit.");
+            emit circuitResolved(id, action, savedId, error);
+        },
+        {{"action", action}});
 }
 
 quint64 Presets::saveMixer(const QString &name, const QString &sourceId)

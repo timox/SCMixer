@@ -255,7 +255,7 @@ Item {
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {
             modelId: tab.circuitId
-            onLocalEdit: if (tab.circuitId && tab.circuitSession) tab.circuitSession.dirty = true
+            onLocalEdit: if (tab.circuitId && tab.circuitSession) tab.circuitSession.changed()
             deliveryTarget: tab.circuitTarget
             runtime: tab.circuitId ? null : tab.store?.runtime ?? null
             mixerCheck: tab.circuitId ? null : tab.store?.engine?.mixerCheck ?? null

@@ -19,7 +19,7 @@ def build(content, tools, out, auxiliary):
     controls = generate_dsps(definitions, out / 'work', out, tools['sclang'], tools['faust'],
                              tools['lib'], Path(tools['fc']), vectorize=False)
     write_graph_data(graph, controls, out)
-    subprocess.run([tools['cxx'], '-std=c++17', '-O2', '-ffp-contract=off', '-DNOMINMAX',
+    subprocess.run([tools['cxx'], '-std=c++20', '-pthread', '-O2', '-ffp-contract=off', '-DNOMINMAX',
                     *(['-municode'] if os.name == 'nt' else []),
                     '-I', out, '-I', HERE, '-I', tools['include'],
                     *(f'-I{path}' for path in tools['includes']), HERE / 'Audition.cpp',
@@ -28,6 +28,12 @@ def build(content, tools, out, auxiliary):
 
 
 if __name__ == '__main__':
+    if sys.platform == 'linux' and '--worker' not in sys.argv[2:]:
+        from audition_supervisor import supervise_linux
+        sys.exit(supervise_linux([sys.executable, *sys.argv, '--worker']))
+    if os.name == 'nt':
+        from audition_supervisor import own_windows_job
+        own_windows_job()
     try:
         build(sys.stdin.buffer.read(), json.loads(Path(sys.argv[1]).read_bytes()), Path.cwd(),
               '--sidechain' in sys.argv[2:])

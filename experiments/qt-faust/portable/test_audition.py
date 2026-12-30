@@ -37,7 +37,7 @@ console.log(JSON.stringify(c));
                     (6000 if i % 600 < 150 else -2000) if name == 'host' else 0,
                     16000 if name == 'aux' else 0) for i in range(count)))
         exe = out / 'check.exe'
-        subprocess.run([tools['cxx'], '-std=c++17', '-O2', '-DNOMINMAX', '-I', out, '-I', HERE,
+        subprocess.run([tools['cxx'], '-std=c++20', '-pthread', '-O2', '-DNOMINMAX', '-I', out, '-I', HERE,
                         '-I', tools['include'], *(f'-I{path}' for path in tools['includes']),
                         HERE / 'test_audition.cpp', *tools['libraries'], '-o', exe], check=True)
         subprocess.run([exe], cwd=out, check=True)

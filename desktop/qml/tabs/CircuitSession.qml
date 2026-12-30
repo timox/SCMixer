@@ -15,6 +15,12 @@ Styled.Dialog {
     required property string modelName
     property string savedId: ""
     property bool dirty: false
+    property int generation: 0
+    property int savingGeneration: 0
+    function changed() {
+        ++generation
+        dirty = true
+    }
     property string action: ""
     property string error: ""
     property string next: ""
@@ -38,6 +44,7 @@ Styled.Dialog {
     function decide(choice) {
         if (busy || !modelId) return
         error = ""
+        savingGeneration = generation
         action = choice
         resource.resolveCircuit(modelId, choice)
     }
@@ -45,7 +52,7 @@ Styled.Dialog {
         target: decision.client
         function onEventReceived(type, data) {
             if (type === "lanes.changed" && decision.modelId && data.modelId === decision.modelId)
-                decision.dirty = true
+                decision.changed()
         }
     }
     Connections {
@@ -60,7 +67,7 @@ Styled.Dialog {
             }
             if (operation !== "discard") decision.saved(stored)
             decision.savedId = stored
-            decision.dirty = false
+            decision.dirty = operation === "save" && decision.generation !== decision.savingGeneration
             if (operation === "save") return
             decision.close()
             decision.finished(decision.next)

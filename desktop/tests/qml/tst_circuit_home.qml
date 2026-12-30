@@ -104,6 +104,11 @@ Item {
                 verify(!studio.enabled)
                 child(session, "save-current-circuit").clicked()
                 compare(presetModel.circuitRequest,{id:"preset-9",action:"save"})
+                presetModel.eventReceived("lanes.changed",{modelId:"preset-9"})
+                presetModel.circuitResolved("preset-9","save","preset-8","")
+                verify(decision.dirty)
+                verify(!studio.enabled)
+                child(session, "save-current-circuit").clicked()
                 presetModel.circuitResolved("preset-9","save","preset-8","")
                 verify(studio.enabled)
             } finally {

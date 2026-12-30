@@ -1,45 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "Audition.h"
-#include <portaudio.h>
-#include <cstdio>
-#include <iostream>
-
-struct Playback
-{
-    Audition &host;
-    int inputs;
-    std::atomic<bool> connected{true};
-    std::atomic<bool> failed{false};
-
-    static int render(const void *input, void *output, unsigned long frames, const PaStreamCallbackTimeInfo *,
-                      PaStreamCallbackFlags flags, void *owner)
-    {
-        auto &self = *static_cast<Playback *>(owner);
-        const auto source = static_cast<const float *const *>(input);
-        auto channels = static_cast<float **>(output);
-        for (unsigned long offset = 0; offset < frames;) {
-            const int count = int(std::min<unsigned long>(graph::Frames, frames - offset));
-            float *out[] = {channels[0] + offset, channels[1] + offset};
-            const auto left = source ? source[0] + offset : nullptr;
-            const auto right = source && self.inputs == 2 ? source[1] + offset : left;
-            if ((flags & (paOutputUnderflow | paInputOverflow))
-                || !self.host.process(out, count, self.connected.load(), left, right)) {
-                self.failed = true;
-                return paAbort;
-            }
-            offset += count;
-        }
-        return paContinue;
-    }
-    static void finished(void *owner)
-    {
-        if (static_cast<Playback *>(owner)->failed.load()) {
-            std::fputs("Flux interrompu · décrochage ou refus du graphe\n", stderr);
-            std::fflush(stderr);
-            std::cout << "failed" << std::endl;
-        }
-    }
-};
+#include "AuditionPlayback.h"
+#include <thread>
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t **argv)
@@ -48,6 +9,7 @@ int main(int argc, char **argv)
 #endif
 {
     PaStream *stream = nullptr;
+    std::thread reporter;
     bool initialized = false, started = false;
     int result = 0;
     auto check = [](PaError code) {
@@ -88,6 +50,11 @@ int main(int argc, char **argv)
         check(Pa_StartStream(stream));
         started = true;
         std::cout << "playing" << std::endl;
+        reporter = std::thread([&] {
+            playback->notice.wait(0);
+            if (playback->notice.load() == 1)
+                std::cout << "xrun" << std::endl;
+        });
         std::string command;
         while (std::getline(std::cin, command)) {
             if (command != "on" && command != "off")
@@ -110,6 +77,11 @@ int main(int argc, char **argv)
         close(Pa_StopStream(stream));
     if (stream)
         close(Pa_CloseStream(stream));
+    if (reporter.joinable()) {
+        playback->notice.store(2);
+        playback->notice.notify_one();
+        reporter.join();
+    }
     if (initialized)
         close(Pa_Terminate());
     return result;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "Audition.h"
+#include "AuditionPlayback.h"
 #include <cstdio>
 
 int main()
@@ -28,6 +28,16 @@ int main()
                 delta += std::abs(a[c][n] - b[c][n]);
             }
     }
+    Playback playback{live, 2};
+    float *out[] = {left[3], right[3]};
+    const float *in[] = {active.samples[0], active.samples[1]};
+    for (auto flags : {paOutputUnderflow, paInputOverflow, 0UL}) {
+        if (Playback::render(in, out, 64, nullptr, flags, &playback) != paContinue || playback.failed
+            || playback.notice != 1)
+            return 7;
+    }
+    if (Playback::render(nullptr, out, 64, nullptr, 0, &playback) != paAbort || !playback.failed)
+        return 8;
     std::printf("main energy %.9g, sum of absolute differences %.9g\n", energy, delta);
     return energy > 0 && delta > 0 ? 0 : 4;
 }
