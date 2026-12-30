@@ -75,6 +75,7 @@ Rectangle {
                 elide: Text.ElideRight
                 AbstractButton {
                     objectName: "button-processing"
+                    Accessible.role: Accessible.Button
                     anchors.fill: parent
                     Accessible.name: qsTr("Cadrer le couloir de %1").arg(strip.name)
                     background: Rectangle { color: "transparent"; border.color: parent.visualFocus ? Theme.focusRing : "transparent" }

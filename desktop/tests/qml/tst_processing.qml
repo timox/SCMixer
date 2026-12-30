@@ -2098,11 +2098,15 @@ Rectangle {
                 verify(mute.checked)
                 function removeSource() {
                     canvas.menus.openLane("map-src", canvas, Qt.point(30, 30))
-                    tryCompare(canvas.menus.laneMenu, "visible", true)
                     const menu = canvas.menus.laneMenu
+                    tryCompare(menu, "opened", true)
                     for (let i = 0; i < menu.count; ++i) {
                         if (menu.itemAt(i)?.objectName === "lane-menu-remove-bus") {
-                            mouseClick(menu.itemAt(i))
+                            const item = menu.itemAt(i)
+                            // Le menu peut être ouvert avant la mise en page de sa dernière entrée.
+                            tryVerify(() => item.visible && item.enabled && item.height > 0
+                                && item.y + item.height <= menu.contentItem.height)
+                            mouseClick(item)
                             return
                         }
                     }
