@@ -1595,3 +1595,14 @@ Le banc de lecture de la #375 a échoué sur un départ Link expiré. Dans Ablet
 ### Intégration #376
 
 Le contrôle de la [PR #376](https://github.com/timox/SCMixer/pull/376) distingue un brouillon absent confirmé par NOT_FOUND d’une perte de transport. Une erreur réseau conserve la carte, son identifiant et le dialogue pour réessayer. La commande « Quitter sans le moteur » avertit que le nettoyage reste sans confirmation. Le moteur communique par défaut sur la boucle locale 127.0.0.1, sans accès Internet. Le test Qt couvre les deux chemins.
+
+### Écoute directe des circuits VST3
+
+Le brouillon de circuit fait autorité. Le moteur adapte son graphe portable dans
+`engine/src/sc/circuit-audition.js`. SuperCollider joue les deux lecteurs dans un
+groupe temporaire avant le Master. Référence SuperCollider 3.13, Buffer.cueSoundFile,
+VDiskIn et Server.makeBundle. Les modules du catalogue utilisent l’architecture
+`supercollider.cpp` de Faust 2.95.5 lors de l’assemblage de SCMixer.
+Le client Qt ne lance plus de processus de compilation. Essai Linux sur JACK
+virtuel avec deux WAV, LowEnd, compresseur et LPF, coupure de la commande et arrêt.
+La sortie physique et le rappel dans un hôte Windows restent à qualifier.

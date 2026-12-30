@@ -1,3 +1,4 @@
+import { auditionPlan, startCode, changeCode } from '../sc/circuit-audition.js';
 import { renderLane } from './lane-render.js';
 import { portableReview } from '../session/portable.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -1410,6 +1411,63 @@ export class EngineProcess extends EventEmitter {
 
   #serializeMutation(fn) {
     return this.#transaction.serialize(fn);
+  }
+
+  audition(id, command, content) {
+    return this.#serializeMutation(async () => {
+      this.#assertMutable();
+      const ctx = this.#ctx,
+        active = ctx.audition;
+      if (command.action === 'start') {
+        if (active) throw busy('Une écoute est déjà active.');
+        const plan = auditionPlan(content());
+        await ctx.queue.run(startCode(plan, command));
+        ctx.audition = { id, client: command.client, plan, key: Boolean(command.key) };
+        return;
+      }
+      if (!active && command.action === 'stop') return;
+      if (active?.id !== id || active.client !== command.client) throw busy('Écoute indisponible.');
+      if (command.action === 'stop') return this.#stopAudition(ctx);
+      if (!active.key) throw busy('Aucun fichier sidechain.');
+      await ctx.queue.run('~mxAuditionKey.(' + Number(command.connected) + ')');
+    });
+  }
+
+  async #stopAudition(ctx, message = '') {
+    const { id } = ctx.audition;
+    try {
+      await ctx.queue.run('~mxAuditionStop.()');
+    } catch (error) {
+      message = error.message;
+      throw error;
+    } finally {
+      ctx.audition = null;
+      this.emit('auditionStopped', { id, message });
+    }
+  }
+
+  releaseAudition({ id, client }) {
+    this.#serializeMutation(async () => {
+      const ctx = this.#ctx,
+        active = ctx?.audition;
+      if (active && (id === active.id || client === active.client)) await this.#stopAudition(ctx);
+    }).catch((error) => console.error(error));
+  }
+
+  updateAudition({ id, content }) {
+    this.#serializeMutation(async () => {
+      const ctx = this.#ctx,
+        active = ctx?.audition;
+      if (active?.id !== id) return;
+      try {
+        const next = auditionPlan(content);
+        const code = changeCode(active.plan, next);
+        if (code) await ctx.queue.run(code);
+        active.plan = next;
+      } catch (error) {
+        await this.#stopAudition(ctx, error.message);
+      }
+    }).catch((error) => console.error(error));
   }
 
   async validateProcessingVariant(variant) {

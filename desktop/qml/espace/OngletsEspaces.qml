@@ -11,7 +11,6 @@ RowLayout {
     id: bar
     required property var mixer
     property bool circuitOpen: false
-    signal auditionSettingsRequested()
     signal circuitPageRequested(int index)
     readonly property alias panneauxMenu: menu
     readonly property var familles: mixer.familles.map(f => f.label)
@@ -124,12 +123,6 @@ RowLayout {
     Styled.Menu {
         id: menu
         objectName: "panel-menu"
-        MenuSeparator {}
-        MenuItem {
-            objectName: "audition-settings"
-            text: qsTr("Écoute VST3…")
-            onTriggered: bar.auditionSettingsRequested()
-        }
         Instantiator {
             model: bar.mixer.membres
             onObjectAdded: (i, item) => menu.insertItem(i, item)

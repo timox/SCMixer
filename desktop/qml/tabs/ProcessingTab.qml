@@ -241,7 +241,6 @@ Item {
         }
     }
 
-    function openAuditionSettings() { audition.openSettings() }
     VstAudition {
         id: audition
         anchors.left: parent.left

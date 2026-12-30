@@ -1,7 +1,5 @@
 #include "Presets.h"
 #include <QJsonArray>
-#include <QFile>
-#include <QFileInfo>
 #include <QDir>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -15,7 +13,8 @@ Presets::Presets(ApiClient *client, QObject *parent)
         if (m_client->isConnected()) {
             refresh();
         } else {
-            interruptAudition(tr("Écoute interrompue · moteur déconnecté."));
+            if (!m_auditionId.isEmpty())
+                finishAudition(tr("Écoute interrompue · moteur déconnecté."));
             ++m_read;
             m_list.clear();
             emit listChanged();
@@ -23,10 +22,12 @@ Presets::Presets(ApiClient *client, QObject *parent)
     });
     // Pilotage par les événements : la liste suit presets.changed, quelle que soit l'origine du changement.
     connect(client, &ApiClient::eventReceived, this, [this](const QString &type, const QJsonObject &data) {
-        if (!m_auditionId.isEmpty()
-            && ((type == "lanes.changed" && data["modelId"].toString() == m_auditionId)
-                || (type == "models.changed" && data["id"].toString() == m_auditionId && data["removed"].toBool())))
-            interruptAudition(tr("Circuit modifié ou retiré. Relancez l’écoute depuis l’éditeur."));
+        if (!m_auditionId.isEmpty()) {
+            if (type == "auditionStopped" && data["id"].toString() == m_auditionId)
+                finishAudition(data["message"].toString());
+            else if (type == "engineStateChanged" && data["status"].toString() != "running")
+                finishAudition(tr("Moteur arrêté."));
+        }
         if (type == "modelProbes" && data.value("probes").isArray())
             emit probesLoaded(data.value("probes").toVariant().toList());
         if (type == QStringLiteral("presets.changed"))
@@ -35,85 +36,6 @@ Presets::Presets(ApiClient *client, QObject *parent)
             && data["id"].toString() == m_pendingModel)
             m_pendingModelEvent = data;
     });
-    m_deadline.setSingleShot(true);
-    connect(&m_deadline, &QTimer::timeout, this, [this] {
-        m_aborted = tr("Délai dépassé · %1").arg(m_audition["message"].toString());
-        if (m_process.state() == QProcess::NotRunning)
-            finishAudition(m_aborted);
-        else if (m_compiling)
-            interruptAudition(m_aborted);
-        else
-            m_process.kill();
-    });
-    connect(&m_process, &QProcess::started, this, [this] {
-        if (m_compiling && m_audition["phase"] == "stopping")
-            terminateCompiler();
-    });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
-            finishAudition(m_process.errorString());
-        else if (error != QProcess::Crashed)
-            interruptAudition(m_process.errorString());
-    });
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
-        while (m_process.canReadLine()) {
-            const auto line = m_process.readLine().trimmed();
-            if (m_audition["phase"] != "loading" && m_audition["phase"] != "playing")
-                continue;
-            if (line == "playing") {
-                m_deadline.stop();
-                auditionState("playing", tr("Écoute active · sortie stéréo par défaut"));
-            } else if (line == "xrun" && m_audition["phase"] == "playing")
-                auditionState("playing", tr("Décrochage audio détecté · écoute maintenue"));
-            else if (line == "failed")
-                interruptAudition(tr("Le flux audio s’est interrompu."));
-        }
-    });
-    connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
-        const bool cancelled = m_compiling && m_audition["phase"] == "stopping";
-        m_compiling = false;
-        if (cancelled) {
-            m_process.readAllStandardError();
-            finishAudition(m_aborted);
-        } else if (exit != QProcess::NormalExit || code || !m_aborted.isEmpty()) {
-            auto error = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
-            if (error.isEmpty() && m_aborted.isEmpty())
-                error = tr("Arrêt inattendu du processus · code %1").arg(code);
-            finishAudition((m_aborted + " " + error.right(600)).trimmed());
-        } else if (m_audition["phase"] == "compiling") {
-            const auto request = m_auditionRequest;
-            auditionState("loading", tr("Ouverture des sources audio…"));
-            if (request != m_auditionRequest)
-                return;
-            m_deadline.start(120000);
-            m_process.start(m_directory->filePath("audition.exe"), m_files);
-        } else
-            finishAudition({});
-    });
-}
-
-Presets::~Presets()
-{
-    m_process.disconnect(this);
-    if (m_compiling && m_process.state() != QProcess::NotRunning) {
-        if (m_process.state() == QProcess::Starting)
-            m_process.waitForStarted(5000);
-        terminateCompiler();
-        m_process.waitForFinished(5000);
-    }
-}
-
-void Presets::terminateCompiler()
-{
-    if (m_process.state() != QProcess::Running)
-        return;
-#ifdef Q_OS_LINUX
-    // SIGTERM asks the supervisor to kill and reap its dedicated process group.
-    m_process.terminate();
-#else
-    // Closing the Windows driver's only job handle terminates its tools.
-    m_process.kill();
-#endif
 }
 
 void Presets::setError(const QString &message)
@@ -385,101 +307,62 @@ void Presets::auditionState(const QString &phase, const QString &message)
 
 void Presets::finishAudition(const QString &reason)
 {
-    QString message = reason;
     ++m_auditionRequest;
-    m_deadline.stop();
-    m_compiling = false;
     m_auditionId.clear();
-    m_files.clear();
-    m_aborted.clear();
-    if (m_directory && m_directory->isValid() && !m_directory->remove())
-        message += tr(" Nettoyage impossible · %1").arg(m_directory->path());
-    m_directory.reset();
-    auditionState(message.isEmpty() ? QString() : QStringLiteral("error"), message);
+    auditionState(reason.isEmpty() ? QString() : QStringLiteral("error"), reason);
 }
 
-void Presets::interruptAudition(const QString &reason)
+void Presets::auditionCommand(QVariantMap body)
 {
-    if (m_auditionId.isEmpty() || m_audition["phase"] == "stopping")
-        return;
-    if (m_process.state() == QProcess::NotRunning)
-        return finishAudition(reason);
-    m_aborted = reason;
-    auditionState("stopping", reason.isEmpty() ? tr("Arrêt de l’écoute…") : reason);
-    if (m_compiling) {
-        m_deadline.stop();
-        terminateCompiler();
-    } else {
-        m_process.closeWriteChannel();
-        m_deadline.start(5000);
-    }
-}
-
-void Presets::stopAudition()
-{
-    if (m_audition["phase"] == "error")
-        auditionState({}, {});
-    else
-        interruptAudition({});
-}
-
-void Presets::connectAuditionKey(bool connected)
-{
-    if (m_audition["phase"] == "playing" && m_process.write(connected ? "on\n" : "off\n") < 0)
-        interruptAudition(m_process.errorString());
+    const auto action = body["action"].toString();
+    body.insert("client", m_client->clientId());
+    m_client->request(
+        ApiRoutes::postModelsByIdAudition(m_auditionId), this,
+        [this, action, ticket = m_auditionRequest](const auto &result) {
+            if (ticket != m_auditionRequest)
+                return;
+            if (!result.code.isEmpty()) {
+                const auto message = result.message.isEmpty() ? result.code : result.message;
+                if (action == "start")
+                    return finishAudition(message);
+                return auditionState("playing", message);
+            }
+            if (action == "stop")
+                return finishAudition({});
+            if (action == "start") {
+                if (m_audition["phase"] == "stopping")
+                    return auditionCommand({{"action", "stop"}});
+                auditionState("playing", tr("Écoute active · Master"));
+            }
+        },
+        body);
 }
 
 void Presets::startAudition(const QString &id, const QString &host, const QString &key, int channels)
 {
     if (!m_auditionId.isEmpty())
         return;
-    if (channels < 0 || channels > 2 || (channels == 0 && !QDir::isAbsolutePath(host)))
+    if (id.isEmpty() || channels < 0 || channels > 2 || (channels == 0 && !QDir::isAbsolutePath(host)))
         return finishAudition(tr("Sélectionnez un fichier ou une entrée audio."));
-    const auto settings = auditionSettings();
-    if (settings.contains("error"))
-        return finishAudition(settings["error"].toString());
-    const auto config = QJsonObject::fromVariantMap(settings["tools"].toMap());
-    const auto python = config["python"].toString(), root = config["scmixer"].toString();
-    m_directory = std::make_unique<QTemporaryDir>();
-    if (!m_directory->isValid())
-        return finishAudition(m_directory->errorString());
-    QFile tools(m_directory->filePath("vst-audition.json"));
-    const auto data = QJsonDocument(config).toJson();
-    if (!tools.open(QIODevice::WriteOnly) || tools.write(data) != data.size() || !tools.flush()) {
-        const auto error = tools.errorString();
-        tools.close();
-        return finishAudition(tr("Écriture de la configuration impossible · %1").arg(error));
-    }
-    tools.close();
     m_auditionId = id;
-    m_files = {channels == 1 ? QStringLiteral("--live-mono") : channels == 2 ? QStringLiteral("--live-stereo") : host};
-    QStringList args{QDir(root).filePath("experiments/qt-faust/portable/audition.py"),
-                     QFileInfo(tools).absoluteFilePath()};
-    if (!key.isEmpty()) {
-        m_files.append(key);
-        args.append("--sidechain");
-    }
-    auditionState("reading", tr("Lecture du circuit…"));
-    m_client->request(
-        ApiRoutes::getModelsById(id), this, [this, request = ++m_auditionRequest, args, python](const auto &result) {
-            if (request != m_auditionRequest)
-                return;
-            if (!result.code.isEmpty())
-                return finishAudition(result.message);
-            auto model = result.body.toMap();
-            if (model["id"] != m_auditionId || !model["circuit"].toBool() || model["deliveryTarget"] != "vst3")
-                return finishAudition(tr("Réponse incompatible avec le circuit VST3 demandé."));
-            m_process.setWorkingDirectory(m_directory->path());
-            m_compiling = true;
-            m_deadline.start(600000);
-            m_process.start(python, args);
-            if (request != m_auditionRequest)
-                return;
-            auditionState("compiling", tr("Compilation locale du circuit et des lecteurs Faust…"));
-            if (m_audition["phase"] != "compiling")
-                return;
-            if (m_process.write(QJsonDocument::fromVariant(model["graph"]).toJson(QJsonDocument::Compact)) < 0)
-                return interruptAudition(m_process.errorString());
-            m_process.closeWriteChannel();
-        });
+    auditionState("loading", tr("Ouverture des sources audio…"));
+    auditionCommand({{"action", "start"}, {"host", host}, {"key", key}, {"channels", channels}});
+}
+
+void Presets::stopAudition()
+{
+    if (m_auditionId.isEmpty())
+        return finishAudition({});
+    if (m_audition["phase"] == "stopping")
+        return;
+    const bool loading = m_audition["phase"] == "loading";
+    auditionState("stopping", tr("Arrêt de l’écoute…"));
+    if (!loading)
+        auditionCommand({{"action", "stop"}});
+}
+
+void Presets::connectAuditionKey(bool connected)
+{
+    if (m_audition["phase"] == "playing")
+        auditionCommand({{"action", "key"}, {"connected", connected}});
 }

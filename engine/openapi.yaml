@@ -1784,6 +1784,29 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PortableModel" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/audition:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    post:
+      tags: [Modèles]
+      summary: Écouter localement un circuit VST3 dans SuperCollider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client, action]
+              properties:
+                client: { type: string, format: uuid }
+                action: { type: string, enum: [start, stop, key] }
+                host: { type: string }
+                key: { type: string }
+                channels: { type: integer, minimum: 0, maximum: 2 }
+                connected: { type: boolean }
+      responses:
+        "204": { description: Commande confirmée par le moteur }
+        "400": { description: Source ou circuit invalide }
+        "409": { description: Moteur indisponible ou occupé }
   /api/models/{id}/layout:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
@@ -2232,6 +2255,14 @@ x-websocket:
         properties:
           id: { type: string, enum: [master, cue] }
           revision: { type: integer, minimum: 0 }
+    auditionStopped:
+      description: Fin de l’écoute du circuit.
+      data:
+        type: object
+        required: [id, message]
+        properties:
+          id: { type: string }
+          message: { type: string }
     modelProbes:
       description: Après application réussie d’un modèle avec sondes, quel que soit le client. Absence d’événement pour les anciens modèles.
       data:

@@ -821,6 +821,25 @@ export const INTERNAL_SYNTH_DEFS = {
       ),
     ),
   ],
+  mx_audition_key: [
+    fn(
+      'In.ar',
+      signal('bus', 'Bus privé du fichier sidechain.'),
+      fixed('numChannels', 'Bus auxiliaire stéréo.', '2 canaux.'),
+    ),
+    fn(
+      'ReplaceOut.ar',
+      signal('bus', 'Bus de commande mono réservé au circuit.'),
+      signal(
+        'channelsArray',
+        'Maximum des valeurs absolues gauche et droite, multiplié par le commutateur Envoyer le sidechain.',
+      ),
+    ),
+  ],
+  'mx_audition_{width}': [
+    fn('SoundIn.ar', signal('bus', 'Entrée 1 du moteur dupliquée ou paire 1 et 2.')),
+    fn('ReplaceOut.ar', signal('bus', 'Bus privé d’entrée hôte.'), signal('channelsArray', 'Entrée de test stéréo.')),
+  ],
   mx_lane_send: [
     sanitize('Isole chaque canal après son gain avant la sommation dans le bus partagé.'),
     fn(

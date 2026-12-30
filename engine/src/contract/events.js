@@ -20,6 +20,13 @@ export const EVENT_CATALOG = Object.freeze({
     emitter: 'engine/src/api/server.js (session, vstState, vizState, connexion)',
     subscribers: ['ApiClient.cpp', 'StateStore.cpp', 'ScGraphResource.cpp'],
   },
+  auditionStopped: {
+    kind: 'state',
+    id: 'id',
+    revision: null,
+    emitter: 'engine/src/runtime/engine-process.js',
+    subscribers: ['Presets.cpp'],
+  },
   modelProbes: {
     kind: 'state',
     id: null,

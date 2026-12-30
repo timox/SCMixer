@@ -44,7 +44,7 @@ Sous la carte, choisis une source principale. Le second lecteur permet de tester
 
 ![Écouter le VST3 dans SCMixer](images/parcours/ecoute.svg)
 
-Le signal auxiliaire commande le traitement. Quitter la carte arrête l’écoute et efface les sélections. L’écoute demande la chaîne Faust locale et une nouvelle compilation après modification.
+Le signal auxiliaire commande le traitement. Quitter la carte arrête l’écoute et efface les sélections. SuperCollider joue le circuit pendant la conception. Passe ensuite au Studio graphique. Seule la fabrication finale du VST3 lance la compilation dans SCMixer-Builder.
 
 ## 06 · Utiliser le circuit livré
 

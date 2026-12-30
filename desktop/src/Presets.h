@@ -2,11 +2,6 @@
 
 #include "ApiClient.h"
 #include <QJsonArray>
-#include <QProcess>
-#include <QTemporaryDir>
-#include <QTimer>
-#include <memory>
-
 class Presets : public QObject
 {
     Q_OBJECT
@@ -17,8 +12,6 @@ class Presets : public QObject
     Q_PROPERTY(QVariantMap portable READ portable NOTIFY portableChanged)
     Q_PROPERTY(QVariantMap audition READ audition NOTIFY auditionChanged)
 public:
-    Q_INVOKABLE QVariantMap auditionSettings() const;
-    Q_INVOKABLE QString saveAuditionSettings(const QVariantMap &paths);
     QVariantMap audition() const { return m_audition; }
     Q_INVOKABLE QString auditionPath(const QUrl &file) const { return m_client->localPath(file); }
     Q_INVOKABLE void startAudition(const QString &id, const QString &host, const QString &key, int channels);
@@ -27,7 +20,6 @@ public:
     QVariantMap portable() const { return m_portable; }
     Q_INVOKABLE void preparePortable(const QString &id);
     Q_INVOKABLE void dismissPortable();
-    ~Presets() override;
     explicit Presets(ApiClient *client, QObject *parent = nullptr);
     QVariantList list() const { return m_list; }
     QString error() const { return m_error; }
@@ -50,7 +42,6 @@ public:
 
 signals:
     void auditionChanged();
-    void auditionSettingsChanged();
     void portableChanged();
     void previewRequested(const QString &name, const QByteArray &profile, const QString &revision, const QString &id);
     void probesLoaded(const QVariantList &probes);
@@ -64,15 +55,9 @@ signals:
 private:
     void auditionState(const QString &phase, const QString &message);
     void finishAudition(const QString &reason);
-    void terminateCompiler();
-    bool m_compiling = false;
-    void interruptAudition(const QString &reason);
+    void auditionCommand(QVariantMap body);
     QVariantMap m_audition;
-    QString m_auditionId, m_aborted;
-    QStringList m_files;
-    std::unique_ptr<QTemporaryDir> m_directory;
-    QProcess m_process;
-    QTimer m_deadline;
+    QString m_auditionId;
     quint64 m_auditionRequest = 0;
     void portableState(const QString &phase, const QString &message);
     QVariantMap m_portable;

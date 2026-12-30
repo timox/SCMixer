@@ -531,6 +531,11 @@ inline Operation getModelsById(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation postModelsByIdAudition(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/audition")};
+}
+
 inline Operation putModelsByIdLayout(const QString &id)
 {
     return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/layout")};

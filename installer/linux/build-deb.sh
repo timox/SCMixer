@@ -29,6 +29,8 @@ install -Dm644 "$repo/desktop/resources/fonts/OFL.txt" "$stage/usr/share/doc/scm
 install -Dm644 "$repo/installer/linux/README.md" "$stage/usr/share/doc/scmixer/README.md"
 cp -R "$repo/engine"/{src,sc,faust,openapi.yaml,package.json,package-lock.json} "$app/engine/"
 bash "$repo/installer/linux/build-vst.sh" "$build/vst-host" "$app/engine/vendor"
+(cd "$repo/engine" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+python3 "$repo/installer/build-audition.py" "$build/vst-host/sc/include" "$app/engine/sc/plugins" "$build/audition"
 find "$app/engine/sc" -name '*.scx' -delete
 (cd "$app/engine" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 cat >"$stage/usr/share/applications/scmixer.desktop" <<DESKTOP
