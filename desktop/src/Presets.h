@@ -61,6 +61,8 @@ signals:
 private:
     void auditionState(const QString &phase, const QString &message);
     void finishAudition(const QString &reason);
+    void terminateCompiler();
+    bool m_compiling = false;
     void interruptAudition(const QString &reason);
     QVariantMap m_audition;
     QString m_auditionId, m_aborted;

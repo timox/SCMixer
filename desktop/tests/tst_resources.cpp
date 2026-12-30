@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QtTest>
+#include <QScopeGuard>
 
 class TestResources : public QObject
 {
@@ -974,6 +975,47 @@ private slots:
         QCOMPARE(presets.modelNoticeDetails(), QString("lane-old@entry"));
         QVERIFY(presets.error().isEmpty());
     }
+
+#ifdef Q_OS_LINUX
+    void obsoleteAuditionStopsDuringCompilation()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath("experiments/qt-faust/portable"));
+        QFile driver(root.filePath("experiments/qt-faust/portable/audition.py"));
+        QVERIFY(driver.open(QIODevice::WriteOnly));
+        driver.write("exec sleep 60\n");
+        driver.close();
+        QFile config(root.filePath("tools.json"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        config.write(QJsonDocument(QJsonObject{{"python", "/bin/sh"}, {"scmixer", root.path()}}).toJson());
+        config.close();
+        const auto previous = qgetenv("SCMIXER_VST_AUDITION");
+        const auto restore = qScopeGuard([&] {
+            if (previous.isNull())
+                qunsetenv("SCMIXER_VST_AUDITION");
+            else
+                qputenv("SCMIXER_VST_AUDITION", previous);
+        });
+        qputenv("SCMIXER_VST_AUDITION", config.fileName().toUtf8());
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        Presets presets(&api);
+        emit channel.connected();
+        emit channel.textReceived(R"({"type":"stateChanged","data":{}})");
+        presets.startAudition("preset-2", {}, {}, 2);
+        transport.reply(transport.requests.size() - 1, 200,
+                        R"({"id":"preset-2","circuit":true,"deliveryTarget":"vst3","graph":{}})");
+        QCOMPARE(presets.audition()["phase"].toString(), QString("compiling"));
+        emit api.eventReceived("lanes.changed", QJsonObject{{"modelId", "preset-2"}});
+        QTRY_COMPARE_WITH_TIMEOUT(presets.audition()["phase"].toString(), QString("error"), 5000);
+        QVERIFY(presets.audition()["message"].toString().contains("Circuit modifié"));
+        presets.startAudition("preset-2", {}, {}, 2);
+        QCOMPARE(presets.audition()["phase"].toString(), QString("reading"));
+        presets.stopAudition();
+    }
+#endif
 
     void discardedDraftCanCloseAfterEngineRestart()
     {

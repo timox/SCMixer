@@ -38,17 +38,16 @@ Presets::Presets(ApiClient *client, QObject *parent)
     m_deadline.setSingleShot(true);
     connect(&m_deadline, &QTimer::timeout, this, [this] {
         m_aborted = tr("Délai dépassé · %1").arg(m_audition["message"].toString());
-        if (m_process.state() != QProcess::NotRunning) {
-#ifdef Q_OS_LINUX
-            if (m_process.program() != m_directory->filePath("audition.exe")) {
-                // The driver kills its process group and reaps adopted tools before exiting.
-                m_process.terminate();
-                return;
-            }
-#endif
-            m_process.kill();
-        } else
+        if (m_process.state() == QProcess::NotRunning)
             finishAudition(m_aborted);
+        else if (m_compiling)
+            interruptAudition(m_aborted);
+        else
+            m_process.kill();
+    });
+    connect(&m_process, &QProcess::started, this, [this] {
+        if (m_compiling && m_audition["phase"] == "stopping")
+            terminateCompiler();
     });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
@@ -71,13 +70,21 @@ Presets::Presets(ApiClient *client, QObject *parent)
         }
     });
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
-        if (exit != QProcess::NormalExit || code || !m_aborted.isEmpty()) {
+        const bool cancelled = m_compiling && m_audition["phase"] == "stopping";
+        m_compiling = false;
+        if (cancelled) {
+            m_process.readAllStandardError();
+            finishAudition(m_aborted);
+        } else if (exit != QProcess::NormalExit || code || !m_aborted.isEmpty()) {
             auto error = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
             if (error.isEmpty() && m_aborted.isEmpty())
                 error = tr("Arrêt inattendu du processus · code %1").arg(code);
             finishAudition((m_aborted + " " + error.right(600)).trimmed());
         } else if (m_audition["phase"] == "compiling") {
+            const auto request = m_auditionRequest;
             auditionState("loading", tr("Ouverture des sources audio…"));
+            if (request != m_auditionRequest)
+                return;
             m_deadline.start(120000);
             m_process.start(m_directory->filePath("audition.exe"), m_files);
         } else
@@ -88,12 +95,24 @@ Presets::Presets(ApiClient *client, QObject *parent)
 Presets::~Presets()
 {
     m_process.disconnect(this);
-#ifdef Q_OS_LINUX
-    if (m_process.state() != QProcess::NotRunning && m_directory
-        && m_process.program() != m_directory->filePath("audition.exe")) {
-        m_process.terminate();
+    if (m_compiling && m_process.state() != QProcess::NotRunning) {
+        if (m_process.state() == QProcess::Starting)
+            m_process.waitForStarted(5000);
+        terminateCompiler();
         m_process.waitForFinished(5000);
     }
+}
+
+void Presets::terminateCompiler()
+{
+    if (m_process.state() != QProcess::Running)
+        return;
+#ifdef Q_OS_LINUX
+    // SIGTERM asks the supervisor to kill and reap its dedicated process group.
+    m_process.terminate();
+#else
+    // Closing the Windows driver's only job handle terminates its tools.
+    m_process.kill();
 #endif
 }
 
@@ -375,6 +394,7 @@ void Presets::finishAudition(const QString &reason)
     QString message = reason;
     ++m_auditionRequest;
     m_deadline.stop();
+    m_compiling = false;
     m_auditionId.clear();
     m_files.clear();
     m_aborted.clear();
@@ -391,11 +411,14 @@ void Presets::interruptAudition(const QString &reason)
     if (m_process.state() == QProcess::NotRunning)
         return finishAudition(reason);
     m_aborted = reason;
-    if (m_audition["phase"] != "compiling") {
+    auditionState("stopping", reason.isEmpty() ? tr("Arrêt de l’écoute…") : reason);
+    if (m_compiling) {
+        m_deadline.stop();
+        terminateCompiler();
+    } else {
         m_process.closeWriteChannel();
         m_deadline.start(5000);
     }
-    auditionState("stopping", tr("Arrêt demandé · fermeture à la fin de l’opération en cours."));
 }
 
 void Presets::stopAudition()
@@ -448,9 +471,14 @@ void Presets::startAudition(const QString &id, const QString &host, const QStrin
             if (!m_directory->isValid())
                 return finishAudition(m_directory->errorString());
             m_process.setWorkingDirectory(m_directory->path());
-            auditionState("compiling", tr("Compilation locale du circuit et des lecteurs Faust…"));
+            m_compiling = true;
             m_deadline.start(600000);
             m_process.start(python, args);
+            if (request != m_auditionRequest)
+                return;
+            auditionState("compiling", tr("Compilation locale du circuit et des lecteurs Faust…"));
+            if (m_audition["phase"] != "compiling")
+                return;
             if (m_process.write(QJsonDocument::fromVariant(model["graph"]).toJson(QJsonDocument::Compact)) < 0)
                 return interruptAudition(m_process.errorString());
             m_process.closeWriteChannel();
