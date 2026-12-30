@@ -1393,12 +1393,12 @@ private:
         } else {
             // No editable EQ: restore the frozen values without constructing an unused editor.
             for (const auto &item : op["controls"].toArray())
-                restore(valueKey(laneId(strip), index, item["control"].toString()));
+                restore(valueKey(laneId(strip), index, item.toObject()["control"].toString()));
         }
         // The whole equalizer is one component; frozen fields retain their value and are not changed by its gestures.
         if (options.frozen) {
             for (const auto &item : op["controls"].toArray()) {
-                const auto key = family + "." + item["control"].toString();
+                const auto key = family + "." + item.toObject()["control"].toString();
                 if (!shown(key))
                     frozen << key;
             }

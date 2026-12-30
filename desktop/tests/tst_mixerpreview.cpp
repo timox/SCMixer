@@ -934,7 +934,8 @@ private slots:
             return Mixer::valueKey(laneId(graph, lane), op, name);
         };
         const auto stepKey = [&](int lane, int op) {
-            return "eq:" + graph["lanes"].toArray()[lane]["ops"].toArray()[op]["id"].toString();
+            const auto ops = graph["lanes"].toArray().at(lane).toObject()["ops"].toArray();
+            return "eq:" + ops.at(op).toObject()["id"].toString();
         };
         auto *a = control<Mixer::EqEditor>(&mixer, 0, stepKey(0, first));
         auto *b = control<Mixer::EqEditor>(&mixer, 1, stepKey(1, second));
@@ -1017,10 +1018,11 @@ private slots:
         const auto graph = QJsonDocument::fromJson(fixture.readAll()).object();
         const int first = opOf(graph, 0, "eq"), second = opOf(graph, 1, "eq");
         QVERIFY(first >= 0 && second >= 0);
-        const auto source = graph["lanes"].toArray()[0]["ops"].toArray()[first].toObject();
+        const auto ops = graph["lanes"].toArray().at(0).toObject()["ops"].toArray();
+        const auto source = ops.at(first).toObject();
         QJsonArray constants;
         for (const auto &item : source["controls"].toArray())
-            constants.append("eq." + item["control"].toString());
+            constants.append("eq." + item.toObject()["control"].toString());
         const QJsonObject ui{{"constants", constants}};
         Bench bench(graph, QJsonObject{{"interface", ui}});
         const auto key = Mixer::valueKey(laneId(graph, 0), first, "lowFreq");
