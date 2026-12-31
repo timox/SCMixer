@@ -1,0 +1,120 @@
+name: SCMixer · Qualification Studio VST3
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/vst3.yml'
+      - 'experiments/qt-faust/**'
+      - 'engine/src/contract/**'
+      - 'engine/src/session/**'
+      - 'engine/sc/**'
+      - 'engine/tools/portable*'
+      - 'engine/package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Qualification of the relocated Builder generator. No user model or release
+# is written in this workflow; dispatch and publication will use the common
+# fabrication contract before the production destination changes.
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: CI Parallel Inserts
+            fixture: parallel_fixture
+            faustcollision: false
+          - name: CI Stereo Circuit
+            fixture: circuit_fixture
+            faustcollision: true
+    env:
+      MODEL_NAME: ${{ matrix.name }}
+      FIXTURE: ${{ matrix.fixture }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+          path: sdk
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.faustcollision
+        with:
+          repository: vanderaalle/faustcollision
+          ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
+          path: fc
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          setup-python: false
+      - name: Préparer les outils du graphe commun
+        shell: cmd
+        run: |
+          call npm --prefix engine ci --ignore-scripts --no-audit --no-fund || exit /b 1
+          python -m pip install numpy==2.2.6 || exit /b 1
+          python experiments/qt-faust/windows.py --generate
+      - name: Exporter le circuit de qualification existant
+        shell: pwsh
+        run: node "experiments/qt-faust/vst3/$env:FIXTURE.mjs" models/vst3
+      - name: Vérifier les refus du contrat de fabrication
+        if: matrix.fixture == 'circuit_fixture'
+        shell: pwsh
+        run: node experiments/qt-faust/vst3/test_contract.mjs "models/vst3/$env:MODEL_NAME/model.json"
+      - name: Générer et qualifier le plugin avec les sources SCMixer du même commit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python experiments/qt-faust/vst3/generate.py "$env:MODEL_NAME" --tools win-bench/tools.json --fc fc --out generated
+          cmake -S experiments/qt-faust/vst3 -B build -A x64 "-DSDK=$pwd/sdk" "-DGENERATED=$pwd/generated"
+          cmake --build build --config Release --parallel 2
+          windeployqt --release --no-translations --no-compiler-runtime build/Release/Studio/StudioWindow.exe
+          ctest --test-dir build -C Release --no-tests=error --verbose --output-log "$pwd/validator.txt"
+          $bundle = "build/VST3/Release/$env:MODEL_NAME.vst3"
+          $binary = "$bundle/Contents/x86_64-win/$env:MODEL_NAME.vst3"
+          Copy-Item build/Release/Studio "$bundle/Contents/x86_64-win/Studio" -Recurse
+          $editor = "$bundle/Contents/x86_64-win/Studio/StudioWindow.exe"
+          New-Item -ItemType Directory artifact
+          Copy-Item validator.txt artifact
+          Copy-Item $bundle artifact -Recurse
+          Copy-Item "models/vst3/$env:MODEL_NAME/model.json" artifact
+          Copy-Item experiments/qt-faust/vst3 artifact -Recurse
+          Copy-Item generated/*.h,generated/*.hpp artifact
+          Copy-Item sdk/LICENSE.txt artifact/SDK-LICENSE.txt
+          Copy-Item engine/src/contract/STK-4.3.0.md artifact
+          Copy-Item generated/work/build/faust/*.dsp artifact
+          Copy-Item experiments/qt-faust/portable/Graph*.h artifact
+          Copy-Item experiments/qt-faust/portable/NativeBiquad.h artifact
+          Copy-Item experiments/qt-faust/Probe.h artifact
+          $fcRevision = $null
+          if ('${{ matrix.faustcollision }}' -eq 'true') {
+            $fcRevision = git -C fc rev-parse HEAD
+          }
+          @{ editorSha256=(Get-FileHash $editor).Hash; binarySha256=(Get-FileHash $binary).Hash;
+             modelSha256=(Get-FileHash artifact/model.json).Hash; mixer=(git rev-parse HEAD);
+             sdk=(git -C sdk rev-parse HEAD); sdkVersion='3.8.1'; faustCollision=$fcRevision;
+             validator='passed'; faust='2.95.5' } |
+             ConvertTo-Json | Set-Content artifact/provenance.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.name }}-VST3-Windows-x64
+          path: artifact/
+          if-no-files-found: error

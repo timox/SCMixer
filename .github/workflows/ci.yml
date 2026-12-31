@@ -80,6 +80,12 @@ jobs:
       - name: Mesures à la fréquence de l’hôte
         working-directory: experiments/qt-faust
         run: g++ -std=c++17 -O2 test_probe_rates.cpp -o "$RUNNER_TEMP/test_probe_rates" && "$RUNNER_TEMP/test_probe_rates"
+      - name: Invariants communs du Studio VST3
+        working-directory: experiments/qt-faust
+        run: |
+          python3 -B vst3/test_stage.py
+          g++ -std=c++20 -O2 -I. vst3/MeterTest.cpp -o "$RUNNER_TEMP/test_studio_meter"
+          "$RUNNER_TEMP/test_studio_meter"
       - name: Contrat JSON des modèles portables
         working-directory: experiments/qt-faust/portable
         run: python3 -B -m unittest test_profile test_bench_model test_catalog test_compile_options
