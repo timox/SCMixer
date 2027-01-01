@@ -17,6 +17,7 @@ import { spectrumPointProblem } from '../contract/lanes.js';
 import { storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
 import { CircuitContent, copyCircuit } from './circuit-model.js';
+import { PresentationId, assertPresentationIdentity } from './component-presentations.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -278,6 +279,39 @@ export class PresetStore {
   saveMixerLayout(id, layout) {
     if (!ID.test(id)) throw fail('NOT_FOUND', `Preset inconnu : ${id}.`);
     writeJsonAtomic(path.join(this.dir, 'maquettes', id + '.json'), layout);
+  }
+
+  // The existing maquette storage owns reusable visual fragments as well.
+  // Never store another DSP document or the values of a control.
+  presentationFile(id) {
+    if (!PresentationId.safeParse(id).success) throw fail('NOT_FOUND', 'Présentation inconnue : ' + id);
+    return path.join(this.dir, 'maquettes', 'presentations', id + '.json');
+  }
+
+  componentPresentation(id) {
+    const file = this.presentationFile(id);
+    if (!fs.existsSync(file)) throw fail('NOT_FOUND', 'Présentation inconnue : ' + id);
+    return assertPresentationIdentity(id, JSON.parse(fs.readFileSync(file, 'utf8')));
+  }
+
+  componentPresentations() {
+    const dir = path.join(this.dir, 'maquettes', 'presentations');
+    if (!fs.existsSync(dir)) return [];
+    return fs
+      .readdirSync(dir)
+      .filter((file) => PresentationId.safeParse(file.slice(0, -5)).success && file.endsWith('.json'))
+      .map((file) => this.componentPresentation(file.slice(0, -5)));
+  }
+
+  publishComponentPresentation(presentation) {
+    const file = this.presentationFile(presentation.id);
+    // Content-addressed publication: the same explicit operation is a no-op.
+    if (fs.existsSync(file)) {
+      this.componentPresentation(presentation.id);
+      return false;
+    }
+    writeJsonAtomic(file, presentation);
+    return true;
   }
 
   remove(id) {

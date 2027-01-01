@@ -32,6 +32,13 @@ import {
   ejectComponent,
 } from '../../session/circuit-commands.js';
 import { newCircuit } from '../../session/circuit-model.js';
+import {
+  PresentationApply,
+  PresentationPublish,
+  componentPresentation,
+  applyComponentPresentation,
+  presentationReference,
+} from '../../session/component-presentations.js';
 import { circuitObject as logicalCircuitObject } from '../../session/circuit-object.js';
 import { storedSession } from '../../session/session-lanes.js';
 import { assertModelsAvailable } from '../../contract/models.js';
@@ -308,13 +315,25 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
     route((req, res) => res.json({ ...modelFor(req.params.id).model, eventRevision: modelSequence })),
   );
 
-  const circuitObject = (preset) => ({
-    id: preset.id,
-    name: preset.name,
-    revision: modelRevision(preset),
-    eventRevision: modelSequence,
-    ...logicalCircuitObject(preset.content),
-  });
+  const circuitObject = (preset) => {
+    const revision = modelRevision(preset);
+    return {
+      id: preset.id,
+      name: preset.name,
+      revision,
+      eventRevision: modelSequence,
+      ...logicalCircuitObject(preset.content, presets.componentPresentations(), layoutFor(preset.id, revision)),
+    };
+  };
+
+  function componentDetail(model, componentId) {
+    const instance = model.processingGraph.components.find((c) => c.id === componentId);
+    if (!instance) throw new ApiError('NOT_FOUND', 404, 'Instance inconnue : ' + componentId);
+    const definition = model.componentDefinitions.find(
+      (d) => d.id === instance.definition.id && d.revision === instance.definition.revision,
+    );
+    return { instance, definition };
+  }
 
   // An arbitrary supplied circuit, not another hardcoded creation template.
   api.post(
@@ -347,13 +366,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
   api.get(
     '/models/:id/circuit/components/:componentId',
     route((req, res) => {
-      const model = circuitObject(circuits.read(req.params.id));
-      const instance = model.processingGraph.components.find((c) => c.id === req.params.componentId);
-      if (!instance) throw new ApiError('NOT_FOUND', 404, 'Instance inconnue : ' + req.params.componentId);
-      const definition = model.componentDefinitions.find(
-        (d) => d.id === instance.definition.id && d.revision === instance.definition.revision,
-      );
-      res.json({ instance, definition });
+      res.json(componentDetail(circuitObject(circuits.read(req.params.id)), req.params.componentId));
     }),
   );
 
@@ -412,19 +425,88 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
     }),
   );
 
+  // The same layout write path serves the Studio and an explicit application
+  // of a reusable visual asset. It never writes the circuit document.
+  function saveLayout(current, draft) {
+    const { preset, saved, model } = current;
+    const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
+    if (maquette.layoutRevision === saved.layoutRevision) return maquette;
+    checkPresentation(model.circuit, draft.layout);
+    validatePortableLayout(compiled(model), model.bricks, draft);
+    const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
+    presets.saveMixerLayout(preset.id, updated);
+    publishModel(preset.id, updated);
+    return maquette;
+  }
+
   api.put(
     '/models/:id/layout',
     route((req, res) => {
       const draft = parse(LayoutSave, req.body, 'Maquette');
-      const { preset, saved, model } = modelFor(req.params.id);
-      checkLayoutRevision(draft, saved);
-      checkPresentation(model.circuit, draft.layout);
-      validatePortableLayout(compiled(model), model.bricks, draft);
-      const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
-      const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
-      presets.saveMixerLayout(preset.id, updated);
-      publishModel(preset.id, updated);
-      res.json(maquette);
+      const current = modelFor(req.params.id);
+      checkLayoutRevision(draft, current.saved);
+      res.json(saveLayout(current, draft));
+    }),
+  );
+
+  function presentationContext(id, componentId, request) {
+    const current = modelFor(id);
+    checkLayoutRevision(request, current.saved);
+    if (!current.model.circuit)
+      throw new ApiError('VALIDATION', 400, 'La présentation d’un composant exige un circuit éditable.');
+    const { instance } = componentDetail(logicalCircuitObject(current.preset.content), componentId);
+    compiled(current.model);
+    const family = instance.presentation?.family;
+    if (!family || !instance.definition.revision)
+      throw new ApiError('VALIDATION', 400, 'Ce composant ne possède pas de panneau à définition versionnée.');
+    return { current, instance, family };
+  }
+
+  api.get(
+    '/presentations/:presentationId',
+    route((req, res) => res.json(presets.componentPresentation(req.params.presentationId))),
+  );
+
+  api.post(
+    '/models/:id/circuit/components/:componentId/presentations',
+    route((req, res) => {
+      const request = parse(PresentationPublish, req.body, 'Publication de présentation');
+      const { current, instance, family } = presentationContext(req.params.id, req.params.componentId, request);
+      if (!current.saved.layoutRevision)
+        throw new ApiError('VALIDATION', 400, 'Enregistrer la maquette avant de publier une présentation.');
+      const asset = componentPresentation(request.name, instance.definition, family, current.saved.layout);
+      const created = presets.publishComponentPresentation(asset);
+      if (created)
+        engine.emit('componentPresentations.changed', {
+          definition: asset.definition,
+          presentation: presentationReference(asset),
+        });
+      res.status(created ? 201 : 200).json(asset);
+    }),
+  );
+
+  api.put(
+    '/models/:id/circuit/components/:componentId/presentation',
+    route((req, res) => {
+      const request = parse(PresentationApply, req.body, 'Sélection de présentation');
+      const { current, instance, family } = presentationContext(req.params.id, req.params.componentId, request);
+      const asset = presets.componentPresentation(request.presentationId);
+      if (
+        asset.definition.id !== instance.definition.id ||
+        asset.definition.revision !== instance.definition.revision ||
+        asset.family !== family
+      )
+        throw new ApiError('VALIDATION', 400, 'La présentation appartient à une autre définition ou révision.');
+      // The family shares a panel in the existing Studio. Instantiation is
+      // explicit and detached: no silent propagation to any other maquette.
+      res.json(
+        saveLayout(current, {
+          revision: request.revision,
+          layoutRevision: request.layoutRevision,
+          layout: applyComponentPresentation(current.saved.layout, asset),
+          icon: current.saved.icon,
+        }),
+      );
     }),
   );
 

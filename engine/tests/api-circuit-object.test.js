@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 import SwaggerUIBundle from 'swagger-ui-dist/swagger-ui-bundle.js';
 import { startHarness } from './helpers/api-harness.js';
 
@@ -187,6 +189,145 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
       values: { wetPct: 100 },
     },
   );
+
+  // The graph is fixed. The existing Studio layout is the only graphical
+  // document; publish two named panels from it, then apply one without editing
+  // a processing instance or duplicating the rendering implementation.
+  const layoutModel = await invoke('readPortableModel', { id });
+  const family = first.presentation.family;
+  assert.equal(family, definition.id);
+  const compactLayout = structuredClone(layoutModel.proposal);
+  const visual = (compactLayout.interface ??= {});
+  (visual.dsp ??= {})[family] = { label: 'Micro compacte', columns: 2, order: [family + '.y', family + '.cycleMs'] };
+  visual.shapes = { [family + '.y']: 'arc' };
+  visual.constants = [family + '.t2'];
+  const compactSaved = await invoke(
+    'saveModelLayout',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: layoutModel.maquette.layoutRevision,
+      layout: compactLayout,
+      icon: '',
+    },
+  );
+  const publish = (name, layoutRevision, expected = 201) =>
+    invoke(
+      'publishComponentPresentation',
+      { id, componentId: first.id },
+      { revision: restored.revision, layoutRevision, name },
+      expected,
+    );
+  const ws = new WebSocket('ws://127.0.0.1:' + h.port + '/api/ws');
+  const publicationEvents = [];
+  ws.on('message', (raw) => {
+    const message = JSON.parse(String(raw));
+    if (message.type === 'componentPresentations.changed') publicationEvents.push(message.data);
+  });
+  t.after(() => ws.close());
+  await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
+  const compact = await publish('Compacte', compactSaved.layoutRevision);
+  assert.deepEqual(compact.definition, first.definition);
+  assert.deepEqual(compact.layout.interface, { dsp: { [family]: visual.dsp[family] }, shapes: visual.shapes });
+  assert.equal((await publish('Compacte', compactSaved.layoutRevision, 200)).id, compact.id);
+  assert.deepEqual(await invoke('readComponentPresentation', { presentationId: compact.id }), compact);
+
+  const detailedLayout = structuredClone(compactSaved.layout);
+  detailedLayout.interface.dsp[family] = {
+    label: 'Micro détaillée',
+    columns: 4,
+    order: [family + '.cycleMs', family + '.y', family + '.t0', family + '.t1'],
+  };
+  detailedLayout.interface.shapes[family + '.y'] = 'classic';
+  const detailedSaved = await invoke(
+    'saveModelLayout',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: compactSaved.layoutRevision,
+      layout: detailedLayout,
+      icon: '',
+    },
+  );
+  const detailed = await publish('Détaillée', detailedSaved.layoutRevision);
+  assert.notEqual(detailed.id, compact.id);
+  const pong = once(ws, 'pong', { signal: AbortSignal.timeout(5000) });
+  ws.ping();
+  await pong;
+  assert.deepEqual(
+    publicationEvents,
+    [compact, detailed].map(({ id, name, definition }) => ({ definition, presentation: { id, name } })),
+  );
+
+  const publishedDefinition = await invoke('readComponentDefinition', { id: definitionId });
+  assert.deepEqual(new Set(publishedDefinition.presentations.map((p) => p.id)), new Set([compact.id, detailed.id]));
+  assert.equal(publishedDefinition.publicInterface.status, 'defined');
+  assert.deepEqual(
+    publishedDefinition.publicInterface.parameters.map((p) => p.id),
+    ['cycleMs', 'y', 't0', 't1', 't2'],
+  );
+
+  const apply = (circuitId, componentId, revision, layoutRevision, presentationId, expected = 200) =>
+    invoke(
+      'applyComponentPresentation',
+      { id: circuitId, componentId },
+      { revision, layoutRevision, presentationId },
+      expected,
+    );
+  await apply(id, first.id, restored.revision, compactSaved.layoutRevision, compact.id, 409);
+  const selected = await apply(id, effects[1].id, restored.revision, detailedSaved.layoutRevision, compact.id);
+  assert.deepEqual(selected.layout, compactSaved.layout);
+  const graphicCircuit = await invoke('readCircuit', { id });
+  assert.equal(graphicCircuit.revision, restored.revision);
+  assert.deepEqual(graphicCircuit.processingGraph.connections, restored.processingGraph.connections);
+  const audioComponent = ({ presentation: _presentation, ...component }) => component;
+  assert.deepEqual(
+    graphicCircuit.processingGraph.components.map(audioComponent),
+    restored.processingGraph.components.map(audioComponent),
+  );
+  assert.equal(graphicCircuit.publicInterface.status, 'partial');
+  assert.equal(graphicCircuit.publicInterface.parameters.length, 16);
+  assert.ok(
+    graphicCircuit.publicInterface.parameters.every(({ targets }) =>
+      targets.every((target) => target.parameterId !== 't2'),
+    ),
+  );
+  assert.equal(
+    graphicCircuit.processingGraph.components.find((c) => c.id === first.id).presentation.layoutRevision,
+    selected.layoutRevision,
+  );
+  // Same immutable asset in a different circuit with no pre-existing drawing.
+  const other = await invoke(
+    'createCircuit',
+    {},
+    { ...example('/api/models/circuits', 'post', 'emptyCircuit'), name: 'Réutilisation présentation' },
+    201,
+  );
+  const otherCircuit = await invoke(
+    'insertCircuitComponent',
+    { id: other.id },
+    {
+      ...example(insertPath, 'post', 'band1'),
+      revision: other.revision,
+      after: { objectId: other.processingGraph.routing[0].id, portId: 'out' },
+    },
+    201,
+  );
+  const otherInstance = otherCircuit.processingGraph.components[0];
+  const otherLayout = await apply(other.id, otherInstance.id, otherCircuit.revision, '', detailed.id);
+  assert.deepEqual(otherLayout.layout.interface.dsp[family], detailed.layout.interface.dsp[family]);
+  assert.ok(!otherLayout.layout.interface.constants);
+  const reused = await invoke('readCircuit', { id: other.id });
+  assert.equal(reused.revision, otherCircuit.revision);
+  assert.deepEqual(reused.processingGraph.components[0].parameterValues, otherInstance.parameterValues);
+  // The originating maquette and its public-interface selection are unchanged.
+  assert.deepEqual((await invoke('readPortableModel', { id })).maquette.layout, selected.layout);
+  t.diagnostic('Présentations publiées via Swagger et réutilisées : ' + JSON.stringify([compact.id, detailed.id]));
+  if (process.env.SCMIXER_SWAGGER_TRACE === '1')
+    t.diagnostic(
+      'Réponse graphique : ' +
+        JSON.stringify({ graphicCircuit, presentations: [compact, detailed], applied: selected, reused }),
+    );
 
   // Evidence of the actual four-band circuit, before the independent removal test.
   t.diagnostic(

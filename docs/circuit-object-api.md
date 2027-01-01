@@ -10,7 +10,7 @@ Il n'introduit ni second moteur DSP ni second document éditable.
 | ComponentDefinition, ComponentInstance, Parameter | Identité, définition et valeurs propres à chaque instance | Lecture et insertion par API, modification et retrait par identité |
 | Port, Connection, WetDry, ParameterBinding | Routes, points Dry/Wet, dépendances de contrôle déclarés | Dosage Wet/Dry insérable et réglable via les commandes existantes ; ports auxiliaires génériques à compléter |
 | Signal, AnalysisContract, ModulationContract, Capabilities | Flux, mesures séparées, génération, contraintes numériques et temporelles | Modèle documenté ; les capacités non déclarées ne sont pas inventées |
-| PublicInterface, Presentation | Contrôles publics puis dessin, sans copie des valeurs | Maquette existante ; séparation du contrat public à réaliser |
+| PublicInterface, Presentation | Contrôles publics puis dessin, sans copie des valeurs | Interface locale native et sélection partielle du circuit ; panneaux réutilisables depuis la maquette existante |
 | ComponentPublication | Sous-circuit publié et dépendances versionnées | Contrat cible, publication non implémentée |
 | CircuitSupervisor | Autorité d'édition avant compilation et événements | Contrôle du document ; pas d'éjection audio à chaud |
 | BuildTarget, BuildRequest, BuildJob, QualificationReport | Raccordements externes et fabrication sur révision validée | Contrat cible, sans nouveau moteur de fabrication |
@@ -70,6 +70,51 @@ valeur revient à choisir une autre définition et un nombre de contrôles t ada
 Aucune compensation, limiteur, fondu,
 suréchantillonnage ni délai d'encapsulation n'est ajouté. Les vérifications
 audio C++ du workflow sont distinctes du test des commandes HTTP.
+
+## Présentations comme propriété du composant
+
+Une définition versionnée référence zéro ou plusieurs présentations
+`ComponentDefinition.presentations`. Son `publicInterface` décrit les contrôles
+locaux réellement manipulables (Faust natif). L'instance référence la famille
+de panneau existante de sa maquette, par `ComponentInstance.presentation`.
+Après enregistrement, le circuit expose la sélection des contrôles natifs
+(non figés dans `interface.constants`) par références d'instances ; état
+`partial` tant que tous les autres types et macros ne sont pas modélisés.
+
+Exercice depuis Swagger, après la construction du circuit et **sans changer son DSP** :
+
+1. `readPortableModel` : lire la maquette/proposition existante et son catalogue
+   de briques. La famille native correspond à faust.micro-silences.3.
+2. `saveModelLayout` (PUT /api/models/{id}/layout) : enregistrer un panneau
+   de la famille dans `layout.interface.dsp`, par exemple label « Micro compacte »,
+   columns = 2. Déclarer explicitement les constantes dans la maquette, jamais
+   dans la présentation.
+3. `publishComponentPresentation` : fournir l'identité de l'une des quatre
+   instances et les révisions audio et graphique, name « Compacte ». La réponse
+   constitue un objet ComponentPresentation immuable. Refaire la même publication
+   à partir d'une maquette détaillée (columns = 4) sous le nom « Détaillée ».
+4. `readComponentDefinition` : les deux références sont visibles sur la même
+   définition. `readComponentPresentation` lit le fragment à partir de son ID.
+5. `applyComponentPresentation` : sélectionner l'ID d'une présentation pour
+   une instance compatible et les révisions courantes. La maquette est
+   validée et écrite par le chemin PUT layout existant, le graphe et les valeurs ne changent pas.
+   Réutiliser la même présentation dans un autre circuit portant cette définition.
+
+Les fragments sont enregistrés dans le stockage de maquettes de PresetStore,
+par identité de contenu. Ils réutilisent exactement les champs visuels existants
+(interface.dsp, labels, shapes, sizes, large). La position d'onglet, les choix
+d'exposition, les valeurs audio et les liaisons MIDI/OSC restent à la charge
+du circuit destinataire. Une surface liée à un autre traitement n'est pas
+publiable. La révision de définition doit être connue et exacte. Aucune
+mise à jour de la présentation publiée ne se propage à un circuit : la
+sélection en instancie explicitement le fragment de maquette. La liste
+des présentations n'est pas recopiée dans les circuits. Une publication
+effective émet componentPresentations.changed ; une sélection utilise models.changed.
+
+Limite conservée du Studio actuel : un panneau est partagé par les instances
+d'une même famille **dans la même maquette**. Choisir une représentation distincte
+par instance nécessitera une évolution du modèle graphique existant ; aucune
+nouvelle couche de rendu ni copie de la bibliothèque de widgets n'est introduite.
 
 ## Contrats et autorités
 

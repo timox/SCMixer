@@ -76,12 +76,12 @@ export function createServer({ engine, presets, variants, github, scDir }) {
   api.get('/components/:id', (req, res, next) => {
     const effect = nativeFaustEffect(req.params.id);
     if (!effect) return next(new ApiError('NOT_FOUND', 404, 'Définition Faust inconnue : ' + req.params.id));
-    res.json(nativeComponentDefinition(effect));
+    res.json(nativeComponentDefinition(effect, presets.componentPresentations()));
   });
   api.get('/circuit-model', (_req, res) =>
     res.json({
       root: '#/components/schemas/Circuit',
-      components: { schemas: { ...DOMAIN_SCHEMAS, CircuitSource: OPENAPI.components.schemas.CircuitSource } },
+      components: { schemas: OPENAPI.components.schemas },
     }),
   );
   api.get('/openapi.json', (req, res) => res.json(OPENAPI));
@@ -159,6 +159,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       auditionStopped: (data) => send('auditionStopped', data),
       modelProbes: (data) => send('modelProbes', data),
       'models.changed': (data) => send('models.changed', data),
+      'componentPresentations.changed': (data) => send('componentPresentations.changed', data),
       'presets.changed': (data) => send('presets.changed', data),
       'github.changed': (data) => send('github.changed', data),
       'vstCatalog.changed': (data) => send('vstCatalog.changed', data),

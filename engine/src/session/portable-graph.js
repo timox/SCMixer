@@ -320,7 +320,7 @@ export function circuitParameters(session, lane) {
       const controls = describe(op, family, variant).filter(
         (c) => c.type === 'number' && Math.fround(c.min) < Math.fround(c.max),
       );
-      return [op.id, { name: family.label, controls }];
+      return [op.id, { name: family.label, controls, family: family.id }];
     }),
   );
 }

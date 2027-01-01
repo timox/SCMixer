@@ -3,6 +3,7 @@ import { CircuitContent, CircuitLane, CircuitComponent, ParameterLinks } from '.
 import { LaneDestination } from '../contract/lanes.js';
 import { SourceIdentity } from '../contract/schemas.js';
 import { ComponentInsert, ComponentEdit } from '../session/circuit-commands.js';
+import { PresentationPublish, PresentationApply } from '../session/component-presentations.js';
 
 // The published object contract is generated from the same schemas that accept
 // mutations. Custom semantic constraints (routing, ownership, DSP capabilities)
@@ -11,6 +12,8 @@ export function circuitSchemas() {
   const registry = z.registry();
   registry.add(ComponentInsert, { id: 'ComponentInsert' });
   registry.add(ComponentEdit, { id: 'ComponentEdit' });
+  registry.add(PresentationPublish, { id: 'PresentationPublish' });
+  registry.add(PresentationApply, { id: 'PresentationApply' });
   registry.add(CircuitContent, { id: 'CircuitContent' });
   registry.add(CircuitLane, { id: 'CircuitLane' });
   registry.add(CircuitComponent, { id: 'CircuitComponent' });

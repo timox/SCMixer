@@ -1,5 +1,6 @@
 import { routedWidth, HOST_SIDECHAIN } from '../contract/lanes.js';
-import { nativeFaustEffect } from '../contract/faust-dsp.js';
+import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
+import { presentationsFor } from './component-presentations.js';
 import { circuitParameters } from './portable-graph.js';
 
 // Logical object view of the existing authoring graph. No second stored graph,
@@ -16,8 +17,8 @@ const end = (objectId, portId) => ({ objectId, portId });
 const main = (width) => [audio('main', 'input', 'main', width), audio('out', 'output', 'output', width)];
 
 // A single definition representation for the catalogue and every circuit instance.
-export function nativeComponentDefinition(native) {
-  return {
+export function nativeComponentDefinition(native, presentations = []) {
+  const definition = {
     id: native.id,
     revision: native.descriptor.sourceSha256,
     name: native.name,
@@ -27,6 +28,10 @@ export function nativeComponentDefinition(native) {
       port.direction === 'output' ? { ...port, channels: native.descriptor.outputs } : port,
     ),
     parameters: native.descriptor.parameters,
+    publicInterface: {
+      status: 'defined',
+      parameters: nativeFaustFields(native).map((field) => ({ id: field.id, access: 'read-write' })),
+    },
     ...(native.descriptor.specialization && { specialization: native.descriptor.specialization }),
     capabilities: {
       inputs: native.descriptor.inputs,
@@ -37,9 +42,10 @@ export function nativeComponentDefinition(native) {
     ...(native.descriptor.primitives && { primitives: native.descriptor.primitives }),
     ...(native.descriptor.transformation && { transformation: native.descriptor.transformation }),
   };
+  return { ...definition, presentations: presentationsFor(definition, presentations) };
 }
 
-export function circuitObject(content) {
+export function circuitObject(content, presentations = [], layout = {}) {
   const { lanes, deliveryTarget, sources } = content;
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
   const inputLane = lanes.find((lane) => lane.kind === 'entry');
@@ -97,7 +103,7 @@ export function circuitObject(content) {
       if (alternative) ports.push(audio('alternative', 'input', step.wetPct === undefined ? 'main' : 'dry', width));
       if (sidechainUsed) ports.push(audio('sidechain', 'input', 'sidechain', inputLane.width, true));
       const definition = native
-        ? nativeComponentDefinition(native)
+        ? nativeComponentDefinition(native, presentations)
         : {
             id: step.variantId ?? step.stage ?? 'scmixer.' + step.type,
             revision: step.variant?.def ?? null,
@@ -106,12 +112,21 @@ export function circuitObject(content) {
             implementation: { kind: step.type },
             parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({ id: control, ...p })),
             capabilities: {},
+            publicInterface: { status: 'not-modeled', parameters: null },
           };
+      if (!native) definition.presentations = presentationsFor(definition, presentations);
       // Ports are resolved at each insertion (splitter branch IDs and width are
       // instance-specific). Definitions carry the native descriptor, not this layout.
       const component = {
         id: step.id,
         definition: addDefinition(definition),
+        ...(parameters.get(step.id)?.family && {
+          presentation: {
+            resource: 'layout',
+            family: parameters.get(step.id).family,
+            layoutRevision: layout.layoutRevision ?? '',
+          },
+        }),
         ports,
         bypass: step.bypass,
         parameterValues:
@@ -194,13 +209,27 @@ export function circuitObject(content) {
       connect(boundaries.get(lane.id).from, boundaries.get(laneId).to, 'route', details);
     }
   }
+  const constants = new Set(layout.layout?.interface?.constants ?? []);
+  const published = layout.layoutRevision
+    ? components.flatMap((instance) => {
+        if (!instance.presentation) return [];
+        const definition = definitions.get(JSON.stringify([instance.definition.id, instance.definition.revision]));
+        return (definition.publicInterface.parameters ?? [])
+          .filter((parameter) => !constants.has(instance.presentation.family + '.' + parameter.id))
+          .map((parameter) => ({
+            id: instance.id + ':' + parameter.id,
+            targets: [{ instanceId: instance.id, parameterId: parameter.id }],
+            access: parameter.access,
+          }));
+      })
+    : null;
   return {
     input,
     processingGraph: { components, connections, routing, parameterBindings },
     output,
     componentDefinitions: [...definitions.values()],
-    publicInterface: { status: 'not-modeled', parameters: null },
-    presentation: { resource: 'layout' },
+    publicInterface: { status: published ? 'partial' : 'not-modeled', parameters: published },
+    presentation: { resource: 'layout', layoutRevision: layout.layoutRevision ?? '' },
     buildTarget: {
       format: deliveryTarget,
       ...(host

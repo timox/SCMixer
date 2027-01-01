@@ -387,6 +387,8 @@ ComponentDefinition:
     - implementation
     - parameters
     - capabilities
+    - publicInterface
+    - presentations
   properties:
     id:
       type: string
@@ -423,6 +425,13 @@ ComponentDefinition:
           - type: boolean
     capabilities:
       $ref: "#/components/schemas/Capabilities"
+    publicInterface:
+      $ref: "#/components/schemas/PublicInterface"
+    presentations:
+      description: Références aux panneaux graphiques publiés pour cette révision. Aucun état de contrôle.
+      type: array
+      items:
+        $ref: "#/components/schemas/PresentationReference"
     transformation:
       $ref: "#/components/schemas/TransformationContract"
     analysis:
@@ -636,6 +645,8 @@ ComponentInstance:
       additionalProperties: true
     bypass:
       type: boolean
+    presentation:
+      $ref: "#/components/schemas/Presentation"
     wetDry:
       $ref: "#/components/schemas/WetDry"
     modulations:
@@ -758,10 +769,10 @@ NativeModulationBinding:
       type: number
 PublicInterface:
   type: object
-  description: Contrat de publication sélectionné après la conception du circuit. Rend certains paramètres
-    manipulables, automatisables ou observables. Les réglages non exposés restent dans leurs instances.
-    L'interface publique est distincte du dessin et des constantes de fabrication. Actuellement la
-    séparation complète de ce contrat n'est pas implémentée.
+  description: Contrat indépendant de l'apparence. Dans une définition, les identifiants locaux sont les
+    paramètres manipulables qui existent déjà. Dans un circuit, la sélection résout des références d'instances
+    selon la maquette enregistrée (constants), sans dupliquer les valeurs. La projection des contrôles natifs
+    est en service ; tous les types et les macros ne sont pas encore modélisés. L'automation n'est pas supposée.
   required:
     - status
     - parameters
@@ -769,6 +780,7 @@ PublicInterface:
     status:
       enum:
         - not-modeled
+        - partial
         - defined
     parameters:
       oneOf:
@@ -778,8 +790,8 @@ PublicInterface:
             $ref: "#/components/schemas/PublicParameter"
 PublicParameter:
   type: object
-  description: Paramètre public ou macro, lié à une ou plusieurs références stables. Aucun second état de
-    valeur ; l'interface agit sur l'instance.
+  description: Paramètre public ou macro. Dans une définition, id désigne le paramètre local existant.
+    Dans un circuit, targets donne les références exactes des instances. Aucun second état de valeur.
   properties:
     id:
       type: string
@@ -801,6 +813,13 @@ Presentation:
   properties:
     resource:
       type: string
+      description: Ressource de maquette existante, et non une seconde présentation persistée.
+    family:
+      type: string
+      description: Famille du panneau du catalogue existant, commune aux instances de cette famille.
+    layoutRevision:
+      type: string
+      description: Révision de la maquette courante ; chaîne vide en l'absence de maquette sauvegardée.
   x-references:
     - project: HISE
       concept: Atelier Scriptnode
@@ -808,6 +827,35 @@ Presentation:
     - project: SCMixer
       concept: Maquettes et widgets existants
       source: https://github.com/timox/SCMixer/blob/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/session/portable-layout.js
+PresentationReference:
+  type: object
+  description: Référence immuable à un panneau graphique publié ; l'identité contient l'empreinte du contenu.
+  required: [id, name]
+  properties:
+    id:
+      type: string
+      pattern: "^presentation-[a-f0-9]{64}$"
+    name:
+      type: string
+ComponentPresentation:
+  type: object
+  description: Fragment réutilisable extrait de la maquette existante, pour une seule définition et révision.
+    La publication ne copie ni graphe DSP, valeurs, constantes, liaisons MIDI/OSC, ni placement sur un onglet.
+    L'application instancie explicitement ce fragment dans la maquette cible ; aucune propagation automatique.
+  required: [id, name, definition, family, layout]
+  properties:
+    id:
+      type: string
+      pattern: "^presentation-[a-f0-9]{64}$"
+    name:
+      type: string
+    definition:
+      $ref: "#/components/schemas/DefinitionReference"
+    family:
+      type: string
+    layout:
+      $ref: "#/components/schemas/ConsoleLayout"
+
 BuildTarget:
   type: object
   description: Configuration de livraison et liaison externe, distincte de la définition DSP. Standalone et

@@ -1883,7 +1883,7 @@ paths:
       description: Schémas OpenAPI, responsabilités, invariants et références aux projets étudiés. Les schémas cibles ne sont pas une preuve d'implémentation runtime.
       responses:
         "200":
-          description: Racine Circuit et schémas de ses objets.
+          description: Racine Circuit et schémas OpenAPI complets afin que toutes les références, y compris les maquettes, soient résolues.
           content:
             application/json:
               schema:
@@ -2035,6 +2035,88 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/presentations/{presentationId}:
+    parameters:
+      - name: presentationId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^presentation-[a-f0-9]{64}$' }
+    get:
+      operationId: readComponentPresentation
+      tags: [Modèles]
+      summary: Lire une présentation graphique réutilisable par son identité immuable
+      responses:
+        "200":
+          description: Panneau publié pour une définition et une révision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/circuit/components/{componentId}/presentations:
+    parameters:
+      - { $ref: "#/components/parameters/PresetId" }
+      - name: componentId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: publishComponentPresentation
+      tags: [Modèles]
+      summary: Publier le panneau existant comme présentation de bibliothèque
+      description: Enregistrer d'abord la maquette avec PUT layout. Publie uniquement les propriétés visuelles de la famille, sans paramètres audio, constantes, placement d'onglet ou liaisons MIDI/OSC. La définition exacte est résolue via l'instance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PresentationPublish" }
+            examples:
+              compact:
+                summary: Publier une vue compacte enregistrée
+                value: { revision: REVISION_DU_CIRCUIT, layoutRevision: REVISION_DE_LA_MAQUETTE, name: Compacte }
+      responses:
+        "201":
+          description: Présentation publiée ; visible dans ComponentDefinition.presentations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "200":
+          description: La même présentation immuable existe déjà ; aucune écriture ni notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/circuit/components/{componentId}/presentation:
+    parameters:
+      - { $ref: "#/components/parameters/PresetId" }
+      - name: componentId
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: applyComponentPresentation
+      tags: [Modèles]
+      summary: Instancier une présentation publiée dans la maquette
+      description: Le panneau existant est partagé par les instances de la même famille dans ce circuit. Instancie explicitement le fragment ; le circuit DSP et son interface publique restent inchangés. Aucun lien dynamique vers les autres maquettes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PresentationApply" }
+            examples:
+              select:
+                summary: Sélectionner la présentation référencée par la définition
+                value: { revision: REVISION_DU_CIRCUIT, layoutRevision: REVISION_DE_LA_MAQUETTE, presentationId: ID_PRESENTATION }
+      responses:
+        "200":
+          description: Maquette après application, avec sa révision graphique.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelLayout" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/audition:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
@@ -2062,6 +2144,7 @@ paths:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
       tags: [Modèles]
+      operationId: saveModelLayout
       summary: Vérifier et enregistrer la maquette associée à la révision du modèle
       requestBody:
         required: true
@@ -2535,6 +2618,14 @@ x-websocket:
             oneOf:
               - $ref: "#/components/schemas/ModelExecutable"
               - type: 'null'
+    componentPresentations.changed:
+      description: Publication effective d'une nouvelle présentation immuable de bibliothèque.
+      data:
+        type: object
+        required: [definition, presentation]
+        properties:
+          definition: { $ref: "#/components/schemas/DefinitionReference" }
+          presentation: { $ref: "#/components/schemas/PresentationReference" }
     github.changed:
       description: Réglages de la compilation GitHub Actions enregistrés. Le jeton n'y figure jamais.
       data:
