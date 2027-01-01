@@ -2,6 +2,7 @@
 #include "MaquetteDocument.h"
 #include "MaquettePalettes.h"
 #include "MaquetteValues.h"
+#include "MaquetteInstances.h"
 #include <QColorDialog>
 
 // Editor of a portable maquette: structure and properties on the left, the surface of the compiled console on the
@@ -19,12 +20,15 @@ public:
         QJsonObject proposal;
         std::function<bool(QString, QString, QString)> openSheet;
         bool presentationOnly = false;
+        QJsonArray parameterSlots;
+        QJsonObject publicInterface;
     };
     MaquetteDocument document;
     // The document changed (edit, undo, load) or its measured size did.
     std::function<void()> changed;
     std::function<void(const QString &)> message;
     std::function<void()> adoptRequested;
+    MaquetteInstances *instances = nullptr;
 
 private:
     // Paints the pick and the hover in the structure, as the overlay does on the surface.
@@ -113,6 +117,7 @@ private:
     Mixer::ValueStore values;
     Mixer::Surface *surface_ = nullptr;
     QWidget *host, *surfacePage;
+    QWidget *legacyStructure = nullptr;
     SurfaceWindow *detached = nullptr;
     QByteArray detachedPlace;
     QStackedWidget *views;
@@ -228,7 +233,22 @@ private:
     void sync()
     {
         applyValues();
+        const bool instanceMode = instances && instances->explicitMode();
+        if (legacyStructure)
+            legacyStructure->setVisible(!instanceMode);
+        properties->setVisible(!instanceMode);
+        if (instances) {
+            instances->setVisible(!instanceMode || editing);
+            instances->refresh();
+        }
         rebuildSurface();
+        if (instanceMode) {
+            views->setCurrentIndex(0);
+            unfoldAll->hide();
+            measure.start();
+            return;
+        }
+        unfoldAll->show();
         fillStructure();
         if (views->currentIndex() == 1)
             fillTable();
@@ -244,6 +264,7 @@ private:
         options.theme = setup.theme;
         options.layout = document.layout();
         options.graph = effective;
+        options.parameterSlots = setup.parameterSlots;
         options.modelName = setup.modelName;
         options.sourceVersion = setup.sourceVersion;
         options.eqContract = setup.eqContract;
@@ -300,6 +321,20 @@ private:
                 changed();
         };
         surface_ = new Mixer::Surface([] {}, options);
+        if (instances && instances->explicitMode()) {
+            host->layout()->addWidget(surface_);
+            surface_->show();
+            auto *tabs = surface_->tabWidget();
+            tabs->setCurrentIndex(std::clamp(instances->currentPage(), 0, tabs->count() - 1));
+            connect(tabs, &QTabWidget::currentChanged, this, [this](int page) {
+                instances->selectPage(page);
+                measure.start();
+            });
+            overlay->attach(surface_, sourceByLane());
+            overlay->setEditing(editing);
+            overlay->mark(pick.kind == Pick::Element ? pick : Pick{});
+            return;
+        }
         nameStrips(surface_);
         fold();
         auto *tabs = surface_->tabWidget();
@@ -3184,6 +3219,14 @@ private:
     // additions of the editor, in a window laid out as Mix.cpp and DevicePanel.h open it.
     void measurePage()
     {
+        if (instances && instances->explicitMode()) {
+            const auto *area = Mixer::Surface::scrollOf(surface_->tabWidget()->currentWidget());
+            needed = area ? area->widget()->minimumSizeHint() : QSize();
+            room = area ? area->maximumViewportSize() : QSize();
+            if (changed)
+                changed();
+            return;
+        }
         Mixer::ValueStore store(effective);
         auto options = surfaceOptions();
         options.bind = [&store](const QString &key) {
@@ -3358,8 +3401,40 @@ public:
         auto *left = new QWidget;
         auto *leftColumn = new QVBoxLayout(left);
         leftColumn->setContentsMargins(0, 0, 0, 0);
-        buildStructure(leftColumn);
-        left->setMinimumWidth(240);
+        legacyStructure = new QWidget;
+        auto *legacyLayout = new QVBoxLayout(legacyStructure);
+        legacyLayout->setContentsMargins(0, 0, 0, 0);
+        buildStructure(legacyLayout);
+        if (setup.presentationOnly && !setup.publicInterface.isEmpty()) {
+            instances = new MaquetteInstances(document, setup.theme, setup.graph, setup.publicInterface,
+                                              setup.graph.contains("host"));
+            instances->changed = [this] {
+                refresh();
+            };
+            instances->editTheme = [this] {
+                editTheme();
+            };
+            instances->openSheet = setup.openSheet;
+            instances->message = [this](const QString &text) {
+                if (message)
+                    message(text);
+            };
+            instances->picked = [this](const QString &id) {
+                pick = {Pick::Element, id};
+                overlay->mark(pick);
+            };
+            instances->pageChanged = [this](int page) {
+                if (surface_ && page < surface_->tabWidget()->count())
+                    surface_->tabWidget()->setCurrentIndex(page);
+            };
+            instances->shapes = [](const QString &kind) {
+                return kind == "switch" ? switchShapes() : kind == "fader" ? faderShapes() : knobShapes();
+            };
+            leftColumn->addWidget(instances, 1);
+            left->setMinimumWidth(380);
+        }
+        leftColumn->addWidget(legacyStructure, 1);
+        left->setMinimumWidth(instances ? 380 : 240);
         split->addWidget(left);
         properties = new QScrollArea;
         properties->setObjectName("maquette-properties-area");
@@ -3400,23 +3475,27 @@ public:
             return accentOf(part);
         };
         overlay->picked = [this](const Pick &part) {
-            choose(part, true);
+            if (part.kind == Pick::Element && instances && instances->explicitMode())
+                instances->select(part.id);
+            else
+                choose(part, true);
         };
         overlay->hovered = [this](const Pick &part) {
             structure->hover = part;
             structure->viewport()->update();
         };
         overlay->context = [this](QWidget *target, QPoint pos) {
-            stackMenu(target, pos);
+            if (!(instances && instances->explicitMode()))
+                stackMenu(target, pos);
         };
         overlay->unfolded = [this](int strip) {
             unfold(strip);
         };
         overlay->draggable = [this](const Pick &part) {
-            return draggable(part);
+            return !(instances && instances->explicitMode()) && draggable(part);
         };
         overlay->accepts = [this](const Pick &what, const Pick &target) {
-            return droppable(what, target);
+            return !(instances && instances->explicitMode()) && droppable(what, target);
         };
         overlay->dropped = [this](const Pick &what, const Pick &target) {
             if (!blockOf(what).isEmpty())
@@ -3556,6 +3635,11 @@ public:
     }
     void showTable(bool on)
     {
+        if (instances && instances->explicitMode()) {
+            instances->setVisible(on && editing);
+            views->setCurrentIndex(0);
+            return;
+        }
         views->setCurrentIndex(on ? 1 : 0);
         if (on)
             fillTable();
@@ -3571,6 +3655,8 @@ public:
         editing = on;
         if (!on)
             views->setCurrentIndex(0);
+        if (instances && instances->explicitMode())
+            instances->setVisible(on);
         overlay->setEditing(on);
         if (changed)
             changed();

@@ -192,16 +192,22 @@ pointer vers la même valeur. Les plages d'affichage ne changent pas le domaine
 DSP. Un vumètre nécessite un point de mesure déclaré, pas une analyse
 créée silencieusement.
 
-L'API publique OpenAPI doit gérer cette sélection, les widgets et leurs
-liaisons par instance dans le document maquette existant ; Qt et Swagger
-utilisent les mêmes commandes. Distinguer une révision d'interface de la
-révision de disposition et du circuit, afin de préserver les identifiants
-d'automation VST3. Les générateurs standalone et VST3 liront la même interface,
-sans déduire les paramètres exposés du dessin. Les nouveaux objets et routes
-sont une proposition, pas une fonctionnalité livrée par cette PR. L'actuelle
-projection PublicInterface reste partielle et le panneau reste partagé par
-famille. Le prochain changement doit remplacer cette limitation sans ajouter
-un second document éditable ou un autre moteur de rendu.
+La sélection VST3 est désormais modifiable par `PUT /api/models/{id}/circuit/public-interface`.
+Les références par instance sont stockées dans le circuit existant ; `availableParameters`
+est une projection des contrôles du programme, utilisable par le futur atelier graphique
+pour les deux cibles. Un circuit neuf VST3 est en attente de sélection
+(`publicParameters: null`, statut `pending-selection`), une liste vide est un choix
+explicite de n'exposer aucun réglage de composant. Les documents historiques sans
+cette propriété gardent leur contrat antérieur. Les paramètres sélectionnés sont
+automatisables par l'hôte ; le SDK marque les autres paramètres internes
+`kIsHidden` sans `kCanAutomate`, mais ils restent utilisables par l'éditeur du plugin
+selon sa présentation. Le bypass hôte VST3 normalisé reste indépendant.
+Visibilité, exposition et valeurs restent trois propriétés distinctes. Les
+placements par instance de widgets et groupes/pages de l'atelier graphique restent
+à définir sur le document de maquette existant ; le panneau graphique historique
+reste partagé par famille. La sélection incrémente la révision du circuit, sans
+mutation sonore ; enregistrer la maquette à cette révision avant la fabrication.
+Aucune interface graphique nouvelle n'est revendiquée.
 
 ## Exercice Morsure : composition, pas import d'un effet opaque
 
@@ -263,3 +269,88 @@ trames stéréo, différence bit à bit nulle, signal fini et non nul. Il s'agit
 de la comparaison native Faust, pas d'un essai matériel ni d'une mesure
 de latence du VST3 chargé dans un hôte. Les qualifications Windows et VST
 restent distinctes.
+
+
+## Éditeur Qt du modèle objet
+
+Dans l'atelier des circuits, la vue Modèle objet utilise directement
+`readCircuit` ; elle expose l'entrée, le ProcessingGraph (routage, instances,
+connexions, liaisons de paramètres), les sorties, les définitions et leurs
+nœuds Faust, les interfaces publiques, présentations, cible et superviseur.
+Les références de port sont celles du document, y compris les bandes. Le
+catalogue vient de GET /api/parameters déjà chargé par le client. Les
+commandes insert/edit/removeCircuitComponent passent par ProcessingResources
+et les routes générées, avec la révision du document. La réponse entière
+remplace le document affiché, sans GET de confirmation. Un événement
+models.changed externe invalide la révision affichée, sans relire ni rejouer
+une commande implicitement. La lecture suivante est demandée par l'utilisateur.
+
+La carte interactive utilise uniquement la projection des ports publics,
+avec la disposition et les tracés de `LaneMap.js`. Les positions manuelles
+sont des données de présentation temporaires, indépendantes du routage.
+Le choix d'un port permet une insertion ; le déplacement audio demande
+explicitement la commande `editCircuitComponent` avec `after`. Les bandes,
+les sommes et le chemin Dry utilisent les connexions réelles. Un port
+incohérent est signalé, sans reconstruire le graphe côté Qt.
+
+Contrats PATCH ajoutés, exclusifs et révisionnés :
+- `after` : déplacement du traitement dans son couloir, via le même
+  validateur et la même opération que la carte existante ;
+- `cut: {hz, remove}` : édition des coupures existante ;
+- `modulation` : liste des LFO/enveloppes Faust, ou null ;
+- `parameterBindings` : liste des liaisons entrantes de l'instance,
+  identifiées par les couples instance/paramètre publics ; liste vide pour
+  les retirer. Les adresses de variante ne sont traduites qu'au moteur.
+  Le validateur CircuitContent vérifie les références et l'absence de cycle.
+
+Le Studio existant est accessible directement depuis le circuit enregistré.
+Les commandes qui ne sont pas encore modélisées restent dans la carte
+des couloirs, une seule vue active.
+
+L'éditeur de composition utilise GET /api/components/primitives puis
+POST /api/components/compositions, sans URL ni validateur DSP distinct.
+Le brouillon est exactement le corps de FaustComposition ; il peut être
+vide ou copié depuis une définition publiée. L'utilisateur ajoute des
+primitives et choisit, pour chaque port nommé, une référence vers une
+entrée audio, un paramètre, un autre nœud ou une constante typée explicite.
+Les références de sortie, les domaines des paramètres et les options
+de compilation sont éditables. La carte dérive les liens du brouillon ;
+les constantes sont affichées dans l'inspecteur. Aucun nœud supplémentaire
+n'est introduit dans Faust. La publication renvoie une définition
+immuable ; les instances existantes ne sont pas remplacées. Le catalogue
+est actualisé par l'événement parametersChanged déjà existant.
+
+Le contrat `editCircuitRouting` permet de créer un bus vide, remplacer
+les envois d'une frontière ou d'un bus, et retirer un bus vide non utilisé.
+Chaque `Connection` de type route expose son `routingOwner`, distinct
+de son véritable port source en fin de chaîne. Les destinations
+référencent les ports publics, le niveau et l'état muet sont explicites,
+la matrice de canaux est obligatoire. L'inspecteur réutilise LaneChannelField ;
+la mutation appelle le validateur de routage existant, qui refuse les
+cycles et les destinations incompatibles. Les positions graphiques
+n'ont aucune incidence sur le signal.
+
+La fabrication est accessible directement dans le Studio à partir de la
+maquette enregistrée. Le bouton lit la destination de compilation par
+l'API existante, puis déclenche la même action d'export/build (confirmation
+VST3, révisions et destination explicites). Le statut distingue une
+demande acceptée d'un artefact réellement disponible. Aucun nouveau
+service de compilation n'est créé : la fabrication utilise toujours le
+workflow configuré. Le workflow VST3 intégré à SCMixer réutilise le générateur du Builder à la
+révision `b540a0f19d0feec666b39cd9369a72663d536dbf`, déplacé dans
+`vst3/generator`. Le moteur envoie l'unique export validé
+(`hostContent`, `graph`, `layout`, `hostInterface` et les révisions).
+Le générateur reconstruit le graphe par le même code SCMixer, vérifie cette
+projection et résout les identités stables vers les slots générés. Les ParamID
+d'un circuit explicite dérivent du couple instance/paramètre ; la nouvelle
+identité VST3 distingue ce contrat incompatible des versions historiques.
+Le workflow ne modifie pas le dépôt ; le JSON, le plugin, les rapports et
+les empreintes sont déposés comme artefacts. La maquette par instance de
+l'atelier graphique reste à implémenter.
+
+Préalables graphiques : branche `codex/circuit-object-editor`, thème
+SCMixer généré existant, contrôles ActionButton/ValueField/ComboBox
+partagés, aucun nouveau jeton ni changement de couleur. L'audit de
+l'atelier a confirmé la liste sans carte spatiale et l'absence de
+commandes objet pour les coupures, déplacements et liaisons ; celles-ci
+sont remplacées par le graphe et les commandes ci-dessus.

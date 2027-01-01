@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { swaggerClient } from './helpers/swagger-client.js';
 import { startHarness } from './helpers/api-harness.js';
@@ -55,9 +56,52 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   if (process.env.SCMIXER_SWAGGER_TRACE === '1') t.diagnostic('Composition publiée : ' + JSON.stringify(definition));
   const insertPath = '/api/models/{id}/circuit/components';
   const detailPath = insertPath + '/{componentId}';
-  const created = await invoke('createCircuit', {}, example('/api/models/circuits', 'post', 'emptyCircuit'), 201);
+  let created = await invoke('createCircuit', {}, example('/api/models/circuits', 'post', 'emptyCircuit'), 201);
   const id = created.id;
   assert.equal(created.processingGraph.components.length, 0);
+  const transit = created.processingGraph.routing[0].id;
+  const outputPort = { objectId: created.output[0].id, portId: 'out' };
+  const existing = created.processingGraph.connections
+    .filter((edge) => edge.routingOwner === transit)
+    .map(({ destination, levelDb, mute, channelMap }) => ({
+      destination,
+      levelDb,
+      mute,
+      ...(channelMap && { channelMap }),
+    }));
+  const routing = (model, fields, status = 200) =>
+    invoke('editCircuitRouting', { id }, { revision: model.revision, ...fields }, status);
+  created = await routing(created, { type: 'createBus', name: 'Branche', width: 2, destinations: [] });
+  const branch = created.processingGraph.routing.find((o) => o.id !== transit).id;
+  const routeTo = (destination) => ({
+    destination,
+    levelDb: 0,
+    mute: false,
+    channelMap: [
+      { from: 1, to: 1 },
+      { from: 2, to: 2 },
+    ],
+  });
+  created = await routing(created, {
+    type: 'destinations',
+    objectId: transit,
+    destinations: [routeTo({ objectId: branch, portId: 'main' })],
+  });
+  await routing(
+    created,
+    { type: 'destinations', objectId: branch, destinations: [routeTo({ objectId: transit, portId: 'main' })] },
+    409,
+  );
+  created = await routing(created, { type: 'destinations', objectId: branch, destinations: [routeTo(outputPort)] });
+  assert.ok(
+    created.processingGraph.connections.some(
+      (edge) => edge.routingOwner === branch && edge.destination.objectId === outputPort.objectId,
+    ),
+  );
+  await routing(created, { type: 'removeBus', objectId: branch }, 409);
+  created = await routing(created, { type: 'destinations', objectId: transit, destinations: existing });
+  created = await routing(created, { type: 'removeBus', objectId: branch });
+  assert.equal(created.processingGraph.routing.length, 1);
   const insert = (circuit, name, after, extra = {}) => {
     const body = example(insertPath, 'post', name);
     return invoke(
@@ -78,7 +122,12 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     portId: 'out',
   });
   const splitter = circuit.processingGraph.components.find((c) => c.splitter);
-  const ports = splitter.splitter.bands;
+  const edit = (model, componentId, fields) =>
+    invoke('editCircuitComponent', { id, componentId }, { revision: model.revision, ...fields });
+  circuit = await edit(circuit, splitter.id, { cut: { hz: 400, remove: false } });
+  assert.equal(circuit.processingGraph.components.find((c) => c.id === splitter.id).splitter.bands.length, 5);
+  circuit = await edit(circuit, splitter.id, { cut: { hz: 400, remove: true } });
+  const ports = circuit.processingGraph.components.find((c) => c.id === splitter.id).splitter.bands;
   assert.deepEqual(
     ports.map((band) => band.fromHz),
     [0, 80, 800, 8000],
@@ -93,6 +142,26 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   assert.equal(effects.length, 4);
   assert.equal(new Set(effects.map((c) => c.id)).size, 4);
   assert.equal(new Set(effects.map((c) => c.definition.revision)).size, 1);
+  const binding = {
+    source: { instanceId: effects[1].id, parameterId: 'y' },
+    destination: { instanceId: effects[0].id, parameterId: 'y' },
+    depth: 2,
+  };
+  circuit = await edit(circuit, effects[0].id, { parameterBindings: [binding] });
+  assert.deepEqual(circuit.processingGraph.parameterBindings, [binding]);
+  circuit = await edit(circuit, effects[0].id, { parameterBindings: [] });
+  assert.deepEqual(circuit.processingGraph.parameterBindings, []);
+  circuit = await insert(circuit, 'band1', { objectId: effects[0].id, portId: 'out' });
+  const added = circuit.processingGraph.components.find(
+    (c) => c.definition.id === definitionId && !effects.some((e) => e.id === c.id),
+  );
+  circuit = await edit(circuit, added.id, { after: { objectId: splitter.id, portId: ports[0].portId } });
+  assert.ok(
+    circuit.processingGraph.connections.some(
+      (c) => c.source.objectId === added.id && c.destination.objectId === effects[0].id,
+    ),
+  );
+  circuit = await invoke('removeCircuitComponent', { id, componentId: added.id, revision: circuit.revision });
   for (const [i, instance] of effects.entries()) {
     assert.deepEqual(instance.parameterValues, example(insertPath, 'post', 'band' + (i + 1)).selection.values);
     // Dry is explicitly the corresponding filtered band, not the full input.
@@ -134,6 +203,11 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     assert.deepEqual(mix.wetDry.dry, { objectId: splitter.id, portId: ports[i].portId });
     assert.deepEqual(mix.wetDry.wet, { objectId: effects[i].id, portId: 'out' });
     assert.equal(mix.parameterValues.wetPct, 100);
+    const mixDefinition = componentDefinitions.find(
+      (d) => d.id === mix.definition.id && d.revision === mix.definition.revision,
+    );
+    assert.equal(mixDefinition.id, 'scmixer.wetDry');
+    assert.ok(mixDefinition.parameters.some((p) => p.id === 'wetPct' && p.type === 'number'));
   }
   const first = effects[0];
   const detail = await invoke('readCircuitComponent', { id, componentId: first.id });
@@ -169,7 +243,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   updated = await update(updated, mixes[0].id, 'mix');
   assert.equal(updated.processingGraph.components.find((c) => c.id === mixes[0].id).parameterValues.wetPct, 65);
   // Restore 100% Wet explicitly: the requested silence remains a full mute.
-  const restored = await invoke(
+  let restored = await invoke(
     'editCircuitComponent',
     { id, componentId: mixes[0].id },
     {
@@ -177,6 +251,30 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
       values: { wetPct: 100 },
     },
   );
+
+  // Expose one of four identical instances, a different field of the
+  // second, and Wet/Dry. Neither a shared family nor a layout is involved.
+  const parameters = [
+    { instanceId: first.id, parameterId: 'y' },
+    { instanceId: effects[1].id, parameterId: 't2' },
+    { instanceId: mixes[0].id, parameterId: 'wetPct' },
+  ];
+  const expose = (revision, parameters, status = 200) =>
+    invoke('editCircuitPublicInterface', { id }, { revision, parameters }, status);
+  const oldRevision = restored.revision;
+  await expose(oldRevision, [{ instanceId: first.id, parameterId: 'unknown' }], 400);
+  await expose(oldRevision, [parameters[0], parameters[0]], 400);
+  const previousGraph = restored.processingGraph;
+  restored = await expose(oldRevision, parameters);
+  assert.notEqual(restored.revision, oldRevision);
+  assert.deepEqual(restored.processingGraph, previousGraph);
+  assert.equal(restored.publicInterface.status, 'defined');
+  assert.deepEqual(
+    new Set(restored.publicInterface.parameters.map((p) => JSON.stringify(p.targets[0]))),
+    new Set(parameters.map((p) => JSON.stringify(p))),
+  );
+  await expose(oldRevision, [], 409);
+  await invoke('removeCircuitComponent', { id, componentId: first.id, revision: restored.revision }, undefined, 400);
 
   // The graph is fixed. The existing Studio layout is the only graphical
   // document; publish two named panels from it, then apply one without editing
@@ -278,13 +376,50 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     graphicCircuit.processingGraph.components.map(audioComponent),
     restored.processingGraph.components.map(audioComponent),
   );
-  assert.equal(graphicCircuit.publicInterface.status, 'partial');
-  assert.equal(graphicCircuit.publicInterface.parameters.length, 16);
-  assert.ok(
-    graphicCircuit.publicInterface.parameters.every(({ targets }) =>
-      targets.every((target) => target.parameterId !== 't2'),
-    ),
+  assert.deepEqual(graphicCircuit.publicInterface, restored.publicInterface);
+  // A field hidden by the family maquette remains publicly automatable on
+  // exactly the chosen instance. The other three instances are independent.
+  const exported = await invoke(
+    'postModelsByIdExport',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: selected.layoutRevision,
+      vst3Name: 'CI Microphone',
+    },
   );
+  assert.deepEqual(
+    new Set(exported.hostInterface.filter((p) => p.automatable).map((p) => p.identity)),
+    new Set(parameters.map((p) => JSON.stringify([p.instanceId, p.parameterId]))),
+  );
+  assert.equal(exported.hostInterface.filter((p) => p.automatable).length, 3);
+  // The actual build API sends precisely this validated description to the
+  // integrated workflow, never a separate, independently assembled graph.
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = (url, options) => {
+    if (!String(url).startsWith('https://api.github.com/')) return realFetch(url, options);
+    sent = { url: String(url), ...JSON.parse(options.body) };
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  try {
+    const target = { repository: 'timox/SCMixer', ref: 'main' };
+    const settings = await h.call('PUT', '/api/github', { ...target, token: 'test_token' });
+    assert.equal(settings.status, 200);
+    const build = {
+      revision: restored.revision,
+      layoutRevision: selected.layoutRevision,
+      vst3Name: exported.modelName,
+      target,
+    };
+    const accepted = await invoke('postModelsByIdBuild', { id }, build, 202);
+    assert.equal(accepted.runs, 'https://github.com/timox/SCMixer/actions/workflows/vst3.yml');
+    assert.equal(sent.url, 'https://api.github.com/repos/timox/SCMixer/actions/workflows/vst3.yml/dispatches');
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
   assert.equal(
     graphicCircuit.processingGraph.components.find((c) => c.id === first.id).presentation.layoutRevision,
     selected.layoutRevision,
@@ -343,7 +478,8 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     invoke('removeCircuitComponent', { id, componentId, revision: model.revision });
   // Remove only the mix and effect of band 1 after explicitly checking the
   // complete circuit: the remaining branches retain their identities and values.
-  const withoutMix = await remove(restored, mixes[0].id);
+  const deselected = await expose(restored.revision, [parameters[1]]);
+  const withoutMix = await remove(deselected, mixes[0].id);
   const removed = await remove(withoutMix, first.id);
   assert.equal(
     removed.processingGraph.components.some((c) => c.id === first.id),
@@ -448,4 +584,32 @@ test('Circuit : les identifiants SC-DSP annoncés permettent de lire, régler et
   assert.ok(!('volume' in volumeOp.args));
   assert.equal(filterOp.args.mxVar1, -6);
   assert.deepEqual(filterOp.parameterLinks, [link]);
+
+  // The directly insertable EQ is a native stage, not a SC-DSP variant.
+  const equalizer = (await call('GET', '/api/parameters')).output.eq.vst3Effect;
+  circuit = await call(
+    'POST',
+    path,
+    {
+      revision: linked.revision,
+      after: { objectId: filter.id, portId: 'out' },
+      type: 'effect',
+      selection: equalizer.variantId,
+    },
+    201,
+  );
+  const eq = circuit.processingGraph.components.at(-1);
+  const eqDetail = await read(eq);
+  const frequency = eqDetail.definition.parameters.find(({ id }) => id === 'eqBand1Freq');
+  assert.ok(frequency, JSON.stringify(eqDetail.definition.parameters));
+  await edit(eq, { [frequency.id]: 120 });
+  assert.equal((await read(eq)).instance.parameterValues.eqBand1Freq, 120);
+  await call('PATCH', path + '/' + eq.id, { revision: circuit.revision, values: { eqBand1Freq: -1 } }, 400);
+  assert.equal((await read(eq)).instance.parameterValues.eqBand1Enabled, false);
+  await edit(eq, { eqBand1Enabled: true, eqBand1Notch: true });
+  const activeBand = (await read(eq)).instance.parameterValues;
+  assert.equal(activeBand.eqBand1Enabled, true);
+  assert.equal(activeBand.eqBand1Notch, true);
+  await call('PATCH', path + '/' + eq.id, { revision: circuit.revision, values: { eqBand1Enabled: 1 } }, 400);
+  await call('PATCH', path + '/' + volume.id, { revision: circuit.revision, values: { volume: true } }, 400);
 });

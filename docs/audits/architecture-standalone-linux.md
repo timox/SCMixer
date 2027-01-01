@@ -1643,3 +1643,34 @@ Le banc `test_host_graph.cpp` exécute deux branches sur dix transits à 44,1, 4
 L’inspecteur déduit les deux limites du programme confirmé du couloir, y compris les traitements contournés masqués. La référence Dry est la sortie précédant le premier effet. Le sélecteur suit le dernier effet. Le moteur valide la référence dans le même couloir et applique les déplacements avec la révision du couloir. Le remplacement d’un effet auquel Dry était attaché réaffecte la référence dans la même transaction. Aucun changement de formule audio.
 
 Le test de circuit vérifie le refus de deux prises confondues, le déplacement de Wet, la modification de Dry et le remplacement successif des deux effets. Après relecture, le prélèvement reste entre les effets, la somme après le second et le dosage à 37 %. Le test Qt hors écran vérifie les deux commandes de l’inspecteur.
+
+### Atelier graphique explicite par instance (branche codex/atelier-graphique-instance)
+
+Base : PR #389, `6e6b01e336d7a0b14df3d3ebbf17e4c89b593326`. Référence du site Atelier SCMixer v11 :
+`1dfc1dfb42ac204617be600e5d153aa78df5e083`, pages contrat composant, modèle objet et recherches atelier.
+HISE `7258ffd2d7fb3ccca6e15d579fea9e8ceeae2e94`, `hi_scripting/scripting/api/ScriptingApiContent.h`
+et `ScriptComponentEditBroadcaster.h` : arbre de widgets typés, sélection et édition commune.
+Qt Designer (layouts et widgets personnalisés) et Cabbage 2 (panneaux locaux réutilisables) : mécanismes, non interfaces
+reproduites. Aethel `5d6368a3e703cf0e008388b7031331895e689245`, `CMakeLists.txt` : assemblage de la cible autour
+d'un socle commun. Réutilisation locale de `MaquetteDocument`, `MaquetteOverlay`, `CellMap`, `MixerSurface`,
+`GraphValues`, des briques Qt et du chemin de fabrication déjà en service. Pas de nouveau runtime ni de DSP.
+
+- Circuit → atelier : GET du modèle public ; références exactes `instanceId` / `parameterId`, valeurs et domaines
+  appartenant au graphe, jamais à la maquette. La sélection hôte est écrite par PUT public-interface, même sans widget.
+- Atelier → export : document de présentation unique `ConsoleLayout`, `presentationMode: explicit` choisi explicitement.
+  Pages et groupes emploient la même grille existante. Les placements historiques par famille ne sont pas combinés
+  en mode explicite ; pas de migration automatique. La validation Zod et la validation métier restent dans le moteur.
+  Les groupes de bibliothèque sont les mêmes `ComponentPresentation` immuables, avec références locales `@self`.
+- Export → générateur : `scmixer.mixer.v3`, deux révisions ; le manifeste commun de slots est projeté par
+  `parameterSlotManifest`; VST3 y ajoute la sélection d'automation existante, standalone n'embarque que les slots.
+  Le vérificateur VST3 et le générateur standalone appellent le validateur JS commun. Les deux exécutables utilisent
+  le même rendu Qt et les mêmes contrôles primaires. Leurs vues ne créent aucun deuxième réglage de l'exécuteur.
+- Preuve locale : deux scénarios Swagger (publication, insertion, refus de référence et grille, host/UI indépendants,
+  contenu identique remis au build VST3 et acceptation par les générateurs) et régressions API ciblées, 47/47 ;
+  gardes Qt/QML statiques 57/57 ; clang-format 18.1.8 et lint. Test Qt `instancePresentationUsesIndependentBindings`
+  ajouté, pas exécuté localement (Qt6/CMake non installés). Qualification Windows et audio on-target à effectuer au SHA de
+  la PR. Le test standalone démontre le contrat sur le port physique choisi ; extension multi-entrée du circuit
+  relève du même contrat de graphe, hors modification présente.
+- Limite : les candidats d'exposition suivent le catalogue de paramètres du circuit actuel. Les contrôles d'exécuteur
+  supplémentaires (par exemple gain de branche ou coupure d'un envoi) doivent être publiés par le circuit, pas inventés
+  par l'atelier. Une macro DSP doit également venir du circuit ; un groupe graphique ne fan-out pas une valeur.

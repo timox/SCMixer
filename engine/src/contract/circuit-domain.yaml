@@ -303,6 +303,9 @@ Connection:
         - event
         - selection
         - wetDry
+    routingOwner:
+      type: string
+      description: Identifiant du transit ou de la frontière propriétaire de cet envoi (operation route).
     channelMap:
       type: array
       items:
@@ -501,6 +504,18 @@ ProcessingImplementation:
       items: { type: string }
     circuit:
       $ref: "#/components/schemas/DefinitionReference"
+    documentation:
+      type: object
+      description: Référence à la fiche du catalogue DSP existant, sans les valeurs de l'instance.
+      required: [type, scope, stage]
+      properties:
+        type: { const: processing }
+        custom: { type: boolean }
+        scope: { type: string }
+        stage: { type: string }
+        variant:
+          type: object
+          description: Identité et définition documentaire de la variante, sans valeurs ni réglages d'instance.
 TransformationContract:
   type: object
   description: Décrit la déformation voulue. Aucune obligation de préserver le signal original. Les
@@ -628,6 +643,14 @@ LatencyContract:
         - integer
         - "null"
       minimum: 0
+    lookaheadWindowMs:
+      type: number
+      exclusiveMinimum: 0
+      description: Fenêtre fixe déclarée dans la source Faust, arrondie au nombre supérieur d’échantillons au taux négocié.
+    lookaheadWindows:
+      type: integer
+      minimum: 1
+      description: Nombre de fenêtres de retard algorithmique fixe du traitement.
     intentionalDelayMs:
       type:
         - number
@@ -785,10 +808,10 @@ NativeModulationBinding:
       type: number
 PublicInterface:
   type: object
-  description: Contrat indépendant de l'apparence. Dans une définition, les identifiants locaux sont les
-    paramètres manipulables qui existent déjà. Dans un circuit, la sélection résout des références d'instances
-    selon la maquette enregistrée (constants), sans dupliquer les valeurs. La projection des contrôles natifs
-    est en service ; tous les types et les macros ne sont pas encore modélisés. L'automation n'est pas supposée.
+  description: Contrat indépendant de l'apparence. Dans un circuit VST3, la sélection explicite référence
+    les instances et les paramètres existants, sans dupliquer les valeurs. Les autres contrôles restent
+    utilisables dans le Studio selon la maquette, mais sont internes et non automatisables par l'hôte.
+    Un circuit historique sans sélection explicite conserve la projection historique.
   required:
     - status
     - parameters
@@ -796,8 +819,24 @@ PublicInterface:
     status:
       enum:
         - not-modeled
+        - pending-selection
         - partial
         - defined
+    availableParameters:
+      type: array
+      description: Références et domaines sélectionnables, dérivés des contrôles existants.
+      items:
+        type: object
+        required: [instanceId, parameterId, label, type]
+        properties:
+          instanceId: { type: string }
+          parameterId: { type: string }
+          label: { type: string }
+          type: { enum: [number, boolean] }
+          min: { type: number }
+          max: { type: number }
+          unit: { type: string }
+          value: { type: [number, boolean] }
     parameters:
       oneOf:
         - type: "null"

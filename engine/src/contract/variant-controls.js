@@ -19,15 +19,20 @@ export const VariantControls = z
   .array(control)
   .refine((list) => new Set(list.map((c) => c.name)).size === list.length, 'Variable déclarée plusieurs fois.');
 export const VariantValues = z.record(identifier, scalar).refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
-export const NativeValuesPatch = z
-  .record(
-    z
-      .string()
-      .min(1)
-      .refine((name) => !Object.hasOwn(Object.prototype, name)),
-    scalar,
-  )
-  .refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
+const valuesPatch = (value) =>
+  z
+    .record(
+      z
+        .string()
+        .min(1)
+        .refine((name) => !Object.hasOwn(Object.prototype, name)),
+      value,
+    )
+    .refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
+export const NativeValuesPatch = valuesPatch(scalar);
+// The circuit object exposes native processing switches as booleans. Faust
+// and variant controls retain their original scalar-only contract.
+export const ComponentValuesPatch = valuesPatch(z.union([scalar, z.boolean()]));
 
 export function setComponentValues(step, values) {
   if (step.type === 'faust') step.values = { ...step.values, ...values };

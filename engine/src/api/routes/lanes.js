@@ -1,3 +1,11 @@
+import { setCircuitModulation, setCircuitParameterLinks } from '../../session/circuit-commands.js';
+import {
+  BusCreate,
+  newBus,
+  validateDestinations,
+  assertRemovableBus,
+  replaceDestinations,
+} from '../../session/lane-routing.js';
 import path from 'node:path';
 import { ParameterLinks } from '../../session/circuit-model.js';
 import { circuitParameters } from '../../session/portable-graph.js';
@@ -28,11 +36,11 @@ import {
   editCut,
   editCustomStep,
   customMoveTargets,
+  moveCustomStep,
   replaceLaneStep,
 } from '../../session/lane-steps.js';
 import {
   reaches,
-  routingIssue,
   rootLane,
   routedWidth,
   laneRenderInput,
@@ -80,10 +88,6 @@ function bandsUnder(lanes, lane) {
 function widthOf(session, lane) {
   lane = rootLane(session.lanes, lane) ?? lane;
   return lane.kind === 'source' ? session.sources.find((s) => s.id === lane.sourceId).width : (lane.width ?? 2);
-}
-function validateDestinations(session, lane, rows) {
-  const issue = routingIssue(session.lanes, lane, rows, widthOf(session, lane));
-  if (issue) throw new ApiError(issue[0], issue[0] === 'VALIDATION' ? 400 : 409, issue[1]);
 }
 
 function presentLane(lane, session, engine, variants) {
@@ -636,16 +640,8 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
   api.post(
     '/lanes',
     route(async (req, res) => {
-      const data = parse(
-        z.strictObject({
-          name: z.string().trim().min(1),
-          width: z.number().int().positive(),
-          destinations: z.array(LaneDestination),
-        }),
-        req.body,
-        'Bus',
-      );
-      const lane = { id: randomUUID(), kind: 'bus', steps: [], revision: 1, ...data };
+      const data = parse(BusCreate, req.body, 'Bus');
+      const lane = newBus(data);
       const session = await mutate(req, (current) => {
         validateDestinations(current, lane, lane.destinations);
         return { session: materialize({ ...current, lanes: [...current.lanes, lane] }, current) };
@@ -661,10 +657,7 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
       let removed, index, view;
       await mutate(req, (current) => {
         const lane = findLane(current, req.params.id);
-        if (lane.kind !== 'bus') throw new ApiError('VALIDATION', 400, 'Seul un bus peut être supprimé ici.');
-        if (version !== lane.revision) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
-        if (current.lanes.some((l) => l.destinations.some((d) => d.laneId === lane.id)))
-          throw new ApiError('BUS_IN_USE', 409, 'Ce bus reçoit encore des envois.');
+        assertRemovableBus(current, lane, version);
         removed = lane;
         index = current.lanes.indexOf(lane);
         view = laneView(lane, current, engine);
@@ -861,10 +854,8 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         if (!modelId(req) || !['processing', 'faust'].includes(selected.type))
           throw new ApiError('VALIDATION', 400, 'Choisissez un traitement du circuit VST3.');
         return change(req, res, revision ?? initial.revision, (lane, next) => {
-          if (next.deliveryTarget !== 'vst3') throw new ApiError('VALIDATION', 400, 'Choisissez un circuit VST3.');
           const { step } = locateStep(lane, selected.id);
-          if (edit.parameterLinks) step.parameterLinks = edit.parameterLinks;
-          else delete step.parameterLinks;
+          setCircuitParameterLinks(next, step, edit.parameterLinks);
         });
       }
       if ('modulation' in edit) {
@@ -872,8 +863,7 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
           throw new ApiError('VALIDATION', 400, 'La modulation vise un DSP Faust de ce circuit.');
         return change(req, res, revision ?? initial.revision, (lane) => {
           const { step } = locateStep(lane, selected.id);
-          if (edit.modulation) step.modulation = edit.modulation;
-          else delete step.modulation;
+          setCircuitModulation(step, edit.modulation);
         });
       }
       if (edit.values)
@@ -887,14 +877,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         (selected.type === 'vst3' && after !== undefined)
       ) {
         return change(req, res, revision ?? initial.revision, (lane, next) => {
-          const { step, steps, index } = locateStep(lane, selected.id);
+          const { step } = locateStep(lane, selected.id);
           if (after !== undefined) {
-            const end = step.type === 'splitter' ? 2 : 1;
-            if (!customMoveTargets(next.lanes, lane, step).includes(after))
-              throw new ApiError('VALIDATION', 400, 'Position incompatible.');
-            const moved = steps.splice(index, end);
-            steps.splice(steps.findIndex((s) => s.id === after) + 1, 0, ...moved);
-            return step;
+            return moveCustomStep(next.lanes, lane, selected.id, after);
           } else if (step.type === 'splitter' && edit.settings)
             throw new ApiError('VALIDATION', 400, 'Utiliser les coupures du répartiteur.');
           else if (step.type === 'faust') {
@@ -994,12 +979,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         const lane = findLane(current, req.params.id);
         if (revision !== undefined && lane.revision !== revision)
           throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé depuis la sélection des destinations.');
-        if (lane.kind === 'band')
-          throw new ApiError('NO_DESTINATION', 409, 'Une bande sort uniquement par son sommateur.');
         inverse = lane.destinations;
-        validateDestinations(current, lane, destinations);
         const next = structuredClone(current);
-        findLane(next, lane.id).destinations = destinations;
+        replaceDestinations(next, findLane(next, lane.id), destinations);
         if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
         return {
           session: materialize(next, current),

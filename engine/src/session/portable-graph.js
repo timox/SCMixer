@@ -206,6 +206,11 @@ export function describe(op, family, variant) {
   return out;
 }
 
+export function wetDryControls(wetPct) {
+  catalog ??= buildParameterCatalog();
+  return describe({ args: { wetPct } }, catalog.internalSynthDefs['mx_laneSum_{width}']);
+}
+
 const brickOf = (family, control) =>
   control.type === 'boolean'
     ? 'switch'
@@ -308,7 +313,7 @@ function computeOrder(lanes) {
 
 // The editor may inspect a still-disconnected circuit. Compile only its DSP steps,
 // with the same control descriptors and identities used for host automation.
-export function circuitParameters(session, lane) {
+export function circuitParameters(session, lane, all = false) {
   const steps = lane.steps.filter((s) => s.type === 'processing' || s.type === 'faust');
   if (!steps.length) return new Map();
   const variants = new Map(steps.map((s) => [s.id, s.variant]));
@@ -318,9 +323,9 @@ export function circuitParameters(session, lane) {
       const variant = variants.get(op.id);
       const family = familyOf(op, variant);
       const controls = describe(op, family, variant).filter(
-        (c) => c.type === 'number' && Math.fround(c.min) < Math.fround(c.max),
+        (c) => (all && c.type === 'boolean') || (c.type === 'number' && Math.fround(c.min) < Math.fround(c.max)),
       );
-      return [op.id, { name: family.label, controls, family: family.id }];
+      return [op.id, { name: family.label, controls, family: family.id, values: op.args }];
     }),
   );
 }
@@ -385,13 +390,12 @@ export function portableGraph(session) {
     const ops = program.ops.map((op) => {
       if (op.kind === 'laneSum' && op.args.wetPct !== undefined) {
         const stage = 'mx_laneSum_{width}';
-        catalog ??= buildParameterCatalog();
         return {
           ...op,
           family: 'wetDry',
           familyName: 'Wet/Dry',
           sheet: { scope: 'synthdef', stage },
-          controls: describe(op, catalog.internalSynthDefs[stage]),
+          controls: wetDryControls(op.args.wetPct),
         };
       }
       if (EXECUTOR_OPS.has(op.kind)) return op;

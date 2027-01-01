@@ -20,6 +20,7 @@
 
 #include "CurveMath.h"
 #include "GraphLayout.h"
+#include "ObjectTreeModel.h"
 #include "ProcessingResources.h"
 #include "FakeApiTransport.h"
 #include "DspLibrary.h"
@@ -187,6 +188,7 @@ public slots:
         qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
                                              [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
         qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
+        qmlRegisterType<ObjectTreeModel>("SCMixer.Models", 1, 0, "ObjectTreeModel");
         qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     }
 

@@ -39,6 +39,7 @@ add_library(desktop_core STATIC
     src/MeterModel.h src/MeterModel.cpp
     src/CurveMath.h src/CurveMath.cpp
     src/GraphLayout.h src/GraphLayout.cpp
+    src/ObjectTreeModel.h src/ObjectTreeModel.cpp
     src/EngineAutoStart.h src/EngineAutoStart.cpp
     src/TimoxVasioClient.h src/TimoxVasioClient.cpp
 )
@@ -159,6 +160,7 @@ qt_add_qml_module(scmixer
         qml/dsp/DspVariantsTab.qml
         qml/controls/ActionButton.qml
         qml/controls/DisclosureButton.qml
+        qml/controls/ObjectTree.qml
         qml/controls/SectionButton.qml
         qml/controls/ToggleSwitch.qml
         qml/controls/SettingRow.qml
@@ -234,6 +236,11 @@ qt_add_qml_module(scmixer
         qml/panels/LaneChannelField.qml
         qml/panels/LaneChannelChoice.qml
         qml/panels/LaneDestinations.qml
+        qml/panels/CircuitObjectEditor.qml
+        qml/panels/CircuitGraph.qml
+        qml/panels/FaustCompositionEditor.qml
+        qml/panels/FaustReferenceEditor.qml
+        qml/panels/CircuitObjects.js
         qml/panels/LaneView.qml
         qml/panels/StageSpectrumProbe.qml
         qml/panels/GraphActivity.qml

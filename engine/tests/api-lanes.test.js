@@ -1554,6 +1554,7 @@ test('les mêmes routes éditent un circuit enregistré sans toucher à la sessi
   assert.equal(modelEvents[0].maquette.revision, updatedModel.revision);
   assert.equal(modelEvents[0].revision, updatedModel.eventRevision);
   assert.equal(modelEvents[0].maquette.layoutRevision, '');
+  assert.deepEqual(modelEvents[0].circuit, (await h.call('GET', '/api/models/' + host + '/circuit')).body);
   const laneId = added.body.id;
   const at = '/' + laneId;
   assert.ok(added.body.library.some((e) => e.selection === 'faust.lowend'));

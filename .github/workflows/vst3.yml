@@ -1,0 +1,124 @@
+name: SCMixer · Fabrication VST3
+run-name: VST3 · ${{ inputs.model_name || 'Qualification circuit' }} · ${{ inputs.request }}
+on:
+  workflow_dispatch:
+    inputs:
+      model_name:
+        description: Nom public du VST3
+        required: true
+        type: string
+      model:
+        description: Export validé et compressé de SCMixer (scmixer.gz64:…)
+        required: true
+        type: string
+      request:
+        description: Identifiant de suivi SCMixer
+        type: string
+  pull_request:
+    paths:
+      - 'vst3/generator/**'
+      - '.github/workflows/vst3.yml'
+      - 'engine/src/contract/**'
+      - 'engine/src/session/circuit-*.js'
+      - 'engine/src/session/portable*.js'
+      - 'experiments/qt-faust/portable/**'
+      - 'experiments/qt-faust/Probe.h'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      MODEL_NAME: ${{ inputs.model_name || 'CI Stereo Circuit' }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+          path: sdk
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: vanderaalle/faustcollision
+          ref: df1fc95e8ffc453b85e6a56276a56f494c8bd22e
+          path: fc
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          setup-python: false
+          cache: true
+      - name: Préparer les outils du graphe commun
+        shell: cmd
+        run: |
+          call npm --prefix engine ci --ignore-scripts --no-audit --no-fund || exit /b 1
+          python -m pip install numpy==2.2.6 || exit /b 1
+          python experiments/qt-faust/windows.py --generate
+      - name: Préparer l'export depuis l'API
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory vst3/vst
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            python -B -m unittest discover -s vst3/generator -p test_stage.py
+            node vst3/generator/circuit_fixture.mjs vst3/vst
+            node vst3/generator/test_contract.mjs "vst3/vst/$env:MODEL_NAME/model.json"
+          } else {
+            python vst3/generator/stage.py
+          }
+      - name: Générer le plugin et vérifier le rendu audio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python vst3/generator/generate.py "$env:MODEL_NAME" --scmixer . --tools win-bench/tools.json --fc fc --out generated
+          cmake -S vst3/generator -B build -A x64 "-DSDK=$pwd/sdk" "-DGENERATED=$pwd/generated"
+          cmake --build build --config Release --parallel 2
+          python vst3/generator/native_record.py --generated generated --build build
+          windeployqt --release --no-translations --no-compiler-runtime build/Release/Studio/StudioWindow.exe
+          ctest --test-dir build -C Release --no-tests=error --verbose --output-log "$pwd/validator.txt"
+          $bundle = "build/VST3/Release/$env:MODEL_NAME.vst3"
+          $binary = "$bundle/Contents/x86_64-win/$env:MODEL_NAME.vst3"
+          Copy-Item build/Release/Studio "$bundle/Contents/x86_64-win/Studio" -Recurse
+          $editor = "$bundle/Contents/x86_64-win/Studio/StudioWindow.exe"
+          & $editor --test
+          if (!(Select-String -Quiet -Path validator.txt -Pattern 'Result: [1-9][0-9]* tests passed, 0 tests failed')) { throw 'Missing successful Validator report' }
+          New-Item -ItemType Directory artifact
+          Copy-Item validator.txt artifact
+          Copy-Item generated/compile-options.json artifact
+          Copy-Item $bundle artifact -Recurse
+          Copy-Item "vst3/vst/$env:MODEL_NAME/model.json" artifact
+          Copy-Item vst3/generator artifact -Recurse
+          Copy-Item generated/*.h,generated/*.hpp artifact
+          Copy-Item sdk/LICENSE.txt artifact/SDK-LICENSE.txt
+          Copy-Item engine/src/contract/STK-4.3.0.md artifact
+          Copy-Item generated/work/build/faust/*.dsp artifact
+          Copy-Item experiments/qt-faust/portable/Graph*.h artifact
+          Copy-Item experiments/qt-faust/portable/NativeBiquad.h artifact
+          Copy-Item experiments/qt-faust/Probe.h artifact
+          @{ editorSha256=(Get-FileHash $editor).Hash; binarySha256=(Get-FileHash $binary).Hash;
+             modelSha256=(Get-FileHash artifact/model.json).Hash; mixer=$env:GITHUB_SHA;
+             sdk=(git -C sdk rev-parse HEAD); sdkVersion='3.8.1'; faustCollision=(git -C fc rev-parse HEAD);
+             validator='passed'; compileOptionsSha256=(Get-FileHash artifact/compile-options.json).Hash;
+             faust=(Get-Content artifact/compile-options.json -Raw | ConvertFrom-Json).toolchain.faustVersion } | ConvertTo-Json | Set-Content artifact/provenance.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ env.MODEL_NAME }}-VST3-Windows-x64
+          path: artifact/
+          if-no-files-found: error

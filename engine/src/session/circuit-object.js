@@ -1,8 +1,9 @@
 import { routedWidth, HOST_SIDECHAIN } from '../contract/lanes.js';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
-import { controlKey, variantArgs } from '../contract/variant-controls.js';
+import { variantArgs } from '../contract/variant-controls.js';
+import { circuitPublicCandidates, publicParameterId, referenceKey } from './circuit-interface.js';
 import { presentationsFor } from './component-presentations.js';
-import { circuitParameters } from './portable-graph.js';
+import { circuitParameters, wetDryControls } from './portable-graph.js';
 
 // Logical object view of the existing authoring graph. No second stored graph,
 // DSP implementation or compiler. Only declared facts are exposed.
@@ -57,15 +58,9 @@ export function circuitObject(content, presentations = [], layout = {}) {
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
   // The object API edits declared variant names; mxVarN remains the internal
   // address used by the portable plan, lane commands and existing layouts.
-  const variantParameterIds = new Map(
-    lanes.flatMap((lane) =>
-      lane.steps
-        .filter((step) => step.variant)
-        .map((step) => [step.id, new Map((step.variant.controls ?? []).map((c, i) => [controlKey(i), c.name]))]),
-    ),
-  );
-  const parameterId = (instanceId, control) =>
-    variantParameterIds.has(instanceId) ? variantParameterIds.get(instanceId).get(control) : control;
+  const steps = new Map(lanes.flatMap((lane) => lane.steps.map((step) => [step.id, step])));
+  const parameterId = (instanceId, control) => publicParameterId(steps.get(instanceId), control);
+  const resolved = new Map(lanes.map((lane) => [lane.id, circuitParameters(content, lane, true)]));
   const inputLane = lanes.find((lane) => lane.kind === 'entry');
   const host = deliveryTarget === 'vst3';
   const input = {
@@ -98,11 +93,12 @@ export function circuitObject(content, presentations = [], layout = {}) {
     let source = start;
     const points = new Map([['entry', start]]);
     const width = routedWidth(content, lane);
-    const parameters = circuitParameters(content, lane);
+    const parameters = resolved.get(lane.id);
     for (const step of lane.steps) {
       const native = step.type === 'faust' ? nativeFaustEffect(step.effect, step.composition) : undefined;
       const isSplit = step.type === 'splitter';
       const isSum = step.type === 'sum';
+      const wetDry = step.type === 'selector' && step.wetPct !== undefined;
       const split = isSum ? lane.steps.find((s) => s.id === step.splitterId) : undefined;
       const sidechainUsed =
         host && (step.stage === HOST_SIDECHAIN.stage || step.modulation?.some((m) => m.source === 'envelope'));
@@ -120,18 +116,32 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const alternative = step.type === 'selector' ? points.get(step.pointB) : undefined;
       if (alternative) ports.push(audio('alternative', 'input', step.wetPct === undefined ? 'main' : 'dry', width));
       if (sidechainUsed) ports.push(audio('sidechain', 'input', 'sidechain', inputLane.width, true));
+      const { values: _instanceValues, settings: _instanceSettings, ...variantDocumentation } = step.variant ?? {};
       const definition = native
         ? nativeComponentDefinition(native, presentations)
         : {
-            id: step.variantId ?? step.stage ?? 'scmixer.' + step.type,
+            id: step.variantId ?? step.stage ?? 'scmixer.' + (wetDry ? 'wetDry' : step.type),
             revision: step.variant?.def ?? null,
-            name: parameters.get(step.id)?.name ?? step.type,
+            name: parameters.get(step.id)?.name ?? (wetDry ? 'Wet/Dry' : step.type),
             nature: isSplit || isSum || step.type === 'selector' ? 'routing' : 'transformation',
-            implementation: { kind: step.type },
-            parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({
-              id: parameterId(step.id, control),
-              ...p,
-            })),
+            implementation: {
+              kind: step.type,
+              ...(step.type === 'processing' && {
+                documentation: {
+                  type: step.type,
+                  custom: step.custom,
+                  scope: step.scope ?? 'source',
+                  stage: step.stage,
+                  ...(step.variant && { variant: variantDocumentation }),
+                },
+              }),
+            },
+            parameters: (wetDry ? wetDryControls(step.wetPct) : (parameters.get(step.id)?.controls ?? [])).map(
+              ({ control, ...p }) => ({
+                id: parameterId(step.id, control),
+                ...p,
+              }),
+            ),
             capabilities: {},
             publicInterface: { status: 'not-modeled', parameters: null },
           };
@@ -162,7 +172,16 @@ export function circuitObject(content, presentations = [], layout = {}) {
                     value,
                   ]),
                 )
-              : (step.values ?? step.settings ?? {}),
+              : step.type === 'processing'
+                ? Object.fromEntries(
+                    (parameters.get(step.id)?.controls ?? []).map(({ control, type }) => [
+                      control,
+                      type === 'boolean'
+                        ? Boolean(parameters.get(step.id).values[control])
+                        : parameters.get(step.id).values[control],
+                    ]),
+                  )
+                : (step.values ?? step.settings ?? {}),
         ...(step.modulation && { modulations: step.modulation }),
         ...(step.type === 'selector' && {
           selector: {
@@ -234,7 +253,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
       // CircuitContent admits only lane destinations; physical bindings
       // belong to BuildTarget's exit ports, never to the processing graph.
       const { laneId, kind: _kind, ...details } = route;
-      connect(boundaries.get(lane.id).from, boundaries.get(laneId).to, 'route', details);
+      connect(boundaries.get(lane.id).from, boundaries.get(laneId).to, 'route', { routingOwner: lane.id, ...details });
     }
   }
   const constants = new Set(layout.layout?.interface?.constants ?? []);
@@ -251,12 +270,37 @@ export function circuitObject(content, presentations = [], layout = {}) {
           }));
       })
     : null;
+  const explicit = Array.isArray(content.publicParameters);
+  const availableParameters = circuitPublicCandidates(content, resolved);
+  const selected = explicit ? new Set(content.publicParameters.map(referenceKey)) : null;
+  const publicParameters = explicit
+    ? availableParameters
+        .filter((reference) => selected.has(referenceKey(reference)))
+        .map(({ instanceId, parameterId }) => ({
+          id: instanceId + ':' + parameterId,
+          targets: [{ instanceId, parameterId }],
+          access: 'read-write',
+          automatable: true,
+        }))
+    : content.publicParameters === null
+      ? null
+      : published;
   return {
     input,
     processingGraph: { components, connections, routing, parameterBindings },
     output,
     componentDefinitions: [...definitions.values()],
-    publicInterface: { status: published ? 'partial' : 'not-modeled', parameters: published },
+    publicInterface: {
+      status: explicit
+        ? 'defined'
+        : content.publicParameters === null
+          ? 'pending-selection'
+          : published
+            ? 'partial'
+            : 'not-modeled',
+      parameters: publicParameters,
+      availableParameters,
+    },
     presentation: { resource: 'layout', layoutRevision: layout.layoutRevision ?? '' },
     buildTarget: {
       format: deliveryTarget,

@@ -49,12 +49,13 @@ Item {
     property var presetsResource: null
     property var client: null
     // Each LaneView instance owns exactly one context, including its in-flight API requests.
+    property bool objectEditor: true
     property string circuitId: ""
     property string circuitTarget: ""
     property string circuitName: ""
     property bool mapClosed: false
     property var circuitSession: null
-    readonly property bool editing: !!laneLoader.item?.pending || Object.keys(laneLoader.item?.editQueue ?? {}).length > 0
+    readonly property bool editing: !!objectLoader.item?.pending || !!laneLoader.item?.pending || Object.keys(laneLoader.item?.editQueue ?? {}).length > 0
     signal circuitHomeRequested()
     // Les identifiants de travail sont temporaires. Ne publier la disposition
     // locale (notamment les axes X/Y) qu'après confirmation de la sauvegarde.
@@ -80,6 +81,7 @@ Item {
         if (circuitId) return
         closeMap()
         copyLayout(circuitSession?.savedId, id, null)
+        objectEditor = true
         circuitId = id
         circuitTarget = target
         circuitName = name
@@ -219,7 +221,7 @@ Item {
             ActionButton {
                 objectName: "circuit-home"
                 text: tab.circuitId ? qsTr("Fermer le circuit…") : qsTr("Circuits…")
-                enabled: !laneLoader.item?.pending
+                enabled: !tab.editing
                 onClicked: tab.circuitId ? tab.circuitSession.ask("home") : tab.circuitHomeRequested()
             }
             ActionButton {
@@ -229,6 +231,20 @@ Item {
                 text: qsTr("Enregistrer la session")
                 enabled: !!tab.circuitSession && !tab.circuitSession.busy
                 onClicked: tab.circuitSession.decide("save")
+            }
+            ActionButton {
+                visible: !!tab.circuitId
+                text: qsTr("Studio graphique…")
+                enabled: !!tab.circuitSession?.savedId && !tab.circuitSession.dirty && !tab.circuitSession.busy
+                    && (tab.presetsResource?.list || []).some(row => row.id === tab.circuitSession.savedId)
+                onClicked: tab.presetsResource.preparePortable(tab.circuitSession.savedId)
+            }
+            ActionButton {
+                objectName: "circuit-view-toggle"
+                visible: !!tab.circuitId
+                text: tab.objectEditor ? qsTr("Carte des couloirs") : qsTr("Modèle objet")
+                enabled: !tab.editing
+                onClicked: tab.objectEditor = !tab.objectEditor
             }
             Label {
                 Layout.fillWidth: true
@@ -249,7 +265,20 @@ Item {
         visible: tab.circuitTarget === "vst3" && !!tab.presetsResource
         modelId: tab.circuitId
         resource: tab.presetsResource
-        ready: !!laneLoader.item?.loaded && !tab.editing && !laneLoader.item?.readError
+        ready: tab.objectEditor ? !!objectLoader.item?.ready : !!laneLoader.item?.loaded && !tab.editing && !laneLoader.item?.readError
+    }
+
+    Loader {
+        id: objectLoader
+        anchors.fill: laneLoader
+        active: tab.visible && !tab.mapClosed && !!tab.circuitId && tab.objectEditor
+        sourceComponent: CircuitObjectEditor {
+            modelId: tab.circuitId
+            resources: tab.processingResources
+            client: tab.client
+            parameters: tab.store?.parameters || ({})
+            dspLibrary: tab.dspLibrary
+        }
     }
 
     Loader {
@@ -258,7 +287,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: audition.visible ? audition.top : parent.bottom
         anchors.top: circuitHeader.visible ? circuitHeader.bottom : parent.top
-        active: tab.visible && !tab.mapClosed
+        active: tab.visible && !tab.mapClosed && (!tab.circuitId || !tab.objectEditor)
         onActiveChanged: if (!active) tab.mapRequest = null
         onLoaded: Qt.callLater(tab.applyFocus)
         sourceComponent: LaneView {

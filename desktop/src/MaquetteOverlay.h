@@ -5,7 +5,7 @@
 struct MaquettePick
 {
     // Block: a band of a strip, a bus or an output (blockKey of MixerSurface.h).
-    enum Kind { None, All, Family, Setting, Strip, Block } kind = None;
+    enum Kind { None, All, Family, Setting, Strip, Block, Element } kind = None;
     QString id;
     bool operator==(const MaquettePick &other) const { return kind == other.kind && id == other.id; }
     bool operator!=(const MaquettePick &other) const { return !(*this == other); }
@@ -234,7 +234,10 @@ private:
                               (local.isNull() ? widget->rect() : local).size());
         };
         for (const auto *widget : view->findChildren<QWidget *>()) {
-            if (part.kind == MaquettePick::Block) {
+            if (part.kind == MaquettePick::Element) {
+                if (widget->property("captionKey").toString() == part.id)
+                    add(widget);
+            } else if (part.kind == MaquettePick::Block) {
                 if (widget->property("blockKey").toString() == part.id)
                     add(widget);
             } else if (part.kind == MaquettePick::Strip) {
@@ -256,6 +259,8 @@ private:
         const auto local = view->mapFrom(parentWidget(), mapToParent(at));
         auto *widget = view->childAt(local);
         for (; widget && widget != view; widget = widget->parentWidget()) {
+            if (widget->property("explicitElement").toBool())
+                return {MaquettePick::Element, widget->property("captionKey").toString()};
             if (widget->objectName() == "frozen-chips")
                 if (const auto key = static_cast<FrozenChips *>(widget)->keyAt(widget->mapFrom(view, local));
                     !key.isEmpty())

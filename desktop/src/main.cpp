@@ -48,6 +48,7 @@
 #include "JournalFilter.h"
 #include "CurveMath.h"
 #include "GraphLayout.h"
+#include "ObjectTreeModel.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
 #include "StateStore.h"
@@ -355,6 +356,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
                                          [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
     qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
+    qmlRegisterType<ObjectTreeModel>("SCMixer.Models", 1, 0, "ObjectTreeModel");
     qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);
@@ -471,10 +473,23 @@ int main(int argc, char *argv[])
                         ? ApiRoutes::getModelsById(body.value("id").toString())
                         : action == MixerPreview::ModelAction::Github     ? ApiRoutes::getGithub()
                         : action == MixerPreview::ModelAction::GithubSave ? ApiRoutes::putGithub()
-                                                                          : ApiRoutes::putModelsByIdExecutable(id);
+                        : action == MixerPreview::ModelAction::PublicInterface
+                        ? ApiRoutes::editCircuitPublicInterface(id)
+                        : action == MixerPreview::ModelAction::PublishPanel
+                        ? ApiRoutes::publishComponentPresentation(id, body.value("componentId").toString())
+                        : action == MixerPreview::ModelAction::ReadComponent
+                        ? ApiRoutes::readCircuitComponent(id, body.value("componentId").toString())
+                        : action == MixerPreview::ModelAction::ApplyPanel
+                        ? ApiRoutes::applyComponentPresentation(id, body.value("componentId").toString())
+                        : ApiRoutes::putModelsByIdExecutable(id);
                     const bool reads = action == MixerPreview::ModelAction::Models
-                        || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github;
-                    api.request(route, owner, std::move(done), reads ? QVariantMap{} : body);
+                        || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github
+                        || action == MixerPreview::ModelAction::ReadComponent;
+                    auto payload = body;
+                    if (action == MixerPreview::ModelAction::PublishPanel
+                        || action == MixerPreview::ModelAction::ApplyPanel)
+                        payload.remove("componentId");
+                    api.request(route, owner, std::move(done), reads ? QVariantMap{} : payload);
                 });
             preview->observeModel(api, id);
             preview->setAttribute(Qt::WA_DeleteOnClose);

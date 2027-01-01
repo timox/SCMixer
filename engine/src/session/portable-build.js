@@ -59,6 +59,12 @@ export async function dispatchPortableBuild(exported, { verifyAudio = false } = 
       'Jeton GitHub absent · Renseignez-le dans Exporter › Réglages GitHub… (droit Actions en écriture sur le dépôt).',
     );
   const vst = exported.deliveryTarget === 'vst3';
+  if (exported.hostInterface && settings.repository.toLowerCase() === 'timox/scmixer-builder')
+    throw new ApiError(
+      'VALIDATION',
+      codes.VALIDATION,
+      'Le nouveau contrat d’interface VST3 exige le workflow intégré à SCMixer. Choisissez timox/SCMixer ou une copie de SCMixer.',
+    );
   const workflow = vst ? 'vst3.yml' : WORKFLOW;
   const model = compactModel(exported);
   if (model.length > INPUT_LIMIT)

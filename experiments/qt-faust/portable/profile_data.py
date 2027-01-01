@@ -10,6 +10,7 @@ import json
 import math
 import re
 import struct
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -451,9 +452,13 @@ def probe_points(graph, layout):
         fail("Mesures du portable invalides")
 
     def meters(table):
-        return [e for e in table.get("elements", {}).values() if e.get("kind") in ("meter", "spectrogram")]
+        for element in table.get("elements", {}).values():
+            if element.get("kind") in ("meter", "spectrogram"):
+                yield element
+            elif element.get("kind") == "group":
+                yield from meters(element["table"])
 
-    panels = {family for family, style in bricks.get("dsp", {}).items() if meters(style)}
+    panels = {family for family, style in bricks.get("dsp", {}).items() if list(meters(style))}
     placed = [e for page in bricks.get("pages", {}).values() for e in meters(page)]
     points, lanes = [], lanes_by_key(graph)
     for index, (key, lane) in enumerate(lanes.items()):
@@ -462,7 +467,7 @@ def probe_points(graph, layout):
         if (type(wanted) is not list or any(not valid_point(at) for at in wanted)
                 or len(set(wanted)) != len(wanted)):
             fail(f"Mesures de {lane['name']} invalides")
-        wanted = set(wanted) | {e.get("at", "end") for e in placed if e["lane"] == key} | {
+        wanted = set(wanted) | {e.get("at", "end") for e in placed if e.get("lane") == key or e.get("laneId") == lane["id"]} | {
             operation_point(op) for op in lane["ops"] if op.get("family") in panels}
         for at in wanted | set(bricks.get("probeModes", {}).get(key, {})):
             if at not in available:
@@ -530,7 +535,18 @@ def check_values(values, constants, graph):
             fail(f"La valeur figée de {key} diffère de celle du graphe : réexportez le modèle depuis SCMixer")
 
 
-def validate_layout(layout, graph, inputs):
+def validate_layout(layout, graph, inputs, parameter_slots=None):
+    if isinstance(layout, dict) and layout.get("interface", {}).get("presentationMode") == "explicit":
+        # Explicit layout validation belongs to the engine contract. Do not
+        # implement its element/routing/placement rules again in Python.
+        command = HERE.parents[2] / "engine/tools/portable-layout-check.mjs"
+        result = subprocess.run(["node", str(command)], input=json.dumps({
+            "graph": graph, "layout": layout, "parameterSlots": parameter_slots,
+        }, ensure_ascii=False), encoding="utf-8", capture_output=True)
+        if result.returncode:
+            fail("Présentation explicite refusée : " + result.stderr.strip())
+        return
+
     if type(layout) is not dict or set(layout) - {"interface", "columnLabels", "columnOrder"}:
         fail("Présentation Mixer invalide")
     order = layout.get("columnOrder", list(range(inputs)))
@@ -676,7 +692,7 @@ def generate(payload, folder, model_name="", require_export=False):
         fail("Le workflow attend un JSON exporté depuis le modèle SCMixer (scmixer.mixer.v3)")
     if data.get("deliveryTarget") == "vst3":
         fail("Modèle VST3 : le workflow standalone ne fabrique pas ce format.")
-    if set(data) - {"format", "modelName", "model", "graph", "layout", "icon", "scmixerVersion"}:
+    if set(data) - {"format", "modelName", "model", "graph", "layout", "icon", "scmixerVersion", "parameterSlots"}:
         fail("Champ inconnu dans le modèle exporté")
     display_name = data.get("modelName", "")
     if type(display_name) is not str or (display_name and not printable(display_name, 120)):
@@ -697,7 +713,8 @@ def generate(payload, folder, model_name="", require_export=False):
     graph = data.get("graph")
     inputs = validate_graph(graph)
     layout = data.get("layout", {})
-    validate_layout(layout, graph, inputs)
+    parameter_slots = data.get("parameterSlots", [])
+    validate_layout(layout, graph, inputs, parameter_slots)
     name = DEFAULT_NAME if not payload else "SCMixer DJ"
     if model_name:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", model_name):
@@ -711,8 +728,11 @@ def generate(payload, folder, model_name="", require_export=False):
         f"inline constexpr char sourceScmixerVersion[]={json.dumps(source_version)};\n"
         f'inline constexpr char layoutJsonHex[]="{hex_json(layout)}";\n'
         f'inline constexpr char graphJsonHex[]="{hex_json(graph)}";\n'
+        f'inline constexpr char parameterSlotsJsonHex[]="{hex_json(parameter_slots)}";\n'
         f'inline constexpr char eqContractJsonHex[]="{hex_json(eq_contract())}";\n', encoding="utf-8")
     model = dict(version="2.0.0", name=name, sampleRate=48000, frames="driver-or-user", graph=graph, layout=layout)
+    if "parameterSlots" in data:
+        model["parameterSlots"] = parameter_slots
     if display_name:
         model["displayName"] = display_name
     if reference:

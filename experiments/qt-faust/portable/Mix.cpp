@@ -176,6 +176,7 @@ struct Window : PortableWindow
         Mixer::Options options;
         options.layout = hexJson(layoutJsonHex).object();
         options.graph = hexJson(graphJsonHex).object();
+        options.parameterSlots = hexJson(parameterSlotsJsonHex).array();
         options.modelName = QString::fromUtf8(QByteArray::fromHex(displayNameHex));
         options.sourceVersion = QString::fromUtf8(sourceScmixerVersion);
         options.eqContract = hexJson(eqContractJsonHex).object();
@@ -598,6 +599,7 @@ static bool testLinkFile(Window &w, Audio &audio)
         }
         Mixer::Options fixed;
         fixed.graph=hexJson(graphJsonHex).object();fixed.layout=hexJson(layoutJsonHex).object();
+        fixed.parameterSlots=hexJson(parameterSlotsJsonHex).array();
         auto interfaceSpec=fixed.layout["interface"].toObject();auto constants=interfaceSpec["constants"].toArray();
         constants.append("fileLink.gridBpm");interfaceSpec["constants"]=constants;fixed.layout["interface"]=interfaceSpec;
         fixed.bind=[&d](const QString &key)->std::atomic<float>* {const int index=valueIndex(key);return index<0 ? nullptr : &d.data.values.at(index);};

@@ -1308,11 +1308,11 @@ public:
             for (const auto &watch : watchers)
                 watch(checked);
     }
-    Switch *linkedView(const Colors &palette, Style shape) const
+    Switch *linkedView(const Colors &palette, Style shape, const QString &label = {}) const
     {
         Look chosen;
         chosen.toggle = shape;
-        return new Switch(accessibleName(), on, off, isChecked(), palette, chosen);
+        return new Switch(label.isEmpty() ? accessibleName() : label, on, off, isChecked(), palette, chosen);
     }
     Switch(const QString &title, const QString &onText, const QString &offText, bool checked, const Colors &palette,
            Look chosen = {})

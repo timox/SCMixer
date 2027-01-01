@@ -4,7 +4,7 @@ import { FaustSymbolReference } from '../contract/faust-primitives.js';
 import { CircuitContent, CircuitLane, CircuitComponent, ParameterLinks } from '../session/circuit-model.js';
 import { LaneDestination } from '../contract/lanes.js';
 import { SourceIdentity } from '../contract/schemas.js';
-import { ComponentInsert, ComponentEdit } from '../session/circuit-commands.js';
+import { ComponentInsert, ComponentEdit, RoutingEdit, PublicInterfaceEdit } from '../session/circuit-commands.js';
 import { PresentationPublish, PresentationApply } from '../session/component-presentations.js';
 
 // The published object contract is generated from the same schemas that accept
@@ -17,6 +17,8 @@ export function circuitSchemas() {
   registry.add(FaustComposition, { id: 'FaustComposition' });
   registry.add(ComponentInsert, { id: 'ComponentInsert' });
   registry.add(ComponentEdit, { id: 'ComponentEdit' });
+  registry.add(RoutingEdit, { id: 'RoutingEdit' });
+  registry.add(PublicInterfaceEdit, { id: 'PublicInterfaceEdit' });
   registry.add(PresentationPublish, { id: 'PresentationPublish' });
   registry.add(PresentationApply, { id: 'PresentationApply' });
   registry.add(CircuitContent, { id: 'CircuitContent' });
