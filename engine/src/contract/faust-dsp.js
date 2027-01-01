@@ -65,7 +65,7 @@ const modulationPlan = z.array(z.discriminatedUnion('source', [lfoTarget, envelo
 // Current descriptors have a unique flat address for each parameter. The Faust modulation selector
 // is the leaf label (the full JSON address does not select the slider).
 function depthField(effect, target) {
-  if (effect.composition) return null;
+  if (effect.composition && !effect.composition.allowModulation) return null;
   const match = target.address.match(/^\/([^/]+)\/([^/]+)$/);
   if (!match || match[2] !== target.id || !/^[A-Za-z][A-Za-z0-9_]*$/.test(target.id)) return null;
   const id = 'modDepth_' + target.id;
@@ -430,7 +430,10 @@ export function nativeFaustSheet(effect) {
       ? [
           { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
           ...effect.descriptor.primitives.map((primitive) => ({
-            name: primitive.symbol,
+            name:
+              primitive.implementation?.library === 'sc.lib'
+                ? 'sc.' + primitive.implementation.symbol
+                : (primitive.implementation?.symbol ?? primitive.symbol),
             arguments: primitive.inputs,
             doc: null,
           })),

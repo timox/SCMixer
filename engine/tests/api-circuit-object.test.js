@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import SwaggerUIBundle from 'swagger-ui-dist/swagger-ui-bundle.js';
+import { swaggerClient } from './helpers/swagger-client.js';
 import { startHarness } from './helpers/api-harness.js';
 
 test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrêté', async (t) => {
@@ -25,44 +25,10 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   // The actual Swagger UI bundle's Swagger Client resolves the published
   // document and executes all business operations by operationId. No direct
   // storage, constructors, prebuilt circuit or hand-built URLs.
-  const { fn } = SwaggerUIBundle.plugins.SwaggerClient({ configs: {}, getConfigs: () => ({}) });
-  const contextUrl = h.base + '/api/openapi.json';
-  const published = await fn.fetch({ url: contextUrl, ...documentationRequest });
-  t.diagnostic('OpenAPI : HTTP ' + published.status);
-  const openapi = published.body;
-  assert.equal(published.status, 200);
-  assert.equal(openapi.openapi, '3.1.0');
-  const resolved = await fn.resolve({ spec: openapi, url: contextUrl });
-  assert.deepEqual(resolved.errors ?? [], []);
-  t.diagnostic('Résolution OpenAPI : aucune erreur');
-  const spec = resolved.spec;
+  const { openapi, invoke, example } = await swaggerClient(h.base, (line) => t.diagnostic(line));
   const schemas = openapi.components.schemas;
   assert.equal(schemas.CircuitContent.properties.lanes.items.$ref, '#/components/schemas/CircuitLane');
   assert.ok(schemas.CircuitComponent.oneOf.some((branch) => branch.properties?.type?.const === 'faust'));
-  const invoke = async (operationId, parameters = {}, requestBody, expected = 200) => {
-    const req = {
-      spec,
-      operationId,
-      contextUrl,
-      parameters,
-      requestContentType: 'application/json',
-      responseContentType: 'application/json',
-      ...(requestBody !== undefined && { requestBody }),
-    };
-    let response;
-    try {
-      response = await fn.execute(req);
-    } catch (error) {
-      if (!error.response) throw new Error(operationId + ' : ' + error.message, { cause: error });
-      response = error.response;
-    }
-    assert.equal(response.status, expected, JSON.stringify(response.body));
-    t.diagnostic(operationId + ' → HTTP ' + response.status);
-    return response.body;
-  };
-
-  const example = (path, method, name) =>
-    openapi.paths[path][method].requestBody.content['application/json'].examples[name].value;
   const composition = example('/api/components/compositions', 'post', 'microSilences');
   const primitives = await invoke('listFaustPrimitives');
   for (const node of composition.nodes) assert.ok(primitives.some((p) => p.symbol === node.primitive));

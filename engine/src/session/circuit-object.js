@@ -25,7 +25,12 @@ export function nativeComponentDefinition(native, presentations = []) {
     name: native.name,
     nature: native.composition ? 'composite' : 'transformation',
     ...(native.composition && { composition: native.composition }),
-    implementation: { kind: 'faust', sourcePath: native.sourcePath },
+    implementation: {
+      kind: 'faust',
+      sourcePath: native.sourcePath,
+      ...(native.descriptor.libraries && { libraries: native.descriptor.libraries }),
+      ...(native.descriptor.compilerOptions && { compilerOptions: native.descriptor.compilerOptions }),
+    },
     ports: main(native.descriptor.inputs).map((port) =>
       port.direction === 'output' ? { ...port, channels: native.descriptor.outputs } : port,
     ),
