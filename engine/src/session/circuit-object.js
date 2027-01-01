@@ -1,5 +1,6 @@
 import { routedWidth, HOST_SIDECHAIN } from '../contract/lanes.js';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
+import { controlKey, variantArgs } from '../contract/variant-controls.js';
 import { presentationsFor } from './component-presentations.js';
 import { circuitParameters } from './portable-graph.js';
 
@@ -49,6 +50,17 @@ export function nativeComponentDefinition(native, presentations = []) {
 export function circuitObject(content, presentations = [], layout = {}) {
   const { lanes, deliveryTarget, sources } = content;
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
+  // The object API edits declared variant names; mxVarN remains the internal
+  // address used by the portable plan, lane commands and existing layouts.
+  const variantParameterIds = new Map(
+    lanes.flatMap((lane) =>
+      lane.steps
+        .filter((step) => step.variant)
+        .map((step) => [step.id, new Map((step.variant.controls ?? []).map((c, i) => [controlKey(i), c.name]))]),
+    ),
+  );
+  const parameterId = (instanceId, control) =>
+    variantParameterIds.has(instanceId) ? variantParameterIds.get(instanceId).get(control) : control;
   const inputLane = lanes.find((lane) => lane.kind === 'entry');
   const host = deliveryTarget === 'vst3';
   const input = {
@@ -111,7 +123,10 @@ export function circuitObject(content, presentations = [], layout = {}) {
             name: parameters.get(step.id)?.name ?? step.type,
             nature: isSplit || isSum || step.type === 'selector' ? 'routing' : 'transformation',
             implementation: { kind: step.type },
-            parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({ id: control, ...p })),
+            parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({
+              id: parameterId(step.id, control),
+              ...p,
+            })),
             capabilities: {},
             publicInterface: { status: 'not-modeled', parameters: null },
           };
@@ -135,7 +150,14 @@ export function circuitObject(content, presentations = [], layout = {}) {
             ? step.wetPct === undefined
               ? { selectedB: step.selectedB }
               : { wetPct: step.wetPct }
-            : (step.values ?? step.variant?.values ?? step.settings ?? {}),
+            : step.variant
+              ? Object.fromEntries(
+                  Object.entries(variantArgs(step.variant)).map(([control, value]) => [
+                    parameterId(step.id, control),
+                    value,
+                  ]),
+                )
+              : (step.values ?? step.settings ?? {}),
         ...(step.modulation && { modulations: step.modulation }),
         ...(step.type === 'selector' && {
           selector: {
@@ -159,8 +181,8 @@ export function circuitObject(content, presentations = [], layout = {}) {
       components.push(component);
       for (const link of step.parameterLinks ?? [])
         parameterBindings.push({
-          source: { instanceId: link.sourceStep, parameterId: link.sourceControl },
-          destination: { instanceId: step.id, parameterId: link.targetControl },
+          source: { instanceId: link.sourceStep, parameterId: parameterId(link.sourceStep, link.sourceControl) },
+          destination: { instanceId: step.id, parameterId: parameterId(step.id, link.targetControl) },
           depth: link.depth,
         });
       if (alternative)

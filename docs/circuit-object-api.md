@@ -15,6 +15,11 @@ Il n'introduit ni second moteur DSP ni second document éditable.
 | CircuitSupervisor | Autorité d'édition avant compilation et événements | Contrôle du document ; pas d'éjection audio à chaud |
 | BuildTarget, BuildRequest, BuildJob, QualificationReport | Raccordements externes et fabrication sur révision validée | Contrat cible, sans nouveau moteur de fabrication |
 
+Pour les variantes SC-DSP, `Parameter.id` est le nom déclaré de la variable :
+le même identifiant sert dans `parameterValues`, les commandes de modification
+et les références de `ParameterBinding`. Les adresses internes `mxVarN` du
+plan portable, des commandes de couloir et des maquettes restent inchangées.
+
 ## Exercice quatre bandes — uniquement dans Swagger
 
 Le service HTTP existant écoute sur 127.0.0.1:3100 par défaut ; le port

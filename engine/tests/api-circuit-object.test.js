@@ -395,3 +395,91 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   for (const [name, schema] of Object.entries(model.components.schemas)) assert.deepEqual(schema, schemas[name]);
   await invoke('readCircuit', { id: 'preset-99999' }, undefined, 404);
 });
+
+test('Circuit : les identifiants SC-DSP annoncés permettent de lire, régler et lier les paramètres', async (t) => {
+  const h = await startHarness({ running: false });
+  t.after(() => h.close());
+  const call = async (method, path, body, expected = 200) => {
+    const response = await h.call(method, path, body);
+    assert.equal(response.status, expected, JSON.stringify(response.body));
+    return response.body;
+  };
+  const sheets = Object.values((await call('GET', '/api/parameters')).source.lp.scDsp);
+  let circuit = await call(
+    'POST',
+    '/api/models/circuits',
+    { name: 'Identités SC-DSP', template: 'vst3Circuit', draft: true },
+    201,
+  );
+  const modelPath = '/api/models/' + circuit.id;
+  const path = modelPath + '/circuit/components';
+  const insert = async (id, objectId) => {
+    const sheet = sheets.find((s) => s.id === id);
+    assert.ok(sheet?.variantId);
+    circuit = await call(
+      'POST',
+      path,
+      {
+        revision: circuit.revision,
+        after: { objectId, portId: 'out' },
+        type: 'effect',
+        selection: sheet.variantId,
+      },
+      201,
+    );
+    return circuit.processingGraph.components.at(-1);
+  };
+  const volume = await insert('scmixer.volume', circuit.processingGraph.routing[0].id);
+  const filter = await insert('gfx.lpf', volume.id);
+  const read = (instance) => call('GET', path + '/' + instance.id);
+  const volumeDetail = await read(volume);
+  assert.deepEqual(
+    volumeDetail.definition.parameters.map(({ id }) => id),
+    ['volume'],
+  );
+  assert.deepEqual(volumeDetail.instance.parameterValues, { volume: 1 });
+  const volumeParameter = volumeDetail.definition.parameters[0];
+  const filterDetail = await read(filter);
+  assert.deepEqual(
+    filterDetail.definition.parameters.map(({ id }) => id),
+    ['hz', 'levelDb'],
+  );
+  const level = filterDetail.definition.parameters[1];
+  assert.deepEqual([volumeParameter.min, volumeParameter.max, level.min, level.max], [0, 1, -120, 12]);
+  const edit = async (instance, values) => {
+    circuit = await call('PATCH', path + '/' + instance.id, { revision: circuit.revision, values });
+  };
+  await edit(volume, { [volumeParameter.id]: 0.4 });
+  await edit(filter, { [level.id]: -6 });
+  const edited = await read(volume);
+  assert.deepEqual(edited.instance.parameterValues, { volume: 0.4 });
+  assert.deepEqual(edited.definition, volumeDetail.definition);
+  assert.deepEqual((await read(filter)).instance.parameterValues, { hz: 440, levelDb: -6 });
+  for (const values of [{ mxVar0: 0.5 }, { volume: 1.1 }])
+    await call('PATCH', path + '/' + volume.id, { revision: circuit.revision, values }, 400);
+  assert.deepEqual(await call('GET', modelPath + '/circuit'), circuit);
+
+  // L'API des couloirs et la fabrication conservent les adresses historiques.
+  const owner = circuit.processingGraph.routing[0].id;
+  const lanesPath = '/api/lanes/' + owner;
+  const query = '?model=' + circuit.id;
+  const lane = await call('GET', lanesPath + query);
+  const link = { sourceStep: volume.id, sourceControl: 'mxVar0', targetControl: 'mxVar1', depth: -6 };
+  await call('PATCH', lanesPath + '/steps/' + filter.id + query, { revision: lane.revision, parameterLinks: [link] });
+  const linked = await call('GET', modelPath + '/circuit');
+  assert.deepEqual(linked.processingGraph.parameterBindings, [
+    {
+      source: { instanceId: volume.id, parameterId: volumeParameter.id },
+      destination: { instanceId: filter.id, parameterId: level.id },
+      depth: -6,
+    },
+  ]);
+  const graph = (await call('GET', modelPath)).portable;
+  const ops = graph.lanes.flatMap((l) => l.ops);
+  const volumeOp = ops.find((op) => op.id === volume.id);
+  const filterOp = ops.find((op) => op.id === filter.id);
+  assert.equal(volumeOp.args.mxVar0, 0.4);
+  assert.ok(!('volume' in volumeOp.args));
+  assert.equal(filterOp.args.mxVar1, -6);
+  assert.deepEqual(filterOp.parameterLinks, [link]);
+});
