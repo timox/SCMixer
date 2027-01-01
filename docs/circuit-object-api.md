@@ -202,3 +202,61 @@ sont une proposition, pas une fonctionnalité livrée par cette PR. L'actuelle
 projection PublicInterface reste partielle et le panneau reste partagé par
 famille. Le prochain changement doit remplacer cette limitation sans ajouter
 un second document éditable ou un autre moteur de rendu.
+
+## Exercice Morsure : composition, pas import d'un effet opaque
+
+L'exemple `morsure` de `publishFaustComposition` (Swagger) reconstruit Acid
+01 Morsure à partir de la source canonique `scvst.acid01` (SC-VST
+`bc1a4dfa30bc1822dfb346172d1579d138941b46`), sans modifier cette définition.
+Il assemble 70 nœuds, 19 primitives distinctes ; le catalogue complet contient
+26 signatures. Le manifeste est un exemple de conception éditable, non un
+nouveau DSP codé à la main. Le fichier `faust-primitives.js` expose des
+signatures et références à des symboles existants, pas des algorithmes DSP.
+
+- `FaustSymbolReference` : bibliothèque, symbole, révision (la révision
+  de `sc.lib` provient du catalogue FaustCollision déjà épinglé ;
+  celle des builtins relève de la version de compilateur enregistrée par la
+  fabrication). La bibliothèque temporelle reste celle du dépôt.
+- `ConstantValue` : entier signé Faust, réel, ou tableau fixe de réels.
+  Une constante n'est pas un paramètre exposé. Aucune conversion silencieuse
+  des types, aucun code arbitraire envoyé par le client.
+- Ports : `audio` à la cadence échantillon, `control` à la cadence de
+  contrôle, `numeric` pour une opération conservant la cadence la plus
+  rapide de ses entrées, `scalar` et `table` pour les constantes.
+  `a2k`, `kr2ar` et la cadence de bloc interne de 64 échantillons de sc.lib
+  sont explicites. Les signatures temporelles précédentes restent admises.
+- Les paramètres, adresses, pas, valeurs initiales et trois contrôles
+  d'hôte (hostBpm, hostPhase, hostPositioned) sont identiques au catalogue
+  historique. Les contrôles hôte ne deviennent pas des commandes utilisateur.
+  Le manifeste autorise explicitement la modulation native existante :
+  aucune modulation n'est ajoutée sans sélection.
+- La séquence de 16 accents, la sélection tempo local/hôte, le phasor,
+  l'enveloppe exponentielle, les bornages 40–300 BPM et 60–12000 Hz, les
+  lissages historiques 20 et 6 ms, le gain fixe 1,6, la suppression DC et
+  les deux saturations tanh sont visibles dans le graphe. Le maximum
+  nominal historique 0,8 du niveau final reste inchangé.
+- Les options `-ftz 2` et les bibliothèques `sc.lib`, `sctables.lib`
+  sont publiées par la définition, sans ajouter limiteur, compensation,
+  suréchantillonnage, wet/dry ou moteur.
+- Les sorties de transformation requièrent un port audio ; une liaison
+  contrôle/audio incompatible ou un transport incomplet donne HTTP 400.
+  Interdiction des cycles inchangée.
+
+Parcours Swagger : `listFaustPrimitives`, `readComponentDefinition`
+(scVST historique : `scvst.acid01`), `publishFaustComposition` (exemple
+`morsure`), `createCircuit` (VST3), `insertCircuitComponent` (exemple
+`morsure`, identité et révision renvoyées), puis `getModelsById` pour le
+profil de fabrication. Le test `api-morsure.test.js` utilise le client
+Swagger officiel et les opérations HTTP publiques. Le test portable
+`test_morsure.py` obtient ses définitions par le même parcours HTTP puis
+par le constructeur portable existant et compile les deux sources Faust
+avec les options historiques.
+
+Qualification locale (Faust 2.79.3, `sc.lib` à
+`df1fc95e8ffc453b85e6a56276a56f494c8bd22e`) : 8 secondes par fréquence,
+44,1/48/96/192 kHz, blocs variables 17–256, deux entrées différentes,
+variations de tous les réglages et modes de synchronisation ; 3 040 800
+trames stéréo, différence bit à bit nulle, signal fini et non nul. Il s'agit
+de la comparaison native Faust, pas d'un essai matériel ni d'une mesure
+de latence du VST3 chargé dans un hôte. Les qualifications Windows et VST
+restent distinctes.

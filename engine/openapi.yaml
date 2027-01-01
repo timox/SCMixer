@@ -1801,12 +1801,14 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [symbol, kind, inputs, output]
+                  required: [symbol, kind, inputs, output, implementation]
                   properties:
                     symbol: { type: string }
                     kind: { type: string }
                     inputs: { type: object, additionalProperties: { type: string } }
                     output: { type: string }
+                    implementation: { $ref: "#/components/schemas/FaustSymbolReference" }
+                    cadence: { $ref: "#/components/schemas/ExecutionCadence" }
   /api/components/compositions:
     get:
       operationId: listFaustCompositions
@@ -1825,9 +1827,10 @@ paths:
       tags: [Modèles]
       summary: Assembler des primitives Faust et publier une définition réutilisable
       description: >-
-        Déclare les paramètres, instances de primitives, connexions typées et sorties. Le moteur
+        Déclare les paramètres, constantes typées, instances de primitives, connexions et sorties. Le moteur
         refuse les cycles, ports incompatibles et éléments non raccordés. Aucun DSP JavaScript,
         aucun code Faust arbitraire. Faust compile le graphe lors de la fabrication existante.
+        Pour Morsure, conserver les trois paramètres de transport réels et les options de compilation déclarées.
         Relever id dans la réponse puis l'utiliser comme selection.id dans le circuit.
       requestBody:
         required: true
@@ -1866,6 +1869,101 @@ paths:
                     - {"id": "left", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 0}}}
                     - {"id": "right", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 1}}}
                   outputs: [{"node": "left"}, {"node": "right"}]
+              morsure:
+                summary: Morsure — assemblage des opérations Faust historiques
+                value:
+                  name: "Morsure"
+                  description: "Morsure (SC-VST Acid 01) : drive lissé, tanh, passe-bas résonant modulé par séquence de 16 accents, gain fixe 1,6, suppression DC, tanh et niveau lissé. Cadence de contrôle sc.lib (64 échantillons), tempo borné 40–300 BPM, fréquence bornée 60–12000 Hz ; aucun traitement supplémentaire."
+                  inputs: 2
+                  faustName: "timoxDirect"
+                  allowModulation: true
+                  compilerOptions: ["-ftz","2"]
+                  parameters:
+                    - {"id":"base","unit":"","min":70.0,"max":1500.0,"default":180.0,"step":0.143}
+                    - {"id":"bpm","unit":"","min":60.0,"max":220.0,"default":140.0,"step":0.016}
+                    - {"id":"decay","unit":"","min":1.0,"max":12.0,"default":5.0,"step":0.0011}
+                    - {"id":"drive","unit":"","min":1.0,"max":24.0,"default":7.0,"step":0.0023}
+                    - {"id":"hostBpm","unit":"","min":0,"max":1000,"default":0,"step":0.1,"role":"transport"}
+                    - {"id":"hostPhase","unit":"","min":0,"max":1,"default":0,"step":0.0001,"role":"transport"}
+                    - {"id":"hostPositioned","unit":"","min":0,"max":1,"default":0,"step":0.0001,"role":"transport"}
+                    - {"id":"niveau","unit":"","min":0.0,"max":0.800000012,"default":0.419999987,"step":8e-05}
+                    - {"id":"octaves","unit":"","min":1.0,"max":5.0,"default":4.0,"step":0.0004}
+                    - {"id":"resonance","unit":"","min":0.100000001,"max":0.949999988,"default":0.819999993,"step":8.5e-05}
+                    - {"id":"sync","unit":"","min":0.0,"max":1.0,"default":1.0,"step":0.0001}
+                  nodes:
+                    - {"id":"syncEnabledOp","primitive":"greaterEqual","inputs":{"a":{"parameter":"sync"},"b":{"constant":{"type":"real","value":0.5}}}}
+                    - {"id":"syncEnabled","primitive":"a2k","inputs":{"value":{"node":"syncEnabledOp"}}}
+                    - {"id":"driveKrOp","primitive":"lagKr","inputs":{"value":{"parameter":"drive"},"seconds":{"constant":{"type":"real","value":0.019999999552965164}}}}
+                    - {"id":"driveKr","primitive":"a2k","inputs":{"value":{"node":"driveKrOp"}}}
+                    - {"id":"driveAr","primitive":"kr2ar","inputs":{"value":{"node":"driveKr"}}}
+                    - {"id":"rqOp","primitive":"subtract","inputs":{"a":{"constant":{"type":"real","value":1}},"b":{"parameter":"resonance"}}}
+                    - {"id":"rq","primitive":"a2k","inputs":{"value":{"node":"rqOp"}}}
+                    - {"id":"rqSmoothOp","primitive":"lagKr","inputs":{"value":{"node":"rq"},"seconds":{"constant":{"type":"real","value":0.019999999552965164}}}}
+                    - {"id":"rqSmooth","primitive":"a2k","inputs":{"value":{"node":"rqSmoothOp"}}}
+                    - {"id":"levelKrOp","primitive":"lagKr","inputs":{"value":{"parameter":"niveau"},"seconds":{"constant":{"type":"real","value":0.019999999552965164}}}}
+                    - {"id":"levelKr","primitive":"a2k","inputs":{"value":{"node":"levelKrOp"}}}
+                    - {"id":"levelAr","primitive":"kr2ar","inputs":{"value":{"node":"levelKr"}}}
+                    - {"id":"hostTempoValidOp","primitive":"greater","inputs":{"a":{"parameter":"hostBpm"},"b":{"constant":{"type":"real","value":0}}}}
+                    - {"id":"hostTempoValid","primitive":"a2k","inputs":{"value":{"node":"hostTempoValidOp"}}}
+                    - {"id":"useHostOp","primitive":"multiply","inputs":{"a":{"node":"syncEnabled"},"b":{"node":"hostTempoValid"}}}
+                    - {"id":"useHost","primitive":"a2k","inputs":{"value":{"node":"useHostOp"}}}
+                    - {"id":"tempoOp","primitive":"selectTwo","inputs":{"index":{"node":"useHost"},"first":{"parameter":"bpm"},"second":{"parameter":"hostBpm"}}}
+                    - {"id":"tempo","primitive":"a2k","inputs":{"value":{"node":"tempoOp"}}}
+                    - {"id":"tempoClippedOp","primitive":"clip","inputs":{"value":{"node":"tempo"},"min":{"constant":{"type":"real","value":40}},"max":{"constant":{"type":"real","value":300}}}}
+                    - {"id":"tempoClipped","primitive":"a2k","inputs":{"value":{"node":"tempoClippedOp"}}}
+                    - {"id":"useHostPositionOp","primitive":"multiply","inputs":{"a":{"node":"useHost"},"b":{"parameter":"hostPositioned"}}}
+                    - {"id":"useHostPosition","primitive":"a2k","inputs":{"value":{"node":"useHostPositionOp"}}}
+                    - {"id":"scaledTempoOp","primitive":"multiply","inputs":{"a":{"constant":{"type":"real","value":0.0013333333190530539}},"b":{"node":"tempoClipped"}}}
+                    - {"id":"scaledTempo","primitive":"a2k","inputs":{"value":{"node":"scaledTempoOp"}}}
+                    - {"id":"phaseRateOp","primitive":"divide","inputs":{"a":{"node":"scaledTempo"},"b":{"constant":{"type":"real","value":240}}}}
+                    - {"id":"phaseRate","primitive":"a2k","inputs":{"value":{"node":"phaseRateOp"}}}
+                    - {"id":"controlClock","primitive":"krClock","inputs":{}}
+                    - {"id":"localPhase","primitive":"phasor","inputs":{"trigger":{"constant":{"type":"real","value":0}},"rate":{"node":"phaseRate"},"start":{"constant":{"type":"real","value":0}},"end":{"constant":{"type":"real","value":1}},"reset":{"constant":{"type":"real","value":0}},"clock":{"node":"controlClock"}}}
+                    - {"id":"phaseOp","primitive":"selectTwo","inputs":{"index":{"node":"useHostPosition"},"first":{"node":"localPhase"},"second":{"parameter":"hostPhase"}}}
+                    - {"id":"phase","primitive":"a2k","inputs":{"value":{"node":"phaseOp"}}}
+                    - {"id":"stepOp","primitive":"multiply","inputs":{"a":{"node":"phase"},"b":{"constant":{"type":"real","value":16}}}}
+                    - {"id":"step","primitive":"a2k","inputs":{"value":{"node":"stepOp"}}}
+                    - {"id":"stepFloor","primitive":"floor","inputs":{"value":{"node":"step"}}}
+                    - {"id":"stepIndex","primitive":"a2k","inputs":{"value":{"node":"stepFloor"}}}
+                    - {"id":"accentOp","primitive":"selectTable","inputs":{"index":{"node":"stepIndex"},"table":{"constant":{"type":"table","value":[1.0,0.20000000298023224,0.6000000238418579,0.8999999761581421,0.30000001192092896,0.800000011920929,0.20000000298023224,0.5,1.0,0.10000000149011612,0.699999988079071,0.4000000059604645,0.8500000238418579,0.30000001192092896,0.5,0.8999999761581421]}}}}
+                    - {"id":"accent","primitive":"a2k","inputs":{"value":{"node":"accentOp"}}}
+                    - {"id":"stepFractionOp","primitive":"subtract","inputs":{"a":{"node":"step"},"b":{"node":"stepFloor"}}}
+                    - {"id":"stepFraction","primitive":"a2k","inputs":{"value":{"node":"stepFractionOp"}}}
+                    - {"id":"negativePhaseOp","primitive":"subtract","inputs":{"a":{"constant":{"type":"integer","value":0}},"b":{"node":"stepFraction"}}}
+                    - {"id":"negativePhase","primitive":"a2k","inputs":{"value":{"node":"negativePhaseOp"}}}
+                    - {"id":"decayExponentOp","primitive":"multiply","inputs":{"a":{"node":"negativePhase"},"b":{"parameter":"decay"}}}
+                    - {"id":"decayExponent","primitive":"a2k","inputs":{"value":{"node":"decayExponentOp"}}}
+                    - {"id":"envelopeOp","primitive":"exp","inputs":{"value":{"node":"decayExponent"}}}
+                    - {"id":"envelope","primitive":"a2k","inputs":{"value":{"node":"envelopeOp"}}}
+                    - {"id":"accentedEnvelopeOp","primitive":"multiply","inputs":{"a":{"node":"envelope"},"b":{"node":"accent"}}}
+                    - {"id":"accentedEnvelope","primitive":"a2k","inputs":{"value":{"node":"accentedEnvelopeOp"}}}
+                    - {"id":"octaveOffsetOp","primitive":"multiply","inputs":{"a":{"node":"accentedEnvelope"},"b":{"parameter":"octaves"}}}
+                    - {"id":"octaveOffset","primitive":"a2k","inputs":{"value":{"node":"octaveOffsetOp"}}}
+                    - {"id":"frequencyFactorOp","primitive":"signedPower","inputs":{"base":{"constant":{"type":"real","value":2}},"exponent":{"node":"octaveOffset"}}}
+                    - {"id":"frequencyFactor","primitive":"a2k","inputs":{"value":{"node":"frequencyFactorOp"}}}
+                    - {"id":"frequencyOp","primitive":"multiply","inputs":{"a":{"parameter":"base"},"b":{"node":"frequencyFactor"}}}
+                    - {"id":"frequency","primitive":"a2k","inputs":{"value":{"node":"frequencyOp"}}}
+                    - {"id":"frequencyClippedOp","primitive":"clip","inputs":{"value":{"node":"frequency"},"min":{"constant":{"type":"real","value":60}},"max":{"constant":{"type":"real","value":12000}}}}
+                    - {"id":"frequencyClipped","primitive":"a2k","inputs":{"value":{"node":"frequencyClippedOp"}}}
+                    - {"id":"frequencySmoothOp","primitive":"lagKr","inputs":{"value":{"node":"frequencyClipped"},"seconds":{"constant":{"type":"real","value":0.006000000052154064}}}}
+                    - {"id":"frequencySmooth","primitive":"a2k","inputs":{"value":{"node":"frequencySmoothOp"}}}
+                    - {"id":"leftDrive","primitive":"multiply","inputs":{"a":{"input":0},"b":{"node":"driveAr"}}}
+                    - {"id":"leftSaturate","primitive":"tanh","inputs":{"audio":{"node":"leftDrive"}}}
+                    - {"id":"leftFilter","primitive":"resonantLowpass","inputs":{"audio":{"node":"leftSaturate"},"frequency":{"node":"frequencySmooth"},"rq":{"node":"rqSmooth"}}}
+                    - {"id":"leftPostGain","primitive":"multiply","inputs":{"a":{"node":"leftFilter"},"b":{"constant":{"type":"real","value":1.600000023841858}}}}
+                    - {"id":"leftDC","primitive":"removeDC","inputs":{"audio":{"node":"leftPostGain"},"coefficient":{"constant":{"type":"real","value":0.9950000047683716}}}}
+                    - {"id":"leftFinalTanh","primitive":"tanh","inputs":{"audio":{"node":"leftDC"}}}
+                    - {"id":"leftLevel","primitive":"multiply","inputs":{"a":{"node":"leftFinalTanh"},"b":{"node":"levelAr"}}}
+                    - {"id":"rightDrive","primitive":"multiply","inputs":{"a":{"input":1},"b":{"node":"driveAr"}}}
+                    - {"id":"rightSaturate","primitive":"tanh","inputs":{"audio":{"node":"rightDrive"}}}
+                    - {"id":"rightFilter","primitive":"resonantLowpass","inputs":{"audio":{"node":"rightSaturate"},"frequency":{"node":"frequencySmooth"},"rq":{"node":"rqSmooth"}}}
+                    - {"id":"rightPostGain","primitive":"multiply","inputs":{"a":{"node":"rightFilter"},"b":{"constant":{"type":"real","value":1.600000023841858}}}}
+                    - {"id":"rightDC","primitive":"removeDC","inputs":{"audio":{"node":"rightPostGain"},"coefficient":{"constant":{"type":"real","value":0.9950000047683716}}}}
+                    - {"id":"rightFinalTanh","primitive":"tanh","inputs":{"audio":{"node":"rightDC"}}}
+                    - {"id":"rightLevel","primitive":"multiply","inputs":{"a":{"node":"rightFinalTanh"},"b":{"node":"levelAr"}}}
+                  outputs:
+                    - {"node":"leftLevel"}
+                    - {"node":"rightLevel"}
       responses:
         "200":
           description: Définition identique déjà publiée.
@@ -2043,6 +2141,13 @@ paths:
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_4 }
                   type: effect
                   selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 250, t1: 550, t2: 850 } }
+              morsure:
+                summary: Insérer la composition Morsure publiée
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: {objectId: circuit-transit, portId: out}
+                  type: effect
+                  selection: ID_RETOUR_COMPOSITION
               wetDry:
                 summary: Dosage Wet/Dry sur une bande — après le traitement
                 value:

@@ -215,6 +215,10 @@ ExecutionCadence:
     rateHz:
       type: number
       exclusiveMinimum: 0
+    blockSamples:
+      type: integer
+      minimum: 1
+      description: Taille de bloc interne déclarée, distincte du bloc du pilote.
   x-references:
     - project: Faust
       concept: Optimisation des cadences
@@ -459,6 +463,10 @@ ComponentDefinition:
             type: array
             items:
               type: string
+          implementation:
+            $ref: "#/components/schemas/FaustSymbolReference"
+          cadence:
+            $ref: "#/components/schemas/ExecutionCadence"
   x-references:
     - project: Faust
       concept: Classe dsp et descripteurs
@@ -485,6 +493,12 @@ ProcessingImplementation:
       type: string
     sourcePath:
       type: string
+    libraries:
+      type: array
+      items: { type: string }
+    compilerOptions:
+      type: array
+      items: { type: string }
     circuit:
       $ref: "#/components/schemas/DefinitionReference"
 TransformationContract:

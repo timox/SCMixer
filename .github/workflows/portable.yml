@@ -114,6 +114,8 @@ jobs:
           $tools = Get-Content -Raw win-bench/tools.json | ConvertFrom-Json
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_micro_silences.py $tools.faust $tools.lib $tools.include
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/test_morsure.py $tools.faust $tools.lib $tools.include
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PORTABLE_PYTHON -B experiments/qt-faust/portable/file_codec.py win-bench/file-codec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $codec = Get-Content -Raw win-bench/file-codec/codec.json | ConvertFrom-Json

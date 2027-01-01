@@ -145,7 +145,8 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/);
 const familyKey = z
   .string()
   .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$/)
-  .max(96);
+  // 82-character composition identity + separator + modDepth_ + 13-character parameter.
+  .max(105);
 const brickSchema = z.strictObject({
   theme: z
     .strictObject({ name: name(48), font: name(96), accent: color, surface: color, text: color, track: color })
