@@ -184,7 +184,11 @@ export class PresetStore {
 
   prepareCircuit(name, content) {
     const request = parse(PresetCreate, { name }, 'Preset');
-    return { name: request.name, content: parse(CircuitContent, content, 'Circuit') };
+    const document =
+      content?.deliveryTarget === 'vst3' && content.publicParameters === undefined
+        ? { ...content, publicParameters: null }
+        : content;
+    return { name: request.name, content: parse(CircuitContent, document, 'Circuit') };
   }
 
   createCircuit(name, content, draft = false) {

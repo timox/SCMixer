@@ -28,11 +28,13 @@ import {
   ComponentInsert,
   ComponentEdit,
   RoutingEdit,
+  PublicInterfaceEdit,
   editRouting,
   insertComponent,
   editComponent,
   ejectComponent,
 } from '../../session/circuit-commands.js';
+import { hostParameterManifest } from '../../session/circuit-interface.js';
 import { newCircuit } from '../../session/circuit-model.js';
 import {
   PresentationApply,
@@ -378,6 +380,24 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
     engine.updateAudition?.(preset);
   }
+  api.put(
+    '/models/:id/circuit/public-interface',
+    route((req, res) => {
+      const command = parse(PublicInterfaceEdit, req.body, 'Interface publique');
+      res.json(
+        circuitObject(
+          circuits.mutate(
+            req.params.id,
+            (previous) => ({ session: { ...previous, publicParameters: command.parameters } }),
+            // Exposure does not change the audio program. Do not rebuild its
+            // audition or send lane edits; only publish the new model revision.
+            (preset) => publishModel(preset.id, layoutFor(preset.id, modelRevision(preset))),
+            command.revision,
+          ),
+        ),
+      );
+    }),
+  );
   api.patch(
     '/models/:id/circuit/routing',
     route((req, res) => {
@@ -536,9 +556,11 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Nom VST3 réservé aux modèles VST3.');
     const draft = model.maquette;
     const graph = compiled(model);
+    const hostInterface = model.circuit && hostParameterManifest(preset.content, graph);
     return {
       format: 'scmixer.mixer.v3',
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),
+      ...(hostInterface && { hostInterface }),
       modelName: model.deliveryTarget === 'vst3' ? checkedVst3Name(request.vst3Name ?? preset.name) : preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
       graph: model.circuit ? graph : graphWithValues(graph, draft.layout.interface?.values),

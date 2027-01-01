@@ -1,6 +1,7 @@
 import { routedWidth, HOST_SIDECHAIN } from '../contract/lanes.js';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
-import { controlKey, variantArgs } from '../contract/variant-controls.js';
+import { variantArgs } from '../contract/variant-controls.js';
+import { circuitPublicCandidates, publicParameterId, referenceKey } from './circuit-interface.js';
 import { presentationsFor } from './component-presentations.js';
 import { circuitParameters } from './portable-graph.js';
 
@@ -57,15 +58,9 @@ export function circuitObject(content, presentations = [], layout = {}) {
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
   // The object API edits declared variant names; mxVarN remains the internal
   // address used by the portable plan, lane commands and existing layouts.
-  const variantParameterIds = new Map(
-    lanes.flatMap((lane) =>
-      lane.steps
-        .filter((step) => step.variant)
-        .map((step) => [step.id, new Map((step.variant.controls ?? []).map((c, i) => [controlKey(i), c.name]))]),
-    ),
-  );
-  const parameterId = (instanceId, control) =>
-    variantParameterIds.has(instanceId) ? variantParameterIds.get(instanceId).get(control) : control;
+  const steps = new Map(lanes.flatMap((lane) => lane.steps.map((step) => [step.id, step])));
+  const parameterId = (instanceId, control) => publicParameterId(steps.get(instanceId), control);
+  const resolved = new Map(lanes.map((lane) => [lane.id, circuitParameters(content, lane, true)]));
   const inputLane = lanes.find((lane) => lane.kind === 'entry');
   const host = deliveryTarget === 'vst3';
   const input = {
@@ -98,7 +93,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
     let source = start;
     const points = new Map([['entry', start]]);
     const width = routedWidth(content, lane);
-    const parameters = circuitParameters(content, lane);
+    const parameters = resolved.get(lane.id);
     for (const step of lane.steps) {
       const native = step.type === 'faust' ? nativeFaustEffect(step.effect, step.composition) : undefined;
       const isSplit = step.type === 'splitter';
@@ -251,12 +246,37 @@ export function circuitObject(content, presentations = [], layout = {}) {
           }));
       })
     : null;
+  const explicit = Array.isArray(content.publicParameters);
+  const availableParameters = circuitPublicCandidates(content, resolved);
+  const selected = explicit ? new Set(content.publicParameters.map(referenceKey)) : null;
+  const publicParameters = explicit
+    ? availableParameters
+        .filter((reference) => selected.has(referenceKey(reference)))
+        .map(({ instanceId, parameterId }) => ({
+          id: instanceId + ':' + parameterId,
+          targets: [{ instanceId, parameterId }],
+          access: 'read-write',
+          automatable: true,
+        }))
+    : content.publicParameters === null
+      ? null
+      : published;
   return {
     input,
     processingGraph: { components, connections, routing, parameterBindings },
     output,
     componentDefinitions: [...definitions.values()],
-    publicInterface: { status: published ? 'partial' : 'not-modeled', parameters: published },
+    publicInterface: {
+      status: explicit
+        ? 'defined'
+        : content.publicParameters === null
+          ? 'pending-selection'
+          : published
+            ? 'partial'
+            : 'not-modeled',
+      parameters: publicParameters,
+      availableParameters,
+    },
     presentation: { resource: 'layout', layoutRevision: layout.layoutRevision ?? '' },
     buildTarget: {
       format: deliveryTarget,

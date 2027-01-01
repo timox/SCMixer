@@ -2082,6 +2082,32 @@ paths:
                 properties:
                   root: { type: string }
                   components: { type: object }
+  /api/models/{id}/circuit/public-interface:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    put:
+      operationId: editCircuitPublicInterface
+      tags: [Modèles]
+      summary: Sélectionner les paramètres automatisables par instance
+      description: Remplace la sélection complète du circuit VST3, indépendamment de la maquette. Une liste vide ne publie aucun réglage de composant. Aucun changement de valeur DSP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicInterfaceEdit" }
+            examples:
+              selection:
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  parameters: [{instanceId: INSTANCE, parameterId: mix}]
+      responses:
+        "200":
+          description: Circuit modifié.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/circuit/routing:
     parameters:
       - name: id
@@ -2414,6 +2440,7 @@ paths:
   /api/models/{id}/export:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
+      operationId: postModelsByIdExport
       tags: [Modèles]
       summary: Valider les révisions audio et graphique, puis produire le JSON pour la compilation
       requestBody:
@@ -2439,6 +2466,7 @@ paths:
   /api/models/{id}/build:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
+      operationId: postModelsByIdBuild
       tags: [Modèles]
       summary: Lancer la compilation Windows du modèle dans GitHub Actions (portable.yml ou vst3.yml)
       description: >
@@ -2446,7 +2474,7 @@ paths:
         préfixe « scmixer.gz64: » dans l'entrée model du workflow. Le formulaire de GitHub limite les entrées à
         65 535 caractères : un export indenté ne peut pas y être collé. Jeton, dépôt et branche viennent de
         GET /api/github. Pour VST3, target est obligatoire, verifyAudio doit être absent ou faux.
-        Après validation le workflow écrit vst/<nom>/model.json sur la branche choisie.
+        La fabrication intégrée dépose le modèle validé et son binaire dans les artefacts du run ; elle ne réécrit pas le dépôt.
       requestBody:
         required: true
         content:
@@ -2513,7 +2541,7 @@ paths:
               additionalProperties: false
               properties:
                 token: { type: string, writeOnly: true, maxLength: 512, description: Jeton à grain fin limité au dépôt, droit Actions en écriture. }
-                repository: { type: string, maxLength: 140, example: timox/SCMixer-Builder }
+                repository: { type: string, maxLength: 140, example: timox/SCMixer }
                 ref: { type: string, maxLength: 200, example: main }
       responses:
         "200":
@@ -3123,7 +3151,7 @@ components:
       properties:
         revision: { type: integer, minimum: 0, description: Croît à chaque enregistrement depuis le démarrage du moteur. }
         tokenSet: { type: boolean, description: Un jeton est enregistré ou défini dans l'environnement. }
-        repository: { type: string, example: timox/SCMixer-Builder, description: 'Dépôt utilisé : variable d’environnement, valeur enregistrée, sinon timox/SCMixer-Builder.' }
+        repository: { type: string, example: timox/SCMixer, description: 'Dépôt utilisé : variable d’environnement, valeur enregistrée, sinon timox/SCMixer.' }
         ref: { type: string, example: main }
         runs: { type: string, description: Page des exécutions du workflow portable.yml dans ce dépôt. }
         releases: { type: string, description: Page des portables publiés dans ce dépôt. }
@@ -3564,6 +3592,16 @@ components:
       properties:
         format: { const: scmixer.mixer.v3 }
         hostContent: { type: object, description: Circuit source VST3 pour régénérer et vérifier le graphe. }
+        hostInterface:
+          type: array
+          description: Projection vérifiable de la sélection par instance vers les slots du générateur VST3, sans valeurs.
+          items:
+            type: object
+            required: [key, identity, automatable]
+            properties:
+              key: { type: string }
+              identity: { type: string }
+              automatable: { type: boolean }
         deliveryTarget: { const: vst3, description: Présent uniquement pour un modèle VST3 à bus hôte. Le workflow autonome ne le fabrique pas. }
         modelName: { type: string }
         model: { $ref: "#/components/schemas/ModelReference" }

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { writeJsonAtomic } from './atomic-file.js';
 
-export const DEFAULT_REPOSITORY = 'timox/SCMixer-Builder';
+export const DEFAULT_REPOSITORY = 'timox/SCMixer';
 export const DEFAULT_REF = 'main';
 export const WORKFLOW = 'portable.yml';
 /** Page des exécutions du workflow dans le dépôt réellement utilisé. */

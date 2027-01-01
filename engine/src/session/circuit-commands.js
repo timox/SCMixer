@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ParameterReference, PublicParameters } from './circuit-interface.js';
 import { ApiError } from '../contract/errors.js';
 import { HostEffectSelection } from '../contract/schemas.js';
 import { routedWidth, wetPct, LaneDestination } from '../contract/lanes.js';
@@ -15,7 +16,7 @@ export const CircuitEndpoint = z.strictObject({
   objectId: z.string().min(1),
   portId: z.string().min(1),
 });
-const ParameterReference = z.strictObject({ instanceId: z.string().min(1), parameterId: z.string().min(1) });
+export const PublicInterfaceEdit = z.strictObject({ revision: CircuitRevision, parameters: PublicParameters });
 const ParameterBinding = z.strictObject({
   source: ParameterReference,
   destination: ParameterReference,

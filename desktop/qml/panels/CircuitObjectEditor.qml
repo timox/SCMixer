@@ -499,6 +499,23 @@ Item {
                                 dspLibrary: editor.dspLibrary
                                 onEdited: values => editor.command("edit", {modulation:values.length ? values : null})
                             }
+                            Label {
+                                visible: (editor.circuit?.publicInterface?.availableParameters || []).some(p=>p.instanceId===editor.selectedId)
+                                text: qsTr("Paramètres disponibles pour l’atelier graphique")
+                                color: Theme.textPrimary
+                            }
+                            Repeater {
+                                model: (editor.circuit?.publicInterface?.availableParameters || []).filter(p=>p.instanceId===editor.selectedId)
+                                delegate: Label {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.label + (modelData.type === "number"
+                                        ? " · " + modelData.min + " – " + modelData.max + " " + (modelData.unit || "")
+                                        : "")
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.Wrap
+                                }
+                            }
                             Repeater {
                                 model: editor.definition?.parameters.filter(p =>
                                     p.role !== "transport" && typeof editor.instance?.parameterValues[p.id] === "number" &&

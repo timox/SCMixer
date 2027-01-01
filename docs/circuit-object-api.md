@@ -192,16 +192,22 @@ pointer vers la même valeur. Les plages d'affichage ne changent pas le domaine
 DSP. Un vumètre nécessite un point de mesure déclaré, pas une analyse
 créée silencieusement.
 
-L'API publique OpenAPI doit gérer cette sélection, les widgets et leurs
-liaisons par instance dans le document maquette existant ; Qt et Swagger
-utilisent les mêmes commandes. Distinguer une révision d'interface de la
-révision de disposition et du circuit, afin de préserver les identifiants
-d'automation VST3. Les générateurs standalone et VST3 liront la même interface,
-sans déduire les paramètres exposés du dessin. Les nouveaux objets et routes
-sont une proposition, pas une fonctionnalité livrée par cette PR. L'actuelle
-projection PublicInterface reste partielle et le panneau reste partagé par
-famille. Le prochain changement doit remplacer cette limitation sans ajouter
-un second document éditable ou un autre moteur de rendu.
+La sélection VST3 est désormais modifiable par `PUT /api/models/{id}/circuit/public-interface`.
+Les références par instance sont stockées dans le circuit existant ; `availableParameters`
+est une projection des contrôles du programme, utilisable par le futur atelier graphique
+pour les deux cibles. Un circuit neuf VST3 est en attente de sélection
+(`publicParameters: null`, statut `pending-selection`), une liste vide est un choix
+explicite de n'exposer aucun réglage de composant. Les documents historiques sans
+cette propriété gardent leur contrat antérieur. Les paramètres sélectionnés sont
+automatisables par l'hôte ; le SDK marque les autres paramètres internes
+`kIsHidden` sans `kCanAutomate`, mais ils restent utilisables par l'éditeur du plugin
+selon sa présentation. Le bypass hôte VST3 normalisé reste indépendant.
+Visibilité, exposition et valeurs restent trois propriétés distinctes. Les
+placements par instance de widgets et groupes/pages de l'atelier graphique restent
+à définir sur le document de maquette existant ; le panneau graphique historique
+reste partagé par famille. La sélection incrémente la révision du circuit, sans
+mutation sonore ; enregistrer la maquette à cette révision avant la fabrication.
+Aucune interface graphique nouvelle n'est revendiquée.
 
 ## Exercice Morsure : composition, pas import d'un effet opaque
 
@@ -330,8 +336,17 @@ l'API existante, puis déclenche la même action d'export/build (confirmation
 VST3, révisions et destination explicites). Le statut distingue une
 demande acceptée d'un artefact réellement disponible. Aucun nouveau
 service de compilation n'est créé : la fabrication utilise toujours le
-workflow configuré. L'exposition VST indépendante du gel des valeurs
-et le remplacement de ce workflow restent à réaliser.
+workflow configuré. Le workflow VST3 intégré à SCMixer réutilise le générateur du Builder à la
+révision `b540a0f19d0feec666b39cd9369a72663d536dbf`, déplacé dans
+`vst3/generator`. Le moteur envoie l'unique export validé
+(`hostContent`, `graph`, `layout`, `hostInterface` et les révisions).
+Le générateur reconstruit le graphe par le même code SCMixer, vérifie cette
+projection et résout les identités stables vers les slots générés. Les ParamID
+d'un circuit explicite dérivent du couple instance/paramètre ; la nouvelle
+identité VST3 distingue ce contrat incompatible des versions historiques.
+Le workflow ne modifie pas le dépôt ; le JSON, le plugin, les rapports et
+les empreintes sont déposés comme artefacts. La maquette par instance de
+l'atelier graphique reste à implémenter.
 
 Préalables graphiques : branche `codex/circuit-object-editor`, thème
 SCMixer généré existant, contrôles ActionButton/ValueField/ComboBox

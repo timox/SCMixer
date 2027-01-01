@@ -961,10 +961,10 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
       {
         revision: 0,
         tokenSet: false,
-        repository: 'timox/SCMixer-Builder',
+        repository: 'timox/SCMixer',
         ref: 'main',
-        runs: 'https://github.com/timox/SCMixer-Builder/actions/workflows/portable.yml',
-        releases: 'https://github.com/timox/SCMixer-Builder/releases',
+        runs: 'https://github.com/timox/SCMixer/actions/workflows/portable.yml',
+        releases: 'https://github.com/timox/SCMixer/releases',
         official: true,
         environment: [],
         file: 'github.json',
@@ -1030,12 +1030,9 @@ test('Modèle JSON : maquette révisée, export validé et exécutable rattaché
     const built = await h.call('POST', modelPath + '/build', { ...latest, verifyAudio: true });
     assert.equal(built.status, 202, JSON.stringify(built.body));
     assert.match(built.body.request, /^scmixer-[0-9a-f]{8}$/);
-    assert.equal(built.body.runs, 'https://github.com/timox/SCMixer-Builder/actions/workflows/portable.yml');
+    assert.equal(built.body.runs, 'https://github.com/timox/SCMixer/actions/workflows/portable.yml');
     assert.equal(sent.length, 1);
-    assert.equal(
-      sent[0].url,
-      'https://api.github.com/repos/timox/SCMixer-Builder/actions/workflows/portable.yml/dispatches',
-    );
+    assert.equal(sent[0].url, 'https://api.github.com/repos/timox/SCMixer/actions/workflows/portable.yml/dispatches');
     assert.equal(sent[0].options.headers.Authorization, 'Bearer jeton-test');
     const { ref, inputs } = JSON.parse(sent[0].options.body);
     assert.equal(ref, 'main');
@@ -1085,14 +1082,14 @@ test('Destination des compilations : nouveau défaut, choix enregistrés intacts
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'scmixer-github-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const file = path.join(folder, 'github.json');
-  const builder = 'timox/SCMixer-Builder';
+  const official = 'timox/SCMixer';
   const cases = [
-    [undefined, {}, builder, 'main'],
-    [{ token: 'jeton' }, {}, builder, 'main'],
-    [{ token: 'jeton', repository: 'timox/SCMixer' }, {}, 'timox/SCMixer', 'main'],
+    [undefined, {}, official, 'main'],
+    [{ token: 'jeton' }, {}, official, 'main'],
+    [{ token: 'jeton', repository: 'timox/SCMixer-Builder' }, {}, 'timox/SCMixer-Builder', 'main'],
     [{ repository: 'timox/SCMixer', ref: 'essais' }, {}, 'timox/SCMixer', 'essais'],
     [{ token: 'jeton', repository: 'prive/Copie', ref: 'atelier' }, {}, 'prive/Copie', 'atelier'],
-    [{ ref: 'essais' }, {}, builder, 'essais'],
+    [{ ref: 'essais' }, {}, official, 'essais'],
     [{ ref: 'essais' }, { SCMIXER_GITHUB_REPO: 'autre/Depot' }, 'autre/Depot', 'essais'],
     [{ repository: 'prive/Copie' }, { SCMIXER_GITHUB_REPO: '  ' }, 'prive/Copie', 'main'],
   ];
@@ -1119,7 +1116,7 @@ test('Destination des compilations : nouveau défaut, choix enregistrés intacts
   // Revenir au défaut : le dépôt seul est effacé, le jeton et la branche restent.
   fs.writeFileSync(file, JSON.stringify({ token: 'jeton', repository: 'timox/SCMixer', ref: 'essais' }));
   const settings = new GithubSettings(folder, {});
-  assert.equal(settings.update({ repository: '' }).repository, builder);
+  assert.equal(settings.update({ repository: '' }).repository, official);
   assert.deepEqual(saved(), { token: 'jeton', ref: 'essais' });
   // Des réglages illisibles ne renvoient pas vers le dépôt par défaut.
   fs.writeFileSync(file, '{');
@@ -2149,6 +2146,15 @@ test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, p
     });
     assert.equal(changed.status, 200, JSON.stringify(changed.body.error));
     const url = '/api/models/' + id;
+    if (template === 'vst3Circuit') {
+      const current = (await h.call('GET', url + '/circuit')).body;
+      assert.equal(current.publicInterface.status, 'pending-selection');
+      const selected = await h.call('PUT', url + '/circuit/public-interface', {
+        revision: current.revision,
+        parameters: [{ instanceId: step.id, parameterId: 'mix' }],
+      });
+      assert.equal(selected.status, 200, JSON.stringify(selected.body));
+    }
     const model = (await h.call('GET', url)).body;
     assert.ok(model.bricks.find((f) => f.id === 'wetDry').params.some((p) => p.key === 'wetDry.wetPct'));
     const sum = model.portable.lanes.flatMap((l) => l.ops).find((op) => op.id === wet.id);

@@ -3601,7 +3601,7 @@ private slots:
         window.answer({{}, "VALIDATION", "Branche invalide."});
         // Emptied on purpose, the repository alone goes back to the default one.
         auto *repository = dialog->findChild<QLineEdit *>("github-repository");
-        QVERIFY(repository->placeholderText().contains("timox/SCMixer-Builder"));
+        QVERIFY(repository->placeholderText().contains("timox/SCMixer"));
         repository->clear();
         dialog->findChild<QPushButton *>("github-save")->click();
         QCOMPARE(window.body, (QVariantMap{{"repository", ""}}));

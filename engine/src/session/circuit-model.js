@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { circuitParameters } from './portable-graph.js';
+import { checkPublicParameters, PublicParameters } from './circuit-interface.js';
 import { ApiError, parse } from '../contract/errors.js';
 import {
   bandLaneSchema,
@@ -111,6 +112,7 @@ export const CircuitContent = z
     deliveryTarget: z.enum(['standalone', 'vst3']),
     sources: z.array(SourceIdentity).max(1),
     lanes: z.array(CircuitLane).superRefine(validateLanes),
+    publicParameters: PublicParameters.nullable().optional(),
   })
   .superRefine((model, ctx) => {
     const { lanes, sources, deliveryTarget } = model;
@@ -163,6 +165,7 @@ export const CircuitContent = z
       }
     }
     if (!ctx.issues.length) checkParameterLinks(model, issue);
+    if (!ctx.issues.length) checkPublicParameters(model, issue);
   });
 
 const route = (laneId, from, to, count) => ({
@@ -223,7 +226,11 @@ export function newCircuit(deliveryTarget, source, outputPorts, { withTransit = 
     input.destinations = [route(bus.id, 1, 1, input.width)];
     lanes.push(bus);
   }
-  return parse(CircuitContent, { deliveryTarget, sources: host ? [] : [source], lanes }, 'Circuit');
+  return parse(
+    CircuitContent,
+    { deliveryTarget, sources: host ? [] : [source], lanes, ...(host && { publicParameters: null }) },
+    'Circuit',
+  );
 }
 
 // Copy the existing stereo host graph, including all band owners and step identities.

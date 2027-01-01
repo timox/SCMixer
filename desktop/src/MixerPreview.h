@@ -933,7 +933,7 @@ private:
             tr("SCMixer lance la compilation Windows dans GitHub Actions avec un jeton d’accès. Créez un jeton à grain "
                "fin, limité au dépôt ci-dessous, avec le droit Actions en lecture et écriture. Sans accès en écriture "
                "au "
-               "dépôt officiel, ou pour un modèle confidentiel, indiquez votre copie de SCMixer-Builder."),
+               "dépôt officiel, ou pour un modèle confidentiel, indiquez votre copie de SCMixer."),
             false);
         auto *create = new QPushButton(tr("Créer un jeton sur GitHub…"));
         connect(create, &QPushButton::clicked, dialog, [this] {
@@ -953,7 +953,7 @@ private:
         auto *token = field(tr("Jeton"), "github-token");
         token->setEchoMode(QLineEdit::Password);
         auto *repository = field(tr("Dépôt des workflows portable.yml et vst3.yml"), "github-repository");
-        repository->setPlaceholderText(tr("Vide : dépôt officiel timox/SCMixer-Builder"));
+        repository->setPlaceholderText(tr("Vide : dépôt officiel timox/SCMixer"));
         auto *branch = field(tr("Branche"), "github-ref");
         branch->setPlaceholderText(tr("Vide : main"));
         auto *state = line(tr("Lecture des réglages…"), true);

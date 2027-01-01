@@ -314,7 +314,6 @@ Item {
             client: tab.client
             running: !tab.circuitId && tab.store?.engine.status === "running"
             parameters: tab.store?.parameters || ({})
-            dspLibrary: tab.dspLibrary
             onLoadedChanged: if (tab.mapRequest) Qt.callLater(tab.applyFocus)
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
             onRootSelected: lane => tab.followLane(lane)

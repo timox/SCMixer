@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { swaggerClient } from './helpers/swagger-client.js';
 import { startHarness } from './helpers/api-harness.js';
@@ -237,7 +238,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   updated = await update(updated, mixes[0].id, 'mix');
   assert.equal(updated.processingGraph.components.find((c) => c.id === mixes[0].id).parameterValues.wetPct, 65);
   // Restore 100% Wet explicitly: the requested silence remains a full mute.
-  const restored = await invoke(
+  let restored = await invoke(
     'editCircuitComponent',
     { id, componentId: mixes[0].id },
     {
@@ -245,6 +246,30 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
       values: { wetPct: 100 },
     },
   );
+
+  // Expose one of four identical instances, a different field of the
+  // second, and Wet/Dry. Neither a shared family nor a layout is involved.
+  const parameters = [
+    { instanceId: first.id, parameterId: 'y' },
+    { instanceId: effects[1].id, parameterId: 't2' },
+    { instanceId: mixes[0].id, parameterId: 'wetPct' },
+  ];
+  const expose = (revision, parameters, status = 200) =>
+    invoke('editCircuitPublicInterface', { id }, { revision, parameters }, status);
+  const oldRevision = restored.revision;
+  await expose(oldRevision, [{ instanceId: first.id, parameterId: 'unknown' }], 400);
+  await expose(oldRevision, [parameters[0], parameters[0]], 400);
+  const previousGraph = restored.processingGraph;
+  restored = await expose(oldRevision, parameters);
+  assert.notEqual(restored.revision, oldRevision);
+  assert.deepEqual(restored.processingGraph, previousGraph);
+  assert.equal(restored.publicInterface.status, 'defined');
+  assert.deepEqual(
+    new Set(restored.publicInterface.parameters.map((p) => JSON.stringify(p.targets[0]))),
+    new Set(parameters.map((p) => JSON.stringify(p))),
+  );
+  await expose(oldRevision, [], 409);
+  await invoke('removeCircuitComponent', { id, componentId: first.id, revision: restored.revision }, undefined, 400);
 
   // The graph is fixed. The existing Studio layout is the only graphical
   // document; publish two named panels from it, then apply one without editing
@@ -346,13 +371,50 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     graphicCircuit.processingGraph.components.map(audioComponent),
     restored.processingGraph.components.map(audioComponent),
   );
-  assert.equal(graphicCircuit.publicInterface.status, 'partial');
-  assert.equal(graphicCircuit.publicInterface.parameters.length, 16);
-  assert.ok(
-    graphicCircuit.publicInterface.parameters.every(({ targets }) =>
-      targets.every((target) => target.parameterId !== 't2'),
-    ),
+  assert.deepEqual(graphicCircuit.publicInterface, restored.publicInterface);
+  // A field hidden by the family maquette remains publicly automatable on
+  // exactly the chosen instance. The other three instances are independent.
+  const exported = await invoke(
+    'postModelsByIdExport',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: selected.layoutRevision,
+      vst3Name: 'CI Microphone',
+    },
   );
+  assert.deepEqual(
+    new Set(exported.hostInterface.filter((p) => p.automatable).map((p) => p.identity)),
+    new Set(parameters.map((p) => JSON.stringify([p.instanceId, p.parameterId]))),
+  );
+  assert.equal(exported.hostInterface.filter((p) => p.automatable).length, 3);
+  // The actual build API sends precisely this validated description to the
+  // integrated workflow, never a separate, independently assembled graph.
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = (url, options) => {
+    if (!String(url).startsWith('https://api.github.com/')) return realFetch(url, options);
+    sent = { url: String(url), ...JSON.parse(options.body) };
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  try {
+    const target = { repository: 'timox/SCMixer', ref: 'main' };
+    const settings = await h.call('PUT', '/api/github', { ...target, token: 'test_token' });
+    assert.equal(settings.status, 200);
+    const build = {
+      revision: restored.revision,
+      layoutRevision: selected.layoutRevision,
+      vst3Name: exported.modelName,
+      target,
+    };
+    const accepted = await invoke('postModelsByIdBuild', { id }, build, 202);
+    assert.equal(accepted.runs, 'https://github.com/timox/SCMixer/actions/workflows/vst3.yml');
+    assert.equal(sent.url, 'https://api.github.com/repos/timox/SCMixer/actions/workflows/vst3.yml/dispatches');
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(sent.inputs.model.slice(13), 'base64'))), exported);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
   assert.equal(
     graphicCircuit.processingGraph.components.find((c) => c.id === first.id).presentation.layoutRevision,
     selected.layoutRevision,
@@ -411,7 +473,8 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     invoke('removeCircuitComponent', { id, componentId, revision: model.revision });
   // Remove only the mix and effect of band 1 after explicitly checking the
   // complete circuit: the remaining branches retain their identities and values.
-  const withoutMix = await remove(restored, mixes[0].id);
+  const deselected = await expose(restored.revision, [parameters[1]]);
+  const withoutMix = await remove(deselected, mixes[0].id);
   const removed = await remove(withoutMix, first.id);
   assert.equal(
     removed.processingGraph.components.some((c) => c.id === first.id),
