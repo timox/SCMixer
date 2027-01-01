@@ -272,6 +272,31 @@ static ApiClient::Callback laneReply(QObject *owner, QJSValue done)
     };
 }
 
+void ProcessingResources::readCircuit(const QString &id, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::readCircuit(id), owner, laneReply(owner, std::move(done)));
+}
+
+void ProcessingResources::insertCircuitComponent(const QString &id, const QVariantMap &body, QObject *owner,
+                                                  QJSValue done)
+{
+    m_client->request(ApiRoutes::insertCircuitComponent(id), owner, laneReply(owner, std::move(done)), body);
+}
+
+void ProcessingResources::editCircuitComponent(const QString &id, const QString &component, const QVariantMap &body,
+                                                QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::editCircuitComponent(id, component), owner, laneReply(owner, std::move(done)), body);
+}
+
+void ProcessingResources::removeCircuitComponent(const QString &id, const QString &component,
+                                                  const QString &revision, QObject *owner, QJSValue done)
+{
+    auto route = ApiRoutes::removeCircuitComponent(id, component);
+    route.path += "?revision=" + QString::fromLatin1(QUrl::toPercentEncoding(revision));
+    m_client->request(route, owner, laneReply(owner, std::move(done)));
+}
+
 void ProcessingResources::readLanes(QObject *owner, QJSValue done)
 {
     m_client->request(laneRoute(ApiRoutes::getLanes(), owner), owner, laneReply(owner, std::move(done)));

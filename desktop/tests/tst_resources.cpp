@@ -26,6 +26,32 @@ class TestResources : public QObject
 {
     Q_OBJECT
 private slots:
+    void circuitObjectCommandsUsePublicEndpoints()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        QQmlEngine js;
+        QObject owner;
+        QQmlEngine::setContextForObject(&owner, js.rootContext());
+        SourceListModel sources;
+        ProcessingResources resources(&api, &sources);
+        const auto done = js.evaluate("(data, message) => { result = data; error = message }");
+        resources.readCircuit("model", &owner, done);
+        QCOMPARE(transport.requests.last().method, "GET");
+        QCOMPARE(transport.requests.last().url.path(), "/api/models/model/circuit");
+        transport.reply(transport.requests.size() - 1, 200, R"({"id":"model","revision":"rev"})");
+        QCOMPARE(js.globalObject().property("result").property("revision").toString(), "rev");
+        const QVariantMap body{{"revision", "rev"}, {"values", QVariantMap{{"drive", 9}}}};
+        resources.editCircuitComponent("model", "step", body, &owner, done);
+        QCOMPARE(transport.requests.last().method, "PATCH");
+        QCOMPARE(transport.requests.last().url.path(), "/api/models/model/circuit/components/step");
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), body);
+        resources.removeCircuitComponent("model", "step", "rev", &owner, done);
+        QCOMPARE(transport.requests.last().method, "DELETE");
+        QCOMPARE(transport.requests.last().url.query(), "revision=rev");
+    }
+
     void measuredChainAndPreviewUseSelectedTarget()
     {
         FakeTransport transport;

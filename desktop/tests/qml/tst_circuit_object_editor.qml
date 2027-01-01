@@ -1,0 +1,81 @@
+import QtQuick
+import QtTest
+import "../../qml/panels"
+
+Item {
+    id: testRoot
+    width: 1400
+    height: 900
+    function document(revision, eventRevision) {
+        const input = {id:"in",ports:[{id:"main",direction:"input",nature:"audio",role:"main",channels:2}]}
+        const route = {id:"transit",name:"Transit",ports:[{id:"out",direction:"output",nature:"audio",channels:2}]}
+        const output = {id:"out",ports:[{id:"out",direction:"output",nature:"audio",channels:2}]}
+        const definition = {id:"faust.test",revision:"def",name:"Test",implementation:{kind:"faust"},
+            parameters:[{id:"drive",min:1,max:24,default:7,unit:""}],publicInterface:{status:"defined"}}
+        const component = {id:"step",definition:{id:definition.id,revision:definition.revision},
+            ports:[{id:"out",direction:"output",nature:"audio",channels:2}],parameterValues:{drive:7},bypass:false}
+        return {id:"model",name:"Circuit",revision,eventRevision,input,output:[output],componentDefinitions:[definition],
+            processingGraph:{routing:[route],components:[component],parameterBindings:[],
+                connections:[{source:{objectId:"transit",portId:"out"},destination:{objectId:"step",portId:"main"},operation:"series"}]},
+            buildTarget:{format:"vst3"},publicInterface:{status:"not-modeled",parameters:null},
+            presentation:{resource:"layout"},supervisor:{authoringAvailable:true,hotEjectionImplemented:false}}
+    }
+    QtObject {
+        id: apiClient
+        property bool connected: true
+        signal eventReceived(string type, var data)
+    }
+    QtObject {
+        id: apiResources
+        property int reads: 0
+        property var request: null
+        property var reply: null
+        function readCircuit(id, owner, done) { ++reads; done(testRoot.document("revision-a", 1), "") }
+        function editCircuitComponent(id, component, body, owner, done) {
+            request = {id,component,body}
+            reply = done
+        }
+        function insertCircuitComponent(id, body, owner, done) {
+            request = {id,body}
+            reply = done
+        }
+        function removeCircuitComponent(id, component, revision, owner, done) {
+            request = {id,component,revision}
+            reply = done
+        }
+    }
+    CircuitObjectEditor {
+        id: editor
+        anchors.fill: parent
+        modelId: "model"
+        resources: apiResources
+        client: apiClient
+        parameters: ({source:{lp:{scDsp:{test:{id:"faust.test",variantId:"faust.test",name:"Test",vst3:true}}}}})
+    }
+    TestCase {
+        name: "CircuitObjectEditor"
+        when: windowShown
+        function test_commandsUseRevisionAndNoReadback() {
+            compare(apiResources.reads,1)
+            verify(editor.ready)
+            verify(editor.hierarchy.some(row => row.label === "ComponentDefinitions (1)"))
+            compare(editor.anchors[0].ref,{objectId:"transit",portId:"out"})
+            editor.pick("step",null)
+            editor.editValue("drive","9")
+            compare(apiResources.request,{id:"model",component:"step",body:{revision:"revision-a",values:{drive:9}}})
+            verify(editor.pending)
+            apiClient.eventReceived("models.changed",{id:"model",revision:2})
+            const updated = testRoot.document("revision-b",2)
+            updated.processingGraph.components[0].parameterValues.drive = 9
+            apiResources.reply(updated,"")
+            compare(apiResources.reads,1)
+            compare(editor.instance.parameterValues.drive,9)
+            editor.command("insert",{type:"effect",selection:"faust.test",after:editor.anchors[0].ref})
+            compare(apiResources.request.body.revision,"revision-b")
+            apiResources.reply(null,"Conflit de révision")
+            verify(editor.stale)
+            verify(!editor.ready)
+            compare(apiResources.reads,1)
+        }
+    }
+}

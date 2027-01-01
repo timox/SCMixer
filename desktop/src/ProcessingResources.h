@@ -62,6 +62,12 @@ public:
     QObject *probeLog() { return &m_probeLog; }
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE QVariantMap processTimes() const;
+    Q_INVOKABLE void readCircuit(const QString &id, QObject *owner, QJSValue done);
+    Q_INVOKABLE void insertCircuitComponent(const QString &id, const QVariantMap &body, QObject *owner, QJSValue done);
+    Q_INVOKABLE void editCircuitComponent(const QString &id, const QString &component, const QVariantMap &body,
+                                        QObject *owner, QJSValue done);
+    Q_INVOKABLE void removeCircuitComponent(const QString &id, const QString &component, const QString &revision,
+                                          QObject *owner, QJSValue done);
     Q_INVOKABLE void readLanes(QObject *owner, QJSValue done);
     // Un seul couloir (GET /api/lanes/:id), pour appliquer l'événement lanes.changed qui le désigne :
     // done(couloir, message, code) ; code NOT_FOUND quand le couloir a été retiré.

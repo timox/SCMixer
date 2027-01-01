@@ -263,3 +263,29 @@ trames stéréo, différence bit à bit nulle, signal fini et non nul. Il s'agit
 de la comparaison native Faust, pas d'un essai matériel ni d'une mesure
 de latence du VST3 chargé dans un hôte. Les qualifications Windows et VST
 restent distinctes.
+
+
+## Éditeur Qt du modèle objet
+
+Dans l'atelier des circuits, la vue Modèle objet utilise directement
+`readCircuit` ; elle expose l'entrée, le ProcessingGraph (routage, instances,
+connexions, liaisons de paramètres), les sorties, les définitions et leurs
+nœuds Faust, les interfaces publiques, présentations, cible et superviseur.
+Les références de port sont celles du document, y compris les bandes. Le
+catalogue vient de GET /api/parameters déjà chargé par le client. Les
+commandes insert/edit/removeCircuitComponent passent par ProcessingResources
+et les routes générées, avec la révision du document. La réponse entière
+remplace le document affiché, sans GET de confirmation. Un événement
+models.changed d'une autre opération déclenche une lecture ciblée ; une
+incohérence pendant la commande nécessite une demande explicite de lecture.
+Aucun fichier de circuit, cache ou validation de graphe n'est créé côté Qt.
+
+Périmètre de ce lot : la vue centrale présente les connexions par leurs
+extrémités, pas encore sous forme de graphe libre. Les fonctions de routage
+et de modulation non encore modélisées comme commandes objet restent dans
+la carte des couloirs existante, accessible explicitement ; une seule des
+deux vues est chargée à la fois. Le Studio, le cycle de session et la
+fabrication existants restent en place. Ne pas confondre visualisation d'une
+interface publique partielle avec possibilité de la modifier. Aucun contrat
+de création de composition graphique ou d'exposition VST complet n'est
+ajouté dans ce lot.
