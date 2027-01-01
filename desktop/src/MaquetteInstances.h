@@ -51,17 +51,17 @@ class MaquetteInstances : public QWidget
     }
     QString instanceName(const QString &id) const
     {
-        for (const auto &lane : graph["lanes"].toArray())
-            for (const auto &op : lane["ops"].toArray())
+        for (const QJsonValue lane : graph["lanes"].toArray())
+            for (const QJsonValue op : lane["ops"].toArray())
                 if (op["id"].toString() == id)
-                    return op["familyName"].toString(id) + " · " + lane["name"].toString();
+                    return op["familyName"].toString(id) + " · " + lane["name"].toString() + " (" + id + ")";
         return id;
     }
     static QJsonArray refs(const QJsonObject &publicInterface)
     {
         QJsonArray result;
-        for (const auto &item : publicInterface["parameters"].toArray())
-            for (const auto &target : item["targets"].toArray())
+        for (const QJsonValue item : publicInterface["parameters"].toArray())
+            for (const QJsonValue target : item["targets"].toArray())
                 result.append(ref(target));
         return result;
     }
@@ -109,7 +109,7 @@ class MaquetteInstances : public QWidget
     QString nextId() const
     {
         QSet<QString> ids;
-        for (const auto &page : document.ui()["pages"].toObject())
+        for (const QJsonValue page : document.ui()["pages"].toObject())
             collectIds(page.toObject(), ids);
         for (int i = 1; i <= 999; ++i)
             if (!ids.contains("#" + QString::number(i)))
@@ -174,7 +174,7 @@ class MaquetteInstances : public QWidget
         if (entry.contains("label"))
             return entry["label"].toString();
         if (entry.contains("target"))
-            for (const auto &candidate : candidates)
+            for (const QJsonValue candidate : candidates)
                 if (ref(candidate) == entry["target"].toObject())
                     return candidate["label"].toString();
         return entry["text"].toString(entry["kind"].toString());
@@ -288,7 +288,7 @@ public:
                 != QMessageBox::Yes)
                 return;
             document.edit([](QJsonObject &layout, QByteArray &) {
-                const QJsonValue theme = layout["interface"]["theme"];
+                const QJsonValue theme = layout["interface"].toObject().value("theme");
                 QJsonObject ui{{"presentationMode", "explicit"},
                                {"pages", QJsonObject{{"0", QJsonObject{{"columns", 4}}}}}};
                 if (theme.isObject())
@@ -343,7 +343,7 @@ public:
             if (target["instanceId"].toString().isEmpty())
                 return;
             QJsonArray next;
-            for (const auto &entry : hostDraft)
+            for (const QJsonValue entry : hostDraft)
                 if (entry.toObject() != target)
                     next.append(entry);
             if (item->checkState(4) == Qt::Checked)
@@ -497,7 +497,7 @@ public:
             }
             QStringList labels;
             QJsonArray targets;
-            for (const auto &candidate : candidates) {
+            for (const QJsonValue candidate : candidates) {
                 if (candidate["type"] == "number" && ref(candidate) != ref(parameter)) {
                     labels << instanceName(candidate["instanceId"].toString()) + " · " + candidate["label"].toString()
                             + " (" + candidate["parameterId"].toString() + ")";
@@ -517,7 +517,7 @@ public:
         connect(measure, &QPushButton::clicked, this, [this] {
             QStringList laneNames;
             const auto lanes = graph["lanes"].toArray();
-            for (const auto &lane : lanes)
+            for (const QJsonValue lane : lanes)
                 laneNames << lane["name"].toString() + " (" + lane["id"].toString() + ")";
             bool ok = false;
             const auto chosen = QInputDialog::getItem(this, tr("Mesure"), tr("Couloir"), laneNames, 0, false, &ok);
@@ -530,7 +530,7 @@ public:
                 names << tr("Entrée de couloir");
                 points << Mixer::pointId(lane, 256);
             }
-            for (const auto &band : lane["bands"].toArray()) {
+            for (const QJsonValue band : lane["bands"].toArray()) {
                 names << tr("Entrée · %1").arg(band["name"].toString());
                 points << Mixer::pointId(lane, 256 + band["bus"].toInt());
             }
@@ -764,7 +764,7 @@ public:
         const auto current = table();
         QHash<QString, int> widgetCounts;
         std::function<void(const QJsonObject &)> visit = [&](const QJsonObject &table) {
-            for (const auto &entry : table["elements"].toObject()) {
+            for (const QJsonValue entry : table["elements"].toObject()) {
                 for (const auto *key : {"target", "xTarget", "yTarget"})
                     if (entry[key].isObject())
                         ++widgetCounts[identity(entry[key])];
@@ -772,16 +772,16 @@ public:
                     visit(entry["table"].toObject());
             }
         };
-        for (const auto &table : document.ui()["pages"].toObject())
+        for (const QJsonValue table : document.ui()["pages"].toObject())
             visit(table.toObject());
         columns->setValue(current["columns"].toInt(4));
         parameters->clear();
         QHash<QString, QTreeWidgetItem *> instances;
         QTreeWidgetItem *selectedItem = nullptr;
         QSet<QString> chosen;
-        for (const auto &target : hostDraft)
+        for (const QJsonValue target : hostDraft)
             chosen.insert(identity(target));
-        for (const auto &candidate : candidates) {
+        for (const QJsonValue candidate : candidates) {
             const auto id = candidate["instanceId"].toString();
             auto *parent = instances.value(id);
             if (!parent) {
