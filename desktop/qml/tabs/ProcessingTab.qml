@@ -240,6 +240,7 @@ Item {
                 onClicked: tab.presetsResource.preparePortable(tab.circuitSession.savedId)
             }
             ActionButton {
+                objectName: "circuit-view-toggle"
                 visible: !!tab.circuitId
                 text: tab.objectEditor ? qsTr("Carte des couloirs") : qsTr("Modèle objet")
                 enabled: !tab.editing
