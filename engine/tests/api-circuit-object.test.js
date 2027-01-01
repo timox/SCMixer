@@ -78,7 +78,12 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     portId: 'out',
   });
   const splitter = circuit.processingGraph.components.find((c) => c.splitter);
-  const ports = splitter.splitter.bands;
+  const edit = (model, componentId, fields) =>
+    invoke('editCircuitComponent', { id, componentId }, { revision: model.revision, ...fields });
+  circuit = await edit(circuit, splitter.id, { cut: { hz: 400, remove: false } });
+  assert.equal(circuit.processingGraph.components.find((c) => c.id === splitter.id).splitter.bands.length, 5);
+  circuit = await edit(circuit, splitter.id, { cut: { hz: 400, remove: true } });
+  const ports = circuit.processingGraph.components.find((c) => c.id === splitter.id).splitter.bands;
   assert.deepEqual(
     ports.map((band) => band.fromHz),
     [0, 80, 800, 8000],
@@ -93,6 +98,26 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   assert.equal(effects.length, 4);
   assert.equal(new Set(effects.map((c) => c.id)).size, 4);
   assert.equal(new Set(effects.map((c) => c.definition.revision)).size, 1);
+  const binding = {
+    source: { instanceId: effects[1].id, parameterId: 'y' },
+    destination: { instanceId: effects[0].id, parameterId: 'y' },
+    depth: 2,
+  };
+  circuit = await edit(circuit, effects[0].id, { parameterBindings: [binding] });
+  assert.deepEqual(circuit.processingGraph.parameterBindings, [binding]);
+  circuit = await edit(circuit, effects[0].id, { parameterBindings: [] });
+  assert.deepEqual(circuit.processingGraph.parameterBindings, []);
+  circuit = await insert(circuit, 'band1', { objectId: effects[0].id, portId: 'out' });
+  const added = circuit.processingGraph.components.find(
+    (c) => c.definition.id === definitionId && !effects.some((e) => e.id === c.id),
+  );
+  circuit = await edit(circuit, added.id, { after: { objectId: splitter.id, portId: ports[0].portId } });
+  assert.ok(
+    circuit.processingGraph.connections.some(
+      (c) => c.source.objectId === added.id && c.destination.objectId === effects[0].id,
+    ),
+  );
+  circuit = await invoke('removeCircuitComponent', { id, componentId: added.id, revision: circuit.revision });
   for (const [i, instance] of effects.entries()) {
     assert.deepEqual(instance.parameterValues, example(insertPath, 'post', 'band' + (i + 1)).selection.values);
     // Dry is explicitly the corresponding filtered band, not the full input.

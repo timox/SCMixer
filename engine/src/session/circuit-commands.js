@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
 import { HostEffectSelection } from '../contract/schemas.js';
 import { routedWidth, wetPct } from '../contract/lanes.js';
-import { addLaneStep, removeLaneStep, editCustomStep } from './lane-steps.js';
-import { setComponentValues, NativeValuesPatch } from '../contract/variant-controls.js';
+import { addLaneStep, removeLaneStep, editCustomStep, moveCustomStep, editCut } from './lane-steps.js';
+import { NativeFaustModulations } from '../contract/faust-dsp.js';
+import { setComponentValues, NativeValuesPatch, controlKey } from '../contract/variant-controls.js';
 import { insertHostEffect } from './host-model.js';
 import { materialize } from './session-lanes.js';
 
@@ -12,6 +13,12 @@ export const CircuitRevision = z.string().regex(/^[0-9a-f]{64}$/);
 export const CircuitEndpoint = z.strictObject({
   objectId: z.string().min(1),
   portId: z.string().min(1),
+});
+const ParameterReference = z.strictObject({ instanceId: z.string().min(1), parameterId: z.string().min(1) });
+const ParameterBinding = z.strictObject({
+  source: ParameterReference,
+  destination: ParameterReference,
+  depth: z.number().refine((value) => Number.isFinite(Math.fround(value))),
 });
 const placement = { revision: CircuitRevision, after: CircuitEndpoint };
 export const ComponentInsert = z.discriminatedUnion('type', [
@@ -28,6 +35,13 @@ export const ComponentInsert = z.discriminatedUnion('type', [
 export const ComponentEdit = z.union([
   z.strictObject({ revision: CircuitRevision, values: NativeValuesPatch }),
   z.strictObject({ revision: CircuitRevision, bypass: z.boolean() }),
+  z.strictObject({ revision: CircuitRevision, after: CircuitEndpoint }),
+  z.strictObject({ revision: CircuitRevision, parameterBindings: z.array(ParameterBinding) }),
+  z.strictObject({ revision: CircuitRevision, modulation: NativeFaustModulations.nullable() }),
+  z.strictObject({
+    revision: CircuitRevision,
+    cut: z.strictObject({ hz: z.number().positive(), remove: z.boolean() }),
+  }),
 ]);
 
 function owner(content, id) {
@@ -70,8 +84,35 @@ export function insertComponent(previous, command, resolveComposition) {
 
 export function editComponent(previous, id, command) {
   const session = structuredClone(previous);
-  const { step } = owner(session, id);
-  if ('values' in command) {
+  const { lane, step } = owner(session, id);
+  if ('after' in command) {
+    const target = anchor(session, command.after);
+    if (lane !== target.lane || !(step.custom || ['splitter', 'selector'].includes(step.type)))
+      throw new ApiError('VALIDATION', 400, 'Déplacer une instance dans son couloir ou sa bande.');
+    moveCustomStep(session.lanes, lane, id, target.after);
+  } else if ('parameterBindings' in command) {
+    const control = (instance, name) => {
+      if (!instance.variant) return name;
+      const index = instance.variant.controls.findIndex((c) => c.name === name);
+      if (index < 0) throw new ApiError('VALIDATION', 400, 'Paramètre de variante inconnu : ' + name);
+      return controlKey(index);
+    };
+    const links = command.parameterBindings.map(({ source, destination, depth }) => {
+      if (destination.instanceId !== id) throw new ApiError('VALIDATION', 400, 'La liaison doit viser cette instance.');
+      return {
+        sourceStep: source.instanceId,
+        sourceControl: control(owner(session, source.instanceId).step, source.parameterId),
+        targetControl: control(step, destination.parameterId),
+        depth,
+      };
+    });
+    setCircuitParameterLinks(session, step, links.length ? links : null);
+  } else if ('modulation' in command) {
+    setCircuitModulation(step, command.modulation);
+  } else if ('cut' in command) {
+    if (step.type !== 'splitter') throw new ApiError('VALIDATION', 400, 'Choisir un répartiteur.');
+    editCut(session, lane, id, command.cut.hz, command.cut.remove);
+  } else if ('values' in command) {
     if (step.type === 'selector' && step.wetPct !== undefined) editCustomStep(step, { settings: command.values });
     else setComponentValues(step, command.values);
   } else {
@@ -86,4 +127,17 @@ export function ejectComponent(previous, id) {
   const { lane } = owner(session, id);
   removeLaneStep(session, lane, id);
   return { session: materialize(session, previous) };
+}
+
+export function setCircuitModulation(step, modulation) {
+  if (step.type !== 'faust') throw new ApiError('VALIDATION', 400, 'La modulation vise un DSP Faust de ce circuit.');
+  if (modulation) step.modulation = modulation;
+  else delete step.modulation;
+}
+
+export function setCircuitParameterLinks(session, step, links) {
+  if (session.deliveryTarget !== 'vst3' || !['processing', 'faust'].includes(step.type))
+    throw new ApiError('VALIDATION', 400, 'Choisissez un traitement du circuit VST3.');
+  if (links) step.parameterLinks = links;
+  else delete step.parameterLinks;
 }

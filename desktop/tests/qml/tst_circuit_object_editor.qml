@@ -13,7 +13,7 @@ Item {
         const definition = {id:"faust.test",revision:"def",name:"Test",implementation:{kind:"faust"},
             parameters:[{id:"drive",min:1,max:24,default:7,unit:""}],publicInterface:{status:"defined"}}
         const component = {id:"step",definition:{id:definition.id,revision:definition.revision},
-            ports:[{id:"out",direction:"output",nature:"audio",channels:2}],parameterValues:{drive:7},bypass:false}
+            ports:[{id:"main",direction:"input",nature:"audio",channels:2},{id:"out",direction:"output",nature:"audio",channels:2}],parameterValues:{drive:7},bypass:false}
         return {id:"model",name:"Circuit",revision,eventRevision,input,output:[output],componentDefinitions:[definition],
             processingGraph:{routing:[route],components:[component],parameterBindings:[],
                 connections:[{source:{objectId:"transit",portId:"out"},destination:{objectId:"step",portId:"main"},operation:"series"}]},
@@ -59,8 +59,16 @@ Item {
             compare(apiResources.reads,1)
             verify(editor.ready)
             verify(editor.hierarchy.some(row => row.label === "ComponentDefinitions (1)"))
-            compare(editor.anchors[0].ref,{objectId:"transit",portId:"out"})
-            editor.pick("step",null)
+            compare(editor.insertionPorts[0].ref,{objectId:"transit",portId:"out"})
+            const card = findChild(editor,"object-graph-node-step")
+            verify(card !== null)
+            mouseClick(card,card.width/2,card.height/2)
+            compare(editor.selectedId,"step")
+            const add = findChild(editor,"object-graph-insert-0")
+            verify(add !== null)
+            mouseClick(add,add.width/2,add.height/2)
+            compare(findChild(editor,"object-insertion-port").currentIndex,0)
+            compare(apiResources.request,null)
             editor.editValue("drive","9")
             compare(apiResources.request,{id:"model",component:"step",body:{revision:"revision-a",values:{drive:9}}})
             verify(editor.pending)
@@ -70,7 +78,7 @@ Item {
             apiResources.reply(updated,"")
             compare(apiResources.reads,1)
             compare(editor.instance.parameterValues.drive,9)
-            editor.command("insert",{type:"effect",selection:"faust.test",after:editor.anchors[0].ref})
+            editor.command("insert",{type:"effect",selection:"faust.test",after:editor.insertionPorts[0].ref})
             compare(apiResources.request.body.revision,"revision-b")
             apiResources.reply(null,"Conflit de révision")
             verify(editor.stale)

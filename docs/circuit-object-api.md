@@ -276,16 +276,37 @@ catalogue vient de GET /api/parameters déjà chargé par le client. Les
 commandes insert/edit/removeCircuitComponent passent par ProcessingResources
 et les routes générées, avec la révision du document. La réponse entière
 remplace le document affiché, sans GET de confirmation. Un événement
-models.changed d'une autre opération déclenche une lecture ciblée ; une
-incohérence pendant la commande nécessite une demande explicite de lecture.
-Aucun fichier de circuit, cache ou validation de graphe n'est créé côté Qt.
+models.changed externe invalide la révision affichée, sans relire ni rejouer
+une commande implicitement. La lecture suivante est demandée par l'utilisateur.
 
-Périmètre de ce lot : la vue centrale présente les connexions par leurs
-extrémités, pas encore sous forme de graphe libre. Les fonctions de routage
-et de modulation non encore modélisées comme commandes objet restent dans
-la carte des couloirs existante, accessible explicitement ; une seule des
-deux vues est chargée à la fois. Le Studio, le cycle de session et la
-fabrication existants restent en place. Ne pas confondre visualisation d'une
-interface publique partielle avec possibilité de la modifier. Aucun contrat
-de création de composition graphique ou d'exposition VST complet n'est
-ajouté dans ce lot.
+La carte interactive utilise uniquement la projection des ports publics,
+avec la disposition et les tracés de `LaneMap.js`. Les positions manuelles
+sont des données de présentation temporaires, indépendantes du routage.
+Le choix d'un port permet une insertion ; le déplacement audio demande
+explicitement la commande `editCircuitComponent` avec `after`. Les bandes,
+les sommes et le chemin Dry utilisent les connexions réelles. Un port
+incohérent est signalé, sans reconstruire le graphe côté Qt.
+
+Contrats PATCH ajoutés, exclusifs et révisionnés :
+- `after` : déplacement du traitement dans son couloir, via le même
+  validateur et la même opération que la carte existante ;
+- `cut: {hz, remove}` : édition des coupures existante ;
+- `modulation` : liste des LFO/enveloppes Faust, ou null ;
+- `parameterBindings` : liste des liaisons entrantes de l'instance,
+  identifiées par les couples instance/paramètre publics ; liste vide pour
+  les retirer. Les adresses de variante ne sont traduites qu'au moteur.
+  Le validateur CircuitContent vérifie les références et l'absence de cycle.
+
+Le Studio existant est accessible directement depuis le circuit enregistré.
+Les commandes qui ne sont pas encore modélisées restent dans la carte
+des couloirs, une seule vue active. La composition Faust est inspectable
+mais sa création graphique, l'exposition VST indépendante du gel des
+valeurs, le routage libre entre couloirs et la fabrication intégrale
+depuis l'atelier ne sont pas implémentés par ce lot.
+
+Préalables graphiques : branche `codex/circuit-object-editor`, thème
+SCMixer généré existant, contrôles ActionButton/ValueField/ComboBox
+partagés, aucun nouveau jeton ni changement de couleur. L'audit de
+l'atelier a confirmé la liste sans carte spatiale et l'absence de
+commandes objet pour les coupures, déplacements et liaisons ; celles-ci
+sont remplacées par le graphe et les commandes ci-dessus.

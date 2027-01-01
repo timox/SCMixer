@@ -234,6 +234,13 @@ Item {
             }
             ActionButton {
                 visible: !!tab.circuitId
+                text: qsTr("Studio graphique…")
+                enabled: !!tab.circuitSession?.savedId && !tab.circuitSession.dirty && !tab.circuitSession.busy
+                    && (tab.presetsResource?.list || []).some(row => row.id === tab.circuitSession.savedId)
+                onClicked: tab.presetsResource.preparePortable(tab.circuitSession.savedId)
+            }
+            ActionButton {
+                visible: !!tab.circuitId
                 text: tab.objectEditor ? qsTr("Carte des couloirs") : qsTr("Modèle objet")
                 enabled: !tab.editing
                 onClicked: tab.objectEditor = !tab.objectEditor
@@ -269,6 +276,7 @@ Item {
             resources: tab.processingResources
             client: tab.client
             parameters: tab.store?.parameters || ({})
+            dspLibrary: tab.dspLibrary
         }
     }
 
@@ -306,6 +314,7 @@ Item {
             client: tab.client
             running: !tab.circuitId && tab.store?.engine.status === "running"
             parameters: tab.store?.parameters || ({})
+            dspLibrary: tab.dspLibrary
             onLoadedChanged: if (tab.mapRequest) Qt.callLater(tab.applyFocus)
             onLanesChanged: if (tab.pendingFocus) Qt.callLater(tab.applyFocus)
             onRootSelected: lane => tab.followLane(lane)

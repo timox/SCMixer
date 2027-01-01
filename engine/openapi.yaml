@@ -2190,7 +2190,7 @@ paths:
     patch:
       operationId: editCircuitComponent
       tags: [Modèles]
-      summary: Modifier les paramètres ou le contournement d'une instance
+      summary: Modifier, déplacer, lier ou moduler une instance et éditer les coupures d'un répartiteur
       description: Étape 7 — par exemple passer y de 5 à 12 ms sur une seule bande. Révision du circuit obligatoire.
       requestBody:
         required: true
@@ -2204,6 +2204,23 @@ paths:
               mix:
                 summary: Régler le dosage Wet/Dry existant
                 value: { revision: REVISION_DU_CIRCUIT, values: { wetPct: 65 } }
+              move:
+                summary: Déplacer une instance après un port dans son couloir
+                value: { revision: REVISION_DU_CIRCUIT, after: { objectId: TRANSIT, portId: out } }
+              parameterBindings:
+                summary: Lier deux paramètres identifiés, ou retirer toutes les liaisons avec une liste vide
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  parameterBindings:
+                    - source: { instanceId: INSTANCE_SOURCE, parameterId: y }
+                      destination: { instanceId: INSTANCE_CIBLE, parameterId: y }
+                      depth: 2
+              clearModulation:
+                summary: Retirer les modulations d'une instance Faust
+                value: { revision: REVISION_DU_CIRCUIT, modulation: null }
+              cut:
+                summary: Ajouter une coupure au répartiteur existant
+                value: { revision: REVISION_DU_CIRCUIT, cut: { hz: 400, remove: false } }
       responses:
         "200":
           description: Circuit modifié.

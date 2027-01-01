@@ -1,3 +1,4 @@
+import { setCircuitModulation, setCircuitParameterLinks } from '../../session/circuit-commands.js';
 import path from 'node:path';
 import { ParameterLinks } from '../../session/circuit-model.js';
 import { circuitParameters } from '../../session/portable-graph.js';
@@ -28,6 +29,7 @@ import {
   editCut,
   editCustomStep,
   customMoveTargets,
+  moveCustomStep,
   replaceLaneStep,
 } from '../../session/lane-steps.js';
 import {
@@ -861,10 +863,8 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         if (!modelId(req) || !['processing', 'faust'].includes(selected.type))
           throw new ApiError('VALIDATION', 400, 'Choisissez un traitement du circuit VST3.');
         return change(req, res, revision ?? initial.revision, (lane, next) => {
-          if (next.deliveryTarget !== 'vst3') throw new ApiError('VALIDATION', 400, 'Choisissez un circuit VST3.');
           const { step } = locateStep(lane, selected.id);
-          if (edit.parameterLinks) step.parameterLinks = edit.parameterLinks;
-          else delete step.parameterLinks;
+          setCircuitParameterLinks(next, step, edit.parameterLinks);
         });
       }
       if ('modulation' in edit) {
@@ -872,8 +872,7 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
           throw new ApiError('VALIDATION', 400, 'La modulation vise un DSP Faust de ce circuit.');
         return change(req, res, revision ?? initial.revision, (lane) => {
           const { step } = locateStep(lane, selected.id);
-          if (edit.modulation) step.modulation = edit.modulation;
-          else delete step.modulation;
+          setCircuitModulation(step, edit.modulation);
         });
       }
       if (edit.values)
@@ -887,14 +886,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         (selected.type === 'vst3' && after !== undefined)
       ) {
         return change(req, res, revision ?? initial.revision, (lane, next) => {
-          const { step, steps, index } = locateStep(lane, selected.id);
+          const { step } = locateStep(lane, selected.id);
           if (after !== undefined) {
-            const end = step.type === 'splitter' ? 2 : 1;
-            if (!customMoveTargets(next.lanes, lane, step).includes(after))
-              throw new ApiError('VALIDATION', 400, 'Position incompatible.');
-            const moved = steps.splice(index, end);
-            steps.splice(steps.findIndex((s) => s.id === after) + 1, 0, ...moved);
-            return step;
+            return moveCustomStep(next.lanes, lane, selected.id, after);
           } else if (step.type === 'splitter' && edit.settings)
             throw new ApiError('VALIDATION', 400, 'Utiliser les coupures du répartiteur.');
           else if (step.type === 'faust') {

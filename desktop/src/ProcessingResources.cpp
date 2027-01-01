@@ -278,19 +278,19 @@ void ProcessingResources::readCircuit(const QString &id, QObject *owner, QJSValu
 }
 
 void ProcessingResources::insertCircuitComponent(const QString &id, const QVariantMap &body, QObject *owner,
-                                                  QJSValue done)
+                                                 QJSValue done)
 {
     m_client->request(ApiRoutes::insertCircuitComponent(id), owner, laneReply(owner, std::move(done)), body);
 }
 
 void ProcessingResources::editCircuitComponent(const QString &id, const QString &component, const QVariantMap &body,
-                                                QObject *owner, QJSValue done)
+                                               QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::editCircuitComponent(id, component), owner, laneReply(owner, std::move(done)), body);
 }
 
-void ProcessingResources::removeCircuitComponent(const QString &id, const QString &component,
-                                                  const QString &revision, QObject *owner, QJSValue done)
+void ProcessingResources::removeCircuitComponent(const QString &id, const QString &component, const QString &revision,
+                                                 QObject *owner, QJSValue done)
 {
     auto route = ApiRoutes::removeCircuitComponent(id, component);
     route.path += "?revision=" + QString::fromLatin1(QUrl::toPercentEncoding(revision));

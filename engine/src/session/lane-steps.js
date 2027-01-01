@@ -114,6 +114,14 @@ export function customMoveTargets(lanes, lane, step) {
   });
 }
 
+export function moveCustomStep(lanes, lane, stepId, after) {
+  const { step, steps, index } = locateStep(lane, stepId);
+  if (!customMoveTargets(lanes, lane, step).includes(after)) fail('VALIDATION', 'Position incompatible.');
+  const moved = steps.splice(index, step.type === 'splitter' ? 2 : 1);
+  steps.splice(steps.findIndex((s) => s.id === after) + 1, 0, ...moved);
+  return step;
+}
+
 function newBandLane(splitterId) {
   return { id: id('band'), kind: 'band', name: 'Bande', revision: 1, splitterId, steps: [], destinations: [] };
 }

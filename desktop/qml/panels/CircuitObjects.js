@@ -1,3 +1,4 @@
+.pragma library
 // Display projection of the API document. No inferred processing, graph
 // mutation, parameter defaults or generated business identities.
 function definition(circuit, instance) {
@@ -10,8 +11,11 @@ function objects(circuit) {
 }
 function name(circuit, object) {
     if (!object) return ""
-    if (object === circuit.input) return qsTr("Entrée")
-    if (circuit.output.includes(object)) return qsTr("Sortie")
+    if (object.id === circuit.input.id) return qsTr("Entrée")
+    if (circuit.output.some(o=>o.id===object.id)) return qsTr("Sortie")
+    if (object.splitter) return qsTr("Répartiteur")
+    if (object.sum) return qsTr("Somme")
+    if (object.wetDry) return qsTr("Wet/Dry")
     return definition(circuit, object)?.name || object.name || object.id
 }
 function portLabel(circuit, object, id) {
@@ -70,14 +74,76 @@ function rows(circuit) {
 }
 function anchors(circuit) {
     if (!circuit) return []
-    return [...circuit.processingGraph.routing, ...circuit.processingGraph.components]
-        .flatMap(o => o.ports.filter(p => p.direction === "output").map(p => ({
-            label: name(circuit,o) + " · " + portLabel(circuit,o,p.id),
-            ref: {objectId:o.id, portId:p.id}
-        })))
+    const result = []
+    for (const o of [...circuit.processingGraph.routing, ...circuit.processingGraph.components])
+        for (const p of o.ports)
+            if (p.direction === "output") result.push({
+                label: name(circuit,o) + " · " + portLabel(circuit,o,p.id),
+                ref: {objectId:o.id, portId:p.id}
+            })
+    return result
 }
 function effects(parameters) {
     return Object.values(parameters?.source?.lp?.scDsp || {})
         .filter(e => e.vst3 && e.variantId)
         .map(e => ({label:e.name || e.label, selection:e.variantId}))
+}
+
+// Adapt only the geometry input of the already shared lane-map layout.
+// Nothing here is an editable audio graph; destinations are the API edges.
+function layoutRows(circuit) {
+    return objects(circuit).map(o => ({
+        id: o.id,
+        kind: o.id === circuit.input.id ? "source" : circuit.output.some(p => p.id === o.id) ? "exit" : "bus",
+        destinations: circuit.processingGraph.connections.filter(e => e.source.objectId === o.id)
+            .map(e => ({kind:"lane", laneId:e.destination.objectId}))
+    }))
+}
+function graphPorts(circuit, object, source) {
+    // At circuit boundaries the port direction is expressed relative to the
+    // external host, so the input boundary emits into the graph and vice versa.
+    if (!circuit || !object) return []
+    if (object.id === circuit.input.id) return source ? object.ports : []
+    if (circuit.output.some(o => o.id === object.id)) return source ? [] : object.ports
+    return object.ports.filter(p => p.direction === (source ? "output" : "input"))
+}
+function graphPortPoint(circuit, object, frame, portId, source) {
+    const ports = graphPorts(circuit, object, source)
+    const index = ports.findIndex(p => p.id === portId)
+    if (index < 0) return null
+    return {x:frame.x + (source ? frame.w : 0), y:frame.y + frame.h * (index + 1)/(ports.length + 1)}
+}
+function insertionAnchor(circuit, ref) {
+    return anchors(circuit).findIndex(a => a.ref.objectId === ref.objectId && a.ref.portId === ref.portId)
+}
+function graphEdges(circuit, frames) {
+    return (circuit?.processingGraph.connections || []).map((connection,i) => {
+        const a = frames.find(f => f.id === connection.source.objectId)
+        const b = frames.find(f => f.id === connection.destination.objectId)
+        if (!a || !b) return null
+        const from = graphPortPoint(circuit,a.object,a,connection.source.portId,true)
+        const to = graphPortPoint(circuit,b.object,b,connection.destination.portId,false)
+        return from && to ? {id:String(i),connection,from,to} : null
+    }).filter(e => e !== null)
+}
+
+// Projection for the shared ParameterLinks control: stable public IDs only.
+function linkLanes(circuit) {
+    if (!circuit) return []
+    return [{name:circuit.name,steps:circuit.processingGraph.components.map(instance => ({
+        id:instance.id,
+        hostParameters:{
+            name:name(circuit,instance),
+            controls:(definition(circuit,instance)?.parameters || [])
+                .filter(p=>p.role !== "transport" && typeof instance.parameterValues[p.id] === "number")
+                .map(p=>Object.assign({},p,{control:p.id,label:p.label || p.id}))
+        },
+        parameterLinks:circuit.processingGraph.parameterBindings.filter(b=>b.destination.instanceId===instance.id)
+            .map(b=>({sourceStep:b.source.instanceId,sourceControl:b.source.parameterId,
+                targetControl:b.destination.parameterId,depth:b.depth}))
+    }))}]
+}
+function publicBindings(target, links) {
+    return links.map(l=>({source:{instanceId:l.sourceStep,parameterId:l.sourceControl},
+        destination:{instanceId:target,parameterId:l.targetControl},depth:l.depth}))
 }
