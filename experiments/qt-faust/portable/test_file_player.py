@@ -390,11 +390,20 @@ int main() {
     client.requestGrid(90,0,now);client.requestTransport(true);
     auto observation=client.process(256,result,now);
     check(!client.error() && std::abs(observation.bpm-90)<1e-6 && observation.playing,"explicit Leader grid and transport use the official SDK");
+    // The sample timeline below is simulated, but the SDK timestamps each
+    // transport mutation with its real clock. Controller.hpp only accepts a
+    // strictly newer timestamp. A 1-us sleep can be rounded down by MinGW.
+    // Separate test commands by one actual 256-frame period (not a retry or
+    // a change of the launch tolerance); prove the clock advanced before
+    // issuing a new command.
+    auto nextTransportTick=[&] {
+        const auto previous=session.clock().micros();
+        std::this_thread::sleep_for(timox_link::Time((256*1000000+sampleRate-1)/sampleRate));
+        check(session.clock().micros()>previous,"SDK clock advances between simulated transport commands");
+    };
+    nextTransportTick();
     const auto stoppedAt=now+timox_link::Time(5334);
     client.requestTransport(false);client.process(256,result,stoppedAt);
-    // Link.ipp stamps commits with clock().micros(), independently of the
-    // simulated block time. Controller.hpp rejects an equal commit timestamp.
-    auto nextTransportTick=[&] { std::this_thread::sleep_for(timox_link::Time(1)); };
     nextTransportTick();
     auto scheduled=session.captureAudioSessionState();
     scheduled.setIsPlaying(true,stoppedAt+timox_link::Time(5000));
@@ -430,6 +439,7 @@ int main() {
     const double beforeRebase=linkSource.audiblePosition();
     observation=client.process(256,result,rebasedAt);
     check(observation.playing && !observation.waiting && linkSource.audiblePosition()>beforeRebase,"timeline rebase after launch does not create another count-in");
+    nextTransportTick();
     const auto firstPauseAt=rebasedAt+timox_link::Time(5334);
     client.requestTransport(false);client.process(256,result,firstPauseAt);
     nextTransportTick();
@@ -445,6 +455,7 @@ int main() {
     const auto nextBlockAt=armedAt+timox_link::Time(1333);
     observation=client.process(64,result,nextBlockAt);
     check(!client.launchError() && observation.playing && !observation.waiting && linkSource.audiblePosition()>armedHead,"armed start plays at the first representable sample of the contiguous block");
+    nextTransportTick();
     const auto pauseAt=nextBlockAt+timox_link::Time(1334);
     client.requestTransport(false);client.process(256,result,pauseAt);
     nextTransportTick();
