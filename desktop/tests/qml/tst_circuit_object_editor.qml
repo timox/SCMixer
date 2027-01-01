@@ -117,7 +117,7 @@ Item {
             compare(editor.circuit.revision,"revision-d")
             editor.pick("transit",null)
             editor.editRoute(-1,{objectId:"out",portId:"out"},"0",false,[{from:1,to:1},{from:2,to:2}])
-            compare(apiResources.request.body,{revision:"revision-c",type:"destinations",objectId:"transit",
+            compare(apiResources.request.body,{revision:"revision-d",type:"destinations",objectId:"transit",
                 destinations:[{destination:{objectId:"out",portId:"out"},levelDb:0,mute:false,channelMap:[{from:1,to:1},{from:2,to:2}]}]})
             apiResources.reply(null,"Conflit de révision")
             verify(editor.error.includes("Conflit de révision"))
