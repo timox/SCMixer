@@ -14,7 +14,7 @@ import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
-import { laneChanges, storedSession } from './session-lanes.js';
+import { storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
 import { CircuitContent, copyCircuit } from './circuit-model.js';
 
@@ -181,9 +181,14 @@ export class PresetStore {
     return this.insert(parsed.data.name, content.data, savedProbes);
   }
 
-  createCircuit(name, content, draft = false) {
+  prepareCircuit(name, content) {
     const request = parse(PresetCreate, { name }, 'Preset');
-    return this.insert(request.name, parse(CircuitContent, content, 'Circuit'), undefined, draft);
+    return { name: request.name, content: parse(CircuitContent, content, 'Circuit') };
+  }
+
+  createCircuit(name, content, draft = false) {
+    const prepared = this.prepareCircuit(name, content);
+    return this.insert(prepared.name, prepared.content, undefined, draft);
   }
 
   copyCircuit(name, id, draft = false) {
@@ -228,20 +233,13 @@ export class PresetStore {
     return preset;
   }
 
-  mutateCircuit(id, edit, notify, notifyModel) {
-    const preset = this.circuit(id);
-    const previous = preset.content;
-    const { session } = edit(previous);
-    const content = parse(CircuitContent, session, 'Circuit');
-    if (!isDeepStrictEqual(content, previous)) {
-      const updated = { ...preset, content };
-      const draft = this.#drafts.get(id);
-      if (draft) draft.working = updated;
-      else writeJsonAtomic(this.fileOf(id), updated);
-      for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
-      notifyModel(updated);
-    }
-    return content;
+  // Persist the content already accepted by the circuit supervisor.
+  commitCircuit(preset, content) {
+    const updated = { ...preset, content };
+    const draft = this.#drafts.get(preset.id);
+    if (draft) draft.working = updated;
+    else writeJsonAtomic(this.fileOf(preset.id), updated);
+    return updated;
   }
 
   createEffects(name, width, effects, target) {

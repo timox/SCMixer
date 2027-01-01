@@ -19,6 +19,20 @@ export const VariantControls = z
   .array(control)
   .refine((list) => new Set(list.map((c) => c.name)).size === list.length, 'Variable déclarée plusieurs fois.');
 export const VariantValues = z.record(identifier, scalar).refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
+export const NativeValuesPatch = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .refine((name) => !Object.hasOwn(Object.prototype, name)),
+    scalar,
+  )
+  .refine((v) => Object.keys(v).length > 0, 'Aucune valeur.');
+
+export function setComponentValues(step, values) {
+  if (step.type === 'faust') step.values = { ...step.values, ...values };
+  else setVariantValues(step, values);
+}
 
 export function clashesWithStage(controls, shape) {
   return controls?.some(

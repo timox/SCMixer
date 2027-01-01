@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import { ApiError } from '../contract/errors.js';
+import { HostEffectSelection } from '../contract/schemas.js';
+import { routedWidth } from '../contract/lanes.js';
+import { addLaneStep, removeLaneStep, editCustomStep } from './lane-steps.js';
+import { setComponentValues, NativeValuesPatch } from '../contract/variant-controls.js';
+import { insertHostEffect } from './host-model.js';
+import { materialize } from './session-lanes.js';
+
+// Public commands name model objects and ports, not storage positions.
+export const CircuitRevision = z.string().regex(/^[0-9a-f]{64}$/);
+export const CircuitEndpoint = z.strictObject({
+  objectId: z.string().min(1),
+  portId: z.string().min(1),
+});
+const placement = { revision: CircuitRevision, after: CircuitEndpoint };
+export const ComponentInsert = z.discriminatedUnion('type', [
+  z.strictObject({ ...placement, type: z.literal('effect'), selection: HostEffectSelection }),
+  z.strictObject({
+    ...placement,
+    type: z.literal('splitter'),
+    mode: z.enum(['bands', 'copy']),
+    bands: z.number().int().min(2),
+    cuts: z.array(z.number().positive()).optional(),
+  }),
+]);
+export const ComponentEdit = z.union([
+  z.strictObject({ revision: CircuitRevision, values: NativeValuesPatch }),
+  z.strictObject({ revision: CircuitRevision, bypass: z.boolean() }),
+]);
+
+function owner(content, id) {
+  const lane = content.lanes.find((candidate) => candidate.steps.some((step) => step.id === id));
+  if (!lane) throw new ApiError('NOT_FOUND', 404, 'Instance inconnue : ' + id);
+  return { lane, step: lane.steps.find((step) => step.id === id) };
+}
+
+function anchor(content, port) {
+  const bus = content.lanes.find((lane) => lane.kind === 'bus' && lane.id === port.objectId);
+  if (bus && port.portId === 'out') return { lane: bus, after: null };
+  const { lane, step } = owner(content, port.objectId);
+  if (step.type === 'splitter' && step.bands.some((b) => b.laneId === port.portId))
+    return { lane: content.lanes.find((l) => l.id === port.portId), after: null };
+  if (step.type !== 'splitter' && port.portId === 'out') return { lane, after: step.id };
+  throw new ApiError('VALIDATION', 400, 'Choisir un port de sortie de traitement ou de répartiteur.');
+}
+
+// Apply exactly the existing insertion/removal and validation path.
+export function insertComponent(previous, command) {
+  const session = structuredClone(previous);
+  const { lane, after } = anchor(session, command.after);
+  if (command.type === 'effect') {
+    insertHostEffect(session, lane, command.selection, routedWidth(session, lane), after);
+  } else {
+    addLaneStep(session, lane, { ...command, after: after ?? undefined }, 48000 / 2);
+  }
+  return { session: materialize(session, previous) };
+}
+
+export function editComponent(previous, id, command) {
+  const session = structuredClone(previous);
+  const { step } = owner(session, id);
+  if ('values' in command) setComponentValues(step, command.values);
+  else {
+    if (step.type === 'sum') throw new ApiError('VALIDATION', 400, 'La somme appartient au répartiteur.');
+    editCustomStep(step, command);
+  }
+  return { session: materialize(session, previous) };
+}
+
+export function ejectComponent(previous, id) {
+  const session = structuredClone(previous);
+  const { lane } = owner(session, id);
+  removeLaneStep(session, lane, id);
+  return { session: materialize(session, previous) };
+}

@@ -1,0 +1,1039 @@
+# Contrat métier SCMixer, dérivé des recherches et arbitrages du site. Aucun deuxième stockage.
+Circuit:
+  type: object
+  description: "Agrégat métier : capte un signal sur le circuit d'origine, le transforme et le restitue au
+    circuit de destination. La définition musicale est indépendante de sa présentation, de la machine et
+    de la fabrication. L'état édité reste dans CircuitContent/PresetStore ; aucun DSP ni second graphe
+    n'est créé par cette API."
+  required:
+    - id
+    - name
+    - revision
+    - input
+    - processingGraph
+    - output
+    - componentDefinitions
+    - publicInterface
+    - presentation
+    - buildTarget
+    - supervisor
+  properties:
+    id:
+      type: string
+      description: Identité stable du document existant.
+    name:
+      type: string
+    revision:
+      type: string
+      description: Empreinte de la révision du document.
+    eventRevision:
+      type: integer
+      description: Séquence des événements effectivement publiés.
+    input:
+      $ref: "#/components/schemas/Input"
+    processingGraph:
+      $ref: "#/components/schemas/ProcessingGraph"
+    output:
+      type: array
+      items:
+        $ref: "#/components/schemas/Output"
+    componentDefinitions:
+      type: array
+      description: Définitions référencées par les instances, résolues dans les catalogues existants. Cette
+        collection est dérivée, non un nouveau catalogue.
+      items:
+        $ref: "#/components/schemas/ComponentDefinition"
+    publicInterface:
+      $ref: "#/components/schemas/PublicInterface"
+    presentation:
+      $ref: "#/components/schemas/Presentation"
+    buildTarget:
+      $ref: "#/components/schemas/BuildTarget"
+    supervisor:
+      $ref: "#/components/schemas/CircuitSupervisor"
+    publication:
+      $ref: "#/components/schemas/ComponentPublication"
+    qualification:
+      $ref: "#/components/schemas/QualificationReport"
+  x-references:
+    - project: SCMixer
+      concept: CircuitContent/PresetStore/portableGraph
+      source: https://github.com/timox/SCMixer/tree/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/session
+    - project: Faust
+      concept: Composition et Box API
+      source: https://faustdoc.grame.fr/manual/embedding/
+    - project: HISE
+      concept: DspNetwork avant compilation
+      source: https://docs.hise.dev/scripting/scripting-api/dspnetwork/index.html
+Input:
+  type: object
+  description: Frontière de captation. Bus principal et sidechain facultatif. Aucun gain, filtre ni mélange
+    n'est imposé. La captation est raccordée par BuildTarget ou le circuit parent.
+  required:
+    - id
+    - ports
+  properties:
+    id:
+      type: string
+    ports:
+      type: array
+      items:
+        $ref: "#/components/schemas/Port"
+Output:
+  type: object
+  description: Frontière de restitution. Les traitements de sortie sont des composants explicitement
+    raccordés en amont et non des étages fixes.
+  required:
+    - id
+    - ports
+  properties:
+    id:
+      type: string
+    ports:
+      type: array
+      items:
+        $ref: "#/components/schemas/Port"
+Signal:
+  type: object
+  description: Flux d'échantillons numériques à canaux ordonnés. Niveau, répartition fréquentielle et
+    intercanal, dynamique, polarité et relations temporelles décrivent le contenu ; ce ne sont pas des
+    champs calculés ou transportés. RMS, crête, spectre, sonie et corrélation sont des résultats
+    d'analyse. Le modèle n'ajoute pas d'analyse ni de conversion implicite.
+  properties:
+    signature:
+      $ref: "#/components/schemas/SignalSignature"
+    presence:
+      enum:
+        - connected
+        - disconnected
+      description: Un port raccordé mais silencieux n'est pas absent.
+  x-references:
+    - project: Faust
+      concept: Flux échantillonnés et composition
+      source: https://faustdoc.grame.fr/manual/introduction/
+    - project: SuperCollider
+      concept: Bus et cadences
+      source: https://doc.sccode.org/Tutorials/Getting-Started/11-Busses.html
+    - project: VCV Rack
+      concept: Canaux et rôles
+      source: https://vcvrack.com/manual/Polyphony
+    - project: Aethel
+      concept: Buffers et contexte
+      source: https://github.com/aethelnet/aethel-instrument-shell/blob/5d6368a3e703cf0e008388b7031331895e689245/include/audio_core/types.hpp
+    - project: VST3
+      concept: Buffers et événements distincts
+      source: https://steinbergmedia.github.io/vst3_doc/vstinterfaces/structSteinberg_1_1Vst_1_1ProcessData
+SignalSignature:
+  type: object
+  description: Structure du flux connue à la connexion, distincte du contenu et des mesures. La taille de
+    bloc appartient au contexte d'exécution.
+  required:
+    - channels
+  properties:
+    channels:
+      type: integer
+      minimum: 1
+    channelOrder:
+      type: array
+      items:
+        type: string
+    sampleRateHz:
+      type: number
+      exclusiveMinimum: 0
+    sampleFormat:
+      type: string
+      description: Représentation numérique explicitement négociée.
+Port:
+  type: object
+  description: Point d'interconnexion audio, contrôle ou événement. Les ports audio ont une signature ; le
+    sidechain est un flux audio, non une mesure. Les ports d'une instance résolvent la signature de la
+    définition. Un port facultatif non raccordé est inactif et n'est jamais alimenté implicitement.
+  required:
+    - id
+    - direction
+    - nature
+    - role
+    - optional
+  properties:
+    id:
+      type: string
+    direction:
+      enum:
+        - input
+        - output
+    nature:
+      enum:
+        - audio
+        - control
+        - event
+    role:
+      enum:
+        - main
+        - sidechain
+        - output
+        - measurement
+        - modulation
+        - gate
+        - trigger
+        - transport
+        - dry
+    optional:
+      type: boolean
+    channels:
+      type:
+        - integer
+        - "null"
+      minimum: 1
+      description: Largeur audio résolue ; null si elle dépend de l'instanciation.
+    unit:
+      type: string
+    cadence:
+      $ref: "#/components/schemas/ExecutionCadence"
+    signal:
+      $ref: "#/components/schemas/Signal"
+  x-references:
+    - project: PipeWire
+      concept: Ports et liens
+      source: https://pipewire.pages.freedesktop.org/pipewire/page_session_manager.html
+    - project: HISE
+      concept: Câbles séparés par rôle
+      source: https://docs.hise.dev/scriptnode/manual/glossary.html
+    - project: Pure Data
+      concept: Audio et messages
+      source: https://github.com/pure-data/pure-data/blob/master/doc/3.audio.examples/A01.sinewave.pd
+ExecutionCadence:
+  type: object
+  description: Cadence définie par le composant ou le raccordement. Aucun lissage ni changement de cadence implicite.
+  properties:
+    kind:
+      enum:
+        - sample
+        - block
+        - initialization
+        - event
+        - declared
+    rateHz:
+      type: number
+      exclusiveMinimum: 0
+  x-references:
+    - project: Faust
+      concept: Optimisation des cadences
+      source: https://faustdoc.grame.fr/manual/architectures/
+    - project: SuperCollider
+      concept: ar/kr/ir/demand
+      source: https://doc.sccode.org/Reference/ServerPluginAPI.html
+ProcessingGraph:
+  type: object
+  description: Graphe de conception orienté et acyclique. L'ordre des traitements et leurs trois chemins
+    (principal, sidechain, sortie) résultent des connexions ; l'entrée ou la sortie peuvent rester
+    neutres. Les nœuds de routage ne sont pas des DSP ajoutés. Une boucle audio, contrôle ou événement
+    est interdite, y compris via un ancêtre ; la récursion interne Faust reste autorisée.
+  required:
+    - components
+    - connections
+    - routing
+    - parameterBindings
+  properties:
+    components:
+      type: array
+      items:
+        $ref: "#/components/schemas/ComponentInstance"
+    connections:
+      type: array
+      items:
+        $ref: "#/components/schemas/Connection"
+    routing:
+      type: array
+      items:
+        $ref: "#/components/schemas/RoutingNode"
+    parameterBindings:
+      type: array
+      items:
+        $ref: "#/components/schemas/ParameterBinding"
+  x-references:
+    - project: SCMixer
+      concept: Couloirs et routes canoniques
+      source: https://github.com/timox/SCMixer/blob/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/contract/lanes.js
+    - project: Faust
+      concept: Succession
+      parallèle: null
+      split: null
+      merge et récursion interne: null
+      source: https://faustdoc.grame.fr/manual/syntax/
+    - project: JUCE
+      concept: Nœuds et connexions
+      source: https://docs.juce.com/develop/classjuce_1_1AudioProcessorGraph.html
+    - project: FaustModular
+      concept: Divergence de traitement des cycles
+      source: https://github.com/orlarey/faustmodular/blob/f2fbaddbde2c203f70f32408a51529a9e6b6f6e1/src/audio/AudioGraph.ts
+      reuse: Conserver le DAG SCMixer ; aucun retard de quantum ni limiteur caché.
+ConnectionEndpoint:
+  type: object
+  description: Référence stable au port d'une instance, d'une frontière ou d'un nœud de routage.
+  required:
+    - objectId
+    - portId
+  properties:
+    objectId:
+      type: string
+    portId:
+      type: string
+Connection:
+  type: object
+  description: Connexion orientée. Distribution de canaux et gain déclarés. Le routage auxiliaire n'est
+    jamais ajouté à la sortie par défaut. Aucun retour vers un prédécesseur ou ancêtre.
+  required:
+    - source
+    - destination
+    - operation
+  properties:
+    source:
+      $ref: "#/components/schemas/ConnectionEndpoint"
+    destination:
+      $ref: "#/components/schemas/ConnectionEndpoint"
+    operation:
+      enum:
+        - series
+        - route
+        - sidechain
+        - sum
+        - physical
+        - control
+        - event
+        - selection
+        - wetDry
+    channelMap:
+      type: array
+      items:
+        type: object
+        required:
+          - from
+          - to
+        properties:
+          from:
+            type: integer
+            minimum: 1
+          to:
+            type: integer
+            minimum: 1
+    levelDb:
+      type: number
+    mute:
+      type: boolean
+    solo:
+      type: boolean
+    conversion:
+      type: object
+      description: Conversion explicitement choisie et identifiée
+      jamais déduite.: null
+RoutingNode:
+  type: object
+  description: Jonction structurelle existante, séparée des traitements DSP. Réutilise les bus, sans
+    dupliquer les calculs.
+  required:
+    - id
+    - ports
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    ports:
+      type: array
+      items:
+        $ref: "#/components/schemas/Port"
+    mute:
+      type: boolean
+    solo:
+      type: boolean
+FrequencySplitter:
+  type: object
+  description: Répartiteur existant, dont chaque sortie est identifiée et possède une bande ou une
+    affectation explicitement déclarée.
+  properties:
+    mode:
+      type: string
+    bands:
+      type: array
+      items:
+        type: object
+        properties:
+          portId:
+            type: string
+          fromHz:
+            type: number
+          toHz:
+            type: number
+DefinitionReference:
+  type: object
+  description: Identité et révision exacte de la définition ; null signifie que la source historique n'a
+    pas d'identité de version exposée, pas une version inventée.
+  required:
+    - id
+    - revision
+  properties:
+    id:
+      type: string
+    revision:
+      type:
+        - string
+        - "null"
+ComponentDefinition:
+  type: object
+  description: Définition réutilisable indépendante de l'environnement. Les valeurs et états d'instance
+    n'en font pas partie. Une définition décrit une transformation, une analyse, un générateur de
+    modulation, un routage ou une composition. Une composition doit respecter le même contrat externe.
+  required:
+    - id
+    - revision
+    - name
+    - nature
+    - implementation
+    - parameters
+    - capabilities
+  properties:
+    id:
+      type: string
+    revision:
+      type:
+        - string
+        - "null"
+    name:
+      type: string
+    nature:
+      enum:
+        - transformation
+        - analysis
+        - modulation
+        - routing
+        - composite
+    ports:
+      type: array
+      items:
+        $ref: "#/components/schemas/Port"
+    implementation:
+      $ref: "#/components/schemas/ProcessingImplementation"
+    parameters:
+      type: array
+      items:
+        $ref: "#/components/schemas/Parameter"
+    capabilities:
+      $ref: "#/components/schemas/Capabilities"
+    transformation:
+      $ref: "#/components/schemas/TransformationContract"
+    analysis:
+      $ref: "#/components/schemas/AnalysisContract"
+    modulation:
+      $ref: "#/components/schemas/ModulationContract"
+    primitives:
+      type: array
+      description: Fonctions de bibliothèque déclarées par la source. Une primitive interne n'est pas
+        automatiquement une instance du circuit.
+      items:
+        type: object
+        properties:
+          symbol:
+            type: string
+          kind:
+            type: string
+          inputs:
+            type: array
+            items:
+              type: string
+          outputs:
+            type: array
+            items:
+              type: string
+  x-references:
+    - project: Faust
+      concept: Classe dsp et descripteurs
+      source: https://faustdoc.grame.fr/manual/architectures/
+    - project: SCMixer
+      concept: Catalogue Faust natif
+      source: https://github.com/timox/SCMixer/blob/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/contract/faust-dsp.json
+    - project: FaustMod
+      concept: Catalogue construit depuis les métadonnées et E/S compilées
+      source: https://github.com/thepacket/faustmod/blob/8f068ddc5851c48c377a025c69a2838c69f68169/scripts/build-catalog.mjs
+      reuse: Descripteurs extraits et vérifiés ; pas de catalogue de DSP recopié.
+    - project: Faust Playground
+      concept: Modules avec source et paramètres
+      source: https://github.com/grame-cncm/faustplayground/blob/2f60a76053cdcaa70778d26f99906f2d3da6f01c/src/ExportLib.ts
+      reuse: Composition, pas le moteur Web Audio.
+ProcessingImplementation:
+  type: object
+  description: Référence à une implémentation Faust ou au corps d'un circuit composite publié. Les types
+    historiques restent identifiés sans conversion implicite.
+  required:
+    - kind
+  properties:
+    kind:
+      type: string
+    sourcePath:
+      type: string
+    circuit:
+      $ref: "#/components/schemas/DefinitionReference"
+TransformationContract:
+  type: object
+  description: Décrit la déformation voulue. Aucune obligation de préserver le signal original. Les
+    propriétés affectées ne sont pas des mesures. Aucun limiteur, écrêtage, compensation, lissage,
+    suréchantillonnage ou retard caché. Wet/Dry réemploie le mélange existant à la frontière.
+  properties:
+    description:
+      type: string
+    affectedProperties:
+      type: array
+      items:
+        enum:
+          - level
+          - frequencyDistribution
+          - channelDistribution
+          - dynamics
+          - phase
+          - time
+    declaredOperations:
+      type: array
+      items:
+        type: string
+    wetDryAvailable:
+      type:
+        - boolean
+        - "null"
+      description: Null si cette capacité n'est pas encore qualifiée.
+  x-references:
+    - project: Aethel
+      concept: InsertSlot et enveloppe DSP
+      source: https://github.com/aethelnet/aethel-instrument-shell/blob/5d6368a3e703cf0e008388b7031331895e689245/include/audio_core/insert_slot.hpp
+      reuse: Frontières explicites, aucun traitement automatique ni compensation cachée.
+AnalysisContract:
+  type: object
+  description: Transforme explicitement un flux observé en une mesure ; la mesure n'est pas un attribut
+    transporté par le signal. Une sonde ne modifie pas le trajet audio.
+  properties:
+    method:
+      type: string
+    unit:
+      type: string
+    window:
+      type: object
+      description: Taille
+      unité et méthode si la mesure utilise une fenêtre.: null
+    cadence:
+      $ref: "#/components/schemas/ExecutionCadence"
+    outputPort:
+      type: string
+  x-references:
+    - project: Faust
+      concept: an.amp_follower_ar/RMS/peak
+      source: https://faustlibraries.grame.fr/libs/analyzers/
+    - project: HISE
+      concept: core.peak
+      source: https://docs.hise.dev/scriptnode/list/core/peak.html
+    - project: Aethel
+      concept: Meter séparé
+      source: https://github.com/aethelnet/aethel-instrument-shell/blob/5d6368a3e703cf0e008388b7031331895e689245/plugins/aethel_meter/aethel_meter_dsp.hpp
+ModulationContract:
+  type: object
+  description: Génère un contrôle avec état et entrées explicites. Un ADSR est une génération déclenchée et
+    non une mesure du niveau. Un LFO n'implique pas de transport ou synchronisation cachés.
+  properties:
+    method:
+      type: string
+    triggerPort:
+      type: string
+    retrigger:
+      type: string
+    outputPort:
+      type: string
+    cadence:
+      $ref: "#/components/schemas/ExecutionCadence"
+  x-references:
+    - project: Faust
+      concept: os.osc et en.adsr
+      source: https://faustlibraries.grame.fr/libs/envelopes/
+    - project: SuperCollider
+      concept: EnvGen
+      source: https://doc.sccode.org/Classes/EnvGen.html
+    - project: HISE
+      concept: AHDSR
+      source: https://docs.hise.dev/scriptnode/list/envelope/ahdsr.html
+Capabilities:
+  type: object
+  description: Capacités requises, jamais une sélection automatique de traitements. Le composant ignore le
+    driver. Fréquence, canaux, lookahead, mémoire et coût doivent être qualifiés ou restent non déclarés.
+    Aucun délai ajouté par l'encapsulation ; distinguer délai d'effet et latence algorithmique.
+  properties:
+    inputs:
+      type: integer
+      description: Nombre de canaux principaux déclaré par la définition native.
+    outputs:
+      type: integer
+    spectral:
+      type: object
+      description: Capacités spectrales déclarées par le catalogue natif.
+    sampleRatesHz:
+      type: array
+      items:
+        type: number
+    blockSizes:
+      type: array
+      items:
+        type: integer
+    latency:
+      $ref: "#/components/schemas/LatencyContract"
+    realtime:
+      type:
+        - boolean
+        - "null"
+      description: Qualification réelle
+      non déduite du type DSP.: null
+LatencyContract:
+  type: object
+  description: Sépare latence algorithmique, lookahead et délai recherché comme effet. La latence
+    driver/hôte appartient à la cible.
+  properties:
+    algorithmicSamples:
+      type:
+        - integer
+        - "null"
+      minimum: 0
+    lookaheadSamples:
+      type:
+        - integer
+        - "null"
+      minimum: 0
+    intentionalDelayMs:
+      type:
+        - number
+        - "null"
+      minimum: 0
+    measured:
+      type: boolean
+ComponentInstance:
+  type: object
+  description: Occurrence indépendante d'une définition. Possède ses paramètres, ses raccordements résolus
+    et son état propre. Deux instances peuvent référencer la même définition/version sans partager
+    valeurs ou état. Un bypass ne change pas la visibilité graphique ni ne vaut suppression.
+  required:
+    - id
+    - definition
+    - ports
+    - bypass
+    - parameterValues
+  properties:
+    id:
+      type: string
+    definition:
+      $ref: "#/components/schemas/DefinitionReference"
+    ports:
+      type: array
+      items:
+        $ref: "#/components/schemas/Port"
+    parameterValues:
+      type: object
+      description: Valeurs de l'instance par identifiant de paramètre. Le descripteur est dans la définition.
+      additionalProperties: true
+    bypass:
+      type: boolean
+    wetDry:
+      $ref: "#/components/schemas/WetDry"
+    modulations:
+      type: array
+      items:
+        $ref: "#/components/schemas/NativeModulationBinding"
+    splitter:
+      $ref: "#/components/schemas/FrequencySplitter"
+    sum:
+      type: object
+      properties:
+        splitterId:
+          type: string
+    selector:
+      type: object
+      description: Sélecteur et Wet/Dry existants, selon les points explicitement choisis dans le graphe.
+      properties:
+        pointB:
+          type: string
+          description: Identité du point alternatif en amont.
+        mode:
+          enum:
+            - selection
+            - wetDry
+    channels:
+      type: object
+      description: Affectation de canaux explicitement choisie.
+WetDry:
+  type: object
+  description: Dosage réglable à la frontière entre le trajet Dry et Wet. Ne doit pas être ajouté à une
+    transformation possédant déjà ce mélange. Distinct du bypass.
+  properties:
+    dry:
+      $ref: "#/components/schemas/ConnectionEndpoint"
+    wet:
+      $ref: "#/components/schemas/ConnectionEndpoint"
+    parameter:
+      $ref: "#/components/schemas/ParameterReference"
+    implementation:
+      $ref: "#/components/schemas/DefinitionReference"
+Parameter:
+  type: object
+  description: Descripteur d'une valeur, d'un contrôle, d'un gate ou d'une observation. Plages, unité, pas
+    et défaut proviennent du DSP ou d'un choix explicite. Paramètre de compilation distinct du contrôle
+    temps réel.
+  properties:
+    id:
+      type: string
+    address:
+      type: string
+    label:
+      type: string
+    role:
+      type: string
+    type:
+      type: string
+    unit:
+      type: string
+    default:
+      type: number
+    min:
+      type: number
+    max:
+      type: number
+    step:
+      type: number
+    scale:
+      type: string
+    cadence:
+      $ref: "#/components/schemas/ExecutionCadence"
+ParameterReference:
+  type: object
+  description: Référence stable d'un paramètre, par identité d'instance et de paramètre, jamais par
+    position dans un tableau.
+  required:
+    - instanceId
+    - parameterId
+  properties:
+    instanceId:
+      type: string
+    parameterId:
+      type: string
+ParameterBinding:
+  type: object
+  description: Connexion de contrôle explicite. Une liaison par cible tant qu'aucune règle explicite de
+    combinaison n'existe. Même interdiction de cycle que le routage audio.
+  required:
+    - source
+    - destination
+    - depth
+  properties:
+    source:
+      $ref: "#/components/schemas/ParameterReference"
+    destination:
+      $ref: "#/components/schemas/ParameterReference"
+    depth:
+      type: number
+    combination:
+      type: string
+    cadence:
+      $ref: "#/components/schemas/ExecutionCadence"
+NativeModulationBinding:
+  type: object
+  description: LFO ou suiveur de sidechain déjà attaché à un paramètre Faust natif. Ce mécanisme existant
+    ne vaut pas encore générateur générique raccordable.
+  properties:
+    source:
+      enum:
+        - lfo
+        - envelope
+    parameter:
+      type: string
+    rateHz:
+      type: number
+    attackMs:
+      type: number
+    releaseMs:
+      type: number
+    depth:
+      type: number
+PublicInterface:
+  type: object
+  description: Contrat de publication sélectionné après la conception du circuit. Rend certains paramètres
+    manipulables, automatisables ou observables. Les réglages non exposés restent dans leurs instances.
+    L'interface publique est distincte du dessin et des constantes de fabrication. Actuellement la
+    séparation complète de ce contrat n'est pas implémentée.
+  required:
+    - status
+    - parameters
+  properties:
+    status:
+      enum:
+        - not-modeled
+        - defined
+    parameters:
+      oneOf:
+        - type: "null"
+        - type: array
+          items:
+            $ref: "#/components/schemas/PublicParameter"
+PublicParameter:
+  type: object
+  description: Paramètre public ou macro, lié à une ou plusieurs références stables. Aucun second état de
+    valeur ; l'interface agit sur l'instance.
+  properties:
+    id:
+      type: string
+    targets:
+      type: array
+      items:
+        $ref: "#/components/schemas/ParameterReference"
+    access:
+      enum:
+        - read
+        - write
+        - read-write
+    automatable:
+      type: boolean
+Presentation:
+  type: object
+  description: Maquette graphique distincte du graphe sonore. Widgets, pages, positions, apparence et
+    liaisons de présentation sont gérés par la ressource de maquette existante.
+  properties:
+    resource:
+      type: string
+  x-references:
+    - project: HISE
+      concept: Atelier Scriptnode
+      source: https://docs.hise.dev/working-with-hise/workspaces/scripting-workspace/scriptnode.html
+    - project: SCMixer
+      concept: Maquettes et widgets existants
+      source: https://github.com/timox/SCMixer/blob/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/session/portable-layout.js
+BuildTarget:
+  type: object
+  description: Configuration de livraison et liaison externe, distincte de la définition DSP. Standalone et
+    VST3 partagent le même circuit. Aucune cible CLAP ni moteur secondaire.
+  required:
+    - format
+  properties:
+    format:
+      enum:
+        - standalone
+        - vst3
+    binding:
+      enum:
+        - host
+        - physical
+        - parent
+    sources:
+      type: array
+      items:
+        $ref: "#/components/schemas/CircuitSource"
+    outputs:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          firstChannel:
+            type: integer
+          width:
+            type: integer
+    executionContext:
+      $ref: "#/components/schemas/ExecutionContext"
+    build:
+      $ref: "#/components/schemas/BuildRequest"
+    job:
+      $ref: "#/components/schemas/BuildJob"
+ExecutionContext:
+  type: object
+  description: Paramètres réellement transmis lors de l'initialisation et du calcul. Pas de perception
+    ambiante du DSP. Bloc, fréquence et représentation sont explicites ; aucun accès implicite au
+    transport.
+  properties:
+    sampleRateHz:
+      type: number
+    blockSize:
+      type: integer
+    sampleFormat:
+      type: string
+    transportAvailable:
+      type: boolean
+  x-references:
+    - project: Aethel
+      concept: Contexte et événements
+      source: https://github.com/aethelnet/aethel-instrument-shell/blob/5d6368a3e703cf0e008388b7031331895e689245/include/audio_core/types.hpp
+    - project: VST3
+      concept: ProcessData et cycle de vie
+      source: https://steinbergmedia.github.io/vst3_doc/vstinterfaces/structSteinberg_1_1Vst_1_1ProcessData
+BuildRequest:
+  type: object
+  description: Fabrication sur révision validée, options Faust explicites, cible et artefacts
+    identifiables. La compilation ne se déclenche jamais dans le callback audio.
+  properties:
+    circuit:
+      $ref: "#/components/schemas/DefinitionReference"
+    faustOptions:
+      type: array
+      items:
+        type: string
+    targetOS:
+      type: string
+    architecture:
+      type: string
+    artifacts:
+      type: array
+      items:
+        type: string
+  x-references:
+    - project: Faust
+      concept: Box API et Signal API
+      source: https://faustdoc.grame.fr/tutorials/box-api/
+      reuse: Compilateur officiel et comparaison au générateur actuel ; pas trois chemins en production.
+    - project: Aethel
+      concept: Coeur DSP indépendant des enveloppes hôtes
+      source: https://github.com/aethelnet/aethel-instrument-shell/blob/5d6368a3e703cf0e008388b7031331895e689245/CMakeLists.txt
+      reuse: Fabrication distincte ; ni CLAP ni application tout-en-un.
+    - project: SCMixer-Builder
+      concept: Générateur de VST3 existant
+      source: https://github.com/timox/SCMixer-Builder/blob/b540a0f19d0feec666b39cd9369a72663d536dbf/generator/generate.py
+      reuse: Réutiliser les composants de fabrication, supprimer la validation redondante.
+ComponentPublication:
+  type: object
+  description: Publication d'un circuit valide comme définition de bibliothèque. Référence à une révision
+    et à ses dépendances, pas une duplication de son corps. L'auto-référence et les références aux
+    ancêtres sont refusées.
+  properties:
+    definition:
+      $ref: "#/components/schemas/DefinitionReference"
+    dependencies:
+      type: array
+      items:
+        $ref: "#/components/schemas/DefinitionReference"
+  x-references:
+    - project: FaustModular
+      concept: Rack hiérarchique, identité de définition et registre versionné
+      source: https://github.com/orlarey/faustmodular/blob/f2fbaddbde2c203f70f32408a51529a9e6b6f6e1/Documentation/STORE-SPEC.md
+      reuse: Référence versionnée au corps canonique, sans second dépôt ni propagation silencieuse.
+    - project: JSPatcher
+      concept: Sous-patcher Faust compilable
+      source: https://github.com/Fr0stbyteR/jspatcher/blob/73305cd9fc88e5ac35cc1ff3f5adbefa76cf3e2a/src/core/patcher/FaustPatcherAnalyser.ts
+      reuse: Publication avec ports et paramètres ; ne pas adopter sa pile Web Audio.
+    - project: HISE
+      concept: Conteneur et réseau exportable
+      source: https://docs.hise.audio/scriptnode/manual/cpp_generator.html
+      reuse: Composition hiérarchique avant et après fabrication.
+CircuitSupervisor:
+  type: object
+  description: Responsable du cycle de vie du circuit dès la conception, avant la compilation finale.
+    Prépare les modifications hors callback, puis les applique sans réinitialiser les traitements
+    indépendants. Distingue contournement, déconnexion, retrait et isolation d'une panne. Quick fail,
+    aucun retry, redémarrage, raccordement ou DSP de secours automatique. Le retrait du document ne
+    prouve pas l'éjection d'une instance audio en service.
+  required:
+    - authoringAvailable
+    - hotEjectionImplemented
+  properties:
+    authoringAvailable:
+      type: boolean
+    hotEjectionImplemented:
+      type: boolean
+    runtimeState:
+      $ref: "#/components/schemas/InstanceRuntimeState"
+  x-references:
+    - project: SuperCollider
+      concept: Cycle de vie des Synths
+      source: https://doc.sccode.org/Reference/Server-Command-Reference.html
+    - project: PipeWire
+      concept: Contrôle et ordonnancement séparés
+      source: https://docs.pipewire.org/devel/page_scheduling.html
+    - project: HISE
+      concept: Création et retrait de Node
+      source: https://docs.hise.dev/scripting/scripting-api/node/index.html
+    - project: JUCE
+      concept: AudioProcessorGraph
+      source: https://docs.juce.com/develop/classjuce_1_1AudioProcessorGraph.html
+InstanceRuntimeState:
+  type: object
+  description: État opérationnel distinct du document édité. Un retrait à chaud est une opération
+    explicite, pas la conséquence supposée d'un DELETE du document.
+  properties:
+    instanceId:
+      type: string
+    state:
+      enum:
+        - unprepared
+        - prepared
+        - processing
+        - bypassed
+        - disconnected
+        - removed
+        - failed
+    diagnostic:
+      type: string
+QualificationReport:
+  type: object
+  description: Preuve de validation d'une révision exacte. Distingue contrat, mesures audio, continuité,
+    CPU, latence, transitions et parité écoute/standalone/VST3. Une preuve non exécutée reste identifiée
+    comme telle ; pas de seuil modifié.
+  properties:
+    circuit:
+      $ref: "#/components/schemas/DefinitionReference"
+    target:
+      $ref: "#/components/schemas/BuildTarget"
+    results:
+      type: array
+      items:
+        type: object
+        properties:
+          invariant:
+            type: string
+          state:
+            enum:
+              - not-run
+              - passed
+              - failed
+          evidence:
+            type: string
+  x-references:
+    - project: DawDreamer
+      concept: Tests DAG et Box API hors ligne
+      source: https://github.com/DBraun/DawDreamer/tree/d36abd99bd6d973ab4ada1bf325353595b3f2e11
+      reuse: Référence pour les bancs de parité ; réutiliser Faustbench/Headless SCMixer.
+BuildJob:
+  type: object
+  description: Fabrication pilotable depuis l'atelier. Une seule chaîne, révision et options exactes ;
+    état, diagnostics et artefacts visibles. Le dépôt de build séparé n'est pas une exigence.
+  properties:
+    id:
+      type: string
+    request:
+      $ref: "#/components/schemas/BuildRequest"
+    state:
+      enum:
+        - submitted
+        - running
+        - succeeded
+        - failed
+    diagnostics:
+      type: array
+      items:
+        type: string
+    artifacts:
+      type: array
+      items:
+        $ref: "#/components/schemas/BuildArtifact"
+    qualification:
+      $ref: "#/components/schemas/QualificationReport"
+BuildArtifact:
+  type: object
+  description: Artefact issu d'une fabrication, avec provenance, révision, empreinte et cible explicites.
+  properties:
+    id:
+      type: string
+    filename:
+      type: string
+    sha256:
+      type: string
+    circuit:
+      $ref: "#/components/schemas/DefinitionReference"
+    target:
+      $ref: "#/components/schemas/BuildTarget"

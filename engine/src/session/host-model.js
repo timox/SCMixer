@@ -168,6 +168,9 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
   if (!library(content.lanes, lane)[0]?.after.includes(after))
     throw new ApiError('VALIDATION', 400, 'Position incompatible avec cette étape.');
   const { deliveryTarget } = content;
+  const overrides = typeof selection === 'string' ? undefined : selection.values;
+  if (overrides && !content.lanes.some((entry) => entry.kind === 'entry'))
+    throw new ApiError('VALIDATION', 400, 'Les valeurs à l’insertion exigent un circuit éditable.');
   const id = typeof selection === 'string' ? selection : selection.id;
   const profile = typeof selection === 'string' ? undefined : selection.profile;
   const modulation = typeof selection === 'string' ? undefined : selection.modulation;
@@ -186,7 +189,8 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
   }
   const nativeEffect = nativeFaustEffect(id);
   if (nativeEffect) {
-    const values = nativeFaustValues(nativeEffect, profile);
+    const defaults = nativeFaustValues(nativeEffect, profile);
+    const values = defaults && { ...defaults, ...overrides };
     const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
     if (!values || inputs !== width || outputs !== width)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
@@ -208,6 +212,8 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
     target.steps.splice(target.steps.findIndex((s) => s.id === after) + 1, 0, step);
     return step;
   }
+  if (overrides !== undefined)
+    throw new ApiError('VALIDATION', 400, 'Les valeurs initiales directes visent un DSP Faust.');
   if (modulation !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation non admise : ' + id);
   if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
   if (id === HOST_EQUALIZER.id) {

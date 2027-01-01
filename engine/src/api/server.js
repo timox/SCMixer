@@ -12,6 +12,10 @@ import { registerSourceRoutes } from './routes/sources.js';
 import { registerOutputRoutes } from './routes/outputs.js';
 import { registerParameterRoutes } from './routes/parameters.js';
 import { registerPresetRoutes } from './routes/presets.js';
+import { CircuitSupervisor } from '../session/circuit-supervisor.js';
+import { circuitSchemas } from './openapi-circuits.js';
+import { registerSwagger } from './swagger.js';
+import { nativeFaustEffect } from '../contract/faust-dsp.js';
 import { registerProcessingVariantRoutes } from './routes/processing-variants.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
@@ -20,7 +24,11 @@ import { encodeVizFrame } from '../contract/viz.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 
 const OPENAPI = parseYaml(fs.readFileSync(fileURLToPath(new URL('../../openapi.yaml', import.meta.url)), 'utf8'));
-
+Object.assign(OPENAPI.components.schemas, circuitSchemas());
+const DOMAIN_SCHEMAS = parseYaml(
+  fs.readFileSync(fileURLToPath(new URL('../contract/circuit-domain.yaml', import.meta.url)), 'utf8'),
+);
+Object.assign(OPENAPI.components.schemas, DOMAIN_SCHEMAS);
 const notFound = (req) => new ApiError('NOT_FOUND', 404, `Route inconnue : ${req.method} ${req.path}.`);
 
 /**
@@ -52,8 +60,9 @@ export function createServer({ engine, presets, variants, github, scDir }) {
     next();
   });
   registerEngineRoutes(api, engine);
-  const circuitChanged = registerPresetRoutes(api, engine, presets, github);
-  registerLaneRoutes(api, engine, variants, presets, circuitChanged);
+  const circuits = new CircuitSupervisor(presets, (change) => engine.emit('lanes.changed', change));
+  const circuitChanged = registerPresetRoutes(api, engine, presets, github, circuits);
+  registerLaneRoutes(api, engine, variants, circuits, circuitChanged);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
@@ -63,8 +72,27 @@ export function createServer({ engine, presets, variants, github, scDir }) {
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
   registerAnalyzerRoutes(api, engine);
+  api.get('/components/:id', (req, res, next) => {
+    const effect = nativeFaustEffect(req.params.id);
+    if (!effect) return next(new ApiError('NOT_FOUND', 404, 'Définition Faust inconnue : ' + req.params.id));
+    res.json({
+      id: effect.id,
+      name: effect.name,
+      category: effect.category,
+      sourcePath: effect.sourcePath,
+      descriptor: effect.descriptor,
+      source: effect.source,
+    });
+  });
+  api.get('/circuit-model', (_req, res) =>
+    res.json({
+      root: '#/components/schemas/Circuit',
+      components: { schemas: { ...DOMAIN_SCHEMAS, CircuitSource: OPENAPI.components.schemas.CircuitSource } },
+    }),
+  );
   api.get('/openapi.json', (req, res) => res.json(OPENAPI));
   app.use('/api', api);
+  registerSwagger(app);
 
   app.use((req, res, next) => next(notFound(req)));
   // Express reconnaît un gestionnaire d'erreurs à ses quatre paramètres.

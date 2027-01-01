@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import catalog from './faust-dsp.json' with { type: 'json' };
+import { microSilenceEffect, microSilenceId } from './micro-silences.js';
 
 // Generated, reviewed SC-DSP snapshot. This is native Faust, not a variant formula.
 const userParameters = (effect) => effect.descriptor.parameters.filter((p) => p.role !== 'transport');
-export const nativeFaustEffect = (id) => catalog.effects.find((effect) => effect.id === id);
+export const nativeFaustEffect = (id) => catalog.effects.find((effect) => effect.id === id) ?? microSilenceEffect(id);
 export function nativeFaustValues(effect, profile) {
   if (profile !== undefined && !Object.hasOwn(effect.profiles, profile)) return null;
   return profile === undefined
@@ -52,6 +53,7 @@ const modulationPlan = z.array(z.discriminatedUnion('source', [lfoTarget, envelo
 // Current descriptors have a unique flat address for each parameter. The Faust modulation selector
 // is the leaf label (the full JSON address does not select the slider).
 function depthField(effect, target) {
+  if (effect.descriptor.timing === 'microSilences') return null;
   const match = target.address.match(/^\/([^/]+)\/([^/]+)$/);
   if (!match || match[2] !== target.id || !/^[A-Za-z][A-Za-z0-9_]*$/.test(target.id)) return null;
   const id = 'modDepth_' + target.id;
@@ -294,6 +296,14 @@ const directDetails = {
 };
 
 function nativeFaustNotes(effect) {
+  if (effect.descriptor.timing === 'microSilences')
+    return {
+      summary:
+        'Nombre de positions déterminé à la conception. Coupures franches sur les deux canaux, sans anticipation ni fondu. Le compteur commence à zéro ; les positions sont prises modulo le cycle, les fenêtres superposées forment leur union. Durée et positions arrondies à l’échantillon le plus proche. Pas de modulation automatique des instants.',
+      cycleMs: 'Période répétée en millisecondes ; au moins un échantillon.',
+      y: 'Durée commune des silences en millisecondes ; 0 ne coupe rien.',
+    };
+
   if (
     effect.provenance?.repository !== 'timox/SC-VST' ||
     effect.provenance.commit !== 'bc1a4dfa30bc1822dfb346172d1579d138941b46'
@@ -313,7 +323,7 @@ function nativeFaustNotes(effect) {
 }
 
 export const nativeFaustSheets = Object.fromEntries(
-  catalog.effects.map((effect) => {
+  [...catalog.effects, microSilenceEffect(microSilenceId(3))].map((effect) => {
     const notes = nativeFaustNotes(effect);
     return [
       effect.id,
@@ -336,16 +346,18 @@ export const nativeFaustSheets = Object.fromEntries(
             : [];
         }),
         summary:
-          (effect.descriptor.spectral
-            ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
-            : 'DSP Faust natif · ') +
-          (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
-          effect.sourcePath +
-          ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
-          (effect.descriptor.spectral
-            ? ' Enveloppe auxiliaire stéréo non qualifiée pour cet adaptateur spectral.'
-            : ' Nouveaux circuits VST3 : détection liée max(|G|, |D|) avant le suiveur (source Low End) ; modèles historiques : clé mono inchangée.') +
-          (notes.summary ? ' ' + notes.summary : ''),
+          effect.descriptor.timing === 'microSilences'
+            ? 'DSP Faust natif · ' + effect.sourcePath + ' · ' + notes.summary
+            : (effect.descriptor.spectral
+                ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+                : 'DSP Faust natif · ') +
+              (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
+              effect.sourcePath +
+              ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
+              (effect.descriptor.spectral
+                ? ' Enveloppe auxiliaire stéréo non qualifiée pour cet adaptateur spectral.'
+                : ' Nouveaux circuits VST3 : détection liée max(|G|, |D|) avant le suiveur (source Low End) ; modèles historiques : clé mono inchangée.') +
+              (notes.summary ? ' ' + notes.summary : ''),
         parameters: userParameters(effect).map((p) => ({
           name: p.id,
           min: p.min,
@@ -412,14 +424,24 @@ export const nativeFaustSheets = Object.fromEntries(
             })),
           ];
         }),
-        calls: [
-          { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
-          { name: 'os.osc', arguments: ['freq'], doc: null },
-          { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
-          ...(!effect.descriptor.spectral ? [{ name: 'abs', arguments: ['x'], doc: null }] : []),
-          { name: 'min', arguments: ['x', 'y'], doc: null },
-          { name: 'max', arguments: ['x', 'y'], doc: null },
-        ],
+        calls:
+          effect.descriptor.timing === 'microSilences'
+            ? [
+                { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
+                ...effect.descriptor.primitives.map((primitive) => ({
+                  name: primitive.symbol,
+                  arguments: primitive.inputs,
+                  doc: null,
+                })),
+              ]
+            : [
+                { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
+                { name: 'os.osc', arguments: ['freq'], doc: null },
+                { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
+                ...(!effect.descriptor.spectral ? [{ name: 'abs', arguments: ['x'], doc: null }] : []),
+                { name: 'min', arguments: ['x', 'y'], doc: null },
+                { name: 'max', arguments: ['x', 'y'], doc: null },
+              ],
         code: effect.source,
       },
     ];

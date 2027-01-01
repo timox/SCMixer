@@ -531,6 +531,46 @@ inline Operation getModelsById(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation getComponentsById(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+}
+
+inline Operation postModelsCircuits()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/circuits")};
+}
+
+inline Operation getModelsByIdCircuit(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit")};
+}
+
+inline Operation getCircuitModel()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/circuit-model")};
+}
+
+inline Operation postModelsByIdCircuitComponents(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components")};
+}
+
+inline Operation getModelsByIdCircuitComponentsByComponentId(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
+inline Operation patchModelsByIdCircuitComponentsByComponentId(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
+inline Operation deleteModelsByIdCircuitComponentsByComponentId(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("DELETE"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
 inline Operation postModelsByIdAudition(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/audition")};

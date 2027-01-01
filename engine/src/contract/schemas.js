@@ -485,15 +485,24 @@ export const HostEffectSelection = z.union([
       parallel: z.literal(true).optional(),
       modulation: NativeFaustModulations.optional(),
       gainMax: HostGainMax.optional(),
+      values: z.record(z.string(), z.number()).optional(),
     })
     .refine(
-      ({ profile, parallel, modulation, gainMax }) =>
-        profile !== undefined || parallel || modulation !== undefined || gainMax !== undefined,
-      'Préciser le profil, le mode parallèle, la modulation ou le gain maximal.',
+      ({ profile, parallel, modulation, gainMax, values }) =>
+        profile !== undefined ||
+        parallel !== undefined ||
+        modulation !== undefined ||
+        gainMax !== undefined ||
+        values !== undefined,
+      'Préciser le profil, le mode parallèle, la modulation, le gain maximal ou les valeurs.',
     ),
 ]);
 export const PresetCreate = z.union([
-  z.strictObject({ name: name(), template: z.literal('vst3Circuit'), draft: z.literal(true).optional() }),
+  z.strictObject({
+    name: name(),
+    template: z.literal('vst3Circuit'),
+    draft: z.literal(true).optional(),
+  }),
   z.strictObject({
     name: name(),
     template: z.literal('circuitCopy'),

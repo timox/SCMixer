@@ -12,7 +12,7 @@ import {
   nativeFaustValues,
 } from '../../contract/faust-dsp.js';
 import { insertHostEffect } from '../../session/host-model.js';
-import { VariantValues, setVariantValues } from '../../contract/variant-controls.js';
+import { VariantValues, NativeValuesPatch, setComponentValues } from '../../contract/variant-controls.js';
 import { BeatBpm, BeatCue, pairGain } from '../../contract/lanes.js';
 import { ApiError, parse } from '../../contract/errors.js';
 import { z } from 'zod';
@@ -292,18 +292,16 @@ function editSettings(current, lane, step, patch, models) {
   return { session };
 }
 
-export function registerLaneRoutes(api, engine, variants, presets, circuitChanged) {
+export function registerLaneRoutes(api, engine, variants, circuits, circuitChanged) {
   const modelId = (req) =>
     req.query.model === undefined ? undefined : parse(z.string().regex(/^preset-[1-9]\d*$/), req.query.model, 'Modèle');
-  const currentSession = (req) => (modelId(req) ? presets.circuit(modelId(req)).content : engine.session());
+  const currentSession = (req) => (modelId(req) ? circuits.read(modelId(req)).content : engine.session());
   const liveOnly = (req) => {
     if (modelId(req)) throw new ApiError('VALIDATION', 400, 'Commande réservée à la session audio active.');
   };
   const nyquist = (req) => (modelId(req) ? 48000 / 2 : engine.state().audioClock.sampleRate / 2);
   const mutate = (req, edit) =>
-    modelId(req)
-      ? presets.mutateCircuit(modelId(req), edit, (change) => engine.emit('lanes.changed', change), circuitChanged)
-      : engine.mutate(edit);
+    modelId(req) ? circuits.mutate(modelId(req), edit, circuitChanged).content : engine.mutate(edit);
   const undoKey = (req, id = req.params.id) => (modelId(req) ?? 'live') + '/' + id;
   const laneView = (lane, session) => presentLane(lane, session, engine, variants);
   const undos = new Map();
@@ -780,18 +778,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       const version = { revision: z.number().int().positive().optional() };
       const initial = findLane(currentSession(req), req.params.id);
       const selected = locateStep(initial, req.params.stepId).step;
-      const values =
-        selected.type === 'faust'
-          ? z
-              .record(
-                z
-                  .string()
-                  .min(1)
-                  .refine((name) => !Object.hasOwn(Object.prototype, name)),
-                z.number().refine((v) => Number.isFinite(Math.fround(v))),
-              )
-              .refine((v) => Object.keys(v).length > 0)
-          : VariantValues;
+      const values = selected.type === 'faust' ? NativeValuesPatch : VariantValues;
       const edit = parse(
         z.union([
           z.strictObject({ ...version, pointB: z.string().min(1) }),
@@ -887,8 +874,7 @@ export function registerLaneRoutes(api, engine, variants, presets, circuitChange
       if (edit.values)
         return change(req, res, revision ?? initial.revision, (lane) => {
           const { step } = locateStep(lane, selected.id);
-          if (step.type === 'faust') step.values = { ...step.values, ...edit.values };
-          else setVariantValues(step, edit.values);
+          setComponentValues(step, edit.values);
         });
       if (
         selected.custom ||

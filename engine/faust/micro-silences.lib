@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Assembled with the reusable functions from temporal.lib.
+// Composition: one clock, N window generators, their logical union,
+// then a common mute control applied to both stereo input channels.
+microSilences(N, cycleMs, yMs, maxMs) = par(ch, 2, silenceGate(muted,_))
+with {
+    period = max(1, timeSamples(cycleMs));
+    phase = cycleClock(period);
+    duration = timeSamples(yMs);
+    start(i) = timeSamples(hslider("t%i", 0, 0, maxMs, 0.001)) % period;
+    muted = par(i, N, timeWindow(phase,period,start(i),duration)) :> _ : >(0);
+};

@@ -22,7 +22,17 @@ import { assertLocal } from '../local-request.js';
 import { fourStereoSession, pairStripsSession } from '../../session/dj-four.js';
 import { route } from '../async-route.js';
 import { PresetCreate } from '../../contract/schemas.js';
+import { circuitRevision } from '../../session/circuit-supervisor.js';
+import {
+  CircuitRevision,
+  ComponentInsert,
+  ComponentEdit,
+  insertComponent,
+  editComponent,
+  ejectComponent,
+} from '../../session/circuit-commands.js';
 import { newCircuit } from '../../session/circuit-model.js';
+import { circuitObject as logicalCircuitObject } from '../../session/circuit-object.js';
 import { storedSession } from '../../session/session-lanes.js';
 import { assertModelsAvailable } from '../../contract/models.js';
 import { applyPreset } from '../../session/session-model.js';
@@ -34,14 +44,14 @@ import { statePayload } from './engine.js';
  * L'application remplace toute la session en une seule mutation ; le contenu est validé
  * (canaux à la lecture du fichier, modèles disponibles ici) avant tout code sclang.
  */
-export function registerPresetRoutes(api, engine, presets, github) {
+export function registerPresetRoutes(api, engine, presets, github, circuits) {
   // Pilotage par les événements : chaque création ou suppression s'annonce par presets.changed.
   let revision = 0;
   const changed = (id, removed) =>
     engine.emit('presets.changed', removed ? { id, revision: ++revision, removed } : { id, revision: ++revision });
   const revisionOf = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   // Nouveau contrat de maquette : les anciennes références positionnelles ne sont pas reprises.
-  const modelRevision = (preset) => revisionOf(['stable-maquette-v1', preset]);
+  const modelRevision = circuitRevision;
   function layoutFor(id, revision) {
     const saved = presets.mixerLayout(id);
     return saved?.revision === revision
@@ -56,6 +66,32 @@ export function registerPresetRoutes(api, engine, presets, github) {
         'Le modèle ou sa maquette a changé. Rouvrez la maquette depuis la liste des modèles.',
       );
   }
+  async function checkCircuitCapabilities(circuit) {
+    if (circuit.deliveryTarget !== 'standalone') return;
+    const { channels = [] } = await engine.physicalOutputs();
+    if (!channels.length)
+      throw new ApiError('VALIDATION', 400, 'Aucune capacité de sortie physique annoncée pour le périphérique choisi.');
+    const available = new Set(channels);
+    for (const port of circuit.lanes.filter((lane) => lane.kind === 'exit'))
+      for (let channel = port.firstChannel; channel < port.firstChannel + port.width; channel++)
+        if (!available.has(channel))
+          throw new ApiError('VALIDATION', 400, 'Canal de sortie physique indisponible : ' + channel + '.');
+  }
+
+  async function createEmptyCircuit(data) {
+    const deliveryTarget = data.template === 'vst3Circuit' ? 'vst3' : 'standalone';
+    const source =
+      deliveryTarget === 'standalone'
+        ? storedSession(engine.session()).sources.find((s) => s.id === data.sourceId)
+        : undefined;
+    if (deliveryTarget === 'standalone' && !source)
+      throw new ApiError('NOT_FOUND', 404, 'Source inconnue : ' + data.sourceId);
+    const circuit = newCircuit(deliveryTarget, source, data.outputPorts, { withTransit: data.draft === true });
+    const preset = await circuits.create(data.name, circuit, data.draft, checkCircuitCapabilities);
+    if (!data.draft) changed(preset.id);
+    return preset;
+  }
+
   api.get(
     '/presets',
     route((req, res) => res.json(presets.list())),
@@ -72,33 +108,8 @@ export function registerPresetRoutes(api, engine, presets, github) {
         return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
       }
       if (template === 'vst3Circuit' || template === 'standaloneCircuit') {
-        const deliveryTarget = template === 'vst3Circuit' ? 'vst3' : 'standalone';
-        const source =
-          deliveryTarget === 'standalone'
-            ? storedSession(engine.session()).sources.find((s) => s.id === sourceId)
-            : undefined;
-        if (deliveryTarget === 'standalone' && !source)
-          throw new ApiError('NOT_FOUND', 404, 'Source inconnue : ' + sourceId);
-        const circuit = newCircuit(deliveryTarget, source, data.outputPorts, {
-          withTransit: data.draft === true,
-        });
-        if (deliveryTarget === 'standalone') {
-          const { channels = [] } = await engine.physicalOutputs();
-          if (!channels.length)
-            throw new ApiError(
-              'VALIDATION',
-              400,
-              'Aucune capacité de sortie physique annoncée pour le périphérique choisi.',
-            );
-          const available = new Set(channels);
-          for (const port of circuit.lanes.filter((lane) => lane.kind === 'exit'))
-            for (let channel = port.firstChannel; channel < port.firstChannel + port.width; channel++)
-              if (!available.has(channel))
-                throw new ApiError('VALIDATION', 400, 'Canal de sortie physique indisponible : ' + channel + '.');
-        }
-        const { id, createdAt } = presets.createCircuit(name, circuit, data.draft);
-        if (!data.draft) changed(id);
-        return res.status(201).json({ id, name, createdAt, deliveryTarget, circuit: true });
+        const { id, createdAt, content } = await createEmptyCircuit(data);
+        return res.status(201).json({ id, name, createdAt, deliveryTarget: content.deliveryTarget, circuit: true });
       }
       if (template === 'vst3' || template === 'standaloneEffects') {
         const deliveryTarget = template === 'vst3' ? 'vst3' : 'standalone';
@@ -164,7 +175,7 @@ export function registerPresetRoutes(api, engine, presets, github) {
       if (command.action === 'start' && Boolean(command.host) !== (command.channels === 0))
         throw new ApiError('VALIDATION', 400, 'Choisissez un fichier ou une entrée audio.');
       const id = req.params.id;
-      await engine.audition(id, command, () => presets.circuit(id).content);
+      await engine.audition(id, command, () => circuits.read(id).content);
       res.status(204).end();
     }),
   );
@@ -258,9 +269,9 @@ export function registerPresetRoutes(api, engine, presets, github) {
     if (!preset.content.outputDestinations && !preset.content.deliveryTarget)
       throw new ApiError('NOT_FOUND', codes.NOT_FOUND, 'Ce preset est une session. Enregistrez-le comme modèle.');
     const revision = modelRevision(preset);
-    const review = portableReview(preset.content);
-    const bricks = review.portable && graphCatalog(review.portable);
     const circuit = preset.content.lanes.some((lane) => lane.kind === 'entry');
+    const review = circuit ? circuits.review(preset) : portableReview(preset.content);
+    const bricks = review.portable && graphCatalog(review.portable);
     const stored = layoutFor(preset.id, revision);
     checkPresentation(circuit, stored.layout);
     // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
@@ -295,6 +306,110 @@ export function registerPresetRoutes(api, engine, presets, github) {
   api.get(
     '/models/:id',
     route((req, res) => res.json({ ...modelFor(req.params.id).model, eventRevision: modelSequence })),
+  );
+
+  const circuitObject = (preset) => ({
+    id: preset.id,
+    name: preset.name,
+    revision: modelRevision(preset),
+    eventRevision: modelSequence,
+    ...logicalCircuitObject(preset.content),
+  });
+
+  // An arbitrary supplied circuit, not another hardcoded creation template.
+  api.post(
+    '/models/circuits',
+    route(async (req, res) => {
+      let preset;
+      if (req.body?.template !== undefined) {
+        const data = parse(PresetCreate, req.body, 'Circuit');
+        if (!['vst3Circuit', 'standaloneCircuit'].includes(data.template))
+          throw new ApiError('VALIDATION', 400, 'Choisir un modèle de circuit.');
+        preset = await createEmptyCircuit(data);
+      } else {
+        const { name, content, draft } = parse(
+          z.strictObject({ name: z.string().min(1).max(60), content: z.unknown(), draft: z.literal(true).optional() }),
+          req.body,
+          'Circuit',
+        );
+        preset = await circuits.create(name, content, draft, checkCircuitCapabilities);
+        if (!draft) changed(preset.id);
+      }
+      res.status(201).json(circuitObject(preset));
+    }),
+  );
+
+  api.get(
+    '/models/:id/circuit',
+    route((req, res) => res.json(circuitObject(circuits.read(req.params.id)))),
+  );
+
+  api.get(
+    '/models/:id/circuit/components/:componentId',
+    route((req, res) => {
+      const model = circuitObject(circuits.read(req.params.id));
+      const instance = model.processingGraph.components.find((c) => c.id === req.params.componentId);
+      if (!instance) throw new ApiError('NOT_FOUND', 404, 'Instance inconnue : ' + req.params.componentId);
+      const definition = model.componentDefinitions.find(
+        (d) => d.id === instance.definition.id && d.revision === instance.definition.revision,
+      );
+      res.json({ instance, definition });
+    }),
+  );
+
+  function changeCircuit(preset) {
+    publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
+    engine.updateAudition?.(preset);
+  }
+  api.post(
+    '/models/:id/circuit/components',
+    route((req, res) => {
+      const command = parse(ComponentInsert, req.body, 'Insertion de composant');
+      res
+        .status(201)
+        .json(
+          circuitObject(
+            circuits.mutate(
+              req.params.id,
+              (previous) => insertComponent(previous, command),
+              changeCircuit,
+              command.revision,
+            ),
+          ),
+        );
+    }),
+  );
+  api.patch(
+    '/models/:id/circuit/components/:componentId',
+    route((req, res) => {
+      const command = parse(ComponentEdit, req.body, 'Modification de composant');
+      res.json(
+        circuitObject(
+          circuits.mutate(
+            req.params.id,
+            (previous) => editComponent(previous, req.params.componentId, command),
+            changeCircuit,
+            command.revision,
+          ),
+        ),
+      );
+    }),
+  );
+  api.delete(
+    '/models/:id/circuit/components/:componentId',
+    route((req, res) => {
+      const revision = parse(CircuitRevision, req.query.revision, 'Révision du circuit');
+      res.json(
+        circuitObject(
+          circuits.mutate(
+            req.params.id,
+            (previous) => ejectComponent(previous, req.params.componentId),
+            changeCircuit,
+            revision,
+          ),
+        ),
+      );
+    }),
   );
 
   api.put(
@@ -421,8 +536,5 @@ export function registerPresetRoutes(api, engine, presets, github) {
       res.json({ ...statePayload(engine, session), ...(probes && { probes }) });
     }),
   );
-  return (preset) => {
-    publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
-    engine.updateAudition?.(preset);
-  };
+  return changeCircuit;
 }
