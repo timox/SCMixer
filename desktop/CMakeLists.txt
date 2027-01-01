@@ -236,6 +236,8 @@ qt_add_qml_module(scmixer
         qml/panels/LaneDestinations.qml
         qml/panels/CircuitObjectEditor.qml
         qml/panels/CircuitGraph.qml
+        qml/panels/FaustCompositionEditor.qml
+        qml/panels/FaustReferenceEditor.qml
         qml/panels/CircuitObjects.js
         qml/panels/LaneView.qml
         qml/panels/StageSpectrumProbe.qml

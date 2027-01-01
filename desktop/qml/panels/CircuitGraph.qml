@@ -21,23 +21,30 @@ Item {
     signal picked(string id)
     signal insertionRequested(var endpoint)
     readonly property int margin: Theme.space6 + Theme.laneMapLinkStub
-    readonly property var objects: Objects.objects(circuit)
-    readonly property string objectKey: JSON.stringify(objects.map(o => o.id))
+    readonly property var geometry: {
+        const document = circuit
+        const objects = Objects.objects(document)
+        const rows = Objects.layoutRows(document)
+        const sizes = objects.map(o => ({
+            w:Theme.laneCardWidth,
+            h:Math.max(Theme.laneMapPortalHeight + Theme.space3,
+                (Math.max(Objects.graphPorts(document,o,true).length,Objects.graphPorts(document,o,false).length)+1) * Theme.laneMapHandleSpacing)
+        }))
+        const coordinates = LaneMap.sessionLayout(rows,sizes,Theme.laneMapSideGap,placements,Theme.laneMapTrackSpacing)
+        const shiftY = Math.max(0,-Math.min(0,...Object.values(coordinates).map(p=>p.y)))
+        const frames = objects.map((o,i) => ({
+            id:o.id,object:o,x:coordinates[o.id].x+margin,y:coordinates[o.id].y+margin+shiftY,w:sizes[i].w,h:sizes[i].h
+        }))
+        const edges = LaneMap.sessionLinks(Objects.graphEdges(document,frames),frames,{
+            linkStub:Theme.laneMapLinkStub,linkRadius:Theme.laneMapLinkRadius,trackSpacing:Theme.laneMapTrackSpacing
+        })
+        return {objects,frames,edges,shiftY}
+    }
+    readonly property string objectKey: JSON.stringify(geometry.objects.map(o => o.id))
     readonly property var objectIds: JSON.parse(objectKey)
-    readonly property var layoutRows: Objects.layoutRows(circuit)
-    readonly property var sizes: objects.map(o => ({
-        w:Theme.laneCardWidth,
-        h:Math.max(Theme.laneMapPortalHeight + Theme.space3,
-            (Math.max(Objects.graphPorts(circuit,o,true).length,Objects.graphPorts(circuit,o,false).length)+1) * Theme.laneMapHandleSpacing)
-    }))
-    readonly property var coordinates: LaneMap.sessionLayout(layoutRows,sizes,Theme.laneMapSideGap,placements,Theme.laneMapTrackSpacing)
-    readonly property real shiftY: Math.max(0, -Math.min(0,...Object.values(coordinates).map(p=>p.y)))
-    readonly property var frames: objects.map((o,i) => ({
-        id:o.id,object:o,x:coordinates[o.id].x+margin,y:coordinates[o.id].y+margin+shiftY,w:sizes[i].w,h:sizes[i].h
-    }))
-    readonly property var edges: LaneMap.sessionLinks(Objects.graphEdges(circuit,frames),frames,{
-        linkStub:Theme.laneMapLinkStub,linkRadius:Theme.laneMapLinkRadius,trackSpacing:Theme.laneMapTrackSpacing
-    })
+    readonly property var frames: geometry.frames
+    readonly property var edges: geometry.edges
+    readonly property real shiftY: geometry.shiftY
     readonly property bool complete: edges.length === (circuit?.processingGraph.connections.length ?? 0)
     readonly property real worldWidth: Math.max(0,...frames.map(f=>f.x+f.w))+margin
     readonly property real worldHeight: Math.max(0,...frames.map(f=>f.y+f.h))+margin
@@ -217,7 +224,7 @@ Item {
                                 }
                                 HoverHandler { id: hovering }
                                 Styled.ToolTip.visible: hovering.hovered
-                                Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + modelData.channels + " ch"
+                                Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + (modelData.valueType || (modelData.channels + " ch"))
                             }
                         }
                         Repeater {
@@ -247,7 +254,7 @@ Item {
                                 HoverHandler { id: portHover }
                                 TapHandler { onTapped: graph.selectPort(port.reference) }
                                 Styled.ToolTip.visible: portHover.hovered
-                                Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + modelData.channels + " ch"
+                                Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + (modelData.valueType || (modelData.channels + " ch"))
                             }
                         }
                     }

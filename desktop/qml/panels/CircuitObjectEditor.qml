@@ -22,6 +22,13 @@ Item {
     property int eventSeen: -1
     property string selectedId: ""
     property var detail: null
+    property string publication: ""
+    FaustCompositionEditor {
+        id: composer
+        resources: editor.resources
+        connected: editor.client?.connected
+        onPublished: definition => editor.publication = definition.name + " · " + definition.id
+    }
     readonly property bool ready: !!circuit && !pending && !stale && client?.connected
     readonly property var selected: Objects.objects(circuit).find(o => o.id === selectedId)
     readonly property var instance: circuit?.processingGraph.components.find(o => o.id === selectedId)
@@ -118,6 +125,11 @@ Item {
                 color: Theme.textSecondary
             }
             ActionButton {
+                text: qsTr("Composer…")
+                enabled: editor.ready
+                onClicked: composer.begin(null)
+            }
+            ActionButton {
                 text: qsTr("Relire")
                 enabled: !editor.pending && editor.client?.connected
                 onClicked: editor.read()
@@ -129,6 +141,13 @@ Item {
             text: editor.error
             color: Theme.warn
             wrapMode: Text.Wrap
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !!editor.publication
+            text: qsTr("Définition publiée : ") + editor.publication
+            color: Theme.textSecondary
+            elide: Text.ElideRight
         }
         SplitView {
             Layout.fillWidth: true
@@ -290,6 +309,13 @@ Item {
                             enabled: editor.ready && !!editor.instance
                             onClicked: editor.command("remove", {})
                         }
+                    }
+                    ActionButton {
+                        Layout.fillWidth: true
+                        visible: !!editor.definition?.composition
+                        text: qsTr("Ouvrir la composition…")
+                        enabled: editor.ready
+                        onClicked: composer.begin(editor.definition.composition)
                     }
                     ActionButton {
                         Layout.fillWidth: true

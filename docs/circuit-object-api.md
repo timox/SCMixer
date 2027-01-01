@@ -299,10 +299,24 @@ Contrats PATCH ajoutés, exclusifs et révisionnés :
 
 Le Studio existant est accessible directement depuis le circuit enregistré.
 Les commandes qui ne sont pas encore modélisées restent dans la carte
-des couloirs, une seule vue active. La composition Faust est inspectable
-mais sa création graphique, l'exposition VST indépendante du gel des
-valeurs, le routage libre entre couloirs et la fabrication intégrale
-depuis l'atelier ne sont pas implémentés par ce lot.
+des couloirs, une seule vue active.
+
+L'éditeur de composition utilise GET /api/components/primitives puis
+POST /api/components/compositions, sans URL ni validateur DSP distinct.
+Le brouillon est exactement le corps de FaustComposition ; il peut être
+vide ou copié depuis une définition publiée. L'utilisateur ajoute des
+primitives et choisit, pour chaque port nommé, une référence vers une
+entrée audio, un paramètre, un autre nœud ou une constante typée explicite.
+Les références de sortie, les domaines des paramètres et les options
+de compilation sont éditables. La carte dérive les liens du brouillon ;
+les constantes sont affichées dans l'inspecteur. Aucun nœud supplémentaire
+n'est introduit dans Faust. La publication renvoie une définition
+immuable ; les instances existantes ne sont pas remplacées. Le catalogue
+est actualisé par l'événement parametersChanged déjà existant.
+
+L'exposition VST indépendante du gel des valeurs, le routage libre entre
+couloirs et la fabrication intégrale depuis l'atelier ne sont pas
+implémentés par ce lot.
 
 Préalables graphiques : branche `codex/circuit-object-editor`, thème
 SCMixer généré existant, contrôles ActionButton/ValueField/ComboBox

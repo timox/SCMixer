@@ -30,6 +30,14 @@ Item {
         property int reads: 0
         property var request: null
         property var reply: null
+        property var compositionRequest: null
+        function readFaustPrimitives(owner,done) {
+            done([{symbol:"multiply",kind:"calculation",inputs:{a:"numeric",b:"numeric"},output:"numeric",implementation:{library:"Faust",symbol:"*"}}],"")
+        }
+        function publishFaustComposition(body,owner,done) {
+            compositionRequest=body
+            done({id:"composition-id",name:body.name},"")
+        }
         function readCircuit(id, owner, done) { ++reads; done(testRoot.document("revision-a", 1), "") }
         function editCircuitComponent(id, component, body, owner, done) {
             request = {id,component,body}
@@ -55,6 +63,22 @@ Item {
     TestCase {
         name: "CircuitObjectEditor"
         when: windowShown
+        function test_compositionPublishedAsContract() {
+            const composer=findChild(editor,"faust-composition-editor")
+            verify(composer !== null)
+            const draft={name:"Gain",description:"Gain explicite",inputs:1,
+                parameters:[{id:"gain",unit:"",min:0,max:2,default:1,step:0.01}],
+                nodes:[{id:"scale",primitive:"multiply",inputs:{a:{input:0},b:{parameter:"gain"}}}],
+                outputs:[{node:"scale"}]}
+            composer.begin(draft)
+            tryVerify(()=>composer.opened)
+            compare(composer.projected.processingGraph.connections.length,3)
+            const publish=findChild(composer,"publish-faust-composition")
+            verify(publish !== null)
+            mouseClick(publish,publish.width/2,publish.height/2)
+            compare(apiResources.compositionRequest,draft)
+            verify(editor.publication.includes("composition-id"))
+        }
         function test_commandsUseRevisionAndNoReadback() {
             compare(apiResources.reads,1)
             verify(editor.ready)

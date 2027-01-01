@@ -272,6 +272,16 @@ static ApiClient::Callback laneReply(QObject *owner, QJSValue done)
     };
 }
 
+void ProcessingResources::readFaustPrimitives(QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::listFaustPrimitives(), owner, laneReply(owner, std::move(done)));
+}
+
+void ProcessingResources::publishFaustComposition(const QVariantMap &body, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::publishFaustComposition(), owner, laneReply(owner, std::move(done)), body);
+}
+
 void ProcessingResources::readCircuit(const QString &id, QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::readCircuit(id), owner, laneReply(owner, std::move(done)));

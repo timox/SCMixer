@@ -52,6 +52,29 @@ private slots:
         QCOMPARE(transport.requests.last().url.query(), "revision=rev");
     }
 
+    void compositionCommandsUsePublicEndpoints()
+    {
+        FakeTransport transport;
+        FakeChannel channel;
+        ApiClient api(QUrl("http://127.0.0.1"), &transport, &channel);
+        QQmlEngine js;
+        QObject owner;
+        QQmlEngine::setContextForObject(&owner, js.rootContext());
+        SourceListModel sources;
+        ProcessingResources resources(&api, &sources);
+        const auto done = js.evaluate("(data, message) => { result = data; error = message }");
+        resources.readFaustPrimitives(&owner, done);
+        QCOMPARE(transport.requests.last().method, "GET");
+        QCOMPARE(transport.requests.last().url.path(), "/api/components/primitives");
+        transport.reply(transport.requests.size() - 1, 200, R"([{"symbol":"multiply"}])");
+        QCOMPARE(js.evaluate("JSON.parse(JSON.stringify(result))[0].symbol").toString(), "multiply");
+        const QVariantMap body{{"name", "Gain"}, {"inputs", 1}};
+        resources.publishFaustComposition(body, &owner, done);
+        QCOMPARE(transport.requests.last().method, "POST");
+        QCOMPARE(transport.requests.last().url.path(), "/api/components/compositions");
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), body);
+    }
+
     void measuredChainAndPreviewUseSelectedTarget()
     {
         FakeTransport transport;

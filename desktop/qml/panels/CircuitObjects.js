@@ -147,3 +147,42 @@ function publicBindings(target, links) {
     return links.map(l=>({source:{instanceId:l.sourceStep,parameterId:l.sourceControl},
         destination:{instanceId:target,parameterId:l.targetControl},depth:l.depth}))
 }
+
+// A render-only projection of the FaustComposition request. Parameter and
+// primitive identifiers remain the exact keys in the API document.
+function compositionGraph(draft, primitives) {
+    if (!draft) return null
+    const input = {id:"audio:input",ports:Array.from({length:draft.inputs || 0},(_,i)=>({id:String(i),direction:"input",channels:1}))}
+    const output = [{id:"audio:output",ports:Array.from({length:draft.inputs || 0},(_,i)=>({id:String(i),direction:"output",channels:1}))}]
+    const routing = draft.parameters.map(p=>({id:"parameter:"+p.id,name:p.id,ports:[{id:"value",direction:"output",valueType:p.unit || "control"}]}))
+    const components = draft.nodes.map(n=>{
+        const signature = primitives.find(p=>p.symbol===n.primitive)
+        return {id:"node:"+n.id,name:n.id+" · "+n.primitive,ports:[
+            ...Object.entries(signature?.inputs || {}).map(([id,valueType])=>({id,direction:"input",valueType})),
+            {id:"value",direction:"output",valueType:signature?.output || ""}
+        ]}
+    })
+    const connections = []
+    function connect(ref, objectId, portId) {
+        if (!ref) return
+        let source
+        if ("input" in ref) source = {objectId:input.id,portId:String(ref.input)}
+        else if ("parameter" in ref) source = {objectId:"parameter:"+ref.parameter,portId:"value"}
+        else if ("node" in ref) source = {objectId:"node:"+ref.node,portId:"value"}
+        else return // literal shown explicitly in the port inspector, not a processing node
+        connections.push({source,destination:{objectId,portId},operation:"series"})
+    }
+    for (const n of draft.nodes)
+        for (const [port,ref] of Object.entries(n.inputs)) connect(ref,"node:"+n.id,port)
+    draft.outputs.forEach((ref,i)=>connect(ref,output[0].id,String(i)))
+    return {name:draft.name,input,output,componentDefinitions:[],processingGraph:{routing,components,connections,parameterBindings:[]}}
+}
+function referenceChoices(draft, exclude) {
+    if (!draft) return []
+    const choices = []
+    for (let i=0;i<draft.inputs;i++) choices.push({label:qsTr("Entrée %1").arg(i+1),ref:{input:i}})
+    for (const p of draft.parameters) choices.push({label:qsTr("Paramètre · %1").arg(p.id),ref:{parameter:p.id}})
+    for (const n of draft.nodes)
+        if (n.id !== exclude) choices.push({label:qsTr("Nœud · %1").arg(n.id),ref:{node:n.id}})
+    return choices
+}

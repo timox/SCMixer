@@ -62,6 +62,8 @@ public:
     QObject *probeLog() { return &m_probeLog; }
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE QVariantMap processTimes() const;
+    Q_INVOKABLE void readFaustPrimitives(QObject *owner, QJSValue done);
+    Q_INVOKABLE void publishFaustComposition(const QVariantMap &body, QObject *owner, QJSValue done);
     Q_INVOKABLE void readCircuit(const QString &id, QObject *owner, QJSValue done);
     Q_INVOKABLE void insertCircuitComponent(const QString &id, const QVariantMap &body, QObject *owner, QJSValue done);
     Q_INVOKABLE void editCircuitComponent(const QString &id, const QString &component, const QVariantMap &body,
