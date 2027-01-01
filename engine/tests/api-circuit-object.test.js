@@ -203,6 +203,10 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     assert.deepEqual(mix.wetDry.dry, { objectId: splitter.id, portId: ports[i].portId });
     assert.deepEqual(mix.wetDry.wet, { objectId: effects[i].id, portId: 'out' });
     assert.equal(mix.parameterValues.wetPct, 100);
+    const mixDefinition = componentDefinitions.find(
+      (d) => d.id === mix.definition.id && d.revision === mix.definition.revision,
+    );
+    assert.ok(mixDefinition.parameters.some((p) => p.id === 'wetPct' && p.type === 'number'));
   }
   const first = effects[0];
   const detail = await invoke('readCircuitComponent', { id, componentId: first.id });

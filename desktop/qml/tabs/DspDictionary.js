@@ -78,3 +78,28 @@ function rows(parameters, query, personal = []) {
 function effectDescriptor(effect) {
     return {label: effect.label, fields: [], implementation: effect, effect: effect, variants: !!effect.variantId && effect.engine !== "faust"}
 }
+
+function stepDescriptor(parameters, laneKind, step) {
+        if (step?.type === "faust") {
+            const effect = parameters?.source?.lp?.scDsp?.[step.effect];
+            if (!effect) return;
+            return Object.assign(effectDescriptor(effect), {
+                fields: (effect.parameters || []).map(p => Object.assign({}, p, {
+                    key: p.name, label: p.name, type: "number", description: p.help || ""
+                }))
+            });
+        }
+        if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
+        if (step?.stage === "laneFile") return parameters?.internalSynthDefs?.["mx_laneFile_{width}"];
+        if (step?.stage === "laneRecord") return parameters?.internalSynthDefs?.["mx_laneRecord_{width}"];
+        if (step?.stage === "laneClip")
+            return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
+        const base = parameters?.[step?.custom ? step.scope || "source" : laneKind]?.[step?.stage];
+        const effect = base?.scDsp?.[step?.variant?.def];
+        if (effect) return effectDescriptor(effect);
+        if (step?.variant?.originEffectId) {
+            const origin = Object.values(base?.scDsp || {}).find(e => e.variantId === step.variant.originEffectId);
+            return personalDescriptor(step.variant, origin);
+        }
+        return base;
+    }

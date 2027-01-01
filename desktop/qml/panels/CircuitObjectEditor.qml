@@ -5,6 +5,8 @@ import QtQuick.Layouts
 import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
+import "../dsp"
+import "../tabs/DspDictionary.js" as Dictionary
 import "CircuitObjects.js" as Objects
 import "LanePresentation.js" as Presentation
 
@@ -37,41 +39,75 @@ Item {
     readonly property var selected: Objects.objects(circuit).find(o => o.id === selectedId)
     readonly property var instance: circuit?.processingGraph.components.find(o => o.id === selectedId)
     readonly property var definition: Objects.definition(circuit, instance)
+    readonly property var docStep: definition?.implementation.documentation
+    readonly property var sheetDescriptor: instance?.wetDry
+        ? parameters?.internalSynthDefs?.["mx_laneSum_{width}"]
+        : docStep ? Dictionary.stepDescriptor(parameters, docStep.scope, Object.assign({},docStep,{settings:instance.parameterValues})) : null
     readonly property var insertionPorts: Objects.anchors(circuit)
     readonly property var effects: Objects.effects(parameters)
     readonly property var linkLanes: Objects.linkLanes(circuit)
     readonly property var hierarchy: Objects.rows(circuit)
 
-    function accept(data, message) {
+    function applyDocument(data) {
+        circuit = data
+        anchor.currentIndex = -1
+        dry.currentIndex = -1
+        routeTarget.currentIndex = -1
+        detail = null
+        stale = false
+        error = ""
+    }
+    function acceptRead(data, message) {
         pending = false
         if (message || !data || data.id !== modelId) {
             error = message || qsTr("Réponse de circuit absente ou incohérente.")
             stale = true
             return
         }
-        circuit = data
-        anchor.currentIndex = -1
-        dry.currentIndex = -1
-        routeTarget.currentIndex = -1
-        detail = null
-        stale = Number(data.eventRevision) < eventSeen
-        error = stale ? qsTr("Le circuit a changé pendant l’opération. Relire explicitement.") : ""
+        if (Number(data.eventRevision) >= eventSeen) {
+            eventSeen = Number(data.eventRevision)
+            applyDocument(data)
+        }
+    }
+    function commandReply(data, message) {
+        pending = false
+        if (message || !data || data.id !== modelId) {
+            error = message || qsTr("Réponse de circuit absente ou incohérente.")
+            return
+        }
+        // Only the event changes the document. An unchanged revision is a no-op.
+        if (Number(data.eventRevision) > eventSeen && data.revision !== circuit?.revision) {
+            pending = true
+            awaitingEvent = Number(data.eventRevision)
+            eventDeadline.start()
+        }
+    }
+    property int awaitingEvent: -1
+    Timer {
+        id: eventDeadline
+        interval: 5000
+        onTriggered: {
+            editor.pending = false
+            editor.awaitingEvent = -1
+            editor.stale = true
+            editor.error = qsTr("Événement du circuit absent après la commande. Relire explicitement.")
+        }
     }
     function read() {
         if (pending || !client?.connected) return
         pending = true
         error = ""
-        resources.readCircuit(modelId, editor, accept)
+        resources.readCircuit(modelId, editor, acceptRead)
     }
     function command(kind, body) {
         if (!ready) return
         pending = true
         error = ""
         const request = Object.assign({}, body, {revision:circuit.revision})
-        if (kind === "insert") resources.insertCircuitComponent(modelId, request, editor, accept)
-        else if (kind === "edit") resources.editCircuitComponent(modelId, instance.id, request, editor, accept)
-        else if (kind === "routing") resources.editCircuitRouting(modelId,request,editor,accept)
-        else if (kind === "remove") resources.removeCircuitComponent(modelId, instance.id, circuit.revision, editor, accept)
+        if (kind === "insert") resources.insertCircuitComponent(modelId, request, editor, commandReply)
+        else if (kind === "edit") resources.editCircuitComponent(modelId, instance.id, request, editor, commandReply)
+        else if (kind === "routing") resources.editCircuitRouting(modelId,request,editor,commandReply)
+        else if (kind === "remove") resources.removeCircuitComponent(modelId, instance.id, circuit.revision, editor, commandReply)
     }
     function pick(objectId, value) {
         selectedId = objectId || ""
@@ -121,19 +157,27 @@ Item {
         target: editor.client
         function onEventReceived(type, data) {
             if (type !== "models.changed" || data?.id !== editor.modelId) return
-            editor.eventSeen = Math.max(editor.eventSeen, Number(data.revision))
-            if (!editor.pending && editor.eventSeen > (editor.circuit?.eventRevision ?? -1)) {
-                if (data.removed) {
-                    editor.stale = true
-                    editor.error = qsTr("Circuit supprimé.")
-                } else {
-                    editor.stale = true
-                    editor.error = qsTr("Circuit modifié par un autre client. Relire explicitement.")
-                }
+            const revision = Number(data.revision)
+            if (revision <= editor.eventSeen) return
+            editor.eventSeen = revision
+            if (data.removed) {
+                editor.stale = true
+                editor.error = qsTr("Circuit supprimé.")
+            } else if (data.circuit) {
+                editor.applyDocument(data.circuit)
+            }
+            if (editor.awaitingEvent >= 0 && revision >= editor.awaitingEvent) {
+                eventDeadline.stop()
+                editor.awaitingEvent = -1
+                editor.pending = false
             }
         }
         function onConnectedChanged() {
             if (!editor.client.connected) {
+                eventDeadline.stop()
+                editor.awaitingEvent = -1
+                editor.pending = false
+                editor.eventSeen = -1
                 editor.stale = true
                 editor.error = qsTr("Connexion perdue. Relire le circuit après reconnexion.")
             }
@@ -516,6 +560,19 @@ Item {
                                     wrapMode: Text.Wrap
                                 }
                             }
+                            DspSheetButton {
+                                id: inspectorSheet
+                                visible: available
+                                descriptors: editor.sheetDescriptor || ({})
+                                dspLibrary: editor.dspLibrary
+                                stage: editor.instance?.wetDry ? "mx_laneSum_{width}" : editor.docStep?.stage || ""
+                                dspTarget: ({scope: editor.instance?.wetDry ? "synthdef" : editor.docStep?.scope || "", targetId:""})
+                                appliedVariant: editor.docStep?.variant || null
+                                value: editor.instance?.parameterValues || ({})
+                                context: ({width: editor.instance?.ports.find(p=>p.role==="main")?.channels,
+                                    targetLabel:editor.definition?.name || ""})
+                                onClicked: openDetached()
+                            }
                             Repeater {
                                 model: editor.definition?.parameters.filter(p =>
                                     p.role !== "transport" && typeof editor.instance?.parameterValues[p.id] === "number" &&
@@ -525,8 +582,8 @@ Item {
                                     Layout.fillWidth: true
                                     Label {
                                         Layout.fillWidth: true
-                                        text: modelData.id
-                                        color: Theme.textPrimary
+                                        text: modelData.label || modelData.id
+                                        color: inspectorSheet.highlightedKeys.includes(modelData.id) ? Theme.accent : Theme.textPrimary
                                     }
                                     ValueField {
                                         id: value
@@ -535,6 +592,7 @@ Item {
                                         text: String(editor.instance?.parameterValues[modelData.id] ?? "")
                                         enabled: editor.ready
                                         onAccepted: editor.editValue(modelData.id, text)
+                                        HoverHandler { onHoveredChanged: inspectorSheet.highlightControl(modelData.id, hovered) }
                                     }
                                     ActionButton {
                                         text: qsTr("Appliquer")

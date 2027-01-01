@@ -90,6 +90,7 @@ jobs:
           python vst3/generator/generate.py "$env:MODEL_NAME" --scmixer . --tools win-bench/tools.json --fc fc --out generated
           cmake -S vst3/generator -B build -A x64 "-DSDK=$pwd/sdk" "-DGENERATED=$pwd/generated"
           cmake --build build --config Release --parallel 2
+          python vst3/generator/native_record.py --generated generated --build build
           windeployqt --release --no-translations --no-compiler-runtime build/Release/Studio/StudioWindow.exe
           ctest --test-dir build -C Release --no-tests=error --verbose --output-log "$pwd/validator.txt"
           $bundle = "build/VST3/Release/$env:MODEL_NAME.vst3"
@@ -100,6 +101,7 @@ jobs:
           if (!(Select-String -Quiet -Path validator.txt -Pattern 'Result: [1-9][0-9]* tests passed, 0 tests failed')) { throw 'Missing successful Validator report' }
           New-Item -ItemType Directory artifact
           Copy-Item validator.txt artifact
+          Copy-Item generated/compile-options.json artifact
           Copy-Item $bundle artifact -Recurse
           Copy-Item "vst3/vst/$env:MODEL_NAME/model.json" artifact
           Copy-Item vst3/generator artifact -Recurse
@@ -113,7 +115,8 @@ jobs:
           @{ editorSha256=(Get-FileHash $editor).Hash; binarySha256=(Get-FileHash $binary).Hash;
              modelSha256=(Get-FileHash artifact/model.json).Hash; mixer=$env:GITHUB_SHA;
              sdk=(git -C sdk rev-parse HEAD); sdkVersion='3.8.1'; faustCollision=(git -C fc rev-parse HEAD);
-             validator='passed'; faust='2.95.5' } | ConvertTo-Json | Set-Content artifact/provenance.json
+             validator='passed'; compileOptionsSha256=(Get-FileHash artifact/compile-options.json).Hash;
+             faust=(Get-Content artifact/compile-options.json -Raw | ConvertFrom-Json).toolchain.faustVersion } | ConvertTo-Json | Set-Content artifact/provenance.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ env.MODEL_NAME }}-VST3-Windows-x64

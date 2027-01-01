@@ -30,7 +30,7 @@ def version(*command):
 
 def new_record(model_path, target, faust, cxx, translator):
     return dict(format="scmixer.compile-options.v1", modelSha256=sha256(model_path), target=target,
-                toolchain=dict(faustVersion=version(faust, "--version"), cxxVersion=version(cxx, "--version"),
+                toolchain=dict(faustVersion=version(faust, "--version"), **({"cxxVersion": version(cxx, "--version")} if cxx is not None else {}),
                                faustCollisionCommit=version("git", "-C", translator, "rev-parse", "HEAD")),
                 qualification=None, faust=[], generated={}, native=[])
 

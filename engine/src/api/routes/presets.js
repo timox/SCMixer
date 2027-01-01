@@ -209,7 +209,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       if (action !== 'save') engine.releaseAudition?.({ id: req.params.id });
       if (modified) {
         changed(saved.id);
-        publishModel(saved.id, layoutFor(saved.id, modelRevision(saved)));
+        publishCircuit(saved);
       }
       res.json({ id: req.params.id, savedId: saved?.id });
     }),
@@ -250,11 +250,15 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     };
   }
   let modelSequence = 0;
-  const publishModel = (id, saved) =>
+  const publishModel = (id, saved, circuit) => {
+    const revision = ++modelSequence;
+    if (circuit) circuit.eventRevision = revision;
     engine.emit('models.changed', {
       ...(saved ? modelMetadata(id, saved) : { id, removed: true }),
-      revision: ++modelSequence,
+      revision,
+      ...(circuit && { circuit }),
     });
+  };
 
   api.get(
     '/models',
@@ -383,24 +387,41 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     }),
   );
 
+  function publishCircuit(preset) {
+    const circuit = circuitObject(preset);
+    publishModel(preset.id, layoutFor(preset.id, circuit.revision), circuit);
+    return circuit;
+  }
   function changeCircuit(preset) {
-    publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
+    const circuit = publishCircuit(preset);
     engine.updateAudition?.(preset);
+    return circuit;
+  }
+  // The committed document is materialized once for the command and its event.
+  function mutateCircuit(id, edit, notify, revision) {
+    let document;
+    const preset = circuits.mutate(
+      id,
+      edit,
+      (updated) => {
+        document = notify(updated);
+      },
+      revision,
+    );
+    return document ?? circuitObject(preset);
   }
   api.put(
     '/models/:id/circuit/public-interface',
     route((req, res) => {
       const command = parse(PublicInterfaceEdit, req.body, 'Interface publique');
       res.json(
-        circuitObject(
-          circuits.mutate(
-            req.params.id,
-            (previous) => ({ session: { ...previous, publicParameters: command.parameters } }),
-            // Exposure does not change the audio program. Do not rebuild its
-            // audition or send lane edits; only publish the new model revision.
-            (preset) => publishModel(preset.id, layoutFor(preset.id, modelRevision(preset))),
-            command.revision,
-          ),
+        mutateCircuit(
+          req.params.id,
+          (previous) => ({ session: { ...previous, publicParameters: command.parameters } }),
+          // Exposure does not change the audio program. Do not rebuild its
+          // audition or send lane edits; only publish the new model revision.
+          publishCircuit,
+          command.revision,
         ),
       );
     }),
@@ -410,9 +431,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     route((req, res) => {
       const command = parse(RoutingEdit, req.body, 'Routage du circuit');
       res.json(
-        circuitObject(
-          circuits.mutate(req.params.id, (previous) => editRouting(previous, command), changeCircuit, command.revision),
-        ),
+        mutateCircuit(req.params.id, (previous) => editRouting(previous, command), changeCircuit, command.revision),
       );
     }),
   );
@@ -423,13 +442,11 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       res
         .status(201)
         .json(
-          circuitObject(
-            circuits.mutate(
-              req.params.id,
-              (previous) => insertComponent(previous, command, (id) => variants.composition(id)),
-              changeCircuit,
-              command.revision,
-            ),
+          mutateCircuit(
+            req.params.id,
+            (previous) => insertComponent(previous, command, (id) => variants.composition(id)),
+            changeCircuit,
+            command.revision,
           ),
         );
     }),
@@ -439,13 +456,11 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     route((req, res) => {
       const command = parse(ComponentEdit, req.body, 'Modification de composant');
       res.json(
-        circuitObject(
-          circuits.mutate(
-            req.params.id,
-            (previous) => editComponent(previous, req.params.componentId, command),
-            changeCircuit,
-            command.revision,
-          ),
+        mutateCircuit(
+          req.params.id,
+          (previous) => editComponent(previous, req.params.componentId, command),
+          changeCircuit,
+          command.revision,
         ),
       );
     }),
@@ -455,13 +470,11 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     route((req, res) => {
       const revision = parse(CircuitRevision, req.query.revision, 'Révision du circuit');
       res.json(
-        circuitObject(
-          circuits.mutate(
-            req.params.id,
-            (previous) => ejectComponent(previous, req.params.componentId),
-            changeCircuit,
-            revision,
-          ),
+        mutateCircuit(
+          req.params.id,
+          (previous) => ejectComponent(previous, req.params.componentId),
+          changeCircuit,
+          revision,
         ),
       );
     }),
@@ -477,7 +490,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     validatePortableLayout(compiled(model), model.bricks, draft, model.parameterSlots);
     const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
     presets.saveMixerLayout(preset.id, updated);
-    publishModel(preset.id, updated);
+    publishModel(preset.id, updated, model.circuit ? circuitObject(preset) : undefined);
     return maquette;
   }
 

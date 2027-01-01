@@ -504,6 +504,18 @@ ProcessingImplementation:
       items: { type: string }
     circuit:
       $ref: "#/components/schemas/DefinitionReference"
+    documentation:
+      type: object
+      description: Référence à la fiche du catalogue DSP existant, sans les valeurs de l'instance.
+      required: [type, scope, stage]
+      properties:
+        type: { const: processing }
+        custom: { type: boolean }
+        scope: { type: string }
+        stage: { type: string }
+        variant:
+          type: object
+          description: Identité et définition documentaire de la variante, sans valeurs ni réglages d'instance.
 TransformationContract:
   type: object
   description: Décrit la déformation voulue. Aucune obligation de préserver le signal original. Les

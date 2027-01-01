@@ -2886,7 +2886,7 @@ x-websocket:
         properties:
           probes: { $ref: '#/components/schemas/ModelProbes' }
     models.changed:
-      description: Propriétés confirmées après l’enregistrement d’une maquette ou l’association d’un exécutable. La suppression du preset modèle publie removed.
+      description: Propriétés confirmées du modèle. Toute mutation du circuit publie son document canonique circuit, sans relecture. La suppression publie removed.
       data:
         type: object
         required: [id, revision]
@@ -2895,6 +2895,7 @@ x-websocket:
           removed: { const: true }
           revision: { type: integer, minimum: 1 }
           maquette: { $ref: "#/components/schemas/ModelLayout" }
+          circuit: { $ref: "#/components/schemas/CircuitObject" }
           executable:
             oneOf:
               - $ref: "#/components/schemas/ModelExecutable"

@@ -3,7 +3,7 @@ import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { variantArgs } from '../contract/variant-controls.js';
 import { circuitPublicCandidates, publicParameterId, referenceKey } from './circuit-interface.js';
 import { presentationsFor } from './component-presentations.js';
-import { circuitParameters } from './portable-graph.js';
+import { circuitParameters, wetDryControls } from './portable-graph.js';
 
 // Logical object view of the existing authoring graph. No second stored graph,
 // DSP implementation or compiler. Only declared facts are exposed.
@@ -115,6 +115,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const alternative = step.type === 'selector' ? points.get(step.pointB) : undefined;
       if (alternative) ports.push(audio('alternative', 'input', step.wetPct === undefined ? 'main' : 'dry', width));
       if (sidechainUsed) ports.push(audio('sidechain', 'input', 'sidechain', inputLane.width, true));
+      const { values: _instanceValues, settings: _instanceSettings, ...variantDocumentation } = step.variant ?? {};
       const definition = native
         ? nativeComponentDefinition(native, presentations)
         : {
@@ -122,8 +123,22 @@ export function circuitObject(content, presentations = [], layout = {}) {
             revision: step.variant?.def ?? null,
             name: parameters.get(step.id)?.name ?? step.type,
             nature: isSplit || isSum || step.type === 'selector' ? 'routing' : 'transformation',
-            implementation: { kind: step.type },
-            parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({
+            implementation: {
+              kind: step.type,
+              ...(step.type === 'processing' && {
+                documentation: {
+                  type: step.type,
+                  custom: step.custom,
+                  scope: step.scope ?? 'source',
+                  stage: step.stage,
+                  ...(step.variant && { variant: variantDocumentation }),
+                },
+              }),
+            },
+            parameters: (step.type === 'selector' && step.wetPct !== undefined
+              ? wetDryControls(step.wetPct)
+              : (parameters.get(step.id)?.controls ?? [])
+            ).map(({ control, ...p }) => ({
               id: parameterId(step.id, control),
               ...p,
             })),
