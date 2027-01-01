@@ -208,6 +208,9 @@ un second document éditable ou un autre moteur de rendu.
 L'exemple `morsure` de `publishFaustComposition` (Swagger) reconstruit Acid
 01 Morsure à partir de la source canonique `scvst.acid01` (SC-VST
 `bc1a4dfa30bc1822dfb346172d1579d138941b46`), sans modifier cette définition.
+La nouvelle composition utilise son propre nom Faust (`Morsure`) : ses
+adresses de contrôle sont `/Morsure/<paramètre>`. Le nom historique de la
+source de référence ne constitue ni une dépendance ni un contrat à reproduire.
 Il assemble 70 nœuds, 19 primitives distinctes ; le catalogue complet contient
 26 signatures. Le manifeste est un exemple de conception éditable, non un
 nouveau DSP codé à la main. Le fichier `faust-primitives.js` expose des
@@ -225,9 +228,9 @@ signatures et références à des symboles existants, pas des algorithmes DSP.
   rapide de ses entrées, `scalar` et `table` pour les constantes.
   `a2k`, `kr2ar` et la cadence de bloc interne de 64 échantillons de sc.lib
   sont explicites. Les signatures temporelles précédentes restent admises.
-- Les paramètres, adresses, pas, valeurs initiales et trois contrôles
+- Les identifiants de paramètres, plages, pas, valeurs initiales et trois contrôles
   d'hôte (hostBpm, hostPhase, hostPositioned) sont identiques au catalogue
-  historique. Les contrôles hôte ne deviennent pas des commandes utilisateur.
+  historique ; seules les adresses utilisent la nouvelle racine. Les contrôles hôte ne deviennent pas des commandes utilisateur.
   Le manifeste autorise explicitement la modulation native existante :
   aucune modulation n'est ajoutée sans sélection.
 - La séquence de 16 accents, la sélection tempo local/hôte, le phasor,

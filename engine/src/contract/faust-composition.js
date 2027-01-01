@@ -54,7 +54,6 @@ export const FaustComposition = z.strictObject({
   name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,59}$/),
   description: z.string().min(1),
   inputs: z.union([z.literal(1), z.literal(2)]),
-  faustName: identifier.max(60).optional(),
   allowModulation: z.literal(true).optional(),
   // Historical temporal compositions retain their existing double precision.
   // The precision/FTZ mode of a new source is an explicit authoring choice.
@@ -102,7 +101,6 @@ const numericResult = (types) => (types.includes('audio') ? 'audio' : types.incl
 export function composeFaust(raw) {
   const composition = parse(FaustComposition, raw, 'Composition Faust');
   const { name, description, inputs, parameters, nodes, outputs } = composition;
-  const root = composition.faustName ?? name;
   if (inputs !== outputs.length)
     invalid('Le composant de transformation doit conserver la largeur du bus dans cet atelier.');
   const byId = new Map(nodes.map((n, i) => [n.id, { ...n, variable: 'n' + i }]));
@@ -214,7 +212,7 @@ export function composeFaust(raw) {
   const temporalSource = selected.some((p) => p.implementation.library === 'temporal.lib');
   const imports = temporalSource ? library : 'import("stdfaust.lib");';
   const scImport = sc ? `\n// sc.lib @ ${sc.implementation.revision}\nsc = library("sc.lib");` : '';
-  const source = `declare name "${root}";\n${imports}${scImport}\nprocess(${Array.from({ length: inputs }, (_, i) => 'in' + i).join(',')}) = ${result.join(',')} with {\n${[...sliders, ...lines].join('\n')}\n};\n`;
+  const source = `declare name "${name}";\n${imports}${scImport}\nprocess(${Array.from({ length: inputs }, (_, i) => 'in' + i).join(',')}) = ${result.join(',')} with {\n${[...sliders, ...lines].join('\n')}\n};\n`;
   const sourceSha256 = hash(source);
   const id = 'faust.composition.' + hash(JSON.stringify([composition, sourceSha256]));
   return {
@@ -229,7 +227,7 @@ export function composeFaust(raw) {
       inputs,
       outputs: outputs.length,
       sourceSha256,
-      parameters: parameters.map((p) => ({ ...p, address: '/' + root + '/' + p.id, scale: 'linear' })),
+      parameters: parameters.map((p) => ({ ...p, address: '/' + name + '/' + p.id, scale: 'linear' })),
       compilerOptions: composition.compilerOptions ?? ['-double'],
       ...(sc && { libraries: ['sc.lib', 'sctables.lib'] }),
       transformation: {

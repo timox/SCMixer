@@ -1875,7 +1875,6 @@ paths:
                   name: "Morsure"
                   description: "Morsure (SC-VST Acid 01) : drive lissé, tanh, passe-bas résonant modulé par séquence de 16 accents, gain fixe 1,6, suppression DC, tanh et niveau lissé. Cadence de contrôle sc.lib (64 échantillons), tempo borné 40–300 BPM, fréquence bornée 60–12000 Hz ; aucun traitement supplémentaire."
                   inputs: 2
-                  faustName: "timoxDirect"
                   allowModulation: true
                   compilerOptions: ["-ftz","2"]
                   parameters:

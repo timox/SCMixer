@@ -14,7 +14,12 @@ test('Morsure : composition Faust réelle par Swagger, contrat de contrôle et e
   assert.notEqual(definition.id, original.id);
   assert.deepEqual(published, definition);
   assert.deepEqual(definition.composition, compose);
-  assert.deepEqual(definition.parameters, original.parameters);
+  // New definitions derive their Faust addresses from their own identity, not
+  // the namespace of the historical reference. Preserve every other control field.
+  assert.deepEqual(
+    definition.parameters,
+    original.parameters.map((p) => ({ ...p, address: '/' + compose.name + '/' + p.id })),
+  );
   assert.deepEqual(definition.implementation.compilerOptions, original.implementation.compilerOptions);
   assert.deepEqual(definition.implementation.libraries, original.implementation.libraries);
   assert.deepEqual(definition.publicInterface, original.publicInterface);
