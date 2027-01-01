@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { graphConflict, graphWithValues, portableSettings, valueProblem } from './portable-values.js';
+import { ParameterReference, referenceKey } from './circuit-interface.js';
 
 const name = (max) =>
   z
@@ -71,6 +72,40 @@ const elements = (width) => {
         render: z.enum(['knob', 'fader', 'switch']),
         shape: z.enum([...new Set([...knobs, ...faders, ...switches])]).optional(),
         span,
+      }),
+      z.strictObject({
+        kind: z.literal('control'),
+        target: ParameterReference,
+        render: z.enum(['knob', 'fader', 'switch']),
+        shape: z.enum([...new Set([...knobs, ...faders, ...switches])]).optional(),
+        label: trimmed(48).optional(),
+        span,
+      }),
+      z.strictObject({
+        kind: z.literal('pad'),
+        xTarget: ParameterReference,
+        yTarget: ParameterReference,
+        text: trimmed(120).optional(),
+        span,
+      }),
+      z.strictObject({
+        kind: z.enum(['meter', 'spectrogram']),
+        laneId: name(512),
+        at: pointKey.optional(),
+        shape: z.enum(meterShapes).optional(),
+        span,
+      }),
+      z.strictObject({ kind: z.literal('link-player'), laneId: name(512), span }),
+      z.strictObject({
+        kind: z.literal('group'),
+        label: trimmed(64),
+        color: z
+          .string()
+          .regex(/^#[0-9a-f]{6}$/)
+          .optional(),
+        instanceId: name(512).optional(),
+        span,
+        table: z.lazy(() => z.strictObject(table(elementKey, { columns: 24, cell: 1023, size: 1200 }))),
       }),
       z.strictObject({
         kind: z.literal('pad'),
@@ -148,6 +183,7 @@ const familyKey = z
   // 82-character composition identity + separator + modDepth_ + 13-character parameter.
   .max(105);
 const brickSchema = z.strictObject({
+  presentationMode: z.literal('explicit').optional(),
   theme: z
     .strictObject({ name: name(48), font: name(96), accent: color, surface: color, text: color, track: color })
     .optional(),
@@ -269,7 +305,7 @@ export const gridParams = (family) =>
 const largeParams = (bricks) => bricks.flatMap(gridParams).filter((p) => p.brick === 'knob');
 export function migrateLayout(layout, bricks, graph) {
   const style = layout?.interface;
-  if (!style) return layout;
+  if (!style || style.presentationMode === 'explicit') return layout;
   const families = new Map(bricks.map((f) => [f.id, f]));
   const legacy = (id) => {
     const entry = LEGACY[id];
@@ -386,7 +422,23 @@ function blockKeys(graph) {
 
 /** `lanes` : couloirs du modèle par clé (s0, o1) dans un onglet, absent dans un panneau. */
 function checkElements(elements, columns, bricks, lanes, panel, graph) {
-  for (const { kind, span = [1, 1], lane, at, x, y, control, op, render, shape } of Object.values(elements)) {
+  for (const {
+    kind,
+    span = [1, 1],
+    lane,
+    at,
+    x,
+    y,
+    control,
+    op,
+    render,
+    shape,
+    target,
+    xTarget,
+    laneId,
+  } of Object.values(elements)) {
+    if (kind === 'group' || target || xTarget || laneId)
+      fail('Cet élément exige une présentation explicite par instance.');
     if (span[0] > columns) fail('Un élément est plus large que son tableau.');
     if (!kind) continue;
     if (lanes ? !lanes.has(lane) : lane !== undefined || at !== undefined)
@@ -499,6 +551,148 @@ function pointIds(lane, host) {
   return points;
 }
 
+// A page and a group contain the same table. Traverse the actual presentation tree.
+export function* presentationElements(table) {
+  for (const [id, element] of Object.entries(table?.elements ?? {})) {
+    yield [id, element];
+    if (element.kind === 'group') yield* presentationElements(element.table);
+  }
+}
+
+// The manifest addresses actual executor slots. A parameter type is read from
+// the graph descriptor, not from a widget or another stored catalogue.
+function explicitSlotTypes(graph, slots) {
+  if (!Array.isArray(slots)) fail('Résolution des paramètres du circuit absente.');
+  const known = new Map();
+  for (const lane of graph.lanes) {
+    for (const [index, op] of lane.ops.entries()) {
+      if (!op.family) continue;
+      for (const control of op.controls ?? [])
+        known.set(lane.id + ':' + index + ':' + control.control, { instance: op.id, type: control.type });
+      if (op.inserted) known.set(lane.id + ':' + index + ':@bypass', { instance: op.id, type: 'boolean' });
+    }
+    for (const band of lane.bands ?? [])
+      known.set(lane.id + ':' + band.gain.op + ':' + band.gain.control, { instance: band.id, type: 'number' });
+  }
+  const names = new Map(),
+    keys = new Set();
+  for (const { key, identity } of slots) {
+    const field = known.get(key);
+    let ref;
+    try {
+      ref = JSON.parse(identity);
+    } catch {
+      fail('Identité de réglage compilé illisible : ' + identity);
+    }
+    if (
+      !field ||
+      !Array.isArray(ref) ||
+      ref.length !== 2 ||
+      ref[0] !== field.instance ||
+      typeof ref[1] !== 'string' ||
+      !ref[1] ||
+      JSON.stringify(ref) !== identity ||
+      names.has(identity) ||
+      keys.has(key)
+    )
+      fail('Liaison de réglage compilé incohérente : ' + identity);
+    names.set(identity, field.type);
+    keys.add(key);
+  }
+  return names;
+}
+
+function checkExplicitPresentation(layout, graph, slots) {
+  const ui = layout.interface;
+  const excluded = [
+    'dsp',
+    'constants',
+    'values',
+    'labels',
+    'shapes',
+    'sizes',
+    'large',
+    'blocks',
+    'stacks',
+    'probes',
+    'probeModes',
+  ];
+  if (excluded.some((key) => Object.hasOwn(ui, key)) || layout.columnLabels || layout.columnOrder)
+    fail('La présentation explicite ne peut pas employer les placements ou constantes par famille.');
+  const types = explicitSlotTypes(graph, slots);
+  const lanes = new Map(graph.lanes.map((lane) => [lane.id, lane]));
+  const ids = new Set(),
+    players = new Set();
+  const targetType = (target, id) => {
+    const type = target && types.get(referenceKey(target));
+    if (!type) fail('Réglage absent pour ' + id + ' : ' + JSON.stringify(target));
+    return type;
+  };
+  const walk = (table, parent = '') => {
+    const columns = table.columns ?? 4;
+    const elements = table.elements ?? {};
+    const cells = table.cells ?? {};
+    const occupied = new Set();
+    if (
+      Object.keys(cells).length !== Object.keys(elements).length ||
+      Object.keys(cells).some((key) => !Object.hasOwn(elements, key))
+    )
+      fail('Chaque élément doit avoir une case explicite : ' + parent);
+    for (const [id, element] of Object.entries(elements)) {
+      if (ids.has(id)) fail('Identifiant graphique répété : ' + id);
+      ids.add(id);
+      const cell = cells[id];
+      const [width, height] = element.span ?? [1, 1];
+      if (
+        !Number.isInteger(cell) ||
+        (cell % columns) + width > columns ||
+        cell + (height - 1) * columns + width - 1 > 1023
+      )
+        fail('Placement hors grille : ' + id);
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const at = cell + y * columns + x;
+          if (occupied.has(at)) fail('Éléments graphiques superposés : ' + id);
+          occupied.add(at);
+        }
+      if (!element.kind) continue;
+      if (element.kind === 'control') {
+        const type = targetType(element.target, id);
+        const shapes = element.render === 'switch' ? switches : element.render === 'knob' ? knobs : faders;
+        if (
+          (type === 'boolean') !== (element.render === 'switch') ||
+          (element.shape && !shapes.includes(element.shape))
+        )
+          fail('Commande incompatible avec le réglage : ' + id);
+      } else if (element.kind === 'pad') {
+        if (
+          targetType(element.xTarget, id) !== 'number' ||
+          targetType(element.yTarget, id) !== 'number' ||
+          referenceKey(element.xTarget) === referenceKey(element.yTarget)
+        )
+          fail('Une surface exige deux réglages numériques distincts : ' + id);
+      } else if (element.kind === 'group') {
+        if (element.instanceId && ![...types.keys()].some((key) => JSON.parse(key)[0] === element.instanceId))
+          fail('Instance de panneau absente : ' + id);
+        walk(element.table, id);
+      } else {
+        const lane = lanes.get(element.laneId);
+        if (!lane) fail('Couloir absent pour ' + id + ' : ' + element.laneId);
+        if (element.kind === 'link-player') {
+          if (graph.host || !lane.file?.link || lane.width > 2 || players.has(lane.id))
+            fail('Lecteur Link non disponible ou répété : ' + id);
+          players.add(lane.id);
+        }
+      }
+    }
+  };
+  for (const [page, table] of Object.entries(ui.pages ?? {})) {
+    if (Number(page) > (ui.tabs ?? []).length || table.spans || table.selector)
+      fail('Tableau explicite invalide : ' + page);
+    walk(table, 'page:' + page);
+  }
+}
+
 /** Mesures en cours de couloir : spectres choisis (probes) et vumètres ajoutés, comptés une fois par moment. */
 function checkProbes(graph, style) {
   let total = 0;
@@ -513,11 +707,18 @@ function checkProbes(graph, style) {
   const meters = (elements) =>
     Object.values(elements ?? {}).filter((element) => ['meter', 'spectrogram'].includes(element.kind));
   const measured = Object.entries(style.dsp ?? {}).filter(([, brick]) => meters(brick.elements).length);
-  const placed = Object.values(style.pages ?? {}).flatMap((page) => meters(page.elements));
+  const placed =
+    style.presentationMode === 'explicit'
+      ? Object.values(style.pages ?? {}).flatMap((page) =>
+          [...presentationElements(page)]
+            .map(([, element]) => element)
+            .filter((element) => ['meter', 'spectrogram'].includes(element.kind)),
+        )
+      : Object.values(style.pages ?? {}).flatMap((page) => meters(page.elements));
   for (const [key, lane] of lanes) {
     const available = pointIds(lane, graph.host);
     const points = new Set(style.probes?.[key] ?? []);
-    for (const { lane: shown, at = 'end' } of placed) if (shown === key) points.add(at);
+    for (const { lane: shown, laneId, at = 'end' } of placed) if (shown === key || laneId === lane.id) points.add(at);
     for (const [family] of measured)
       for (const op of lane.ops) if (op.family === family) points.add(operationPoint(op));
     for (const point of [...points, ...Object.keys(style.probeModes?.[key] ?? {})])
@@ -630,7 +831,7 @@ function tabLayout(graph, bricks) {
   return { interface: { tabs, blocks, ...(input && { dsp: { input: { tab: entry } } }) } };
 }
 
-export function validatePortableLayout(graph, bricks, { layout, icon }) {
+export function validatePortableLayout(graph, bricks, { layout, icon }, slots) {
   const inputs = graph.lanes.filter((lane) => lane.kind === 'source').length;
   const order = layout.columnOrder;
   if (order && (order.length !== inputs || new Set(order).size !== inputs || order.some((i) => i >= inputs)))
@@ -642,6 +843,20 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     fail(
       'VST3 : les ports et les contrôles MIDI/OSC autonomes ne sont pas disponibles ; utilisez les paramètres de l’hôte.',
     );
+  if (style.control?.device && !style.control.engines?.includes('midi'))
+    fail('Le périphérique MIDI demande le moteur MIDI.');
+  if (style.control?.map) {
+    const names = controlNames(graph);
+    for (const key of Object.keys(style.control.map))
+      if (!names.has(key)) fail('Carte de contrôle d’un réglage absent du modèle : ' + key + '.');
+  }
+  const tabs = style.tabs ?? [];
+  if (new Set(tabs).size !== tabs.length) fail('Deux onglets portent le même nom.');
+  if (style.presentationMode === 'explicit') {
+    checkExplicitPresentation(layout, graph, slots);
+    checkProbes(graph, style);
+    return checkIcon(icon);
+  }
   const blocks = blockKeys(graph);
   for (const [key, order] of Object.entries(style.stacks ?? {}))
     if (!blocks.has(key) || new Set(order).size !== order.length) fail('Ordre de tranche invalide : ' + key);
@@ -673,16 +888,7 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
     if (Object.values(spans).some(([width]) => width > columns)) fail('Un bloc est plus large que son tableau.');
     checkElements(elements, columns, bricks, lanes, undefined, graph);
   }
-  if (style.control?.device && !style.control.engines?.includes('midi'))
-    fail('Le périphérique MIDI demande le moteur MIDI.');
-  if (style.control?.map) {
-    const names = controlNames(graph);
-    for (const key of Object.keys(style.control.map))
-      if (!names.has(key)) fail('Carte de contrôle d’un réglage absent du modèle : ' + key + '.');
-  }
-  const tabs = style.tabs ?? [];
   checkProbes(graph, style);
-  if (new Set(tabs).size !== tabs.length) fail('Deux onglets portent le même nom.');
   const families = new Map(bricks.map((family) => [family.id, family]));
   for (const [dsp, brick] of Object.entries(style.dsp ?? {})) {
     const family = families.get(dsp);
@@ -733,6 +939,10 @@ export function validatePortableLayout(graph, bricks, { layout, icon }) {
       fail('Cette taille ne s’applique pas à ce réglage : ' + key + '.');
   for (const key of Object.keys(style.labels ?? {}))
     if (!params.has(key)) fail('Libellé d’un réglage absent du modèle : ' + key + '.');
+  checkIcon(icon);
+}
+
+function checkIcon(icon) {
   if (!icon) return;
   const bytes = Buffer.from(icon, 'base64');
   if (bytes.length < 6 || bytes.length > 40 * 1024 || bytes.readUInt16LE(0) || bytes.readUInt16LE(2) !== 1)

@@ -58,25 +58,17 @@ export function checkPublicParameters(content, issue) {
       issue(['publicParameters'], 'Paramètre public indisponible : ' + referenceKey(ref));
 }
 
-// Resolve every executor slot once. The generator verifies the keys against its
-// already-existing table; no DSP, value or domain is stored in this manifest.
-export function hostParameterManifest(content, graph) {
-  if (content.publicParameters === undefined) return undefined;
-  if (content.publicParameters === null)
-    throw new ApiError(
-      'VALIDATION',
-      400,
-      'Définissez l’interface publique avant de fabriquer le VST3 (une liste vide est possible).',
-    );
+// One stable identity to one slot in the compiled plan, independently of the delivery target.
+export function parameterSlotManifest(content, graph) {
   const steps = new Map(content.lanes.flatMap((lane) => lane.steps.map((step) => [step.id, step])));
-  const selected = new Set(content.publicParameters.map(referenceKey));
-  const pending = new Set(selected);
   const parameters = [];
+  const identities = new Set();
   const append = (key, instanceId, parameterId) => {
     const identity = referenceKey({ instanceId, parameterId });
-    const automatable = selected.has(identity);
-    pending.delete(identity);
-    parameters.push({ key, identity, automatable });
+    if (!instanceId || !parameterId || identities.has(identity))
+      throw new ApiError('VALIDATION', 400, 'Identité de réglage compilé absente ou répétée : ' + identity);
+    identities.add(identity);
+    parameters.push({ key, identity });
   };
   for (const lane of graph.lanes) {
     for (const [index, op] of lane.ops.entries()) {
@@ -89,6 +81,24 @@ export function hostParameterManifest(content, graph) {
     for (const band of lane.bands ?? [])
       append(lane.id + ':' + band.gain.op + ':' + band.gain.control, band.id, '@level');
   }
+  return parameters;
+}
+
+// The selection is only a projection of the common slot manifest. Hidden
+// graphical controls do not remove executor values or host parameters.
+export function hostParameterManifest(content, graph, slots) {
+  if (content.publicParameters === undefined) return undefined;
+  if (content.publicParameters === null)
+    throw new ApiError(
+      'VALIDATION',
+      400,
+      'Définissez l’interface publique avant de fabriquer le VST3 (une liste vide est possible).',
+    );
+  const pending = new Set(content.publicParameters.map(referenceKey));
+  const parameters = (slots ?? parameterSlotManifest(content, graph)).map((slot) => ({
+    ...slot,
+    automatable: pending.delete(slot.identity),
+  }));
   if (pending.size)
     throw new ApiError('VALIDATION', 400, 'Paramètre public absent du graphe compilable : ' + [...pending].join(', '));
   return parameters;

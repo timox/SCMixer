@@ -26,13 +26,13 @@ const draft = LayoutSave.parse({
   layout: data.layout,
   icon: data.icon ?? '',
 });
-validatePortableLayout(graph, graphCatalog(graph), draft);
+const interfaceManifest = circuit ? (await load('circuit-interface')).hostParameterManifest(content, graph) : undefined;
+validatePortableLayout(graph, graphCatalog(graph), draft, interfaceManifest);
 const values = draft.layout.interface?.values;
 if (circuit) assert.equal(Object.keys(values ?? {}).length, 0, 'Studio cannot override circuit DSP values');
 assert.deepEqual(data.graph, JSON.parse(JSON.stringify(circuit ? graph : graphWithValues(graph, values))));
 // The API and generator resolve the exact same instance references. Reject a
 // modified export rather than silently rebuilding a different public interface.
-const interfaceManifest = circuit ? (await load('circuit-interface')).hostParameterManifest(content, graph) : undefined;
 assert.deepEqual(data.hostInterface, interfaceManifest);
 
 

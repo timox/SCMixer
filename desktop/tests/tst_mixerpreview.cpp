@@ -2606,6 +2606,59 @@ private slots:
             }
     }
 
+    // The explicit atelier binds two copies of one definition by instance identity,
+    // reusing the existing primary and not exposing any implicit control.
+    void instancePresentationUsesIndependentBindings()
+    {
+        const auto graph = portableGraph();
+        const auto family = familyOf("DJ VCF");
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A", "B"});
+        const auto parameter = plain.order(family).first().section('.', -1);
+        QJsonArray targets, bindings;
+        QStringList keys;
+        for (int lane = 0; lane < 2; ++lane) {
+            const int index = opOf(graph, lane, family);
+            QVERIFY(index >= 0);
+            const auto operation = graph["lanes"].toArray().at(lane)["ops"].toArray().at(index);
+            const auto instanceId = operation["id"].toString();
+            QVERIFY(!instanceId.isEmpty());
+            const QJsonObject target{{"instanceId", instanceId}, {"parameterId", parameter}};
+            const auto key = Mixer::valueKey(laneId(graph, lane), index, parameter);
+            keys << key;
+            targets.append(target);
+            bindings.append(QJsonObject{
+                {"key", key},
+                {"identity",
+                 QString::fromUtf8(QJsonDocument(QJsonArray{instanceId, parameter}).toJson(QJsonDocument::Compact))}});
+        }
+        QVERIFY(targets.at(0) != targets.at(1));
+        const QJsonObject controls{
+            {"#1", QJsonObject{{"kind", "control"}, {"render", "knob"}, {"target", targets.at(0)}, {"label", "A"}}},
+            {"#2", QJsonObject{{"kind", "control"}, {"render", "knob"}, {"target", targets.at(1)}, {"label", "B"}}}};
+        const QJsonObject page{{"columns", 2}, {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}}, {"elements", controls}};
+        const QJsonObject visual{{"presentationMode", "explicit"}, {"pages", QJsonObject{{"0", page}}}};
+        Bench bench(graph, QJsonObject{{"interface", visual}});
+        bench.options.parameterSlots = bindings;
+        Mixer::Surface mixer([] {}, bench.options);
+        mixer.show();
+        QVERIFY(mixer.coversControls());
+        const auto views = bricks<Mixer::Knob>(&mixer, "brick-linked-knob");
+        QCOMPARE(views.size(), 2);
+        const auto before = bench.store.bind(keys.at(1))->load();
+        auto *first = views.at(0);
+        if (first->accessibleName() != "A")
+            first = views.at(1);
+        QCOMPARE(first->accessibleName(), QString("A"));
+        first->setValueNotify(first->range().fromUnit(.25));
+        QCOMPARE(bench.store.bind(keys.at(1))->load(), before);
+        auto *primary = control<Mixer::ValueControl>(&mixer, 0, keys.at(0));
+        QVERIFY(primary && !primary->isVisible());
+        QCOMPARE(primary->value(), first->value());
+        QCOMPARE(std::count_if(mixer.controlBindings().cbegin(), mixer.controlBindings().cend(),
+                               [&](const Mixer::Binding &binding) { return binding.key == keys.at(0); }),
+                 1);
+    }
+
     // A freely placed knob/fader is only a view of the existing control, not a second DSP binding.
     void linkedControlUsesOriginalParameter()
     {

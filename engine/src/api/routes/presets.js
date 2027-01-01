@@ -34,7 +34,7 @@ import {
   editComponent,
   ejectComponent,
 } from '../../session/circuit-commands.js';
-import { hostParameterManifest } from '../../session/circuit-interface.js';
+import { hostParameterManifest, parameterSlotManifest } from '../../session/circuit-interface.js';
 import { newCircuit } from '../../session/circuit-model.js';
 import {
   PresentationApply,
@@ -285,6 +285,8 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     const circuit = preset.content.lanes.some((lane) => lane.kind === 'entry');
     const review = circuit ? circuits.review(preset) : portableReview(preset.content);
     const bricks = review.portable && graphCatalog(review.portable);
+    const parameterSlots =
+      circuit && review.portable ? parameterSlotManifest(preset.content, review.portable) : undefined;
     const stored = layoutFor(preset.id, revision);
     checkPresentation(circuit, stored.layout);
     // Une maquette enregistrée avec l'ancien catalogue est lue avec les clés du catalogue actuel.
@@ -295,7 +297,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     const saved = bricks ? { ...stored, layout } : stored;
     if (stored.layoutRevision && bricks) {
       const { executable: _executable, ...draft } = saved;
-      validatePortableLayout(review.portable, bricks, parse(LayoutSave, draft, 'Maquette enregistrée'));
+      validatePortableLayout(review.portable, bricks, parse(LayoutSave, draft, 'Maquette enregistrée'), parameterSlots);
     }
     return {
       preset,
@@ -305,7 +307,12 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
         name: preset.name,
         deliveryTarget: preset.content.deliveryTarget === 'vst3' ? 'vst3' : 'standalone',
         ...(preset.content.deliveryTarget === 'vst3' && { vst3Name: suggestedVst3Name(preset.name) }),
-        ...(circuit && { circuit: true }),
+        ...(circuit && {
+          circuit: true,
+          ...(parameterSlots && { parameterSlots }),
+          publicInterface: logicalCircuitObject(preset.content, presets.componentPresentations(), stored)
+            .publicInterface,
+        }),
         graph: preset.content,
         ...review,
         ...(bricks && { bricks, portableEq: portableEqContract(), proposal, omittedMeasures }),
@@ -467,7 +474,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     const maquette = { ...draft, layoutRevision: revisionOf([draft.layout, draft.icon]) };
     if (maquette.layoutRevision === saved.layoutRevision) return maquette;
     checkPresentation(model.circuit, draft.layout);
-    validatePortableLayout(compiled(model), model.bricks, draft);
+    validatePortableLayout(compiled(model), model.bricks, draft, model.parameterSlots);
     const updated = { ...maquette, ...(saved.executable && { executable: saved.executable }) };
     presets.saveMixerLayout(preset.id, updated);
     publishModel(preset.id, updated);
@@ -509,7 +516,14 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       const { current, instance, family } = presentationContext(req.params.id, req.params.componentId, request);
       if (!current.saved.layoutRevision)
         throw new ApiError('VALIDATION', 400, 'Enregistrer la maquette avant de publier une présentation.');
-      const asset = componentPresentation(request.name, instance.definition, family, current.saved.layout);
+      const asset = componentPresentation(
+        request.name,
+        instance.definition,
+        family,
+        current.saved.layout,
+        instance.id,
+        request.elementId,
+      );
       const created = presets.publishComponentPresentation(asset);
       if (created)
         engine.emit('componentPresentations.changed', {
@@ -540,7 +554,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
         saveLayout(current, {
           revision: request.revision,
           layoutRevision: request.layoutRevision,
-          layout: applyComponentPresentation(current.saved.layout, asset),
+          layout: applyComponentPresentation(current.saved.layout, asset, instance.id, request.page, request.cell),
           icon: current.saved.icon,
         }),
       );
@@ -556,11 +570,13 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Nom VST3 réservé aux modèles VST3.');
     const draft = model.maquette;
     const graph = compiled(model);
-    const hostInterface = model.circuit && hostParameterManifest(preset.content, graph);
+    const hostInterface = model.circuit && hostParameterManifest(preset.content, graph, model.parameterSlots);
     return {
       format: 'scmixer.mixer.v3',
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),
       ...(hostInterface && { hostInterface }),
+      ...(model.deliveryTarget === 'standalone' &&
+        draft.layout.interface?.presentationMode === 'explicit' && { parameterSlots: model.parameterSlots }),
       modelName: model.deliveryTarget === 'vst3' ? checkedVst3Name(request.vst3Name ?? preset.name) : preset.name,
       model: { id, revision: draft.revision, layoutRevision: draft.layoutRevision },
       graph: model.circuit ? graph : graphWithValues(graph, draft.layout.interface?.values),

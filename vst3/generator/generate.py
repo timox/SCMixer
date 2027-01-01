@@ -109,6 +109,8 @@ def main():
     interface = data.get('hostInterface')
     studio['keys'], ids, extras, automatable = host_parameters(graph, data['layout'], tables, interface)
     studio['explicitInterface'] = interface is not None
+    if interface is not None:
+        studio['parameterSlots'] = interface
     studio['eq'] = json.loads((args.scmixer / 'engine/src/contract/portable-eq.json').read_bytes())
     (out / 'studio.json').write_text(json.dumps(studio, allow_nan=False), encoding='utf8')
     rows = ','.join(f'{{{slot},{number},{int(level)}}}' for slot, number, level in extras)

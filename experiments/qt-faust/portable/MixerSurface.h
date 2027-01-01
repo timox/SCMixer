@@ -289,6 +289,7 @@ struct Options
     QObject *theme = nullptr;
     QJsonObject layout;
     QJsonObject graph;
+    QJsonArray parameterSlots; // Resolved by the model API, shared by preview and both generators.
     QString modelName, sourceVersion;
     // Contract of the fields of SCMixer's output equalizer (engine/src/contract/portable-eq.json).
     QJsonObject eqContract;
@@ -312,6 +313,7 @@ class Surface : public QWidget
     Colors colors;
     QJsonObject bricks, columnLabels;
     QJsonArray lanes;
+    QHash<QString, QString> slotKeys;
     QSet<QString> constants, large;
     QJsonObject sizes, blocks;
     Naming naming;
@@ -818,11 +820,81 @@ private:
                 [eq](std::function<void()> refresh) { eq.editor->watch(std::move(refresh)); },
                 [guard = QPointer<EqEditor>(eq.editor)] { return !guard.isNull(); }};
     }
-    QWidget *element(const QString &key, const QJsonObject &from, const QString &family, int strip, int index)
+    bool explicitPresentation() const { return bricks["presentationMode"] == "explicit"; }
+    QString targetKey(const QJsonValue &target) const
+    {
+        const auto identity = QString::fromUtf8(QJsonDocument(QJsonArray{target["instanceId"], target["parameterId"]})
+                                                 .toJson(QJsonDocument::Compact));
+        const auto key = slotKeys.value(identity);
+        if (key.isEmpty())
+            throw std::runtime_error("Paramètre de présentation absent : " + identity.toStdString());
+        return key;
+    }
+    int explicitLane(const QJsonValue &element) const
+    {
+        for (int i = 0; i < lanes.size(); ++i)
+            if (lanes.at(i)["id"] == element["laneId"])
+                return i;
+        return -1;
+    }
+    void explicitGrid(QGridLayout *grid, const QJsonObject &spec, const QString &accent = {})
+    {
+        const auto table = Table::read(spec, 4);
+        QList<QWidget *> placed;
+        QList<QSize> spans;
+        QList<int> pins;
+        for (const auto &key : Table::order(table.captions)) {
+            const auto from = table.captions[key].toObject();
+            placed << element(key, from, {}, explicitLane(from), -1, accent);
+            spans << Table::spanOf(from);
+            pins << table.cells[key].toInt(-1);
+        }
+        const auto cells = gridCells(spans, pins, table.columns);
+        int rows = 0;
+        for (qsizetype i = 0; i < placed.size(); ++i) {
+            const auto &r = cells[i];
+            grid->addWidget(placed[i], r.y(), r.x(), r.height(), r.width());
+            rows = std::max(rows, r.y() + r.height());
+        }
+        table.size(grid, rows, 48);
+    }
+    void arrangeExplicit()
+    {
+        // Keep the existing primary controls (host/controller conversion and
+        // notifications) alive but not presented. Linked views reference the
+        // same atomic value, rather than constructing another DSP control path.
+        auto *bindingsOwner = new QWidget(this);
+        bindingsOwner->setObjectName("mixer-binding-owner");
+        bindingsOwner->hide();
+        for (int tab = 0; tab < pages.size(); ++tab) {
+            for (auto *box : blocksOf(tab)) {
+                pages[tab]->removeWidget(box);
+                box->setParent(bindingsOwner);
+                box->hide();
+            }
+            auto *ground = new QWidget;
+            ground->setObjectName("mixer-table");
+            auto *grid = new QGridLayout(ground);
+            grid->setContentsMargins(0, 0, 0, 0);
+            grid->setSpacing(6);
+            explicitGrid(grid, bricks["pages"][QString::number(tab)].toObject());
+            pages[tab]->insertWidget(0, ground, 1, Qt::AlignTop);
+        }
+    }
+    QWidget *element(const QString &key, const QJsonObject &from, const QString &family, int strip, int index, const QString &accent = {})
     {
         QWidget *widget = nullptr;
-        const auto tinted = tint(family);
-        if (isKind(from,"link-player")) {
+        auto tinted = tint(family);
+        if (const auto hue = QColor(accent); hue.isValid()) tinted.accent = hue;
+        if (isKind(from, "group")) {
+            auto palette = tinted;
+            const auto groupAccent = from["color"].toString(accent);
+            if (const auto hue = QColor(groupAccent); hue.isValid()) palette.accent = hue;
+            auto *group = new Panel(from["label"].toString(), palette);
+            group->setObjectName("brick-visual-group");
+            explicitGrid(group->grid, from["table"].toObject(), groupAccent);
+            widget = group;
+        } else if (isKind(from,"link-player")) {
             if(strip<0 || !lane(strip)["file"].toObject()["link"].toBool())throw std::runtime_error("Source Link de la brique absente");
             widget=fileWidget(strip);
         } else if (isKind(from, "spectrogram")) {
@@ -848,14 +920,16 @@ private:
             auto *layout = new QVBoxLayout(box);
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(2);
-            const auto palette = colors;
+            const auto palette = explicitPresentation() ? tinted : colors;
             // Bind after the original controls have been constructed, like Pad.
             links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
                 if (!box)
                     return;
                 QString originalKey;
                 QString branchName;
-                if (strip >= 0) {
+                if (from.contains("target"))
+                    originalKey = targetKey(from["target"]);
+                else if (strip >= 0) {
                     const auto param = from["control"].toString();
                     if (index < 0 && param == "band.level") {
                         for (const QJsonValue item : lane(strip)["bands"].toArray())
@@ -880,7 +954,8 @@ private:
                 }
                 if (from["render"] == "switch") {
                     if (auto *primary = dynamic_cast<Switch *>(controls.value(originalKey))) {
-                        auto *view = primary->linkedView(palette, Switch::styleOf(from["shape"].toString("slide")));
+                        auto *view = primary->linkedView(palette, Switch::styleOf(from["shape"].toString(bricks["switch"].toString("slide"))),
+                                                         from["label"].toString());
                         view->setObjectName("brick-linked-switch");
                         layout->addWidget(view);
                         connect(view, &QAbstractButton::toggled, primary, &QAbstractButton::setChecked);
@@ -893,8 +968,8 @@ private:
                     const auto eq = eqFieldBinding(originalKey);
                     if (eq.editor && eq.binding.toggle) {
                         Look look;
-                        look.toggle = Switch::styleOf(from["shape"].toString("slide"));
-                        const auto title = eq.binding.title;
+                        look.toggle = Switch::styleOf(from["shape"].toString(bricks["switch"].toString("slide")));
+                        const auto title = from["label"].toString(eq.binding.title);
                         auto *view = new Switch(title, title, title, eq.editor->state().flag(eq.field), palette, look);
                         view->setObjectName("brick-linked-switch");
                         layout->addWidget(view);
@@ -911,18 +986,21 @@ private:
                 }
                 const auto primary = numericView(originalKey);
                 if (!primary) {
+                    if (from.contains("target"))
+                        throw std::runtime_error("Liaison numérique absente : " + originalKey.toStdString());
                     auto *label = new QLabel(QObject::tr("Réglage figé ou absent"));
                     label->setWordWrap(true);
                     layout->addWidget(label);
                     return;
                 }
-                const auto title = branchName.isEmpty() ? primary.name : primary.name + " · " + branchName;
-                const auto shape = from["shape"].toString("classic");
+                const auto title = from["label"].toString(branchName.isEmpty() ? primary.name : primary.name + " · " + branchName);
                 const bool slider = from["render"] == "fader";
+                const auto shape = from["shape"].toString(bricks[slider ? "fader" : "knob"].toString("classic"));
+                const auto look = lookOf({});
                 ValueControl *view = slider
                     ? static_cast<ValueControl *>(new Fader(title, primary.range(), primary.read(), palette,
-                                                             Fader::styleOf(shape)))
-                    : new Knob(title, primary.range(), primary.read(), palette, Knob::styleOf(shape));
+                                                             Fader::styleOf(shape), look))
+                    : new Knob(title, primary.range(), primary.read(), palette, Knob::styleOf(shape), look);
                 view->setObjectName(slider ? "brick-linked-fader" : "brick-linked-knob");
                 QLabel *value = nullptr;
                 if (slider) {
@@ -957,16 +1035,25 @@ private:
             };
             widget = box;
         } else if (isKind(from, "pad")) {
-            auto *pad = new Pad(naming.expand(from["text"].toString(), {}), colors);
+            auto *pad = new Pad(naming.expand(from["text"].toString(), {}), explicitPresentation() ? tinted : colors);
             // The controls of the lane may be built after this panel: the axes are bound at the end.
-            if (strip >= 0)
+            if (from.contains("xTarget"))
+                links << [this, pad, from] {
+                    const auto x = numericView(targetKey(from["xTarget"]));
+                    const auto y = numericView(targetKey(from["yTarget"]));
+                    if (!x || !y) throw std::runtime_error("Liaison de surface absente.");
+                    pad->bind(0, x);
+                    pad->bind(1, y);
+                };
+            else if (strip >= 0)
                 links << [this, pad, from, strip, index] {
                     pad->bind(0, numericView(controlKeyOf(strip, index, from["x"].toString())));
                     pad->bind(1, numericView(controlKeyOf(strip, index, from["y"].toString())));
                 };
             widget = pad;
         } else
-            return caption(key, from, family);
+            widget = caption(key, from, family);
+        if (explicitPresentation()) widget->setProperty("explicitElement", true);
         widget->setProperty("captionKey", key);
         widget->setProperty("captionOf", family);
         return widget;
@@ -1419,6 +1506,7 @@ private:
     // Operations measured on the way of a lane, in order. The end of the lane (-1) is measured unless it was removed.
     QList<int> pointsOf(int strip) const
     {
+        if (explicitPresentation()) return {};
         const auto all = bricks["probes"].toObject();
         const auto key = blockKey(lanes, strip);
         if (!all.contains(key))
@@ -1434,6 +1522,20 @@ private:
     QSet<int> metersOf(int strip) const
     {
         QSet<int> points;
+        if (explicitPresentation()) {
+            const auto collect = [&](const auto &self, const QJsonObject &table) -> void {
+                for (const QJsonValue element : table["elements"].toObject()) {
+                    if (isKind(element, "group"))
+                        self(self, element["table"].toObject());
+                    else if ((isKind(element, "meter") || isKind(element, "spectrogram"))
+                             && element["laneId"] == lane(strip)["id"])
+                        points << pointIndex(lane(strip), element["at"].toString("end"));
+                }
+            };
+            for (const QJsonValue page : bricks["pages"].toObject())
+                collect(collect, page.toObject());
+            return points;
+        }
         const auto ops = lane(strip)["ops"].toArray();
         const auto dsp = bricks["dsp"].toObject();
         for (auto style = dsp.begin(); style != dsp.end(); ++style)
@@ -2015,6 +2117,8 @@ public:
         , columnLabels(options.layout["columnLabels"].toObject())
         , lanes(options.graph["lanes"].toArray())
     {
+        for (const QJsonValue entry : options.parameterSlots)
+            slotKeys.insert(entry["identity"].toString(), entry["key"].toString());
         const auto theme = bricks["theme"].toObject();
         if (!theme.isEmpty()) {
             colors.accent = QColor(theme["accent"].toString());
@@ -2072,12 +2176,15 @@ public:
             sequence = sources;
         for (int strip : std::as_const(sequence) + others)
             laneStrip(strip);
-        for (int tab = 0; tab <= tabNames.size(); ++tab)
-            arrange(tab);
+        if (explicitPresentation())
+            arrangeExplicit();
+        else
+            for (int tab = 0; tab <= tabNames.size(); ++tab)
+                arrange(tab);
         for (const auto &link : std::as_const(links))
             link();
         links.clear();
-        buildEqTab();
+        if (!explicitPresentation()) buildEqTab();
         for (int tab = 1; tab <= tabNames.size(); ++tab)
             if (pages[tab]->count() == 1)
                 pages[tab]->insertWidget(0, new QLabel(QObject::tr("Aucun traitement dans cet onglet.")));

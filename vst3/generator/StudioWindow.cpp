@@ -91,6 +91,7 @@ public:
         options.modelName = model["modelName"].toString();
         options.graph = model["graph"].toObject();
         options.layout = model["layout"].toObject();
+        options.parameterSlots = model["parameterSlots"].toArray();
         options.eqContract = model["eq"].toObject();
         options.bind = [this](const QString &key) { return store.bind(key); };
         for (auto item : model["keys"].toArray())

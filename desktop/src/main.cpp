@@ -471,10 +471,20 @@ int main(int argc, char *argv[])
                         ? ApiRoutes::getModelsById(body.value("id").toString())
                         : action == MixerPreview::ModelAction::Github     ? ApiRoutes::getGithub()
                         : action == MixerPreview::ModelAction::GithubSave ? ApiRoutes::putGithub()
-                                                                          : ApiRoutes::putModelsByIdExecutable(id);
+                        : action == MixerPreview::ModelAction::PublicInterface
+                        ? ApiRoutes::editCircuitPublicInterface(id)
+                        : action == MixerPreview::ModelAction::PublishPanel
+                        ? ApiRoutes::publishComponentPresentation(id, body.value("componentId").toString())
+                        : action == MixerPreview::ModelAction::ApplyPanel
+                        ? ApiRoutes::applyComponentPresentation(id, body.value("componentId").toString())
+                        : ApiRoutes::putModelsByIdExecutable(id);
                     const bool reads = action == MixerPreview::ModelAction::Models
                         || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github;
-                    api.request(route, owner, std::move(done), reads ? QVariantMap{} : body);
+                    auto payload = body;
+                    if (action == MixerPreview::ModelAction::PublishPanel
+                        || action == MixerPreview::ModelAction::ApplyPanel)
+                        payload.remove("componentId");
+                    api.request(route, owner, std::move(done), reads ? QVariantMap{} : payload);
                 });
             preview->observeModel(api, id);
             preview->setAttribute(Qt::WA_DeleteOnClose);
