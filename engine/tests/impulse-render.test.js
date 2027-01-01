@@ -2,6 +2,7 @@ import { sclang, sclangArgs, scsynth } from './helpers/supercollider.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import dgram from 'node:dgram';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -171,10 +172,20 @@ test('réponse réelle : source, variante chargée, aperçu isolé, parité Qt e
   const installVariant = variantSessionCode({ sources: [source], outputs: { master: {}, cue: {} } });
   const script = path.join(dir, 'snapshot.scd');
   const conf = path.join(dir, 'sclang_conf.yaml');
+  // Let the OS choose an admissible UDP port: Windows runners may reserve
+  // ranges including 57331. Release the single reservation before scsynth
+  // starts; a subsequent bind failure remains a test failure, never a retry.
+  const socket = dgram.createSocket('udp4');
+  await new Promise((resolve, reject) => {
+    socket.once('error', reject);
+    socket.bind(0, '127.0.0.1', resolve);
+  });
+  const serverPort = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
   await fs.writeFile(
     script,
     String.raw`(
-    var server = Server(\mxNrtTest, NetAddr("127.0.0.1", 57331));
+    var server = Server(\mxNrtTest, NetAddr("127.0.0.1", ${serverPort}));
     var snapshot, capture, getControl, done = false;
     var finish = { |code| if(done.not) { done = true; server.quit; SystemClock.sched(0.7, {code.exit;nil}) } };
     Server.default = server;

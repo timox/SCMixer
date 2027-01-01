@@ -160,14 +160,22 @@ function compiler(session, portable = false, laneKind = 'source') {
       if (step.type === 'faust') {
         if (!portable || (laneKind !== 'host' && !circuit))
           throw Error('DSP Faust natif réservé aux chaînes portables.');
-        const { plan, args, fields } = nativeFaustModulation(nativeFaustEffect(step.effect), step.modulation);
+        const { plan, args, fields } = nativeFaustModulation(
+          nativeFaustEffect(step.effect, step.composition),
+          step.modulation,
+        );
         ops.push({
           kind: 'faust',
           id: step.id,
           bus,
           args: { ...step.values, ...args },
           modulationFields: fields,
-          faust: { id: step.effect, sourceSha256: step.sourceSha256, ...(plan && { modulation: plan }) },
+          faust: {
+            id: step.effect,
+            sourceSha256: step.sourceSha256,
+            ...(step.composition && { composition: step.composition }),
+            ...(plan && { modulation: plan }),
+          },
         });
       } else if (step.type === 'tap') {
         ops.push({

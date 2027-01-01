@@ -239,3 +239,16 @@ test('Une variable globale VST3 pilote deux traitements et conserve sa valeur à
   assert.deepEqual(links.map((link) => link.depth).sort(), [-6, 6]);
   assert.ok(links.every((link) => link.sourceStep === macro.id));
 });
+
+test('les dépendances entre traitements refusent également les cycles de modulation indirects', () => {
+  const circuit = newCircuit('vst3', undefined, undefined, { withTransit: true });
+  const lane = circuit.lanes.find((candidate) => candidate.kind === 'bus');
+  const a = insertHostEffect(circuit, lane, 'faust.lowend', 2);
+  const b = insertHostEffect(circuit, lane, 'faust.lowend', 2);
+  b.parameterLinks = [{ sourceStep: a.id, sourceControl: 'threshold', targetControl: 'threshold', depth: 1 }];
+  assert.equal(CircuitContent.safeParse(circuit).success, true);
+  a.parameterLinks = [{ sourceStep: b.id, sourceControl: 'threshold', targetControl: 'threshold', depth: 1 }];
+  const result = CircuitContent.safeParse(circuit);
+  assert.equal(result.success, false);
+  assert.match(result.error.issues[0].message, /Boucle de liaisons/);
+});

@@ -25,7 +25,7 @@ function definition(d) {
   if (d.variant) return [symbol(d.name), '{' + buildVariant(d.variant, d.width) + '}'];
   if (d.faust) {
     const { id, sourceSha256, modulation = [] } = d.faust;
-    const effect = nativeFaustEffect(id);
+    const effect = nativeFaustEffect(id, d.faust.composition);
     if (!effect || effect.descriptor.sourceSha256 !== sourceSha256)
       reject('Version du traitement Faust incompatible · ' + id);
     const unit = symbol('MxF' + sourceSha256.slice(0, 24));

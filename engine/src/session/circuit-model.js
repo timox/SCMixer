@@ -27,7 +27,7 @@ export const ParameterLinks = z
   )
   .min(1);
 const linkFields = { parameterLinks: ParameterLinks.optional() };
-const step = z.discriminatedUnion('type', [
+export const CircuitComponent = z.discriminatedUnion('type', [
   ...laneStepSchema(ProcessingVariantSnapshot).options.map((schema) =>
     schema.shape.type.value === 'processing' ? schema.extend(linkFields) : schema,
   ),
@@ -65,9 +65,27 @@ function checkParameterLinks(model, issue) {
       targets.add(targetControl);
     }
   }
+  // The graph of control dependencies is also acyclic. Internal feedback
+  // inside a Faust definition is not a connection between circuit instances.
+  const dependencies = new Map(links.map((step) => [step.id, step.parameterLinks.map((link) => link.sourceStep)]));
+  const finished = new Set();
+  const active = new Set();
+  const visit = (id) => {
+    if (active.has(id)) return false;
+    if (finished.has(id)) return true;
+    active.add(id);
+    for (const source of dependencies.get(id) ?? []) if (!visit(source)) return false;
+    active.delete(id);
+    finished.add(id);
+    return true;
+  };
+  for (const id of dependencies.keys())
+    if (!visit(id)) return issue(['lanes'], 'Boucle de liaisons de réglages : ' + id + '.');
 }
 const width = z.number().int().min(1).max(MAX_CHANNELS);
-const port = z.strictObject({ ...laneFields(step), steps: z.tuple([]), width }).omit({ solo: true, mute: true }).shape;
+const port = z
+  .strictObject({ ...laneFields(CircuitComponent), steps: z.tuple([]), width })
+  .omit({ solo: true, mute: true }).shape;
 const entry = z.strictObject({
   ...port,
   kind: z.literal('entry'),
@@ -81,13 +99,18 @@ const exit = z.strictObject({
   destinations: z.tuple([]),
 });
 
+export const CircuitLane = z.discriminatedUnion('kind', [
+  entry,
+  exit,
+  busLaneSchema(CircuitComponent),
+  bandLaneSchema(CircuitComponent),
+]);
+
 export const CircuitContent = z
   .strictObject({
     deliveryTarget: z.enum(['standalone', 'vst3']),
     sources: z.array(SourceIdentity).max(1),
-    lanes: z
-      .array(z.discriminatedUnion('kind', [entry, exit, busLaneSchema(step), bandLaneSchema(step)]))
-      .superRefine(validateLanes),
+    lanes: z.array(CircuitLane).superRefine(validateLanes),
   })
   .superRefine((model, ctx) => {
     const { lanes, sources, deliveryTarget } = model;

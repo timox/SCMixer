@@ -531,6 +531,76 @@ inline Operation getModelsById(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation listFaustPrimitives()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/primitives")};
+}
+
+inline Operation listFaustCompositions()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/compositions")};
+}
+
+inline Operation publishFaustComposition()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/components/compositions")};
+}
+
+inline Operation readComponentDefinition(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
+}
+
+inline Operation createCircuit()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/circuits")};
+}
+
+inline Operation readCircuit(const QString &id)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit")};
+}
+
+inline Operation readCircuitModel()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/circuit-model")};
+}
+
+inline Operation insertCircuitComponent(const QString &id)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components")};
+}
+
+inline Operation readCircuitComponent(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
+inline Operation editCircuitComponent(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
+inline Operation removeCircuitComponent(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("DELETE"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId))};
+}
+
+inline Operation readComponentPresentation(const QString &presentationId)
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/presentations/") + QString::fromLatin1(QUrl::toPercentEncoding(presentationId))};
+}
+
+inline Operation publishComponentPresentation(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId)) + QStringLiteral("/presentations")};
+}
+
+inline Operation applyComponentPresentation(const QString &id, const QString &componentId)
+{
+    return {QStringLiteral("PUT"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components/") + QString::fromLatin1(QUrl::toPercentEncoding(componentId)) + QStringLiteral("/presentation")};
+}
+
 inline Operation postModelsByIdAudition(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/audition")};

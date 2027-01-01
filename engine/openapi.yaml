@@ -45,7 +45,8 @@ info:
     niveau de l'étage mix descend à zéro en au moins une période matérielle avant la libération du
     nœud (Server-Command-Reference, /n_free : un nœud non silencieux libéré peut produire un clic).
 servers:
-  - url: http://127.0.0.1:3100
+  - url: /
+    description: Moteur courant (hôte et port de la documentation)
 tags:
   - name: Moteur
   - name: Sources
@@ -68,6 +69,7 @@ paths:
         '200': { description: Contrat OpenAPI, content: { application/json: { schema: { type: object } } } }
   /api/parameters:
     get:
+      operationId: getParameters
       tags: [Moteur]
       summary: Catalogue des paramètres (plages, défauts, unités, libellés), moteur arrêté ou démarré
       description: "Bornes, options et défauts tirés des schémas du contrat ; libellés et unités tenus dans src/contract/descriptors.js. Aucune valeur n'est recopiée côté client. Les options et synthDefs du modèle de compresseur ne contiennent que les modèles chargés, selon engine.models ; un changement d'état du moteur actualise le catalogue. appliesTo masque un champ quand la condition (largeur, modèle) n'est pas remplie."
@@ -1775,6 +1777,7 @@ paths:
   /api/models/{id}:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
+      operationId: getModelsById
       tags: [Modèles]
       summary: Lire le modèle, son profil compilable, sa maquette et son exécutable
       responses:
@@ -1784,6 +1787,429 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PortableModel" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/components/primitives:
+    get:
+      operationId: listFaustPrimitives
+      tags: [Modèles]
+      summary: Découvrir les primitives Faust assemblables et leurs ports typés
+      responses:
+        "200":
+          description: Signatures des fonctions Faust existantes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [symbol, kind, inputs, output]
+                  properties:
+                    symbol: { type: string }
+                    kind: { type: string }
+                    inputs: { type: object, additionalProperties: { type: string } }
+                    output: { type: string }
+  /api/components/compositions:
+    get:
+      operationId: listFaustCompositions
+      tags: [Modèles]
+      summary: Lire les compositions publiées dans la bibliothèque DSP
+      responses:
+        "200":
+          description: Définitions immuables.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ComponentDefinition" }
+    post:
+      operationId: publishFaustComposition
+      tags: [Modèles]
+      summary: Assembler des primitives Faust et publier une définition réutilisable
+      description: >-
+        Déclare les paramètres, instances de primitives, connexions typées et sorties. Le moteur
+        refuse les cycles, ports incompatibles et éléments non raccordés. Aucun DSP JavaScript,
+        aucun code Faust arbitraire. Faust compile le graphe lors de la fabrication existante.
+        Relever id dans la réponse puis l'utiliser comme selection.id dans le circuit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FaustComposition" }
+            examples:
+              microSilences:
+                summary: Micro-silences — assemblage complet de trois fenêtres, une horloge et deux portes
+                value:
+                  name: MicroSilences
+                  description: "Coupures stéréo franches sur les fenêtres cycliques explicites ; aucun fondu ni limiteur."
+                  inputs: 2
+                  parameters:
+                    - {"id": "cycleMs", "unit": "ms", "min": 0.125, "max": 5592404, "default": 1000, "step": 0.001}
+                    - {"id": "y", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t0", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t1", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t2", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                  nodes:
+                    - {"id": "cycleSamples", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "cycleMs"}}}
+                    - {"id": "period", "primitive": "maxOne", "inputs": {"samples": {"node": "cycleSamples"}}}
+                    - {"id": "clock", "primitive": "cycleClock", "inputs": {"period": {"node": "period"}}}
+                    - {"id": "duration", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "y"}}}
+                    - {"id": "position0", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t0"}}}
+                    - {"id": "start0", "primitive": "modulo", "inputs": {"samples": {"node": "position0"}, "period": {"node": "period"}}}
+                    - {"id": "window0", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start0"}, "duration": {"node": "duration"}}}
+                    - {"id": "position1", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t1"}}}
+                    - {"id": "start1", "primitive": "modulo", "inputs": {"samples": {"node": "position1"}, "period": {"node": "period"}}}
+                    - {"id": "window1", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start1"}, "duration": {"node": "duration"}}}
+                    - {"id": "position2", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t2"}}}
+                    - {"id": "start2", "primitive": "modulo", "inputs": {"samples": {"node": "position2"}, "period": {"node": "period"}}}
+                    - {"id": "window2", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start2"}, "duration": {"node": "duration"}}}
+                    - {"id": "union01", "primitive": "union", "inputs": {"a": {"node": "window0"}, "b": {"node": "window1"}}}
+                    - {"id": "muted", "primitive": "union", "inputs": {"a": {"node": "union01"}, "b": {"node": "window2"}}}
+                    - {"id": "left", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 0}}}
+                    - {"id": "right", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 1}}}
+                  outputs: [{"node": "left"}, {"node": "right"}]
+      responses:
+        "200":
+          description: Définition identique déjà publiée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
+        "201":
+          description: Nouvelle définition publiée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/components/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: readComponentDefinition
+      tags: [Modèles]
+      summary: Lire la définition réutilisable liée à une instance Faust
+      description: Identité de la bibliothèque, ports, paramètres et référence à la source Faust. Le catalogue existant GET /api/parameters permet de découvrir les effets. Les compositions sont publiées via POST /api/components/compositions.
+      responses:
+        "200":
+          description: Définition du composant, identique à la définition référencée dans le circuit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
+        "404": { $ref: '#/components/responses/Error' }
+  /api/models/circuits:
+    post:
+      operationId: createCircuit
+      tags: [Modèles]
+      summary: Créer un circuit vide ou importer un circuit existant
+      description: >-
+        Exercice depuis Swagger : créer un brouillon VST3 vide, relever id et
+        revision ainsi que processingGraph.routing[0].id. Aucun DSP n'est
+        créé hors API. Utiliser ensuite POST /api/models/{id}/circuit/components.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [name, template]
+                  properties:
+                    name: { type: string, minLength: 1, maxLength: 60 }
+                    template: { const: vst3Circuit }
+                    draft: { const: true }
+                - type: object
+                  additionalProperties: false
+                  required: [name, template, sourceId, outputPorts]
+                  properties:
+                    name: { type: string }
+                    template: { const: standaloneCircuit }
+                    draft: { const: true }
+                    sourceId: { type: string }
+                    outputPorts:
+                      type: array
+                      items:
+                        type: object
+                        required: [firstChannel, width]
+                        properties:
+                          firstChannel: { type: integer, minimum: 1 }
+                          width: { type: integer, minimum: 1 }
+                - type: object
+                  additionalProperties: false
+                  required: [name, content]
+                  properties:
+                    name: { type: string, minLength: 1, maxLength: 60 }
+                    draft: { const: true }
+                    content: { $ref: '#/components/schemas/CircuitContent' }
+            examples:
+              emptyCircuit:
+                summary: Étape 1 — circuit VST3 vide
+                value: { name: Quatre bandes · micro-silences, template: vst3Circuit, draft: true }
+      responses:
+        "201":
+          description: Circuit créé.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircuitObject' }
+        "400": { $ref: '#/components/responses/Error' }
+  /api/models/{id}/circuit:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    get:
+      operationId: readCircuit
+      tags: [Modèles]
+      summary: Lire le circuit et ses composants indépendamment de la maquette et de la compilation
+      description: Exposition du modèle métier (Circuit, ComponentInstance, ComponentDefinition, Port, Connection). Reste une vue dérivée du document canonique ; aucune nouvelle copie éditable. Les commandes d'écriture sur les objets passent par le superviseur existant. Les capacités non implémentées restent signalées.
+      responses:
+        "200":
+          description: Circuit courant, y compris une carte de travail non enregistrée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/circuit-model:
+    get:
+      operationId: readCircuitModel
+      tags: [Modèles]
+      summary: Lire le modèle objet métier documenté
+      description: Schémas OpenAPI, responsabilités, invariants et références aux projets étudiés. Les schémas cibles ne sont pas une preuve d'implémentation runtime.
+      responses:
+        "200":
+          description: Racine Circuit et schémas OpenAPI complets afin que toutes les références, y compris les maquettes, soient résolues.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [root, components]
+                properties:
+                  root: { type: string }
+                  components: { type: object }
+  /api/models/{id}/circuit/components:
+    parameters: [ { $ref: "#/components/parameters/PresetId" } ]
+    post:
+      operationId: insertCircuitComponent
+      tags: [Modèles]
+      summary: Insérer un composant sur un port du graphe
+      description: >-
+        Étape 2 : insérer le répartiteur sur port out du nœud de routage obtenu
+        à la création. Étapes 3 à 6 : insérer une instance de micro-silences sur
+        chacune des quatre sorties du répartiteur. À chaque commande remplacer
+        revision par la valeur renvoyée à la commande précédente, objectId par
+        l'identité du répartiteur (ou de la jonction initiale), portId par
+        l'identité de la bande choisie. Une seule définition, quatre instances.
+        Wet/Dry : insérer le sélecteur existant après le traitement, avec le port
+        de bande comme Dry et le pourcentage explicitement choisi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComponentInsert" }
+            examples:
+              splitter:
+                summary: Étape 2 — répartiteur quatre bandes
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: circuit-transit, portId: out }
+                  type: splitter
+                  mode: bands
+                  bands: 4
+                  cuts: [80, 800, 8000]
+              band1:
+                summary: Étape 3 — micro-silences bande 1
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_1 }
+                  type: effect
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 100, t1: 400, t2: 700 } }
+              band2:
+                summary: Étape 4 — micro-silences bande 2
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_2 }
+                  type: effect
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 150, t1: 450, t2: 750 } }
+              band3:
+                summary: Étape 5 — micro-silences bande 3
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_3 }
+                  type: effect
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 200, t1: 500, t2: 800 } }
+              band4:
+                summary: Étape 6 — micro-silences bande 4
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_4 }
+                  type: effect
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 250, t1: 550, t2: 850 } }
+              wetDry:
+                summary: Dosage Wet/Dry sur une bande — après le traitement
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_TRAITEMENT, portId: out }
+                  type: wetDry
+                  dry: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE }
+                  wetPct: 100
+      responses:
+        "201":
+          description: Circuit après insertion confirmée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/circuit/components/{componentId}:
+    parameters:
+      - { $ref: "#/components/parameters/PresetId" }
+      - name: componentId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: readCircuitComponent
+      tags: [Modèles]
+      summary: Lire une instance et sa définition de bibliothèque
+      responses:
+        "200":
+          description: Instance indépendante de son couloir et définition référencée.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instance, definition]
+                properties:
+                  instance: { $ref: "#/components/schemas/ComponentInstance" }
+                  definition: { $ref: "#/components/schemas/ComponentDefinition" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: editCircuitComponent
+      tags: [Modèles]
+      summary: Modifier les paramètres ou le contournement d'une instance
+      description: Étape 7 — par exemple passer y de 5 à 12 ms sur une seule bande. Révision du circuit obligatoire.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComponentEdit" }
+            examples:
+              duration:
+                summary: Modifier la durée du silence
+                value: { revision: REVISION_DU_CIRCUIT, values: { y: 12 } }
+              mix:
+                summary: Régler le dosage Wet/Dry existant
+                value: { revision: REVISION_DU_CIRCUIT, values: { wetPct: 65 } }
+      responses:
+        "200":
+          description: Circuit modifié.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeCircuitComponent
+      tags: [Modèles]
+      summary: Retirer une instance du document de circuit
+      description: Étape 8 — retirer l'instance par ID et révision. Le raccordement du reste du document est conservé. Ne démontre pas une éjection audio à chaud.
+      parameters:
+        - name: revision
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        "200":
+          description: Circuit après retrait.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/presentations/{presentationId}:
+    parameters:
+      - name: presentationId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^presentation-[a-f0-9]{64}$' }
+    get:
+      operationId: readComponentPresentation
+      tags: [Modèles]
+      summary: Lire une présentation graphique réutilisable par son identité immuable
+      responses:
+        "200":
+          description: Panneau publié pour une définition et une révision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/circuit/components/{componentId}/presentations:
+    parameters:
+      - { $ref: "#/components/parameters/PresetId" }
+      - name: componentId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: publishComponentPresentation
+      tags: [Modèles]
+      summary: Publier le panneau existant comme présentation de bibliothèque
+      description: Enregistrer d'abord la maquette avec PUT layout. Publie uniquement les propriétés visuelles de la famille, sans paramètres audio, constantes, placement d'onglet ou liaisons MIDI/OSC. La définition exacte est résolue via l'instance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PresentationPublish" }
+            examples:
+              compact:
+                summary: Publier une vue compacte enregistrée
+                value: { revision: REVISION_DU_CIRCUIT, layoutRevision: REVISION_DE_LA_MAQUETTE, name: Compacte }
+      responses:
+        "201":
+          description: Présentation publiée ; visible dans ComponentDefinition.presentations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "200":
+          description: La même présentation immuable existe déjà ; aucune écriture ni notification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPresentation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/models/{id}/circuit/components/{componentId}/presentation:
+    parameters:
+      - { $ref: "#/components/parameters/PresetId" }
+      - name: componentId
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: applyComponentPresentation
+      tags: [Modèles]
+      summary: Instancier une présentation publiée dans la maquette
+      description: Le panneau existant est partagé par les instances de la même famille dans ce circuit. Instancie explicitement le fragment ; le circuit DSP et son interface publique restent inchangés. Aucun lien dynamique vers les autres maquettes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PresentationApply" }
+            examples:
+              select:
+                summary: Sélectionner la présentation référencée par la définition
+                value: { revision: REVISION_DU_CIRCUIT, layoutRevision: REVISION_DE_LA_MAQUETTE, presentationId: ID_PRESENTATION }
+      responses:
+        "200":
+          description: Maquette après application, avec sa révision graphique.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelLayout" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/audition:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
@@ -1811,6 +2237,7 @@ paths:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
       tags: [Modèles]
+      operationId: putModelsByIdLayout
       summary: Vérifier et enregistrer la maquette associée à la révision du modèle
       requestBody:
         required: true
@@ -2284,6 +2711,16 @@ x-websocket:
             oneOf:
               - $ref: "#/components/schemas/ModelExecutable"
               - type: 'null'
+    componentPresentations.changed:
+      description: Publication effective d'une nouvelle présentation immuable de bibliothèque.
+      data:
+        type: object
+        required: [id, revision, definition, presentation]
+        properties:
+          id: { type: string }
+          revision: { type: string }
+          definition: { $ref: "#/components/schemas/DefinitionReference" }
+          presentation: { $ref: "#/components/schemas/PresentationReference" }
     github.changed:
       description: Réglages de la compilation GitHub Actions enregistrés. Le jeton n'y figure jamais.
       data:
@@ -2788,6 +3225,11 @@ components:
         executable: { type: string, example: SCMixer-Mix-1.0.0-build.42.exe }
         run: { type: string, description: Identifiant du run GitHub Actions. }
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
+    CircuitObject:
+      $ref: "#/components/schemas/Circuit"
+    CircuitContent:
+      description: Schéma généré à partir de CircuitContent dans engine/src/session/circuit-model.js lors de la publication de la spécification JSON. Les contraintes sémantiques de routage et les capacités vérifiées par le moteur ne sont pas toutes représentables en JSON Schema.
+      x-generated-from: CircuitContent
     PortableModel:
       type: object
       required: [id, name, revision, eventRevision, deliveryTarget, graph, columns, buses, outputs, maquette, executable]
@@ -2836,19 +3278,7 @@ components:
                       width: { enum: [1, 2] }
                       steps: { type: array, items: { type: object } }
                       destinations: { type: array, maxItems: 0 }
-            - type: object
-              required: [deliveryTarget, sources, lanes]
-              properties:
-                deliveryTarget: { enum: [standalone, vst3] }
-                sources: { type: array, maxItems: 1, items: { type: object } }
-                lanes:
-                  type: array
-                  minItems: 2
-                  contains:
-                    type: object
-                    required: [kind]
-                    properties: { kind: { const: entry } }
-                  items: { $ref: '#/components/schemas/Lane' }
+            - $ref: "#/components/schemas/CircuitContent"
         portableEq:
           type: object
           description: Champs de l’égaliseur Master et Cue du portable (bornes, valeurs par défaut, libellés), identiques à engine/src/contract/portable-eq.json. Absent si le circuit ne compile pas.
@@ -3551,11 +3981,15 @@ components:
               - { type: string, minLength: 1 }
               - type: object
                 required: [id]
-                anyOf: [{ required: [profile] }, { required: [parallel] }, { required: [modulation] }, { required: [gainMax] }]
+                anyOf: [{ required: [profile] }, { required: [parallel] }, { required: [modulation] }, { required: [gainMax] }, { required: [values] }]
                 additionalProperties: false
                 properties:
                   id: { type: string, minLength: 1 }
                   profile: { type: string, minLength: 1 }
+                  values:
+                    type: object
+                    additionalProperties: { type: number }
+                    description: Valeurs de contrôles Faust à l’insertion dans un circuit éditable, validées par la définition de bibliothèque.
                   parallel: { const: true, description: Copie sèche et branche traitée réunies par le sommateur. }
                   gainMax:
                     type: number

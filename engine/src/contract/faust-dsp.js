@@ -1,10 +1,23 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import catalog from './faust-dsp.json' with { type: 'json' };
+import { composeFaust, isCompositionId } from './faust-composition.js';
+import { ApiError } from './errors.js';
 
 // Generated, reviewed SC-DSP snapshot. This is native Faust, not a variant formula.
 const userParameters = (effect) => effect.descriptor.parameters.filter((p) => p.role !== 'transport');
-export const nativeFaustEffect = (id) => catalog.effects.find((effect) => effect.id === id);
+export function nativeFaustEffect(id, composition) {
+  if (!isCompositionId(id))
+    return composition === undefined ? catalog.effects.find((effect) => effect.id === id) : undefined;
+  if (!composition) return undefined;
+  try {
+    const effect = composeFaust(composition);
+    return effect.id === id ? effect : undefined;
+  } catch (error) {
+    if (error instanceof ApiError) return undefined;
+    throw error;
+  }
+}
 export function nativeFaustValues(effect, profile) {
   if (profile !== undefined && !Object.hasOwn(effect.profiles, profile)) return null;
   return profile === undefined
@@ -52,6 +65,7 @@ const modulationPlan = z.array(z.discriminatedUnion('source', [lfoTarget, envelo
 // Current descriptors have a unique flat address for each parameter. The Faust modulation selector
 // is the leaf label (the full JSON address does not select the slider).
 function depthField(effect, target) {
+  if (effect.composition) return null;
   const match = target.address.match(/^\/([^/]+)\/([^/]+)$/);
   if (!match || match[2] !== target.id || !/^[A-Za-z][A-Za-z0-9_]*$/.test(target.id)) return null;
   const id = 'modDepth_' + target.id;
@@ -294,6 +308,8 @@ const directDetails = {
 };
 
 function nativeFaustNotes(effect) {
+  if (effect.composition) return { summary: effect.descriptor.transformation.description };
+
   if (
     effect.provenance?.repository !== 'timox/SC-VST' ||
     effect.provenance.commit !== 'bc1a4dfa30bc1822dfb346172d1579d138941b46'
@@ -312,107 +328,114 @@ function nativeFaustNotes(effect) {
   return directDetails[effect.id] ?? {};
 }
 
-export const nativeFaustSheets = Object.fromEntries(
-  catalog.effects.map((effect) => {
-    const notes = nativeFaustNotes(effect);
-    return [
-      effect.id,
-      {
-        id: effect.id,
-        variantId: effect.id,
-        name: effect.name,
-        label: effect.name,
-        def: effect.id,
-        category: effect.category,
-        vst3: true,
-        engine: 'faust',
-        inputs: effect.descriptor.inputs,
-        outputs: effect.descriptor.outputs,
-        profiles: Object.keys(effect.profiles),
-        lfoTargets: userParameters(effect).flatMap((p) => {
-          const depth = depthField(effect, p);
-          return depth
-            ? [{ parameter: p.id, depthControl: depth.id, min: depth.min, max: depth.max, unit: depth.unit ?? '' }]
-            : [];
-        }),
-        summary:
-          (effect.descriptor.spectral
-            ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
-            : 'DSP Faust natif · ') +
-          (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
-          effect.sourcePath +
-          ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
-          (effect.descriptor.spectral
-            ? ' Enveloppe auxiliaire stéréo non qualifiée pour cet adaptateur spectral.'
-            : ' Nouveaux circuits VST3 : détection liée max(|G|, |D|) avant le suiveur (source Low End) ; modèles historiques : clé mono inchangée.') +
-          (notes.summary ? ' ' + notes.summary : ''),
-        parameters: userParameters(effect).map((p) => ({
-          name: p.id,
-          min: p.min,
-          max: p.max,
-          default: p.default,
-          unit: p.unit,
-          scale: p.scale,
-          help: [p.address, notes[p.id]].filter(Boolean).join(' · '),
+export function nativeFaustSheet(effect) {
+  const notes = nativeFaustNotes(effect);
+  return {
+    id: effect.id,
+    variantId: effect.id,
+    name: effect.name,
+    label: effect.name,
+    def: effect.id,
+    category: effect.category,
+    vst3: true,
+    engine: 'faust',
+    inputs: effect.descriptor.inputs,
+    outputs: effect.descriptor.outputs,
+    profiles: Object.keys(effect.profiles),
+    lfoTargets: userParameters(effect).flatMap((p) => {
+      const depth = depthField(effect, p);
+      return depth
+        ? [{ parameter: p.id, depthControl: depth.id, min: depth.min, max: depth.max, unit: depth.unit ?? '' }]
+        : [];
+    }),
+    summary: effect.composition
+      ? 'DSP Faust natif · ' + effect.sourcePath + ' · ' + notes.summary
+      : (effect.descriptor.spectral
+          ? 'Analyse FFTW, Faust natif et synthèse PFFFT · FFT de 1 024 points, pas de 512. Adaptation de bloc de 64 échantillons. '
+          : 'DSP Faust natif · ') +
+        (effect.descriptor.spectral === 'Eclats' ? 'Graine de référence 7213. ' : '') +
+        effect.sourcePath +
+        ' · LFO ou enveloppe auxiliaire uniquement si la modulation est configurée.' +
+        (effect.descriptor.spectral
+          ? ' Enveloppe auxiliaire stéréo non qualifiée pour cet adaptateur spectral.'
+          : ' Nouveaux circuits VST3 : détection liée max(|G|, |D|) avant le suiveur (source Low End) ; modèles historiques : clé mono inchangée.') +
+        (notes.summary ? ' ' + notes.summary : ''),
+    parameters: userParameters(effect).map((p) => ({
+      name: p.id,
+      min: p.min,
+      max: p.max,
+      default: p.default,
+      unit: p.unit,
+      scale: p.scale,
+      help: [p.address, notes[p.id]].filter(Boolean).join(' · '),
+    })),
+    functions: userParameters(effect).flatMap((p) => {
+      const base = sliderFunction(p, 'Commande Faust');
+      const field = depthField(effect, p);
+      if (!field) return [base];
+      const optional = 'Si modulation configurée pour ' + p.id + ' : ';
+      const lfo = 'Si LFO choisi pour ' + p.id + ' : ';
+      const envelope = 'Si enveloppe auxiliaire choisie pour ' + p.id + ' : ';
+      return [
+        base,
+        sliderFunction(field, optional + 'profondeur signée'),
+        {
+          name: 'os.osc',
+          parameters: [
+            {
+              name: 'freq',
+              access: 'fixed',
+              impact: lfo + 'fréquence en Hz choisie à la conception ; sinus bipolaire.',
+              controls: [],
+            },
+          ],
+        },
+        {
+          name: 'an.amp_follower_ar',
+          parameters: [
+            {
+              name: 'att',
+              access: 'fixed',
+              impact: envelope + 'attaque choisie en ms, convertie en secondes.',
+              controls: [],
+            },
+            {
+              name: 'rel',
+              access: 'fixed',
+              impact: envelope + 'relâchement choisi en ms, converti en secondes.',
+              controls: [],
+            },
+          ],
+        },
+        ...[
+          ['min', p.max],
+          ['max', p.min],
+        ].map(([name, bound]) => ({
+          name,
+          parameters: [
+            {
+              name: 'x',
+              access: 'direct',
+              impact:
+                optional +
+                'valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).',
+              controls: [p.id, field.id],
+            },
+            { name: 'y', access: 'fixed', impact: String(bound), controls: [] },
+          ],
         })),
-        functions: userParameters(effect).flatMap((p) => {
-          const base = sliderFunction(p, 'Commande Faust');
-          const field = depthField(effect, p);
-          if (!field) return [base];
-          const optional = 'Si modulation configurée pour ' + p.id + ' : ';
-          const lfo = 'Si LFO choisi pour ' + p.id + ' : ';
-          const envelope = 'Si enveloppe auxiliaire choisie pour ' + p.id + ' : ';
-          return [
-            base,
-            sliderFunction(field, optional + 'profondeur signée'),
-            {
-              name: 'os.osc',
-              parameters: [
-                {
-                  name: 'freq',
-                  access: 'fixed',
-                  impact: lfo + 'fréquence en Hz choisie à la conception ; sinus bipolaire.',
-                  controls: [],
-                },
-              ],
-            },
-            {
-              name: 'an.amp_follower_ar',
-              parameters: [
-                {
-                  name: 'att',
-                  access: 'fixed',
-                  impact: envelope + 'attaque choisie en ms, convertie en secondes.',
-                  controls: [],
-                },
-                {
-                  name: 'rel',
-                  access: 'fixed',
-                  impact: envelope + 'relâchement choisi en ms, converti en secondes.',
-                  controls: [],
-                },
-              ],
-            },
-            ...[
-              ['min', p.max],
-              ['max', p.min],
-            ].map(([name, bound]) => ({
-              name,
-              parameters: [
-                {
-                  name: 'x',
-                  access: 'direct',
-                  impact:
-                    optional +
-                    'valeur de base + profondeur × modulation (sinus bipolaire ou enveloppe auxiliaire unipolaire).',
-                  controls: [p.id, field.id],
-                },
-                { name: 'y', access: 'fixed', impact: String(bound), controls: [] },
-              ],
-            })),
-          ];
-        }),
-        calls: [
+      ];
+    }),
+    calls: effect.composition
+      ? [
+          { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
+          ...effect.descriptor.primitives.map((primitive) => ({
+            name: primitive.symbol,
+            arguments: primitive.inputs,
+            doc: null,
+          })),
+        ]
+      : [
           { name: 'hslider', arguments: ['label', 'default', 'min', 'max', 'step'], doc: null },
           { name: 'os.osc', arguments: ['freq'], doc: null },
           { name: 'an.amp_follower_ar', arguments: ['att', 'rel'], doc: null },
@@ -420,8 +443,9 @@ export const nativeFaustSheets = Object.fromEntries(
           { name: 'min', arguments: ['x', 'y'], doc: null },
           { name: 'max', arguments: ['x', 'y'], doc: null },
         ],
-        code: effect.source,
-      },
-    ];
-  }),
+    code: effect.source,
+  };
+}
+export const nativeFaustSheets = Object.fromEntries(
+  catalog.effects.map((effect) => [effect.id, nativeFaustSheet(effect)]),
 );

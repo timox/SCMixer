@@ -14,9 +14,10 @@ import { checkLaneOwners, migrateLegacyOutputFields, validateChannels } from './
 import { writeJsonAtomic } from './atomic-file.js';
 import { z } from 'zod';
 import { spectrumPointProblem } from '../contract/lanes.js';
-import { laneChanges, storedSession } from './session-lanes.js';
+import { storedSession } from './session-lanes.js';
 import { HostContent, hostModel } from './host-model.js';
 import { CircuitContent, copyCircuit } from './circuit-model.js';
+import { PresentationId, assertPresentationIdentity } from './component-presentations.js';
 
 const fail = (code, message) => new ApiError(code, codes[code], message);
 const ID = /^preset-[1-9]\d*$/;
@@ -181,9 +182,14 @@ export class PresetStore {
     return this.insert(parsed.data.name, content.data, savedProbes);
   }
 
-  createCircuit(name, content, draft = false) {
+  prepareCircuit(name, content) {
     const request = parse(PresetCreate, { name }, 'Preset');
-    return this.insert(request.name, parse(CircuitContent, content, 'Circuit'), undefined, draft);
+    return { name: request.name, content: parse(CircuitContent, content, 'Circuit') };
+  }
+
+  createCircuit(name, content, draft = false) {
+    const prepared = this.prepareCircuit(name, content);
+    return this.insert(prepared.name, prepared.content, undefined, draft);
   }
 
   copyCircuit(name, id, draft = false) {
@@ -228,24 +234,17 @@ export class PresetStore {
     return preset;
   }
 
-  mutateCircuit(id, edit, notify, notifyModel) {
-    const preset = this.circuit(id);
-    const previous = preset.content;
-    const { session } = edit(previous);
-    const content = parse(CircuitContent, session, 'Circuit');
-    if (!isDeepStrictEqual(content, previous)) {
-      const updated = { ...preset, content };
-      const draft = this.#drafts.get(id);
-      if (draft) draft.working = updated;
-      else writeJsonAtomic(this.fileOf(id), updated);
-      for (const { lane: _lane, ...change } of laneChanges(previous, content)) notify({ ...change, modelId: id });
-      notifyModel(updated);
-    }
-    return content;
+  // Persist the content already accepted by the circuit supervisor.
+  commitCircuit(preset, content) {
+    const updated = { ...preset, content };
+    const draft = this.#drafts.get(preset.id);
+    if (draft) draft.working = updated;
+    else writeJsonAtomic(this.fileOf(preset.id), updated);
+    return updated;
   }
 
-  createEffects(name, width, effects, target) {
-    return this.insert(name, hostModel(width, effects, target));
+  createEffects(name, width, effects, target, resolveComposition) {
+    return this.insert(name, hostModel(width, effects, target, resolveComposition));
   }
 
   insert(name, content, probes, draft = false, saved) {
@@ -280,6 +279,39 @@ export class PresetStore {
   saveMixerLayout(id, layout) {
     if (!ID.test(id)) throw fail('NOT_FOUND', `Preset inconnu : ${id}.`);
     writeJsonAtomic(path.join(this.dir, 'maquettes', id + '.json'), layout);
+  }
+
+  // The existing maquette storage owns reusable visual fragments as well.
+  // Never store another DSP document or the values of a control.
+  presentationFile(id) {
+    if (!PresentationId.safeParse(id).success) throw fail('NOT_FOUND', 'Présentation inconnue : ' + id);
+    return path.join(this.dir, 'maquettes', 'presentations', id + '.json');
+  }
+
+  componentPresentation(id) {
+    const file = this.presentationFile(id);
+    if (!fs.existsSync(file)) throw fail('NOT_FOUND', 'Présentation inconnue : ' + id);
+    return assertPresentationIdentity(id, JSON.parse(fs.readFileSync(file, 'utf8')));
+  }
+
+  componentPresentations() {
+    const dir = path.join(this.dir, 'maquettes', 'presentations');
+    if (!fs.existsSync(dir)) return [];
+    return fs
+      .readdirSync(dir)
+      .filter((file) => PresentationId.safeParse(file.slice(0, -5)).success && file.endsWith('.json'))
+      .map((file) => this.componentPresentation(file.slice(0, -5)));
+  }
+
+  publishComponentPresentation(presentation) {
+    const file = this.presentationFile(presentation.id);
+    // Content-addressed publication: the same explicit operation is a no-op.
+    if (fs.existsSync(file)) {
+      this.componentPresentation(presentation.id);
+      return false;
+    }
+    writeJsonAtomic(file, presentation);
+    return true;
   }
 
   remove(id) {

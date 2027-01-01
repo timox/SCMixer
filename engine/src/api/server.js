@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parse as parseYaml } from 'yaml';
+import { composeFaust, faustPrimitives, isCompositionId } from '../contract/faust-composition.js';
 import { ApiError } from '../contract/errors.js';
 import { registerEngineRoutes, statePayload } from './routes/engine.js';
 import { registerResponseRoutes } from './routes/measured-response.js';
@@ -12,6 +13,11 @@ import { registerSourceRoutes } from './routes/sources.js';
 import { registerOutputRoutes } from './routes/outputs.js';
 import { registerParameterRoutes } from './routes/parameters.js';
 import { registerPresetRoutes } from './routes/presets.js';
+import { CircuitSupervisor } from '../session/circuit-supervisor.js';
+import { circuitSchemas } from './openapi-circuits.js';
+import { registerSwagger } from './swagger.js';
+import { nativeFaustEffect } from '../contract/faust-dsp.js';
+import { nativeComponentDefinition } from '../session/circuit-object.js';
 import { registerProcessingVariantRoutes } from './routes/processing-variants.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
@@ -20,7 +26,11 @@ import { encodeVizFrame } from '../contract/viz.js';
 import { buildParameterCatalog } from '../contract/descriptors.js';
 
 const OPENAPI = parseYaml(fs.readFileSync(fileURLToPath(new URL('../../openapi.yaml', import.meta.url)), 'utf8'));
-
+Object.assign(OPENAPI.components.schemas, circuitSchemas());
+const DOMAIN_SCHEMAS = parseYaml(
+  fs.readFileSync(fileURLToPath(new URL('../contract/circuit-domain.yaml', import.meta.url)), 'utf8'),
+);
+Object.assign(OPENAPI.components.schemas, DOMAIN_SCHEMAS);
 const notFound = (req) => new ApiError('NOT_FOUND', 404, `Route inconnue : ${req.method} ${req.path}.`);
 
 /**
@@ -52,19 +62,45 @@ export function createServer({ engine, presets, variants, github, scDir }) {
     next();
   });
   registerEngineRoutes(api, engine);
-  const circuitChanged = registerPresetRoutes(api, engine, presets, github);
-  registerLaneRoutes(api, engine, variants, presets, circuitChanged);
+  const circuits = new CircuitSupervisor(presets, (change) => engine.emit('lanes.changed', change));
+  const circuitChanged = registerPresetRoutes(api, engine, presets, github, circuits, variants);
+  registerLaneRoutes(api, engine, variants, circuits, circuitChanged);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
-  registerParameterRoutes(api, engine, scDir);
+  registerParameterRoutes(api, engine, scDir, variants);
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
   registerAnalyzerRoutes(api, engine);
+  api.get('/components/primitives', (_req, res) => res.json(faustPrimitives));
+  api.get('/components/compositions', (_req, res) => {
+    const presentations = presets.componentPresentations();
+    res.json(variants.compositions().map((effect) => nativeComponentDefinition(effect, presentations)));
+  });
+  api.post('/components/compositions', (req, res) => {
+    const effect = composeFaust(req.body);
+    const created = variants.publishComposition(effect);
+    if (created) engine.emit('parameterModelsChanged', engine.state().models);
+    res.status(created ? 201 : 200).json(nativeComponentDefinition(effect, presets.componentPresentations()));
+  });
+  api.get('/components/:id', (req, res, next) => {
+    const effect = isCompositionId(req.params.id)
+      ? variants.composition(req.params.id)
+      : nativeFaustEffect(req.params.id);
+    if (!effect) return next(new ApiError('NOT_FOUND', 404, 'Définition Faust inconnue : ' + req.params.id));
+    res.json(nativeComponentDefinition(effect, presets.componentPresentations()));
+  });
+  api.get('/circuit-model', (_req, res) =>
+    res.json({
+      root: '#/components/schemas/Circuit',
+      components: { schemas: OPENAPI.components.schemas },
+    }),
+  );
   api.get('/openapi.json', (req, res) => res.json(OPENAPI));
   app.use('/api', api);
+  registerSwagger(app);
 
   app.use((req, res, next) => next(notFound(req)));
   // Express reconnaît un gestionnaire d'erreurs à ses quatre paramètres.
@@ -137,6 +173,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       auditionStopped: (data) => send('auditionStopped', data),
       modelProbes: (data) => send('modelProbes', data),
       'models.changed': (data) => send('models.changed', data),
+      'componentPresentations.changed': (data) => send('componentPresentations.changed', data),
       'presets.changed': (data) => send('presets.changed', data),
       'github.changed': (data) => send('github.changed', data),
       'vstCatalog.changed': (data) => send('vstCatalog.changed', data),
@@ -148,7 +185,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
       parameterModelsChanged: (models) => {
-        if (wss.clients.size) send('parametersChanged', buildParameterCatalog(models));
+        if (wss.clients.size) send('parametersChanged', buildParameterCatalog(models, variants.compositions()));
       },
       runtime: (event) => send('engineRuntimeChanged', event.data),
       meter: (event) => send(event.type, event.data),

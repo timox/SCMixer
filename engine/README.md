@@ -108,6 +108,11 @@ Les EQ de source, Master et Cue offrent Mute et Solo sur les bandes grave, médi
 - `/api/sources` et `/api/sources/{id}/processing/...` ; `/api/outputs/{master|cue}/...` ;
 - `/api/presets` ; `/api/processing-variants` ; `/api/benches/...`.
 
+### API du modèle objet de circuit
+
+[Contrat métier et exercice intégralement réalisable dans Swagger](../docs/circuit-object-api.md).
+Le service publie Swagger sur `/swagger` et le contrat JSON sur `/api/openapi.json`.
+
 ### Variantes de traitement
 
 Les variantes sont disponibles pour les passe-haut et passe-bas des sources, ainsi que le compresseur et le limiteur Master/Cue. Chaque copie reprend la formule et les réglages de son modèle natif ou d'une variante existante. Une copie depuis la cible reprend ses réglages confirmés. Le moteur valide l'expression DSP à partir des arguments de la formule native et construit sa propre SynthDef pour la largeur de la source ou la sortie stéréo. Les modèles natifs sont protégés.

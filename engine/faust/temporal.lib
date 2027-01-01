@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import("stdfaust.lib");
+
+// Reusable temporal components. Time uses the actual host rate; the standard
+// ma.SR is bounded at 192 kHz. Conversion rounds to the nearest sample.
+timeSamples(ms) = int(ms * fconstant(int fSamplingFreq, <math.h>) / 1000.0 + 0.5);
+
+// Generator: phase in samples, starting from zero and repeating.
+cycleClock(period) = ba.period(period);
+
+// Modulation: one circular window, [start, start+duration).
+// All inputs are explicit; the window does not own another clock.
+timeWindow(phase, period, start, duration) = offset < duration
+with {
+    diff = phase - start;
+    offset = diff + (diff < 0) * period;
+};
+
+// Audio transformation: an explicit boolean mute control, no smoothing,
+// lookahead, compensation or maximum signal level.
+silenceGate(mute, audio) = audio * (1-mute);

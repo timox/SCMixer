@@ -28,6 +28,7 @@ test('openapi.yaml : OpenAPI 3.1 avec événements WebSocket', () => {
   assert.deepEqual(events, [
     'analyzerChanged',
     'auditionStopped',
+    'componentPresentations.changed',
     'dspVariants.changed',
     'engineLog',
     'engineRuntimeChanged',

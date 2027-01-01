@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FaustComposition, isCompositionId } from '../contract/faust-composition.js';
 import { randomUUID } from 'node:crypto';
 import {
   nativeFaustEffect,
@@ -32,6 +33,7 @@ export const nativeFaustStep = z.strictObject({
   id: z.string().min(1),
   effect: z.string().min(1),
   sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  composition: FaustComposition.optional(),
   profile: z.string().optional(),
   modulation: NativeFaustModulations.optional(),
   values: z.record(z.string(), z.number()),
@@ -84,7 +86,8 @@ export const HostContent = z
 export function hostStepIssue(step, width, deliveryTarget, editable = false) {
   if (step.type === 'splitter' || step.type === 'sum' || (editable && step.type === 'selector')) return;
   if (step.type === 'faust') {
-    const effect = nativeFaustEffect(step.effect);
+    if (Boolean(step.composition) !== isCompositionId(step.effect)) return 'Composition Faust absente ou inattendue.';
+    const effect = nativeFaustEffect(step.effect, step.composition);
     if (
       editable &&
       deliveryTarget === 'vst3' &&
@@ -153,21 +156,31 @@ export function hostStepIssue(step, width, deliveryTarget, editable = false) {
     return 'Identité ou réglages de variante invalides.';
 }
 
-export function hostModel(width, effects, deliveryTarget = 'vst3') {
+export function hostModel(width, effects, deliveryTarget = 'vst3', resolveComposition) {
   const lane = { kind: 'host', id: 'host-main', name: 'Signal hôte', revision: 1, width, steps: [], destinations: [] };
   if (deliveryTarget === 'standalone') lane.name = 'Entrée audio';
   const content = { deliveryTarget, lanes: [lane] };
-  for (const selection of effects) insertHostEffect(content, lane, selection, width);
+  for (const selection of effects) insertHostEffect(content, lane, selection, width, undefined, resolveComposition);
   return content;
 }
 
 // Same effect instantiation for the collection and the lane editor, independent of the endpoint.
-export function insertHostEffect(content, lane, selection, width, after = lane.steps.at(-1)?.id ?? null) {
+export function insertHostEffect(
+  content,
+  lane,
+  selection,
+  width,
+  after = lane.steps.at(-1)?.id ?? null,
+  resolveComposition,
+) {
   if (['entry', 'exit'].includes(lane.kind))
     throw new ApiError('VALIDATION', codes.VALIDATION, 'Insérer le traitement dans un couloir de transit.');
   if (!library(content.lanes, lane)[0]?.after.includes(after))
     throw new ApiError('VALIDATION', 400, 'Position incompatible avec cette étape.');
   const { deliveryTarget } = content;
+  const overrides = typeof selection === 'string' ? undefined : selection.values;
+  if (overrides && !content.lanes.some((entry) => entry.kind === 'entry'))
+    throw new ApiError('VALIDATION', 400, 'Les valeurs à l’insertion exigent un circuit éditable.');
   const id = typeof selection === 'string' ? selection : selection.id;
   const profile = typeof selection === 'string' ? undefined : selection.profile;
   const modulation = typeof selection === 'string' ? undefined : selection.modulation;
@@ -184,9 +197,10 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
     target = wet;
     after = null;
   }
-  const nativeEffect = nativeFaustEffect(id);
+  const nativeEffect = isCompositionId(id) ? resolveComposition?.(id) : nativeFaustEffect(id);
   if (nativeEffect) {
-    const values = nativeFaustValues(nativeEffect, profile);
+    const defaults = nativeFaustValues(nativeEffect, profile);
+    const values = defaults && { ...defaults, ...overrides };
     const { inputs, outputs, sourceSha256 } = nativeEffect.descriptor;
     if (!values || inputs !== width || outputs !== width)
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil ou largeur incompatible avec le DSP Faust : ' + id);
@@ -199,6 +213,7 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
       id: 'step-' + randomUUID(),
       effect: id,
       sourceSha256,
+      ...(nativeEffect.composition && { composition: nativeEffect.composition }),
       ...(profile !== undefined && { profile }),
       ...(modulation !== undefined && { modulation }),
       values,
@@ -208,6 +223,8 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
     target.steps.splice(target.steps.findIndex((s) => s.id === after) + 1, 0, step);
     return step;
   }
+  if (overrides !== undefined)
+    throw new ApiError('VALIDATION', 400, 'Les valeurs initiales directes visent un DSP Faust.');
   if (modulation !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Modulation non admise : ' + id);
   if (profile !== undefined) throw new ApiError('VALIDATION', codes.VALIDATION, 'Profil non admis : ' + id);
   if (id === HOST_EQUALIZER.id) {
