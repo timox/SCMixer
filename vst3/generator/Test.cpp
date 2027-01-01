@@ -166,7 +166,7 @@ struct TestHost final : IComponentHandler
         calls += id == expected ? 'E' : '?';
         return kResultOk;
     }
-    tresult PLUGIN_API restartComponent(int32) override { return kNotImplemented; }
+    tresult PLUGIN_API restartComponent(int32 flags) override { return flags == kLatencyChanged ? kResultOk : kNotImplemented; }
 };
 
 static int testWindow(bool native)
@@ -256,6 +256,39 @@ static int testWindow(bool native)
 
 #include "StageTest.h"
 
+// The CI model contains one declared limiter. Exercise its actual compiled
+// Faust class and compare its measured impulse displacement to the host report.
+static bool testLookahead(Processor &processor, int rate)
+{
+    if (std::strcmp(MODEL_NAME, "CI Stereo Circuit") != 0) return true;
+    const int expected = 2 * (rate / 100); // qualified rates: 44.1/48/96 kHz
+    if (processor.getLatencySamples() != uint32(expected)) return false;
+    int tested = 0;
+    for (int i = 0; i < defCount; ++i) {
+        if (!lookahead[i].windows) continue;
+        std::unique_ptr<dsp> unit(makeDef(i));
+        unit->init(rate);
+        if (unit->getNumInputs() != 2 || unit->getNumOutputs() != 2) return false;
+        const int impulse = expected + 128;
+        int found = -1;
+        float input[2][graph::Frames]{}, output[2][graph::Frames]{};
+        float *in[]{input[0], input[1]}, *out[]{output[0], output[1]};
+        for (int start = 0; start < impulse + expected + 128; start += graph::Frames) {
+            std::fill_n(input[0], graph::Frames, 0.f);
+            std::fill_n(input[1], graph::Frames, 0.f);
+            if (impulse >= start && impulse < start + graph::Frames)
+                input[0][impulse - start] = input[1][impulse - start] = .01f;
+            unit->compute(graph::Frames, in, out);
+            for (int j = 0; j < graph::Frames; ++j)
+                if (found < 0 && std::abs(output[0][j]) > 1e-5f) found = start + j;
+        }
+        if (found - impulse != expected) return false;
+        ++tested;
+    }
+    std::cout << rate << " Hz: host latency " << processor.getLatencySamples() << " samples, measured limiter impulse\n";
+    return tested == 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--stages")) {
@@ -281,6 +314,7 @@ int main(int argc, char **argv)
         ProcessSetup setup{kRealtime, kSample32, frames, double(rate)};
         if (processor.setupProcessing(setup) != kResultOk || processor.setActive(true) != kResultOk)
             return 2;
+        if (!testLookahead(processor, rate)) return 35;
         float source[channels][frames], result[channels][frames]{}, ref[channels][frames]{};
         float *in[graph::inputCount]{}, *out[channels]{};
         for (int c = 0; c < channels; ++c) {
@@ -315,7 +349,7 @@ int main(int argc, char **argv)
         std::array<int, count> modulationRank{};
         modulationRank.fill(-1);
         int modulated = 0;
-        constexpr std::array<int, 3> offsets{0, 47, 101};
+        constexpr std::array<int, 3> offsets{-1, 47, 101};
         auto depth = [](int rank, int point) {
             if (point == 0)
                 return .5;
@@ -329,7 +363,7 @@ int main(int argc, char **argv)
             } else if (std::strncmp(graph::values[c.value].control, "modDepth_", 9) == 0) {
                 modulationRank[i] = modulated++;
                 auto *queue = changes.addParameterData(tags[i], index);
-                for (int point = 0; point < int(offsets.size()); ++point)
+                for (int point = 1; point < int(offsets.size()); ++point)
                     queue->addPoint(offsets[point], depth(modulationRank[i], point), index);
             }
         }
@@ -339,6 +373,15 @@ int main(int argc, char **argv)
         d.inputs = input;
         d.outputs = &output;
         d.numSamples = frames;
+        // Previous block endpoint is at sample -1, not a synthetic host point at 0.
+        ParameterChanges preceding(count + 1);
+        for (int i = 0; i < count; ++i)
+            if (modulationRank[i] >= 0)
+                preceding.addParameterData(tags[i], index)->addPoint(0, .5, index);
+        d.inputParameterChanges = &preceding;
+        d.numSamples = 0;
+        if (processor.process(d) != kResultOk) return 34;
+        d.numSamples = frames;
         d.inputParameterChanges = &changes;
         if (processor.process(d) != kResultOk)
             return 3;
@@ -346,19 +389,21 @@ int main(int argc, char **argv)
         float transport[3]{};
         for (int start = 0; start < 153;) {
             int length = std::min(graph::Frames, 153 - start);
-            if (modulated) {
-                for (int point = 0; point < int(offsets.size()); ++point) {
-                    if (start == offsets[point]) {
-                        for (int i = 0; i < count; ++i) {
-                            if (modulationRank[i] < 0)
-                                continue;
-                            const auto &c = graph::controls[i];
-                            values.at(c.value) = float(c.min + depth(modulationRank[i], point) * (c.max - c.min));
+            if (modulated && start <= offsets.back()) {
+                length = 1;
+                for (int i = 0; i < count; ++i) {
+                    if (modulationRank[i] < 0) continue;
+                    const auto &c = graph::controls[i];
+                    double normalized = depth(modulationRank[i], 2);
+                    for (int point = 1; point < int(offsets.size()); ++point) {
+                        if (start <= offsets[point]) {
+                            const auto fraction = double(start - offsets[point - 1]) / (offsets[point] - offsets[point - 1]);
+                            const auto previous = depth(modulationRank[i], point - 1);
+                            normalized = previous + fraction * (depth(modulationRank[i], point) - previous);
+                            break;
                         }
-                    } else if (offsets[point] > start) {
-                        length = std::min(length, offsets[point] - start);
-                        break;
                     }
+                    values.at(c.value) = float(c.min + normalized * (c.max - c.min));
                 }
             }
             float *x[graph::inputCount]{};

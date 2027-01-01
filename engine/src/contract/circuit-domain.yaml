@@ -643,6 +643,14 @@ LatencyContract:
         - integer
         - "null"
       minimum: 0
+    lookaheadWindowMs:
+      type: number
+      exclusiveMinimum: 0
+      description: Fenêtre fixe déclarée dans la source Faust, arrondie au nombre supérieur d’échantillons au taux négocié.
+    lookaheadWindows:
+      type: integer
+      minimum: 1
+      description: Nombre de fenêtres de retard algorithmique fixe du traitement.
     intentionalDelayMs:
       type:
         - number

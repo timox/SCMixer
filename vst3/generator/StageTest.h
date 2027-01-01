@@ -66,15 +66,31 @@ static bool testStages(int rate)
     float transport[3]{};
     for (int start = 0; start < frames;) {
         int n = std::min(graph::Frames, frames - start);
-        if (!extras.empty())
-            for (int offset : offsets) {
-                if (offset > start)
-                    n = std::min(n, offset - start);
-                if (offset == start)
-                    for (int i = count; i < parameterCount; ++i)
-                        values.at(extras[i - count].value) =
-                            float(target(i, offset) * (extras[i - count].level ? 4 : 1));
+        if (!extras.empty()) {
+            for (int i = count; i < parameterCount; ++i) {
+                const auto &extra = extras[i - count];
+                if (extra.level && start <= offsets[2]) {
+                    n = 1;
+                    int previousOffset = -1;
+                    double previous = initial(i), normalized = previous;
+                    for (int offset : offsets) {
+                        const auto next = target(i, offset);
+                        if (start <= offset) {
+                            normalized = previous + (next - previous) * double(start - previousOffset) / (offset - previousOffset);
+                            break;
+                        }
+                        previousOffset = offset;
+                        previous = normalized = next;
+                    }
+                    values.at(extra.value) = float(normalized * 4);
+                } else if (!extra.level) {
+                    for (int offset : offsets) {
+                        if (offset > start) n = std::min(n, offset - start);
+                        if (offset == start) values.at(extra.value) = float(target(i, offset));
+                    }
+                }
             }
+        }
         float *in[graph::inputCount]{}, *out[channels]{};
         for (int c = 0; c < channels; ++c) {
             in[c] = source[c] + start;

@@ -46,7 +46,13 @@ try {
     modulation: [{ source: 'envelope', parameter: 'mix', attackMs: 10, releaseMs: 100, depth: -60 }],
   });
   const catalog = await request('GET', '/api/parameters');
-  await insert(b, catalog.source.inputCompressor.vst3Effect.variantId);
+  const compression = await insert(b, catalog.source.inputCompressor.vst3Effect.variantId);
+  // Preserve the existing short-block render oracle; the additional native
+  // limiter is initially bypassed and qualified separately by host_render.
+  const limiter = await insert(compression, 'scvst.direct.limiteur-de-cretes');
+  const limiterStep = limiter.steps.at(-1);
+  await lane('PATCH', '/' + limiter.id + '/steps/' + limiterStep.id,
+    { revision: limiter.revision, bypass: true });
   // Exercise the new contract through the editor, without rewriting the export.
   const bus = await lane('GET', '/' + a.id);
   const route = '/' + bus.id + '/steps';

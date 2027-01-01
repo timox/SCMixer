@@ -72,6 +72,22 @@ def host_parameters(graph, layout, tables, interface=None):
     return keys, ids, extras, automatable
 
 
+def fixed_lookahead(definitions, descriptor_dir):
+    """Use the compiler-resolved trusted descriptors, not names in the model."""
+    result = []
+    for i, definition in enumerate(definitions):
+        latency = {}
+        if definition.get('faust'):
+            descriptor = json.loads((descriptor_dir / f'd{i}.native.json').read_bytes())
+            latency = descriptor.get('latency', {})
+        window = latency.get('lookaheadWindowMs', 0)
+        windows = latency.get('lookaheadWindows', 0)
+        if bool(window) != bool(windows) or window < 0 or windows < 0 or type(windows) is not int:
+            raise ValueError('Contrat de lookahead fixe incomplet')
+        result.append((window / 1000, windows))
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     for arg in ('scmixer', 'tools', 'fc', 'out'):
@@ -117,12 +133,16 @@ def main():
     studio['eq'] = json.loads((args.scmixer / 'engine/src/contract/portable-eq.json').read_bytes())
     (out / 'studio.json').write_text(json.dumps(studio, allow_nan=False), encoding='utf8')
     rows = ','.join(f'{{{slot},{number},{int(level)}}}' for slot, number, level in extras)
+    lookahead = fixed_lookahead(graph['defs'], out / 'work/build/synthdefs')
+    latency_rows = ','.join(f'{{{seconds}f,{windows}}}' for seconds, windows in lookahead)
     identity_suffix = '/instance-interface-v1' if interface is not None else ''
     (out / 'Model.h').write_text(
         f'#define MODEL_NAME "{args.name}"\n'
         f'static DECLARE_UID(ProcessorUid,{uid(args.name + identity_suffix + "/processor")});\n'
         f'static DECLARE_UID(ControllerUid,{uid(args.name + identity_suffix + "/controller")});\n'
         'struct ExecutorControl { int value, number; bool level; };\n'
+        'struct FixedLookahead { float seconds; int windows; };\n'
+        f'inline constexpr std::array<FixedLookahead, {len(lookahead)}> lookahead = {{{{{latency_rows}}}}};\n'
         f'inline constexpr std::array<ExecutorControl, {len(extras)}> extras = {{{{{rows}}}}};\n'
         'inline constexpr unsigned tags[] = {' + ','.join(map(str, ids or [0])) + '};\n'
         'inline constexpr bool hostAutomatable[] = {' + ','.join(str(int(v)) for v in automatable or [False]) + '};\n')

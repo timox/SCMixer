@@ -3,6 +3,7 @@
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #include "public.sdk/source/main/pluginfactory_constexpr.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
+#include "public.sdk/source/vst/utility/sampleaccurate.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "pluginterfaces/base/ustring.h"
 #include "base/source/fstreamer.h"
@@ -54,6 +55,43 @@ double initial(int i)
     }
     const auto &c = graph::controls[i];
     return std::clamp((double(graph::values[c.value].initial) - c.min) / (c.max - c.min), 0., 1.);
+}
+
+// Project the existing compiled routing, not another audio graph. Reporting the
+// longest declared lookahead path does not align dry/parallel paths or insert
+// any delay in the signal; PDC is the host's responsibility.
+uint32 graphLatency(int rate)
+{
+    std::array<std::vector<int64>, graph::laneCount> buses;
+    for (int l = 0; l < graph::laneCount; ++l)
+        buses[l].resize(graph::lanes[l].buses + 1, -1);
+    buses[graph::hostLane][0] = 0;
+    for (int l : graph::order) {
+        const auto &lane = graph::lanes[l];
+        auto &b = buses[l];
+        for (int i = lane.ops; i < lane.ops + lane.opCount; ++i) {
+            const auto &op = graph::ops[i];
+            auto &delay = b[op.bus];
+            if (op.kind == graph::Tap) b[op.a] = delay;
+            else if (op.kind == graph::Split) b[op.a] = b[op.b] = delay;
+            else if (op.kind == graph::Sum) delay = std::max(b[op.a], b[op.b]);
+            else if (op.kind == graph::Select) delay = std::max(delay, b[op.a]);
+            else if (op.kind == graph::Dsp && op.def >= 0 && delay >= 0) {
+                const auto &fixed = lookahead[op.def];
+                // sc.dynlim: 2 * ceil(float(duration) * SR). Faust's ma.SR
+                // uses the same range as the generated compiler code.
+                delay += int64(fixed.windows) * int64(std::ceil(double(fixed.seconds) * std::clamp(rate, 1, 192000)));
+            }
+        }
+        for (int s = lane.sends; s < lane.sends + lane.sendCount; ++s) {
+            const auto &send = graph::sends[s];
+            if (send.lane >= 0)
+                buses[send.lane][0] = std::max(buses[send.lane][0], b[0]);
+        }
+    }
+    const auto result = std::max(int64(0), buses[graph::hostOutputLane][0]);
+    if (result > UINT32_MAX) throw std::overflow_error("VST3 graph latency exceeds host range");
+    return uint32(result);
 }
 
 bool readState(IBStream *stream, State &s)
@@ -137,12 +175,6 @@ public:
         for (auto [panel, link] : displays)
             link->publish(panel, &latest);
     }
-    tresult PLUGIN_API notify(IMessage *message) override
-    {
-        if (!message || !message->getMessageID())
-            return kInvalidArgument;
-        return receiver.onMessage(message) ? kResultOk : EditController::notify(message);
-    }
     IPlugView *PLUGIN_API createView(FIDString name) override;
     void send(HWND panel, int i)
     {
@@ -164,6 +196,18 @@ public:
         return result;
     }
 #endif
+    tresult PLUGIN_API notify(IMessage *message) override
+    {
+        if (!message || !message->getMessageID()) return kInvalidArgument;
+        if (!strcmp(message->getMessageID(), "studio.latency.changed")) {
+            if (auto *handler = getComponentHandler()) return handler->restartComponent(kLatencyChanged);
+            return kResultOk;
+        }
+#ifdef _WIN32
+        if (receiver.onMessage(message)) return kResultOk;
+#endif
+        return EditController::notify(message);
+    }
     static FUnknown *create(void *) { return static_cast<IEditController *>(new Controller); }
     tresult PLUGIN_API initialize(FUnknown *host) override
     {
@@ -236,16 +280,42 @@ class Processor final : public AudioEffect
     }};
     std::atomic<bool> watching{false}, restartMeters{false};
 #endif
+    std::atomic<uint32> latency{0};
     graph::Values values;
     std::unique_ptr<graph::Executor> executor;
     std::array<std::atomic<double>, parameterCount + 1> state{};
+    // The SDK interpolator starts at coordinate 0. VST3's implicit previous
+    // block value is at sample -1; a non-owning view shifts the host endpoints
+    // by one, without copying points or introducing another interpolator.
+    struct QueueOrigin final : IParamValueQueue
+    {
+        IParamValueQueue *source = nullptr;
+        ParamID PLUGIN_API getParameterId() override { return source->getParameterId(); }
+        int32 PLUGIN_API getPointCount() override { return source->getPointCount(); }
+        tresult PLUGIN_API getPoint(int32 index, int32 &offset, ParamValue &value) override
+        {
+            const auto result = source->getPoint(index, offset, value);
+            if (result == kResultOk) ++offset;
+            return result;
+        }
+        tresult PLUGIN_API addPoint(int32, ParamValue, int32 &) override { return kNotImplemented; }
+        tresult PLUGIN_API queryInterface(const TUID, void **out) override { *out = nullptr; return kNoInterface; }
+        uint32 PLUGIN_API addRef() override { return 1; }
+        uint32 PLUGIN_API release() override { return 1; }
+    };
     struct Automation
     {
-        IParamValueQueue *queue;
-        int parameter;
-        int32 point;
+        QueueOrigin origin;
+        SampleAccurate::Parameter curve;
+        int parameter = 0;
+        int32 point = 0;
+        bool continuous = false;
     };
     std::array<Automation, parameterCount + 1> automation{};
+    static bool continuous(int i)
+    {
+        return i < count ? !graph::controls[i].boolean : i < parameterCount && extras[i - count].level;
+    }
     void apply(int i, double v)
     {
         if (!std::isfinite(v))
@@ -325,8 +395,20 @@ public:
         if (setup.symbolicSampleSize != kSample32 || !(setup.sampleRate >= 1 && setup.sampleRate <= INT32_MAX)
             || std::floor(setup.sampleRate) != setup.sampleRate || setup.maxSamplesPerBlock < 1)
             return kResultFalse;
-        return AudioEffect::setupProcessing(setup);
+        uint32 next;
+        try { next = graphLatency(int(setup.sampleRate)); }
+        catch (...) { return kResultFalse; }
+        const auto result = AudioEffect::setupProcessing(setup);
+        if (result != kResultOk) return result;
+        const auto previous = latency.exchange(next);
+        // Sample-rate negotiation is not the realtime processing callback.
+        // The fixed graph cannot change latency during process(); only a new
+        // negotiated sample rate changes this declaration.
+        if (previous != next && getPeer() && sendMessageID("studio.latency.changed") != kResultOk)
+            return kResultFalse;
+        return kResultOk;
     }
+    uint32 PLUGIN_API getLatencySamples() override { return latency.load(); }
     tresult PLUGIN_API setActive(TBool on) override
     {
         try {
@@ -380,28 +462,55 @@ public:
                 || d.outputs[0].numChannels != channels || !d.inputs[0].channelBuffers32
                 || !d.outputs[0].channelBuffers32))
             return kResultFalse;
-        // Split at host automation offsets as well as the graph's internal block boundary.
+        // A continuous queue is interpolated by the SDK from the previous
+        // callback's final value. Pending continuous segments require single-
+        // sample dispatch; discrete points retain the existing block slicing.
         auto changes = d.inputParameterChanges;
         int active = 0;
         for (int q = 0; changes && q < changes->getParameterCount(); ++q) {
             auto *queue = changes->getParameterData(q);
-            if (!queue)
+            if (!queue || queue->getPointCount() == 0)
                 continue;
             const auto id = queue->getParameterId();
             int i = 0;
             while (i <= parameterCount && tag(i) != id)
                 ++i;
-            if (i <= parameterCount && active <= parameterCount)
-                automation[active++] = {queue, i, 0};
+            if (i > parameterCount || active > parameterCount)
+                continue;
+            auto &a = automation[active++];
+            a.origin.source = queue;
+            a.parameter = i;
+            a.point = 0;
+            a.continuous = continuous(i);
+            if (a.continuous && !flush) {
+                a.curve = SampleAccurate::Parameter(id, state[i].load(std::memory_order_relaxed));
+                a.curve.beginChanges(&a.origin);
+            }
         }
+        const auto finish = [&] {
+            for (int q = 0; q < active; ++q) {
+                auto &a = automation[q];
+                if (a.continuous && !flush)
+                    apply(a.parameter, a.curve.endChanges());
+            }
+        };
         for (int start = 0;;) {
             int length = std::min(graph::Frames, d.numSamples - start);
             for (int q = 0; q < active; ++q) {
-                auto &[queue, i, p] = automation[q];
-                for (; p < queue->getPointCount(); ++p) {
+                auto &a = automation[q];
+                auto *queue = a.origin.source;
+                const int i = a.parameter;
+                if (a.continuous && !flush) {
+                    if (a.curve.hasChanges()) {
+                        apply(i, a.curve.advance(1));
+                        if (a.curve.hasChanges()) length = 1;
+                    }
+                    continue;
+                }
+                for (; a.point < queue->getPointCount(); ++a.point) {
                     int32 pos;
                     double v;
-                    if (queue->getPoint(p, pos, v) != kResultOk)
+                    if (queue->getPoint(a.point, pos, v) != kResultOk)
                         continue;
                     if (!flush && pos > start) {
                         length = std::min(length, pos - start);
@@ -473,8 +582,10 @@ public:
 #endif
             d.outputs[0].silenceFlags = 0;
             start += length;
-            if (start == d.numSamples)
+            if (start == d.numSamples) {
+                finish();
                 return kResultOk;
+            }
         }
     }
 };

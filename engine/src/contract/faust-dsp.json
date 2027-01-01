@@ -2131,6 +2131,14 @@
         "sourceSha256": "cab0d61bd7c554c7a3467b38bd91b2bd05b3cd22f872423f5fa00d6555f2f6c7",
         "inputs": 2,
         "outputs": 2,
+        "latency": {
+          "algorithmicSamples": 0,
+          "lookaheadSamples": null,
+          "lookaheadWindowMs": 10,
+          "lookaheadWindows": 2,
+          "intentionalDelayMs": 0,
+          "measured": false
+        },
         "parameters": [
           {
             "id": "plafondDb",
