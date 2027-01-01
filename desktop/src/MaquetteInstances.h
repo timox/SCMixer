@@ -26,7 +26,7 @@ class MaquetteInstances : public QWidget
     QJsonArray candidates, selectedHost;
     QJsonObject graph;
     bool vst3, updating = false;
-    bool hostDefined = false;
+    bool hostDefined = false, hostPending = false;
     QStackedWidget *content;
     QWidget *startPage, *workPage;
     QTreeWidget *parameters, *elements;
@@ -252,12 +252,13 @@ class MaquetteInstances : public QWidget
 public:
     std::function<void()> changed;
     std::function<void()> editTheme;
+    std::function<bool(QString, QString, QString)> openSheet;
     std::function<void(QString)> message;
     std::function<void(QString)> picked;
     std::function<void(int)> pageChanged;
     std::function<void(QJsonArray)> expose;
     std::function<void(QString, QString, QString)> publishPanel; // instance, elementId, name
-    std::function<void(QString, QString, int, int)> applyPanel; // instance, presentationId, page, cell
+    std::function<void(QString, int, int)> applyPanel; // instance, page, cell
     MaquetteInstances(MaquetteDocument &doc, QObject *look, QJsonObject model, QJsonObject publicInterface, bool host)
         : document(doc)
         , theme(look)
@@ -288,11 +289,15 @@ public:
                 != QMessageBox::Yes)
                 return;
             document.edit([](QJsonObject &layout, QByteArray &) {
-                const QJsonValue theme = layout["interface"].toObject().value("theme");
+                const auto previous = layout["interface"].toObject();
                 QJsonObject ui{{"presentationMode", "explicit"},
                                {"pages", QJsonObject{{"0", QJsonObject{{"columns", 4}}}}}};
-                if (theme.isObject())
-                    ui["theme"] = theme;
+                // Only placements are replaced. An explicitly configured
+                // controller map and global theme remain intact.
+                for (const char *key : {"theme", "control", "knob", "fader", "switch", "scale", "labelSize",
+                                        "labelPlace", "names", "sheets"})
+                    if (previous.contains(key))
+                        ui[key] = previous[key];
                 layout = {{"interface", ui}};
             });
             page = 0;
@@ -358,6 +363,27 @@ public:
         add->setEnabled(false);
         row->addWidget(render);
         row->addWidget(add);
+        auto *sheet = new QPushButton(tr("Fiche"));
+        sheet->setObjectName("maquette-instance-sheet");
+        connect(sheet, &QPushButton::clicked, this, [this] {
+            if (parameter.isEmpty()) {
+                message(tr("Sélectionnez le réglage dont vous voulez consulter la fiche."));
+                return;
+            }
+            const auto instance = parameter["instanceId"].toString();
+            const auto field = parameter["parameterId"].toString();
+            for (const QJsonValue lane : graph["lanes"].toArray())
+                for (const QJsonValue op : lane["ops"].toArray())
+                    if (op["id"].toString() == instance) {
+                        const auto ref = op["sheet"].toObject();
+                        if (!ref.isEmpty() && openSheet
+                            && openSheet(ref["scope"].toString(), ref["stage"].toString(),
+                                         field == "@bypass" ? QString() : field))
+                            return;
+                    }
+            message(tr("Fiche de ce réglage indisponible."));
+        });
+        row->addWidget(sheet);
         work->addLayout(row);
         connect(add, &QPushButton::clicked, this, [this] {
             if (!parameter.isEmpty())
@@ -691,22 +717,25 @@ public:
                 message(tr("Sélectionnez une instance et une page, hors d’un groupe."));
                 return;
             }
-            bool ok = false;
-            const auto asset
-                = QInputDialog::getText(this, tr("Insérer une présentation"), tr("Identifiant de présentation publié"),
-                                        QLineEdit::Normal, {}, &ok)
-                      .trimmed();
-            if (!ok || asset.isEmpty())
-                return;
             int cell = 0;
             while (cell <= 1023 && !fits(table(), {}, cell, QSize(1, 1)))
                 ++cell;
-            applyPanel(parameter["instanceId"].toString(), asset, page, cell);
+            if (cell > 1023) {
+                message(tr("La grille ne dispose plus de case libre."));
+                return;
+            }
+            applyPanel(parameter["instanceId"].toString(), page, cell);
         });
         content->addWidget(workPage);
     }
     std::function<QList<std::pair<QString, QString>>(QString)> shapes;
     bool explicitMode() const { return document.ui()["presentationMode"] == "explicit"; }
+    void setHostPending(bool pending)
+    {
+        hostPending = pending;
+        parameters->setEnabled(!pending);
+        applyHost->setEnabled(!pending && (!hostDefined || hostDraft != selectedHost));
+    }
     void setHostInterface(const QJsonObject &publicInterface)
     {
         selectedHost = hostDraft = refs(publicInterface);
@@ -809,7 +838,7 @@ public:
         parameters->expandAll();
         if (selectedItem)
             parameters->setCurrentItem(selectedItem);
-        applyHost->setEnabled(!hostDefined || hostDraft != selectedHost);
+        applyHost->setEnabled(!hostPending && (!hostDefined || hostDraft != selectedHost));
         elements->clear();
         const auto entries = current["elements"].toObject();
         for (const auto &id : Mixer::Table::order(entries)) {

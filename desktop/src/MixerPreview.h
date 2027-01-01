@@ -21,6 +21,7 @@ public:
         GithubSave,
         PublicInterface,
         PublishPanel,
+        ReadComponent,
         ApplyPanel
     };
     using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
@@ -709,8 +710,10 @@ public:
         };
         if (editor && editor->instances) {
             editor->instances->expose = [=](QJsonArray parameters) {
-                if (pending || conflicted || !synchronization.isEmpty())
+                if (pending || conflicted || !synchronization.isEmpty()) {
+                    errorMessage(tr("Une autre opération est en cours ou le modèle n’est plus synchronisé."));
                     return;
+                }
                 if (!layoutRevision.isEmpty()
                     && QMessageBox::question(
                            this, tr("Exposition hôte"),
@@ -721,11 +724,13 @@ public:
                 exposing = true;
                 exposureEvent.reset();
                 pending = true;
+                editor->instances->setHostPending(true);
                 status->setText(tr("Enregistrement de l’exposition hôte…"));
                 requestModel(ModelAction::PublicInterface, this,
                              {{"revision", modelRevision}, {"parameters", parameters.toVariantList()}},
                              [=](const ApiClient::Result &result) {
                                  pending = exposing = false;
+                                 editor->instances->setHostPending(false);
                                  const auto event = std::exchange(exposureEvent, {});
                                  if (!result.code.isEmpty()) {
                                      if (event)
@@ -765,20 +770,51 @@ public:
                             status->setText(tr("Présentation publiée · %1").arg(value["id"].toString()));
                         });
             };
-            editor->instances->applyPanel = [=](QString instance, QString asset, int page, int cell) {
-                if (!associated() || pending || conflicted) {
+            editor->instances->applyPanel = [=](QString instance, int page, int cell) {
+                if (!associated() || pending || conflicted || !synchronization.isEmpty()) {
                     errorMessage(tr("Enregistrez la maquette avant d’insérer un panneau publié."));
                     return;
                 }
-                auto request = revisions();
-                request.insert("componentId", instance);
-                request.insert("presentationId", asset);
-                request.insert("page", page);
-                request.insert("cell", cell);
-                perform(ModelAction::ApplyPanel, request, tr("Insertion de la présentation…"),
+                const auto requested = revisions();
+                // Reading the selected definition is a user action, not an
+                // automatic reload after a mutation.
+                perform(ModelAction::ReadComponent, {{"componentId", instance}}, tr("Présentations publiées…"),
                         [=](const QJsonObject &value) {
-                            if (value["revision"].toString() != modelRevision)
-                                errorMessage(tr("Révision du panneau non confirmée."));
+                            if (!associated() || conflicted || requested != revisions()) {
+                                errorMessage(tr("Le circuit ou la maquette a changé pendant la sélection."));
+                                return;
+                            }
+                            const auto definition = value["definition"].toObject();
+                            QStringList names, ids;
+                            for (const QJsonValue asset : definition["presentations"].toArray()) {
+                                const auto id = asset["id"].toString();
+                                names << asset["name"].toString() + " · " + id;
+                                ids << id;
+                            }
+                            if (names.isEmpty()) {
+                                errorMessage(tr("Aucun panneau publié pour cette définition et révision."));
+                                return;
+                            }
+                            bool ok = false;
+                            const auto name = QInputDialog::getItem(this, tr("Insérer une présentation"), tr("Panneau"),
+                                                                    names, 0, false, &ok);
+                            const int chosen = names.indexOf(name);
+                            if (!ok || chosen < 0)
+                                return;
+                            if (!associated() || pending || conflicted || requested != revisions()) {
+                                errorMessage(tr("Le circuit ou la maquette a changé pendant la sélection."));
+                                return;
+                            }
+                            auto request = revisions();
+                            request.insert("componentId", instance);
+                            request.insert("presentationId", ids.at(chosen));
+                            request.insert("page", page);
+                            request.insert("cell", cell);
+                            perform(ModelAction::ApplyPanel, request, tr("Insertion de la présentation…"),
+                                    [=](const QJsonObject &value) {
+                                        if (value["revision"].toString() != modelRevision)
+                                            errorMessage(tr("Révision du panneau non confirmée."));
+                                    });
                         });
             };
         }

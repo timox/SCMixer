@@ -2606,6 +2606,74 @@ private slots:
             }
     }
 
+    void instanceAtelierSendsExposureThroughApi()
+    {
+        QFile file(DESKTOP_FIXTURES "/vst3-model.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto model = QJsonDocument::fromJson(file.readAll()).object();
+        const auto lane = model["portable"]["lanes"].toArray().at(0);
+        const auto op = lane["ops"].toArray().at(0);
+        const auto control = op["controls"].toArray().at(0).toObject();
+        const auto id = op["id"].toString();
+        const auto parameter = control["control"].toString();
+        const QJsonObject target{{"instanceId", id}, {"parameterId", parameter}};
+        auto candidate = control;
+        candidate.insert("instanceId", id);
+        candidate.insert("parameterId", parameter);
+        candidate.insert("value", op["args"][parameter]);
+        const auto key = Mixer::valueKey(lane["id"].toString(), 0, parameter);
+        const auto identity
+            = QString::fromUtf8(QJsonDocument(QJsonArray{id, parameter}).toJson(QJsonDocument::Compact));
+        Window window([&](QJsonObject &value) {
+            value = model;
+            value["circuit"] = true;
+            value["parameterSlots"] = QJsonArray{QJsonObject{{"key", key}, {"identity", identity}}};
+            value["publicInterface"] = QJsonObject{{"status", "pending-selection"},
+                                                   {"parameters", QJsonValue::Null},
+                                                   {"availableParameters", QJsonArray{candidate}}};
+            auto saved = value["maquette"].toObject();
+            saved["layout"] = QJsonObject{{"interface",
+                                           QJsonObject{{"presentationMode", "explicit"},
+                                                       {"pages", QJsonObject{{"0", QJsonObject{{"columns", 4}}}}}}}};
+            value["maquette"] = saved;
+        });
+        QVERIFY(window.editor);
+        auto *tree = window.preview->findChild<QTreeWidget *>("maquette-instance-parameters");
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        auto *row = tree->topLevelItem(0)->child(0);
+        QVERIFY(row);
+        tree->setCurrentItem(row);
+        auto *add = window.preview->findChild<QPushButton *>("maquette-instance-widget-add");
+        QVERIFY(add && add->isEnabled());
+        add->click();
+        const auto layout = window.editor->document.layout();
+        QCOMPARE(layout["interface"]["pages"]["0"]["elements"]["#1"]["target"].toObject(), target);
+        QVERIFY(window.editor->document.dirty());
+        QTRY_COMPARE(tree->topLevelItem(0)->child(0)->text(3), QString("1"));
+        tree->topLevelItem(0)->child(0)->setCheckState(4, Qt::Checked);
+        auto *expose = window.preview->findChild<QPushButton *>("maquette-public-interface-save");
+        QVERIFY(expose && expose->isEnabled());
+        expose->click();
+        QCOMPARE(window.action, MixerPreview::ModelAction::PublicInterface);
+        QCOMPARE(QJsonArray::fromVariantList(window.body.value("parameters").toList()), QJsonArray{target});
+        // The API selection is independent of the graphic binding.
+        QCOMPARE(window.editor->document.layout(), layout);
+        const auto revision = QString(64, 'b');
+        const QJsonObject publicInterface{{"status", "defined"},
+                                          {"availableParameters", QJsonArray{candidate}},
+                                          {"parameters", QJsonArray{QJsonObject{{"targets", QJsonArray{target}}}}}};
+        window.answer({QJsonObject{{"id", model["id"]}, {"revision", revision}, {"publicInterface", publicInterface}}
+                           .toVariantMap(),
+                       {},
+                       {}});
+        QCOMPARE(window.editor->document.layout(), layout);
+        window.preview->findChild<QPushButton *>("associate-mixer-layout")->click();
+        QCOMPARE(window.action, MixerPreview::ModelAction::Save);
+        QCOMPARE(window.body.value("revision").toString(), revision);
+        QCOMPARE(QJsonObject::fromVariantMap(window.body.value("layout").toMap()), layout);
+    }
+
     // The explicit atelier binds two copies of one definition by instance identity,
     // reusing the existing primary and not exposing any implicit control.
     void instancePresentationUsesIndependentBindings()

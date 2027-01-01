@@ -475,11 +475,14 @@ int main(int argc, char *argv[])
                         ? ApiRoutes::editCircuitPublicInterface(id)
                         : action == MixerPreview::ModelAction::PublishPanel
                         ? ApiRoutes::publishComponentPresentation(id, body.value("componentId").toString())
+                        : action == MixerPreview::ModelAction::ReadComponent
+                        ? ApiRoutes::readCircuitComponent(id, body.value("componentId").toString())
                         : action == MixerPreview::ModelAction::ApplyPanel
                         ? ApiRoutes::applyComponentPresentation(id, body.value("componentId").toString())
                         : ApiRoutes::putModelsByIdExecutable(id);
                     const bool reads = action == MixerPreview::ModelAction::Models
-                        || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github;
+                        || action == MixerPreview::ModelAction::Model || action == MixerPreview::ModelAction::Github
+                        || action == MixerPreview::ModelAction::ReadComponent;
                     auto payload = body;
                     if (action == MixerPreview::ModelAction::PublishPanel
                         || action == MixerPreview::ModelAction::ApplyPanel)

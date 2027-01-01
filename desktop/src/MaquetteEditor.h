@@ -3414,6 +3414,7 @@ public:
             instances->editTheme = [this] {
                 editTheme();
             };
+            instances->openSheet = setup.openSheet;
             instances->message = [this](const QString &text) {
                 if (message)
                     message(text);
