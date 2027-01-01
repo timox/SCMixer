@@ -1643,3 +1643,98 @@ Le banc `test_host_graph.cpp` exécute deux branches sur dix transits à 44,1, 4
 L’inspecteur déduit les deux limites du programme confirmé du couloir, y compris les traitements contournés masqués. La référence Dry est la sortie précédant le premier effet. Le sélecteur suit le dernier effet. Le moteur valide la référence dans le même couloir et applique les déplacements avec la révision du couloir. Le remplacement d’un effet auquel Dry était attaché réaffecte la référence dans la même transaction. Aucun changement de formule audio.
 
 Le test de circuit vérifie le refus de deux prises confondues, le déplacement de Wet, la modification de Dry et le remplacement successif des deux effets. Après relecture, le prélèvement reste entre les effets, la somme après le second et le dosage à 37 %. Le test Qt hors écran vérifie les deux commandes de l’inspecteur.
+
+## 31 décembre 2026 — Unification de la fabrication et étape Compilation
+
+Décisions utilisateur : conserver le graphe, l'atelier graphique et les
+standalones à côté des VST3 natifs Steinberg ; CLAP hors périmètre. Une seule
+autorité de fabrication dans SCMixer, sans migration progressive des
+exécutables distribués. SCMixer-Builder conserve ses versions, modèles
+publiés et preuves historiques jusqu'à qualification du remplacement.
+Liberté audio : aucun traitement implicite, inconnu ou caché ; un limiteur
+choisi, explicite et paramétrable est admissible.
+
+### Plan de travail et dépendances
+
+| Lot | Périmètre | Condition de passage |
+|---|---|---|
+| 1 — Regroupement de la fabrication | Reprendre le générateur Studio VST3 de Builder, les outils de distribution et de mesure utiles ; réutiliser le workflow standalone et ses scripts. Conserver les produits historiques et leur provenance, sans les recompiler à domaine de paramètres différent. | Qualification des deux cibles depuis une seule révision. Validator Steinberg sur le vrai plugin et installateur Windows. Le premier sous-lot reprend le générateur VST3 et ses fixtures, sans basculer la destination ni distribuer de produit. |
+| 2 — Plan et contrat uniques de fabrication | Graphe, valeurs, maquette, révisions et options explicites (réutiliser portable-graph, portable-values, portable_defs, graph_data, compile-options.json, build.json). Un seul plan et une validation à la frontière de confiance ; dépendances résolues avant génération. Conserver le mode dépôt privé via un appelant minimal au workflow canonique épinglé, aucun envoi public implicite. | Tests de contrat déplacés dans la CI ; pas de double compilation ni de validation miroir. Manifestes et profils cohérents, SHA et empreintes des artefacts. |
+| 3 — Étape Compilation dans l'interface | Remplacer les raccourcis opaques Exporter/Builder par une étape de l'atelier. Réutiliser la commande model/build, le réglage de destination, l'association des artefacts et les diagnostics ; compléter les données manquantes au contrat. | Tests Qt de navigation, état, erreurs, identité et confidentialité ; tests de commande unique. Après 1–2. |
+| 4 — Bibliothèque Faust native | Réutiliser sources SC-DSP (Mix3, Low End), Direct/Acid existants et bibliothèques de compatibilité. Convertir une fois hors fabrication les définitions historiques restantes, garder les identités et réglages. | Parité numérique, transitions, phase, latence, profils ; arbitrage si les variantes personnelles ne peuvent être conservées. Après 2. |
+| 5 — Écoute unique | Réutiliser Audition.h/.cpp, audition.py, Graph.h, GraphValues, lecteurs et routage ; abandonner l'audition SC après parité de l'écoute, des modulations et du signal livré. | Paramètres à chaud, source et auxiliaire stéréo, Master et monitoring, sans recompilation pour un réglage. Après 2 ; qualification finale avec 4. |
+| 6 — Services indépendants de SC | Extraire les responsabilités utiles de ScEngine sans recopier son codec ; garder contrôles Faust MIDI/OSC, mesures, lecteur et Link existants. | Contrats de transport, événements, pilotes, sondes et CPU. |
+| 7 — Exécution éditable Faust | Même graphe et exécuteur ; édition de topologie hors callback. Préserver VST externes, pistes et enregistrement, rendu, analyse/beat et variantes/diagnostic. | Démontrer les services et l'édition dynamiques, ASIO/TimoxVasio/PipeWire réels ; aucune perte fonctionnelle, pas de moteur secondaire livré. |
+| 8 — Bascule et nettoyage | Intégrer la branche qualifiée, supprimer les chemins devenus morts, changer la destination par défaut, mettre à jour documentation/paquets. Builder en archive de maintenance uniquement après preuve. | Artefacts identifiés et essais réels DAW/standalone Windows et Linux selon cibles ; historiques accessibles. Aucun changement dans FaustCollision. |
+
+Les lots sont des responsabilités de PR, pas des versions de production.
+Une branche d'intégration isole la bascule. Les travaux concurrents sont
+revérifiés avant chaque PR et avant intégration.
+
+### Contrat de l'étape Compilation
+
+Parcours : **Conception du circuit → Atelier graphique → Compilation**.
+Le circuit détermine la cible et la topologie figée ; l'atelier ne change
+que la présentation. Le moteur de fabrication indépendant de Qt consomme
+le modèle exporté et son profil, non une seconde description du graphe.
+
+- Afficher la cible, la plateforme, la destination et sa confidentialité,
+  la révision du graphe et de la maquette, les versions et options réellement
+  utilisées ainsi que le statut de la qualification. Ne proposer que les
+  cibles/profils supportés ; pas de recompilation déclenchée par un changement
+  de réglage, ni de remplacement silencieux d'un profil.
+- Réutiliser les réglages GitHub, la commande de compilation et le menu
+  d'association de build de MaquetteEditor/MixerPreview ; déplacer les
+  commandes, ne pas maintenir deux interfaces de fabrication.
+- Distinguer demande envoyée, exécution identifiée, file/en cours, résultat
+  terminal, rapport de tests et artefact. Un HTTP 204 de dispatch prouve
+  seulement l'acceptation de la demande, pas une compilation réussie.
+  Exposer les journaux et erreurs à l'endroit de l'action.
+- Le moteur/procédé de fabrication est propriétaire des faits ; l'UI
+  consomme les événements existants ou une lecture demandée explicitement
+  par l'utilisateur lorsqu'aucun flux d'événements GitHub n'est disponible.
+  Pas de polling, retry, acquittement ni nouvelle lecture à la suite d'un
+  événement. Ne jamais inventer un état de progression. Une nouvelle
+  demande exige une action explicite après erreur.
+- Associer le résultat aux identifiants de modèle, révisions, cible, commit
+  et empreintes concernés ; une modification du modèle ne transforme pas
+  l'ancien résultat en réussite du nouveau. La publication reste distincte
+  et explicite, sans transfert automatique d'un modèle privé vers le public.
+- La compilation n'est pas exécutée dans le processus graphique. Le choix
+  actuel est de conserver Actions comme exécuteur et une commande de
+  fabrication utilisable indépendamment ; ni deuxième compilateur local
+  ni nouveau service de surveillance n'est introduit par défaut.
+
+### Lot 1a — reprise du générateur Studio VST3
+
+Source : SCMixer-Builder `b540a0f19d0feec666b39cd9369a72663d536dbf`
+(`generator/`, `.github/workflows/vst3.yml`), base SCMixer
+`20814bed7179ca6460c9d3bb2dbecef1cc213db6`.
+Le générateur et les tests existants sont repris dans
+`experiments/qt-faust/vst3/`. Il consomme `portable_defs.generate_dsps`,
+`graph_data.write_graph_data`, `Graph.h`, `GraphValues.h`,
+`MixerSurface.h` et `Probe.h` du checkout unique. Aucun deuxième
+checkout SCMixer ni révision de sondes séparée. Le format d'identité du
+VST3 et les traitements DSP repris ne sont pas modifiés.
+Le SDK reste épinglé à `3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96`
+et FaustCollision à `df1fc95e8ffc453b85e6a56276a56f494c8bd22e`.
+La dépendance à ce dernier est explicite pour les deux fixtures reprises :
+la première est native, la seconde en a besoin. La résolution générale des
+dépendances appartient au lot 2.
+
+Le workflow ne fabrique que les deux fixtures historiques de CI (inserts
+parallèles et circuit stéréo avec auxiliaire), sans sauvegarde de modèles ni
+publication. Les modèles publics restent à importer après vérification de
+leur provenance. Le banc de sondes indépendant du modèle et les tests de
+staging passent dans la CI existante ; les refus de contrat sont exercés sur
+le circuit stéréo, la vérification positive appartient à la génération.
+Le SDK Validator et les tests d'intégration du plugin sont conservés.
+Les rapports du pipeline Windows restent nécessaires ; aucune compilation
+Windows, qualification matérielle, mesure de gain CPU ni validation DAW
+n'est revendiquée dans ce sous-lot.
+
+Essais locaux (Linux, Node 24.24.0, Python 3.12.16) : staging 2/2,
+les deux exports de fixture et leurs contrats (validité + refus), sondes
+C++ à 44,1/48/96 kHz, 57/57 gardes statiques desktop. Le premier sous-lot
+n'expose pas encore le workflow aux modèles de production ; aucune
+modification du réglage par défaut ou du dépôt Builder.
