@@ -1171,6 +1171,7 @@ paths:
           description: Sources
           content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Source' } } } }
     post:
+      operationId: postSources
       tags: [Sources]
       summary: Crée une source avec le traitement par défaut
       description: >
@@ -2526,6 +2527,7 @@ paths:
               schema: { $ref: "#/components/schemas/GithubSettings" }
         "400": { $ref: "#/components/responses/Error" }
     put:
+      operationId: putGithub
       tags: [Modèles]
       summary: Enregistrer le jeton, le dépôt ou la branche
       description: >
@@ -2884,7 +2886,7 @@ x-websocket:
         properties:
           probes: { $ref: '#/components/schemas/ModelProbes' }
     models.changed:
-      description: Propriétés confirmées après l’enregistrement d’une maquette ou l’association d’un exécutable. La suppression du preset modèle publie removed.
+      description: Propriétés confirmées du modèle. Toute mutation du circuit publie son document canonique circuit, sans relecture. La suppression publie removed.
       data:
         type: object
         required: [id, revision]
@@ -2893,6 +2895,7 @@ x-websocket:
           removed: { const: true }
           revision: { type: integer, minimum: 1 }
           maquette: { $ref: "#/components/schemas/ModelLayout" }
+          circuit: { $ref: "#/components/schemas/CircuitObject" }
           executable:
             oneOf:
               - $ref: "#/components/schemas/ModelExecutable"
@@ -3163,6 +3166,7 @@ components:
       additionalProperties: false
       description: Briques de l’application portable. Chaque réglage s’applique au traitement sur toutes les tranches.
       properties:
+        presentationMode: { const: explicit, description: 'Composition explicite par instance. Seuls les éléments placés sont affichés, sans panneau automatique ni valeur DSP dans la maquette.' }
         knob: { enum: [classic, drag, arc, dots, needle, blade, machined, halo, slider, column], description: Potentiomètre classique, valeur à glisser, grand arc, anneau de points, aiguille, lame remplie, bouton en relief, anneau à valeur centrale, réglette ou colonne. }
         fader: { $ref: "#/components/schemas/PortableFader" }
         switch: { $ref: "#/components/schemas/PortableSwitch" }
@@ -3371,6 +3375,64 @@ components:
               - if: { properties: { render: { const: switch } } }
                 then: { properties: { shape: { enum: [slide, lamp, segments, key, rocker, power] } } }
           - type: object
+            description: Commande explicite d'une instance, indépendante de l'automatisation hôte.
+            additionalProperties: false
+            required: [kind, target, render]
+            properties:
+              kind: { const: control }
+              target: { $ref: "#/components/schemas/ParameterReference" }
+              render: { enum: [knob, fader, switch] }
+              shape: { type: string }
+              label: { type: string, minLength: 1, maxLength: 48 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            description: Surface explicite, deux paramètres numériques indépendants.
+            additionalProperties: false
+            required: [kind, xTarget, yTarget]
+            properties:
+              kind: { const: pad }
+              xTarget: { $ref: "#/components/schemas/ParameterReference" }
+              yTarget: { $ref: "#/components/schemas/ParameterReference" }
+              text: { type: string, minLength: 1, maxLength: 120 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            description: Point de mesure existant, identifié par le couloir stable.
+            additionalProperties: false
+            required: [kind, laneId]
+            properties:
+              kind: { enum: [meter, spectrogram] }
+              laneId: { type: string, minLength: 1 }
+              at: { type: string, pattern: '^(end|(op|entry):.+)$', maxLength: 1024 }
+              shape: { enum: [bars, leds, needle, numeric, peak, signal, clip] }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            additionalProperties: false
+            required: [kind, laneId]
+            properties:
+              kind: { const: link-player }
+              laneId: { type: string, minLength: 1 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            description: Transport et choix de fichier du lecteur Faust existant, source ou insertion, identifié par son opération stable. Standalone uniquement ; une seule occurrence obligatoire par lecteur.
+            additionalProperties: false
+            required: [kind, laneId, opId]
+            properties:
+              kind: { const: file-player }
+              laneId: { type: string, minLength: 1 }
+              opId: { type: string, minLength: 1 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
+            description: Groupe graphique, réutilise la même grille et les mêmes éléments, sans valeur DSP.
+            additionalProperties: false
+            required: [kind, label, table]
+            properties:
+              kind: { const: group }
+              label: { type: string, minLength: 1, maxLength: 64 }
+              color: { type: string, pattern: '^#[0-9a-f]{6}$' }
+              instanceId: { type: string, minLength: 1 }
+              table: { $ref: "#/components/schemas/PortableGroupTable" }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
             description: Surface à deux axes. Chaque axe règle un potentiomètre ou un fader du couloir, qui reste affiché.
             additionalProperties: false
             required: [kind, x, y]
@@ -3381,6 +3443,19 @@ components:
               y: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*){0,3}$', description: Réglage de l’axe vertical. }
               text: { type: string, minLength: 1, maxLength: 120 }
               span: { $ref: "#/components/schemas/PortableSpan" }
+    PortableGroupTable:
+      type: object
+      additionalProperties: false
+      description: Grille imbriquée, mêmes cellules et éléments que la page.
+      properties:
+        columns: { type: integer, minimum: 1, maximum: 24 }
+        cells:
+          type: object
+          propertyNames: { pattern: '^#[1-9][0-9]{0,2}$' }
+          additionalProperties: { type: integer, minimum: 0, maximum: 1023 }
+        elements: { $ref: "#/components/schemas/PortableElements" }
+        rowHeights: { $ref: "#/components/schemas/PortableLineSizes" }
+        columnWidths: { $ref: "#/components/schemas/PortableLineSizes" }
     PortableSpan: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1, maximum: 24 }, description: 'Cases en largeur (celle du tableau au plus) puis en hauteur (8 au plus), une sur une par défaut.' }
     PortableLineSizes:
       type: object
@@ -3426,6 +3501,11 @@ components:
         eventRevision: { type: integer, minimum: 0, description: Dernier événement modèles compris dans cet instantané. }
         deliveryTarget: { enum: [standalone, vst3] }
         circuit: { const: true, description: Circuit éditable. Le Studio ne modifie que sa présentation et ses liaisons ; les valeurs se règlent dans l’éditeur de chaîne. }
+        publicInterface: { $ref: "#/components/schemas/PublicInterface" }
+        parameterSlots:
+          type: array
+          description: Identités stables et slots exécutables dérivés pour l'aperçu ; aucune valeur stockée.
+          items: { $ref: "#/components/schemas/ParameterSlot" }
         vst3Name: { type: string, description: Suggestion de nom pour la fabrication VST3. }
         graph:
           oneOf:
@@ -3586,6 +3666,12 @@ components:
                   id: { type: string }
                   sourceSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
                   auxWidth: { const: 2, description: 'Enveloppe native sur les deux canaux auxiliaires, avec détection liée max(|G|, |D|). Absent dans la définition mono historique.' }
+    ParameterSlot:
+      type: object
+      required: [key, identity]
+      properties:
+        key: { type: string, description: Slot exécuteur du plan compilable courant. }
+        identity: { type: string, description: 'Tableau JSON sérialisé [instanceId, parameterId].' }
     PortableExport:
       type: object
       required: [format, modelName, model, graph, layout]
@@ -3602,6 +3688,10 @@ components:
               key: { type: string }
               identity: { type: string }
               automatable: { type: boolean }
+        parameterSlots:
+          type: array
+          description: Résolution stable des widgets d'une présentation explicite standalone, sans valeurs.
+          items: { $ref: "#/components/schemas/ParameterSlot" }
         deliveryTarget: { const: vst3, description: Présent uniquement pour un modèle VST3 à bus hôte. Le workflow autonome ne le fabrique pas. }
         modelName: { type: string }
         model: { $ref: "#/components/schemas/ModelReference" }

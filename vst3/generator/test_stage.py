@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from stage import stage
 from generate import host_parameters
+from native_record import command_entries, check_record
 
 
 class StageTest(unittest.TestCase):
@@ -48,6 +49,29 @@ class StageTest(unittest.TestCase):
         self.assertEqual(parameters(['b', 'a'])[3], [False, True, False, False])
         self.assertEqual(len(slots), 2)
         self.assertEqual(len(set(ids)), len(keys))
+
+    def test_native_tracker_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = root / 'Studio.dir/Release/Studio.tlog'
+            logs.mkdir(parents=True)
+            (logs / 'CL.command.1.tlog').write_text('^PLUGIN.CPP\n/O2 /fp:precise /c PLUGIN.CPP\n', encoding='utf-16')
+            (logs / 'link.command.1.tlog').write_text('^PLUGIN.OBJ\n/DLL PLUGIN.OBJ\n', encoding='utf-16')
+            entries = list(command_entries(root, 'Studio'))
+            self.assertEqual([entry['commandLine'] for entry in entries],
+                             ['/O2 /fp:precise /c PLUGIN.CPP', '/DLL PLUGIN.OBJ'])
+            with self.assertRaises(ValueError):
+                list(command_entries(root, 'StudioWindow'))
+
+    def test_routing_only_record(self):
+        record = dict(requestedDefinitions=0, faust=[], generated={'Model.h': 'hash'}, native=[{'target': 'Studio'}])
+        check_record(record)
+        record['requestedDefinitions'] = 1
+        with self.assertRaises(ValueError):
+            check_record(record)
+        record['faust'] = [{'argv': ['faust', '-o', 'd0.hpp']}]
+        record['generated']['d0.hpp'] = 'hash'
+        check_record(record)
 
     def test_roundtrip(self):
         data = {'deliveryTarget': 'vst3', 'modelName': 'LowEnd'}

@@ -3,7 +3,7 @@ import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { variantArgs } from '../contract/variant-controls.js';
 import { circuitPublicCandidates, publicParameterId, referenceKey } from './circuit-interface.js';
 import { presentationsFor } from './component-presentations.js';
-import { circuitParameters } from './portable-graph.js';
+import { circuitParameters, wetDryControls } from './portable-graph.js';
 
 // Logical object view of the existing authoring graph. No second stored graph,
 // DSP implementation or compiler. Only declared facts are exposed.
@@ -98,6 +98,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const native = step.type === 'faust' ? nativeFaustEffect(step.effect, step.composition) : undefined;
       const isSplit = step.type === 'splitter';
       const isSum = step.type === 'sum';
+      const wetDry = step.type === 'selector' && step.wetPct !== undefined;
       const split = isSum ? lane.steps.find((s) => s.id === step.splitterId) : undefined;
       const sidechainUsed =
         host && (step.stage === HOST_SIDECHAIN.stage || step.modulation?.some((m) => m.source === 'envelope'));
@@ -115,18 +116,32 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const alternative = step.type === 'selector' ? points.get(step.pointB) : undefined;
       if (alternative) ports.push(audio('alternative', 'input', step.wetPct === undefined ? 'main' : 'dry', width));
       if (sidechainUsed) ports.push(audio('sidechain', 'input', 'sidechain', inputLane.width, true));
+      const { values: _instanceValues, settings: _instanceSettings, ...variantDocumentation } = step.variant ?? {};
       const definition = native
         ? nativeComponentDefinition(native, presentations)
         : {
-            id: step.variantId ?? step.stage ?? 'scmixer.' + step.type,
+            id: step.variantId ?? step.stage ?? 'scmixer.' + (wetDry ? 'wetDry' : step.type),
             revision: step.variant?.def ?? null,
-            name: parameters.get(step.id)?.name ?? step.type,
+            name: parameters.get(step.id)?.name ?? (wetDry ? 'Wet/Dry' : step.type),
             nature: isSplit || isSum || step.type === 'selector' ? 'routing' : 'transformation',
-            implementation: { kind: step.type },
-            parameters: (parameters.get(step.id)?.controls ?? []).map(({ control, ...p }) => ({
-              id: parameterId(step.id, control),
-              ...p,
-            })),
+            implementation: {
+              kind: step.type,
+              ...(step.type === 'processing' && {
+                documentation: {
+                  type: step.type,
+                  custom: step.custom,
+                  scope: step.scope ?? 'source',
+                  stage: step.stage,
+                  ...(step.variant && { variant: variantDocumentation }),
+                },
+              }),
+            },
+            parameters: (wetDry ? wetDryControls(step.wetPct) : (parameters.get(step.id)?.controls ?? [])).map(
+              ({ control, ...p }) => ({
+                id: parameterId(step.id, control),
+                ...p,
+              }),
+            ),
             capabilities: {},
             publicInterface: { status: 'not-modeled', parameters: null },
           };

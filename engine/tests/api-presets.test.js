@@ -1239,6 +1239,22 @@ test('Source fichier : exportée sans entrée physique ni chemin', () => {
   );
   assert.equal(fileInsert.controls.find((c) => c.control === 'level').display, 'db');
   assert.equal(fileInsert.args.loop, 1);
+  const fileSource = { kind: 'file-player', laneId: lane.id, opId: source.id + '#file' };
+  const fileStep = { kind: 'file-player', laneId: insertLane.id, opId: fileInsert.id };
+  const layout = {
+    interface: {
+      presentationMode: 'explicit',
+      pages: { 0: { columns: 2, cells: { '#1': 0, '#2': 1 }, elements: { '#1': fileSource, '#2': fileStep } } },
+    },
+  };
+  const validate = () => validatePortableLayout(graph, [], { layout, icon: '' }, []);
+  validate();
+  const page = layout.interface.pages[0];
+  page.elements['#2'] = fileSource;
+  assert.throws(validate, /Lecteur fichier non disponible ou répété/);
+  delete page.elements['#2'];
+  delete page.cells['#2'];
+  assert.throws(validate, /Lecteur fichier sans placement explicite/);
 });
 
 test('SynthDefs jouées : écrites avec leurs bus, à côté de celles à traduire', () => {

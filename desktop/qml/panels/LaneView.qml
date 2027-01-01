@@ -1308,28 +1308,7 @@ ColumnLayout {
             }, u.inverse, true);
     }
     function stepDescriptor(lane, step) {
-        if (step?.type === "faust") {
-            const effect = parameters?.source?.lp?.scDsp?.[step.effect];
-            if (!effect) return;
-            return Object.assign(Dictionary.effectDescriptor(effect), {
-                fields: (effect.parameters || []).map(p => Object.assign({}, p, {
-                    key: p.name, label: p.name, type: "number", description: p.help || ""
-                }))
-            });
-        }
-        if (step?.stage === "laneTone") return parameters?.internalSynthDefs?.["mx_laneTone_{width}"];
-        if (step?.stage === "laneFile") return parameters?.internalSynthDefs?.["mx_laneFile_{width}"];
-        if (step?.stage === "laneRecord") return parameters?.internalSynthDefs?.["mx_laneRecord_{width}"];
-        if (step?.stage === "laneClip")
-            return parameters?.internalSynthDefs?.[step.settings?.oversample ? "mx_laneClip2x_{width}" : "mx_laneClip_{width}"];
-        const base = parameters?.[step?.custom ? step.scope || "source" : lane?.kind]?.[step?.stage];
-        const effect = base?.scDsp?.[step?.variant?.def];
-        if (effect) return Dictionary.effectDescriptor(effect);
-        if (step?.variant?.originEffectId) {
-            const origin = Object.values(base?.scDsp || {}).find(e => e.variantId === step.variant.originEffectId);
-            return Dictionary.personalDescriptor(step.variant, origin);
-        }
-        return base;
+        return Dictionary.stepDescriptor(parameters, lane?.kind, step)
     }
     function setPairs(row, step, mode, gain) {
         const pairRouting = mode === "all" ? {mode} : {mode, gain}

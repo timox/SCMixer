@@ -1,5 +1,6 @@
 #pragma once
 #include <QtEndian>
+#include <QTimer>
 #include "ApiClient.h"
 #include "MaquetteEditor.h"
 
@@ -10,7 +11,20 @@ class MixerPreview : public QDialog
 public:
     // Models lists them, Model reads the one named by "id" in the body: both serve the reuse of another maquette.
     // Github and GithubSave read and write the settings of the builds, common to every model.
-    enum class ModelAction { Save, Export, Executable, Build, Models, Model, Github, GithubSave };
+    enum class ModelAction {
+        Save,
+        Export,
+        Executable,
+        Build,
+        Models,
+        Model,
+        Github,
+        GithubSave,
+        PublicInterface,
+        PublishPanel,
+        ReadComponent,
+        ApplyPanel
+    };
     using ModelRequest = std::function<void(ModelAction, QObject *, const QVariantMap &, ApiClient::Callback)>;
     enum class Leave { Save, Discard, Stay };
 
@@ -19,6 +33,11 @@ private:
     QString modelRevision, layoutRevision;
     QJsonObject executable, circuit;
     bool pending = false;
+    bool exposing = false;
+    std::optional<QJsonObject> exposureEvent;
+    QString exposureRevision;
+    quint64 exposureTicket = 0;
+    std::function<void(const QString &)> finishExposure;
     bool conflicted = false;
     bool closing = false;
     // Maquette sent to the engine, until its event comes back: edits made meanwhile are not a conflict.
@@ -229,6 +248,8 @@ public:
         auto reconnect = [this, &api, id] {
             const auto ticket = ++snapshotTicket;
             if (!api.isConnected()) {
+                if (exposing)
+                    finishExposure(tr("Connexion interrompue pendant l’exposition hôte."));
                 // The engine that comes back counts its revisions from the start, and may have another destination.
                 if (showTarget)
                     showTarget({});
@@ -270,6 +291,15 @@ public:
         const auto next = saved["layoutRevision"].toString();
         const auto layout = saved["layout"].toObject();
         const auto icon = iconOf(saved);
+        if (exposing && change["removed"].toBool()) {
+            finishExposure(tr("Le modèle a été supprimé pendant l’exposition hôte."));
+        }
+        if (exposing && saved["revision"].toString() != modelRevision) {
+            exposureEvent = change;
+            if (!exposureRevision.isEmpty())
+                finishExposure({});
+            return;
+        }
         if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
             conflicted = true;
         } else {
@@ -400,7 +430,8 @@ public:
             for (const auto &column : circuit["columns"].toArray())
                 strips << column.toObject()["name"].toString();
             editor = new MaquetteEditor({theme, graph, circuit["portableEq"].toObject(), modelName, sourceVersion,
-                                         circuit["proposal"].toObject(), openSheet, circuit["circuit"].toBool()},
+                                         circuit["proposal"].toObject(), openSheet, circuit["circuit"].toBool(),
+                                         circuit["parameterSlots"].toArray(), circuit["publicInterface"].toObject()},
                                         circuit["bricks"].toArray(), strips);
             editor->message = errorMessage;
             if (const auto missing = circuit["omittedMeasures"].toArray(); !missing.isEmpty()) {
@@ -688,6 +719,139 @@ public:
                          : QJsonObject::fromVariantMap(result.body.toMap()));
             });
         };
+        if (editor && editor->instances) {
+            finishExposure = [=](const QString &failure) {
+                pending = exposing = false;
+                const auto event = std::exchange(exposureEvent, {});
+                const auto revision = std::exchange(exposureRevision, {});
+                editor->instances->setHostPending(false);
+                if (!failure.isEmpty() || (event && (*event)["circuit"]["revision"].toString() != revision)) {
+                    conflicted = true;
+                    if (event)
+                        applyModelChange(*event);
+                    modelDisplayed();
+                    errorMessage(failure.isEmpty()
+                                     ? tr("Révision de l’événement d’exposition différente de la commande.")
+                                     : failure);
+                    return;
+                }
+                if (event) {
+                    modelRevision = revision;
+                    layoutRevision.clear();
+                    editor->document.saved({}, {});
+                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject());
+                    applyModelChange(*event);
+                }
+                modelDisplayed();
+            };
+            editor->instances->expose = [=](QJsonArray parameters) {
+                if (pending || conflicted || !synchronization.isEmpty()) {
+                    errorMessage(tr("Une autre opération est en cours ou le modèle n’est plus synchronisé."));
+                    return;
+                }
+                if (!layoutRevision.isEmpty()
+                    && QMessageBox::question(
+                           this, tr("Exposition hôte"),
+                           tr("L’exposition modifie la révision du circuit. La maquette restera un brouillon à "
+                              "enregistrer explicitement pour cette révision. Continuer ?"))
+                        != QMessageBox::Yes)
+                    return;
+                exposing = true;
+                exposureEvent.reset();
+                exposureRevision.clear();
+                const auto ticket = ++exposureTicket;
+                pending = true;
+                editor->instances->setHostPending(true);
+                modelDisplayed();
+                status->setText(tr("Enregistrement de l’exposition hôte…"));
+                requestModel(ModelAction::PublicInterface, this,
+                             {{"revision", modelRevision}, {"parameters", parameters.toVariantList()}},
+                             [=](const ApiClient::Result &result) {
+                                 if (!exposing || ticket != exposureTicket)
+                                     return;
+                                 if (!result.code.isEmpty()) {
+                                     finishExposure(tr("%1 · %2").arg(result.code, result.message));
+                                     return;
+                                 }
+                                 const auto value = QJsonObject::fromVariantMap(result.body.toMap());
+                                 const auto revision = value["revision"].toString();
+                                 if (revision.isEmpty() || value["id"].toString() != modelId) {
+                                     finishExposure(tr("Révision d’exposition non confirmée."));
+                                     return;
+                                 }
+                                 exposureRevision = revision;
+                                 if (exposureEvent || revision == modelRevision) {
+                                     finishExposure({});
+                                     return;
+                                 }
+                                 QTimer::singleShot(5000, this, [=] {
+                                     if (exposing && ticket == exposureTicket)
+                                         finishExposure(tr("Événement d’exposition non reçu dans le délai imparti."));
+                                 });
+                             });
+            };
+            editor->instances->publishPanel = [=](QString instance, QString element, QString title) {
+                if (!associated() || pending || conflicted) {
+                    errorMessage(tr("Enregistrez la maquette avant de publier le panneau."));
+                    return;
+                }
+                auto request = revisions();
+                request.insert("componentId", instance);
+                request.insert("elementId", element);
+                request.insert("name", title);
+                perform(ModelAction::PublishPanel, request, tr("Publication du panneau…"),
+                        [=](const QJsonObject &value) {
+                            status->setText(tr("Présentation publiée · %1").arg(value["id"].toString()));
+                        });
+            };
+            editor->instances->applyPanel = [=](QString instance, int page, int cell) {
+                if (!associated() || pending || conflicted || !synchronization.isEmpty()) {
+                    errorMessage(tr("Enregistrez la maquette avant d’insérer un panneau publié."));
+                    return;
+                }
+                const auto requested = revisions();
+                // Reading the selected definition is a user action, not an
+                // automatic reload after a mutation.
+                perform(ModelAction::ReadComponent, {{"componentId", instance}}, tr("Présentations publiées…"),
+                        [=](const QJsonObject &value) {
+                            if (!associated() || conflicted || requested != revisions()) {
+                                errorMessage(tr("Le circuit ou la maquette a changé pendant la sélection."));
+                                return;
+                            }
+                            const auto definition = value["definition"].toObject();
+                            QStringList names, ids;
+                            for (const QJsonValue asset : definition["presentations"].toArray()) {
+                                const auto id = asset["id"].toString();
+                                names << asset["name"].toString() + " · " + id;
+                                ids << id;
+                            }
+                            if (names.isEmpty()) {
+                                errorMessage(tr("Aucun panneau publié pour cette définition et révision."));
+                                return;
+                            }
+                            bool ok = false;
+                            const auto name = QInputDialog::getItem(this, tr("Insérer une présentation"), tr("Panneau"),
+                                                                    names, 0, false, &ok);
+                            const int chosen = names.indexOf(name);
+                            if (!ok || chosen < 0)
+                                return;
+                            if (!associated() || pending || conflicted || requested != revisions()) {
+                                errorMessage(tr("Le circuit ou la maquette a changé pendant la sélection."));
+                                return;
+                            }
+                            auto request = revisions();
+                            request.insert("componentId", instance);
+                            request.insert("presentationId", ids.at(chosen));
+                            request.insert("page", page);
+                            request.insert("cell", cell);
+                            perform(ModelAction::ApplyPanel, request, tr("Insertion de la présentation…"),
+                                    [=](const QJsonObject &value) {
+                                        if (value["revision"].toString() != modelRevision)
+                                            errorMessage(tr("Révision du panneau non confirmée."));
+                                    });
+                        });
+            };
+        }
         const auto deliveryRequest = [=] {
             auto request = revisions();
             if (!sourceVersion.isEmpty())

@@ -2606,6 +2606,130 @@ private slots:
             }
     }
 
+    void instanceAtelierSendsExposureThroughApi()
+    {
+        QFile file(DESKTOP_FIXTURES "/vst3-model.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto model = QJsonDocument::fromJson(file.readAll()).object();
+        const auto lane = model["portable"]["lanes"].toArray().at(0);
+        const auto op = lane["ops"].toArray().at(0);
+        const auto control = op["controls"].toArray().at(0).toObject();
+        const auto id = op["id"].toString();
+        const auto parameter = control["control"].toString();
+        const QJsonObject target{{"instanceId", id}, {"parameterId", parameter}};
+        auto candidate = control;
+        candidate.insert("instanceId", id);
+        candidate.insert("parameterId", parameter);
+        candidate.insert("value", op["args"][parameter]);
+        const auto key = Mixer::valueKey(lane["id"].toString(), 0, parameter);
+        const auto identity
+            = QString::fromUtf8(QJsonDocument(QJsonArray{id, parameter}).toJson(QJsonDocument::Compact));
+        Window window([&](QJsonObject &value) {
+            value = model;
+            value["circuit"] = true;
+            value["parameterSlots"] = QJsonArray{QJsonObject{{"key", key}, {"identity", identity}}};
+            value["publicInterface"] = QJsonObject{{"status", "pending-selection"},
+                                                   {"parameters", QJsonValue::Null},
+                                                   {"availableParameters", QJsonArray{candidate}}};
+            auto saved = value["maquette"].toObject();
+            saved["layout"] = QJsonObject{{"interface",
+                                           QJsonObject{{"presentationMode", "explicit"},
+                                                       {"pages", QJsonObject{{"0", QJsonObject{{"columns", 4}}}}}}}};
+            value["maquette"] = saved;
+        });
+        QVERIFY(window.editor);
+        auto *tree = window.preview->findChild<QTreeWidget *>("maquette-instance-parameters");
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        auto *row = tree->topLevelItem(0)->child(0);
+        QVERIFY(row);
+        tree->setCurrentItem(row);
+        auto *add = window.preview->findChild<QPushButton *>("maquette-instance-widget-add");
+        QVERIFY(add && add->isEnabled());
+        add->click();
+        const auto layout = window.editor->document.layout();
+        QCOMPARE(layout["interface"]["pages"]["0"]["elements"]["#1"]["target"].toObject(), target);
+        QVERIFY(window.editor->document.dirty());
+        QTRY_COMPARE(tree->topLevelItem(0)->child(0)->text(3), QString("1"));
+        tree->topLevelItem(0)->child(0)->setCheckState(4, Qt::Checked);
+        auto *expose = window.preview->findChild<QPushButton *>("maquette-public-interface-save");
+        QVERIFY(expose && expose->isEnabled());
+        expose->click();
+        QCOMPARE(window.action, MixerPreview::ModelAction::PublicInterface);
+        QCOMPARE(QJsonArray::fromVariantList(window.body.value("parameters").toList()), QJsonArray{target});
+        // The API selection is independent of the graphic binding.
+        QCOMPARE(window.editor->document.layout(), layout);
+        const auto revision = QString(64, 'b');
+        const QJsonObject publicInterface{{"status", "defined"},
+                                          {"availableParameters", QJsonArray{candidate}},
+                                          {"parameters", QJsonArray{QJsonObject{{"targets", QJsonArray{target}}}}}};
+        const QJsonObject changed{{"id", model["id"]}, {"revision", revision}, {"publicInterface", publicInterface}};
+        window.answer({changed.toVariantMap(), {}, {}});
+        auto *associate = window.preview->findChild<QPushButton *>("associate-mixer-layout");
+        QVERIFY(!associate->isEnabled());
+        window.preview->applyModelChange(
+            QJsonObject{{"id", model["id"]}, {"maquette", QJsonObject{{"revision", revision}}}, {"circuit", changed}});
+        QVERIFY(associate->isEnabled());
+        QCOMPARE(window.editor->document.layout(), layout);
+        window.preview->findChild<QPushButton *>("associate-mixer-layout")->click();
+        QCOMPARE(window.action, MixerPreview::ModelAction::Save);
+        QCOMPARE(window.body.value("revision").toString(), revision);
+        QCOMPARE(QJsonObject::fromVariantMap(window.body.value("layout").toMap()), layout);
+    }
+
+    // The explicit atelier binds two copies of one definition by instance identity,
+    // reusing the existing primary and not exposing any implicit control.
+    void instancePresentationUsesIndependentBindings()
+    {
+        const auto graph = portableGraph();
+        const auto family = familyOf("DJ VCF");
+        MaquetteDocument plain(portableModel()["bricks"].toArray(), {"A", "B"});
+        const auto parameter = plain.order(family).first().section('.', -1);
+        QJsonArray targets, bindings;
+        QStringList keys;
+        for (int lane = 0; lane < 2; ++lane) {
+            const int index = opOf(graph, lane, family);
+            QVERIFY(index >= 0);
+            const auto operation = graph["lanes"].toArray().at(lane)["ops"].toArray().at(index);
+            const auto instanceId = operation["id"].toString();
+            QVERIFY(!instanceId.isEmpty());
+            const QJsonObject target{{"instanceId", instanceId}, {"parameterId", parameter}};
+            const auto key = Mixer::valueKey(laneId(graph, lane), index, parameter);
+            keys << key;
+            targets.append(target);
+            bindings.append(QJsonObject{
+                {"key", key},
+                {"identity",
+                 QString::fromUtf8(QJsonDocument(QJsonArray{instanceId, parameter}).toJson(QJsonDocument::Compact))}});
+        }
+        QVERIFY(targets.at(0) != targets.at(1));
+        const QJsonObject controls{
+            {"#1", QJsonObject{{"kind", "control"}, {"render", "knob"}, {"target", targets.at(0)}, {"label", "A"}}},
+            {"#2", QJsonObject{{"kind", "control"}, {"render", "knob"}, {"target", targets.at(1)}, {"label", "B"}}}};
+        const QJsonObject page{{"columns", 2}, {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}}, {"elements", controls}};
+        const QJsonObject visual{{"presentationMode", "explicit"}, {"pages", QJsonObject{{"0", page}}}};
+        Bench bench(graph, QJsonObject{{"interface", visual}});
+        bench.options.parameterSlots = bindings;
+        Mixer::Surface mixer([] {}, bench.options);
+        mixer.show();
+        QVERIFY(mixer.coversControls());
+        const auto views = bricks<Mixer::Knob>(&mixer, "brick-linked-knob");
+        QCOMPARE(views.size(), 2);
+        const auto before = bench.store.bind(keys.at(1))->load();
+        auto *first = views.at(0);
+        if (first->accessibleName() != "A")
+            first = views.at(1);
+        QCOMPARE(first->accessibleName(), QString("A"));
+        first->setValueNotify(first->range().fromUnit(.25));
+        QCOMPARE(bench.store.bind(keys.at(1))->load(), before);
+        auto *primary = control<Mixer::ValueControl>(&mixer, 0, keys.at(0));
+        QVERIFY(primary && !primary->isVisible());
+        QCOMPARE(primary->value(), first->value());
+        QCOMPARE(std::count_if(mixer.controlBindings().cbegin(), mixer.controlBindings().cend(),
+                               [&](const Mixer::Binding &binding) { return binding.key == keys.at(0); }),
+                 1);
+    }
+
     // A freely placed knob/fader is only a view of the existing control, not a second DSP binding.
     void linkedControlUsesOriginalParameter()
     {
@@ -2874,6 +2998,41 @@ private slots:
         QVERIFY(player->findChild<QLabel *>("file-error")->isHidden());
         player->setEngine(false);
         QVERIFY(!player->findChild<QPushButton *>("file-play")->isEnabled());
+    }
+    void explicitFilePlayersReuseTransport()
+    {
+        auto graph = portableGraph();
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        lane["inputs"] = QJsonArray();
+        lane["file"] = QJsonObject{{"loop", true}};
+        const auto laneId = lane["id"].toString();
+        const auto sourceOp = lane["sourceId"].toString() + "#file";
+        auto ops = lane["ops"].toArray();
+        ops.append(QJsonObject{{"kind", "laneFile"}, {"id", "reader"}, {"args", QJsonObject{{"loop", 0}}}});
+        lane["ops"] = ops;
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        const QJsonObject elements{
+            {"#1", QJsonObject{{"kind", "file-player"}, {"laneId", laneId}, {"opId", sourceOp}}},
+            {"#2", QJsonObject{{"kind", "file-player"}, {"laneId", laneId}, {"opId", "reader"}}}};
+        const QJsonObject page{{"columns", 2}, {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}}, {"elements", elements}};
+        Mixer::Options options;
+        options.graph = graph;
+        options.eqContract = portableModel()["portableEq"].toObject();
+        options.layout = QJsonObject{
+            {"interface", QJsonObject{{"presentationMode", "explicit"}, {"pages", QJsonObject{{"0", page}}}}}};
+        Mixer::Surface surface([] {}, options);
+        surface.show();
+        QSet<QString> readers;
+        for (auto *child : surface.findChildren<QWidget *>())
+            if (auto *player = dynamic_cast<FilePlayer *>(child)) {
+                QVERIFY(player->isVisibleTo(&surface));
+                QVERIFY(player->findChild<QPushButton *>("file-choose"));
+                readers.insert(player->property("fileOpId").toString());
+            }
+        QCOMPARE(readers, (QSet<QString>{sourceOp, "reader"}));
+        QVERIFY(surface.files.value(0)->isVisibleTo(&surface));
     }
     void controllersOfTheBase()
     {

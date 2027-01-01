@@ -87,10 +87,13 @@ def main():
     sys.path.insert(0, str(portable))
     from portable_defs import generate_dsps
     from graph_data import write_graph_data
+    from compile_options import new_record, record_generated, write_record, faust_libraries
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
+    record = new_record(model, 'vst3-windows-x64', tools['faust'], None, args.fc)
+    record.update(engine='Faust', scope='faust-and-native-vst3', requestedDefinitions=len(graph['defs']))
     controls = generate_dsps(graph['defs'], out / 'work', out, tools['sclang'], tools['faust'],
-                             tools['lib'], args.fc, vectorize=False)
+                             tools['lib'], args.fc, vectorize=False, record=record)
     from profile_data import probe_points
     points = probe_points(graph, data['layout'])
     tables = write_graph_data(graph, controls, out, points)
@@ -109,6 +112,8 @@ def main():
     interface = data.get('hostInterface')
     studio['keys'], ids, extras, automatable = host_parameters(graph, data['layout'], tables, interface)
     studio['explicitInterface'] = interface is not None
+    if interface is not None:
+        studio['parameterSlots'] = interface
     studio['eq'] = json.loads((args.scmixer / 'engine/src/contract/portable-eq.json').read_bytes())
     (out / 'studio.json').write_text(json.dumps(studio, allow_nan=False), encoding='utf8')
     rows = ','.join(f'{{{slot},{number},{int(level)}}}' for slot, number, level in extras)
@@ -124,6 +129,10 @@ def main():
     (out / 'config.cmake').write_text(
         f'set(MODEL "{args.name}")\nset(PORTABLE "{portable.as_posix()}")\n'
         f'set(FAUST_INCLUDE "{Path(tools["include"]).as_posix()}")\n', encoding='utf8')
+    record_generated(record, sorted([*out.glob('*.h'), *out.glob('*.hpp')]))
+    record['faustLibraries'] = faust_libraries(out / 'work/build/faust')
+    # The record is finalized only after successful native compilation.
+    write_record(record, out / 'compile-options.json')
 
 
 if __name__ == '__main__':
