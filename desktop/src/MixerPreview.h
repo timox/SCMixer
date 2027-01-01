@@ -473,6 +473,27 @@ public:
             if (!QDesktopServices::openUrl(QUrl(target->value("releases").toString())))
                 errorMessage(tr("Impossible d’ouvrir les versions publiées dans le navigateur."));
         });
+        // A visible fabrication step shares the very same actions and transport
+        // as the export menu. A request never launches against an unread target.
+        auto *fabrication = new QHBoxLayout;
+        layout->addLayout(fabrication);
+        auto *targetLabel = new QLabel(tr("Destination de fabrication inconnue"));
+        targetLabel->setObjectName("fabrication-target");
+        targetLabel->setWordWrap(true);
+        fabrication->addWidget(targetLabel, 1);
+        auto *directBuild = new QPushButton(vst3 ? tr("Fabriquer le VST3…") : tr("Fabriquer le portable…"));
+        directBuild->setObjectName("fabrication-launch");
+        fabrication->addWidget(directBuild);
+        auto *directRuns = new QToolButton;
+        directRuns->setObjectName("fabrication-runs");
+        directRuns->setDefaultAction(opened);
+        fabrication->addWidget(directRuns);
+        auto readingTarget = std::make_shared<bool>(false);
+        auto enableDirect = [=] {
+            directBuild->setEnabled(launch->isEnabled() && !*readingTarget);
+        };
+        connect(launch, &QAction::changed, this, enableDirect);
+        enableDirect();
         actions->setToolTipsVisible(true);
         showTarget = [=](const QJsonObject &settings) {
             *target = settings;
@@ -501,18 +522,37 @@ public:
                                      ? tr("Destination inconnue")
                                      : tr("Vers %1 · branche %2").arg(repository, settings["ref"].toString())
                                          + (settings["official"].toBool() ? tr(" · dépôt public") : QString()));
+            targetLabel->setText(destination->text());
         };
         showTarget({});
-        connect(actions, &QMenu::aboutToShow, this, [=] {
+        const auto readTarget = [=](std::function<void(bool)> done) {
+            if (*readingTarget)
+                return;
+            *readingTarget = true;
+            enableDirect();
             destination->setText(tr("Lecture de la destination…"));
+            targetLabel->setText(destination->text());
             requestModel(ModelAction::Github, this, {}, [=](const ApiClient::Result &result) {
+                *readingTarget = false;
+                enableDirect();
                 // Saved elsewhere since this read left: the event already gave the newer destination.
                 if (result.code.isEmpty()
                     && result.body.toMap()["revision"].toInt() < target->value("revision").toInt())
-                    return showTarget(*target);
-                showTarget(result.code.isEmpty() ? QJsonObject::fromVariantMap(result.body.toMap()) : QJsonObject());
+                    showTarget(*target);
+                else
+                    showTarget(result.code.isEmpty() ? QJsonObject::fromVariantMap(result.body.toMap())
+                                                     : QJsonObject());
                 if (!result.code.isEmpty())
                     errorMessage(tr("%1 · %2").arg(result.code, result.message));
+                if (done)
+                    done(result.code.isEmpty() && !target->value("repository").toString().isEmpty());
+            });
+        };
+        connect(actions, &QMenu::aboutToShow, this, [=] { readTarget({}); });
+        connect(directBuild, &QPushButton::clicked, this, [=] {
+            readTarget([=](bool known) {
+                if (known)
+                    launch->trigger();
             });
         });
         auto import = actions->addAction(tr("Associer un build…"));
@@ -675,14 +715,16 @@ public:
                     });
         };
         connect(launch, &QAction::triggered, this, [=] {
-            if (!associated() || pending || conflicted || !synchronization.isEmpty() || !compatibilityError().isEmpty())
+            if (*readingTarget || !associated() || pending || conflicted || !synchronization.isEmpty()
+                || !compatibilityError().isEmpty())
                 return;
             auto request = deliveryRequest();
             if (!vst3)
                 request.insert("verifyAudio", verifyAudio->isChecked());
             const auto repository = target->value("repository").toString(), ref = target->value("ref").toString();
             if (repository.isEmpty()) {
-                errorMessage(tr("Destination inconnue, rien n’a été envoyé. Ouvrez de nouveau le menu Exporter."));
+                errorMessage(
+                    tr("Destination inconnue, rien n’a été envoyé. Demandez la fabrication pour la consulter."));
                 return;
             }
             request.insert("target", QVariantMap{{"repository", repository}, {"ref", ref}});
@@ -703,7 +745,7 @@ public:
                             return;
                         }
                         status->setText(tr("Compilation demandée à %1 (%2, %3 caractères) · Suivez-la avec "
-                                           "Exporter › %4.")
+                                           "%4.")
                                             .arg(value["repository"].toString(repository))
                                             .arg(id)
                                             .arg(value["characters"].toInt())

@@ -6,6 +6,7 @@ import SCMixer.Style as Styled
 import SCMixer.Theme
 import "../controls"
 import "CircuitObjects.js" as Objects
+import "LanePresentation.js" as Presentation
 
 // Contract view: the only editable document is the response of the circuit API.
 Item {
@@ -22,6 +23,9 @@ Item {
     property int eventSeen: -1
     property string selectedId: ""
     property var detail: null
+    readonly property bool routingSelected: Objects.routingOwner(circuit,selectedId)
+    readonly property var routeRows: Objects.routes(circuit,selectedId)
+    readonly property var routeTargets: Objects.routeTargets(circuit,selectedId)
     property string publication: ""
     FaustCompositionEditor {
         id: composer
@@ -48,6 +52,7 @@ Item {
         circuit = data
         anchor.currentIndex = -1
         dry.currentIndex = -1
+        routeTarget.currentIndex = -1
         detail = null
         stale = Number(data.eventRevision) < eventSeen
         error = stale ? qsTr("Le circuit a changé pendant l’opération. Relire explicitement.") : ""
@@ -65,10 +70,12 @@ Item {
         const request = Object.assign({}, body, {revision:circuit.revision})
         if (kind === "insert") resources.insertCircuitComponent(modelId, request, editor, accept)
         else if (kind === "edit") resources.editCircuitComponent(modelId, instance.id, request, editor, accept)
+        else if (kind === "routing") resources.editCircuitRouting(modelId,request,editor,accept)
         else if (kind === "remove") resources.removeCircuitComponent(modelId, instance.id, circuit.revision, editor, accept)
     }
     function pick(objectId, value) {
         selectedId = objectId || ""
+        routeTarget.currentIndex = -1
         detail = value
     }
     function editCut(remove) {
@@ -82,6 +89,32 @@ Item {
         if (!Number.isFinite(value)) { error = qsTr("Valeur numérique requise."); return }
         const values = {}; values[key] = value
         command("edit", {values})
+    }
+    Styled.Dialog {
+        id: busDialog
+        title: qsTr("Créer un bus non raccordé")
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: ColumnLayout {
+            Styled.TextField { id: busName; placeholderText: qsTr("Nom"); Layout.fillWidth: true }
+            ValueField { id: busWidth; placeholderText: qsTr("Nombre de canaux"); Layout.fillWidth: true }
+        }
+        onAccepted: {
+            const width=editor.number(busWidth.text)
+            if (!Number.isInteger(width)) { editor.error=qsTr("Largeur entière requise."); return }
+            editor.command("routing",{type:"createBus",name:busName.text,width,destinations:[]})
+        }
+    }
+    function editRoute(index, destination, level, mute, channelMap) {
+        const levelDb=number(level)
+        if (!Number.isFinite(levelDb)) { error=qsTr("Niveau numérique requis."); return }
+        if (!channelMap?.length) { error=qsTr("Affectation des canaux requise."); return }
+        const route={destination,levelDb,mute,channelMap}
+        const rows=routeRows.slice()
+        if (index >= 0) rows[index]=route
+        else rows.push(route)
+        command("routing",{type:"destinations",objectId:selectedId,destinations:rows})
     }
     Component.onCompleted: read()
     Connections {
@@ -123,6 +156,11 @@ Item {
                 text: editor.pending ? qsTr("Opération en cours…") : editor.circuit?.revision.slice(0,12) || ""
                 font.family: Theme.fontMono
                 color: Theme.textSecondary
+            }
+            ActionButton {
+                text: qsTr("Nouveau bus…")
+                enabled: editor.ready
+                onClicked: busDialog.open()
             }
             ActionButton {
                 text: qsTr("Composer…")
@@ -324,12 +362,104 @@ Item {
                         enabled: editor.ready && anchor.currentIndex >= 0
                         onClicked: editor.command("edit", {after:editor.insertionPorts[anchor.currentIndex].ref})
                     }
+                    ActionButton {
+                        visible: editor.routingSelected && editor.selectedId !== editor.circuit?.input.id
+                        text: qsTr("Retirer le bus vide")
+                        enabled: editor.ready
+                        variant: "danger"
+                        onClicked: editor.command("routing",{type:"removeBus",objectId:editor.selectedId})
+                    }
                     ScrollView {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
                         ColumnLayout {
                             width: parent.width
+                            ColumnLayout {
+                                visible: editor.routingSelected
+                                Layout.fillWidth: true
+                                Label { text: qsTr("Envois du routage"); color: Theme.textStrong }
+                                Repeater {
+                                    model: editor.routeRows
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Label {
+                                            text: Objects.endpoint(editor.circuit,modelData.destination).label
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            color: Theme.textStrong
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            ValueField { id: level; text: String(modelData.levelDb); unit:"dB"; Layout.fillWidth: true }
+                                            Styled.CheckBox { id: muted; text: qsTr("Muet"); checked: modelData.mute }
+                                        }
+                                        LaneChannelField {
+                                            id: channelMap
+                                            Layout.fillWidth: true
+                                            sourceWidth: editor.selected?.ports[0]?.channels || 0
+                                            targetWidth: Objects.endpoint(editor.circuit,modelData.destination).port?.channels || 0
+                                            targetName: Objects.endpoint(editor.circuit,modelData.destination).label
+                                            text: Presentation.formatPairs(modelData.channelMap)
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: channelMap.hint
+                                            color: channelMap.pairs ? Theme.textSecondary : Theme.warn
+                                            wrapMode: Text.Wrap
+                                        }
+                                        RowLayout {
+                                            ActionButton {
+                                                text: qsTr("Appliquer")
+                                                enabled: editor.ready && !!channelMap.pairs
+                                                onClicked: editor.editRoute(index,modelData.destination,level.text,muted.checked,channelMap.pairs)
+                                            }
+                                            ActionButton {
+                                                text: qsTr("Déconnecter")
+                                                enabled: editor.ready
+                                                onClicked: editor.command("routing",{type:"destinations",objectId:editor.selectedId,
+                                                    destinations:editor.routeRows.filter((r,i)=>i!==index)})
+                                            }
+                                        }
+                                    }
+                                }
+                                Styled.ComboBox {
+                                    id: routeTarget
+                                    Layout.fillWidth: true
+                                    model: editor.routeTargets
+                                    textRole: "label"
+                                    currentIndex: -1
+                                    displayText: currentIndex<0 ? qsTr("Destination") : currentText
+                                    onActivated: routeMap.clear()
+                                }
+                                ValueField {
+                                    id: routeLevel
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Niveau d’envoi")
+                                    unit: "dB"
+                                }
+                                LaneChannelField {
+                                    id: routeMap
+                                    Layout.fillWidth: true
+                                    sourceWidth: editor.selected?.ports[0]?.channels || 0
+                                    targetWidth: editor.routeTargets[routeTarget.currentIndex]?.width || 0
+                                    targetName: editor.routeTargets[routeTarget.currentIndex]?.label || ""
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    color: routeMap.pairs ? Theme.textSecondary : Theme.warn
+                                    text: routeMap.hint
+                                    wrapMode: Text.Wrap
+                                }
+                                Styled.CheckBox { id: routeMute; text: qsTr("Muet") }
+                                ActionButton {
+                                    text: qsTr("Connecter")
+                                    enabled: editor.ready && routeTarget.currentIndex>=0 && !!routeLevel.text.trim() && !!routeMap.pairs
+                                    onClicked: editor.editRoute(-1,editor.routeTargets[routeTarget.currentIndex].ref,routeLevel.text,routeMute.checked,routeMap.pairs)
+                                }
+                            }
                             RowLayout {
                                 visible: editor.instance?.splitter?.mode === "bands"
                                 Layout.fillWidth: true

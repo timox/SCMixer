@@ -1417,7 +1417,17 @@ private slots:
         launch->trigger();
         std::exchange(reply, {})({QVariantMap{}, {}, {}});
         QCOMPARE(errors.size(), reported + 1);
-        launch->trigger();
+        auto *fabricate = mixer.findChild<QPushButton *>("fabrication-launch");
+        QVERIFY(fabricate && fabricate->isEnabled());
+        fabricate->click();
+        QVERIFY(action == MixerPreview::ModelAction::Github);
+        QVERIFY(!fabricate->isEnabled());
+        auto directTarget = destination("prive/Copie", "main");
+        directTarget["revision"] = elsewhere["revision"].toInt() + 1;
+        std::exchange(reply, {})({directTarget, {}, {}});
+        QVERIFY(action == MixerPreview::ModelAction::Build);
+        QCOMPARE(request["target"].toMap(), (QVariantMap{{"repository", "prive/Copie"}, {"ref", "main"}}));
+        QCOMPARE(request["layoutRevision"].toString(), savedRevision);
         std::exchange(reply, {})({QVariantMap{{"request", "scmixer-0123abcd"}, {"characters", 7109}}, {}, {}});
         QVERIFY(mixer.findChild<QLabel *>("mixer-preview-status")->text().contains("scmixer-0123abcd"));
         auto *editor = editorOf(mixer);

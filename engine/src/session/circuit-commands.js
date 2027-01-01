@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
 import { HostEffectSelection } from '../contract/schemas.js';
-import { routedWidth, wetPct } from '../contract/lanes.js';
+import { routedWidth, wetPct, LaneDestination } from '../contract/lanes.js';
 import { addLaneStep, removeLaneStep, editCustomStep, moveCustomStep, editCut } from './lane-steps.js';
 import { NativeFaustModulations } from '../contract/faust-dsp.js';
 import { setComponentValues, NativeValuesPatch, controlKey } from '../contract/variant-controls.js';
 import { insertHostEffect } from './host-model.js';
 import { materialize } from './session-lanes.js';
+import { BusCreate, newBus, validateDestinations, assertRemovableBus, replaceDestinations } from './lane-routing.js';
 
 // Public commands name model objects and ports, not storage positions.
 export const CircuitRevision = z.string().regex(/^[0-9a-f]{64}$/);
@@ -140,4 +141,60 @@ export function setCircuitParameterLinks(session, step, links) {
     throw new ApiError('VALIDATION', 400, 'Choisissez un traitement du circuit VST3.');
   if (links) step.parameterLinks = links;
   else delete step.parameterLinks;
+}
+
+// A route is edited by its public routing owner (entry or transit) and actual
+// destination port. The processing tail remains resolved by the existing model.
+const RouteDestination = z.strictObject({
+  destination: CircuitEndpoint,
+  levelDb: LaneDestination.options[0].shape.levelDb,
+  mute: LaneDestination.options[0].shape.mute,
+  channelMap: LaneDestination.options[0].shape.channelMap.unwrap(),
+});
+export const RoutingEdit = z.discriminatedUnion('type', [
+  z.strictObject({
+    revision: CircuitRevision,
+    type: z.literal('createBus'),
+    name: BusCreate.shape.name,
+    width: BusCreate.shape.width,
+    destinations: z.array(RouteDestination),
+  }),
+  z.strictObject({
+    revision: CircuitRevision,
+    type: z.literal('destinations'),
+    objectId: z.string().min(1),
+    destinations: z.array(RouteDestination),
+  }),
+  z.strictObject({ revision: CircuitRevision, type: z.literal('removeBus'), objectId: z.string().min(1) }),
+]);
+
+export function editRouting(previous, command) {
+  const session = structuredClone(previous);
+  const destinations = (rows) =>
+    rows.map(({ destination, ...settings }) => {
+      const target = session.lanes.find((lane) => lane.id === destination.objectId);
+      if (
+        !target ||
+        !['bus', 'exit'].includes(target.kind) ||
+        destination.portId !== (target.kind === 'exit' ? 'out' : 'main')
+      )
+        throw new ApiError('VALIDATION', 400, 'Port de destination absent ou incompatible.');
+      return { kind: 'lane', laneId: target.id, ...settings };
+    });
+  if (command.type === 'createBus') {
+    const lane = newBus({ name: command.name, width: command.width, destinations: destinations(command.destinations) });
+    validateDestinations(session, lane, lane.destinations);
+    session.lanes.push(lane);
+  } else {
+    const lane = session.lanes.find((item) => item.id === command.objectId);
+    if (!lane || !['bus', 'entry'].includes(lane.kind))
+      throw new ApiError('VALIDATION', 400, 'Objet de routage inconnu.');
+    if (command.type === 'removeBus') {
+      assertRemovableBus(session, lane);
+      if (lane.steps.length)
+        throw new ApiError('VALIDATION', 400, 'Retirer les composants du bus avant de le supprimer.');
+      session.lanes = session.lanes.filter((item) => item !== lane);
+    } else replaceDestinations(session, lane, destinations(command.destinations));
+  }
+  return { session: materialize(session, previous) };
 }

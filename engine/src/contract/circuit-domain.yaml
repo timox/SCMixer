@@ -303,6 +303,9 @@ Connection:
         - event
         - selection
         - wetDry
+    routingOwner:
+      type: string
+      description: Identifiant du transit ou de la frontière propriétaire de cet envoi (operation route).
     channelMap:
       type: array
       items:

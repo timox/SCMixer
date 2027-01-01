@@ -566,6 +566,11 @@ inline Operation readCircuitModel()
     return {QStringLiteral("GET"), QStringLiteral("/api/circuit-model")};
 }
 
+inline Operation editCircuitRouting(const QString &id)
+{
+    return {QStringLiteral("PATCH"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/routing")};
+}
+
 inline Operation insertCircuitComponent(const QString &id)
 {
     return {QStringLiteral("POST"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id)) + QStringLiteral("/circuit/components")};

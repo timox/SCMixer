@@ -2082,6 +2082,43 @@ paths:
                 properties:
                   root: { type: string }
                   components: { type: object }
+  /api/models/{id}/circuit/routing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: editCircuitRouting
+      tags: [Modèles]
+      summary: Créer, raccorder ou retirer un transit du circuit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoutingEdit" }
+            examples:
+              createBus:
+                value: { revision: REVISION_DU_CIRCUIT, type: createBus, name: Branche, width: 2, destinations: [] }
+              destinations:
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  type: destinations
+                  objectId: TRANSIT
+                  destinations:
+                    - destination: { objectId: CIRCUIT_SORTIE, portId: out }
+                      levelDb: 0
+                      mute: false
+                      channelMap: [{from: 1, to: 1}, {from: 2, to: 2}]
+      responses:
+        "200":
+          description: Circuit modifié.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircuitObject" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/models/{id}/circuit/components:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:

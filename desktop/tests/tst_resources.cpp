@@ -50,6 +50,11 @@ private slots:
         resources.removeCircuitComponent("model", "step", "rev", &owner, done);
         QCOMPARE(transport.requests.last().method, "DELETE");
         QCOMPARE(transport.requests.last().url.query(), "revision=rev");
+        const QVariantMap routing{{"revision", "rev"}, {"type", "createBus"}, {"name", "Bus"}, {"width", 2}};
+        resources.editCircuitRouting("model", routing, &owner, done);
+        QCOMPARE(transport.requests.last().method, "PATCH");
+        QCOMPARE(transport.requests.last().url.path(), "/api/models/model/circuit/routing");
+        QCOMPARE(QJsonDocument::fromJson(transport.requests.last().body).object().toVariantMap(), routing);
     }
 
     void compositionCommandsUsePublicEndpoints()

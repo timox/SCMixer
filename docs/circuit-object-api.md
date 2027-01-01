@@ -314,9 +314,24 @@ n'est introduit dans Faust. La publication renvoie une définition
 immuable ; les instances existantes ne sont pas remplacées. Le catalogue
 est actualisé par l'événement parametersChanged déjà existant.
 
-L'exposition VST indépendante du gel des valeurs, le routage libre entre
-couloirs et la fabrication intégrale depuis l'atelier ne sont pas
-implémentés par ce lot.
+Le contrat `editCircuitRouting` permet de créer un bus vide, remplacer
+les envois d'une frontière ou d'un bus, et retirer un bus vide non utilisé.
+Chaque `Connection` de type route expose son `routingOwner`, distinct
+de son véritable port source en fin de chaîne. Les destinations
+référencent les ports publics, le niveau et l'état muet sont explicites,
+la matrice de canaux est obligatoire. L'inspecteur réutilise LaneChannelField ;
+la mutation appelle le validateur de routage existant, qui refuse les
+cycles et les destinations incompatibles. Les positions graphiques
+n'ont aucune incidence sur le signal.
+
+La fabrication est accessible directement dans le Studio à partir de la
+maquette enregistrée. Le bouton lit la destination de compilation par
+l'API existante, puis déclenche la même action d'export/build (confirmation
+VST3, révisions et destination explicites). Le statut distingue une
+demande acceptée d'un artefact réellement disponible. Aucun nouveau
+service de compilation n'est créé : la fabrication utilise toujours le
+workflow configuré. L'exposition VST indépendante du gel des valeurs
+et le remplacement de ce workflow restent à réaliser.
 
 Préalables graphiques : branche `codex/circuit-object-editor`, thème
 SCMixer généré existant, contrôles ActionButton/ValueField/ComboBox

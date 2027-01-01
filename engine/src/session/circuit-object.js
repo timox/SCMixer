@@ -234,7 +234,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
       // CircuitContent admits only lane destinations; physical bindings
       // belong to BuildTarget's exit ports, never to the processing graph.
       const { laneId, kind: _kind, ...details } = route;
-      connect(boundaries.get(lane.id).from, boundaries.get(laneId).to, 'route', details);
+      connect(boundaries.get(lane.id).from, boundaries.get(laneId).to, 'route', { routingOwner: lane.id, ...details });
     }
   }
   const constants = new Set(layout.layout?.interface?.constants ?? []);

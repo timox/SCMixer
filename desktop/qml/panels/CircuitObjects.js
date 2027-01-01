@@ -186,3 +186,19 @@ function referenceChoices(draft, exclude) {
         if (n.id !== exclude) choices.push({label:qsTr("Nœud · %1").arg(n.id),ref:{node:n.id}})
     return choices
 }
+
+function routingOwner(circuit, id) {
+    return !!circuit && (id===circuit.input.id || circuit.processingGraph.routing.some(o=>o.id===id))
+}
+function routes(circuit, owner) {
+    return (circuit?.processingGraph.connections || []).filter(c=>c.operation==="route" && c.routingOwner===owner)
+        .map(c=>({destination:c.destination,levelDb:c.levelDb,mute:c.mute,channelMap:c.channelMap}))
+}
+function routeTargets(circuit, id) {
+    if (!circuit) return []
+    return [...circuit.processingGraph.routing.filter(o=>o.id!==id), ...circuit.output].map(o=>{
+        const isOutput=circuit.output.some(p=>p.id===o.id)
+        const port = o.ports.find(p=>p.id===(isOutput?"out":"main"))
+        return {label:name(circuit,o),ref:{objectId:o.id,portId:port.id},width:port.channels}
+    })
+}

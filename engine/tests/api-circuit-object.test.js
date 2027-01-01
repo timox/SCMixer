@@ -55,9 +55,52 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   if (process.env.SCMIXER_SWAGGER_TRACE === '1') t.diagnostic('Composition publiée : ' + JSON.stringify(definition));
   const insertPath = '/api/models/{id}/circuit/components';
   const detailPath = insertPath + '/{componentId}';
-  const created = await invoke('createCircuit', {}, example('/api/models/circuits', 'post', 'emptyCircuit'), 201);
+  let created = await invoke('createCircuit', {}, example('/api/models/circuits', 'post', 'emptyCircuit'), 201);
   const id = created.id;
   assert.equal(created.processingGraph.components.length, 0);
+  const transit = created.processingGraph.routing[0].id;
+  const outputPort = { objectId: created.output[0].id, portId: 'out' };
+  const existing = created.processingGraph.connections
+    .filter((edge) => edge.routingOwner === transit)
+    .map(({ destination, levelDb, mute, channelMap }) => ({
+      destination,
+      levelDb,
+      mute,
+      ...(channelMap && { channelMap }),
+    }));
+  const routing = (model, fields, status = 200) =>
+    invoke('editCircuitRouting', { id }, { revision: model.revision, ...fields }, status);
+  created = await routing(created, { type: 'createBus', name: 'Branche', width: 2, destinations: [] });
+  const branch = created.processingGraph.routing.find((o) => o.id !== transit).id;
+  const routeTo = (destination) => ({
+    destination,
+    levelDb: 0,
+    mute: false,
+    channelMap: [
+      { from: 1, to: 1 },
+      { from: 2, to: 2 },
+    ],
+  });
+  created = await routing(created, {
+    type: 'destinations',
+    objectId: transit,
+    destinations: [routeTo({ objectId: branch, portId: 'main' })],
+  });
+  await routing(
+    created,
+    { type: 'destinations', objectId: branch, destinations: [routeTo({ objectId: transit, portId: 'main' })] },
+    409,
+  );
+  created = await routing(created, { type: 'destinations', objectId: branch, destinations: [routeTo(outputPort)] });
+  assert.ok(
+    created.processingGraph.connections.some(
+      (edge) => edge.routingOwner === branch && edge.destination.objectId === outputPort.objectId,
+    ),
+  );
+  await routing(created, { type: 'removeBus', objectId: branch }, 409);
+  created = await routing(created, { type: 'destinations', objectId: transit, destinations: existing });
+  created = await routing(created, { type: 'removeBus', objectId: branch });
+  assert.equal(created.processingGraph.routing.length, 1);
   const insert = (circuit, name, after, extra = {}) => {
     const body = example(insertPath, 'post', name);
     return invoke(

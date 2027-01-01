@@ -282,6 +282,11 @@ void ProcessingResources::publishFaustComposition(const QVariantMap &body, QObje
     m_client->request(ApiRoutes::publishFaustComposition(), owner, laneReply(owner, std::move(done)), body);
 }
 
+void ProcessingResources::editCircuitRouting(const QString &id, const QVariantMap &body, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::editCircuitRouting(id), owner, laneReply(owner, std::move(done)), body);
+}
+
 void ProcessingResources::readCircuit(const QString &id, QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::readCircuit(id), owner, laneReply(owner, std::move(done)));

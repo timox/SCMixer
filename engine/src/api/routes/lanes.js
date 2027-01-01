@@ -1,4 +1,11 @@
 import { setCircuitModulation, setCircuitParameterLinks } from '../../session/circuit-commands.js';
+import {
+  BusCreate,
+  newBus,
+  validateDestinations,
+  assertRemovableBus,
+  replaceDestinations,
+} from '../../session/lane-routing.js';
 import path from 'node:path';
 import { ParameterLinks } from '../../session/circuit-model.js';
 import { circuitParameters } from '../../session/portable-graph.js';
@@ -34,7 +41,6 @@ import {
 } from '../../session/lane-steps.js';
 import {
   reaches,
-  routingIssue,
   rootLane,
   routedWidth,
   laneRenderInput,
@@ -82,10 +88,6 @@ function bandsUnder(lanes, lane) {
 function widthOf(session, lane) {
   lane = rootLane(session.lanes, lane) ?? lane;
   return lane.kind === 'source' ? session.sources.find((s) => s.id === lane.sourceId).width : (lane.width ?? 2);
-}
-function validateDestinations(session, lane, rows) {
-  const issue = routingIssue(session.lanes, lane, rows, widthOf(session, lane));
-  if (issue) throw new ApiError(issue[0], issue[0] === 'VALIDATION' ? 400 : 409, issue[1]);
 }
 
 function presentLane(lane, session, engine, variants) {
@@ -638,16 +640,8 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
   api.post(
     '/lanes',
     route(async (req, res) => {
-      const data = parse(
-        z.strictObject({
-          name: z.string().trim().min(1),
-          width: z.number().int().positive(),
-          destinations: z.array(LaneDestination),
-        }),
-        req.body,
-        'Bus',
-      );
-      const lane = { id: randomUUID(), kind: 'bus', steps: [], revision: 1, ...data };
+      const data = parse(BusCreate, req.body, 'Bus');
+      const lane = newBus(data);
       const session = await mutate(req, (current) => {
         validateDestinations(current, lane, lane.destinations);
         return { session: materialize({ ...current, lanes: [...current.lanes, lane] }, current) };
@@ -663,10 +657,7 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
       let removed, index, view;
       await mutate(req, (current) => {
         const lane = findLane(current, req.params.id);
-        if (lane.kind !== 'bus') throw new ApiError('VALIDATION', 400, 'Seul un bus peut être supprimé ici.');
-        if (version !== lane.revision) throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé.');
-        if (current.lanes.some((l) => l.destinations.some((d) => d.laneId === lane.id)))
-          throw new ApiError('BUS_IN_USE', 409, 'Ce bus reçoit encore des envois.');
+        assertRemovableBus(current, lane, version);
         removed = lane;
         index = current.lanes.indexOf(lane);
         view = laneView(lane, current, engine);
@@ -988,12 +979,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         const lane = findLane(current, req.params.id);
         if (revision !== undefined && lane.revision !== revision)
           throw new ApiError('LANE_CHANGED', 409, 'Le couloir a changé depuis la sélection des destinations.');
-        if (lane.kind === 'band')
-          throw new ApiError('NO_DESTINATION', 409, 'Une bande sort uniquement par son sommateur.');
         inverse = lane.destinations;
-        validateDestinations(current, lane, destinations);
         const next = structuredClone(current);
-        findLane(next, lane.id).destinations = destinations;
+        replaceDestinations(next, findLane(next, lane.id), destinations);
         if (lane.kind === 'output') next.outputChannels[lane.outputId] = destinations[0].firstChannel;
         return {
           session: materialize(next, current),

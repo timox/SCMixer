@@ -8,7 +8,7 @@ Item {
     height: 900
     function document(revision, eventRevision) {
         const input = {id:"in",ports:[{id:"main",direction:"input",nature:"audio",role:"main",channels:2}]}
-        const route = {id:"transit",name:"Transit",ports:[{id:"out",direction:"output",nature:"audio",channels:2}]}
+        const route = {id:"transit",name:"Transit",ports:[{id:"main",direction:"input",nature:"audio",channels:2},{id:"out",direction:"output",nature:"audio",channels:2}]}
         const output = {id:"out",ports:[{id:"out",direction:"output",nature:"audio",channels:2}]}
         const definition = {id:"faust.test",revision:"def",name:"Test",implementation:{kind:"faust"},
             parameters:[{id:"drive",min:1,max:24,default:7,unit:""}],publicInterface:{status:"defined"}}
@@ -39,6 +39,10 @@ Item {
             done({id:"composition-id",name:body.name},"")
         }
         function readCircuit(id, owner, done) { ++reads; done(testRoot.document("revision-a", 1), "") }
+        function editCircuitRouting(id, body, owner, done) {
+            request={id,body}
+            reply=done
+        }
         function editCircuitComponent(id, component, body, owner, done) {
             request = {id,component,body}
             reply = done
@@ -104,6 +108,11 @@ Item {
             compare(editor.instance.parameterValues.drive,9)
             editor.command("insert",{type:"effect",selection:"faust.test",after:editor.insertionPorts[0].ref})
             compare(apiResources.request.body.revision,"revision-b")
+            apiResources.reply(testRoot.document("revision-c",3),"")
+            editor.pick("transit",null)
+            editor.editRoute(-1,{objectId:"out",portId:"out"},"0",false,[{from:1,to:1},{from:2,to:2}])
+            compare(apiResources.request.body,{revision:"revision-c",type:"destinations",objectId:"transit",
+                destinations:[{destination:{objectId:"out",portId:"out"},levelDb:0,mute:false,channelMap:[{from:1,to:1},{from:2,to:2}]}]})
             apiResources.reply(null,"Conflit de révision")
             verify(editor.stale)
             verify(!editor.ready)

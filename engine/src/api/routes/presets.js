@@ -27,6 +27,8 @@ import {
   CircuitRevision,
   ComponentInsert,
   ComponentEdit,
+  RoutingEdit,
+  editRouting,
   insertComponent,
   editComponent,
   ejectComponent,
@@ -376,6 +378,17 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
     publishModel(preset.id, layoutFor(preset.id, modelRevision(preset)));
     engine.updateAudition?.(preset);
   }
+  api.patch(
+    '/models/:id/circuit/routing',
+    route((req, res) => {
+      const command = parse(RoutingEdit, req.body, 'Routage du circuit');
+      res.json(
+        circuitObject(
+          circuits.mutate(req.params.id, (previous) => editRouting(previous, command), changeCircuit, command.revision),
+        ),
+      );
+    }),
+  );
   api.post(
     '/models/:id/circuit/components',
     route((req, res) => {
