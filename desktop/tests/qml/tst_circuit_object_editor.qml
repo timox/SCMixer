@@ -163,5 +163,26 @@ Item {
             verify(editor.ready)
             compare(apiResources.reads,1)
         }
+        function test_nativeBooleanParameterUsesConfirmedState() {
+            const native = testRoot.document("native-a",editor.eventSeen+1)
+            native.componentDefinitions[0].implementation.kind = "processing"
+            native.componentDefinitions[0].parameters = [{id:"eqBand1Enabled",type:"boolean",label:"Point actif"}]
+            native.processingGraph.components[0].parameterValues = {eqBand1Enabled:false}
+            apiClient.eventReceived("models.changed",{id:"model",revision:native.eventRevision,circuit:native})
+            editor.pick("step",null)
+            let toggle = findChild(editor,"object-parameter-toggle-eqBand1Enabled")
+            verify(toggle !== null)
+            compare(toggle.checked,false)
+            toggle.toggled(true)
+            compare(apiResources.request,{id:"model",component:"step",body:{revision:"native-a",values:{eqBand1Enabled:true}}})
+            compare(toggle.checked,false)
+            const confirmed = JSON.parse(JSON.stringify(native))
+            confirmed.revision="native-b"
+            ++confirmed.eventRevision
+            confirmed.processingGraph.components[0].parameterValues.eqBand1Enabled=true
+            apiClient.eventReceived("models.changed",{id:"model",revision:confirmed.eventRevision,circuit:confirmed})
+            apiResources.reply(confirmed,"")
+            tryVerify(()=>findChild(editor,"object-parameter-toggle-eqBand1Enabled")?.checked)
+        }
     }
 }

@@ -125,6 +125,9 @@ Item {
     function editValue(key, text) {
         const value = number(text)
         if (!Number.isFinite(value)) { error = qsTr("Valeur numérique requise."); return }
+        editParameter(key, value)
+    }
+    function editParameter(key, value) {
         const values = {}; values[key] = value
         command("edit", {values})
     }
@@ -644,18 +647,31 @@ Item {
                             }
                             Repeater {
                                 model: editor.definition?.parameters.filter(p =>
-                                    p.role !== "transport" && typeof editor.instance?.parameterValues[p.id] === "number" &&
+                                    p.role !== "transport" && ["number","boolean"].includes(typeof editor.instance?.parameterValues[p.id]) &&
                                     (editor.definition.implementation.kind === "faust" || !!editor.instance?.wetDry || editor.definition.implementation.kind === "processing")) || []
                                 delegate: RowLayout {
+                                    id: parameterRow
                                     required property var modelData
+                                    readonly property bool booleanParameter: typeof editor.instance?.parameterValues[modelData.id] === "boolean"
                                     Layout.fillWidth: true
                                     Label {
                                         Layout.fillWidth: true
                                         text: modelData.label || modelData.id
                                         color: inspectorSheet.highlightedKeys.includes(modelData.id) ? Theme.accent : Theme.textPrimary
                                     }
+                                    ToggleSwitch {
+                                        objectName: "object-parameter-toggle-" + modelData.id
+                                        visible: parameterRow.booleanParameter
+                                        enabled: editor.ready
+                                        checked: editor.instance?.parameterValues[modelData.id] === true
+                                        Accessible.name: modelData.label || modelData.id
+                                        emphasized: inspectorSheet.highlightedKeys.includes(modelData.id)
+                                        onToggled: checked => editor.editParameter(modelData.id, checked)
+                                        HoverHandler { onHoveredChanged: inspectorSheet.highlightControl(modelData.id, hovered) }
+                                    }
                                     ValueField {
                                         id: value
+                                        visible: !parameterRow.booleanParameter
                                         Layout.preferredWidth: Theme.laneMapPillWidth
                                         unit: modelData.unit || ""
                                         text: String(editor.instance?.parameterValues[modelData.id] ?? "")
@@ -664,6 +680,7 @@ Item {
                                         HoverHandler { onHoveredChanged: inspectorSheet.highlightControl(modelData.id, hovered) }
                                     }
                                     ActionButton {
+                                        visible: !parameterRow.booleanParameter
                                         text: qsTr("Appliquer")
                                         enabled: editor.ready
                                         onClicked: editor.editValue(modelData.id, value.text)

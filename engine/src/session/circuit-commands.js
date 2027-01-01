@@ -5,7 +5,7 @@ import { HostEffectSelection } from '../contract/schemas.js';
 import { routedWidth, wetPct, LaneDestination } from '../contract/lanes.js';
 import { addLaneStep, removeLaneStep, editCustomStep, moveCustomStep, editCut } from './lane-steps.js';
 import { NativeFaustModulations } from '../contract/faust-dsp.js';
-import { setComponentValues, NativeValuesPatch, controlKey } from '../contract/variant-controls.js';
+import { setComponentValues, ComponentValuesPatch, controlKey } from '../contract/variant-controls.js';
 import { controlName } from '../contract/controls.js';
 import { insertHostEffect } from './host-model.js';
 import { materialize } from './session-lanes.js';
@@ -36,7 +36,7 @@ export const ComponentInsert = z.discriminatedUnion('type', [
   }),
 ]);
 export const ComponentEdit = z.union([
-  z.strictObject({ revision: CircuitRevision, values: NativeValuesPatch }),
+  z.strictObject({ revision: CircuitRevision, values: ComponentValuesPatch }),
   z.strictObject({ revision: CircuitRevision, bypass: z.boolean() }),
   z.strictObject({ revision: CircuitRevision, after: CircuitEndpoint }),
   z.strictObject({ revision: CircuitRevision, parameterBindings: z.array(ParameterBinding) }),
@@ -131,7 +131,11 @@ export function editComponent(previous, id, command) {
         }),
       );
       editCustomStep(step, { settings });
-    } else setComponentValues(step, command.values);
+    } else {
+      if (Object.values(command.values).some((value) => typeof value === 'boolean'))
+        throw new ApiError('VALIDATION', 400, 'Les paramètres de ce composant sont numériques.');
+      setComponentValues(step, command.values);
+    }
   } else {
     if (step.type === 'sum') throw new ApiError('VALIDATION', 400, 'La somme appartient au répartiteur.');
     editCustomStep(step, command);

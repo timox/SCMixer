@@ -605,4 +605,11 @@ test('Circuit : les identifiants SC-DSP annoncés permettent de lire, régler et
   await edit(eq, { [frequency.id]: 120 });
   assert.equal((await read(eq)).instance.parameterValues.eqBand1Freq, 120);
   await call('PATCH', path + '/' + eq.id, { revision: circuit.revision, values: { eqBand1Freq: -1 } }, 400);
+  assert.equal((await read(eq)).instance.parameterValues.eqBand1Enabled, false);
+  await edit(eq, { eqBand1Enabled: true, eqBand1Notch: true });
+  const activeBand = (await read(eq)).instance.parameterValues;
+  assert.equal(activeBand.eqBand1Enabled, true);
+  assert.equal(activeBand.eqBand1Notch, true);
+  await call('PATCH', path + '/' + eq.id, { revision: circuit.revision, values: { eqBand1Enabled: 1 } }, 400);
+  await call('PATCH', path + '/' + volume.id, { revision: circuit.revision, values: { volume: true } }, 400);
 });
