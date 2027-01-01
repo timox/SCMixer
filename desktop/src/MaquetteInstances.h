@@ -479,6 +479,9 @@ public:
         auto *text = new QPushButton(tr("Étiquette"));
         auto *pad = new QPushButton(tr("XY"));
         auto *measure = new QPushButton(tr("Mesure"));
+        auto *file = new QPushButton(tr("Lecteur fichier"), workPage);
+        file->setObjectName("maquette-instance-file-add");
+        file->setVisible(!vst3);
         auto *appearance = new QPushButton(tr("Thème"));
         connect(appearance, &QPushButton::clicked, this, [this] {
             if (editTheme)
@@ -491,6 +494,7 @@ public:
         tools->addWidget(text);
         tools->addWidget(pad);
         tools->addWidget(measure);
+        tools->addWidget(file);
         tools->addWidget(appearance);
         tools->addWidget(columns);
         work->addLayout(tools);
@@ -539,6 +543,46 @@ public:
                        {"xTarget", ref(parameter)},
                        {"yTarget", targets.at(index)},
                        {"span", QJsonArray{2, 2}}});
+        });
+        connect(file, &QPushButton::clicked, this, [this] {
+            QStringList labels;
+            QJsonArray targets;
+            QSet<QString> placed;
+            const auto readerIdentity = [](const QJsonValue &lane, const QJsonValue &op) {
+                return QString::fromUtf8(QJsonDocument(QJsonArray{lane, op}).toJson(QJsonDocument::Compact));
+            };
+            std::function<void(const QJsonObject &)> visit = [&](const QJsonObject &table) {
+                for (const QJsonValue item : table["elements"].toObject()) {
+                    if (item["kind"] == "group")
+                        visit(item["table"].toObject());
+                    if (item["kind"] == "file-player")
+                        placed.insert(readerIdentity(item["laneId"], item["opId"]));
+                    if (item["kind"] == "link-player")
+                        for (const QJsonValue lane : graph["lanes"].toArray())
+                            if (lane["id"] == item["laneId"])
+                                placed.insert(readerIdentity(lane["id"], lane["sourceId"].toString() + "#file"));
+                }
+            };
+            for (const QJsonValue page : document.ui()["pages"].toObject())
+                visit(page.toObject());
+            // The API's portable graph owns the reader identity, including source readers.
+            for (const QJsonValue lane : graph["lanes"].toArray())
+                for (const QJsonValue op : lane["ops"].toArray())
+                    if (op["kind"] == "laneFile" && !placed.contains(readerIdentity(lane["id"], op["id"]))) {
+                        labels << lane["name"].toString() + " · " + op["id"].toString();
+                        targets.append(
+                            QJsonObject{{"kind", "file-player"}, {"laneId", lane["id"]}, {"opId", op["id"]}});
+                    }
+            if (labels.isEmpty()) {
+                message(tr("Aucun lecteur fichier disponible à placer."));
+                return;
+            }
+            bool ok = false;
+            const auto chosen
+                = QInputDialog::getItem(this, tr("Lecteur fichier"), tr("Lecteur existant"), labels, 0, false, &ok);
+            const int index = labels.indexOf(chosen);
+            if (ok && index >= 0)
+                place(targets.at(index).toObject());
         });
         connect(measure, &QPushButton::clicked, this, [this] {
             QStringList laneNames;

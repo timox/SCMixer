@@ -1,5 +1,6 @@
 #pragma once
 #include <QtEndian>
+#include <QTimer>
 #include "ApiClient.h"
 #include "MaquetteEditor.h"
 
@@ -34,6 +35,9 @@ private:
     bool pending = false;
     bool exposing = false;
     std::optional<QJsonObject> exposureEvent;
+    QString exposureRevision;
+    quint64 exposureTicket = 0;
+    std::function<void(const QString &)> finishExposure;
     bool conflicted = false;
     bool closing = false;
     // Maquette sent to the engine, until its event comes back: edits made meanwhile are not a conflict.
@@ -244,6 +248,8 @@ public:
         auto reconnect = [this, &api, id] {
             const auto ticket = ++snapshotTicket;
             if (!api.isConnected()) {
+                if (exposing)
+                    finishExposure(tr("Connexion interrompue pendant l’exposition hôte."));
                 // The engine that comes back counts its revisions from the start, and may have another destination.
                 if (showTarget)
                     showTarget({});
@@ -285,8 +291,13 @@ public:
         const auto next = saved["layoutRevision"].toString();
         const auto layout = saved["layout"].toObject();
         const auto icon = iconOf(saved);
-        if (exposing && !change["removed"].toBool() && saved["revision"].toString() != modelRevision) {
+        if (exposing && change["removed"].toBool()) {
+            finishExposure(tr("Le modèle a été supprimé pendant l’exposition hôte."));
+        }
+        if (exposing && saved["revision"].toString() != modelRevision) {
             exposureEvent = change;
+            if (!exposureRevision.isEmpty())
+                finishExposure({});
             return;
         }
         if (change["removed"].toBool() || saved["revision"].toString() != modelRevision) {
@@ -709,6 +720,30 @@ public:
             });
         };
         if (editor && editor->instances) {
+            finishExposure = [=](const QString &failure) {
+                pending = exposing = false;
+                const auto event = std::exchange(exposureEvent, {});
+                const auto revision = std::exchange(exposureRevision, {});
+                editor->instances->setHostPending(false);
+                if (!failure.isEmpty() || (event && (*event)["circuit"]["revision"].toString() != revision)) {
+                    conflicted = true;
+                    if (event)
+                        applyModelChange(*event);
+                    modelDisplayed();
+                    errorMessage(failure.isEmpty()
+                                     ? tr("Révision de l’événement d’exposition différente de la commande.")
+                                     : failure);
+                    return;
+                }
+                if (event) {
+                    modelRevision = revision;
+                    layoutRevision.clear();
+                    editor->document.saved({}, {});
+                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject());
+                    applyModelChange(*event);
+                }
+                modelDisplayed();
+            };
             editor->instances->expose = [=](QJsonArray parameters) {
                 if (pending || conflicted || !synchronization.isEmpty()) {
                     errorMessage(tr("Une autre opération est en cours ou le modèle n’est plus synchronisé."));
@@ -723,37 +758,36 @@ public:
                     return;
                 exposing = true;
                 exposureEvent.reset();
+                exposureRevision.clear();
+                const auto ticket = ++exposureTicket;
                 pending = true;
                 editor->instances->setHostPending(true);
+                modelDisplayed();
                 status->setText(tr("Enregistrement de l’exposition hôte…"));
                 requestModel(ModelAction::PublicInterface, this,
                              {{"revision", modelRevision}, {"parameters", parameters.toVariantList()}},
                              [=](const ApiClient::Result &result) {
-                                 pending = exposing = false;
-                                 editor->instances->setHostPending(false);
-                                 const auto event = std::exchange(exposureEvent, {});
+                                 if (!exposing || ticket != exposureTicket)
+                                     return;
                                  if (!result.code.isEmpty()) {
-                                     if (event)
-                                         applyModelChange(*event);
-                                     errorMessage(tr("%1 · %2").arg(result.code, result.message));
+                                     finishExposure(tr("%1 · %2").arg(result.code, result.message));
                                      return;
                                  }
                                  const auto value = QJsonObject::fromVariantMap(result.body.toMap());
                                  const auto revision = value["revision"].toString();
                                  if (revision.isEmpty() || value["id"].toString() != modelId) {
-                                     conflicted = true;
-                                     errorMessage(tr("Révision d’exposition non confirmée."));
+                                     finishExposure(tr("Révision d’exposition non confirmée."));
                                      return;
                                  }
-                                 if (revision != modelRevision) {
-                                     modelRevision = revision;
-                                     layoutRevision.clear();
-                                     editor->document.saved({}, {});
+                                 exposureRevision = revision;
+                                 if (exposureEvent || revision == modelRevision) {
+                                     finishExposure({});
+                                     return;
                                  }
-                                 editor->instances->setHostInterface(value["publicInterface"].toObject());
-                                 if (event)
-                                     applyModelChange(*event);
-                                 modelDisplayed();
+                                 QTimer::singleShot(5000, this, [=] {
+                                     if (exposing && ticket == exposureTicket)
+                                         finishExposure(tr("Événement d’exposition non reçu dans le délai imparti."));
+                                 });
                              });
             };
             editor->instances->publishPanel = [=](QString instance, QString element, QString title) {

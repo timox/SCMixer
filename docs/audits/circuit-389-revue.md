@@ -13,3 +13,11 @@ Les trois PR sont empilées : #390 -> #389 -> #388 -> main.
 
 Aucun changement de DSP, protection audio, seuil ni contrat de routage. Pas de nouvelle ressource, cache ou moteur.
 Contrôle graphique : correction locale de l'inspecteur existant, thèmes et composants inchangés ; aucune refonte. Les tests natifs Windows et essais manuels restent à exécuter au SHA soumis.
+
+## Revue complémentaire #390
+
+- Exposition : la réponse HTTP confirme seulement la révision attendue. Le Studio applique `models.changed.circuit` et conserve la maquette locale ; l’échéance unique (5 s, après réponse) signale l’événement absent sans relecture ni rejeu. Le test Qt existant vérifie la réponse avant événement.
+- Fabrication : le nombre de définitions du graphe canonique est enregistré et les sorties primaires Faust sont contrôlées ; zéro invocation est valide pour zéro définition. Les commandes natives restent obligatoires.
+- Standalone : la brique explicite `file-player` désigne `(laneId, opId)`. Elle déplace le widget FilePlayer/LinkPlayer déjà créé pour cette opération ; aucune nouvelle lecture ou chemin DSP. Le contrat refuse l’absence ou le doublon d’un lecteur en présentation explicite. Le Studio permet de placer les lecteurs existants, source ou insertion, y compris dans un groupe. Les maquettes historiques par famille sont inchangées.
+
+Les essais API et Python locaux couvrent le contrat et le cas de routage seul. Qt et le VST3 distribué nécessitent la CI native au nouveau SHA ; les essais matériels audio restent distincts.

@@ -91,7 +91,7 @@ def main():
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
     record = new_record(model, 'vst3-windows-x64', tools['faust'], None, args.fc)
-    record.update(engine='Faust', scope='faust-and-native-vst3')
+    record.update(engine='Faust', scope='faust-and-native-vst3', requestedDefinitions=len(graph['defs']))
     controls = generate_dsps(graph['defs'], out / 'work', out, tools['sclang'], tools['faust'],
                              tools['lib'], args.fc, vectorize=False, record=record)
     from profile_data import probe_points

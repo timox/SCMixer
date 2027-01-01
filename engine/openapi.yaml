@@ -3413,6 +3413,15 @@ components:
               laneId: { type: string, minLength: 1 }
               span: { $ref: "#/components/schemas/PortableSpan" }
           - type: object
+            description: Transport et choix de fichier du lecteur Faust existant, source ou insertion, identifié par son opération stable. Standalone uniquement ; une seule occurrence obligatoire par lecteur.
+            additionalProperties: false
+            required: [kind, laneId, opId]
+            properties:
+              kind: { const: file-player }
+              laneId: { type: string, minLength: 1 }
+              opId: { type: string, minLength: 1 }
+              span: { $ref: "#/components/schemas/PortableSpan" }
+          - type: object
             description: Groupe graphique, réutilise la même grille et les mêmes éléments, sans valeur DSP.
             additionalProperties: false
             required: [kind, label, table]

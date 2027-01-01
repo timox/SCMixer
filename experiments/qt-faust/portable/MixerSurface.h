@@ -895,6 +895,16 @@ private:
             group->setObjectName("brick-visual-group");
             explicitGrid(group->grid, from["table"].toObject(), groupAccent);
             widget = group;
+        } else if (isKind(from, "file-player")) {
+            // Reparent the existing transport widget; FaustFiles binds it once by its stable operation.
+            for (auto *child : findChildren<QWidget *>())
+                if (auto *player = dynamic_cast<FilePlayer *>(child); player
+                    && player->property("fileLaneId").toString() == from["laneId"].toString()
+                    && player->property("fileOpId").toString() == from["opId"].toString()) {
+                    widget = player;
+                    break;
+                }
+            if (!widget) throw std::runtime_error("Lecteur fichier de la brique absent");
         } else if (isKind(from,"link-player")) {
             if(strip<0 || !lane(strip)["file"].toObject()["link"].toBool())throw std::runtime_error("Source Link de la brique absente");
             widget=fileWidget(strip);

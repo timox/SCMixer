@@ -96,6 +96,7 @@ const elements = (width) => {
         span,
       }),
       z.strictObject({ kind: z.literal('link-player'), laneId: name(512), span }),
+      z.strictObject({ kind: z.literal('file-player'), laneId: name(512), opId: name(512), span }),
       z.strictObject({
         kind: z.literal('group'),
         label: trimmed(64),
@@ -621,6 +622,12 @@ function checkExplicitPresentation(layout, graph, slots) {
     fail('La présentation explicite ne peut pas employer les placements ou constantes par famille.');
   const types = explicitSlotTypes(graph, slots);
   const lanes = new Map(graph.lanes.map((lane) => [lane.id, lane]));
+  const fileIdentity = (lane, op) => JSON.stringify([lane, op]);
+  const requiredPlayers = new Set(
+    graph.lanes.flatMap((lane) =>
+      lane.ops.filter((op) => op.kind === 'laneFile').map((op) => fileIdentity(lane.id, op.id)),
+    ),
+  );
   const ids = new Set(),
     players = new Set();
   const targetType = (target, id) => {
@@ -678,10 +685,18 @@ function checkExplicitPresentation(layout, graph, slots) {
       } else {
         const lane = lanes.get(element.laneId);
         if (!lane) fail('Couloir absent pour ' + id + ' : ' + element.laneId);
-        if (element.kind === 'link-player') {
-          if (graph.host || !lane.file?.link || lane.width > 2 || players.has(lane.id))
-            fail('Lecteur Link non disponible ou répété : ' + id);
-          players.add(lane.id);
+        if (element.kind === 'link-player' || element.kind === 'file-player') {
+          const link = element.kind === 'link-player';
+          const op = link ? lane.sourceId + '#file' : element.opId;
+          const key = fileIdentity(lane.id, op);
+          if (
+            graph.host ||
+            (link && (!lane.file?.link || lane.width > 2)) ||
+            !requiredPlayers.has(key) ||
+            players.has(key)
+          )
+            fail('Lecteur fichier non disponible ou répété : ' + id);
+          players.add(key);
         }
       }
     }
@@ -691,6 +706,7 @@ function checkExplicitPresentation(layout, graph, slots) {
       fail('Tableau explicite invalide : ' + page);
     walk(table, 'page:' + page);
   }
+  for (const key of requiredPlayers) if (!players.has(key)) fail('Lecteur fichier sans placement explicite : ' + key);
 }
 
 /** Mesures en cours de couloir : spectres choisis (probes) et vumètres ajoutés, comptés une fois par moment. */

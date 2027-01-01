@@ -2663,10 +2663,13 @@ private slots:
         const QJsonObject publicInterface{{"status", "defined"},
                                           {"availableParameters", QJsonArray{candidate}},
                                           {"parameters", QJsonArray{QJsonObject{{"targets", QJsonArray{target}}}}}};
-        window.answer({QJsonObject{{"id", model["id"]}, {"revision", revision}, {"publicInterface", publicInterface}}
-                           .toVariantMap(),
-                       {},
-                       {}});
+        const QJsonObject changed{{"id", model["id"]}, {"revision", revision}, {"publicInterface", publicInterface}};
+        window.answer({changed.toVariantMap(), {}, {}});
+        auto *associate = window.preview->findChild<QPushButton *>("associate-mixer-layout");
+        QVERIFY(!associate->isEnabled());
+        window.preview->applyModelChange(
+            QJsonObject{{"id", model["id"]}, {"maquette", QJsonObject{{"revision", revision}}}, {"circuit", changed}});
+        QVERIFY(associate->isEnabled());
         QCOMPARE(window.editor->document.layout(), layout);
         window.preview->findChild<QPushButton *>("associate-mixer-layout")->click();
         QCOMPARE(window.action, MixerPreview::ModelAction::Save);
@@ -2995,6 +2998,41 @@ private slots:
         QVERIFY(player->findChild<QLabel *>("file-error")->isHidden());
         player->setEngine(false);
         QVERIFY(!player->findChild<QPushButton *>("file-play")->isEnabled());
+    }
+    void explicitFilePlayersReuseTransport()
+    {
+        auto graph = portableGraph();
+        auto lanes = graph["lanes"].toArray();
+        auto lane = lanes.at(0).toObject();
+        lane["inputs"] = QJsonArray();
+        lane["file"] = QJsonObject{{"loop", true}};
+        const auto laneId = lane["id"].toString();
+        const auto sourceOp = lane["sourceId"].toString() + "#file";
+        auto ops = lane["ops"].toArray();
+        ops.append(QJsonObject{{"kind", "laneFile"}, {"id", "reader"}, {"args", QJsonObject{{"loop", 0}}}});
+        lane["ops"] = ops;
+        lanes[0] = lane;
+        graph["lanes"] = lanes;
+        const QJsonObject elements{
+            {"#1", QJsonObject{{"kind", "file-player"}, {"laneId", laneId}, {"opId", sourceOp}}},
+            {"#2", QJsonObject{{"kind", "file-player"}, {"laneId", laneId}, {"opId", "reader"}}}};
+        const QJsonObject page{{"columns", 2}, {"cells", QJsonObject{{"#1", 0}, {"#2", 1}}}, {"elements", elements}};
+        Mixer::Options options;
+        options.graph = graph;
+        options.eqContract = portableModel()["portableEq"].toObject();
+        options.layout = QJsonObject{
+            {"interface", QJsonObject{{"presentationMode", "explicit"}, {"pages", QJsonObject{{"0", page}}}}}};
+        Mixer::Surface surface([] {}, options);
+        surface.show();
+        QSet<QString> readers;
+        for (auto *child : surface.findChildren<QWidget *>())
+            if (auto *player = dynamic_cast<FilePlayer *>(child)) {
+                QVERIFY(player->isVisibleTo(&surface));
+                QVERIFY(player->findChild<QPushButton *>("file-choose"));
+                readers.insert(player->property("fileOpId").toString());
+            }
+        QCOMPARE(readers, (QSet<QString>{sourceOp, "reader"}));
+        QVERIFY(surface.files.value(0)->isVisibleTo(&surface));
     }
     void controllersOfTheBase()
     {
