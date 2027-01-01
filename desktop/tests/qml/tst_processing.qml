@@ -120,6 +120,11 @@ Rectangle {
         property string lastModel: ""
         property int singleReads: 0
         property var served: ({})
+        // These scenarios supply the lane API only. The object editor has its
+        // own contract fixture in tst_circuit_object_editor.qml.
+        function readCircuit(id, owner, done) {
+            done(null, "Circuit non fourni par la fixture de carte")
+        }
         function readLanes(owner, done) {
             ++laneReads
             lastModel = owner.modelId || ""
@@ -249,6 +254,10 @@ Rectangle {
             root.standalone = false
             try {
                 tab.openCircuit("preset-7","vst3","VST")
+                verify(tab.objectEditor)
+                const switchToMap = child(tab, "circuit-view-toggle")
+                verify(switchToMap?.enabled)
+                mouseClick(switchToMap)
                 tryVerify(() => laneView()?.loaded === true)
                 const first = laneView()
                 compare(first.modelId,"preset-7")
@@ -282,6 +291,10 @@ Rectangle {
                 tab.closeMap()
                 tryVerify(() => !laneView())
                 tab.openCircuit("preset-8","vst3","Copie")
+                verify(tab.objectEditor)
+                const switchToMap2 = child(tab, "circuit-view-toggle")
+                verify(switchToMap2?.enabled)
+                mouseClick(switchToMap2)
                 tryVerify(() => laneView()?.loaded === true)
                 compare(laneView().modelId,"preset-8")
                 compare(targets.lastModel,"preset-8")
