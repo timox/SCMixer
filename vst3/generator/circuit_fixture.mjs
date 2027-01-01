@@ -69,8 +69,32 @@ try {
   });
   const model = await request('GET', path);
   assert.equal(model.circuit, true);
-  const { revision, layoutRevision } = await request('PUT', path + '/layout', model.maquette);
+  // Qualify the actual explicit Studio in the native generator, not only
+  // the JSON schema. The same API-selected two parameters remain automatable;
+  // the editor presents mix and another non-host parameter, not Wet/Dry.
+  const instanceId = low.steps[0].id;
+  const nonHost = model.publicInterface.availableParameters.find(
+    p => p.instanceId === instanceId && p.type === 'number' && p.parameterId !== 'mix');
+  assert.ok(nonHost);
+  const layout = { interface: {
+    presentationMode: 'explicit',
+    pages: { 0: {
+      columns: 4, cells: { '#1': 0, '#4': 1 },
+      elements: {
+        '#1': { kind: 'group', instanceId, label: 'Low End', table: {
+          columns: 2, cells: { '#2': 0, '#3': 1 },
+          elements: {
+            '#2': { kind: 'control', target: { instanceId, parameterId: 'mix' }, render: 'knob' },
+            '#3': { kind: 'control', target: { instanceId, parameterId: nonHost.parameterId }, render: 'fader' },
+          },
+        } },
+        '#4': { kind: 'meter', laneId: exit.id, at: 'end', shape: 'peak' },
+      },
+    } },
+  } };
+  const { revision, layoutRevision } = await request('PUT', path + '/layout', { ...model.maquette, layout });
   const exported = await request('POST', path + '/export', { revision, layoutRevision, vst3Name: modelName });
+  assert.deepEqual(exported.layout, layout);
   assert.equal(exported.graph.host.sidechain.width, 2);
   assert.deepEqual(new Set(exported.hostInterface.filter(p => p.automatable).map(p => p.identity)),
     new Set([JSON.stringify([low.steps[0].id, 'mix']), JSON.stringify([wet.id, 'wetPct'])]));
