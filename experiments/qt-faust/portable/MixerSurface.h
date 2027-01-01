@@ -884,10 +884,11 @@ private:
     QWidget *element(const QString &key, const QJsonObject &from, const QString &family, int strip, int index, const QString &accent = {})
     {
         QWidget *widget = nullptr;
-        auto tinted = tint(family);
-        if (const auto hue = QColor(accent); hue.isValid()) tinted.accent = hue;
+        const auto tinted = tint(family);
+        auto selected = colors;
+        if (const auto hue = QColor(accent); hue.isValid()) selected.accent = hue;
         if (isKind(from, "group")) {
-            auto palette = tinted;
+            auto palette = selected;
             const auto groupAccent = from["color"].toString(accent);
             if (const auto hue = QColor(groupAccent); hue.isValid()) palette.accent = hue;
             auto *group = new Panel(from["label"].toString(), palette);
@@ -920,7 +921,7 @@ private:
             auto *layout = new QVBoxLayout(box);
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(2);
-            const auto palette = explicitPresentation() ? tinted : colors;
+            const auto palette = explicitPresentation() ? selected : colors;
             // Bind after the original controls have been constructed, like Pad.
             links << [this, box = QPointer<QWidget>(box), layout, from, strip, index, palette] {
                 if (!box)
@@ -1035,7 +1036,7 @@ private:
             };
             widget = box;
         } else if (isKind(from, "pad")) {
-            auto *pad = new Pad(naming.expand(from["text"].toString(), {}), explicitPresentation() ? tinted : colors);
+            auto *pad = new Pad(naming.expand(from["text"].toString(), {}), explicitPresentation() ? selected : colors);
             // The controls of the lane may be built after this panel: the axes are bound at the end.
             if (from.contains("xTarget"))
                 links << [this, pad, from] {
