@@ -2,10 +2,10 @@
 #include <faust/dsp/dsp.h>
 #include <faust/gui/MapUI.h>
 #include <faust/gui/meta.h>
-#include "original.hpp"
+#include "d0.hpp"
 // Faust's generated header uses this macro for the class name.
 #undef FAUSTCLASS
-#include "rebuilt.hpp"
+#include "d1.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,8 +14,8 @@
 int main()
 {
     for (int rate : {44100, 48000, 96000, 192000}) {
-        OriginalMorsure original;
-        RebuiltMorsure rebuilt;
+        d0 original;
+        d1 rebuilt;
         MapUI originalUI, rebuiltUI;
         original.init(rate);
         rebuilt.init(rate);
