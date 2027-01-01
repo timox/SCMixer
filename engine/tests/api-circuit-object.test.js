@@ -206,6 +206,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     const mixDefinition = componentDefinitions.find(
       (d) => d.id === mix.definition.id && d.revision === mix.definition.revision,
     );
+    assert.equal(mixDefinition.id, 'scmixer.wetDry');
     assert.ok(mixDefinition.parameters.some((p) => p.id === 'wetPct' && p.type === 'number'));
   }
   const first = effects[0];

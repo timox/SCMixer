@@ -98,6 +98,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const native = step.type === 'faust' ? nativeFaustEffect(step.effect, step.composition) : undefined;
       const isSplit = step.type === 'splitter';
       const isSum = step.type === 'sum';
+      const wetDry = step.type === 'selector' && step.wetPct !== undefined;
       const split = isSum ? lane.steps.find((s) => s.id === step.splitterId) : undefined;
       const sidechainUsed =
         host && (step.stage === HOST_SIDECHAIN.stage || step.modulation?.some((m) => m.source === 'envelope'));
@@ -119,9 +120,9 @@ export function circuitObject(content, presentations = [], layout = {}) {
       const definition = native
         ? nativeComponentDefinition(native, presentations)
         : {
-            id: step.variantId ?? step.stage ?? 'scmixer.' + step.type,
+            id: step.variantId ?? step.stage ?? 'scmixer.' + (wetDry ? 'wetDry' : step.type),
             revision: step.variant?.def ?? null,
-            name: parameters.get(step.id)?.name ?? step.type,
+            name: parameters.get(step.id)?.name ?? (wetDry ? 'Wet/Dry' : step.type),
             nature: isSplit || isSum || step.type === 'selector' ? 'routing' : 'transformation',
             implementation: {
               kind: step.type,
@@ -135,13 +136,12 @@ export function circuitObject(content, presentations = [], layout = {}) {
                 },
               }),
             },
-            parameters: (step.type === 'selector' && step.wetPct !== undefined
-              ? wetDryControls(step.wetPct)
-              : (parameters.get(step.id)?.controls ?? [])
-            ).map(({ control, ...p }) => ({
-              id: parameterId(step.id, control),
-              ...p,
-            })),
+            parameters: (wetDry ? wetDryControls(step.wetPct) : (parameters.get(step.id)?.controls ?? [])).map(
+              ({ control, ...p }) => ({
+                id: parameterId(step.id, control),
+                ...p,
+              }),
+            ),
             capabilities: {},
             publicInterface: { status: 'not-modeled', parameters: null },
           };
