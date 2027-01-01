@@ -478,6 +478,8 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
       const created = presets.publishComponentPresentation(asset);
       if (created)
         engine.emit('componentPresentations.changed', {
+          id: asset.id,
+          revision: asset.id,
           definition: asset.definition,
           presentation: presentationReference(asset),
         });

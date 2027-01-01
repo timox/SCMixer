@@ -153,7 +153,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   const detail = await invoke('readCircuitComponent', { id, componentId: first.id });
   assert.deepEqual(detail.instance, first);
   assert.deepEqual(detail.definition, definition);
-  const plan = (await invoke('readPortableModel', { id })).portable;
+  const plan = (await invoke('getModelsById', { id })).portable;
   const active = plan.lanes
     .flatMap((lane) => lane.ops)
     .filter((op) => effects.some((instance) => instance.id === op.id));
@@ -193,7 +193,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   // The graph is fixed. The existing Studio layout is the only graphical
   // document; publish two named panels from it, then apply one without editing
   // a processing instance or duplicating the rendering implementation.
-  const layoutModel = await invoke('readPortableModel', { id });
+  const layoutModel = await invoke('getModelsById', { id });
   const family = first.presentation.family;
   assert.equal(family, definition.id);
   const compactLayout = structuredClone(layoutModel.proposal);
@@ -202,7 +202,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   visual.shapes = { [family + '.y']: 'arc' };
   visual.constants = [family + '.t2'];
   const compactSaved = await invoke(
-    'saveModelLayout',
+    'putModelsByIdLayout',
     { id },
     {
       revision: restored.revision,
@@ -240,7 +240,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   };
   detailedLayout.interface.shapes[family + '.y'] = 'classic';
   const detailedSaved = await invoke(
-    'saveModelLayout',
+    'putModelsByIdLayout',
     { id },
     {
       revision: restored.revision,
@@ -256,7 +256,12 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   await pong;
   assert.deepEqual(
     publicationEvents,
-    [compact, detailed].map(({ id, name, definition }) => ({ definition, presentation: { id, name } })),
+    [compact, detailed].map(({ id, name, definition }) => ({
+      id,
+      revision: id,
+      definition,
+      presentation: { id, name },
+    })),
   );
 
   const publishedDefinition = await invoke('readComponentDefinition', { id: definitionId });
@@ -321,7 +326,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
   assert.equal(reused.revision, otherCircuit.revision);
   assert.deepEqual(reused.processingGraph.components[0].parameterValues, otherInstance.parameterValues);
   // The originating maquette and its public-interface selection are unchanged.
-  assert.deepEqual((await invoke('readPortableModel', { id })).maquette.layout, selected.layout);
+  assert.deepEqual((await invoke('getModelsById', { id })).maquette.layout, selected.layout);
   t.diagnostic('Présentations publiées via Swagger et réutilisées : ' + JSON.stringify([compact.id, detailed.id]));
   if (process.env.SCMIXER_SWAGGER_TRACE === '1')
     t.diagnostic(

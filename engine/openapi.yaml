@@ -1776,7 +1776,7 @@ paths:
   /api/models/{id}:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
-      operationId: readPortableModel
+      operationId: getModelsById
       tags: [Modèles]
       summary: Lire le modèle, son profil compilable, sa maquette et son exécutable
       responses:
@@ -2144,7 +2144,7 @@ paths:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     put:
       tags: [Modèles]
-      operationId: saveModelLayout
+      operationId: putModelsByIdLayout
       summary: Vérifier et enregistrer la maquette associée à la révision du modèle
       requestBody:
         required: true
@@ -2622,8 +2622,10 @@ x-websocket:
       description: Publication effective d'une nouvelle présentation immuable de bibliothèque.
       data:
         type: object
-        required: [definition, presentation]
+        required: [id, revision, definition, presentation]
         properties:
+          id: { type: string }
+          revision: { type: string }
           definition: { $ref: "#/components/schemas/DefinitionReference" }
           presentation: { $ref: "#/components/schemas/PresentationReference" }
     github.changed:
