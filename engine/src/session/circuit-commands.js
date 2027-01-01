@@ -47,11 +47,11 @@ function anchor(content, port) {
 }
 
 // Apply exactly the existing insertion/removal and validation path.
-export function insertComponent(previous, command) {
+export function insertComponent(previous, command, resolveComposition) {
   const session = structuredClone(previous);
   const { lane, after } = anchor(session, command.after);
   if (command.type === 'effect') {
-    insertHostEffect(session, lane, command.selection, routedWidth(session, lane), after);
+    insertHostEffect(session, lane, command.selection, routedWidth(session, lane), after, resolveComposition);
   } else if (command.type === 'wetDry') {
     const dry = anchor(session, command.dry);
     if (dry.lane !== lane) throw new ApiError('VALIDATION', 400, 'Le point Dry doit appartenir au même couloir.');

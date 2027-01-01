@@ -12,13 +12,23 @@ from portable_defs import ROOT, HERE
 def main(faust, lib, include, compiler="g++"):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
-        effect = json.loads(subprocess.check_output(
+        defs = json.loads(subprocess.check_output(
             ["node", "--input-type=module", "-e", """
-import {nativeFaustEffect} from './engine/src/contract/faust-dsp.js';
-console.log(JSON.stringify(nativeFaustEffect('faust.micro-silences.3')));
+import {composeFaust} from './engine/src/contract/faust-composition.js';
+import {readFileSync} from 'node:fs';
+import {parse} from './engine/node_modules/yaml/dist/index.js';
+const spec = parse(readFileSync('engine/openapi.yaml','utf8'));
+const d = composeFaust(spec.paths['/api/components/compositions'].post.requestBody.content['application/json'].examples.microSilences.value);
+console.log(JSON.stringify([{name: d.id, width: d.descriptor.inputs, faust: {id: d.id, sourceSha256: d.descriptor.sourceSha256, composition: d.composition}}]));
 """], cwd=ROOT, timeout=30))
-        descriptor = effect["descriptor"]
-        (out / "effect.dsp").write_text(effect["source"], encoding="utf-8")
+        # Exercise the existing portable translator on the same definition snapshot
+        # that the HTTP circuit exports. It reconstructs the trusted Faust source.
+        (out / "defs.json").write_text(json.dumps(defs), encoding="utf-8")
+        subprocess.run(["node", str(ROOT / "engine/tools/portable-sc.mjs"),
+                        str(out / "defs.json"), str(out / "portable.scd"), str(out)],
+                       cwd=ROOT, check=True, timeout=30)
+        descriptor = json.loads((out / "d0.native.json").read_text(encoding="utf-8"))
+        (out / "effect.dsp").write_bytes((out / "d0.native.dsp").read_bytes())
         subprocess.run([faust, "-I", lib, *descriptor["compilerOptions"], "-json", "-lang", "cpp",
                         "-cn", "MicroSilences", "effect.dsp", "-o", "effect.hpp"],
                        cwd=out, check=True, timeout=60)

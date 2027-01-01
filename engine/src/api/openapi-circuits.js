@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FaustComposition } from '../contract/faust-composition.js';
 import { CircuitContent, CircuitLane, CircuitComponent, ParameterLinks } from '../session/circuit-model.js';
 import { LaneDestination } from '../contract/lanes.js';
 import { SourceIdentity } from '../contract/schemas.js';
@@ -10,6 +11,7 @@ import { PresentationPublish, PresentationApply } from '../session/component-pre
 // remain enforced by CircuitContent at the API boundary.
 export function circuitSchemas() {
   const registry = z.registry();
+  registry.add(FaustComposition, { id: 'FaustComposition' });
   registry.add(ComponentInsert, { id: 'ComponentInsert' });
   registry.add(ComponentEdit, { id: 'ComponentEdit' });
   registry.add(PresentationPublish, { id: 'PresentationPublish' });

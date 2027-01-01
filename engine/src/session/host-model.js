@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FaustComposition, isCompositionId } from '../contract/faust-composition.js';
 import { randomUUID } from 'node:crypto';
 import {
   nativeFaustEffect,
@@ -32,6 +33,7 @@ export const nativeFaustStep = z.strictObject({
   id: z.string().min(1),
   effect: z.string().min(1),
   sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  composition: FaustComposition.optional(),
   profile: z.string().optional(),
   modulation: NativeFaustModulations.optional(),
   values: z.record(z.string(), z.number()),
@@ -84,7 +86,8 @@ export const HostContent = z
 export function hostStepIssue(step, width, deliveryTarget, editable = false) {
   if (step.type === 'splitter' || step.type === 'sum' || (editable && step.type === 'selector')) return;
   if (step.type === 'faust') {
-    const effect = nativeFaustEffect(step.effect);
+    if (Boolean(step.composition) !== isCompositionId(step.effect)) return 'Composition Faust absente ou inattendue.';
+    const effect = nativeFaustEffect(step.effect, step.composition);
     if (
       editable &&
       deliveryTarget === 'vst3' &&
@@ -153,16 +156,23 @@ export function hostStepIssue(step, width, deliveryTarget, editable = false) {
     return 'Identité ou réglages de variante invalides.';
 }
 
-export function hostModel(width, effects, deliveryTarget = 'vst3') {
+export function hostModel(width, effects, deliveryTarget = 'vst3', resolveComposition) {
   const lane = { kind: 'host', id: 'host-main', name: 'Signal hôte', revision: 1, width, steps: [], destinations: [] };
   if (deliveryTarget === 'standalone') lane.name = 'Entrée audio';
   const content = { deliveryTarget, lanes: [lane] };
-  for (const selection of effects) insertHostEffect(content, lane, selection, width);
+  for (const selection of effects) insertHostEffect(content, lane, selection, width, undefined, resolveComposition);
   return content;
 }
 
 // Same effect instantiation for the collection and the lane editor, independent of the endpoint.
-export function insertHostEffect(content, lane, selection, width, after = lane.steps.at(-1)?.id ?? null) {
+export function insertHostEffect(
+  content,
+  lane,
+  selection,
+  width,
+  after = lane.steps.at(-1)?.id ?? null,
+  resolveComposition,
+) {
   if (['entry', 'exit'].includes(lane.kind))
     throw new ApiError('VALIDATION', codes.VALIDATION, 'Insérer le traitement dans un couloir de transit.');
   if (!library(content.lanes, lane)[0]?.after.includes(after))
@@ -187,7 +197,7 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
     target = wet;
     after = null;
   }
-  const nativeEffect = nativeFaustEffect(id);
+  const nativeEffect = isCompositionId(id) ? resolveComposition?.(id) : nativeFaustEffect(id);
   if (nativeEffect) {
     const defaults = nativeFaustValues(nativeEffect, profile);
     const values = defaults && { ...defaults, ...overrides };
@@ -203,6 +213,7 @@ export function insertHostEffect(content, lane, selection, width, after = lane.s
       id: 'step-' + randomUUID(),
       effect: id,
       sourceSha256,
+      ...(nativeEffect.composition && { composition: nativeEffect.composition }),
       ...(profile !== undefined && { profile }),
       ...(modulation !== undefined && { modulation }),
       values,

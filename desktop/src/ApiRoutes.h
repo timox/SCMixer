@@ -531,6 +531,21 @@ inline Operation getModelsById(const QString &id)
     return {QStringLiteral("GET"), QStringLiteral("/api/models/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};
 }
 
+inline Operation listFaustPrimitives()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/primitives")};
+}
+
+inline Operation listFaustCompositions()
+{
+    return {QStringLiteral("GET"), QStringLiteral("/api/components/compositions")};
+}
+
+inline Operation publishFaustComposition()
+{
+    return {QStringLiteral("POST"), QStringLiteral("/api/components/compositions")};
+}
+
 inline Operation readComponentDefinition(const QString &id)
 {
     return {QStringLiteral("GET"), QStringLiteral("/api/components/") + QString::fromLatin1(QUrl::toPercentEncoding(id))};

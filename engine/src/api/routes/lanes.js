@@ -9,6 +9,7 @@ import {
   NativeFaustModulations,
   nativeFaustEffect,
   nativeFaustSheets,
+  nativeFaustSheet,
   nativeFaustValues,
 } from '../../contract/faust-dsp.js';
 import { insertHostEffect } from '../../session/host-model.js';
@@ -150,7 +151,7 @@ function presentLane(lane, session, engine, variants) {
   if (host && anchors && routedWidth(session, lane) === HOST_EQUALIZER.width)
     offers.push({ type: 'effect', selection: HOST_EQUALIZER.id, label: 'Égaliseur', after: anchors });
   if (circuit && anchors)
-    for (const effect of Object.values(nativeFaustSheets))
+    for (const effect of [...Object.values(nativeFaustSheets), ...variants.compositions().map(nativeFaustSheet)])
       if (effect.inputs === routedWidth(session, lane) && effect.outputs === effect.inputs)
         offers.push({
           type: 'effect',
@@ -369,7 +370,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
       if (data.type === 'effect') {
         if (!modelId(req)) throw new ApiError('VALIDATION', 400, 'Choisir un circuit.');
         return change(req, res, data.revision, (lane, next) =>
-          insertHostEffect(next, lane, data.selection, routedWidth(next, lane), data.after ?? null),
+          insertHostEffect(next, lane, data.selection, routedWidth(next, lane), data.after ?? null, (id) =>
+            variants.composition(id),
+          ),
         );
       }
       if (data.settings?.path) assertLocal(req, 'Choix de fichier local attendu.');
@@ -403,7 +406,9 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
         if (!modelId(req)) throw new ApiError('VALIDATION', 400, 'Choisir un circuit.');
         return change(req, res, data.revision, (lane, next) => {
           return replaceLaneStep(next, lane, req.params.stepId, (after) =>
-            insertHostEffect(next, lane, data.selection, routedWidth(next, lane), after),
+            insertHostEffect(next, lane, data.selection, routedWidth(next, lane), after, (id) =>
+              variants.composition(id),
+            ),
           );
         });
       }
@@ -844,7 +849,7 @@ export function registerLaneRoutes(api, engine, variants, circuits, circuitChang
           throw new ApiError('VALIDATION', 400, 'Le profil vise un DSP Faust de ce circuit.');
         return change(req, res, revision ?? initial.revision, (lane) => {
           const { step } = locateStep(lane, selected.id);
-          const effect = nativeFaustEffect(step.effect);
+          const effect = nativeFaustEffect(step.effect, step.composition);
           const values = effect && nativeFaustValues(effect, edit.profile ?? undefined);
           if (!values) throw new ApiError('VALIDATION', 400, 'Profil Faust inconnu.');
           if (edit.profile === null) delete step.profile;

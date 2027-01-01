@@ -84,7 +84,7 @@ function familyOf(op, variant) {
     };
   }
   if (op.faust) {
-    const effect = nativeFaustEffect(op.faust.id);
+    const effect = nativeFaustEffect(op.faust.id, op.faust.composition);
     return {
       id: effect.id,
       label: effect.name,
@@ -609,14 +609,17 @@ export function portableSynthDefScript(defs, outDir, playedDir, laneWidths = [],
     if (d.faust) {
       const effect = d.faust.id.startsWith('scmixer.file-')
         ? portableFilePlayer(d.faust.id)
-        : nativeFaustEffect(d.faust.id);
+        : nativeFaustEffect(d.faust.id, d.faust.composition);
       if (
         !effect ||
         d.name !== effect.id ||
         d.variant ||
         d.fixed ||
-        Object.keys(d.faust).some((key) => !['id', 'sourceSha256', 'modulation', 'auxWidth'].includes(key)) ||
-        (d.faust.modulation !== undefined && !nativeFaustEffect(d.faust.id)) ||
+        Object.keys(d.faust).some(
+          (key) => !['id', 'sourceSha256', 'modulation', 'auxWidth', 'composition'].includes(key),
+        ) ||
+        (d.faust.id.startsWith('scmixer.file-') &&
+          (d.faust.modulation !== undefined || d.faust.composition !== undefined)) ||
         (d.faust.auxWidth !== undefined && d.faust.auxWidth !== 2) ||
         (effect.descriptor.purpose === 'filePreparation'
           ? 2 * d.width

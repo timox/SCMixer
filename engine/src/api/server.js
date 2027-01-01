@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parse as parseYaml } from 'yaml';
+import { composeFaust, faustPrimitives, isCompositionId } from '../contract/faust-composition.js';
 import { ApiError } from '../contract/errors.js';
 import { registerEngineRoutes, statePayload } from './routes/engine.js';
 import { registerResponseRoutes } from './routes/measured-response.js';
@@ -62,19 +63,32 @@ export function createServer({ engine, presets, variants, github, scDir }) {
   });
   registerEngineRoutes(api, engine);
   const circuits = new CircuitSupervisor(presets, (change) => engine.emit('lanes.changed', change));
-  const circuitChanged = registerPresetRoutes(api, engine, presets, github, circuits);
+  const circuitChanged = registerPresetRoutes(api, engine, presets, github, circuits, variants);
   registerLaneRoutes(api, engine, variants, circuits, circuitChanged);
   registerResponseRoutes(api, engine);
   registerSourceRoutes(api, engine);
   registerVstRoutes(api, engine);
   registerOutputRoutes(api, engine);
-  registerParameterRoutes(api, engine, scDir);
+  registerParameterRoutes(api, engine, scDir, variants);
   registerProcessingVariantRoutes(api, engine, variants);
   registerBenchRoutes(api, engine);
   registerRecordingRoutes(api, engine);
   registerAnalyzerRoutes(api, engine);
+  api.get('/components/primitives', (_req, res) => res.json(faustPrimitives));
+  api.get('/components/compositions', (_req, res) => {
+    const presentations = presets.componentPresentations();
+    res.json(variants.compositions().map((effect) => nativeComponentDefinition(effect, presentations)));
+  });
+  api.post('/components/compositions', (req, res) => {
+    const effect = composeFaust(req.body);
+    const created = variants.publishComposition(effect);
+    if (created) engine.emit('parameterModelsChanged', engine.state().models);
+    res.status(created ? 201 : 200).json(nativeComponentDefinition(effect, presets.componentPresentations()));
+  });
   api.get('/components/:id', (req, res, next) => {
-    const effect = nativeFaustEffect(req.params.id);
+    const effect = isCompositionId(req.params.id)
+      ? variants.composition(req.params.id)
+      : nativeFaustEffect(req.params.id);
     if (!effect) return next(new ApiError('NOT_FOUND', 404, 'Définition Faust inconnue : ' + req.params.id));
     res.json(nativeComponentDefinition(effect, presets.componentPresentations()));
   });
@@ -171,7 +185,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
       vizState: () => send('stateChanged', statePayload(engine)),
       state: (state) => send('engineStateChanged', state),
       parameterModelsChanged: (models) => {
-        if (wss.clients.size) send('parametersChanged', buildParameterCatalog(models));
+        if (wss.clients.size) send('parametersChanged', buildParameterCatalog(models, variants.compositions()));
       },
       runtime: (event) => send('engineRuntimeChanged', event.data),
       meter: (event) => send(event.type, event.data),

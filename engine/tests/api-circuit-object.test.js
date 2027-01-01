@@ -63,23 +63,50 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
 
   const example = (path, method, name) =>
     openapi.paths[path][method].requestBody.content['application/json'].examples[name].value;
+  const composition = example('/api/components/compositions', 'post', 'microSilences');
+  const primitives = await invoke('listFaustPrimitives');
+  for (const node of composition.nodes) assert.ok(primitives.some((p) => p.symbol === node.primitive));
+  const cyclic = structuredClone(composition);
+  cyclic.nodes.find((n) => n.id === 'muted').inputs.a = { node: 'muted' };
+  await invoke('publishFaustComposition', {}, cyclic, 409);
+  const mismatch = structuredClone(composition);
+  mismatch.nodes.find((n) => n.id === 'left').inputs.audio = { node: 'clock' };
+  await invoke('publishFaustComposition', {}, mismatch, 400);
+  const definition = await invoke('publishFaustComposition', {}, composition, 201);
+  const definitionId = definition.id;
+  assert.equal(definition.nature, 'composite');
+  assert.deepEqual(definition.composition, composition);
+  assert.equal(definition.composition.nodes.filter((n) => n.primitive === 'timeWindow').length, 3);
+  assert.equal(definition.composition.nodes.filter((n) => n.primitive === 'cycleClock').length, 1);
+  assert.deepEqual(await invoke('publishFaustComposition', {}, composition), definition);
+  assert.deepEqual(await invoke('readComponentDefinition', { id: definitionId }), definition);
+  assert.deepEqual(await invoke('listFaustCompositions'), [definition]);
+  const parameterCatalog = await invoke('getParameters');
+  assert.deepEqual(
+    parameterCatalog.source.lp.scDsp[definitionId].parameters.map((p) => p.name),
+    composition.parameters.map((p) => p.id),
+  );
+  if (process.env.SCMIXER_SWAGGER_TRACE === '1') t.diagnostic('Composition publiée : ' + JSON.stringify(definition));
   const insertPath = '/api/models/{id}/circuit/components';
   const detailPath = insertPath + '/{componentId}';
   const created = await invoke('createCircuit', {}, example('/api/models/circuits', 'post', 'emptyCircuit'), 201);
   const id = created.id;
   assert.equal(created.processingGraph.components.length, 0);
-  const insert = (circuit, name, after, extra = {}) =>
-    invoke(
+  const insert = (circuit, name, after, extra = {}) => {
+    const body = example(insertPath, 'post', name);
+    return invoke(
       'insertCircuitComponent',
       { id },
       {
-        ...example(insertPath, 'post', name),
+        ...body,
         revision: circuit.revision,
         after,
+        ...(body.selection && { selection: { ...body.selection, id: definitionId } }),
         ...extra,
       },
       201,
     );
+  };
   let circuit = await insert(created, 'splitter', {
     objectId: created.processingGraph.routing[0].id,
     portId: 'out',
@@ -90,13 +117,6 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     ports.map((band) => band.fromHz),
     [0, 80, 800, 8000],
   );
-  const definitionId = example(insertPath, 'post', 'band1').selection.id;
-  const definition = await invoke('readComponentDefinition', { id: definitionId });
-  assert.deepEqual(
-    definition.primitives.map((p) => p.symbol),
-    ['timeSamples', 'cycleClock', 'timeWindow', 'silenceGate'],
-  );
-  assert.deepEqual(definition.specialization, { x: 3 });
   assert.equal(definition.transformation.wetDryAvailable, true);
   assert.equal(definition.capabilities.latency.algorithmicSamples, 0);
   assert.equal(definition.capabilities.latency.measured, false);
@@ -159,6 +179,8 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     .filter((op) => effects.some((instance) => instance.id === op.id));
   assert.equal(active.length, 4);
   assert.equal(new Set(active.map((op) => op.def)).size, 1);
+  assert.deepEqual(plan.defs[active[0].def].faust.composition, composition);
+  assert.equal(plan.defs[active[0].def].faust.sourceSha256, definition.revision);
 
   const update = (model, componentId, name, expected = 200) =>
     invoke(
@@ -313,6 +335,7 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     { id: other.id },
     {
       ...example(insertPath, 'post', 'band1'),
+      selection: { ...example(insertPath, 'post', 'band1').selection, id: definitionId },
       revision: other.revision,
       after: { objectId: other.processingGraph.routing[0].id, portId: 'out' },
     },

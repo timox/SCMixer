@@ -43,10 +43,10 @@ function helpPage(name, source) {
 }
 
 /** Catalogue statique : publié moteur arrêté, sans lecture de la session. */
-export function registerParameterRoutes(api, engine, scDir = DEFAULT_SC_DIR) {
+export function registerParameterRoutes(api, engine, scDir = DEFAULT_SC_DIR, variants) {
   api.get(
     '/parameters',
-    route((req, res) => res.json(buildParameterCatalog(engine.state().models))),
+    route((req, res) => res.json(buildParameterCatalog(engine.state().models, variants.compositions()))),
   );
   api.get(
     '/supercollider/help/:name',

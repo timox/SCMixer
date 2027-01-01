@@ -243,8 +243,8 @@ export class PresetStore {
     return updated;
   }
 
-  createEffects(name, width, effects, target) {
-    return this.insert(name, hostModel(width, effects, target));
+  createEffects(name, width, effects, target, resolveComposition) {
+    return this.insert(name, hostModel(width, effects, target, resolveComposition));
   }
 
   insert(name, content, probes, draft = false, saved) {

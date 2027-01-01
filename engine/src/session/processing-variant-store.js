@@ -8,6 +8,7 @@ import { laneEffect } from '../contract/sc-dsp.js';
 import { SYNTHDEF_CATALOG } from '../contract/synthdef-catalog.js';
 import { variantDefName } from '../contract/variant-identity.js';
 import { nativeVariantFormula } from '../sc/variant-code.js';
+import { composeFaust, isCompositionId } from '../contract/faust-composition.js';
 import { writeJsonAtomic } from './atomic-file.js';
 
 const VariantFile = z.strictObject({ version: z.literal(1), variants: z.array(ProcessingVariantSnapshot) });
@@ -43,7 +44,39 @@ function nativeVariants() {
 export class ProcessingVariantStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'processing-variants.json');
+    this.compositionsDir = path.join(dataDir, 'faust-compositions');
     this.natives = nativeVariants();
+  }
+
+  compositionFile(id) {
+    if (!isCompositionId(id)) throw fail('NOT_FOUND', 'Composition inconnue : ' + id);
+    return path.join(this.compositionsDir, id + '.json');
+  }
+
+  composition(id) {
+    const file = this.compositionFile(id);
+    if (!fs.existsSync(file)) throw fail('NOT_FOUND', 'Composition inconnue : ' + id);
+    const effect = composeFaust(JSON.parse(fs.readFileSync(file, 'utf8')));
+    if (effect.id !== id) throw fail('VALIDATION', 'Identité de composition incohérente : ' + id);
+    return effect;
+  }
+
+  compositions() {
+    if (!fs.existsSync(this.compositionsDir)) return [];
+    return fs
+      .readdirSync(this.compositionsDir)
+      .filter((file) => file.endsWith('.json') && isCompositionId(file.slice(0, -5)))
+      .map((file) => this.composition(file.slice(0, -5)));
+  }
+
+  publishComposition(effect) {
+    const file = this.compositionFile(effect.id);
+    if (fs.existsSync(file)) {
+      this.composition(effect.id);
+      return false;
+    }
+    writeJsonAtomic(file, effect.composition);
+    return true;
   }
 
   read() {

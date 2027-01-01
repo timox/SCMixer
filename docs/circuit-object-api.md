@@ -29,14 +29,20 @@ nécessaire. Chaque commande utilise la révision retournée par la précédente
    choisir « répartiteur quatre bandes » (coupures explicites 80, 800 et 8000 Hz,
    exemple de conception à 48 kHz). Renseigner la révision, le nœud de transit
    et le port out. Relever les quatre splitter.bands[].portId.
-3. `readComponentDefinition` — GET /api/components/{id} : consulter
-   faust.micro-silences.3, référencé dans le catalogue existant GET /api/parameters.
-   La réponse est la même ComponentDefinition que celle du circuit.
-   specialization.x = 3 fixe le nombre de positions à la conception ;
-   les contrôles Faust t0, t1, t2, y et cycleMs sont modifiables dans chaque instance.
+3. `listFaustPrimitives` — GET /api/components/primitives : consulter les
+   signatures typées des quatre fonctions temporelles et des trois opérateurs
+   existants de Faust (max, modulo, union).
+   `publishFaustComposition` — POST /api/components/compositions : choisir
+   l'exemple Micro-silences. Le corps décrit 17 instances de primitives, leurs
+   connexions, les deux canaux et les cinq paramètres en millisecondes.
+   Le superviseur refuse un cycle (409) ou un port incompatible (400).
+   Relever l'identifiant de la définition publiée ; il est également accessible
+   via `readComponentDefinition` et dans le catalogue GET /api/parameters.
+   Aucune définition Micro-silences prédéfinie ne subsiste à côté de ce graphe.
 4. Répéter `insertCircuitComponent` avec les quatre exemples « micro-silences
    bande 1 à 4 ». Renseigner le répartiteur, son port de bande et la révision
-   courante. Quatre instances référencent la même définition.
+   courante. Remplacer ID_RETOUR_COMPOSITION par l'identifiant obtenu à l'étape 3.
+   Quatre instances référencent la même définition.
 5. Pour chaque branche insérer explicitement « dosage Wet/Dry » avec after =
    sortie out du traitement et dry = port de bande du répartiteur. Le dosage
    100 % préserve le silence demandé. La commande utilise le sélecteur SCMixer
@@ -65,8 +71,18 @@ Le DSP temporel de l'exercice utilise ba.period (bibliothèque Faust
 basics.lib), une conversion explicite du temps en échantillons, des fenêtres
 circulaires réunies par une union logique et une porte commune aux deux
 canaux. Les paramètres sont cycleMs, y et une position par silence t0…t(x-1).
-Le nombre x appartient à la définition (specialization.x) : choisir une autre
-valeur revient à choisir une autre définition et un nombre de contrôles t adapté.
+Le nombre x correspond au nombre de fenêtres du graphe interne : modifier
+la composition (nombre de fenêtres, de positions, connexions d'union) et
+publier une nouvelle définition. Les instances conservent leurs valeurs
+propres. La bibliothèque de variantes existante conserve le manifeste
+immuable ; l'instantané référencé par une instance voyage dans le profil
+portable pour permettre à la fabrication existante de reconstruire la source
+sans dépendre de la machine d'édition ni copier du code Faust. La source
+des primitives reste uniquement `engine/faust/temporal.lib`.
+La publication valide le graphe typé ; la compilation Faust et la
+qualification hôte sont des étapes distinctes. Les primitives audio et de
+contrôle exposées dans ce premier périmètre ne sont pas un nouveau moteur
+temps réel.
 Aucune compensation, limiteur, fondu,
 suréchantillonnage ni délai d'encapsulation n'est ajouté. Les vérifications
 audio C++ du workflow sont distinctes du test des commandes HTTP.
@@ -83,9 +99,9 @@ Après enregistrement, le circuit expose la sélection des contrôles natifs
 
 Exercice depuis Swagger, après la construction du circuit et **sans changer son DSP** :
 
-1. `readPortableModel` : lire la maquette/proposition existante et son catalogue
-   de briques. La famille native correspond à faust.micro-silences.3.
-2. `saveModelLayout` (PUT /api/models/{id}/layout) : enregistrer un panneau
+1. `getModelsById` : lire la maquette/proposition existante et son catalogue
+   de briques. La famille correspond à l'identifiant de la composition publiée.
+2. `putModelsByIdLayout` (PUT /api/models/{id}/layout) : enregistrer un panneau
    de la famille dans `layout.interface.dsp`, par exemple label « Micro compacte »,
    columns = 2. Déclarer explicitement les constantes dans la maquette, jamais
    dans la présentation.
@@ -142,3 +158,42 @@ nouvelle couche de rendu ni copie de la bibliothèque de widgets n'est introduit
   audio ou de VST3 sur hôte n'est supposé par le contrôle HTTP.
 - Aucun changement de la PR concurrente de reprise du générateur VST3, de
   la cible CLAP ni du processus de fabrication.
+
+## Proposition d'évolution : atelier graphique public et par instance
+
+Audit des sources existantes : `MaquetteDocument.h`, `MaquetteOverlay`,
+`CellMap`, `Bricks.h`, `Eq.h`, `MixerSurface.h`, `ControlMap.h`,
+`portable-layout.js`, `portable-values.js`, `circuitParameters()`.
+Le défaut principal est la clé actuelle famille.paramètre qui impose une
+présentation et une exposition communes à plusieurs instances. Les identités
+stables instanceId/parameterId existent déjà ; les généraliser est préférable
+à introduire un deuxième atelier.
+
+| Objet public proposé | Responsabilité |
+| --- | --- |
+| PublicInterface | Sélection explicite des paramètres accessibles ; indépendante de la mise en page. |
+| PublicParameter | Identité stable, label, accès, automation, cible(s) ParameterReference. |
+| ParameterBinding | Liaison existante vers un ou plusieurs paramètres ; une macro utilise le mécanisme de liaison existant et annonce sa formule. |
+| Presentation | Maquette découplée ; référence l'interface publique du circuit. |
+| Page / Container | Onglets et grilles existants ; organisation hiérarchique. |
+| WidgetDefinition | Catalogue dérivé des briques Qt : bouton, fader, potentiomètre, courbe, mesure. |
+| WidgetPlacement | Instance visuelle, grille, style, conversion d'affichage et liaison vers PublicParameter ou point de mesure. |
+| ComponentPresentation | Gabarit immuable, liaisons locales par parameterId résolues vers l'instance à l'application. |
+
+**Non exposé ≠ figé.** La non-exposition ne transforme pas le paramètre en
+constante de compilation. Figer est une décision distincte. Un paramètre
+sélectionné peut être automatisable sans widget ; plusieurs widgets peuvent
+pointer vers la même valeur. Les plages d'affichage ne changent pas le domaine
+DSP. Un vumètre nécessite un point de mesure déclaré, pas une analyse
+créée silencieusement.
+
+L'API publique OpenAPI doit gérer cette sélection, les widgets et leurs
+liaisons par instance dans le document maquette existant ; Qt et Swagger
+utilisent les mêmes commandes. Distinguer une révision d'interface de la
+révision de disposition et du circuit, afin de préserver les identifiants
+d'automation VST3. Les générateurs standalone et VST3 liront la même interface,
+sans déduire les paramètres exposés du dessin. Les nouveaux objets et routes
+sont une proposition, pas une fonctionnalité livrée par cette PR. L'actuelle
+projection PublicInterface reste partielle et le panneau reste partagé par
+famille. Le prochain changement doit remplacer cette limitation sans ajouter
+un second document éditable ou un autre moteur de rendu.

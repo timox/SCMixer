@@ -22,7 +22,8 @@ export function nativeComponentDefinition(native, presentations = []) {
     id: native.id,
     revision: native.descriptor.sourceSha256,
     name: native.name,
-    nature: 'transformation',
+    nature: native.composition ? 'composite' : 'transformation',
+    ...(native.composition && { composition: native.composition }),
     implementation: { kind: 'faust', sourcePath: native.sourcePath },
     ports: main(native.descriptor.inputs).map((port) =>
       port.direction === 'output' ? { ...port, channels: native.descriptor.outputs } : port,
@@ -82,7 +83,7 @@ export function circuitObject(content, presentations = [], layout = {}) {
     const width = routedWidth(content, lane);
     const parameters = circuitParameters(content, lane);
     for (const step of lane.steps) {
-      const native = step.type === 'faust' ? nativeFaustEffect(step.effect) : undefined;
+      const native = step.type === 'faust' ? nativeFaustEffect(step.effect, step.composition) : undefined;
       const isSplit = step.type === 'splitter';
       const isSum = step.type === 'sum';
       const split = isSum ? lane.steps.find((s) => s.id === step.splitterId) : undefined;

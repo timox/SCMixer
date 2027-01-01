@@ -51,7 +51,7 @@ import { statePayload } from './engine.js';
  * L'application remplace toute la session en une seule mutation ; le contenu est validé
  * (canaux à la lecture du fichier, modèles disponibles ici) avant tout code sclang.
  */
-export function registerPresetRoutes(api, engine, presets, github, circuits) {
+export function registerPresetRoutes(api, engine, presets, github, circuits, variants) {
   // Pilotage par les événements : chaque création ou suppression s'annonce par presets.changed.
   let revision = 0;
   const changed = (id, removed) =>
@@ -120,7 +120,9 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
       }
       if (template === 'vst3' || template === 'standaloneEffects') {
         const deliveryTarget = template === 'vst3' ? 'vst3' : 'standalone';
-        const { id, createdAt } = presets.createEffects(name, data.width, data.effects, deliveryTarget);
+        const { id, createdAt } = presets.createEffects(name, data.width, data.effects, deliveryTarget, (id) =>
+          variants.composition(id),
+        );
         changed(id);
         return res.status(201).json({ id, name, createdAt, deliveryTarget });
       }
@@ -384,7 +386,7 @@ export function registerPresetRoutes(api, engine, presets, github, circuits) {
           circuitObject(
             circuits.mutate(
               req.params.id,
-              (previous) => insertComponent(previous, command),
+              (previous) => insertComponent(previous, command, (id) => variants.composition(id)),
               changeCircuit,
               command.revision,
             ),

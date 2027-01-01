@@ -69,6 +69,7 @@ paths:
         '200': { description: Contrat OpenAPI, content: { application/json: { schema: { type: object } } } }
   /api/parameters:
     get:
+      operationId: getParameters
       tags: [Moteur]
       summary: Catalogue des paramètres (plages, défauts, unités, libellés), moteur arrêté ou démarré
       description: "Bornes, options et défauts tirés des schémas du contrat ; libellés et unités tenus dans src/contract/descriptors.js. Aucune valeur n'est recopiée côté client. Les options et synthDefs du modèle de compresseur ne contiennent que les modèles chargés, selon engine.models ; un changement d'état du moteur actualise le catalogue. appliesTo masque un champ quand la condition (largeur, modèle) n'est pas remplie."
@@ -1786,6 +1787,98 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PortableModel" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/components/primitives:
+    get:
+      operationId: listFaustPrimitives
+      tags: [Modèles]
+      summary: Découvrir les primitives Faust assemblables et leurs ports typés
+      responses:
+        "200":
+          description: Signatures des fonctions Faust existantes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [symbol, kind, inputs, output]
+                  properties:
+                    symbol: { type: string }
+                    kind: { type: string }
+                    inputs: { type: object, additionalProperties: { type: string } }
+                    output: { type: string }
+  /api/components/compositions:
+    get:
+      operationId: listFaustCompositions
+      tags: [Modèles]
+      summary: Lire les compositions publiées dans la bibliothèque DSP
+      responses:
+        "200":
+          description: Définitions immuables.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ComponentDefinition" }
+    post:
+      operationId: publishFaustComposition
+      tags: [Modèles]
+      summary: Assembler des primitives Faust et publier une définition réutilisable
+      description: >-
+        Déclare les paramètres, instances de primitives, connexions typées et sorties. Le moteur
+        refuse les cycles, ports incompatibles et éléments non raccordés. Aucun DSP JavaScript,
+        aucun code Faust arbitraire. Faust compile le graphe lors de la fabrication existante.
+        Relever id dans la réponse puis l'utiliser comme selection.id dans le circuit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FaustComposition" }
+            examples:
+              microSilences:
+                summary: Micro-silences — assemblage complet de trois fenêtres, une horloge et deux portes
+                value:
+                  name: MicroSilences
+                  description: "Coupures stéréo franches sur les fenêtres cycliques explicites ; aucun fondu ni limiteur."
+                  inputs: 2
+                  parameters:
+                    - {"id": "cycleMs", "unit": "ms", "min": 0.125, "max": 5592404, "default": 1000, "step": 0.001}
+                    - {"id": "y", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t0", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t1", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                    - {"id": "t2", "unit": "ms", "min": 0, "max": 5592404, "default": 0, "step": 0.001}
+                  nodes:
+                    - {"id": "cycleSamples", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "cycleMs"}}}
+                    - {"id": "period", "primitive": "maxOne", "inputs": {"samples": {"node": "cycleSamples"}}}
+                    - {"id": "clock", "primitive": "cycleClock", "inputs": {"period": {"node": "period"}}}
+                    - {"id": "duration", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "y"}}}
+                    - {"id": "position0", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t0"}}}
+                    - {"id": "start0", "primitive": "modulo", "inputs": {"samples": {"node": "position0"}, "period": {"node": "period"}}}
+                    - {"id": "window0", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start0"}, "duration": {"node": "duration"}}}
+                    - {"id": "position1", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t1"}}}
+                    - {"id": "start1", "primitive": "modulo", "inputs": {"samples": {"node": "position1"}, "period": {"node": "period"}}}
+                    - {"id": "window1", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start1"}, "duration": {"node": "duration"}}}
+                    - {"id": "position2", "primitive": "timeSamples", "inputs": {"ms": {"parameter": "t2"}}}
+                    - {"id": "start2", "primitive": "modulo", "inputs": {"samples": {"node": "position2"}, "period": {"node": "period"}}}
+                    - {"id": "window2", "primitive": "timeWindow", "inputs": {"phase": {"node": "clock"}, "period": {"node": "period"}, "start": {"node": "start2"}, "duration": {"node": "duration"}}}
+                    - {"id": "union01", "primitive": "union", "inputs": {"a": {"node": "window0"}, "b": {"node": "window1"}}}
+                    - {"id": "muted", "primitive": "union", "inputs": {"a": {"node": "union01"}, "b": {"node": "window2"}}}
+                    - {"id": "left", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 0}}}
+                    - {"id": "right", "primitive": "silenceGate", "inputs": {"mute": {"node": "muted"}, "audio": {"input": 1}}}
+                  outputs: [{"node": "left"}, {"node": "right"}]
+      responses:
+        "200":
+          description: Définition identique déjà publiée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
+        "201":
+          description: Nouvelle définition publiée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/components/{id}:
     parameters:
       - name: id
@@ -1796,7 +1889,7 @@ paths:
       operationId: readComponentDefinition
       tags: [Modèles]
       summary: Lire la définition réutilisable liée à une instance Faust
-      description: Identité de la bibliothèque, ports, paramètres et référence à la source Faust. Le catalogue existant GET /api/parameters permet de découvrir les effets. Pour les micro-silences, faust.micro-silences.x désigne une définition de x positions, t0 à t(x-1), avec y et cycleMs en millisecondes.
+      description: Identité de la bibliothèque, ports, paramètres et référence à la source Faust. Le catalogue existant GET /api/parameters permet de découvrir les effets. Les compositions sont publiées via POST /api/components/compositions.
       responses:
         "200":
           description: Définition du composant, identique à la définition référencée dans le circuit.
@@ -1928,28 +2021,28 @@ paths:
                   revision: REVISION_DU_CIRCUIT
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_1 }
                   type: effect
-                  selection: { id: faust.micro-silences.3, values: { cycleMs: 1000, y: 5, t0: 100, t1: 400, t2: 700 } }
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 100, t1: 400, t2: 700 } }
               band2:
                 summary: Étape 4 — micro-silences bande 2
                 value:
                   revision: REVISION_DU_CIRCUIT
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_2 }
                   type: effect
-                  selection: { id: faust.micro-silences.3, values: { cycleMs: 1000, y: 5, t0: 150, t1: 450, t2: 750 } }
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 150, t1: 450, t2: 750 } }
               band3:
                 summary: Étape 5 — micro-silences bande 3
                 value:
                   revision: REVISION_DU_CIRCUIT
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_3 }
                   type: effect
-                  selection: { id: faust.micro-silences.3, values: { cycleMs: 1000, y: 5, t0: 200, t1: 500, t2: 800 } }
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 200, t1: 500, t2: 800 } }
               band4:
                 summary: Étape 6 — micro-silences bande 4
                 value:
                   revision: REVISION_DU_CIRCUIT
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_4 }
                   type: effect
-                  selection: { id: faust.micro-silences.3, values: { cycleMs: 1000, y: 5, t0: 250, t1: 550, t2: 850 } }
+                  selection: { id: ID_RETOUR_COMPOSITION, values: { cycleMs: 1000, y: 5, t0: 250, t1: 550, t2: 850 } }
               wetDry:
                 summary: Dosage Wet/Dry sur une bande — après le traitement
                 value:

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { scDspSheets } from './sc-dsp.js';
-import { nativeFaustSheets } from './faust-dsp.js';
+import { nativeFaustSheets, nativeFaustSheet } from './faust-dsp.js';
 import { filePlayerSheet } from './file-player.js';
 import { controlKey } from './variant-controls.js';
 import {
@@ -1105,9 +1105,14 @@ export function graphStages(name, controls, nodes, variant) {
 }
 
 /** Copie du catalogue : la route et les tests ne peuvent pas le modifier. */
-export function buildParameterCatalog(models) {
+export function buildParameterCatalog(models, compositions = []) {
   const catalog = structuredClone(CATALOG);
-  catalog.source.lp.scDsp = structuredClone({ ...scDspSheets, ...nativeFaustSheets, fileLink: filePlayerSheet });
+  catalog.source.lp.scDsp = structuredClone({
+    ...scDspSheets,
+    ...nativeFaustSheets,
+    ...Object.fromEntries(compositions.map((effect) => [effect.id, nativeFaustSheet(effect)])),
+    fileLink: filePlayerSheet,
+  });
   if (models) {
     const available = new Set(
       Object.entries(models)

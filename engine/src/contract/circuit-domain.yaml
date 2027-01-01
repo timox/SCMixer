@@ -415,6 +415,8 @@ ComponentDefinition:
       type: array
       items:
         $ref: "#/components/schemas/Parameter"
+    composition:
+      $ref: "#/components/schemas/FaustComposition"
     specialization:
       type: object
       description: Valeurs structurelles fixées par la définition, dérivées de son identité. Elles ne sont pas modifiables comme des contrôles temps réel.
