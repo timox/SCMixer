@@ -3,7 +3,6 @@ import { CircuitContent, CircuitLane, CircuitComponent, ParameterLinks } from '.
 import { LaneDestination } from '../contract/lanes.js';
 import { SourceIdentity } from '../contract/schemas.js';
 import { ComponentInsert, ComponentEdit } from '../session/circuit-commands.js';
-import { MicroSilenceSchedule } from '../contract/micro-silences.js';
 
 // The published object contract is generated from the same schemas that accept
 // mutations. Custom semantic constraints (routing, ownership, DSP capabilities)
@@ -18,7 +17,6 @@ export function circuitSchemas() {
   registry.add(LaneDestination, { id: 'CircuitRouting' });
   registry.add(SourceIdentity, { id: 'CircuitSource' });
   registry.add(ParameterLinks, { id: 'CircuitParameterLinks' });
-  registry.add(MicroSilenceSchedule, { id: 'MicroSilenceSchedule' });
   const base = '#/components/schemas/';
   const { schemas } = z.toJSONSchema(registry, {
     target: 'draft-2020-12',
@@ -29,8 +27,6 @@ export function circuitSchemas() {
   // Embed them in the OpenAPI document, without creating an external reference.
   const { __shared, ...named } = schemas;
   if (__shared) named.CircuitDefinitions = __shared;
-  named.MicroSilenceSchedule.description =
-    'Séquence indépendante : x = longueur de t, y = durée commune, t = positions en ms, cycleMs = période. Découpage à l’échantillon près, sans fondu. Positions modulo cycle et union des intervalles superposés.';
   named.CircuitContent.description =
     'Circuit d’origine → entrée → couloirs et composants → sortie. Les routes audio doivent être acycliques ; les capacités, identités DSP et références sont validées par le moteur.';
   named.CircuitLane.description =

@@ -255,10 +255,7 @@ ProcessingGraph:
       concept: Couloirs et routes canoniques
       source: https://github.com/timox/SCMixer/blob/20814bed7179ca6460c9d3bb2dbecef1cc213db6/engine/src/contract/lanes.js
     - project: Faust
-      concept: Succession
-      parallèle: null
-      split: null
-      merge et récursion interne: null
+      concept: "Succession, parallèle, split, merge et récursion interne"
       source: https://faustdoc.grame.fr/manual/syntax/
     - project: JUCE
       concept: Nœuds et connexions
@@ -324,8 +321,7 @@ Connection:
       type: boolean
     conversion:
       type: object
-      description: Conversion explicitement choisie et identifiée
-      jamais déduite.: null
+      description: "Conversion explicitement choisie et identifiée, jamais déduite."
 RoutingNode:
   type: object
   description: Jonction structurelle existante, séparée des traitements DSP. Réutilise les bus, sans
@@ -417,6 +413,14 @@ ComponentDefinition:
       type: array
       items:
         $ref: "#/components/schemas/Parameter"
+    specialization:
+      type: object
+      description: Valeurs structurelles fixées par la définition, dérivées de son identité. Elles ne sont pas modifiables comme des contrôles temps réel.
+      additionalProperties:
+        oneOf:
+          - type: number
+          - type: string
+          - type: boolean
     capabilities:
       $ref: "#/components/schemas/Capabilities"
     transformation:
@@ -515,8 +519,7 @@ AnalysisContract:
       type: string
     window:
       type: object
-      description: Taille
-      unité et méthode si la mesure utilise une fenêtre.: null
+      description: "Taille, unité et méthode si la mesure utilise une fenêtre."
     cadence:
       $ref: "#/components/schemas/ExecutionCadence"
     outputPort:
@@ -568,8 +571,8 @@ Capabilities:
     outputs:
       type: integer
     spectral:
-      type: object
-      description: Capacités spectrales déclarées par le catalogue natif.
+      type: string
+      description: Adaptateur spectral déclaré par le catalogue natif.
     sampleRatesHz:
       type: array
       items:
@@ -584,8 +587,7 @@ Capabilities:
       type:
         - boolean
         - "null"
-      description: Qualification réelle
-      non déduite du type DSP.: null
+      description: "Qualification réelle, non déduite du type DSP."
 LatencyContract:
   type: object
   description: Sépare latence algorithmique, lookahead et délai recherché comme effet. La latence

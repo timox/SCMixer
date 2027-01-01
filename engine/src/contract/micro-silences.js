@@ -1,19 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
 
 // One sample or more at the engine's minimum supported rate (8 kHz).
 // Largest whole millisecond safely convertible to a signed 32-bit sample
 // index at its maximum supported rate (384 kHz), including rounding.
 const minCycleMs = 1000 / 8000;
 const maxMs = Math.floor((2 ** 31 - 1) / 384) - 1;
-const time = z.number().min(0).max(maxMs);
 const maxPositions = (100 * 1024) / 2;
-export const MicroSilenceSchedule = z.strictObject({
-  y: time,
-  t: z.array(time).min(1).max(maxPositions),
-  cycleMs: z.number().min(minCycleMs).max(maxMs),
-});
 
 const prefix = 'faust.micro-silences.';
 const sourceBody = ['temporal.lib', 'micro-silences.lib']
@@ -61,6 +54,15 @@ process = microSilences(${x}, hslider("cycleMs",1000,${minCycleMs},${maxMs},0.00
       compilerOptions: ['-double'],
       // No automatic modulation of the timing contract.
       timing: 'microSilences',
+      specialization: { x },
+      transformation: {
+        description:
+          'Mettre le signal stéréo à zéro pendant les fenêtres demandées ; x est le nombre de positions t0…t(x-1), y leur durée, cycleMs leur période. Aucun fondu, limiteur ou gain ajouté.',
+        affectedProperties: ['level', 'dynamics', 'time'],
+        declaredOperations: ['timeSamples', 'cycleClock', 'timeWindow', 'silenceGate'],
+        wetDryAvailable: true,
+      },
+      latency: { algorithmicSamples: 0, lookaheadSamples: 0, intentionalDelayMs: 0, measured: false },
       primitives: [
         { symbol: 'timeSamples', kind: 'conversion', inputs: ['ms', 'sampleRate'], outputs: ['samples'] },
         { symbol: 'cycleClock', kind: 'generator', inputs: ['period'], outputs: ['phase'] },

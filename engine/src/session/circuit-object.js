@@ -15,6 +15,30 @@ const audio = (id, direction, role, channels, optional = false) => ({
 const end = (objectId, portId) => ({ objectId, portId });
 const main = (width) => [audio('main', 'input', 'main', width), audio('out', 'output', 'output', width)];
 
+// A single definition representation for the catalogue and every circuit instance.
+export function nativeComponentDefinition(native) {
+  return {
+    id: native.id,
+    revision: native.descriptor.sourceSha256,
+    name: native.name,
+    nature: 'transformation',
+    implementation: { kind: 'faust', sourcePath: native.sourcePath },
+    ports: main(native.descriptor.inputs).map((port) =>
+      port.direction === 'output' ? { ...port, channels: native.descriptor.outputs } : port,
+    ),
+    parameters: native.descriptor.parameters,
+    ...(native.descriptor.specialization && { specialization: native.descriptor.specialization }),
+    capabilities: {
+      inputs: native.descriptor.inputs,
+      outputs: native.descriptor.outputs,
+      ...(native.descriptor.spectral && { spectral: native.descriptor.spectral }),
+      ...(native.descriptor.latency && { latency: native.descriptor.latency }),
+    },
+    ...(native.descriptor.primitives && { primitives: native.descriptor.primitives }),
+    ...(native.descriptor.transformation && { transformation: native.descriptor.transformation }),
+  };
+}
+
 export function circuitObject(content) {
   const { lanes, deliveryTarget, sources } = content;
   const byId = new Map(lanes.map((lane) => [lane.id, lane]));
@@ -73,23 +97,7 @@ export function circuitObject(content) {
       if (alternative) ports.push(audio('alternative', 'input', step.wetPct === undefined ? 'main' : 'dry', width));
       if (sidechainUsed) ports.push(audio('sidechain', 'input', 'sidechain', inputLane.width, true));
       const definition = native
-        ? {
-            id: native.id,
-            revision: native.descriptor.sourceSha256,
-            name: native.name,
-            nature: 'transformation',
-            implementation: { kind: 'faust', sourcePath: native.sourcePath },
-            ports: main(native.descriptor.inputs).map((port) =>
-              port.direction === 'output' ? { ...port, channels: native.descriptor.outputs } : port,
-            ),
-            parameters: native.descriptor.parameters,
-            capabilities: {
-              inputs: native.descriptor.inputs,
-              outputs: native.descriptor.outputs,
-              ...(native.descriptor.spectral && { spectral: native.descriptor.spectral }),
-            },
-            ...(native.descriptor.primitives && { primitives: native.descriptor.primitives }),
-          }
+        ? nativeComponentDefinition(native)
         : {
             id: step.variantId ?? step.stage ?? 'scmixer.' + step.type,
             revision: step.variant?.def ?? null,

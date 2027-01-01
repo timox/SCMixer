@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
 import { HostEffectSelection } from '../contract/schemas.js';
-import { routedWidth } from '../contract/lanes.js';
+import { routedWidth, wetPct } from '../contract/lanes.js';
 import { addLaneStep, removeLaneStep, editCustomStep } from './lane-steps.js';
 import { setComponentValues, NativeValuesPatch } from '../contract/variant-controls.js';
 import { insertHostEffect } from './host-model.js';
@@ -16,6 +16,7 @@ export const CircuitEndpoint = z.strictObject({
 const placement = { revision: CircuitRevision, after: CircuitEndpoint };
 export const ComponentInsert = z.discriminatedUnion('type', [
   z.strictObject({ ...placement, type: z.literal('effect'), selection: HostEffectSelection }),
+  z.strictObject({ ...placement, type: z.literal('wetDry'), dry: CircuitEndpoint, wetPct }),
   z.strictObject({
     ...placement,
     type: z.literal('splitter'),
@@ -51,6 +52,16 @@ export function insertComponent(previous, command) {
   const { lane, after } = anchor(session, command.after);
   if (command.type === 'effect') {
     insertHostEffect(session, lane, command.selection, routedWidth(session, lane), after);
+  } else if (command.type === 'wetDry') {
+    const dry = anchor(session, command.dry);
+    if (dry.lane !== lane) throw new ApiError('VALIDATION', 400, 'Le point Dry doit appartenir au même couloir.');
+    const step = addLaneStep(
+      session,
+      lane,
+      { type: 'selector', mode: 'wetDry', after: after ?? undefined, pointB: dry.after ?? 'entry' },
+      48000 / 2,
+    );
+    editCustomStep(step, { settings: { wetPct: command.wetPct } });
   } else {
     addLaneStep(session, lane, { ...command, after: after ?? undefined }, 48000 / 2);
   }
@@ -60,8 +71,10 @@ export function insertComponent(previous, command) {
 export function editComponent(previous, id, command) {
   const session = structuredClone(previous);
   const { step } = owner(session, id);
-  if ('values' in command) setComponentValues(step, command.values);
-  else {
+  if ('values' in command) {
+    if (step.type === 'selector' && step.wetPct !== undefined) editCustomStep(step, { settings: command.values });
+    else setComponentValues(step, command.values);
+  } else {
     if (step.type === 'sum') throw new ApiError('VALIDATION', 400, 'La somme appartient au répartiteur.');
     editCustomStep(step, command);
   }

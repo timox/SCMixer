@@ -16,6 +16,7 @@ import { CircuitSupervisor } from '../session/circuit-supervisor.js';
 import { circuitSchemas } from './openapi-circuits.js';
 import { registerSwagger } from './swagger.js';
 import { nativeFaustEffect } from '../contract/faust-dsp.js';
+import { nativeComponentDefinition } from '../session/circuit-object.js';
 import { registerProcessingVariantRoutes } from './routes/processing-variants.js';
 import { registerBenchRoutes } from './routes/benches.js';
 import { registerRecordingRoutes } from './routes/recording.js';
@@ -75,14 +76,7 @@ export function createServer({ engine, presets, variants, github, scDir }) {
   api.get('/components/:id', (req, res, next) => {
     const effect = nativeFaustEffect(req.params.id);
     if (!effect) return next(new ApiError('NOT_FOUND', 404, 'Définition Faust inconnue : ' + req.params.id));
-    res.json({
-      id: effect.id,
-      name: effect.name,
-      category: effect.category,
-      sourcePath: effect.sourcePath,
-      descriptor: effect.descriptor,
-      source: effect.source,
-    });
+    res.json(nativeComponentDefinition(effect));
   });
   api.get('/circuit-model', (_req, res) =>
     res.json({

@@ -1776,6 +1776,7 @@ paths:
   /api/models/{id}:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
+      operationId: readPortableModel
       tags: [Modèles]
       summary: Lire le modèle, son profil compilable, sa maquette et son exécutable
       responses:
@@ -1792,45 +1793,20 @@ paths:
         required: true
         schema: { type: string }
     get:
+      operationId: readComponentDefinition
       tags: [Modèles]
       summary: Lire la définition réutilisable liée à une instance Faust
-      description: Identité de la bibliothèque, ports, paramètres et source Faust effectivement utilisés. Les fonctions primitives d’un assemblage sont indiquées lorsque la définition les déclare.
+      description: Identité de la bibliothèque, ports, paramètres et référence à la source Faust. Le catalogue existant GET /api/parameters permet de découvrir les effets. Pour les micro-silences, faust.micro-silences.x désigne une définition de x positions, t0 à t(x-1), avec y et cycleMs en millisecondes.
       responses:
         "200":
-          description: Définition du composant.
+          description: Définition du composant, identique à la définition référencée dans le circuit.
           content:
             application/json:
-              schema:
-                type: object
-                required: [id, name, category, descriptor, source]
-                properties:
-                  id: { type: string }
-                  name: { type: string }
-                  category: { type: string }
-                  sourcePath: { type: string }
-                  source: { type: string }
-                  descriptor:
-                    type: object
-                    required: [inputs, outputs, sourceSha256, parameters]
-                    properties:
-                      inputs: { type: integer, minimum: 0 }
-                      outputs: { type: integer, minimum: 0 }
-                      sourceSha256: { type: string }
-                      parameters: { type: array, items: { type: object } }
-                      timing: { type: string, description: Nature du contrat temporel, si déclaré. }
-                      primitives:
-                        type: array
-                        items:
-                          type: object
-                          required: [symbol, kind, inputs, outputs]
-                          properties:
-                            symbol: { type: string }
-                            kind: { enum: [conversion, generator, modulation, transformation] }
-                            inputs: { type: array, items: { type: string } }
-                            outputs: { type: array, items: { type: string } }
+              schema: { $ref: "#/components/schemas/ComponentDefinition" }
         "404": { $ref: '#/components/responses/Error' }
   /api/models/circuits:
     post:
+      operationId: createCircuit
       tags: [Modèles]
       summary: Créer un circuit vide ou importer un circuit existant
       description: >-
@@ -1887,6 +1863,7 @@ paths:
   /api/models/{id}/circuit:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     get:
+      operationId: readCircuit
       tags: [Modèles]
       summary: Lire le circuit et ses composants indépendamment de la maquette et de la compilation
       description: Exposition du modèle métier (Circuit, ComponentInstance, ComponentDefinition, Port, Connection). Reste une vue dérivée du document canonique ; aucune nouvelle copie éditable. Les commandes d'écriture sur les objets passent par le superviseur existant. Les capacités non implémentées restent signalées.
@@ -1900,6 +1877,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
   /api/circuit-model:
     get:
+      operationId: readCircuitModel
       tags: [Modèles]
       summary: Lire le modèle objet métier documenté
       description: Schémas OpenAPI, responsabilités, invariants et références aux projets étudiés. Les schémas cibles ne sont pas une preuve d'implémentation runtime.
@@ -1917,6 +1895,7 @@ paths:
   /api/models/{id}/circuit/components:
     parameters: [ { $ref: "#/components/parameters/PresetId" } ]
     post:
+      operationId: insertCircuitComponent
       tags: [Modèles]
       summary: Insérer un composant sur un port du graphe
       description: >-
@@ -1926,6 +1905,8 @@ paths:
         revision par la valeur renvoyée à la commande précédente, objectId par
         l'identité du répartiteur (ou de la jonction initiale), portId par
         l'identité de la bande choisie. Une seule définition, quatre instances.
+        Wet/Dry : insérer le sélecteur existant après le traitement, avec le port
+        de bande comme Dry et le pourcentage explicitement choisi.
       requestBody:
         required: true
         content:
@@ -1940,6 +1921,7 @@ paths:
                   type: splitter
                   mode: bands
                   bands: 4
+                  cuts: [80, 800, 8000]
               band1:
                 summary: Étape 3 — micro-silences bande 1
                 value:
@@ -1968,6 +1950,14 @@ paths:
                   after: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE_4 }
                   type: effect
                   selection: { id: faust.micro-silences.3, values: { cycleMs: 1000, y: 5, t0: 250, t1: 550, t2: 850 } }
+              wetDry:
+                summary: Dosage Wet/Dry sur une bande — après le traitement
+                value:
+                  revision: REVISION_DU_CIRCUIT
+                  after: { objectId: ID_TRAITEMENT, portId: out }
+                  type: wetDry
+                  dry: { objectId: ID_REPARTITEUR, portId: ID_PORT_BANDE }
+                  wetPct: 100
       responses:
         "201":
           description: Circuit après insertion confirmée.
@@ -1985,6 +1975,7 @@ paths:
         required: true
         schema: { type: string }
     get:
+      operationId: readCircuitComponent
       tags: [Modèles]
       summary: Lire une instance et sa définition de bibliothèque
       responses:
@@ -2000,6 +1991,7 @@ paths:
                   definition: { $ref: "#/components/schemas/ComponentDefinition" }
         "404": { $ref: "#/components/responses/Error" }
     patch:
+      operationId: editCircuitComponent
       tags: [Modèles]
       summary: Modifier les paramètres ou le contournement d'une instance
       description: Étape 7 — par exemple passer y de 5 à 12 ms sur une seule bande. Révision du circuit obligatoire.
@@ -2012,6 +2004,9 @@ paths:
               duration:
                 summary: Modifier la durée du silence
                 value: { revision: REVISION_DU_CIRCUIT, values: { y: 12 } }
+              mix:
+                summary: Régler le dosage Wet/Dry existant
+                value: { revision: REVISION_DU_CIRCUIT, values: { wetPct: 65 } }
       responses:
         "200":
           description: Circuit modifié.
@@ -2022,6 +2017,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
     delete:
+      operationId: removeCircuitComponent
       tags: [Modèles]
       summary: Retirer une instance du document de circuit
       description: Étape 8 — retirer l'instance par ID et révision. Le raccordement du reste du document est conservé. Ne démontre pas une éjection audio à chaud.
@@ -3045,9 +3041,6 @@ components:
         current: { type: boolean, readOnly: true, description: Correspond aux révisions actuelles du modèle et de la maquette. }
     CircuitObject:
       $ref: "#/components/schemas/Circuit"
-    MicroSilenceSchedule:
-      description: Schéma généré à partir de MicroSilenceSchedule au moment de publier le JSON OpenAPI.
-      x-generated-from: MicroSilenceSchedule
     CircuitContent:
       description: Schéma généré à partir de CircuitContent dans engine/src/session/circuit-model.js lors de la publication de la spécification JSON. Les contraintes sémantiques de routage et les capacités vérifiées par le moteur ne sont pas toutes représentables en JSON Schema.
       x-generated-from: CircuitContent
