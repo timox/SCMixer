@@ -44,9 +44,11 @@ Item {
         ? parameters?.internalSynthDefs?.["mx_laneSum_{width}"]
         : docStep ? Dictionary.stepDescriptor(parameters, docStep.scope, Object.assign({},docStep,{settings:instance.parameterValues})) : null
     readonly property var insertionPorts: Objects.anchors(circuit)
-    readonly property var effects: Objects.effects(parameters)
+    readonly property var effects: Objects.effectTree(parameters, Dictionary.categoryLabel)
+    property string effectSelection: ""
+    property string effectName: ""
     readonly property var linkLanes: Objects.linkLanes(circuit)
-    readonly property var hierarchy: Objects.rows(circuit)
+    readonly property var hierarchy: Objects.hierarchy(circuit)
 
     function applyDocument(data) {
         circuit = data
@@ -140,6 +142,88 @@ Item {
             const width=editor.number(busWidth.text)
             if (!Number.isInteger(width)) { editor.error=qsTr("Largeur entière requise."); return }
             editor.command("routing",{type:"createBus",name:busName.text,width,destinations:[]})
+        }
+    }
+    Styled.Dialog {
+        id: effectLibrary
+        objectName: "object-effect-dialog"
+        title: qsTr("Bibliothèque de composants")
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: Math.min((Overlay.overlay?.width ?? Theme.dialogWidth) - Theme.space4, Theme.dialogWidth * 2)
+        height: Math.min((Overlay.overlay?.height ?? Theme.dialogWidth) - Theme.space4, Theme.dialogWidth * 2)
+        property var detail: null
+        property var descriptor: null
+        property string catalogError: ""
+        property bool loading: false
+        property int requested: 0
+        onOpened: { detail = null; descriptor = null; catalogError = ""; availableEffects.selectedKey = "" }
+        onClosed: { ++requested; loading = false }
+        function choose(entry) {
+            const request = ++requested
+            detail = entry
+            descriptor = null
+            catalogError = ""
+            loading = false
+            if (!entry.selection) return
+            if (entry.value?.engine !== "faust") {
+                descriptor = entry.value
+                return
+            }
+            loading = true
+            editor.resources.readComponentDefinition(entry.selection,effectLibrary,(data,message)=>{
+                if (request !== requested) return
+                loading = false
+                if (message || data?.id !== entry.selection) {
+                    catalogError = message || qsTr("Définition absente ou incohérente.")
+                    return
+                }
+                descriptor = data
+            })
+        }
+        contentItem: ColumnLayout {
+            SplitView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                ObjectTree {
+                    id: availableEffects
+                    objectName: "component-library-tree"
+                    SplitView.preferredWidth: Theme.dictionaryContextWidth
+                    SplitView.minimumWidth: Theme.laneMapPortalWidth
+                    nodes: editor.effects
+                    onPicked: entry => effectLibrary.choose(entry)
+                }
+                ColumnLayout {
+                    SplitView.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: effectLibrary.catalogError || (effectLibrary.loading ? qsTr("Lecture de la définition…")
+                            : effectLibrary.descriptor ? effectLibrary.detail.label : qsTr("Choisissez une définition."))
+                        wrapMode: Text.Wrap
+                        color: effectLibrary.catalogError ? Theme.warn : Theme.textStrong
+                    }
+                    ObjectTree {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        openRoot: true
+                        nodes: effectLibrary.descriptor ? [Objects.fieldNode(
+                            effectLibrary.descriptor.nature ? "ComponentDefinition" : qsTr("Fiche DSP"),
+                            effectLibrary.descriptor,["definition"])] : []
+                    }
+                }
+            }
+            ActionButton {
+                text: qsTr("Choisir ce composant")
+                objectName: "choose-component-definition"
+                variant: "primary"
+                Layout.fillWidth: true
+                enabled: !!effectLibrary.detail?.selection && !!effectLibrary.descriptor && !effectLibrary.loading
+                onClicked: {
+                    editor.effectSelection = effectLibrary.detail.selection
+                    editor.effectName = effectLibrary.detail.label
+                    effectLibrary.close()
+                }
+            }
         }
     }
     function editRoute(index, destination, level, mute, channelMap) {
@@ -242,27 +326,14 @@ Item {
                     anchors.fill: parent
                     anchors.margins: Theme.space2
                     Label { text: qsTr("Modèle objet"); color: Theme.textStrong; font.weight: Font.DemiBold }
-                    ListView {
+                    ObjectTree {
                         id: tree
+                        objectName: "circuit-object-tree"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        clip: true
-                        model: editor.hierarchy
-                        currentIndex: -1
-                        ScrollBar.vertical: ScrollBar {}
-                        delegate: ActionButton {
-                            required property var modelData
-                            required property int index
-                            width: ListView.view.width
-                            text: modelData.label
-                            leftPadding: Theme.space2 + modelData.depth * Theme.space2
-                            highlighted: tree.currentIndex === index
-                            variant: "subtle"
-                            onClicked: {
-                                tree.currentIndex = index
-                                editor.pick(modelData.objectId, modelData.value)
-                            }
-                        }
+                        nodes: editor.hierarchy
+                        openRoot: true
+                        onPicked: entry => editor.pick(entry.objectId, entry.value)
                     }
                 }
             }
@@ -298,14 +369,12 @@ Item {
                         Layout.fillWidth: true
                         model: [qsTr("Effet"), qsTr("Répartiteur de fréquences"), qsTr("Wet/Dry"), qsTr("Branches parallèles")]
                     }
-                    Styled.ComboBox {
-                        id: effect
+                    ActionButton {
+                        objectName: "object-effect-library"
                         Layout.fillWidth: true
                         visible: kind.currentIndex === 0
-                        model: editor.effects
-                        textRole: "label"
-                        currentIndex: -1
-                        displayText: currentIndex < 0 ? qsTr("Choisir dans le catalogue") : currentText
+                        text: editor.effectName || qsTr("Choisir dans la bibliothèque…")
+                        onClicked: effectLibrary.open()
                     }
                     Styled.TextField {
                         id: cuts
@@ -341,12 +410,12 @@ Item {
                         text: qsTr("Insérer")
                         variant: "primary"
                         enabled: editor.ready && anchor.currentIndex >= 0 &&
-                            (kind.currentIndex === 0 ? effect.currentIndex >= 0 :
+                            (kind.currentIndex === 0 ? !!editor.effectSelection :
                              kind.currentIndex === 1 ? !!cuts.text.trim() : kind.currentIndex === 3 ? !!copies.text.trim() : dry.currentIndex >= 0 && !!wet.text.trim())
                         onClicked: {
                             const after = editor.insertionPorts[anchor.currentIndex].ref
                             if (kind.currentIndex === 0)
-                                editor.command("insert", {type:"effect", after, selection:editor.effects[effect.currentIndex].selection})
+                                editor.command("insert", {type:"effect", after, selection:editor.effectSelection})
                             else if (kind.currentIndex === 1) {
                                 const frequencies = cuts.text.split(";").map(t => editor.number(t))
                                 if (frequencies.some(x => !Number.isFinite(x))) { editor.error = qsTr("Fréquences numériques requises."); return }
@@ -603,7 +672,7 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: JSON.stringify(editor.selected || editor.detail || editor.circuit?.publicInterface || {}, null, 2)
+                                text: JSON.stringify(editor.detail ?? editor.selected ?? editor.circuit?.publicInterface ?? {}, null, 2)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WrapAnywhere
                                 font.family: Theme.fontMono

@@ -63,6 +63,7 @@ public:
     ProcessingResources(ApiClient *client, SourceListModel *sources, QObject *parent = nullptr);
     Q_INVOKABLE QVariantMap processTimes() const;
     Q_INVOKABLE void readFaustPrimitives(QObject *owner, QJSValue done);
+    Q_INVOKABLE void readComponentDefinition(const QString &id, QObject *owner, QJSValue done);
     Q_INVOKABLE void publishFaustComposition(const QVariantMap &body, QObject *owner, QJSValue done);
     Q_INVOKABLE void editCircuitRouting(const QString &id, const QVariantMap &body, QObject *owner, QJSValue done);
     Q_INVOKABLE void editCircuitPublicInterface(const QString &id, const QVariantMap &body, QObject *owner,

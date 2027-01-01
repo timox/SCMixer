@@ -6,6 +6,7 @@ import { routedWidth, wetPct, LaneDestination } from '../contract/lanes.js';
 import { addLaneStep, removeLaneStep, editCustomStep, moveCustomStep, editCut } from './lane-steps.js';
 import { NativeFaustModulations } from '../contract/faust-dsp.js';
 import { setComponentValues, NativeValuesPatch, controlKey } from '../contract/variant-controls.js';
+import { controlName } from '../contract/controls.js';
 import { insertHostEffect } from './host-model.js';
 import { materialize } from './session-lanes.js';
 import { BusCreate, newBus, validateDestinations, assertRemovableBus, replaceDestinations } from './lane-routing.js';
@@ -116,7 +117,21 @@ export function editComponent(previous, id, command) {
     editCut(session, lane, id, command.cut.hz, command.cut.remove);
   } else if ('values' in command) {
     if (step.type === 'selector' && step.wetPct !== undefined) editCustomStep(step, { settings: command.values });
-    else setComponentValues(step, command.values);
+    else if (step.type === 'processing' && !step.variant) {
+      // The public IDs of a native output stage are SynthDef controls, while
+      // lane settings use the unprefixed fields. Reuse the canonical naming rule.
+      const fields = new Map(
+        Object.keys(step.settings).map((field) => [controlName(step.scope === 'output', step.stage, field), field]),
+      );
+      const settings = Object.fromEntries(
+        Object.entries(command.values).map(([control, value]) => {
+          const field = fields.get(control);
+          if (!field) throw new ApiError('VALIDATION', 400, 'Paramètre natif inconnu : ' + control);
+          return [field, value];
+        }),
+      );
+      editCustomStep(step, { settings });
+    } else setComponentValues(step, command.values);
   } else {
     if (step.type === 'sum') throw new ApiError('VALIDATION', 400, 'La somme appartient au répartiteur.');
     editCustomStep(step, command);

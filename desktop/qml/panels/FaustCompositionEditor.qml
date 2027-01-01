@@ -13,6 +13,7 @@ Styled.Dialog {
     required property var resources
     required property bool connected
     property var primitives: []
+    property string primitiveSelection: ""
     property var draft: null
     property string error: ""
     property bool pending: false
@@ -32,6 +33,7 @@ Styled.Dialog {
         draft = source ? JSON.parse(JSON.stringify(source)) : {name:"",description:"",inputs:2,parameters:[],nodes:[],outputs:[null,null]}
         selectedId = ""
         primitives = []
+        primitiveSelection = ""
         error = ""
         open()
         pending = true
@@ -118,30 +120,21 @@ Styled.Dialog {
                 SplitView.preferredWidth: Theme.dictionaryContextWidth
                 SplitView.minimumWidth: Theme.laneMapPortalWidth
                 Label { text: qsTr("Primitives Faust"); color: Theme.textStrong }
-                ListView {
+                ObjectTree {
                     id: library
+                    objectName: "faust-primitive-tree"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    clip: true
-                    model: editor.primitives
-                    currentIndex: -1
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: ActionButton {
-                        required property var modelData
-                        required property int index
-                        width: ListView.view.width
-                        text: modelData.symbol + " · " + modelData.kind
-                        highlighted: library.currentIndex === index
-                        onClicked: library.currentIndex=index
-                    }
+                    nodes: Objects.primitiveTree(editor.primitives)
+                    onPicked: entry => editor.primitiveSelection = entry.selection || ""
                 }
                 Styled.TextField { id: nodeId; Layout.fillWidth: true; placeholderText: qsTr("Identifiant du nœud") }
                 ActionButton {
                     text: qsTr("Ajouter la primitive")
-                    enabled: !editor.pending && library.currentIndex >= 0 && !!nodeId.text
+                    enabled: !editor.pending && !!editor.primitiveSelection && !!nodeId.text
                     Layout.fillWidth: true
                     onClicked: {
-                        const id=nodeId.text, primitive=editor.primitives[library.currentIndex].symbol
+                        const id=nodeId.text, primitive=editor.primitiveSelection
                         editor.mutate(d=>d.nodes.push({id,primitive,inputs:{}}))
                         editor.selectedId="node:"+id
                         nodeId.clear()

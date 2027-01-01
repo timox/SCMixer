@@ -48,6 +48,7 @@
 #include "JournalFilter.h"
 #include "CurveMath.h"
 #include "GraphLayout.h"
+#include "ObjectTreeModel.h"
 #include "EventChannel.h"
 #include "HttpTransport.h"
 #include "StateStore.h"
@@ -355,6 +356,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<NotesStore>("SCMixer.Settings", 1, 0, "NotesStore",
                                          [](QQmlEngine *, QJSEngine *) -> QObject * { return new NotesStore; });
     qmlRegisterType<JournalFilter>("SCMixer.Models", 1, 0, "JournalFilter");
+    qmlRegisterType<ObjectTreeModel>("SCMixer.Models", 1, 0, "ObjectTreeModel");
     qmlRegisterType<WorkspaceSettings>("SCMixer.Settings", 1, 0, "WorkspaceSettings");
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "Engine", &store);
     qmlRegisterSingletonInstance("SCMixer.Api", 1, 0, "CurveMath", &curveMath);

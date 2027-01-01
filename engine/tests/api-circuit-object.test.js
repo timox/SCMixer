@@ -584,4 +584,25 @@ test('Circuit : les identifiants SC-DSP annoncés permettent de lire, régler et
   assert.ok(!('volume' in volumeOp.args));
   assert.equal(filterOp.args.mxVar1, -6);
   assert.deepEqual(filterOp.parameterLinks, [link]);
+
+  // The directly insertable EQ is a native stage, not a SC-DSP variant.
+  const equalizer = (await call('GET', '/api/parameters')).output.eq.vst3Effect;
+  circuit = await call(
+    'POST',
+    path,
+    {
+      revision: linked.revision,
+      after: { objectId: filter.id, portId: 'out' },
+      type: 'effect',
+      selection: equalizer.variantId,
+    },
+    201,
+  );
+  const eq = circuit.processingGraph.components.at(-1);
+  const eqDetail = await read(eq);
+  const frequency = eqDetail.definition.parameters.find(({ id }) => id === 'eqBand1Freq');
+  assert.ok(frequency, JSON.stringify(eqDetail.definition.parameters));
+  await edit(eq, { [frequency.id]: 120 });
+  assert.equal((await read(eq)).instance.parameterValues.eqBand1Freq, 120);
+  await call('PATCH', path + '/' + eq.id, { revision: circuit.revision, values: { eqBand1Freq: -1 } }, 400);
 });

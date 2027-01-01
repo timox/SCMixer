@@ -277,6 +277,11 @@ void ProcessingResources::readFaustPrimitives(QObject *owner, QJSValue done)
     m_client->request(ApiRoutes::listFaustPrimitives(), owner, laneReply(owner, std::move(done)));
 }
 
+void ProcessingResources::readComponentDefinition(const QString &id, QObject *owner, QJSValue done)
+{
+    m_client->request(ApiRoutes::readComponentDefinition(id), owner, laneReply(owner, std::move(done)));
+}
+
 void ProcessingResources::publishFaustComposition(const QVariantMap &body, QObject *owner, QJSValue done)
 {
     m_client->request(ApiRoutes::publishFaustComposition(), owner, laneReply(owner, std::move(done)), body);

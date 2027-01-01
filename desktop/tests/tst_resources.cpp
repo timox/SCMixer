@@ -73,6 +73,11 @@ private slots:
         QCOMPARE(transport.requests.last().url.path(), "/api/components/primitives");
         transport.reply(transport.requests.size() - 1, 200, R"([{"symbol":"multiply"}])");
         QCOMPARE(js.evaluate("JSON.parse(JSON.stringify(result))[0].symbol").toString(), "multiply");
+        resources.readComponentDefinition("definition", &owner, done);
+        QCOMPARE(transport.requests.last().method, "GET");
+        QCOMPARE(transport.requests.last().url.path(), "/api/components/definition");
+        transport.reply(transport.requests.size() - 1, 200, R"({"id":"definition"})");
+        QCOMPARE(js.globalObject().property("result").property("id").toString(), "definition");
         const QVariantMap body{{"name", "Gain"}, {"inputs", 1}};
         resources.publishFaustComposition(body, &owner, done);
         QCOMPARE(transport.requests.last().method, "POST");

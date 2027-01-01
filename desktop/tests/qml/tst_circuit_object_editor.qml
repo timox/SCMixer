@@ -31,6 +31,11 @@ Item {
         property var request: null
         property var reply: null
         property var compositionRequest: null
+        property string requestedDefinition: ""
+        function readComponentDefinition(id,owner,done) {
+            requestedDefinition=id
+            done(testRoot.document("revision-a",1).componentDefinitions[0],"")
+        }
         function readFaustPrimitives(owner,done) {
             done([{symbol:"multiply",kind:"calculation",inputs:{a:"numeric",b:"numeric"},output:"numeric",implementation:{library:"Faust",symbol:"*"}}],"")
         }
@@ -62,7 +67,7 @@ Item {
         modelId: "model"
         resources: apiResources
         client: apiClient
-        parameters: ({source:{lp:{scDsp:{test:{id:"faust.test",variantId:"faust.test",name:"Test",vst3:true}}}}})
+        parameters: ({source:{lp:{scDsp:{test:{id:"faust.test",variantId:"faust.test",name:"Test",vst3:true,engine:"faust",category:"Dynamics"}}}}})
     }
     TestCase {
         name: "CircuitObjectEditor"
@@ -83,10 +88,44 @@ Item {
             compare(apiResources.compositionRequest,draft)
             verify(editor.publication.includes("composition-id"))
         }
+        function test_hierarchyAndLibrary() {
+            const tree=findChild(editor,"circuit-object-tree")
+            verify(tree !== null)
+            tree.collapse(0)
+            tryCompare(tree,"rows",1)
+            tree.expand(0)
+            tryCompare(tree,"rows",1+editor.hierarchy[0].children.length)
+            const children=editor.hierarchy[0].children
+            const graph=children.find(n=>n.label==="ProcessingGraph")
+            verify(graph.children.some(n=>n.label==="Connections (1)" && n.children.length===1))
+            const instances=graph.children.find(n=>n.label==="ComponentInstances (1)")
+            const instance=instances.children[0]
+            compare(instance.objectId,"step")
+            const port=instance.children.find(n=>n.label==="ports (2)").children[0]
+            verify(port.children.some(n=>n.label==='direction: "input"'))
+            const definition=children.find(n=>n.label==="ComponentDefinitions (1)").children[0]
+            compare(definition.objectId,"")
+            verify(definition.children.some(n=>n.label==="parameters (1)"))
+            const open=findChild(editor,"object-effect-library")
+            verify(open !== null)
+            mouseClick(open,open.width/2,open.height/2)
+            const library=findChild(editor,"component-library-tree")
+            verify(library !== null)
+            tryCompare(library,"rows",1)
+            library.expand(0)
+            tryCompare(library,"rows",2)
+            library.picked(editor.effects[0].children[0])
+            compare(apiResources.requestedDefinition,"faust.test")
+            verify(editor.effects[0].label.includes("Dynamique"))
+            const choose=findChild(editor,"choose-component-definition")
+            verify(choose.enabled)
+            mouseClick(choose,choose.width/2,choose.height/2)
+            compare(editor.effectSelection,"faust.test")
+        }
         function test_commandsUseRevisionAndNoReadback() {
             compare(apiResources.reads,1)
             verify(editor.ready)
-            verify(editor.hierarchy.some(row => row.label === "ComponentDefinitions (1)"))
+            verify(editor.hierarchy[0].children.some(row => row.label === "ComponentDefinitions (1)"))
             compare(editor.insertionPorts[0].ref,{objectId:"transit",portId:"out"})
             const card = findChild(editor,"object-graph-node-step")
             verify(card !== null)

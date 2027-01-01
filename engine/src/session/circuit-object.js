@@ -172,7 +172,16 @@ export function circuitObject(content, presentations = [], layout = {}) {
                     value,
                   ]),
                 )
-              : (step.values ?? step.settings ?? {}),
+              : step.type === 'processing'
+                ? Object.fromEntries(
+                    (parameters.get(step.id)?.controls ?? []).map(({ control, type }) => [
+                      control,
+                      type === 'boolean'
+                        ? Boolean(parameters.get(step.id).values[control])
+                        : parameters.get(step.id).values[control],
+                    ]),
+                  )
+                : (step.values ?? step.settings ?? {}),
         ...(step.modulation && { modulations: step.modulation }),
         ...(step.type === 'selector' && {
           selector: {

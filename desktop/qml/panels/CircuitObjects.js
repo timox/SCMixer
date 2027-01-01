@@ -30,47 +30,91 @@ function endpoint(circuit, ref) {
     const port = object?.ports.find(p => p.id === ref.portId)
     return {object, port, label: name(circuit, object) + " · " + portLabel(circuit, object, ref.portId)}
 }
-function rows(circuit) {
+// A view tree, not the execution graph. Containment follows the API fields;
+// reference endpoints remain references, never copied descendants.
+function fieldNode(label, value, path, options = {}) {
+    const branch = value !== null && typeof value === "object"
+    const node = {key:JSON.stringify(path), label, value, objectId:options.objectId || "", children:[]}
+    if (options.selection) node.selection = options.selection
+    if (Array.isArray(value)) {
+        node.label += " (" + value.length + ")"
+        node.children = value.map((v,i) => {
+            const item = options.items ? options.items(v,i) : {}
+            return fieldNode(item.label || v?.name || v?.id || v?.symbol || String(i+1),
+                v, path.concat(v?.id ? [v.id,v.revision ?? ""] : v?.symbol || i), item)
+        })
+    } else if (branch) {
+        node.children = Object.entries(value).map(([k,v]) => {
+            const item = options.fields?.[k] || {}
+            return fieldNode(item.label || k, v, path.concat(k), item)
+        })
+    } else {
+        const text = JSON.stringify(value)
+        if (text !== undefined) node.label += ": " + (text.length > 72 ? text.slice(0,72) + "…" : text)
+    }
+    return node
+}
+function hierarchy(circuit) {
     if (!circuit) return []
-    const result = []
-    function add(label, value, depth, objectId) {
-        result.push({label, value, depth, objectId: objectId || ""})
+    const object = o => ({label:name(circuit,o), objectId:o.id})
+    // Order follows the document, including future fields not explicitly named.
+    return [fieldNode("Circuit · " + circuit.name, circuit, ["Circuit"], {fields:{
+        input:{label:"Input",objectId:circuit.input.id},
+        processingGraph:{label:"ProcessingGraph",fields:{
+            routing:{label:"Routing",items:object},
+            components:{label:"ComponentInstances",items:object},
+            connections:{label:"Connections",items:c=>({label:
+                endpoint(circuit,c.source).label+" → "+endpoint(circuit,c.destination).label})},
+            parameterBindings:{label:"ParameterBindings"}
+        }},
+        output:{label:"Output",items:object},
+        componentDefinitions:{label:"ComponentDefinitions",items:d=>({label:d.name})}
+    }})]
+}
+// Group according to the actual catalog fields; no invented DSP or category.
+function grouped(items, category, item) {
+    const groups = new Map()
+    for (const value of items) {
+        const group = category(value)
+        if (!groups.has(group)) groups.set(group, [])
+        groups.get(group).push(value)
     }
-    function fields(object, depth) {
-        for (const [k,v] of Object.entries(object || {}))
-            if (k !== "id") add(k, v, depth)
-    }
-    add("Circuit · " + circuit.name, circuit, 0)
-    add("Input", circuit.input, 1, circuit.input.id)
-    fields(circuit.input, 2)
-    const graph = circuit.processingGraph
-    add("ProcessingGraph", graph, 1)
-    add("Routing (" + graph.routing.length + ")", graph.routing, 2)
-    for (const o of graph.routing) add(name(circuit,o), o, 3, o.id)
-    add("ComponentInstances (" + graph.components.length + ")", graph.components, 2)
-    for (const o of graph.components) {
-        add(name(circuit,o), o, 3, o.id)
-        fields(o, 4)
-    }
-    add("Connections (" + graph.connections.length + ")", graph.connections, 2)
-    add("ParameterBindings (" + graph.parameterBindings.length + ")", graph.parameterBindings, 2)
-    add("Output", circuit.output, 1)
-    for (const o of circuit.output) add(name(circuit,o), o, 2, o.id)
-    add("ComponentDefinitions (" + circuit.componentDefinitions.length + ")", circuit.componentDefinitions, 1)
-    for (const d of circuit.componentDefinitions) {
-        add(d.name, d, 2)
-        for (const [k,v] of Object.entries(d)) {
-            if (["id","name","revision"].includes(k)) continue
-            add(k, v, 3)
-            if (k === "composition") {
-                add("nodes (" + v.nodes.length + ")", v.nodes, 4)
-                for (const n of v.nodes) add(n.id + " · " + n.primitive, n, 5)
-            }
+    return Array.from(groups, ([group, values])=>({
+        key:JSON.stringify(["group",group]), label:group+" ("+values.length+")",
+        children:values.map(value=>item(value,group))
+    }))
+}
+function effectTree(parameters, categoryLabel) {
+    const items = Object.values(parameters?.source?.lp?.scDsp || {}).filter(e=>e.vst3 && e.variantId)
+    const result = grouped(items, e=>categoryLabel(e.category) || qsTr("Sans catégorie"), (e,group)=>({
+        key:JSON.stringify(["effect",group,e.variantId]),label:e.name || e.label,
+        selection:e.variantId,value:e,children:[]
+    }))
+    // Existing stage descriptors also advertise directly insertable native
+    // stages (EQ, sidechain). Do not reconstruct their controls or IDs.
+    const seen = new Set(items.map(e=>e.variantId))
+    const stages = []
+    for (const section of parameters?.sections || []) {
+        const descriptors = section.path.reduce((value,key)=>value?.[key],parameters)
+        for (const descriptor of Object.values(descriptors || {})) {
+            const effect = descriptor?.vst3Effect
+            if (!effect || seen.has(effect.variantId)) continue
+            seen.add(effect.variantId)
+            stages.push({section:section.label,descriptor,effect})
         }
     }
-    for (const k of ["publicInterface","presentation","buildTarget","supervisor"])
-        add(k, circuit[k], 1)
+    if (stages.length) result.unshift({
+        key:JSON.stringify(["native-stages"]),label:qsTr("Étages SCMixer")+" ("+stages.length+")",
+        children:grouped(stages,s=>s.section,(s,group)=>({
+            key:JSON.stringify(["stage",group,s.effect.variantId]),label:s.effect.name,
+            selection:s.effect.variantId,value:s.descriptor,children:[]
+        }))
+    })
     return result
+}
+function primitiveTree(primitives) {
+    return grouped(primitives, p=>p.kind, (p,group)=>
+        fieldNode(p.symbol, p, ["primitive",group,p.symbol], {selection:p.symbol}))
 }
 function anchors(circuit) {
     if (!circuit) return []
@@ -83,12 +127,6 @@ function anchors(circuit) {
             })
     return result
 }
-function effects(parameters) {
-    return Object.values(parameters?.source?.lp?.scDsp || {})
-        .filter(e => e.vst3 && e.variantId)
-        .map(e => ({label:e.name || e.label, selection:e.variantId}))
-}
-
 // Adapt only the geometry input of the already shared lane-map layout.
 // Nothing here is an editable audio graph; destinations are the API edges.
 function layoutRows(circuit) {
