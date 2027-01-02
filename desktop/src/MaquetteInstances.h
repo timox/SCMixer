@@ -314,7 +314,7 @@ public:
         work->addWidget(heading);
         parameters = new QTreeWidget;
         parameters->setObjectName("maquette-instance-parameters");
-        parameters->setHeaderLabels({tr("Paramètre"), tr("Valeur"), tr("Domaine"), tr("Widgets"), tr("Hôte VST3 (enregistré)")});
+        parameters->setHeaderLabels({tr("Paramètre"), tr("Valeur"), tr("Domaine"), tr("Widgets"), tr("Hôte VST3")});
         parameters->setColumnHidden(4, !vst3);
         parameters->header()->setSectionResizeMode(0, QHeaderView::Stretch);
         work->addWidget(parameters, 2);
