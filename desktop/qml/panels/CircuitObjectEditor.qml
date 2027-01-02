@@ -26,9 +26,18 @@ Item {
     property string selectedId: ""
     property var detail: null
     readonly property bool routingSelected: Objects.routingOwner(circuit,selectedId)
+    readonly property bool removableBus: Objects.removableBus(circuit,selectedId)
     readonly property var routeRows: Objects.routes(circuit,selectedId)
     readonly property var routeTargets: Objects.routeTargets(circuit,selectedId)
     property string publication: ""
+    property bool showModel: false
+    property bool insertionOpen: false
+    property var insertionRef: null
+    property int insertionKind: 0
+    readonly property var dryPorts: Objects.dryAnchors(circuit,insertionRef)
+    readonly property var insertionKinds: [qsTr("Effet"),qsTr("Répartiteur de fréquences"),qsTr("Wet/Dry"),qsTr("Branches parallèles")]
+    readonly property var contextPorts: insertionPorts.filter(port => port.ref.objectId === selectedId)
+    readonly property var beforePort: Objects.beforeAnchor(circuit, selectedId)
     FaustCompositionEditor {
         id: composer
         resources: editor.resources
@@ -52,7 +61,11 @@ Item {
 
     function applyDocument(data) {
         circuit = data
-        anchor.currentIndex = -1
+        insertionOpen = false
+        insertionMenu.close()
+        objectMenu.close()
+        effectLibrary.close()
+        insertionRef = null
         dry.currentIndex = -1
         routeTarget.currentIndex = -1
         detail = null
@@ -115,6 +128,117 @@ Item {
         selectedId = objectId || ""
         routeTarget.currentIndex = -1
         detail = value
+    }
+    function toggleBypass() { if (instance && !instance.sum) command("edit",{bypass:!instance.bypass}) }
+    function removeSelected() { if (instance && !instance.sum) command("remove",{}) }
+    function moveSelected() { if (instance && !instance.sum && insertionRef) command("edit",{after:insertionRef}) }
+    function removeBus() { if (removableBus) command("routing",{type:"removeBus",objectId:selectedId}) }
+    function openPortMenu(ref) {
+        const index = Objects.insertionAnchor(circuit,ref)
+        if (!ready || index < 0) return
+        insertionRef = ref
+        dry.currentIndex = -1
+        insertionOpen = false
+        insertionMenu.popup()
+    }
+    function chooseInsertion(type) {
+        if (!ready || !insertionRef) return
+        insertionKind = type
+        insertionOpen = true
+        if (type === 0) {
+            effectSelection = ""
+            effectName = ""
+            effectLibrary.open()
+        }
+    }
+    function openObjectMenu(id) {
+        if (!ready) return
+        pick(id,null)
+        objectMenu.popup()
+    }
+    LaneMapMenu {
+        id: insertionMenu
+        objectName: "circuit-context-insert"
+        LaneMapMenuTitle {
+            text: editor.insertionRef ? Objects.endpoint(editor.circuit,editor.insertionRef).label : ""
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-effect"
+            text: qsTr("Insérer un effet…")
+            onTriggered: Qt.callLater(editor.chooseInsertion,0)
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-splitter"
+            text: qsTr("Répartir les fréquences…")
+            onTriggered: editor.chooseInsertion(1)
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-wetdry"
+            text: qsTr("Ajouter un Wet/Dry…")
+            onTriggered: editor.chooseInsertion(2)
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-parallel"
+            text: qsTr("Créer des branches parallèles…")
+            onTriggered: editor.chooseInsertion(3)
+        }
+    }
+    LaneMapMenu {
+        id: objectMenu
+        objectName: "circuit-context-object"
+        LaneMapMenuTitle { text: Objects.name(editor.circuit,editor.selected) }
+        LaneMapMenuItem {
+            objectName: "circuit-context-before"
+            visible: !!editor.beforePort
+            text: qsTr("Insérer avant…")
+            onTriggered: Qt.callLater(editor.openPortMenu,editor.beforePort)
+        }
+        Instantiator {
+            model: editor.contextPorts
+            delegate: LaneMapMenuItem {
+                required property var modelData
+                text: qsTr("Insérer après · %1…").arg(modelData.label)
+                onTriggered: Qt.callLater(editor.openPortMenu,modelData.ref)
+            }
+            onObjectAdded: (index,item) => objectMenu.insertItem(index+2,item)
+            onObjectRemoved: (index,item) => objectMenu.removeItem(item)
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-bypass"
+            visible: !!editor.instance && !editor.instance.sum
+            text: editor.instance?.bypass ? qsTr("Rétablir") : qsTr("Contourner")
+            onTriggered: editor.toggleBypass()
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-move"
+            visible: !!editor.instance && !editor.instance.sum && !!editor.insertionRef &&
+                editor.insertionRef.objectId !== editor.selectedId
+            text: qsTr("Déplacer après le port sélectionné")
+            onTriggered: editor.moveSelected()
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-remove"
+            visible: !!editor.instance && !editor.instance.sum
+            text: qsTr("Retirer le composant")
+            danger: true
+            onTriggered: editor.removeSelected()
+        }
+        LaneMapMenuItem {
+            visible: !!editor.definition?.composition
+            text: qsTr("Ouvrir la composition…")
+            onTriggered: Qt.callLater(composer.begin,editor.definition.composition)
+        }
+        LaneMapMenuItem {
+            objectName: "circuit-context-remove-bus"
+            visible: editor.removableBus
+            text: qsTr("Retirer le bus vide")
+            danger: true
+            onTriggered: editor.removeBus()
+        }
+        LaneMapMenuItem {
+            text: editor.routingSelected ? qsTr("Voir le routage") : qsTr("Voir l’inspecteur")
+            onTriggered: editor.pick(editor.selectedId,null)
+        }
     }
     function editCut(remove) {
         const hz = number(cutHz.text)
@@ -249,6 +373,10 @@ Item {
             editor.eventSeen = revision
             if (data.removed) {
                 editor.stale = true
+                editor.insertionOpen = false
+                insertionMenu.close()
+                objectMenu.close()
+                effectLibrary.close()
                 editor.error = qsTr("Circuit supprimé.")
             } else if (data.circuit) {
                 editor.applyDocument(data.circuit)
@@ -266,6 +394,10 @@ Item {
                 editor.pending = false
                 editor.eventSeen = -1
                 editor.stale = true
+                editor.insertionOpen = false
+                insertionMenu.close()
+                objectMenu.close()
+                effectLibrary.close()
                 editor.error = qsTr("Connexion perdue. Relire le circuit après reconnexion.")
             }
         }
@@ -287,6 +419,11 @@ Item {
                 text: editor.pending ? qsTr("Opération en cours…") : editor.circuit?.revision.slice(0,12) || ""
                 font.family: Theme.fontMono
                 color: Theme.textSecondary
+            }
+            ActionButton {
+                objectName: "circuit-toggle-model"
+                text: editor.showModel ? qsTr("Masquer le modèle objet") : qsTr("Modèle objet")
+                onClicked: editor.showModel = !editor.showModel
             }
             ActionButton {
                 text: qsTr("Nouveau bus…")
@@ -322,6 +459,8 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Rectangle {
+                objectName: "circuit-model-panel"
+                visible: editor.showModel
                 SplitView.preferredWidth: Theme.dictionaryContextWidth
                 SplitView.minimumWidth: Theme.laneMapPortalWidth
                 color: Theme.bgPanel
@@ -352,85 +491,88 @@ Item {
                         Layout.fillHeight: true
                         circuit: editor.circuit
                         selectedId: editor.selectedId
-                        selectedAnchor: anchor.currentIndex >= 0 ? editor.insertionPorts[anchor.currentIndex]?.ref : null
+                        selectedAnchor: editor.insertionRef
                         editable: editor.ready
                         onPicked: id => editor.pick(id, null)
-                        onInsertionRequested: ref => anchor.currentIndex = Objects.insertionAnchor(editor.circuit,ref)
+                        onInsertionRequested: ref => editor.openPortMenu(ref)
+                        onContextRequested: id => editor.openObjectMenu(id)
                     }
-                    Label { text: qsTr("Insérer un composant"); color: Theme.textStrong; font.weight: Font.DemiBold }
-                    Styled.ComboBox {
-                        id: anchor
-                        objectName: "object-insertion-port"
+                    ColumnLayout {
+                        objectName: "circuit-insertion-form"
                         Layout.fillWidth: true
-                        model: editor.insertionPorts
-                        textRole: "label"
-                        currentIndex: -1
-                        displayText: currentIndex < 0 ? qsTr("Choisir un port de sortie") : currentText
-                    }
-                    Styled.ComboBox {
-                        id: kind
-                        Layout.fillWidth: true
-                        model: [qsTr("Effet"), qsTr("Répartiteur de fréquences"), qsTr("Wet/Dry"), qsTr("Branches parallèles")]
-                    }
-                    ActionButton {
-                        objectName: "object-effect-library"
-                        Layout.fillWidth: true
-                        visible: kind.currentIndex === 0
-                        text: editor.effectName || qsTr("Choisir dans la bibliothèque…")
-                        onClicked: effectLibrary.open()
-                    }
-                    Styled.TextField {
-                        id: cuts
-                        Layout.fillWidth: true
-                        visible: kind.currentIndex === 1
-                        placeholderText: qsTr("Fréquences de coupure (Hz), séparées par ;")
-                    }
-                    ValueField {
-                        id: copies
-                        Layout.fillWidth: true
-                        visible: kind.currentIndex === 3
-                        placeholderText: qsTr("Nombre de branches")
-                    }
-                    Styled.ComboBox {
-                        id: dry
-                        Layout.fillWidth: true
-                        visible: kind.currentIndex === 2
-                        model: editor.insertionPorts
-                        textRole: "label"
-                        currentIndex: -1
-                        displayText: currentIndex < 0 ? qsTr("Choisir le port Dry") : currentText
-                    }
-                    ValueField {
-                        id: wet
-                        Layout.fillWidth: true
-                        visible: kind.currentIndex === 2
-                        placeholderText: qsTr("Wet")
-                        unit: "%"
-                    }
-                    ActionButton {
-                        objectName: "object-insert"
-                        Layout.fillWidth: true
-                        text: qsTr("Insérer")
-                        variant: "primary"
-                        enabled: editor.ready && anchor.currentIndex >= 0 &&
-                            (kind.currentIndex === 0 ? !!editor.effectSelection :
-                             kind.currentIndex === 1 ? !!cuts.text.trim() : kind.currentIndex === 3 ? !!copies.text.trim() : dry.currentIndex >= 0 && !!wet.text.trim())
-                        onClicked: {
-                            const after = editor.insertionPorts[anchor.currentIndex].ref
-                            if (kind.currentIndex === 0)
-                                editor.command("insert", {type:"effect", after, selection:editor.effectSelection})
-                            else if (kind.currentIndex === 1) {
-                                const frequencies = cuts.text.split(";").map(t => editor.number(t))
-                                if (frequencies.some(x => !Number.isFinite(x))) { editor.error = qsTr("Fréquences numériques requises."); return }
-                                editor.command("insert", {type:"splitter", after, mode:"bands", bands:frequencies.length+1, cuts:frequencies})
-                            } else if (kind.currentIndex === 3) {
-                                const bands = editor.number(copies.text)
-                                if (!Number.isInteger(bands)) { editor.error = qsTr("Nombre entier de branches requis."); return }
-                                editor.command("insert", {type:"splitter",after,mode:"copy",bands})
-                            } else {
-                                const wetPct = editor.number(wet.text)
-                                if (!Number.isFinite(wetPct)) { editor.error = qsTr("Valeur numérique requise."); return }
-                                editor.command("insert", {type:"wetDry", after, dry:editor.insertionPorts[dry.currentIndex].ref, wetPct})
+                        visible: editor.insertionOpen
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("%1 · après %2").arg(editor.insertionKinds[editor.insertionKind]).arg(editor.insertionRef ? Objects.endpoint(editor.circuit,editor.insertionRef).label : "")
+                                color: Theme.textStrong
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            ActionButton { text: qsTr("Fermer"); onClicked: editor.insertionOpen = false }
+                        }
+                        ActionButton {
+                            objectName: "object-effect-library"
+                            Layout.fillWidth: true
+                            visible: editor.insertionKind === 0
+                            text: editor.effectName || qsTr("Choisir dans la bibliothèque…")
+                            onClicked: effectLibrary.open()
+                        }
+                        Styled.TextField {
+                            id: cuts
+                            objectName: "circuit-insertion-cuts"
+                            Layout.fillWidth: true
+                            visible: editor.insertionKind === 1
+                            placeholderText: qsTr("Fréquences de coupure (Hz), séparées par ;")
+                        }
+                        ValueField {
+                            id: copies
+                            Layout.fillWidth: true
+                            visible: editor.insertionKind === 3
+                            placeholderText: qsTr("Nombre de branches")
+                        }
+                        Styled.ComboBox {
+                            id: dry
+                            Layout.fillWidth: true
+                            visible: editor.insertionKind === 2
+                            model: editor.dryPorts
+                            textRole: "label"
+                            currentIndex: -1
+                            displayText: currentIndex < 0 ? qsTr("Choisir le port Dry") : currentText
+                        }
+                        ValueField {
+                            id: wet
+                            Layout.fillWidth: true
+                            visible: editor.insertionKind === 2
+                            placeholderText: qsTr("Wet")
+                            unit: "%"
+                        }
+                        ActionButton {
+                            objectName: "object-insert"
+                            Layout.fillWidth: true
+                            text: qsTr("Insérer")
+                            variant: "primary"
+                            enabled: editor.ready && !!editor.insertionRef &&
+                                (editor.insertionKind === 0 ? !!editor.effectSelection :
+                                 editor.insertionKind === 1 ? !!cuts.text.trim() : editor.insertionKind === 3 ? !!copies.text.trim() : dry.currentIndex >= 0 && !!wet.text.trim())
+                            onClicked: {
+                                const after = editor.insertionRef
+                                if (editor.insertionKind === 0)
+                                    editor.command("insert", {type:"effect", after, selection:editor.effectSelection})
+                                else if (editor.insertionKind === 1) {
+                                    const frequencies = cuts.text.split(";").map(t => editor.number(t))
+                                    if (frequencies.some(x => !Number.isFinite(x))) { editor.error = qsTr("Fréquences numériques requises."); return }
+                                    editor.command("insert", {type:"splitter", after, mode:"bands", bands:frequencies.length+1, cuts:frequencies})
+                                } else if (editor.insertionKind === 3) {
+                                    const bands = editor.number(copies.text)
+                                    if (!Number.isInteger(bands)) { editor.error = qsTr("Nombre entier de branches requis."); return }
+                                    editor.command("insert", {type:"splitter",after,mode:"copy",bands})
+                                } else {
+                                    const wetPct = editor.number(wet.text)
+                                    if (!Number.isFinite(wetPct)) { editor.error = qsTr("Valeur numérique requise."); return }
+                                    editor.command("insert", {type:"wetDry", after, dry:editor.dryPorts[dry.currentIndex].ref, wetPct})
+                                }
                             }
                         }
                     }
@@ -455,13 +597,13 @@ Item {
                         ActionButton {
                             text: editor.instance?.bypass ? qsTr("Rétablir") : qsTr("Contourner")
                             enabled: editor.ready && !!editor.instance
-                            onClicked: editor.command("edit", {bypass:!editor.instance.bypass})
+                            onClicked: editor.toggleBypass()
                         }
                         ActionButton {
                             text: qsTr("Retirer")
                             variant: "danger"
                             enabled: editor.ready && !!editor.instance
-                            onClicked: editor.command("remove", {})
+                            onClicked: editor.removeSelected()
                         }
                     }
                     ActionButton {
@@ -475,15 +617,15 @@ Item {
                         Layout.fillWidth: true
                         visible: !!editor.instance && !editor.instance?.sum
                         text: qsTr("Déplacer après le port sélectionné")
-                        enabled: editor.ready && anchor.currentIndex >= 0
-                        onClicked: editor.command("edit", {after:editor.insertionPorts[anchor.currentIndex].ref})
+                        enabled: editor.ready && !!editor.insertionRef
+                        onClicked: editor.moveSelected()
                     }
                     ActionButton {
-                        visible: editor.routingSelected && editor.selectedId !== editor.circuit?.input.id
+                        visible: editor.removableBus
                         text: qsTr("Retirer le bus vide")
                         enabled: editor.ready
                         variant: "danger"
-                        onClicked: editor.command("routing",{type:"removeBus",objectId:editor.selectedId})
+                        onClicked: editor.removeBus()
                     }
                     ScrollView {
                         Layout.fillWidth: true

@@ -20,6 +20,7 @@ Item {
     property bool autoFit: true
     signal picked(string id)
     signal insertionRequested(var endpoint)
+    signal contextRequested(string objectId)
     readonly property int margin: Theme.space6 + Theme.laneMapLinkStub
     readonly property var geometry: {
         const document = circuit
@@ -136,6 +137,7 @@ Item {
                             x: wire.modelData.mid.x - width/2
                             y: wire.modelData.mid.y - height/2
                             onClicked: graph.selectPort(wire.source)
+                            TapHandler { acceptedButtons: Qt.RightButton; onTapped: graph.selectPort(wire.source) }
                             Styled.ToolTip.visible: hovered
                             Styled.ToolTip.text: qsTr("Insérer après %1").arg(Objects.endpoint(graph.circuit,wire.source).label)
                         }
@@ -185,6 +187,12 @@ Item {
                             }
                         }
                         TapHandler { onTapped: graph.picked(card.object.id) }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            enabled: graph.editable && graph.complete
+                            onClicked: graph.contextRequested(card.object.id)
+                        }
                         DragHandler {
                             id: handle
                             target: null
@@ -253,6 +261,12 @@ Item {
                                 }
                                 HoverHandler { id: portHover }
                                 TapHandler { onTapped: graph.selectPort(port.reference) }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.RightButton
+                                    enabled: graph.editable && graph.complete && Objects.insertionAnchor(graph.circuit,port.reference) >= 0
+                                    onClicked: graph.selectPort(port.reference)
+                                }
                                 Styled.ToolTip.visible: portHover.hovered
                                 Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + (modelData.valueType || (modelData.channels + " ch"))
                             }

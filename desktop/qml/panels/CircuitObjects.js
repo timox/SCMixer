@@ -154,6 +154,32 @@ function graphPortPoint(circuit, object, frame, portId, source) {
 function insertionAnchor(circuit, ref) {
     return anchors(circuit).findIndex(a => a.ref.objectId === ref.objectId && a.ref.portId === ref.portId)
 }
+// A single serial predecessor is an unambiguous insertion point. Routing
+// edges and sums can affect other destinations; choose their precise port instead.
+function beforeAnchor(circuit, objectId) {
+    const incoming = (circuit?.processingGraph.connections || []).filter(edge =>
+        edge.destination.objectId === objectId && edge.operation === "series")
+    if (incoming.length !== 1) return null
+    const ref = incoming[0].source
+    return insertionAnchor(circuit,ref) >= 0 ? ref : null
+}
+// Follow serial predecessors within the same branch. A sum resumes the
+// splitter's parent chain; the splitter's individual output starts a new one.
+function dryAnchors(circuit, ref) {
+    const ports = anchors(circuit)
+    const result = []
+    const seen = new Set()
+    while (ref) {
+        const index = insertionAnchor(circuit,ref)
+        if (index < 0 || seen.has(index)) break
+        seen.add(index)
+        result.push(ports[index])
+        const object = endpoint(circuit,ref).object
+        if (!object || object.splitter || routingOwner(circuit,object.id)) break
+        ref = beforeAnchor(circuit,object.sum?.splitterId || object.id)
+    }
+    return result.reverse()
+}
 function graphEdges(circuit, frames) {
     return (circuit?.processingGraph.connections || []).map((connection,i) => {
         const a = frames.find(f => f.id === connection.source.objectId)
@@ -227,6 +253,13 @@ function referenceChoices(draft, exclude) {
 
 function routingOwner(circuit, id) {
     return !!circuit && (id===circuit.input.id || circuit.processingGraph.routing.some(o=>o.id===id))
+}
+// A removable bus has no series processing and receives no routed signal.
+function removableBus(circuit, id) {
+    return !!circuit?.processingGraph.routing.some(object => object.id === id) &&
+        !circuit.processingGraph.connections.some(edge =>
+            (edge.operation === "series" && edge.source.objectId === id) ||
+            (edge.operation === "route" && edge.destination.objectId === id))
 }
 function routes(circuit, owner) {
     return (circuit?.processingGraph.connections || []).filter(c=>c.operation==="route" && c.routingOwner===owner)
