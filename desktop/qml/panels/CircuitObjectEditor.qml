@@ -33,6 +33,7 @@ Item {
     property bool showModel: false
     property bool insertionOpen: false
     property var insertionRef: null
+    property point objectMenuPosition: Qt.point(0,0)
     property int insertionKind: 0
     readonly property var dryPorts: Objects.dryAnchors(circuit,insertionRef)
     readonly property var insertionKinds: [qsTr("Effet"),qsTr("Répartiteur de fréquences"),qsTr("Wet/Dry"),qsTr("Branches parallèles")]
@@ -133,13 +134,13 @@ Item {
     function removeSelected() { if (instance && !instance.sum) command("remove",{}) }
     function moveSelected() { if (instance && !instance.sum && insertionRef) command("edit",{after:insertionRef}) }
     function removeBus() { if (removableBus) command("routing",{type:"removeBus",objectId:selectedId}) }
-    function openPortMenu(ref) {
+    function openPortMenu(ref, position) {
         const index = Objects.insertionAnchor(circuit,ref)
         if (!ready || index < 0) return
         insertionRef = ref
         dry.currentIndex = -1
         insertionOpen = false
-        insertionMenu.popup()
+        insertionMenu.popup(editor,position.x,position.y)
     }
     function chooseInsertion(type) {
         if (!ready || !insertionRef) return
@@ -151,13 +152,15 @@ Item {
             effectLibrary.open()
         }
     }
-    function openObjectMenu(id) {
+    function openObjectMenu(id, position) {
         if (!ready) return
         pick(id,null)
-        objectMenu.popup()
+        objectMenuPosition = position
+        objectMenu.popup(editor,position.x,position.y)
     }
     LaneMapMenu {
         id: insertionMenu
+        popupType: Popup.Item
         objectName: "circuit-context-insert"
         LaneMapMenuTitle {
             text: editor.insertionRef ? Objects.endpoint(editor.circuit,editor.insertionRef).label : ""
@@ -185,20 +188,21 @@ Item {
     }
     LaneMapMenu {
         id: objectMenu
+        popupType: Popup.Item
         objectName: "circuit-context-object"
         LaneMapMenuTitle { text: Objects.name(editor.circuit,editor.selected) }
         LaneMapMenuItem {
             objectName: "circuit-context-before"
             visible: !!editor.beforePort
             text: qsTr("Insérer avant…")
-            onTriggered: Qt.callLater(editor.openPortMenu,editor.beforePort)
+            onTriggered: Qt.callLater(editor.openPortMenu,editor.beforePort,editor.objectMenuPosition)
         }
         Instantiator {
             model: editor.contextPorts
             delegate: LaneMapMenuItem {
                 required property var modelData
                 text: qsTr("Insérer après · %1…").arg(modelData.label)
-                onTriggered: Qt.callLater(editor.openPortMenu,modelData.ref)
+                onTriggered: Qt.callLater(editor.openPortMenu,modelData.ref,editor.objectMenuPosition)
             }
             onObjectAdded: (index,item) => objectMenu.insertItem(index+2,item)
             onObjectRemoved: (index,item) => objectMenu.removeItem(item)
@@ -487,6 +491,7 @@ Item {
                     anchors.fill: parent
                     anchors.margins: Theme.space3
                     CircuitGraph {
+                        id: circuitGraph
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         circuit: editor.circuit
@@ -494,8 +499,8 @@ Item {
                         selectedAnchor: editor.insertionRef
                         editable: editor.ready
                         onPicked: id => editor.pick(id, null)
-                        onInsertionRequested: ref => editor.openPortMenu(ref)
-                        onContextRequested: id => editor.openObjectMenu(id)
+                        onInsertionRequested: (ref, position) => editor.openPortMenu(ref,circuitGraph.mapToItem(editor,position.x,position.y))
+                        onContextRequested: (id, position) => editor.openObjectMenu(id,circuitGraph.mapToItem(editor,position.x,position.y))
                     }
                     ColumnLayout {
                         objectName: "circuit-insertion-form"
