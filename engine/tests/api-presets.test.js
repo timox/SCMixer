@@ -2164,12 +2164,7 @@ test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, p
     const url = '/api/models/' + id;
     if (template === 'vst3Circuit') {
       const current = (await h.call('GET', url + '/circuit')).body;
-      assert.equal(current.publicInterface.status, 'pending-selection');
-      const selected = await h.call('PUT', url + '/circuit/public-interface', {
-        revision: current.revision,
-        parameters: [{ instanceId: step.id, parameterId: 'mix' }],
-      });
-      assert.equal(selected.status, 200, JSON.stringify(selected.body));
+      assert.equal(current.publicInterface.exposureMode, 'automatic');
     }
     const model = (await h.call('GET', url)).body;
     assert.ok(model.bricks.find((f) => f.id === 'wetDry').params.some((p) => p.key === 'wetDry.wetPct'));
@@ -2198,6 +2193,11 @@ test('Studio des nouveaux circuits : les valeurs restent celles de la chaîne, p
     assert.equal(exported.status, 200, JSON.stringify(exported.body));
     assert.deepEqual(exported.body.graph, model.portable);
     assert.deepEqual(exported.body.layout, layout);
+    if (template === 'vst3Circuit') {
+      const flags = exported.body.hostInterface;
+      assert.equal(flags.find((p) => p.identity === JSON.stringify([step.id, 'mix'])).automatable, false);
+      assert.equal(flags.find((p) => p.identity === JSON.stringify([wet.id, 'wetPct'])).automatable, true);
+    }
     assert.deepEqual(fs.readFileSync(sourceFile), before);
   }
 });

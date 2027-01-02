@@ -12,7 +12,7 @@ import { swaggerClient } from './helpers/swagger-client.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('Swagger : l’atelier par instance produit la description compilable, indépendamment de l’exposition hôte', async (t) => {
+test('Swagger : l’atelier par instance produit la description compilable, avec exposition hôte automatique et dérogation explicite', async (t) => {
   const h = await startHarness({ running: false });
   t.after(() => h.close());
   const { definition, inserted, invoke } = await morsureSwagger(h.base);
@@ -37,20 +37,11 @@ test('Swagger : l’atelier par instance produit la description compilable, ind�
     .slice(0, 3);
   assert.ok(selected.length >= 2);
   const target = (instance, parameter = selected[0].id) => ({ instanceId: instance.id, parameterId: parameter });
-  // Only the first instance's *other* parameter is automated by the host;
-  // the two visual controls bind the same definition in separate instances.
   const exposed = target(first, selected[1].id);
-  const configured = await invoke(
-    'editCircuitPublicInterface',
-    { id },
-    {
-      revision: circuit.revision,
-      parameters: [exposed],
-    },
-  );
-  const model = await invoke('getModelsById', { id });
-  assert.deepEqual(model.portable, before.portable);
-  assert.deepEqual(model.publicInterface, configured.publicInterface);
+  const configured = circuit;
+  const model = before;
+  assert.equal(model.publicInterface.exposureMode, 'automatic');
+  assert.deepEqual(model.publicInterface.parameters, []);
   const identity = (ref) => JSON.stringify([ref.instanceId, ref.parameterId]);
   const slot = (ref) => model.parameterSlots.find((p) => p.identity === identity(ref));
   assert.ok(slot(target(first)));
@@ -148,12 +139,17 @@ test('Swagger : l’atelier par instance produit la description compilable, ind�
   assert.equal(exported.format, 'scmixer.mixer.v3');
   assert.deepEqual(exported.graph, before.portable);
   assert.deepEqual(exported.layout, applied.layout);
+  const automatic = [identity(target(first)), identity(target(second))];
   assert.deepEqual(
-    exported.hostInterface.filter((p) => p.automatable).map((p) => p.identity),
-    [identity(exposed)],
+    new Set(exported.hostInterface.filter((p) => p.automatable).map((p) => p.identity)),
+    new Set(automatic),
   );
-  assert.ok(exported.hostInterface.some((p) => p.identity === identity(target(first)) && !p.automatable));
-  assert.ok(exported.hostInterface.some((p) => p.identity === identity(target(second)) && !p.automatable));
+  assert.equal(exported.hostInterface.filter((p) => p.automatable).length, 2);
+  assert.ok(exported.hostInterface.some((p) => p.identity === identity(exposed) && !p.automatable));
+  const read = await invoke('readCircuit', { id });
+  assert.equal(read.revision, configured.revision);
+  assert.deepEqual(new Set(read.publicInterface.parameters.map((p) => identity(p.targets[0]))), new Set(automatic));
+  assert.deepEqual((await invoke('getModelsById', { id })).publicInterface, read.publicInterface);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'atelier-vst3-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const description = path.join(directory, 'export.json');
@@ -175,6 +171,29 @@ test('Swagger : l’atelier par instance produit la description compilable, ind�
   } finally {
     globalThis.fetch = realFetch;
   }
+  // Remove all widgets and save: there is no separate public selection to update.
+  const empty = { interface: { presentationMode: 'explicit', pages: { 0: { columns: 4 } } } };
+  const blank = await invoke('putModelsByIdLayout', { id }, { ...applied, layout: empty });
+  const blankExport = await invoke(
+    'postModelsByIdExport',
+    { id },
+    { ...request, layoutRevision: blank.layoutRevision },
+  );
+  assert.ok(blankExport.hostInterface.every((p) => !p.automatable));
+  // An intentional override still works, even for an absent widget.
+  const custom = await invoke(
+    'editCircuitPublicInterface',
+    { id },
+    { revision: configured.revision, parameters: [exposed] },
+  );
+  assert.equal(custom.publicInterface.exposureMode, 'explicit');
+  assert.deepEqual(
+    custom.publicInterface.parameters.map((p) => p.targets[0]),
+    [exposed],
+  );
+  const reset = await invoke('editCircuitPublicInterface', { id }, { revision: custom.revision, parameters: null });
+  assert.equal(reset.publicInterface.exposureMode, 'automatic');
+  assert.deepEqual(reset.publicInterface.parameters, []);
   t.diagnostic(
     'Circuit, maquette, révisions et slots exacts remis au workflow VST3 : ' + JSON.stringify(exported.model),
   );

@@ -3,7 +3,7 @@ import { ApiError } from '../contract/errors.js';
 import { circuitParameters, wetDryControls } from './portable-graph.js';
 import { controlKey } from '../contract/variant-controls.js';
 
-// The selected references belong to CircuitContent, not to the maquette.
+// null derives the host exposure from the saved presentation; arrays are explicit overrides.
 export const ParameterReference = z.strictObject({
   instanceId: z.string().min(1),
   parameterId: z.string().min(1),
@@ -84,17 +84,55 @@ export function parameterSlotManifest(content, graph) {
   return parameters;
 }
 
+// A page and a group contain the same table. Traverse the actual presentation tree.
+export function* presentationElements(table) {
+  for (const [id, element] of Object.entries(table?.elements ?? {})) {
+    yield [id, element];
+    if (element.kind === 'group') yield* presentationElements(element.table);
+  }
+}
+
+// Derive from the existing graphical bindings, never persist a second selection.
+export function publicReferences(content, layout, resolved) {
+  if (content.publicParameters !== null) return content.publicParameters;
+  const ui = layout?.interface;
+  if (!layout || !Object.keys(layout).length) return [];
+  const references = new Map();
+  const add = (ref) => references.set(referenceKey(ref), ref);
+  if (ui?.presentationMode === 'explicit') {
+    for (const page of Object.values(ui.pages ?? {}))
+      for (const [, element] of presentationElements(page)) {
+        if (element.kind === 'control') add(element.target);
+        if (element.kind === 'pad') {
+          add(element.xTarget);
+          add(element.yTarget);
+        }
+      }
+  } else {
+    // Existing family-based maquettes display their controls unless marked
+    // constant. Use the same family/control keys, including Active/Bypass.
+    const constants = new Set(ui?.constants ?? []);
+    for (const lane of content.lanes) {
+      const fields = resolved?.get(lane.id) ?? circuitParameters(content, lane, true);
+      for (const step of lane.steps) {
+        const field = fields.get(step.id);
+        const wet = step.type === 'selector' && step.wetPct !== undefined;
+        if (!field && !wet) continue;
+        const family = wet ? 'wetDry' : field.family;
+        for (const { control } of [...(wet ? wetDryControls(step.wetPct) : field.controls), { control: '@bypass' }])
+          if (!constants.has(family + '.' + (control === '@bypass' ? 'active' : control)))
+            add({ instanceId: step.id, parameterId: publicParameterId(step, control) });
+      }
+    }
+  }
+  return [...references.values()];
+}
+
 // The selection is only a projection of the common slot manifest. Hidden
 // graphical controls do not remove executor values or host parameters.
-export function hostParameterManifest(content, graph, slots) {
+export function hostParameterManifest(content, graph, slots, layout) {
   if (content.publicParameters === undefined) return undefined;
-  if (content.publicParameters === null)
-    throw new ApiError(
-      'VALIDATION',
-      400,
-      'Définissez l’interface publique avant de fabriquer le VST3 (une liste vide est possible).',
-    );
-  const pending = new Set(content.publicParameters.map(referenceKey));
+  const pending = new Set(publicReferences(content, layout).map(referenceKey));
   const parameters = (slots ?? parameterSlotManifest(content, graph)).map((slot) => ({
     ...slot,
     automatable: pending.delete(slot.identity),

@@ -1,7 +1,7 @@
 import { routedWidth, HOST_SIDECHAIN } from '../contract/lanes.js';
 import { nativeFaustEffect, nativeFaustFields } from '../contract/faust-dsp.js';
 import { variantArgs } from '../contract/variant-controls.js';
-import { circuitPublicCandidates, publicParameterId, referenceKey } from './circuit-interface.js';
+import { circuitPublicCandidates, publicParameterId, publicReferences } from './circuit-interface.js';
 import { presentationsFor } from './component-presentations.js';
 import { circuitParameters, wetDryControls } from './portable-graph.js';
 
@@ -270,34 +270,25 @@ export function circuitObject(content, presentations = [], layout = {}) {
           }));
       })
     : null;
-  const explicit = Array.isArray(content.publicParameters);
+  const references = publicReferences(content, layout.layout, resolved);
   const availableParameters = circuitPublicCandidates(content, resolved);
-  const selected = explicit ? new Set(content.publicParameters.map(referenceKey)) : null;
-  const publicParameters = explicit
-    ? availableParameters
-        .filter((reference) => selected.has(referenceKey(reference)))
-        .map(({ instanceId, parameterId }) => ({
+  const publicParameters =
+    references === undefined
+      ? published
+      : references.map(({ instanceId, parameterId }) => ({
           id: instanceId + ':' + parameterId,
           targets: [{ instanceId, parameterId }],
           access: 'read-write',
           automatable: true,
-        }))
-    : content.publicParameters === null
-      ? null
-      : published;
+        }));
   return {
     input,
     processingGraph: { components, connections, routing, parameterBindings },
     output,
     componentDefinitions: [...definitions.values()],
     publicInterface: {
-      status: explicit
-        ? 'defined'
-        : content.publicParameters === null
-          ? 'pending-selection'
-          : published
-            ? 'partial'
-            : 'not-modeled',
+      status: references !== undefined ? 'defined' : published ? 'partial' : 'not-modeled',
+      ...(references !== undefined && { exposureMode: content.publicParameters === null ? 'automatic' : 'explicit' }),
       parameters: publicParameters,
       availableParameters,
     },

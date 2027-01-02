@@ -67,21 +67,12 @@ try {
   });
   const path = '/api/models/' + id;
   const current = await request('GET', path + '/circuit');
-  assert.equal(current.publicInterface.status, 'pending-selection');
-  await request('PUT', path + '/circuit/public-interface', {
-    revision: current.revision,
-    parameters: [{ instanceId: low.steps[0].id, parameterId: 'mix' },
-                 { instanceId: wet.id, parameterId: 'wetPct' }],
-  });
+  assert.equal(current.publicInterface.exposureMode, 'automatic');
   const model = await request('GET', path);
   assert.equal(model.circuit, true);
-  // Qualify the actual explicit Studio in the native generator, not only
-  // the JSON schema. The same API-selected two parameters remain automatable;
-  // the editor presents mix and another non-host parameter, not Wet/Dry.
+  // Qualify the automatic host exposure from the actual explicit Studio in
+  // the native generator. No public-interface command is needed.
   const instanceId = low.steps[0].id;
-  const nonHost = model.publicInterface.availableParameters.find(
-    p => p.instanceId === instanceId && p.type === 'number' && p.parameterId !== 'mix');
-  assert.ok(nonHost);
   const layout = { interface: {
     presentationMode: 'explicit',
     pages: { 0: {
@@ -91,7 +82,7 @@ try {
           columns: 2, cells: { '#2': 0, '#3': 1 },
           elements: {
             '#2': { kind: 'control', target: { instanceId, parameterId: 'mix' }, render: 'knob' },
-            '#3': { kind: 'control', target: { instanceId, parameterId: nonHost.parameterId }, render: 'fader' },
+            '#3': { kind: 'control', target: { instanceId: wet.id, parameterId: 'wetPct' }, render: 'fader' },
           },
         } },
         '#4': { kind: 'meter', laneId: exit.id, at: 'end', shape: 'peak' },

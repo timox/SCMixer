@@ -2628,8 +2628,9 @@ private slots:
             value = model;
             value["circuit"] = true;
             value["parameterSlots"] = QJsonArray{QJsonObject{{"key", key}, {"identity", identity}}};
-            value["publicInterface"] = QJsonObject{{"status", "pending-selection"},
-                                                   {"parameters", QJsonValue::Null},
+            value["publicInterface"] = QJsonObject{{"status", "defined"},
+                                                   {"exposureMode", "automatic"},
+                                                   {"parameters", QJsonArray{}},
                                                    {"availableParameters", QJsonArray{candidate}}};
             auto saved = value["maquette"].toObject();
             saved["layout"] = QJsonObject{{"interface",
