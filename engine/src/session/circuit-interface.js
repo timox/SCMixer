@@ -96,7 +96,7 @@ export function* presentationElements(table) {
 export function publicReferences(content, layout, resolved) {
   if (content.publicParameters !== null) return content.publicParameters;
   const ui = layout?.interface;
-  if (!layout || !Object.keys(layout).length) return [];
+  if (!layout) return [];
   const references = new Map();
   const add = (ref) => references.set(referenceKey(ref), ref);
   if (ui?.presentationMode === 'explicit') {
