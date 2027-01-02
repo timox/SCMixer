@@ -69,9 +69,37 @@ Item {
         client: apiClient
         parameters: ({source:{lp:{scDsp:{test:{id:"faust.test",variantId:"faust.test",name:"Test",vst3:true,engine:"faust",category:"Dynamics"}}}}})
     }
+    SignalSpy {
+        id: menuTrigger
+        signalName: "triggered"
+    }
     TestCase {
         name: "CircuitObjectEditor"
         when: windowShown
+
+        // Le Menu Basic dispose ses entrées dans un ListView. Attendre la mise
+        // en page puis passer par sa surface réelle, sans appeler le handler.
+        function clickMenuEntry(menu, name) {
+            tryVerify(()=>menu.opened)
+            waitForPolish(menu.contentItem)
+            const item = findChild(menu,name)
+            verify(item !== null && item.visible && item.enabled)
+            verify(waitForRendering(item))
+            const point = item.mapToItem(menu.contentItem,item.width/2,item.height/2)
+            verify(item.width > 0 && item.height > 0 &&
+                point.x >= 0 && point.x < menu.contentItem.width &&
+                point.y >= 0 && point.y < menu.contentItem.height,
+                name + ": portage du point dans le menu " + point +
+                ", entrée " + item.width + "×" + item.height +
+                ", menu " + menu.contentItem.width + "×" + menu.contentItem.height)
+            menuTrigger.target = item
+            menuTrigger.clear()
+            mouseMove(menu.contentItem,point.x,point.y)
+            mouseClick(menu.contentItem,point.x,point.y)
+            tryCompare(menuTrigger,"count",1)
+            tryVerify(()=>editor.insertionOpen)
+            menuTrigger.target = null
+        }
         function test_compositionPublishedAsContract() {
             const composer=findChild(editor,"faust-composition-editor")
             verify(composer !== null)
@@ -89,6 +117,14 @@ Item {
             verify(editor.publication.includes("composition-id"))
         }
         function test_hierarchyAndLibrary() {
+            const panel=findChild(editor,"circuit-model-panel")
+            const toggle=findChild(editor,"circuit-toggle-model")
+            const canvas=findChild(editor,"object-graph")
+            verify(panel !== null && toggle !== null && canvas !== null)
+            verify(!panel.visible)
+            const fullWidth=canvas.width
+            mouseClick(toggle,toggle.width/2,toggle.height/2)
+            tryVerify(()=>panel.visible && canvas.width<fullWidth)
             const tree=findChild(editor,"circuit-object-tree")
             verify(tree !== null)
             tree.collapse(0)
@@ -106,9 +142,13 @@ Item {
             const definition=children.find(n=>n.label==="ComponentDefinitions (1)").children[0]
             compare(definition.objectId,"")
             verify(definition.children.some(n=>n.label==="parameters (1)"))
-            const open=findChild(editor,"object-effect-library")
-            verify(open !== null)
-            mouseClick(open,open.width/2,open.height/2)
+            mouseClick(toggle,toggle.width/2,toggle.height/2)
+            tryVerify(()=>!panel.visible && canvas.width>=fullWidth)
+            const add=findChild(editor,"object-graph-insert-0")
+            verify(add !== null)
+            mouseClick(add,add.width/2,add.height/2)
+            const menu=findChild(editor,"circuit-context-insert")
+            clickMenuEntry(menu,"circuit-context-effect")
             const library=findChild(editor,"component-library-tree")
             verify(library !== null)
             tryCompare(library,"rows",1)
@@ -121,6 +161,8 @@ Item {
             verify(choose.enabled)
             mouseClick(choose,choose.width/2,choose.height/2)
             compare(editor.effectSelection,"faust.test")
+            compare(editor.insertionRef,{objectId:"transit",portId:"out"})
+            editor.insertionOpen=false
         }
         function test_commandsUseRevisionAndNoReadback() {
             compare(apiResources.reads,1)
@@ -131,10 +173,22 @@ Item {
             verify(card !== null)
             mouseClick(card,card.width/2,card.height/2)
             compare(editor.selectedId,"step")
+            mouseClick(card,card.width/2,card.height/2,Qt.RightButton)
+            const objectMenu=findChild(editor,"circuit-context-object")
+            tryVerify(()=>objectMenu.opened)
+            verify(findChild(objectMenu,"circuit-context-before").visible)
+            verify(findChild(objectMenu,"circuit-context-bypass").visible)
+            verify(!findChild(objectMenu,"circuit-context-remove-bus").visible)
+            objectMenu.close()
+            tryVerify(()=>!objectMenu.visible)
             const add = findChild(editor,"object-graph-insert-0")
             verify(add !== null)
             mouseClick(add,add.width/2,add.height/2)
-            compare(findChild(editor,"object-insertion-port").currentIndex,0)
+            compare(editor.insertionRef,{objectId:"transit",portId:"out"})
+            const insertMenu=findChild(editor,"circuit-context-insert")
+            tryVerify(()=>insertMenu.opened)
+            insertMenu.close()
+            tryVerify(()=>!insertMenu.visible)
             compare(apiResources.request,null)
             editor.editValue("drive","9")
             compare(apiResources.request,{id:"model",component:"step",body:{revision:"revision-a",values:{drive:9}}})
@@ -146,8 +200,15 @@ Item {
             apiResources.reply(updated,"")
             compare(apiResources.reads,1)
             compare(editor.instance.parameterValues.drive,9)
-            editor.command("insert",{type:"effect",selection:"faust.test",after:editor.insertionPorts[0].ref})
-            compare(apiResources.request.body.revision,"revision-b")
+            const link=findChild(editor,"object-graph-insert-0")
+            mouseClick(link,link.width/2,link.height/2)
+            clickMenuEntry(insertMenu,"circuit-context-splitter")
+            findChild(editor,"circuit-insertion-cuts").text="200;2000"
+            const insert=findChild(editor,"object-insert")
+            verify(insert.enabled)
+            mouseClick(insert,insert.width/2,insert.height/2)
+            compare(apiResources.request.body,{revision:"revision-b",type:"splitter",after:{objectId:"transit",portId:"out"},
+                mode:"bands",bands:3,cuts:[200,2000]})
             apiResources.reply(testRoot.document("revision-c",3),"")
             verify(editor.pending)
             apiClient.eventReceived("models.changed",{id:"model",revision:3,circuit:testRoot.document("revision-c",3)})

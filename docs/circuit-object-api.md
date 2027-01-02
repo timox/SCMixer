@@ -303,6 +303,17 @@ explicitement la commande `editCircuitComponent` avec `after`. Les bandes,
 les sommes et le chemin Dry utilisent les connexions réelles. Un port
 incohérent est signalé, sans reconstruire le graphe côté Qt.
 
+La carte est l'espace de conception principal : le panneau Modèle objet est
+entièrement masqué par défaut et peut être réaffiché à la demande. Le clic
+droit sur un objet distingue les opérations de traitement et de routage ;
+le port de sortie ou le bouton « + » d'une liaison ouvre le menu d'insertion
+sur cette référence exacte. Le formulaire n'occupe de place qu'après le
+choix d'une opération. Un prédécesseur série unique permet « Insérer avant » ;
+le choix Dry suit les ports du même couloir, en respectant les répartiteurs
+et leur somme. Les commandes et la bibliothèque existantes sont réutilisées :
+la validation métier, les contraintes d'admissibilité et les écritures restent
+du ressort de l'API.
+
 Contrats PATCH ajoutés, exclusifs et révisionnés :
 - `after` : déplacement du traitement dans son couloir, via le même
   validateur et la même opération que la carte existante ;

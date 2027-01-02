@@ -19,7 +19,8 @@ Item {
     property real zoom: 1
     property bool autoFit: true
     signal picked(string id)
-    signal insertionRequested(var endpoint)
+    signal insertionRequested(var endpoint, point position)
+    signal contextRequested(string objectId, point position)
     readonly property int margin: Theme.space6 + Theme.laneMapLinkStub
     readonly property var geometry: {
         const document = circuit
@@ -50,8 +51,9 @@ Item {
     readonly property real worldHeight: Math.max(0,...frames.map(f=>f.y+f.h))+margin
     readonly property real fit: LaneMap.fitZoom(worldWidth,worldHeight,pan.width,pan.height,Theme.laneMapZoomMin,1)
     readonly property real effectiveZoom: autoFit ? fit : zoom
-    function selectPort(ref) {
-        if (editable && complete && Objects.insertionAnchor(circuit,ref) >= 0) insertionRequested(ref)
+    function selectPort(ref, item, position) {
+        if (editable && complete && Objects.insertionAnchor(circuit,ref) >= 0)
+            insertionRequested(ref,item.mapToItem(graph,position.x,position.y))
     }
     function selectedPort(ref) {
         return selectedAnchor?.objectId === ref.objectId && selectedAnchor?.portId === ref.portId
@@ -126,6 +128,7 @@ Item {
                             }
                         }
                         ActionButton {
+                            id: insertButton
                             visible: wire.canInsert
                             objectName: "object-graph-insert-" + wire.modelData.id
                             text: "+"
@@ -135,7 +138,8 @@ Item {
                             height: width
                             x: wire.modelData.mid.x - width/2
                             y: wire.modelData.mid.y - height/2
-                            onClicked: graph.selectPort(wire.source)
+                            onClicked: graph.selectPort(wire.source,insertButton,Qt.point(insertButton.width/2,insertButton.height/2))
+                            TapHandler { acceptedButtons: Qt.RightButton; onTapped: eventPoint => graph.selectPort(wire.source,insertButton,eventPoint.position) }
                             Styled.ToolTip.visible: hovered
                             Styled.ToolTip.text: qsTr("Insérer après %1").arg(Objects.endpoint(graph.circuit,wire.source).label)
                         }
@@ -185,6 +189,12 @@ Item {
                             }
                         }
                         TapHandler { onTapped: graph.picked(card.object.id) }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            enabled: graph.editable && graph.complete
+                            onClicked: mouse => graph.contextRequested(card.object.id,card.mapToItem(graph,mouse.x,mouse.y))
+                        }
                         DragHandler {
                             id: handle
                             target: null
@@ -252,7 +262,13 @@ Item {
                                     color: Theme.textSecondary
                                 }
                                 HoverHandler { id: portHover }
-                                TapHandler { onTapped: graph.selectPort(port.reference) }
+                                TapHandler { onTapped: eventPoint => graph.selectPort(port.reference,port,eventPoint.position) }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.RightButton
+                                    enabled: graph.editable && graph.complete && Objects.insertionAnchor(graph.circuit,port.reference) >= 0
+                                    onClicked: mouse => graph.selectPort(port.reference,port,Qt.point(mouse.x,mouse.y))
+                                }
                                 Styled.ToolTip.visible: portHover.hovered
                                 Styled.ToolTip.text: Objects.portLabel(graph.circuit,card.object,modelData.id) + " · " + (modelData.valueType || (modelData.channels + " ch"))
                             }
