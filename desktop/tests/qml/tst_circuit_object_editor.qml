@@ -69,9 +69,37 @@ Item {
         client: apiClient
         parameters: ({source:{lp:{scDsp:{test:{id:"faust.test",variantId:"faust.test",name:"Test",vst3:true,engine:"faust",category:"Dynamics"}}}}})
     }
+    SignalSpy {
+        id: menuTrigger
+        signalName: "triggered"
+    }
     TestCase {
         name: "CircuitObjectEditor"
         when: windowShown
+
+        // Le Menu Basic dispose ses entrées dans un ListView. Attendre la mise
+        // en page puis passer par sa surface réelle, sans appeler le handler.
+        function clickMenuEntry(menu, name) {
+            tryVerify(()=>menu.opened)
+            waitForPolish(menu.contentItem)
+            const item = findChild(menu,name)
+            verify(item !== null && item.visible && item.enabled)
+            verify(waitForRendering(item))
+            const point = item.mapToItem(menu.contentItem,item.width/2,item.height/2)
+            verify(item.width > 0 && item.height > 0 &&
+                point.x >= 0 && point.x < menu.contentItem.width &&
+                point.y >= 0 && point.y < menu.contentItem.height,
+                name + ": portage du point dans le menu " + point +
+                ", entrée " + item.width + "×" + item.height +
+                ", menu " + menu.contentItem.width + "×" + menu.contentItem.height)
+            menuTrigger.target = item
+            menuTrigger.clear()
+            mouseMove(menu.contentItem,point.x,point.y)
+            mouseClick(menu.contentItem,point.x,point.y)
+            tryCompare(menuTrigger,"count",1)
+            tryVerify(()=>editor.insertionOpen)
+            menuTrigger.target = null
+        }
         function test_compositionPublishedAsContract() {
             const composer=findChild(editor,"faust-composition-editor")
             verify(composer !== null)
@@ -120,11 +148,7 @@ Item {
             verify(add !== null)
             mouseClick(add,add.width/2,add.height/2)
             const menu=findChild(editor,"circuit-context-insert")
-            tryVerify(()=>menu.opened)
-            const effect=findChild(menu,"circuit-context-effect")
-            verify(effect !== null && effect.visible)
-            mouseClick(effect,effect.width/2,effect.height/2)
-            tryVerify(()=>editor.insertionOpen)
+            clickMenuEntry(menu,"circuit-context-effect")
             const library=findChild(editor,"component-library-tree")
             verify(library !== null)
             tryCompare(library,"rows",1)
@@ -178,10 +202,7 @@ Item {
             compare(editor.instance.parameterValues.drive,9)
             const link=findChild(editor,"object-graph-insert-0")
             mouseClick(link,link.width/2,link.height/2)
-            tryVerify(()=>insertMenu.opened)
-            const splitter=findChild(insertMenu,"circuit-context-splitter")
-            mouseClick(splitter,splitter.width/2,splitter.height/2)
-            tryVerify(()=>editor.insertionOpen)
+            clickMenuEntry(insertMenu,"circuit-context-splitter")
             findChild(editor,"circuit-insertion-cuts").text="200;2000"
             const insert=findChild(editor,"object-insert")
             verify(insert.enabled)
