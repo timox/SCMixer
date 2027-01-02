@@ -51,10 +51,14 @@ class MaquetteInstances : public QWidget
     }
     QString instanceName(const QString &id) const
     {
-        for (const QJsonValue lane : graph["lanes"].toArray())
+        for (const QJsonValue lane : graph["lanes"].toArray()) {
+            for (const QJsonValue band : lane["bands"].toArray())
+                if (band["id"].toString() == id)
+                    return band["name"].toString(id);
             for (const QJsonValue op : lane["ops"].toArray())
                 if (op["id"].toString() == id)
                     return op["familyName"].toString(id) + " · " + lane["name"].toString() + " (" + id + ")";
+        }
         return id;
     }
     static QJsonArray refs(const QJsonObject &publicInterface)
@@ -362,7 +366,7 @@ public:
             if (item->checkState(4) == Qt::Checked)
                 next.append(target);
             hostDraft = next;
-            applyHost->setEnabled(hostDraft != selectedHost);
+            applyHost->setEnabled(hostAutomatic || hostDraft != selectedHost);
         });
         auto *row = new QHBoxLayout;
         render = new QComboBox;
@@ -786,12 +790,15 @@ public:
     {
         hostPending = pending;
         parameters->setEnabled(!pending);
-        applyHost->setEnabled(!pending && hostDraft != selectedHost);
+        applyHost->setEnabled(!pending && (hostAutomatic || hostDraft != selectedHost));
         automaticHost->setEnabled(!pending && !hostAutomatic);
     }
-    void setHostInterface(const QJsonObject &publicInterface)
+    void setHostInterface(const QJsonObject &publicInterface, bool committed = false)
     {
-        selectedHost = hostDraft = refs(publicInterface);
+        const bool dirty = hostDraft != selectedHost;
+        selectedHost = refs(publicInterface);
+        if (committed || !dirty)
+            hostDraft = selectedHost;
         hostAutomatic = publicInterface["exposureMode"] == "automatic";
         refresh();
     }
@@ -891,7 +898,7 @@ public:
         parameters->expandAll();
         if (selectedItem)
             parameters->setCurrentItem(selectedItem);
-        applyHost->setEnabled(!hostPending && hostDraft != selectedHost);
+        applyHost->setEnabled(!hostPending && (hostAutomatic || hostDraft != selectedHost));
         automaticHost->setEnabled(!hostPending && !hostAutomatic);
         elements->clear();
         const auto entries = current["elements"].toObject();

@@ -252,6 +252,50 @@ test('Swagger : exercice quatre bandes par les opérations OpenAPI, moteur arrê
     },
   );
 
+  // The legacy family renderer shows branch faders as well as processing
+  // controls. Their canonical slot IDs must be exposed, unless constant.
+  const automaticModel = await invoke('getModelsById', { id });
+  const branchIds = ports.map((port) => JSON.stringify([port.portId, '@level']));
+  assert.ok(branchIds.every((identity) => automaticModel.parameterSlots.some((slot) => slot.identity === identity)));
+  const branchDraft = await invoke(
+    'putModelsByIdLayout',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: '',
+      layout: automaticModel.proposal,
+      icon: '',
+    },
+  );
+  const branchExport = await invoke(
+    'postModelsByIdExport',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: branchDraft.layoutRevision,
+      vst3Name: 'CI Four Bands',
+    },
+  );
+  assert.ok(
+    branchIds.every((identity) => branchExport.hostInterface.find((slot) => slot.identity === identity).automatable),
+  );
+  const hidden = structuredClone(branchDraft.layout);
+  hidden.interface ??= {};
+  hidden.interface.constants = [...(hidden.interface.constants ?? []), 'band.level'];
+  const hiddenDraft = await invoke('putModelsByIdLayout', { id }, { ...branchDraft, layout: hidden });
+  const hiddenExport = await invoke(
+    'postModelsByIdExport',
+    { id },
+    {
+      revision: restored.revision,
+      layoutRevision: hiddenDraft.layoutRevision,
+      vst3Name: 'CI Four Bands',
+    },
+  );
+  assert.ok(
+    branchIds.every((identity) => !hiddenExport.hostInterface.find((slot) => slot.identity === identity).automatable),
+  );
+
   // Expose one of four identical instances, a different field of the
   // second, and Wet/Dry. Neither a shared family nor a layout is involved.
   const parameters = [

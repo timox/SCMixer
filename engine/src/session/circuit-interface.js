@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiError } from '../contract/errors.js';
-import { circuitParameters, wetDryControls } from './portable-graph.js';
+import { circuitParameters, circuitBandParameters, wetDryControls } from './portable-graph.js';
 import { controlKey } from '../contract/variant-controls.js';
 
 // null derives the host exposure from the saved presentation; arrays are explicit overrides.
@@ -45,7 +45,7 @@ export function circuitPublicCandidates(content, resolved) {
       }
     }
   }
-  return result;
+  return [...result, ...circuitBandParameters(content)];
 }
 
 export function checkPublicParameters(content, issue) {
@@ -93,7 +93,7 @@ export function* presentationElements(table) {
 }
 
 // Derive from the existing graphical bindings, never persist a second selection.
-export function publicReferences(content, layout, resolved) {
+export function publicReferences(content, layout, resolved, bandReferences) {
   if (content.publicParameters !== null) return content.publicParameters;
   const ui = layout?.interface;
   if (!layout) return [];
@@ -112,7 +112,12 @@ export function publicReferences(content, layout, resolved) {
     // Existing family-based maquettes display their controls unless marked
     // constant. Use the same family/control keys, including Active/Bypass.
     const constants = new Set(ui?.constants ?? []);
+    if (!constants.has('band.level'))
+      for (const { instanceId, parameterId } of bandReferences) add({ instanceId, parameterId });
+
+    const activeBands = new Set(bandReferences.map(({ instanceId }) => instanceId));
     for (const lane of content.lanes) {
+      if (lane.kind === 'band' && !activeBands.has(lane.id)) continue;
       const fields = resolved?.get(lane.id) ?? circuitParameters(content, lane, true);
       for (const step of lane.steps) {
         const field = fields.get(step.id);
@@ -132,8 +137,12 @@ export function publicReferences(content, layout, resolved) {
 // graphical controls do not remove executor values or host parameters.
 export function hostParameterManifest(content, graph, slots, layout) {
   if (content.publicParameters === undefined) return undefined;
-  const pending = new Set(publicReferences(content, layout).map(referenceKey));
-  const parameters = (slots ?? parameterSlotManifest(content, graph)).map((slot) => ({
+  const compiledSlots = slots ?? parameterSlotManifest(content, graph);
+  const bands = graph.lanes.flatMap((lane) =>
+    (lane.bands ?? []).map((band) => ({ instanceId: band.id, parameterId: '@level' })),
+  );
+  const pending = new Set(publicReferences(content, layout, undefined, bands).map(referenceKey));
+  const parameters = compiledSlots.map((slot) => ({
     ...slot,
     automatable: pending.delete(slot.identity),
   }));

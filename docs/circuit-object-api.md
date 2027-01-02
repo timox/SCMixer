@@ -199,7 +199,8 @@ les deux axes des pads et les groupes imbriqués, déterminent les références
 automatisables. Plusieurs widgets liés au même paramètre ne créent qu'une
 entrée ; les textes et mesures n'en créent aucune. Le canevas explicite vide
 est valide et ne publie aucun réglage de composant. Les maquettes historiques
-par famille utilisent les contrôles existants, hors constantes déclarées.
+par famille utilisent les contrôles existants, y compris les niveaux des branches
+actives (identité `@level`), hors constantes déclarées.
 Avant le premier enregistrement de maquette, la projection est vide.
 
 `availableParameters` demeure la projection des contrôles du programme pour les

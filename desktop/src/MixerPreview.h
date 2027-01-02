@@ -741,7 +741,7 @@ public:
                     modelRevision = revision;
                     layoutRevision.clear();
                     editor->document.saved({}, {});
-                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject());
+                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject(), true);
                     applyModelChange(*event);
                 }
                 modelDisplayed();

@@ -270,8 +270,13 @@ export function circuitObject(content, presentations = [], layout = {}) {
           }));
       })
     : null;
-  const references = publicReferences(content, layout.layoutRevision ? layout.layout : undefined, resolved);
   const availableParameters = circuitPublicCandidates(content, resolved);
+  const references = publicReferences(
+    content,
+    layout.layoutRevision ? layout.layout : undefined,
+    resolved,
+    availableParameters.filter((parameter) => parameter.parameterId === '@level'),
+  );
   const publicParameters =
     references === undefined
       ? published
