@@ -330,6 +330,44 @@ export function circuitParameters(session, lane, all = false) {
   );
 }
 
+// Shared branch identity and gain slot projection of the existing lane program.
+export function portableBands(ops, session) {
+  // Bandes et paires d'un répartiteur : bus de la branche et gain de sommation qui porte son niveau.
+  const bands = [];
+  ops.forEach((op, i) => {
+    if (op.kind !== 'laneSum' || !op.bands) return;
+    const prefix = op.id.replace(/#sum\d+$/, '');
+    op.bands.forEach(([bandId, bus], k) => {
+      const sum = k === 0 ? i : ops.findIndex((o) => o.id === `${prefix}#sum${k}`);
+      const band = session.lanes.find((l) => l.id === bandId);
+      bands.push({
+        id: bandId,
+        name: band?.name || bandId,
+        bus,
+        gain: { op: sum, control: k === 0 ? 'leftGain' : 'rightGain' },
+      });
+    });
+  });
+  return bands;
+}
+
+export const BAND_LEVEL_DOMAIN = { min: 0, max: 4 };
+export function circuitBandParameters(content) {
+  return content.lanes
+    .filter((lane) => lane.kind !== 'band' && lane.steps.some((step) => step.type === 'splitter'))
+    .flatMap((lane) => {
+      const { ops } = portableLaneProgram(lane, content);
+      return portableBands(ops, content).map((band) => ({
+        instanceId: band.id,
+        parameterId: '@level',
+        label: 'Niveau de la branche',
+        type: 'number',
+        ...BAND_LEVEL_DOMAIN,
+        value: ops[band.gain.op].args[band.gain.control],
+      }));
+    });
+}
+
 /** Graphe portable d'un modèle enregistré. `problems` liste chaque étape refusée avec son couloir. */
 export function portableGraph(session) {
   const problems = [];
@@ -441,22 +479,7 @@ export function portableGraph(session) {
         }),
       };
     });
-    // Bandes et paires d'un répartiteur : bus de la branche et gain de sommation qui porte son niveau.
-    const bands = [];
-    ops.forEach((op, i) => {
-      if (op.kind !== 'laneSum' || !op.bands) return;
-      const prefix = op.id.replace(/#sum\d+$/, '');
-      op.bands.forEach(([bandId, bus], k) => {
-        const sum = k === 0 ? i : ops.findIndex((o) => o.id === `${prefix}#sum${k}`);
-        const band = session.lanes.find((l) => l.id === bandId);
-        bands.push({
-          id: bandId,
-          name: band?.name || bandId,
-          bus,
-          gain: { op: sum, control: k === 0 ? 'leftGain' : 'rightGain' },
-        });
-      });
-    });
+    const bands = portableBands(ops, session);
     const entry = {
       id: lane.id,
       name: label,

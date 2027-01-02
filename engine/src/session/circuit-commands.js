@@ -17,7 +17,10 @@ export const CircuitEndpoint = z.strictObject({
   objectId: z.string().min(1),
   portId: z.string().min(1),
 });
-export const PublicInterfaceEdit = z.strictObject({ revision: CircuitRevision, parameters: PublicParameters });
+export const PublicInterfaceEdit = z.strictObject({
+  revision: CircuitRevision,
+  parameters: PublicParameters.nullable(),
+});
 const ParameterBinding = z.strictObject({
   source: ParameterReference,
   destination: ParameterReference,

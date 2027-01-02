@@ -583,7 +583,8 @@ export function registerPresetRoutes(api, engine, presets, github, circuits, var
       throw new ApiError('VALIDATION', codes.VALIDATION, 'Nom VST3 réservé aux modèles VST3.');
     const draft = model.maquette;
     const graph = compiled(model);
-    const hostInterface = model.circuit && hostParameterManifest(preset.content, graph, model.parameterSlots);
+    const hostInterface =
+      model.circuit && hostParameterManifest(preset.content, graph, model.parameterSlots, draft.layout);
     return {
       format: 'scmixer.mixer.v3',
       ...(model.deliveryTarget === 'vst3' && { deliveryTarget: 'vst3', hostContent: preset.content }),

@@ -2628,8 +2628,9 @@ private slots:
             value = model;
             value["circuit"] = true;
             value["parameterSlots"] = QJsonArray{QJsonObject{{"key", key}, {"identity", identity}}};
-            value["publicInterface"] = QJsonObject{{"status", "pending-selection"},
-                                                   {"parameters", QJsonValue::Null},
+            value["publicInterface"] = QJsonObject{{"status", "defined"},
+                                                   {"exposureMode", "automatic"},
+                                                   {"parameters", QJsonArray{}},
                                                    {"availableParameters", QJsonArray{candidate}}};
             auto saved = value["maquette"].toObject();
             saved["layout"] = QJsonObject{{"interface",
@@ -2651,9 +2652,15 @@ private slots:
         QCOMPARE(layout["interface"]["pages"]["0"]["elements"]["#1"]["target"].toObject(), target);
         QVERIFY(window.editor->document.dirty());
         QTRY_COMPARE(tree->topLevelItem(0)->child(0)->text(3), QString("1"));
-        tree->topLevelItem(0)->child(0)->setCheckState(4, Qt::Checked);
         auto *expose = window.preview->findChild<QPushButton *>("maquette-public-interface-save");
+        // Even an unchanged automatic selection can be frozen explicitly.
         QVERIFY(expose && expose->isEnabled());
+        tree->topLevelItem(0)->child(0)->setCheckState(4, Qt::Checked);
+        // A layout-only event must not discard the user's pending override.
+        const QJsonObject automatic{{"status", "defined"}, {"exposureMode", "automatic"}, {"parameters", QJsonArray{}}};
+        window.editor->instances->setHostInterface(automatic);
+        QCOMPARE(tree->topLevelItem(0)->child(0)->checkState(4), Qt::Checked);
+        QVERIFY(expose->isEnabled());
         expose->click();
         QCOMPARE(window.action, MixerPreview::ModelAction::PublicInterface);
         QCOMPARE(QJsonArray::fromVariantList(window.body.value("parameters").toList()), QJsonArray{target});

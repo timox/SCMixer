@@ -808,10 +808,10 @@ NativeModulationBinding:
       type: number
 PublicInterface:
   type: object
-  description: Contrat indépendant de l'apparence. Dans un circuit VST3, la sélection explicite référence
-    les instances et les paramètres existants, sans dupliquer les valeurs. Les autres contrôles restent
-    utilisables dans le Studio selon la maquette, mais sont internes et non automatisables par l'hôte.
-    Un circuit historique sans sélection explicite conserve la projection historique.
+  description: Dans un circuit VST3, le mode automatique projette les commandes de la maquette enregistrée
+    sur les paramètres existants. Une sélection explicite peut remplacer cette projection sans
+    dupliquer les valeurs. Les autres contrôles restent internes et non automatisables par l'hôte.
+    Les circuits historiques conservent leur projection.
   required:
     - status
     - parameters
@@ -819,9 +819,11 @@ PublicInterface:
     status:
       enum:
         - not-modeled
-        - pending-selection
         - partial
         - defined
+    exposureMode:
+      enum: [automatic, explicit]
+      description: Mode de sélection des paramètres hôte du circuit VST3.
     availableParameters:
       type: array
       description: Références et domaines sélectionnables, dérivés des contrôles existants.

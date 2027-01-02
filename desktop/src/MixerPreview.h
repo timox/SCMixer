@@ -319,6 +319,8 @@ public:
                     editor->load(layout, icon);
                 }
             }
+            if (editor && editor->instances && change["circuit"].isObject())
+                editor->instances->setHostInterface(change["circuit"]["publicInterface"].toObject());
             executable = change["executable"].toObject();
         }
         modelDisplayed();
@@ -739,12 +741,12 @@ public:
                     modelRevision = revision;
                     layoutRevision.clear();
                     editor->document.saved({}, {});
-                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject());
+                    editor->instances->setHostInterface((*event)["circuit"]["publicInterface"].toObject(), true);
                     applyModelChange(*event);
                 }
                 modelDisplayed();
             };
-            editor->instances->expose = [=](QJsonArray parameters) {
+            editor->instances->expose = [=](QJsonValue parameters) {
                 if (pending || conflicted || !synchronization.isEmpty()) {
                     errorMessage(tr("Une autre opération est en cours ou le modèle n’est plus synchronisé."));
                     return;
@@ -765,7 +767,7 @@ public:
                 modelDisplayed();
                 status->setText(tr("Enregistrement de l’exposition hôte…"));
                 requestModel(ModelAction::PublicInterface, this,
-                             {{"revision", modelRevision}, {"parameters", parameters.toVariantList()}},
+                             {{"revision", modelRevision}, {"parameters", parameters.toVariant()}},
                              [=](const ApiClient::Result &result) {
                                  if (!exposing || ticket != exposureTicket)
                                      return;

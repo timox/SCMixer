@@ -26,14 +26,14 @@ class MaquetteInstances : public QWidget
     QJsonArray candidates, selectedHost;
     QJsonObject graph;
     bool vst3, updating = false;
-    bool hostDefined = false, hostPending = false;
+    bool hostAutomatic = false, hostPending = false;
     QStackedWidget *content;
     QWidget *startPage, *workPage;
     QTreeWidget *parameters, *elements;
     QComboBox *pages, *groups, *render;
     QSpinBox *columns;
     QVBoxLayout *gridArea;
-    QPushButton *applyHost, *add, *publish, *apply;
+    QPushButton *applyHost, *automaticHost, *add, *publish, *apply;
     QString selection;
     QStringList groupPath;
     int page = 0;
@@ -51,10 +51,14 @@ class MaquetteInstances : public QWidget
     }
     QString instanceName(const QString &id) const
     {
-        for (const QJsonValue lane : graph["lanes"].toArray())
+        for (const QJsonValue lane : graph["lanes"].toArray()) {
+            for (const QJsonValue band : lane["bands"].toArray())
+                if (band["id"].toString() == id)
+                    return band["name"].toString(id);
             for (const QJsonValue op : lane["ops"].toArray())
                 if (op["id"].toString() == id)
                     return op["familyName"].toString(id) + " · " + lane["name"].toString() + " (" + id + ")";
+        }
         return id;
     }
     static QJsonArray refs(const QJsonObject &publicInterface)
@@ -256,7 +260,7 @@ public:
     std::function<void(QString)> message;
     std::function<void(QString)> picked;
     std::function<void(int)> pageChanged;
-    std::function<void(QJsonArray)> expose;
+    std::function<void(QJsonValue)> expose;
     std::function<void(QString, QString, QString)> publishPanel; // instance, elementId, name
     std::function<void(QString, int, int)> applyPanel; // instance, page, cell
     MaquetteInstances(MaquetteDocument &doc, QObject *look, QJsonObject model, QJsonObject publicInterface, bool host)
@@ -266,7 +270,7 @@ public:
         , selectedHost(refs(publicInterface))
         , graph(std::move(model))
         , vst3(host)
-        , hostDefined(publicInterface["status"] == "defined")
+        , hostAutomatic(publicInterface["exposureMode"] == "automatic")
         , hostDraft(selectedHost)
     {
         setObjectName("maquette-instance-studio");
@@ -318,10 +322,18 @@ public:
         parameters->setColumnHidden(4, !vst3);
         parameters->header()->setSectionResizeMode(0, QHeaderView::Stretch);
         work->addWidget(parameters, 2);
-        applyHost = new QPushButton(tr("Appliquer l’exposition hôte"));
+        applyHost = new QPushButton(tr("Appliquer une sélection hôte personnalisée"));
         applyHost->setObjectName("maquette-public-interface-save");
         applyHost->setVisible(vst3);
         work->addWidget(applyHost);
+        automaticHost = new QPushButton(tr("Rétablir l’exposition automatique des widgets"));
+        automaticHost->setObjectName("maquette-public-interface-automatic");
+        automaticHost->setVisible(vst3);
+        work->addWidget(automaticHost);
+        connect(automaticHost, &QPushButton::clicked, this, [this] {
+            if (expose)
+                expose(QJsonValue::Null);
+        });
         connect(applyHost, &QPushButton::clicked, this, [this] {
             if (expose)
                 expose(hostDraft);
@@ -354,7 +366,7 @@ public:
             if (item->checkState(4) == Qt::Checked)
                 next.append(target);
             hostDraft = next;
-            applyHost->setEnabled(true);
+            applyHost->setEnabled(hostAutomatic || hostDraft != selectedHost);
         });
         auto *row = new QHBoxLayout;
         render = new QComboBox;
@@ -778,12 +790,16 @@ public:
     {
         hostPending = pending;
         parameters->setEnabled(!pending);
-        applyHost->setEnabled(!pending && (!hostDefined || hostDraft != selectedHost));
+        applyHost->setEnabled(!pending && (hostAutomatic || hostDraft != selectedHost));
+        automaticHost->setEnabled(!pending && !hostAutomatic);
     }
-    void setHostInterface(const QJsonObject &publicInterface)
+    void setHostInterface(const QJsonObject &publicInterface, bool committed = false)
     {
-        selectedHost = hostDraft = refs(publicInterface);
-        hostDefined = publicInterface["status"] == "defined";
+        const bool dirty = hostDraft != selectedHost;
+        selectedHost = refs(publicInterface);
+        if (committed || !dirty)
+            hostDraft = selectedHost;
+        hostAutomatic = publicInterface["exposureMode"] == "automatic";
         refresh();
     }
     void select(const QString &id)
@@ -882,7 +898,8 @@ public:
         parameters->expandAll();
         if (selectedItem)
             parameters->setCurrentItem(selectedItem);
-        applyHost->setEnabled(!hostPending && (!hostDefined || hostDraft != selectedHost));
+        applyHost->setEnabled(!hostPending && (hostAutomatic || hostDraft != selectedHost));
+        automaticHost->setEnabled(!hostPending && !hostAutomatic);
         elements->clear();
         const auto entries = current["elements"].toObject();
         for (const auto &id : Mixer::Table::order(entries)) {

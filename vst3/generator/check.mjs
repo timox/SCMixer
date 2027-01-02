@@ -26,7 +26,7 @@ const draft = LayoutSave.parse({
   layout: data.layout,
   icon: data.icon ?? '',
 });
-const interfaceManifest = circuit ? (await load('circuit-interface')).hostParameterManifest(content, graph) : undefined;
+const interfaceManifest = circuit ? (await load('circuit-interface')).hostParameterManifest(content, graph, undefined, draft.layout) : undefined;
 validatePortableLayout(graph, graphCatalog(graph), draft, interfaceManifest);
 const values = draft.layout.interface?.values;
 if (circuit) assert.equal(Object.keys(values ?? {}).length, 0, 'Studio cannot override circuit DSP values');

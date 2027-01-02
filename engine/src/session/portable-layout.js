@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ApiError, codes } from '../contract/errors.js';
 import { graphConflict, graphWithValues, portableSettings, valueProblem } from './portable-values.js';
-import { ParameterReference, referenceKey } from './circuit-interface.js';
+import { ParameterReference, referenceKey, presentationElements } from './circuit-interface.js';
+export { presentationElements } from './circuit-interface.js';
 
 const name = (max) =>
   z
@@ -550,14 +551,6 @@ function pointIds(lane, host) {
     points.set(id, op.bus);
   }
   return points;
-}
-
-// A page and a group contain the same table. Traverse the actual presentation tree.
-export function* presentationElements(table) {
-  for (const [id, element] of Object.entries(table?.elements ?? {})) {
-    yield [id, element];
-    if (element.kind === 'group') yield* presentationElements(element.table);
-  }
 }
 
 // The manifest addresses actual executor slots. A parameter type is read from

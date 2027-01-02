@@ -176,13 +176,13 @@ stables instanceId/parameterId existent déjà ; les généraliser est préféra
 
 | Objet public proposé | Responsabilité |
 | --- | --- |
-| PublicInterface | Sélection explicite des paramètres accessibles ; indépendante de la mise en page. |
+| PublicInterface | Projection automatique des commandes de la maquette enregistrée, ou sélection hôte explicite indépendante. |
 | PublicParameter | Identité stable, label, accès, automation, cible(s) ParameterReference. |
 | ParameterBinding | Liaison existante vers un ou plusieurs paramètres ; une macro utilise le mécanisme de liaison existant et annonce sa formule. |
-| Presentation | Maquette découplée ; référence l'interface publique du circuit. |
+| Presentation | Maquette découplée ; référence directement les paramètres par instance et les points de mesure. |
 | Page / Container | Onglets et grilles existants ; organisation hiérarchique. |
 | WidgetDefinition | Catalogue dérivé des briques Qt : bouton, fader, potentiomètre, courbe, mesure. |
-| WidgetPlacement | Instance visuelle, grille, style, conversion d'affichage et liaison vers PublicParameter ou point de mesure. |
+| WidgetPlacement | Instance visuelle, grille, style, conversion d'affichage et liaison vers ParameterReference ou point de mesure. |
 | ComponentPresentation | Gabarit immuable, liaisons locales par parameterId résolues vers l'instance à l'application. |
 
 **Non exposé ≠ figé.** La non-exposition ne transforme pas le paramètre en
@@ -192,22 +192,32 @@ pointer vers la même valeur. Les plages d'affichage ne changent pas le domaine
 DSP. Un vumètre nécessite un point de mesure déclaré, pas une analyse
 créée silencieusement.
 
-La sélection VST3 est désormais modifiable par `PUT /api/models/{id}/circuit/public-interface`.
-Les références par instance sont stockées dans le circuit existant ; `availableParameters`
-est une projection des contrôles du programme, utilisable par le futur atelier graphique
-pour les deux cibles. Un circuit neuf VST3 est en attente de sélection
-(`publicParameters: null`, statut `pending-selection`), une liste vide est un choix
-explicite de n'exposer aucun réglage de composant. Les documents historiques sans
-cette propriété gardent leur contrat antérieur. Les paramètres sélectionnés sont
-automatisables par l'hôte ; le SDK marque les autres paramètres internes
-`kIsHidden` sans `kCanAutomate`, mais ils restent utilisables par l'éditeur du plugin
-selon sa présentation. Le bypass hôte VST3 normalisé reste indépendant.
-Visibilité, exposition et valeurs restent trois propriétés distinctes. Les
-placements par instance de widgets et groupes/pages de l'atelier graphique restent
-à définir sur le document de maquette existant ; le panneau graphique historique
-reste partagé par famille. La sélection incrémente la révision du circuit, sans
-mutation sonore ; enregistrer la maquette à cette révision avant la fabrication.
-Aucune interface graphique nouvelle n'est revendiquée.
+L’interface publique VST3 est automatiquement générée à partir de la maquette
+enregistrée : `publicParameters: null`, `publicInterface.status: defined` et
+`publicInterface.exposureMode: automatic`. Les commandes par instance, y compris
+les deux axes des pads et les groupes imbriqués, déterminent les références
+automatisables. Plusieurs widgets liés au même paramètre ne créent qu'une
+entrée ; les textes et mesures n'en créent aucune. Le canevas explicite vide
+est valide et ne publie aucun réglage de composant. Les maquettes historiques
+par famille utilisent les contrôles existants, y compris les niveaux des branches
+actives (identité `@level`), hors constantes déclarées.
+Avant le premier enregistrement de maquette, la projection est vide.
+
+`availableParameters` demeure la projection des contrôles du programme pour les
+deux cibles. Une dérogation facultative est possible via
+`PUT /api/models/{id}/circuit/public-interface` : une liste de références définit
+le mode `explicit` (une liste vide n'expose aucun réglage), et `null` rétablit
+le mode automatique. Les documents historiques sans cette propriété conservent
+leur contrat antérieur. Seule la dérogation modifie la révision du circuit ;
+l'enregistrement ordinaire de la maquette modifie uniquement sa propre
+révision et publie l'interface calculée dans l'événement existant.
+
+Les paramètres sélectionnés sont automatisables par l'hôte ; le SDK marque
+les autres paramètres internes `kIsHidden` sans `kCanAutomate`, mais ils restent
+utilisables par l'éditeur du plugin selon sa présentation. Le bypass hôte VST3
+normalisé reste indépendant. Le générateur vérifie la même projection sur le
+document exporté ; aucune seconde liste automatique n'est stockée. Ni le
+DSP, ni ses valeurs, ni les domaines ne sont modifiés.
 
 ## Exercice Morsure : composition, pas import d'un effet opaque
 

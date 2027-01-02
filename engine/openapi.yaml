@@ -2089,7 +2089,7 @@ paths:
       operationId: editCircuitPublicInterface
       tags: [Modèles]
       summary: Sélectionner les paramètres automatisables par instance
-      description: Remplace la sélection complète du circuit VST3, indépendamment de la maquette. Une liste vide ne publie aucun réglage de composant. Aucun changement de valeur DSP.
+      description: Une liste remplace la sélection automatique issue de la maquette. Une liste vide ne publie aucun réglage ; null rétablit le mode automatique. Aucun changement de valeur DSP.
       requestBody:
         required: true
         content:
@@ -2376,7 +2376,7 @@ paths:
       operationId: applyComponentPresentation
       tags: [Modèles]
       summary: Instancier une présentation publiée dans la maquette
-      description: Le panneau existant est partagé par les instances de la même famille dans ce circuit. Instancie explicitement le fragment ; le circuit DSP et son interface publique restent inchangés. Aucun lien dynamique vers les autres maquettes.
+      description: Le panneau existant est partagé par les instances de la même famille dans ce circuit. Instancie explicitement le fragment ; le circuit DSP reste inchangé ; en mode automatique, les commandes placées déterminent son interface publique. Aucun lien dynamique vers les autres maquettes.
       requestBody:
         required: true
         content:

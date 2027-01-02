@@ -1,4 +1,5 @@
 import { EQ_POINT_SHAPES } from '../contract/schemas.js';
+import { BAND_LEVEL_DOMAIN } from './portable-graph.js';
 
 /*
  * Valeurs figées par la maquette (interface.values) : une par réglage constant, dans l'unité du contrôle de la
@@ -63,7 +64,7 @@ export function portableSettings(graph) {
     if (lane.kind === 'source' && cue)
       for (const send of lane.destinations) if (send.lane === cue.id) add('mix.cue', toggle, (v) => (send.mute = !v));
     for (const { gain } of lane.bands ?? [])
-      add('band.level', { min: 0, max: 4 }, (v) => (lane.ops[gain.op].args[gain.control] = v));
+      add('band.level', BAND_LEVEL_DOMAIN, (v) => (lane.ops[gain.op].args[gain.control] = v));
   }
   return settings;
 }
